@@ -1531,3 +1531,45 @@ func TestLlmStreamNilCollectorFinalizer(t *testing.T) {
 		}
 	}
 }
+
+func TestLlmCallWithCodecDoesNotLeakClosure(t *testing.T) {
+	// WithLLMCodec registers the codec closure in the global callback registry.
+	// Manual LlmCall / LlmCallEnd spans never pass a codec to the FFI, so the
+	// closure must be unregistered when the options are freed; otherwise every
+	// manual span that sets a codec leaks one registry entry and its C token.
+	before := registeredClosureCount()
+
+	handle, err := LlmCall("codec_manual_llm", makeRequest(), WithLLMCodec(llmRequestResponseCodec()))
+	if err != nil {
+		t.Fatalf(llmCallFailed, err)
+	}
+	if err := LlmCallEnd(handle, json.RawMessage(`{"response": "ok"}`), WithLLMCodec(llmRequestResponseCodec())); err != nil {
+		t.Fatalf("LlmCallEnd failed: %v", err)
+	}
+
+	if after := registeredClosureCount(); after != before {
+		t.Fatalf("codec closure leaked: registry grew from %d to %d", before, after)
+	}
+}
+
+func TestLlmCallExecuteWithCodecFreesClosureOnce(t *testing.T) {
+	// The execute path transfers the codec closure to the FFI, whose RAII
+	// user-data wrapper invokes codecFreeFn exactly once. freeLLMOpts must not
+	// also unregister the closure (which would double-free its C token).
+	before := registeredClosureCount()
+
+	response := json.RawMessage(`{"response": "ok"}`)
+	_, err := LlmCallExecute(
+		"codec_execute_llm",
+		makeRequest(),
+		func(json.RawMessage) (json.RawMessage, error) { return response, nil },
+		WithLLMCodec(llmRequestResponseCodec()),
+	)
+	if err != nil {
+		t.Fatalf(llmCallExecuteFailed, err)
+	}
+
+	if after := registeredClosureCount(); after != before {
+		t.Fatalf("codec closure count changed from %d to %d after execute call", before, after)
+	}
+}

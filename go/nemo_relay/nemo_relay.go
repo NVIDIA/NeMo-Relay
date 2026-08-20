@@ -1069,6 +1069,7 @@ type llmCallOptions struct {
 	codecEncode         C.NemoRelayCodecEncodeFn
 	codecUserData       unsafe.Pointer
 	codecFreeFn         C.NemoRelayFreeFn
+	codecTransferred    bool // set when codecUserData ownership is handed to the FFI free_fn callback
 	responseCodec       *C.FfiCodecHandle
 	responseCodecHandle *CodecHandle // prevents GC of the CodecHandle during FFI calls
 }
@@ -1252,7 +1253,13 @@ func freeLLMOpts(o *llmCallOptions) {
 	}
 	// responseCodec is borrowed from a CodecHandle kept alive via
 	// responseCodecHandle + runtime.KeepAlive — do not free here.
-	// Codec closure cleanup is handled by the FFI free_fn callback.
+	// The codec closure is owned by the FFI free_fn callback on execute paths
+	// (LlmCallExecute / LlmStreamCallExecute), which transfer it via the
+	// codec_* arguments. Manual LlmCall / LlmCallEnd spans do not pass a codec
+	// to the FFI, so the closure must be unregistered here or it would leak.
+	if o.codecUserData != nil && !o.codecTransferred {
+		unregisterClosure(o.codecUserData)
+	}
 }
 
 // LlmCall starts an LLM call lifecycle and returns an [LLMHandle]. This emits a
@@ -1338,6 +1345,11 @@ func LlmCallExecute(name string, request interface{}, fn LLMExecutionFunc, opts 
 	defer C.free(unsafe.Pointer(cName))
 	defer C.free(unsafe.Pointer(cRequest))
 
+	// Ownership of the codec closure passes to the FFI, whose RAII user-data
+	// wrapper invokes codecFreeFn exactly once; freeLLMOpts must not unregister
+	// it after this point.
+	o.codecTransferred = true
+
 	var out *C.char
 	status := C.nemo_relay_llm_call_execute(
 		cName, cRequest,
@@ -1404,6 +1416,11 @@ func LlmStreamCallExecute(name string, request interface{}, fn LLMExecutionFunc,
 	// provides natural per-stream isolation.
 	cCollector := C.makeOptCollectorCb(nil)
 	cFinalizer := C.makeOptFinalizerCb(nil)
+
+	// Ownership of the codec closure passes to the FFI, whose RAII user-data
+	// wrapper invokes codecFreeFn exactly once; freeLLMOpts must not unregister
+	// it after this point.
+	o.codecTransferred = true
 
 	var out *C.FfiStream
 	status := C.nemo_relay_llm_stream_call_execute(
