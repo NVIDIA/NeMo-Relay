@@ -231,7 +231,7 @@ Context is invocation-local and is not automatically copied into tool arguments,
 business callback parameters, lifecycle events, or nested calls. It is data from
 the application, not proof of approval; the application and middleware must
 verify any authorization claim themselves. See the
-[execution-context contract](../../docs/reference/tool-execution-intercept-outcomes.mdx#application-execution-context).
+[execution-context contract](../../docs/instrument-applications/middleware/tool-execution-intercepts.mdx#application-execution-context).
 
 ## Event Metadata Injection
 

@@ -71,7 +71,7 @@ JSON fields for application payloads. The SDK exposes the checked envelope
 through `context.execution_context()` in ordinary tool middleware. Relay owns the
 envelope's fields; middleware owns the schema and trust policy for application
 data. Structural validation does not authenticate approval assertions. See the
-[application integration guide](../../docs/instrument-applications/advanced-guide.mdx#application-execution-context).
+[application integration guide](../../docs/instrument-applications/middleware/index.mdx#application-execution-context).
 
 The native v1.0 invocation includes execution context. A plugin built against
 an incompatible invocation layout is rejected before factory creation, even when
