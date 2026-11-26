@@ -12,6 +12,7 @@ import json
 import threading
 import time
 import types
+from enum import IntEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 from unittest.mock import AsyncMock, MagicMock
@@ -21,6 +22,7 @@ import pytest
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 
 import nemo_relay
+from nemo_relay.integrations.deepagents._events import json_safe
 
 if TYPE_CHECKING:
     from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
@@ -58,6 +60,30 @@ class _CollectorRequest(TypedDict):
     path: str
     headers: dict[str, str]
     body: bytes
+
+
+class _ExplodingAsciiStr(str):
+    def isascii(self) -> bool:
+        raise RuntimeError("isascii should not be called on the subclass")
+
+
+class _BadTextInt(int):
+    def __str__(self) -> str:
+        return "bad"
+
+
+class _ExplodingInt(int):
+    def __int__(self) -> int:
+        raise RuntimeError("int should not be called on the subclass")
+
+
+class _ExplodingFloat(float):
+    def __float__(self) -> float:
+        raise RuntimeError("float should not be called on the subclass")
+
+
+class _OrdinaryIntEnum(IntEnum):
+    VALUE = 3
 
 
 class _OtelCollectorHandler(http.server.BaseHTTPRequestHandler):
@@ -184,6 +210,33 @@ def _mark_data(mark: nemo_relay.MarkEvent) -> dict[str, Any]:
 def _mark_metadata(mark: nemo_relay.MarkEvent) -> dict[str, Any]:
     assert isinstance(mark.metadata, dict)
     return cast(dict[str, Any], mark.metadata)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("\ud800text", "\ufffdtext"),
+        ({"\udc00": 1}, {"\ufffd": 1}),
+        (_ExplodingAsciiStr("plain text"), "plain text"),
+        (_ExplodingInt(7), 7),
+        (_ExplodingFloat(1.5), 1.5),
+        (_OrdinaryIntEnum.VALUE, 3),
+        (_BadTextInt(2**64), "18446744073709551616"),
+        (2**64, "18446744073709551616"),
+        (-(2**63) - 1, "-9223372036854775809"),
+        (float("nan"), None),
+        (float("inf"), None),
+        (2**64 - 1, 2**64 - 1),
+        (-(2**63), -(2**63)),
+        (True, True),
+        ("normal text", "normal text"),
+        (1.5, 1.5),
+    ],
+)
+def test_json_safe_projects_relay_scalars(value: Any, expected: nemo_relay.Json) -> None:
+    result = json_safe(value)
+    assert result == expected
+    assert type(result) is type(expected)
 
 
 def test_before_agent_emits_configuration_mark(
@@ -465,6 +518,42 @@ def test_callback_handler_emits_human_in_the_loop_marks(
     assert _mark_metadata(marks[0])["deepagents_kind"] == "human_in_the_loop"
     assert _mark_data(marks[0])["interrupts"] == [{"id": "interrupt-1", "value": hitl_request}]
     assert _mark_metadata(marks[1])["phase"] == "resume"
+
+
+def test_callback_handler_emits_hitl_interrupt_with_projected_scalars(
+    subscribed_events: list[nemo_relay.Event],
+    callback_handler: deepagents_integration.NemoRelayDeepAgentsCallbackHandler,
+) -> None:
+    from langgraph.callbacks import GraphInterruptEvent
+    from langgraph.types import Interrupt
+
+    hitl_request = {
+        "action_requests": [
+            {
+                "name": "edit_file",
+                "args": {"text": "\ud800unsafe", "count": 2**64},
+                "description": "Tool execution requires approval",
+            }
+        ],
+        "review_configs": [{"action_name": "edit_file", "allowed_decisions": ["approve", "reject"]}],
+    }
+
+    with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+        callback_handler.on_interrupt(
+            GraphInterruptEvent(
+                run_id=uuid4(),
+                status="interrupt_after",
+                checkpoint_id="checkpoint-1",
+                checkpoint_ns=("parent",),
+                interrupts=(Interrupt(hitl_request, id="interrupt-1"),),
+            )
+        )
+
+    nemo_relay.subscribers.flush()
+    marks = _filter_mark_events(subscribed_events)
+    assert [mark.name for mark in marks] == ["DeepAgents Human In The Loop Interrupt"]
+    args = _mark_data(marks[0])["interrupts"][0]["value"]["action_requests"][0]["args"]
+    assert args == {"text": "\ufffdunsafe", "count": "18446744073709551616"}
 
 
 def test_callback_handler_falls_back_for_non_hitl_interrupt(
