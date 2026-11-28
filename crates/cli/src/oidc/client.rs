@@ -234,11 +234,18 @@ impl OidcClient {
         let deadline =
             tokio::time::Instant::now() + unit.saturating_mul(saturating_u32(start.expires_in));
         let mut interval = start.interval.unwrap_or(DEFAULT_POLL_SECS).max(1);
+        let mut last_unavailable = None;
         loop {
             let next_poll =
                 tokio::time::Instant::now() + unit.saturating_mul(saturating_u32(interval));
             if next_poll >= deadline {
-                return Err(device_failure("expired_token", "expired_token"));
+                return Err(match last_unavailable {
+                    Some(detail) => auth_error(format!(
+                        "could not complete device sign-in with {} ({detail}); try again later",
+                        self.issuer
+                    )),
+                    None => device_failure("expired_token", "expired_token"),
+                });
             }
             tokio::time::sleep_until(next_poll).await;
             let grant = self
@@ -248,16 +255,18 @@ impl OidcClient {
                     ("client_id", &self.client_id),
                 ])
                 .await;
-            match grant {
+            last_unavailable = match grant {
                 Grant::Issued(reply) => return self.session(reply, None, now_secs()),
                 Grant::Refused { code, .. } if code == "slow_down" => {
                     interval = interval.saturating_add(SLOW_DOWN_SECS);
+                    None
                 }
                 Grant::Refused { code, detail } if code != "authorization_pending" => {
                     return Err(device_failure(&code, &detail));
                 }
-                Grant::Refused { .. } | Grant::Unavailable(_) => {}
-            }
+                Grant::Refused { .. } => None,
+                Grant::Unavailable(detail) => Some(detail),
+            };
         }
     }
 
