@@ -141,26 +141,91 @@ fn usage_cache_read_prefers_legacy_atif_order_for_conflicts() {
 
 #[test]
 fn usage_extracts_nested_anthropic_one_hour_cache_writes() {
-    let output = json!({
-        "usage": {
-            "cache_creation_input_tokens": 50,
-            "cache_creation": {"ephemeral_1h_input_tokens": 20}
+    for (total, one_hour, expected) in [
+        (50, 0, vec![(50, Some(300))]),
+        (50, 20, vec![(30, Some(300)), (20, Some(3_600))]),
+        (50, 50, vec![(50, Some(3_600))]),
+        (50, 60, vec![(50, Some(3_600))]),
+        (0, 0, vec![(0, Some(300))]),
+    ] {
+        for map in ["usage", "token_usage"] {
+            let output = json!({
+                (map): {
+                    "cache_creation_input_tokens": total,
+                    "cache_creation": {"ephemeral_1h_input_tokens": one_hour}
+                }
+            });
+            let usage = usage_from_manual_llm_output(Some(&output)).expect("has cache usage");
+            assert_eq!(usage.cache_write_total(), Some(total));
+            let writes: Vec<_> = usage
+                .cache_write_tokens
+                .unwrap()
+                .into_iter()
+                .map(|write| (write.count, write.duration))
+                .collect();
+            assert_eq!(writes, expected, "{output}");
         }
-    });
-    let usage = usage_from_manual_llm_output(Some(&output)).expect("has cache usage");
-    assert_eq!(
-        usage.cache_write_tokens,
-        Some(vec![
-            CacheWriteTokenCounts {
-                count: 30,
+    }
+}
+
+#[test]
+fn usage_keeps_cache_durations_unknown_without_a_valid_anthropic_split() {
+    for output in [
+        json!({"usage": {"cache_creation_input_tokens": 50}}),
+        json!({"usage": {
+            "cache_creation_input_tokens": 50,
+            "cache_creation": {"ephemeral_1h_input_tokens": null}
+        }}),
+        json!({"usage": {
+            "cache_creation_input_tokens": 50,
+            "cache_creation": {"ephemeral_1h_input_tokens": "20"}
+        }}),
+    ] {
+        let usage = usage_from_manual_llm_output(Some(&output)).expect("has cache usage");
+        assert_eq!(
+            usage.cache_write_tokens,
+            Some(vec![CacheWriteTokenCounts {
+                count: 50,
                 duration: None
-            },
-            CacheWriteTokenCounts {
-                count: 20,
-                duration: Some(3_600)
-            },
-        ])
-    );
+            }]),
+            "{output}"
+        );
+    }
+}
+
+#[test]
+fn usage_keeps_remainder_duration_unknown_for_flat_one_hour_counts() {
+    for output in [
+        json!({"usage": {
+            "cache_creation_input_tokens": 50,
+            "cache_creation_1h_input_tokens": 20
+        }}),
+        json!({"usage": {
+            "cache_creation_input_tokens": 50,
+            "cache_creation_1h_input_tokens": 20,
+            "cache_creation": {"ephemeral_1h_input_tokens": 40}
+        }}),
+        json!({
+            "usage": {"cache_creation_input_tokens": 50, "cache_creation_1h_input_tokens": 20},
+            "token_usage": {"cache_creation": {"ephemeral_1h_input_tokens": 40}}
+        }),
+    ] {
+        let usage = usage_from_manual_llm_output(Some(&output)).expect("has cache usage");
+        assert_eq!(
+            usage.cache_write_tokens,
+            Some(vec![
+                CacheWriteTokenCounts {
+                    count: 30,
+                    duration: None
+                },
+                CacheWriteTokenCounts {
+                    count: 20,
+                    duration: Some(3_600)
+                },
+            ]),
+            "{output}"
+        );
+    }
 }
 
 #[test]
@@ -168,6 +233,7 @@ fn usage_preserves_explicit_five_minute_cache_writes_within_the_total() {
     for (total, five_minute, one_hour, expected) in [
         (50, 50, 0, vec![(50, Some(300))]),
         (50, 30, 20, vec![(30, Some(300)), (20, Some(3_600))]),
+        (50, 0, 20, vec![(30, None), (20, Some(3_600))]),
         (
             50,
             10,
@@ -239,7 +305,7 @@ fn usage_prefers_nested_one_hour_cache_writes_from_usage_map() {
         Some(vec![
             CacheWriteTokenCounts {
                 count: 30,
-                duration: None
+                duration: Some(300)
             },
             CacheWriteTokenCounts {
                 count: 20,
@@ -300,5 +366,7 @@ fn usage_without_a_cache_write_total_does_not_infer_writes_from_duration_counts(
     let output = json!({"usage": {"cache_creation_1h_input_tokens": 3}});
     assert_eq!(usage_from_manual_llm_output(Some(&output)), None);
     let output = json!({"usage": {"cache_creation": {"ephemeral_5m_input_tokens": 3}}});
+    assert_eq!(usage_from_manual_llm_output(Some(&output)), None);
+    let output = json!({"usage": {"cache_creation": {"ephemeral_1h_input_tokens": 3}}});
     assert_eq!(usage_from_manual_llm_output(Some(&output)), None);
 }
