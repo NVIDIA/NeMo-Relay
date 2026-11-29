@@ -6888,6 +6888,100 @@ fn cli_pi_extension_forwarding_authenticates_standalone_hooks_and_preserves_verd
 
 #[cfg(feature = "__skip-implicit-config")]
 #[test]
+fn cli_oidc_url_overrides_explain_ignored_sign_in() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config.toml");
+    for (provider, env_name, check_name) in [
+        ("openai", "NEMO_RELAY_OPENAI_BASE_URL", "OpenAI auth"),
+        (
+            "anthropic",
+            "NEMO_RELAY_ANTHROPIC_BASE_URL",
+            "Anthropic auth",
+        ),
+    ] {
+        for (configured, endpoint, ignored) in [
+            (true, "https://configured.example", false),
+            (true, "https://replacement.example", true),
+            (false, "https://replacement.example", false),
+        ] {
+            let mut text =
+                format!("[upstream]\n{provider}_base_url = 'https://configured.example'\n");
+            if configured {
+                text.push_str(&format!(
+                    "[upstream.{provider}_oidc]\nissuer = 'https://issuer.example'\nclient_id = 'relay'\n"
+                ));
+            }
+            std::fs::write(&config, text).unwrap();
+            let command = || {
+                let mut command = Command::new(gateway_bin());
+                command
+                    .current_dir(temp.path())
+                    .env("HOME", temp.path())
+                    .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                    .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+                    .env(
+                        "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                        temp.path().join("system"),
+                    )
+                    .env_remove("NEMO_RELAY_OPENAI_BASE_URL")
+                    .env_remove("NEMO_RELAY_ANTHROPIC_BASE_URL")
+                    .env_remove("NEMO_RELAY_OPENAI_AUTH_HEADER")
+                    .env_remove("NEMO_RELAY_ANTHROPIC_AUTH_HEADER")
+                    .env_remove("OPENAI_API_KEY")
+                    .env_remove("ANTHROPIC_API_KEY")
+                    .env(env_name, endpoint)
+                    .args(["--config", config.to_str().unwrap()]);
+                command
+            };
+            for selection in [vec![], vec!["--provider", provider]] {
+                let output = command()
+                    .args(["auth", "token"])
+                    .args(selection)
+                    .output()
+                    .unwrap();
+                assert!(!output.status.success());
+                let error = String::from_utf8_lossy(&output.stderr);
+                assert_eq!(error.contains(env_name), ignored, "{error}");
+                if ignored {
+                    assert!(
+                        error.contains(&format!("upstream.{provider}_oidc")),
+                        "{error}"
+                    );
+                    assert!(error.contains("unset"), "{error}");
+                    assert!(!error.contains("add one"), "{error}");
+                }
+            }
+            let output = command()
+                .args(["doctor", "--json", "--offline"])
+                .output()
+                .unwrap();
+            let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                report["configuration"]["upstream_auth"][provider],
+                if configured && !ignored {
+                    "configured"
+                } else {
+                    "unset"
+                }
+            );
+            let check = report["configuration"]["upstream_auth"]["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|check| check["name"] == check_name)
+                .unwrap();
+            let details = check["details"].as_str().unwrap();
+            assert_eq!(details.contains(env_name), ignored, "{check}");
+            if ignored {
+                assert_eq!(check["status"], "warn");
+                assert!(details.contains("unset"), "{details}");
+            }
+        }
+    }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
 fn configured_api_key_helpers_warn_about_ignored_environment_without_executing() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("config.toml");

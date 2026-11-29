@@ -159,7 +159,7 @@ impl UpstreamAuthInfo {
         ] {
             let mut status = Status::Info;
             let oidc = crate::upstream_auth::oidc(gateway, name.starts_with("Anthropic"));
-            let details = if oidc.is_some() {
+            let mut details = if oidc.is_some() {
                 "OpenID Connect sign-in configured; the sign-in check reports its state.".into()
             } else if let Some(helper) = helper {
                 let scheme = helper.auth_scheme.unwrap_or(default_scheme);
@@ -196,6 +196,12 @@ impl UpstreamAuthInfo {
             } else {
                 "No gateway credential configured. Requests can use client credentials.".into()
             };
+            if let Some(warning) =
+                crate::upstream_auth::ignored_oidc_warning(gateway, name.starts_with("Anthropic"))
+            {
+                status = Status::Warn;
+                details.push_str(&format!(" {warning}."));
+            }
             info.checks.push(Check {
                 name,
                 status,

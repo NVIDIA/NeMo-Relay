@@ -808,6 +808,8 @@ fn provider_routes_preserve_path_query_and_choose_upstream() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
 
     assert_eq!(
@@ -867,6 +869,8 @@ fn openai_upstream_url_accepts_origin_or_v1_base() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
 
     assert_eq!(
@@ -911,6 +915,8 @@ fn anthropic_upstream_url_accepts_origin_or_v1_base() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
 
     assert_eq!(
@@ -2694,6 +2700,8 @@ async fn passthrough_rejects_unsupported_provider_path_directly() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let state = AppState {
         diagnostics_http: None,
@@ -2750,6 +2758,8 @@ async fn models_rejects_non_get_requests_directly() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let state = AppState {
         diagnostics_http: None,
@@ -4027,6 +4037,8 @@ async fn models_refuses_an_unusable_named_upstream() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let state = AppState {
         diagnostics_http: None,

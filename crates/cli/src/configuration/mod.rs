@@ -2439,7 +2439,7 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
         if config.openai_base_url != value {
             config.openai_api_key = None;
             config.openai_api_key_helper = None;
-            config.openai_oidc = None;
+            config.openai_oidc_ignored |= config.openai_oidc.take().is_some();
         }
         replace_upstream_base_url(
             &mut config.openai_base_url,
@@ -2461,7 +2461,7 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
         if config.anthropic_base_url != value {
             config.anthropic_api_key = None;
             config.anthropic_api_key_helper = None;
-            config.anthropic_oidc = None;
+            config.anthropic_oidc_ignored |= config.anthropic_oidc.take().is_some();
         }
         replace_upstream_base_url(
             &mut config.anthropic_base_url,
