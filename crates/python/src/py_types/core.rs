@@ -217,6 +217,7 @@ impl PyLlmStream {
         let mut closed = self.closed.clone();
         let receiver = Arc::clone(&self.receiver);
         let finalizer_error = self.finalizer_error.clone();
+        let none = py.None();
 
         crate::py_async::future_into_py(py, async move {
             cancel.send_replace(true);
@@ -244,7 +245,7 @@ impl PyLlmStream {
             result.map_err(PyErr::new::<pyo3::exceptions::PyRuntimeError, _>)?;
             match finalizer_error {
                 Some(error) => Err(flow_error_to_py_err(error)),
-                None => Ok(()),
+                None => Ok(none),
             }
         })
     }

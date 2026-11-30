@@ -17,3 +17,56 @@ fn test_callable_private_helper_paths() {
     assert_eq!(ptr_to_opt_string(raw), Some("ffi-string".into()));
     unsafe { nemo_relay_string_free_internal(raw) };
 }
+
+#[test]
+fn source_read_stop_serializes_with_selecting_a_result() {
+    use std::{
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        },
+        task::Poll,
+        time::Duration,
+    };
+
+    let state = Arc::new(StreamCallbackState::default());
+    let provider_cancelled = Arc::new(AtomicBool::new(false));
+    let (entered, read_entered) = mpsc::channel();
+    let (resume, read_resume) = mpsc::channel();
+    let reader_state = state.clone();
+    let reader_cancelled = provider_cancelled.clone();
+    let reader = std::thread::spawn(move || {
+        reader_state.poll_source_read(|| {
+            entered.send(()).unwrap();
+            // Model preemption while choosing a completed foreign read.
+            read_resume.recv_timeout(Duration::from_secs(3)).unwrap();
+            assert!(!reader_cancelled.load(Ordering::Acquire));
+            Poll::Ready(Err::<(), _>("selected provider error"))
+        })
+    });
+    read_entered.recv_timeout(Duration::from_secs(3)).unwrap();
+    let stop_state = state.clone();
+    let (stopped, stop_finished) = mpsc::channel();
+    let stopper = std::thread::spawn(move || {
+        stop_state.stop_source_reads();
+        provider_cancelled.store(true, Ordering::Release);
+        stopped.send(()).unwrap();
+    });
+    let returned_early = stop_finished
+        .recv_timeout(Duration::from_millis(50))
+        .is_ok();
+    resume.send(()).unwrap();
+    let selected = reader.join().unwrap();
+    stopper.join().unwrap();
+
+    assert!(
+        !returned_early,
+        "provider cancelled before read selection finished"
+    );
+    assert_eq!(selected, Poll::Ready(Err("selected provider error")));
+    assert!(
+        state
+            .poll_source_read::<()>(|| panic!("read polled after stop"))
+            .is_pending()
+    );
+}

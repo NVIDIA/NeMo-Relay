@@ -3243,6 +3243,28 @@ fn cli_completions_prints_script_for_requested_shell() {
 }
 
 #[test]
+fn cli_completions_exits_quietly_when_output_pipe_is_closed() {
+    for shell in ["bash", "zsh", "fish"] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+
+        let output = Command::new(gateway_bin())
+            .args(["--log-level", "error", "completions", shell])
+            .stdout(writer)
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{shell}: status {}; stderr: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty(), "{shell}: {:?}", output.stderr);
+    }
+}
+
+#[test]
 fn cli_plugins_edit_requires_tty() {
     let temp = tempfile::tempdir().unwrap();
     let output = Command::new(gateway_bin())
@@ -3536,6 +3558,73 @@ fn cli_pi_shortcut_prepares_a_pi_launch_with_the_extension() {
         stdout.contains(&format!("argv = pi -e {}", extension.display())),
         "expected the plan to load the extension with `-e`, got:\n{stdout}"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_pi_launch_warns_for_unverified_versions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let executable = temp.path().join("pi");
+    let config = temp.path().join("config.toml");
+    let plugins = temp.path().join("plugins.toml");
+    let extension = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/pi-extension");
+    std::fs::write(
+        &config,
+        format!(
+            "[agents.pi]\ncommand = {}\n",
+            toml_basic_string(executable.to_str().unwrap())
+        ),
+    )
+    .unwrap();
+    std::fs::write(&plugins, "version = 1\ncomponents = []\n").unwrap();
+
+    for (version, exit_code, unverified) in
+        [("1.6.0", 0, false), ("1.6.1", 0, true), ("2.0.0", 7, true)]
+    {
+        std::fs::write(
+            &executable,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then printf '%s\\n' '{version}'; exit 0; fi\nprintf 'pi child output\\n'\nexit {exit_code}\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let mut command = Command::new(gateway_bin());
+        command
+            .current_dir(temp.path())
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .env("NEMO_RELAY_PI_EXTENSION", &extension)
+            .env("PI_CODING_AGENT_DIR", temp.path().join("pi-home"))
+            .arg("--config")
+            .arg(&config)
+            .arg("--plugin-config-path")
+            .arg(&plugins)
+            .arg("pi");
+        // Keep subprocess profiles in the coverage runner's output directory.
+        if let Some(profile_file) = std::env::var_os("LLVM_PROFILE_FILE") {
+            command.env("LLVM_PROFILE_FILE", profile_file);
+        }
+        let output = command.output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(exit_code), "{version}: {stderr}");
+        assert_eq!(output.stdout, b"pi child output\n", "{version}: {stderr}");
+        if unverified {
+            assert!(
+                stderr.contains(&format!("warning: pi {version} is unverified.")),
+                "{version}: {stderr}"
+            );
+            assert!(stderr.contains("verified pi 1.6.0"), "{stderr}");
+        } else {
+            assert!(!stderr.contains("unverified"), "{version}: {stderr}");
+        }
+    }
 }
 
 #[test]
@@ -3910,26 +3999,31 @@ fn cli_doctor_json_reports_a_missing_explicit_logging_config() {
     std::fs::create_dir_all(&xdg).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
-        .current_dir(&cwd)
-        .env("XDG_CONFIG_HOME", &xdg)
-        .env("HOME", temp.path())
-        .args(["--log-config-path"])
-        .arg(&config)
-        .args(["doctor", "--json"])
-        .output()
-        .unwrap();
+    let runtime_config = temp.path().join("config.toml");
+    for text in ["", "[upstream]\nmisspeled = 1\n"] {
+        std::fs::write(&runtime_config, text).unwrap();
+        let output = Command::new(gateway_bin())
+            .current_dir(&cwd)
+            .env("XDG_CONFIG_HOME", &xdg)
+            .env("HOME", temp.path())
+            .arg("--config")
+            .arg(&runtime_config)
+            .arg("--log-config-path")
+            .arg(&config)
+            .args(["doctor", "--json"])
+            .output()
+            .unwrap();
 
-    assert!(!output.status.success());
-    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    let resolution = &report["configuration"]["resolution"];
-    assert_eq!(resolution["status"], "fail");
-    assert!(
-        resolution["details"]
-            .as_str()
-            .unwrap()
-            .contains(config.to_str().unwrap())
-    );
+        assert!(!output.status.success());
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let resolution = &report["configuration"]["resolution"];
+        assert_eq!(resolution["status"], "fail");
+        let details = resolution["details"].as_str().unwrap();
+        assert!(details.contains(config.to_str().unwrap()));
+        if !text.is_empty() {
+            assert!(details.contains("unknown keys ignored: upstream.misspeled"));
+        }
+    }
 }
 
 #[test]
@@ -6884,6 +6978,100 @@ fn cli_pi_extension_forwarding_authenticates_standalone_hooks_and_preserves_verd
     closer.join().unwrap();
     assert_eq!(faults.len(), 1);
     assert!(faults[0]["transportError"].is_string());
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn cli_oidc_url_overrides_explain_ignored_sign_in() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config.toml");
+    for (provider, env_name, check_name) in [
+        ("openai", "NEMO_RELAY_OPENAI_BASE_URL", "OpenAI auth"),
+        (
+            "anthropic",
+            "NEMO_RELAY_ANTHROPIC_BASE_URL",
+            "Anthropic auth",
+        ),
+    ] {
+        for (configured, endpoint, ignored) in [
+            (true, "https://configured.example", false),
+            (true, "https://replacement.example", true),
+            (false, "https://replacement.example", false),
+        ] {
+            let mut text =
+                format!("[upstream]\n{provider}_base_url = 'https://configured.example'\n");
+            if configured {
+                text.push_str(&format!(
+                    "[upstream.{provider}_oidc]\nissuer = 'https://issuer.example'\nclient_id = 'relay'\n"
+                ));
+            }
+            std::fs::write(&config, text).unwrap();
+            let command = || {
+                let mut command = Command::new(gateway_bin());
+                command
+                    .current_dir(temp.path())
+                    .env("HOME", temp.path())
+                    .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                    .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+                    .env(
+                        "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                        temp.path().join("system"),
+                    )
+                    .env_remove("NEMO_RELAY_OPENAI_BASE_URL")
+                    .env_remove("NEMO_RELAY_ANTHROPIC_BASE_URL")
+                    .env_remove("NEMO_RELAY_OPENAI_AUTH_HEADER")
+                    .env_remove("NEMO_RELAY_ANTHROPIC_AUTH_HEADER")
+                    .env_remove("OPENAI_API_KEY")
+                    .env_remove("ANTHROPIC_API_KEY")
+                    .env(env_name, endpoint)
+                    .args(["--config", config.to_str().unwrap()]);
+                command
+            };
+            for selection in [vec![], vec!["--provider", provider]] {
+                let output = command()
+                    .args(["auth", "token"])
+                    .args(selection)
+                    .output()
+                    .unwrap();
+                assert!(!output.status.success());
+                let error = String::from_utf8_lossy(&output.stderr);
+                assert_eq!(error.contains(env_name), ignored, "{error}");
+                if ignored {
+                    assert!(
+                        error.contains(&format!("upstream.{provider}_oidc")),
+                        "{error}"
+                    );
+                    assert!(error.contains("unset"), "{error}");
+                    assert!(!error.contains("add one"), "{error}");
+                }
+            }
+            let output = command()
+                .args(["doctor", "--json", "--offline"])
+                .output()
+                .unwrap();
+            let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                report["configuration"]["upstream_auth"][provider],
+                if configured && !ignored {
+                    "configured"
+                } else {
+                    "unset"
+                }
+            );
+            let check = report["configuration"]["upstream_auth"]["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|check| check["name"] == check_name)
+                .unwrap();
+            let details = check["details"].as_str().unwrap();
+            assert_eq!(details.contains(env_name), ignored, "{check}");
+            if ignored {
+                assert_eq!(check["status"], "warn");
+                assert!(details.contains("unset"), "{details}");
+            }
+        }
+    }
 }
 
 #[cfg(feature = "__skip-implicit-config")]

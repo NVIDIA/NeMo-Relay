@@ -212,6 +212,7 @@ impl Drop for ForeignState {
 }
 struct ForeignSource {
     state: Arc<ForeignState>,
+    stream_state: Option<Arc<crate::callable::StreamCallbackState>>,
     pending: Option<tokio::task::JoinHandle<Result<Option<Json>>>>,
     done: bool,
 }
@@ -229,7 +230,11 @@ impl Stream for ForeignSource {
                 tokio_runtime().block_on(context.run(async move { state.read() }))
             })
         });
-        match Pin::new(pending).poll(cx) {
+        let polled = match &this.stream_state {
+            Some(state) => state.poll_source_read(|| Pin::new(pending).poll(cx)),
+            None => Pin::new(pending).poll(cx),
+        };
+        match polled {
             Poll::Pending => Poll::Pending,
             Poll::Ready(result) => {
                 this.pending = None;
@@ -309,6 +314,7 @@ pub unsafe extern "C" fn nemo_relay_stream_source_create(
             cancelled: AtomicBool::new(false),
             closed: OnceLock::new(),
         }),
+        stream_state: STREAM_CALLBACK_STATE.try_with(Arc::clone).ok(),
         pending: None,
         done: false,
     }))
@@ -554,3 +560,7 @@ pub unsafe extern "C" fn nemo_relay_stream_continuation_free(
         drop(unsafe { Box::from_raw(context) });
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/stream_source_private_tests.rs"]
+mod private_tests;

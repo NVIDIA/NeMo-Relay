@@ -36,11 +36,15 @@ pub(crate) struct GatewayConfig {
     pub(crate) openai_api_key: Option<String>,
     pub(crate) openai_api_key_helper: Option<crate::upstream_auth::ApiKeyHelper>,
     pub(crate) openai_oidc: Option<crate::oidc::OidcSource>,
+    /// An environment URL override removed the file's OIDC configuration.
+    pub(crate) openai_oidc_ignored: bool,
     pub(crate) anthropic_base_url: String,
     pub(crate) anthropic_auth_header: Option<String>,
     pub(crate) anthropic_api_key: Option<String>,
     pub(crate) anthropic_api_key_helper: Option<crate::upstream_auth::ApiKeyHelper>,
     pub(crate) anthropic_oidc: Option<crate::oidc::OidcSource>,
+    /// An environment URL override removed the file's OIDC configuration.
+    pub(crate) anthropic_oidc_ignored: bool,
     /// Replaces the ChatGPT backend for Codex requests that carry ChatGPT auth and have no
     /// replacement OpenAI credential. The caller's ChatGPT credential is forwarded to this endpoint.
     pub(crate) chatgpt_codex_base_url: Option<String>,
@@ -137,6 +141,7 @@ pub(crate) struct ResolvedConfig {
     pub(crate) gateway: GatewayConfig,
     pub(crate) agents: AgentConfigs,
     pub(crate) logging: LoggingConfig,
+    pub(crate) unknown_config_keys: Vec<String>,
     pub(crate) dynamic_plugins: Vec<ResolvedDynamicPluginConfig>,
     pub(crate) dynamic_plugin_policy: DynamicPluginHostPolicy,
     pub(crate) bootstrap_fingerprint: Option<String>,
@@ -193,11 +198,13 @@ impl Default for GatewayConfig {
             openai_api_key: None,
             openai_api_key_helper: None,
             openai_oidc: None,
+            openai_oidc_ignored: false,
             anthropic_base_url: "https://api.anthropic.com".into(),
             anthropic_auth_header: None,
             anthropic_api_key: None,
             anthropic_api_key_helper: None,
             anthropic_oidc: None,
+            anthropic_oidc_ignored: false,
             chatgpt_codex_base_url: None,
             response_timeout_secs: 0,
             metadata: None,

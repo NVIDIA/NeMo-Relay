@@ -87,14 +87,27 @@ pub(crate) async fn collect_report(
     gateway_overrides: &GatewayOverrides,
 ) -> Result<DoctorReport, CliError> {
     let (resolved, resolution) = match resolve_server_config(gateway_overrides) {
-        Ok(resolved) => (
-            resolved,
-            Check {
-                name: "Resolution",
-                status: Status::Pass,
-                details: "valid".into(),
-            },
-        ),
+        Ok(resolved) => {
+            let (status, details) = if resolved.unknown_config_keys.is_empty() {
+                (Status::Pass, "valid".into())
+            } else {
+                (
+                    Status::Warn,
+                    format!(
+                        "unknown keys ignored: {}",
+                        resolved.unknown_config_keys.join(", ")
+                    ),
+                )
+            };
+            (
+                resolved,
+                Check {
+                    name: "Resolution",
+                    status,
+                    details,
+                },
+            )
+        }
         Err(err) => {
             log::warn!(
                 target: "nemo_relay.diagnostics",
@@ -1852,7 +1865,14 @@ fn collect_completions(home: Option<&std::path::Path>) -> Vec<Check> {
         });
         return checks;
     };
-    let Some(home) = home else {
+    let completion_base = match shell_name.as_str() {
+        "fish" => std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| home.map(|home| home.join(".config"))),
+        _ => home.map(std::path::Path::to_path_buf),
+    };
+    let Some(completion_base) = completion_base else {
         checks.push(Check {
             name: "Completions",
             status: Status::Info,
@@ -1861,10 +1881,14 @@ fn collect_completions(home: Option<&std::path::Path>) -> Vec<Check> {
         return checks;
     };
     let likely_path = match shell_name.as_str() {
-        "zsh" => Some(home.join(".zfunc").join("_nemo-relay")),
-        "bash" => Some(home.join(".bash_completion.d").join("nemo-relay")),
+        "zsh" => Some(completion_base.join(".zfunc").join("_nemo-relay")),
+        "bash" => Some(
+            completion_base
+                .join(".bash_completion.d")
+                .join("nemo-relay"),
+        ),
         "fish" => Some(
-            home.join(".config")
+            completion_base
                 .join("fish")
                 .join("completions")
                 .join("nemo-relay.fish"),
@@ -1921,7 +1945,6 @@ pub(crate) async fn run_doctor(
             "could not resolve logging configuration: {error}; repair or recreate the named logging configuration file"
         );
         if report.configuration.resolution.status == Status::Pass {
-            report.configuration.resolution.status = Status::Fail;
             report.configuration.resolution.details = logging_details;
         } else {
             report
@@ -1930,6 +1953,7 @@ pub(crate) async fn run_doctor(
                 .details
                 .push_str(&format!("; additionally, {logging_details}"));
         }
+        report.configuration.resolution.status = Status::Fail;
     }
     log::info!(
         target: "nemo_relay.diagnostics",
