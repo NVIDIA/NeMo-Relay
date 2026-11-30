@@ -2239,27 +2239,26 @@ package-node:
                 build_args+=(--target "$node_target")
             fi
             ;;
-        napi-cross)
-            # Links against glibc 2.17.
-            if [[ "$node_target" != *-unknown-linux-gnu ]]; then
-                echo "Error: node_build_strategy=napi-cross needs a *-unknown-linux-gnu node_target, got '$node_target'" >&2
-                exit 1
-            fi
-            build_args+=(--use-napi-cross --target "$node_target")
-            ;;
         zig)
             # Zig is provided by the uv.lock `ziglang` entry.
-            if [[ "$node_target" != *-unknown-linux-musl ]]; then
-                echo "Error: node_build_strategy=zig needs a *-unknown-linux-musl node_target, got '$node_target'" >&2
-                exit 1
-            fi
+            case "$node_target" in
+                *-unknown-linux-gnu)
+                    # Pin the libc ABI used by both the C compiler and linker.
+                    node_target+=".{{ linux_glibc_version }}"
+                    ;;
+                *-unknown-linux-musl) ;;
+                *)
+                    echo "Error: node_build_strategy=zig needs a Linux GNU or musl node_target, got '$node_target'" >&2
+                    exit 1
+                    ;;
+            esac
             uv sync --inexact --no-install-project --no-install-package nemo-relay --no-default-groups --group dev
             activate_project_venv
             prepend_ziglang_to_path "$(project_python_executable)"
             build_args+=(--cross-compile --target "$node_target")
             ;;
         *)
-            echo "Error: unsupported node_build_strategy '$node_build_strategy' (native, napi-cross, zig)" >&2
+            echo "Error: unsupported node_build_strategy '$node_build_strategy' (native, zig)" >&2
             exit 1
             ;;
     esac
@@ -2289,6 +2288,9 @@ package-node:
         --version "$package_version"
         --output-dir "$package_dir"
     )
+    if [[ "{{ package_profile }}" == release ]]; then
+        package_args+=(--max-glibc-version "{{ linux_glibc_version }}")
+    fi
     if [[ "$node_platform" == "linux-amd64" ]] || is_true "{{ node_metapackage }}"; then
         package_args+=(--metapackage)
     fi
