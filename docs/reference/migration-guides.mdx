@@ -310,12 +310,14 @@ that a write with no matching rate or fallback leaves its cost unset.
 
 ## Review GenAI Attribute Mappings and Stream Status
 
-**What changed.** The `gen_ai` OpenTelemetry projection now applies
+**What changed.** The `gen_ai` OpenTelemetry projection applies
 configured `attribute_mappings`. It can export aliases that older
 versions skipped. Native attributes take priority when a name matches. For
-`gen_ai.conversation.id`, Relay uses the propagation root when the event
-has no explicit conversation, session, or thread ID. Provider stream
-errors now mark the span as failed. A client cancellation before stream
+`gen_ai.conversation.id`, a span with no explicit conversation,
+session, or thread ID uses the ID of the nearest parent span in the
+same process that has one. If no parent span has one, Relay uses the
+propagation root. Provider stream
+errors mark the span as failed. A client cancellation before stream
 completion leaves the span status unset.
 
 **How to migrate.** Review the mappings on each `gen_ai` endpoint. Keep

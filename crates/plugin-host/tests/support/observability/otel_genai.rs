@@ -36,7 +36,8 @@ pub(super) fn span_name(event: &Event) -> String {
 
 #[allow(dead_code)]
 pub(super) fn start_attributes(event: &Event) -> Vec<KeyValue> {
-    implementation::start_attributes(&super::event_view(event))
+    let event = super::event_view(event);
+    implementation::start_attributes(&event, implementation::explicit_conversation_id(&event))
 }
 
 #[allow(dead_code)]

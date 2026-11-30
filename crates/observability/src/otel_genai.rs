@@ -18,6 +18,7 @@ use opentelemetry::KeyValue;
 use opentelemetry::trace::SpanKind;
 use opentelemetry_semantic_conventions::attribute as semconv;
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 #[doc(hidden)]
 pub const OPERATION_CHAT: &str = "chat";
@@ -99,9 +100,12 @@ pub(crate) fn span_kind(event: &EventView<'_>) -> SpanKind {
 }
 
 #[doc(hidden)]
-pub fn start_attributes(event: &EventView<'_>) -> Vec<KeyValue> {
+pub fn start_attributes(
+    event: &EventView<'_>,
+    explicit_conversation_id: Option<Arc<str>>,
+) -> Vec<KeyValue> {
     let mut attributes = Vec::new();
-    push_conversation_attribute(&mut attributes, event);
+    push_conversation_attribute(&mut attributes, event, explicit_conversation_id);
     if !has_gen_ai_semantics(event) {
         return attributes;
     }
@@ -264,8 +268,9 @@ pub(crate) fn push_provider_and_server_attributes(
     }
 }
 
-pub(crate) fn push_conversation_attribute(attributes: &mut Vec<KeyValue>, event: &EventView<'_>) {
-    if let Some(conversation_id) = scalar_string(
+#[doc(hidden)]
+pub fn explicit_conversation_id(event: &EventView<'_>) -> Option<Arc<str>> {
+    find_scalar(
         event,
         &[
             semconv::GEN_AI_CONVERSATION_ID,
@@ -273,13 +278,28 @@ pub(crate) fn push_conversation_attribute(attributes: &mut Vec<KeyValue>, event:
             "session_id",
             "thread_id",
         ],
+        |value| match value {
+            Json::String(text) => (!text.trim().is_empty()).then(|| Arc::from(text.as_str())),
+            Json::Number(_) | Json::Bool(_) => Some(Arc::from(value.to_string())),
+            _ => None,
+        },
     )
-    .or_else(|| {
-        event
-            .propagation_root_uuid()
-            .filter(|root| !event.host.is_implicit_root(*root))
-            .map(|root| root.to_string())
-    }) {
+}
+
+pub(crate) fn push_conversation_attribute(
+    attributes: &mut Vec<KeyValue>,
+    event: &EventView<'_>,
+    explicit_conversation_id: Option<Arc<str>>,
+) {
+    if let Some(conversation_id) = explicit_conversation_id
+        .map(opentelemetry::Value::from)
+        .or_else(|| {
+            event
+                .propagation_root_uuid()
+                .filter(|root| !event.host.is_implicit_root(*root))
+                .map(|root| root.to_string().into())
+        })
+    {
         attributes.push(KeyValue::new(
             semconv::GEN_AI_CONVERSATION_ID,
             conversation_id,
