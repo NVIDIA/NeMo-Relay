@@ -3734,6 +3734,36 @@ fn cli_model_pricing_validate_rejects_invalid_catalog() {
 }
 
 #[test]
+fn cli_model_pricing_validate_reports_repeated_cache_write_duration() {
+    let temp = tempfile::tempdir().unwrap();
+    let catalog = temp.path().join("pricing.json");
+    for (duration, repeated_rate) in [
+        (Some(300), "cache write duration 300"),
+        (None, "the cache write rate without a duration"),
+    ] {
+        let mut document: serde_json::Value =
+            serde_json::from_str(&pricing_catalog_json("test-model")).unwrap();
+        document["entries"][0]["rates"]["cache_write_rates"] = serde_json::json!([
+            {"duration": duration, "per_million": 3.75},
+            {"duration": duration, "per_million": 4.0}
+        ]);
+        std::fs::write(&catalog, document.to_string()).unwrap();
+
+        let output = Command::new(gateway_bin())
+            .args(["model-pricing", "validate"])
+            .arg(&catalog)
+            .output()
+            .unwrap();
+
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let expected =
+            format!("model pricing entry 0 repeats {repeated_rate} at rates.cache_write_rates[1]");
+        assert!(stderr.contains(&expected), "stderr was:\n{stderr}");
+    }
+}
+
+#[test]
 fn cli_model_pricing_validate_rejects_unknown_nested_field() {
     let temp = tempfile::tempdir().unwrap();
     let catalog = temp.path().join("pricing.json");

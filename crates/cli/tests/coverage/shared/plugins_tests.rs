@@ -2944,3 +2944,16 @@ fn typed_list_metadata_describes_atof_sinks() {
         vec!["file", "stream"]
     );
 }
+
+#[test]
+fn plugin_editor_rejects_enabled_removed_guardrails_on_save_validation() {
+    let mut config = PluginConfig {
+        components: vec![PluginComponentSpec::new("nemo_guardrails")],
+        ..PluginConfig::default()
+    };
+    let error = validate_config(&config).unwrap_err().to_string();
+    assert!(error.contains("removed in 1.0"), "{error}");
+    assert!(error.contains("migration-guides"), "{error}");
+    config.components[0].enabled = false;
+    validate_config(&config).unwrap();
+}

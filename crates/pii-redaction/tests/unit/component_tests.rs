@@ -3119,6 +3119,8 @@ fn generated_registration_names_sort_in_profile_array_order() {
 
 #[test]
 fn typed_profile_config_serializes_without_conflicting_legacy_defaults() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
     let config = PiiRedactionConfig {
         codec: Some("openai_chat".into()),
         profiles: vec![PiiRedactionProfile {
