@@ -187,6 +187,56 @@ class TestLLMAsync:
         result = await llm.execute("exec_llm", request, func)
         assert result["model"] == "test-model"
 
+    @pytest.mark.parametrize("async_provider", [False, True])
+    @pytest.mark.parametrize("nested", [False, True])
+    async def test_execute_rejects_non_json_provider_output(self, async_provider: bool, nested: bool) -> None:
+        output = {"content": object()} if nested else object()
+
+        def synchronous(_request: LLMRequest) -> Json:
+            return cast(Json, output)
+
+        async def asynchronous(_request: LLMRequest) -> Json:
+            await asyncio.sleep(0)
+            return synchronous(_request)
+
+        provider = asynchronous if async_provider else synchronous
+        with pytest.raises(
+            RuntimeError, match="^invalid argument: LLM provider callback must return a JSON-compatible value"
+        ) as error:
+            await llm.execute("invalid_output", make_request(), provider)
+        assert "unsupported type object" in str(error.value)
+
+    @pytest.mark.parametrize("async_provider", [False, True])
+    async def test_execute_preserves_provider_exception(self, async_provider: bool) -> None:
+        original = ValueError("provider failed")
+        cause = LookupError("upstream lookup failed")
+
+        def synchronous(_request: LLMRequest) -> Never:
+            raise original from cause
+
+        async def asynchronous(_request: LLMRequest) -> Never:
+            await asyncio.sleep(0)
+            synchronous(_request)
+
+        provider = asynchronous if async_provider else synchronous
+        with pytest.raises(ValueError) as error:
+            await llm.execute("provider_exception", make_request(), provider)
+        assert error.value is original
+        assert error.value.__cause__ is cause
+
+    @pytest.mark.parametrize("async_provider", [False, True])
+    @pytest.mark.parametrize("output", [None, ["text", 42, True, {"content": "ok"}]])
+    async def test_execute_accepts_json_provider_output(self, async_provider: bool, output: Json) -> None:
+        def synchronous(_request: LLMRequest) -> Json:
+            return output
+
+        async def asynchronous(_request: LLMRequest) -> Json:
+            await asyncio.sleep(0)
+            return output
+
+        provider = asynchronous if async_provider else synchronous
+        assert await llm.execute("json_output", make_request(), provider) == output
+
     @pytest.mark.parametrize("callback_kind", ["sync", "async", "returned-awaitable"])
     async def test_execute_isolates_concurrent_callback_contexts(self, callback_kind: str) -> None:
         caller_context = contextvars.ContextVar("llm_execution_owner", default="outside")

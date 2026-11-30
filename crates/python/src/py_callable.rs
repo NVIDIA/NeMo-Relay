@@ -88,6 +88,12 @@ fn tool_execution_callback_result_error(error: impl std::fmt::Display) -> FlowEr
     ))
 }
 
+fn llm_execution_callback_result_error(error: PyErr) -> FlowError {
+    FlowError::InvalidArgument(format!(
+        "LLM provider callback must return a JSON-compatible value: {error}"
+    ))
+}
+
 fn tool_execution_intercept_outcome_error(error: impl std::fmt::Display) -> FlowError {
     FlowError::InvalidArgument(format!(
         "tool execution intercept must return ToolExecutionInterceptOutcome; after await next(args), return ToolExecutionInterceptOutcome(result=downstream.result, annotation=downstream.annotation): {error}"
@@ -329,6 +335,7 @@ fn split_json_or_future_with_locals(
     py: Python<'_>,
     result: Py<PyAny>,
     task_locals: Option<&TaskLocals>,
+    conversion_error: fn(PyErr) -> FlowError,
 ) -> FlowResult<Result<Json, PyValueFuture>> {
     let bound = result.bind(py);
     if bound.getattr("__await__").is_ok() {
@@ -342,22 +349,20 @@ fn split_json_or_future_with_locals(
         };
         Ok(Err(future))
     } else {
-        let json = py_to_json(bound).map_err(|error| FlowError::Internal(error.to_string()))?;
+        let json = py_to_json(bound).map_err(conversion_error)?;
         Ok(Ok(json))
     }
 }
 
 async fn resolve_json_or_future(
     outcome: FlowResult<Result<Json, PyValueFuture>>,
+    conversion_error: fn(PyErr) -> FlowError,
 ) -> FlowResult<Json> {
     match outcome? {
         Ok(json) => Ok(json),
         Err(future) => {
             let py_result = future.await.map_err(python_callback_error)?;
-            Python::attach(|py| {
-                py_to_json(py_result.bind(py))
-                    .map_err(|e: PyErr| FlowError::Internal(e.to_string()))
-            })
+            Python::attach(|py| py_to_json(py_result.bind(py)).map_err(conversion_error))
         }
     }
 }
@@ -1184,7 +1189,7 @@ pub fn wrap_py_tool_request_intercept_fn(py_fn: Py<PyAny>) -> ToolInterceptFn {
         let py_fn = py_fn.clone();
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         Box::pin(async move {
-            resolve_json_or_future(Python::attach(|py| {
+            let outcome = Python::attach(|py| {
                 let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let py_args =
@@ -1199,9 +1204,14 @@ pub fn wrap_py_tool_request_intercept_fn(py_fn: Py<PyAny>) -> ToolInterceptFn {
                     None => callback.bind(py).call1((name, py_args)),
                 }
                 .map_err(python_callback_error)?;
-                split_json_or_future_with_locals(py, result.unbind(), task_locals.as_ref())
-            }))
-            .await
+                split_json_or_future_with_locals(
+                    py,
+                    result.unbind(),
+                    task_locals.as_ref(),
+                    |error| FlowError::Internal(error.to_string()),
+                )
+            });
+            resolve_json_or_future(outcome, |error| FlowError::Internal(error.to_string())).await
         })
     })
 }
@@ -1799,7 +1809,7 @@ pub fn wrap_py_llm_request_intercept_fn(py_fn: Py<PyAny>) -> LlmRequestIntercept
     )
 }
 
-/// Wrap a Python callable `(LlmRequest) -> dict` for LLM execution.
+/// Wrap a Python callable `(LlmRequest) -> Json` for LLM execution.
 /// Supports both sync and async Python callables.
 pub fn wrap_py_llm_exec_fn(
     py_fn: Py<PyAny>,
@@ -1810,9 +1820,14 @@ pub fn wrap_py_llm_exec_fn(
         Box::pin(callback.invoke(
             move |_| Ok((PyLLMRequest { inner: request },)),
             |python, result, task_locals, _invocation_context| {
-                split_json_or_future_with_locals(python, result, task_locals)
+                split_json_or_future_with_locals(
+                    python,
+                    result,
+                    task_locals,
+                    llm_execution_callback_result_error,
+                )
             },
-            resolve_json_or_future,
+            |outcome| resolve_json_or_future(outcome, llm_execution_callback_result_error),
         ))
     })
 }
