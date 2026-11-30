@@ -94,6 +94,13 @@ class WorkerPeer(worker_grpc.PluginWorkerServiceServicer):
     """Permissive synthetic worker; production codec/interceptor supplies the limit."""
 
     async def Invoke(self, request: Any, context: Any) -> Any:
+        if request.HasField("llm_request_intercept"):
+            request = request.llm_request_intercept
+            return worker_pb.InvokeResponse(
+                llm_request_outcome=runtime_pb.LlmRequestInterceptOutcome(
+                    request=request.request, annotated_request=request.annotated_request
+                )
+            )
         return worker_pb.InvokeResponse(
             tool_value=api._encode_payload(common_pb.JsonValue, result_value(request, True))
         )
@@ -116,6 +123,9 @@ class HostPeer(host_grpc.RelayHostRuntimeServiceServicer):
 
     async def LlmNext(self, request: Any, context: Any) -> Any:
         return host_pb.LlmNextResponse(value=api._encode_payload(common_pb.JsonValue, result_value(request, False)))
+
+    async def EncodeLlmCodecRequest(self, request: Any, context: Any) -> Any:
+        return host_pb.EncodeLlmCodecRequestResponse(value=request.original_request)
 
     async def LlmStreamNext(self, request: Any, context: Any) -> Any:
         yield host_pb.LlmStreamNextResponse(
@@ -270,6 +280,42 @@ async def test_callbacks_on_the_same_rpc_have_independent_limits(
                 with pytest.raises(grpc.aio.AioRpcError) as error:
                     await channel.unary_unary("/missing/Unknown")(b"", timeout=5)
                 assert error.value.code() == grpc.StatusCode.UNIMPLEMENTED
+        finally:
+            await channel.close()
+
+
+async def test_paired_llm_request_uses_each_representation_size() -> None:
+    limit = 1024
+    callback = "llm-request"
+    metadata = ((CALLBACK_METADATA, callback.encode()),)
+    provider = api._protocol.pack(llm_pb.LlmRequest, {"headers": {}, "content": "x" * 900})
+    annotation = api._protocol.pack(llm_pb.AnnotatedLlmRequest, {"messages": [{"role": "user", "content": "y" * 900}]})
+    invocation = worker_pb.InvokeRequest(
+        registration_name=callback,
+        llm_request_intercept=runtime_pb.LlmRequestInvocation(request=provider, annotated_request=annotation),
+    )
+    encode = host_pb.EncodeLlmCodecRequestRequest(original_request=provider, annotated_request=annotation)
+    assert invocation.ByteSize() > limit and encode.ByteSize() > limit
+
+    async with method_peer({callback: limit}, True) as endpoint:
+        async with grpc.aio.insecure_channel(api._grpc_target(endpoint)) as channel:
+            stub = worker_grpc.PluginWorkerServiceStub(channel)
+            response = await stub.Invoke(invocation, metadata=metadata, timeout=5)
+            assert response.llm_request_outcome.annotated_request == annotation
+            invocation.llm_request_intercept.annotated_request.model = "z" * 200
+            with pytest.raises(grpc.aio.AioRpcError, match="configured limit of 1024 bytes") as error:
+                await stub.Invoke(invocation, metadata=metadata, timeout=5)
+            assert error.value.code() == grpc.StatusCode.RESOURCE_EXHAUSTED
+
+    async with method_peer({}, False) as endpoint:
+        channel = api._open_host_channel(endpoint, max_message_bytes=limit, by_name={})
+        try:
+            stub = host_grpc.RelayHostRuntimeServiceStub(channel)
+            response = await stub.EncodeLlmCodecRequest(encode, timeout=5)
+            assert response.value == provider
+            encode.annotated_request.model = "z" * 200
+            with pytest.raises(ValueError, match="configured limit of 1024 bytes"):
+                await stub.EncodeLlmCodecRequest(encode, timeout=5)
         finally:
             await channel.close()
 

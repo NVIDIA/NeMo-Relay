@@ -5,8 +5,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
+use prost::Message;
+use tonic::Status;
 use tonic::codegen::{Service, http};
 
+use crate::nvidia_worker_v1::{EncodeLlmCodecRequestRequest, InvokeRequest, InvokeResponse};
 use crate::{
     DEFAULT_WORKER_MAX_MESSAGE_BYTES, WORKER_MAX_MESSAGE_BYTES_ENV, parse_worker_max_message_bytes,
     worker_max_message_bytes_from_env_with_default,
@@ -88,12 +91,112 @@ fn named_limit_error() -> String {
     )
 }
 
+/// Transport ceiling for RPCs carrying both provider and normalized request representations.
+/// The application checks each representation with the rest of the envelope after decoding.
+#[must_use]
+pub fn paired_request_transport_limit(limit: usize) -> usize {
+    limit.saturating_mul(2).min(i32::MAX as usize)
+}
+
+/// Identifies size failures when a worker callback carries the diagnostic as text.
+#[doc(hidden)]
+pub const WORKER_MESSAGE_SIZE_ERROR_PREFIX: &str =
+    "worker gRPC message exceeds the configured limit";
+
+/// Checks a worker RPC's encoded length against its configured limit.
+///
+/// # Errors
+/// Returns `RESOURCE_EXHAUSTED` if the message exceeds the limit.
+pub fn check_worker_message_size(size: usize, limit: usize) -> Result<(), Status> {
+    if size > limit {
+        return Err(Status::resource_exhausted(format!(
+            "{WORKER_MESSAGE_SIZE_ERROR_PREFIX} of {limit} bytes ({size} bytes). Set load.max_message_bytes.default_bytes or load.max_message_bytes.by_name"
+        )));
+    }
+    Ok(())
+}
+
+/// Checks a callback request, accounting separately for the two LLM request representations.
+///
+/// # Errors
+/// Returns `RESOURCE_EXHAUSTED` if the request exceeds the limit.
+pub fn check_invoke_request_size(request: &InvokeRequest, limit: usize) -> Result<(), Status> {
+    use crate::nvidia_worker_v1::invoke_request::Invocation;
+
+    let size = request.encoded_len();
+    if let Some(Invocation::LlmRequestIntercept(input)) = &request.invocation {
+        return check_paired_request_size(
+            size,
+            input.request.as_ref(),
+            input.annotated_request.as_ref(),
+            limit,
+        );
+    }
+    check_worker_message_size(size, limit)
+}
+
+/// Checks a callback response, accounting separately for the two LLM request representations.
+///
+/// # Errors
+/// Returns `RESOURCE_EXHAUSTED` if the response exceeds the limit.
+pub fn check_invoke_response_size(response: &InvokeResponse, limit: usize) -> Result<(), Status> {
+    use crate::nvidia_worker_v1::invoke_response::Result;
+
+    let size = response.encoded_len();
+    if let Some(Result::LlmRequestOutcome(outcome)) = &response.result {
+        return check_paired_request_size(
+            size,
+            outcome.request.as_ref(),
+            outcome.annotated_request.as_ref(),
+            limit,
+        );
+    }
+    check_worker_message_size(size, limit)
+}
+
+/// Checks both LLM request representations in a call to the host codec.
+///
+/// # Errors
+/// Returns `RESOURCE_EXHAUSTED` if the request exceeds the limit.
+pub fn check_codec_encode_size(
+    request: &EncodeLlmCodecRequestRequest,
+    limit: usize,
+) -> Result<(), Status> {
+    check_paired_request_size(
+        request.encoded_len(),
+        request.original_request.as_ref(),
+        request.annotated_request.as_ref(),
+        limit,
+    )
+}
+
+fn check_paired_request_size(
+    size: usize,
+    provider: Option<&impl Message>,
+    annotated: Option<&impl Message>,
+    limit: usize,
+) -> Result<(), Status> {
+    // Charge shared fields and framing to both representations. Remove only the
+    // smaller payload so a large provider request or annotation still fails.
+    let shared_payload = provider
+        .map_or(0, Message::encoded_len)
+        .min(annotated.map_or(0, Message::encoded_len));
+    check_worker_message_size(size - shared_payload, limit)?;
+    check_worker_message_size(size, paired_request_transport_limit(limit))
+}
+
 /// Select a generated tonic server's codec limits before decoding each RPC body.
 #[derive(Clone)]
 pub struct CallbackMessageLimitService<S> {
     inner: S,
     limits: Arc<WorkerCallbackMessageLimits>,
-    configure: fn(S, usize) -> S,
+    configure: MessageLimitConfig<S>,
+}
+
+#[derive(Clone)]
+enum MessageLimitConfig<S> {
+    Uniform(fn(S, usize) -> S),
+    PairedLlmRequests(fn(S, usize, usize) -> S),
 }
 
 impl<S> CallbackMessageLimitService<S> {
@@ -106,7 +209,21 @@ impl<S> CallbackMessageLimitService<S> {
         Self {
             inner,
             limits: Arc::new(limits),
-            configure,
+            configure: MessageLimitConfig::Uniform(configure),
+        }
+    }
+
+    /// Allow paired LLM request representations on `Invoke` and `EncodeLlmCodecRequest`.
+    /// Handlers must enforce the representation-aware checks on decoded messages.
+    pub fn with_paired_llm_requests(
+        inner: S,
+        limits: WorkerCallbackMessageLimits,
+        configure: fn(S, usize, usize) -> S,
+    ) -> Self {
+        Self {
+            inner,
+            limits: Arc::new(limits),
+            configure: MessageLimitConfig::PairedLlmRequests(configure),
         }
     }
 }
@@ -132,19 +249,33 @@ where
     fn call(&mut self, request: http::Request<B>) -> Self::Future {
         let method = request.uri().path().rsplit('/').next().unwrap_or_default();
         let metadata = tonic::metadata::MetadataMap::from_headers(request.headers().clone());
-        let callback = if matches!(S::NAME, "nvidia.nemo.relay.worker.v1.PluginWorkerService")
-            && !matches!(method, "Invoke" | "InvokeStream")
-        {
+        let worker = S::NAME == "nvidia.nemo.relay.worker.v1.PluginWorkerService";
+        let callback = if worker && !matches!(method, "Invoke" | "InvokeStream") {
             None
         } else {
             callback_name(&metadata)
         };
         // Generated tonic servers are always ready; their clones share the handler.
-        let mut service = (self.configure)(
-            self.inner.clone(),
-            self.limits
-                .for_callback(callback.as_deref().unwrap_or_default()),
-        );
+        let limit = self
+            .limits
+            .for_callback(callback.as_deref().unwrap_or_default());
+        let mut service = match self.configure {
+            MessageLimitConfig::Uniform(configure) => configure(self.inner.clone(), limit),
+            MessageLimitConfig::PairedLlmRequests(configure) => {
+                let (receive, send) = match (S::NAME, method) {
+                    ("nvidia.nemo.relay.worker.v1.PluginWorkerService", "Invoke") => {
+                        let transport_limit = paired_request_transport_limit(limit);
+                        (transport_limit, transport_limit)
+                    }
+                    (
+                        "nvidia.nemo.relay.worker.v1.RelayHostRuntimeService",
+                        "EncodeLlmCodecRequest",
+                    ) => (paired_request_transport_limit(limit), limit),
+                    _ => (limit, limit),
+                };
+                configure(self.inner.clone(), receive, send)
+            }
+        };
         service.call(request)
     }
 }

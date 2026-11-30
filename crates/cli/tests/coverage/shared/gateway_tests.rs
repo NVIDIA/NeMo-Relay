@@ -4896,6 +4896,15 @@ async fn streaming_response_preserves_the_first_error_before_headers() {
 }
 
 #[tokio::test]
+async fn gateway_worker_message_limit_is_a_server_error() {
+    let message = "worker gRPC message exceeds the configured limit of 4194304 bytes. Set load.max_message_bytes.default_bytes";
+    let response = translate_runtime_error(FlowError::Internal(message.into())).into_response();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    assert!(String::from_utf8_lossy(&bytes).contains(message));
+}
+
+#[tokio::test]
 async fn streaming_response_delivers_the_first_chunk_once_and_completes() {
     let (_manager, guard) = stream_error_test_guard("first-stream-chunk").await;
     let response_stream = LlmJsonStream::new(futures_util::stream::iter([

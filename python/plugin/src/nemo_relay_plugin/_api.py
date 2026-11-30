@@ -94,7 +94,13 @@ from urllib.parse import urlsplit
 
 from . import _protocol, codecs
 from ._diagnostics import DiagnosticDeliveryError, WorkerDiagnostics, _open_diagnostic_channel
-from ._message_limits import CALLBACK_NAME, MessageLimitInterceptor, RpcHostChannel, named_message_limits
+from ._message_limits import (
+    CALLBACK_NAME,
+    MessageLimitInterceptor,
+    RpcHostChannel,
+    named_message_limits,
+    paired_request_transport_limit,
+)
 from ._proto.nvidia.nemo.relay.worker.v1 import (
     common_pb2 as common_pb,
 )
@@ -2829,8 +2835,8 @@ async def serve_plugin(plugin: _SupportsWorkerPlugin) -> None:
     host_lost = threading.Event()
     service = _WorkerService(plugin, runtime, shutdown_event)
     server = grpc.aio.server(
-        options=_worker_grpc_options(max([max_message_bytes, *by_name.values()])),
-        interceptors=(MessageLimitInterceptor(max_message_bytes, by_name),) if by_name else (),
+        options=_worker_grpc_options(paired_request_transport_limit(max([max_message_bytes, *by_name.values()]))),
+        interceptors=(MessageLimitInterceptor(max_message_bytes, by_name),),
     )
     health_service = None
     try:
@@ -3730,16 +3736,8 @@ def _open_host_channel(
     limit = _worker_max_message_bytes() if max_message_bytes is None else max_message_bytes
     if by_name is None:
         by_name = named_message_limits()
-    if by_name:
-        authority = (("grpc.default_authority", "localhost"),) if endpoint.startswith("unix://") else ()
-        return RpcHostChannel(target, limit, by_name, authority)
-    options = _worker_grpc_options(limit)
-    if endpoint.startswith("unix://"):
-        return grpc.aio.insecure_channel(
-            target,
-            options=(*options, ("grpc.default_authority", "localhost")),
-        )
-    return grpc.aio.insecure_channel(target, options=options)
+    authority = (("grpc.default_authority", "localhost"),) if endpoint.startswith("unix://") else ()
+    return RpcHostChannel(target, limit, by_name, authority)
 
 
 def _announced_worker_endpoint(worker_endpoint: str, bound_port: int) -> str:

@@ -3868,6 +3868,60 @@ async fn host_runtime_codec_capabilities_are_directional_authorized_and_ephemera
 }
 
 #[tokio::test]
+async fn host_runtime_rejects_oversized_codec_encode_response() {
+    const CALLBACK: &str = "rewrite-request";
+    const LIMIT: usize = 2048;
+    let mut state = WorkerHostRuntimeState::new(ACTIVATION_ID.into(), AUTH_TOKEN.into());
+    state.message_limits.by_name.insert(CALLBACK.into(), LIMIT);
+    let state = Arc::new(state);
+    let invocation_id = "codec-invocation";
+    let codec = Arc::new(OpenAIChatCodec);
+    let capability = state
+        .issue_request_codec(invocation_id, codec.clone())
+        .unwrap();
+    let service = WorkerHostRuntimeService { state };
+    let original = LlmRequest {
+        headers: Map::from_iter([("x-test".into(), json!("x".repeat(1200)))]),
+        content: json!({"model": "gpt-test", "messages": [{"role": "user", "content": "small"}]}),
+    };
+    let mut annotated = codec.decode(&original).unwrap();
+    annotated
+        .extra
+        .insert("added".into(), json!("y".repeat(1200)));
+    let request = LlmCodecEncodeRequest {
+        credentials: Some(pb::Credentials {
+            activation_id: ACTIVATION_ID.into(),
+            auth_token: AUTH_TOKEN.into(),
+        }),
+        codec_capability_id: capability.id().to_owned(),
+        invocation_id: invocation_id.into(),
+        annotated_request: Some(encode_wire(&annotated).unwrap()),
+        original_request: Some(encode_wire(&original).unwrap()),
+    };
+    check_codec_encode_size(&request, LIMIT).expect("the paired input must fit");
+
+    let error = service
+        .encode_llm_codec_request(nemo_relay_worker_proto::callback_request(request, CALLBACK))
+        .await
+        .expect_err("the encoded reply combines the original headers and the added field");
+
+    assert_eq!(error.code(), tonic::Code::ResourceExhausted);
+    assert!(
+        error
+            .message()
+            .starts_with(WORKER_MESSAGE_SIZE_ERROR_PREFIX)
+    );
+    assert!(error.message().contains("2048 bytes"));
+    assert!(error.message().contains("load.max_message_bytes.by_name"));
+    let callback_error = worker_error_to_flow(WorkerError {
+        code: "worker.error".into(),
+        message: format!("transport failed: {error}"),
+        ..Default::default()
+    });
+    assert!(is_worker_message_size_error(&callback_error));
+}
+
+#[tokio::test]
 async fn host_runtime_service_reports_poisoned_internal_locks() {
     enable_operational_logs();
     let state = Arc::new(WorkerHostRuntimeState::new(
