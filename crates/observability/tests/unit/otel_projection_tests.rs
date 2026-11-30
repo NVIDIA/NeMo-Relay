@@ -1305,6 +1305,41 @@ fn gen_ai_spans_skip_a_blank_conversation_id() {
 }
 
 #[test]
+fn gen_ai_conversation_id_comes_only_from_scalar_values() {
+    let root_uuid = Uuid::now_v7();
+    let cases = [
+        (json!({ "conversation_id": 42 }), "42".to_string()),
+        (json!({ "session_id": true }), "true".to_string()),
+        (
+            json!({ "conversation_id": null, "thread_id": "thread-1" }),
+            "thread-1".to_string(),
+        ),
+        (
+            json!({ "conversation_id": ["conversation-1"] }),
+            root_uuid.to_string(),
+        ),
+        (
+            json!({ "session_id": { "id": "session-1" } }),
+            root_uuid.to_string(),
+        ),
+    ];
+
+    for (metadata, expected) in cases {
+        let mut event =
+            make_start_event_with_metadata(Uuid::now_v7(), None, "agent", metadata.clone());
+        event.set_propagation_root_uuid(Some(root_uuid));
+
+        let attributes = attr_map(&crate::test_support::otel_genai::start_attributes(&event));
+
+        assert_eq!(
+            attributes.get("gen_ai.conversation.id"),
+            Some(&expected),
+            "{metadata}"
+        );
+    }
+}
+
+#[test]
 fn gen_ai_projection_emits_only_span_specific_attributes() {
     let common = json!({
         "provider": "openai",
