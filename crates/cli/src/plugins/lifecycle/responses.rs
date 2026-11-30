@@ -29,8 +29,8 @@ use super::installation::receipt_for;
 use super::state::ScopedDynamicPluginRecord;
 use super::trust::EvaluatedDynamicPluginTrust;
 use super::{
-    inspect_compat_data, inspect_load_data, list_validation_state, native_api_error_message,
-    redacted_host_config_json, validate_manifest_compatibility,
+    inspect_compat_data, inspect_load_data, list_validation_state, redacted_host_config_json,
+    validation_compatibility_error,
 };
 
 #[derive(Debug)]
@@ -270,9 +270,10 @@ pub(super) fn inspect_data(
 pub(super) fn validate_success(
     input: ValidateResponseInput<'_>,
 ) -> ResponseEnvelope<ValidateResponse> {
-    let compatibility_error = validate_manifest_compatibility(input.manifest, input.entry).err();
+    let compatibility_error = validation_compatibility_error(input.manifest, input.entry);
     let notes = input
         .entry
+        .filter(|_| compatibility_error.is_none())
         .and_then(|entry| entry.record.status.validation.message.clone())
         .into_iter()
         .collect::<Vec<_>>();
@@ -281,9 +282,6 @@ pub(super) fn validate_success(
         .map(|entry| entry.record.status.validation.environment)
         .unwrap_or(DynamicPluginCheckState::Unknown);
     let valid = compatibility_error.is_none()
-        && input.entry.is_none_or(|entry| {
-            entry.record.status.validation.compatibility != DynamicPluginCheckState::Invalid
-        })
         && input.policy.policy_satisfied
         && input.trust.is_satisfied()
         && environment_state != DynamicPluginCheckState::Invalid;
@@ -308,13 +306,7 @@ pub(super) fn validate_success(
                 .filter(|error| error.code == "environment_failed")
                 .map(|error| error.message.clone()),
         )
-        .chain(
-            input
-                .entry
-                .and_then(|entry| native_api_error_message(&entry.record))
-                .map(str::to_owned),
-        )
-        .chain(compatibility_error.map(|error| error.to_string()))
+        .chain(compatibility_error)
         .collect::<Vec<_>>();
 
     success(

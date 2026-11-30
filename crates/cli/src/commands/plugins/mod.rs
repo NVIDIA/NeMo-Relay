@@ -31,7 +31,6 @@ pub(super) fn execute(command: PluginsCommand, server: &ServerArgs) -> Result<Ex
         .command
         .json_context()
         .map(|context| (context.command, context.target.map(str::to_owned)));
-    let json = json_context.is_some();
     let result = match command.command {
         subcommands::PluginsSubcommand::Edit(command) => {
             crate::plugins::edit(edit_request(command, &server))
@@ -48,7 +47,10 @@ pub(super) fn execute(command: PluginsCommand, server: &ServerArgs) -> Result<Ex
             )
         }
         subcommands::PluginsSubcommand::Validate(command) => {
-            crate::plugins::lifecycle::validate(command.into_runtime(), &server)
+            return render_result(
+                crate::plugins::lifecycle::validate(command.into_runtime(), &server),
+                json_context.as_ref(),
+            );
         }
         subcommands::PluginsSubcommand::List(command) => {
             let scope = command.scope.clone().into();
@@ -75,15 +77,21 @@ pub(super) fn execute(command: PluginsCommand, server: &ServerArgs) -> Result<Ex
             )
         }
     };
+    render_result(result.map(|()| ExitCode::SUCCESS), json_context.as_ref())
+}
+
+fn render_result(
+    result: Result<ExitCode, CliError>,
+    json_context: Option<&(&'static str, Option<String>)>,
+) -> Result<ExitCode, CliError> {
     match result {
-        Ok(()) => Ok(ExitCode::SUCCESS),
+        Ok(exit_code) => Ok(exit_code),
         Err(error) => {
-            if let Some(exit_code) = crate::plugins::lifecycle::render_plugin_error(&error, json)? {
+            if let Some(exit_code) =
+                crate::plugins::lifecycle::render_plugin_error(&error, json_context.is_some())?
+            {
                 Ok(exit_code)
-            } else if json {
-                let (command, target) = json_context
-                    .as_ref()
-                    .expect("json plugin command context should exist when enabled");
+            } else if let Some((command, target)) = json_context {
                 crate::plugins::lifecycle::render_generic_plugin_json_error(
                     command,
                     target.as_deref(),
