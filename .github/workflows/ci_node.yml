@@ -63,14 +63,20 @@ jobs:
         include:
           - &linux-amd64
             platform: linux-amd64
-            node_build_strategy: napi-cross
+            node_build_strategy: zig
             node_target: x86_64-unknown-linux-gnu
             runner: ubuntu-latest
+            container_image: &node-bookworm node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+            package_name: nemo-relay-node-linux-x64-gnu
+            libc: glibc
           - &linux-arm64
             platform: linux-arm64
-            node_build_strategy: napi-cross
+            node_build_strategy: zig
             node_target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
+            container_image: *node-bookworm
+            package_name: nemo-relay-node-linux-arm64-gnu
+            libc: glibc
           - &macos-arm64
             platform: macos-arm64
             node_build_strategy: native
@@ -216,6 +222,7 @@ jobs:
             runner: ubuntu-latest
             container_image: node:24-alpine3.22@sha256:191c9f0080fcbbc6547a85dc0ff7988072214a355aabdc1d2ec55a7dae5eea8a
             package_name: nemo-relay-node-linux-x64-musl
+            libc: musl
           - &package-linux-musl-arm64
             node_arch: arm64
             node_build_strategy: zig
@@ -224,6 +231,7 @@ jobs:
             runner: ubuntu-24.04-arm
             container_image: node:24-alpine3.22@sha256:191c9f0080fcbbc6547a85dc0ff7988072214a355aabdc1d2ec55a7dae5eea8a
             package_name: nemo-relay-node-linux-arm64-musl
+            libc: musl
 
     steps:
       - name: Remove untrusted Homebrew tap
@@ -509,14 +517,15 @@ jobs:
             ../node_modules/.bin/tsc --noEmit --strict --target ES2022 --module "$module" --moduleResolution "$module_resolution" public_entry_points_fixture.ts
           done
 
-      - name: Install and load musllinux split Node package
-        if: ${{ contains(matrix.platform, 'musl') }}
+      - name: Install and load split Node package in Linux compatibility container
+        if: ${{ matrix.container_image != '' }}
         run: |
           set -euo pipefail
           docker run --rm \
             --volume "${{ github.workspace }}:${{ github.workspace }}" \
             --workdir "${{ github.workspace }}" \
             --env NEMO_RELAY_NODE_PACKAGE_NAME="${{ matrix.package_name }}" \
+            --env NEMO_RELAY_NODE_LIBC="${{ matrix.libc }}" \
             --env NEMO_RELAY_WORKSPACE="${{ github.workspace }}" \
             "${{ matrix.container_image }}" \
             sh -ceu '
@@ -542,7 +551,7 @@ jobs:
                   (name) => name.startsWith(\"nemo-relay-node-\") && name !== \"nemo-relay-node\",
                 );
                 assert.equal(nativePackages.length, 1);
-                assert.deepEqual(manifest.libc, [\"musl\"]);
+                assert.deepEqual(manifest.libc, [process.env.NEMO_RELAY_NODE_LIBC]);
                 for (const subpath of Object.keys(packageManifest.exports)) {
                   const entrypoint = subpath === \".\" ? \"nemo-relay-node\" : \"nemo-relay-node\" + subpath.slice(1);
                   require(entrypoint);
