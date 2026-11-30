@@ -121,6 +121,21 @@ describe('OpenTelemetrySubscriber', () => {
         }),
       /attribute mapping key must not be blank/i,
     );
+    for (const [alias, message] of [
+      [' gen_ai.tool.name', /surrounding whitespace/i],
+      ['gen_ai.tool.name ', /surrounding whitespace/i],
+      ['app\nx', /control characters/i],
+    ]) {
+      assert.throws(
+        () =>
+          new OpenTelemetrySubscriber({
+            type: 'gen_ai',
+            endpoint: 'http://localhost:4318/v1/traces',
+            attributeMappings: [{ key: 'nemo_relay.scope_type', alias }],
+          }),
+        message,
+      );
+    }
     assert.throws(
       () =>
         new OpenTelemetrySubscriber({

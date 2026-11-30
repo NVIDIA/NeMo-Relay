@@ -590,6 +590,8 @@ attribute_mappings = [
   active aliases take precedence over promoted metadata, even without a source value.
 - Aliases can use any namespace, including `tool.*` and `llm.*`.
   [Metadata promotion](#event-metadata-promotion) retains its namespace restrictions.
+- Aliases must be nonblank and unique, without surrounding whitespace or control
+  characters.
 - Mappings do not change payload-retention settings or enable GenAI marks.
 
 ## Root Resource Metadata Promotion

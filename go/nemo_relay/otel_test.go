@@ -107,10 +107,15 @@ func TestOpenTelemetrySubscriberRejectsInvalidMetadataPromotionPrefix(t *testing
 
 func TestOpenTelemetrySubscriberRejectsInvalidAttributeMappings(t *testing.T) {
 	config := NewOpenTelemetryConfig(OpenTelemetryTypeFull, otelTestEndpoint)
-	config.AttributeMappings = []OtlpAttributeMapping{{Key: "", Alias: "model.alias"}}
-
-	if _, err := NewOpenTelemetrySubscriber(config); err == nil {
-		t.Fatal("expected invalid attribute mapping error")
+	for _, mapping := range []OtlpAttributeMapping{
+		{Key: "", Alias: "model.alias"},
+		{Key: "nemo_relay.scope_type", Alias: " gen_ai.tool.name"},
+		{Key: "nemo_relay.scope_type", Alias: "app\nx"},
+	} {
+		config.AttributeMappings = []OtlpAttributeMapping{mapping}
+		if _, err := NewOpenTelemetrySubscriber(config); err == nil {
+			t.Fatalf("expected invalid attribute mapping error for %q", mapping.Alias)
+		}
 	}
 }
 

@@ -337,7 +337,19 @@ pub fn validate_attribute_mappings(
         if is_blank_attribute_mapping_name(&mapping.alias) {
             return Err("attribute mapping alias must not be blank".to_string());
         }
-        if !aliases.insert(mapping.alias.trim()) {
+        if mapping.alias.trim() != mapping.alias {
+            return Err(format!(
+                "attribute mapping alias {:?} must not have surrounding whitespace",
+                mapping.alias
+            ));
+        }
+        if mapping.alias.chars().any(char::is_control) {
+            return Err(format!(
+                "attribute mapping alias {:?} must not contain control characters",
+                mapping.alias
+            ));
+        }
+        if !aliases.insert(mapping.alias.as_str()) {
             return Err(format!(
                 "attribute mapping alias {:?} is duplicated",
                 mapping.alias
