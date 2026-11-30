@@ -145,6 +145,56 @@ func TestTrueStreamingAndDeferredOptimizationRecorder(t *testing.T) {
 	})
 }
 
+func TestLlmStreamCloseDoesNotReportItsOwnCancellation(t *testing.T) {
+	readStarted := make(chan struct{})
+	finalized := make(chan struct{})
+	var reads atomic.Int32
+	source := &contractSource{next: func(ctx context.Context) (json.RawMessage, error) {
+		if reads.Add(1) == 1 {
+			return json.RawMessage(`1`), nil
+		}
+		close(readStarted)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	stream, err := LlmStreamCallExecute("close-pending-read", requestForTest(makeRequest()),
+		func(context.Context, json.RawMessage) (LLMStreamSource, error) { return source, nil }, nil,
+		func() (json.RawMessage, error) {
+			close(finalized)
+			return json.RawMessage(`{}`), nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if _, err := stream.Next(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-readStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("provider did not start its next read")
+	}
+
+	// Let the cancelled read finish before Close continues, as can happen if
+	// the caller is preempted while stopping the provider.
+	cancelProvider := stream.cancelProvider
+	stream.cancelProvider = func() {
+		cancelProvider()
+		select {
+		case <-finalized:
+		case <-time.After(3 * time.Second):
+			t.Error("stream did not finalize after provider cancellation")
+		}
+	}
+	if err := stream.Close(); err != nil {
+		t.Fatalf("closing the stream reported its own cancellation: %v", err)
+	}
+	if source.closed.Load() != 1 {
+		t.Fatalf("source closed %d times", source.closed.Load())
+	}
+}
+
 func TestStreamContextCancellationUnblocksReadAndClosesOnce(t *testing.T) {
 	for _, callContext := range []bool{false, true} {
 		t.Run(map[bool]string{false: "next-context", true: "call-context"}[callContext], func(t *testing.T) {

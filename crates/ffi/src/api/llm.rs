@@ -650,6 +650,7 @@ pub(crate) struct ForwarderParts {
 
 impl FfiStream {
     fn cancel(&self) {
+        self.callbacks.stop_source_reads();
         self.cancel.send_replace(true);
         self.start();
     }
