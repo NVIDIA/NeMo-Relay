@@ -364,7 +364,40 @@ async fn device_polling_survives_slow_down_and_issuer_outages() {
 }
 
 #[tokio::test]
-async fn device_polling_retries_an_unreachable_issuer_until_the_code_expires() {
+async fn device_polling_reports_an_unresolved_issuer_outage() {
+    let (source, issuer) = start_issuer().await;
+
+    let error = error_text(poll(&issuer, &source, &["unavailable"], device_start(1, 60)).await);
+
+    assert!(error.contains(&source.issuer), "{error}");
+    assert!(error.contains("HTTP 502"), "{error}");
+    assert!(error.contains("try again later"), "{error}");
+    assert!(!error.contains("expired"), "{error}");
+    assert!(!error.contains("<html>"), "{error}");
+}
+
+#[tokio::test]
+async fn device_polling_reports_expiry_after_the_issuer_recovers() {
+    let (source, issuer) = start_issuer().await;
+
+    for reply in ["authorization_pending", "slow_down"] {
+        let error = error_text(
+            poll(
+                &issuer,
+                &source,
+                &["unavailable", reply],
+                device_start(1, 60),
+            )
+            .await,
+        );
+
+        assert!(error.contains("expired"), "{reply}: {error}");
+        assert!(!error.contains("HTTP 502"), "{reply}: {error}");
+    }
+}
+
+#[tokio::test]
+async fn device_polling_reports_an_unreachable_issuer_when_polling_ends() {
     let (source, _issuer) = start_issuer().await;
     let mut client = OidcClient::discover(&source).await.unwrap();
     let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -377,7 +410,9 @@ async fn device_polling_retries_an_unreachable_issuer_until_the_code_expires() {
             .await,
     );
 
-    assert!(error.contains("expired"), "{error}");
+    assert!(error.contains(&source.issuer), "{error}");
+    assert!(error.contains("could not be reached"), "{error}");
+    assert!(error.contains("try again later"), "{error}");
 }
 
 #[tokio::test]
