@@ -90,6 +90,12 @@ Install the npm package in a Node.js 24.13.1 or newer project:
 npm install nemo-relay-node@1.0.0
 ```
 
+The SDK loads a native package that matches your platform and architecture. If
+the SDK reports a missing optional native package, run
+`npm install --include=optional` from your application directory. If the native
+package is present but the binary fails to load, the error includes the system
+loader's diagnostic.
+
 On Windows, the native runtime remains loaded until process exit, including
 when the last worker using Relay closes. Background stream finalization uses
 process-wide native executors and can outlive an individual worker.
