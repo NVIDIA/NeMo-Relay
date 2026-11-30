@@ -320,10 +320,10 @@ fn sign_in_directory_protection_checks_ownership_before_changing_permissions() {
     let dir = root.path().join("oidc");
     std::fs::create_dir(&dir).unwrap();
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let metadata = std::fs::symlink_metadata(&dir).unwrap();
-    let owner_uid = metadata.uid();
+    let directory = std::fs::File::open(&dir).unwrap();
+    let owner_uid = directory.metadata().unwrap().uid();
 
-    let result = protect_unix_sessions_dir(&dir, &metadata, owner_uid.wrapping_add(1));
+    let result = protect_unix_sessions_dir(&dir, &directory, owner_uid.wrapping_add(1));
 
     assert!(
         matches!(result, Err(CliError::Config(ref message)) if message.contains("not owned by the current user")),
@@ -334,9 +334,41 @@ fn sign_in_directory_protection_checks_ownership_before_changing_permissions() {
         0o755
     );
 
-    protect_unix_sessions_dir(&dir, &metadata, owner_uid).unwrap();
+    protect_unix_sessions_dir(&dir, &directory, owner_uid).unwrap();
     assert_eq!(
         std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn sign_in_directory_protection_does_not_follow_a_replacement_symlink() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+
+    use super::session::protect_unix_sessions_dir;
+
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("oidc");
+    let moved_dir = root.path().join("moved-oidc");
+    let target = root.path().join("target");
+    for path in [&dir, &target] {
+        std::fs::create_dir(path).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let directory = std::fs::File::open(&dir).unwrap();
+    let owner_uid = directory.metadata().unwrap().uid();
+
+    std::fs::rename(&dir, &moved_dir).unwrap();
+    symlink(&target, &dir).unwrap();
+    protect_unix_sessions_dir(&dir, &directory, owner_uid).unwrap();
+
+    assert_eq!(
+        std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    assert_eq!(
+        std::fs::metadata(&moved_dir).unwrap().permissions().mode() & 0o777,
         0o700
     );
 }
