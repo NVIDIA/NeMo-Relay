@@ -21,7 +21,7 @@ Usage:
 
 Options:
   -InstallDir DIR      Installation directory (default: %LOCALAPPDATA%\nemo-relay\bin).
-  -DryRun              Print the binary that would be removed without removing it.
+  -DryRun              Print the binaries that would be removed without removing them.
   -Force               Interactively offer to terminate active Relay client processes.
   -Help                Show this help text.
 
@@ -31,7 +31,8 @@ Examples:
   iwr https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/uninstall.ps1 -OutFile uninstall.ps1
   .\uninstall.ps1 -Force
 
-This removes only the installed CLI binary. It does not remove PATH entries,
+This removes the installed CLI binary and installer-created backup binaries.
+It does not remove PATH entries,
 Relay configuration, observability output, or coding-agent integrations. It
 refuses removal while this CLI has active Relay processes unless -Force is used.
 Active managed daemon processes always block removal, including with -Force.
@@ -256,18 +257,50 @@ try {
     if (Test-Path -LiteralPath $destination -PathType Container) {
         Fail "install target is a directory: $destination"
     }
-    if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) {
+    $backups = @(
+        if (Test-Path -LiteralPath $InstallDir -PathType Container) {
+            Get-ChildItem -LiteralPath $InstallDir -Force -File |
+                Where-Object { $_.Name -match '^\.nemo-relay\.backup\.[0-9a-f]{32}$' }
+        }
+    )
+    $hasDestination = Test-Path -LiteralPath $destination -PathType Leaf
+    if (-not $hasDestination -and $backups.Count -eq 0) {
         Write-Output "NeMo Relay CLI is not installed at $destination"
         exit 0
     }
-    Stop-ActiveRelayProcesses $destination
-    if ($DryRun) {
-        Write-Output "Would remove NeMo Relay CLI at $destination"
-        exit 0
+    # Check every image before deleting any of them. A running old image can
+    # refer to either the installed path or its renamed backup path.
+    Assert-NoManagedRelayProcesses $destination
+    foreach ($backup in $backups) {
+        Assert-NoManagedRelayProcesses $backup.FullName
     }
-
-    Remove-Item -LiteralPath $destination -Force
-    Write-Output "Removed NeMo Relay CLI from $destination"
+    Stop-ActiveRelayProcesses $destination
+    foreach ($backup in $backups) {
+        Stop-ActiveRelayProcesses $backup.FullName
+    }
+    foreach ($backup in $backups) {
+        if ($DryRun) {
+            Write-Output "Would remove NeMo Relay CLI backup at $($backup.FullName)"
+        }
+        else {
+            try {
+                Remove-Item -LiteralPath $backup.FullName -Force -ErrorAction Stop
+            }
+            catch {
+                Fail "could not remove Relay backup '$($backup.FullName)'; close processes using it and rerun uninstall.ps1. $($_.Exception.Message)"
+            }
+            Write-Output "Removed NeMo Relay CLI backup from $($backup.FullName)"
+        }
+    }
+    if ($hasDestination) {
+        if ($DryRun) {
+            Write-Output "Would remove NeMo Relay CLI at $destination"
+        }
+        else {
+            Remove-Item -LiteralPath $destination -Force
+            Write-Output "Removed NeMo Relay CLI from $destination"
+        }
+    }
 }
 catch {
     Write-Error $_
