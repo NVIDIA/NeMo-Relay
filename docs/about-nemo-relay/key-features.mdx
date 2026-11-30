@@ -21,7 +21,8 @@ platforms while your application retains its orchestration and business logic.
 | **[Open Observability Formats](/configure-plugins/observability/about)** | Export events, trajectories, traces, logs, and metrics through ATOF, ATIF, and OpenTelemetry, including OpenInference projections. |
 | **[Middleware, Guardrails, and Telemetry Privacy](/about-nemo-relay/concepts/middleware)** | Apply guardrails where Relay controls execution, and redact sensitive telemetry before export. |
 | **[Extensible Plugin System](/build-plugins/about)** | Add reusable behavior through built-in components, native plugins, or separate worker processes. |
-| **[Adaptive Optimization](/configure-plugins/adaptive/about)** | Tune runtime behavior with adaptive hints, prompt-cache planning, response caching, and tool-parallelism analysis. |
+| **[Adaptive Optimization](/configure-plugins/adaptive/about)** | Tune runtime behavior with adaptive hints, prompt-cache planning, and tool-parallelism analysis. |
+| **[Response and Tool-Result Caching](/reference/migration-guides#move-the-response-cache-to-its-plugin-for-nemo-relay-100)** | Cache model responses and tool results with the separately installed `nvidia.response_cache` plugin. |
 | **[Provider Gateway and Model Routing](/nemo-relay-cli/gateway-reference)** | Capture routed model traffic and extend model routing with plugins such as NeMo Switchyard. |
 | **[Framework and Coding-Agent Integrations](/supported-integrations/about)** | Connect supported frameworks and harnesses, or instrument your application directly through the SDKs. |
 | **[Managed Daemon Deployments](/daemon/about)** | Deploy local or remote services with shared configuration, per-user workers, and operational diagnostics. |
