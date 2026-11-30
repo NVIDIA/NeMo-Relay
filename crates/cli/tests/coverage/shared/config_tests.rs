@@ -769,6 +769,8 @@ fn config() -> GatewayConfig {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     }
 }
 

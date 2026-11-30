@@ -1871,6 +1871,9 @@ class TestLLMStreaming:
         # Collector should have received all chunks
         assert len(collected) == len(chunks)
 
+        assert await asyncio.wait_for(stream.aclose(), timeout=1) is None
+        assert await asyncio.wait_for(stream.aclose(), timeout=1) is None
+
     async def test_async_response_sanitizer_runs_during_stream_finalization(self) -> None:
         events = []
         originating_loop = asyncio.get_running_loop()
@@ -1961,9 +1964,9 @@ class TestLLMStreaming:
         )
         assert await anext(stream) == {"token": "first"}
 
-        await asyncio.wait_for(stream.aclose(), timeout=1)
+        assert await asyncio.wait_for(stream.aclose(), timeout=1) is None
         assert producer_closed.is_set()
-        await asyncio.wait_for(stream.aclose(), timeout=1)
+        assert await asyncio.wait_for(stream.aclose(), timeout=1) is None
         with pytest.raises(StopAsyncIteration):
             await asyncio.wait_for(anext(stream), timeout=1)
 

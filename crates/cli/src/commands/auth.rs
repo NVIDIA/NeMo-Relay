@@ -166,6 +166,16 @@ fn select_source(
             ));
         }
         (provider, _, _) => {
+            let warnings: Vec<_> = [(ProviderArg::Openai, false), (ProviderArg::Anthropic, true)]
+                .into_iter()
+                .filter(|(candidate, _)| provider.is_none_or(|selected| selected == *candidate))
+                .filter_map(|(_, anthropic)| {
+                    crate::upstream_auth::ignored_oidc_warning(&config, anthropic)
+                })
+                .collect();
+            if !warnings.is_empty() {
+                return Err(CliError::Config(warnings.join(". ")));
+            }
             let section = match provider {
                 Some(ProviderArg::Anthropic) => "[upstream.anthropic_oidc]",
                 Some(ProviderArg::Openai) => "[upstream.openai_oidc]",
