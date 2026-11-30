@@ -72,6 +72,13 @@ impl CompletionCache {
     }
 }
 
+fn has_generated_subagent_id(metadata: &serde_json::Value) -> bool {
+    metadata
+        .get("subagent_id_generated")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+}
+
 /// Correlate retries and late starts using stable source IDs, excluding generated IDs.
 pub(super) fn completion_key(
     event: &NormalizedEvent,
@@ -92,12 +99,7 @@ pub(super) fn completion_key(
             ("tool", event.agent_kind, event.tool_call_id.clone())
         }
         SubagentStarted(event) | SubagentEnded(event) => {
-            if event
-                .metadata
-                .get("subagent_id_generated")
-                .and_then(serde_json::Value::as_bool)
-                == Some(true)
-            {
+            if has_generated_subagent_id(&event.metadata) {
                 return None;
             }
             ("subagent", event.agent_kind, event.subagent_id.clone())
@@ -126,12 +128,7 @@ pub(super) fn completion_key(
     })
 }
 
-// Child hooks can trail task completion, after the owning Session has been discarded.
-// Reuse the bounded subagent completion identity to reject the whole late hook stream.
-pub(super) fn completed_child_key(
-    event: &NormalizedEvent,
-    owner: Option<&str>,
-) -> Option<CompletionKey> {
+pub(super) fn hook_child(event: &NormalizedEvent) -> Option<String> {
     use NormalizedEvent::*;
     let id = match event {
         PromptSubmitted(event)
@@ -148,18 +145,26 @@ pub(super) fn completed_child_key(
         }),
         LlmHint(event) => event.subagent_id.clone().or_else(|| event.agent_id.clone()),
         ToolStarted(event) | ToolEnded(event) => event.subagent_id.clone(),
-        _ => None,
+        SubagentStarted(event) | SubagentEnded(event) => {
+            (!has_generated_subagent_id(&event.metadata)).then(|| event.subagent_id.clone())
+        }
+        AgentStarted(_) | AgentEnded(_) => None,
     }?;
-    let agent_kind = super::event_agent_kind(event);
-    if agent_kind != AgentKind::Codex || id == event.session_id() || id.is_empty() {
-        return None;
-    }
+    (id != event.session_id() && !id.is_empty()).then_some(id)
+}
+
+// Child hooks can trail task completion, after the owning Session has been discarded.
+// Reuse the bounded subagent completion identity to recognize the whole late hook stream.
+pub(super) fn completed_child_key(
+    event: &NormalizedEvent,
+    owner: Option<&str>,
+) -> Option<CompletionKey> {
     Some(CompletionKey {
         owner: owner.unwrap_or("").to_owned(),
         session: event.session_id().to_owned(),
         kind: "subagent",
-        agent_kind,
-        invocation: id,
+        agent_kind: super::event_agent_kind(event),
+        invocation: hook_child(event)?,
     })
 }
 

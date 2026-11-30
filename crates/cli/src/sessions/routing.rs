@@ -278,14 +278,11 @@ impl<'a> SessionEventApplier<'a> {
         let completion_key = super::completion::completion_key(&event, self.owner);
         let child_completion_key = super::completion::completed_child_key(&event, self.owner);
         let is_completion = super::completion::is_completion(&event);
-        {
+        let child_finished = {
             let mut completions = self.completions.lock().await;
             if completion_key
                 .as_ref()
                 .is_some_and(|key| completions.contains(key))
-                || child_completion_key
-                    .as_ref()
-                    .is_some_and(|key| completions.contains(key))
             {
                 return Ok(AppliedSessionEvent {
                     error: None,
@@ -295,11 +292,15 @@ impl<'a> SessionEventApplier<'a> {
                     activity,
                 });
             }
-        }
+            child_completion_key
+                .as_ref()
+                .is_some_and(|key| completions.contains(key))
+        };
         let session = {
             let mut sessions = self.sessions.lock().await;
             sessions.remove(session_id)
         };
+        let created = session.is_none();
         let session = session.unwrap_or_else(|| {
             Session::new(session_id.to_string(), event_kind, self.config.clone())
         });
@@ -317,7 +318,11 @@ impl<'a> SessionEventApplier<'a> {
             in_flight.session_mut().agent_kind = event_kind;
         }
         in_flight.track_subagent_aliases(self.alignment);
-        let result = in_flight.session_mut().apply(event).await;
+        let result = if child_finished {
+            in_flight.session_mut().apply_finished_child(event).await
+        } else {
+            in_flight.session_mut().apply(event).await
+        };
         let closed_subagents = in_flight
             .closed_subagent_identifiers()
             .into_iter()
@@ -340,7 +345,11 @@ impl<'a> SessionEventApplier<'a> {
             }
             Err(error) => (None, Some(error)),
         };
-        let (session_gate, activity) = if outcome.as_ref().is_some_and(|(empty, _, _)| *empty) {
+        let empty = match &outcome {
+            Some((empty, _, _)) => *empty,
+            None => created && in_flight.session_mut().is_empty(),
+        };
+        let (session_gate, activity) = if empty {
             in_flight.discard()
         } else {
             in_flight.restore().await

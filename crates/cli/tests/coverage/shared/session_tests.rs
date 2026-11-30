@@ -55,6 +55,9 @@ mod claude_activity;
 #[path = "claude_activity_export_tests.rs"]
 mod claude_activity_export;
 
+#[path = "finished_subagent_tests.rs"]
+mod finished_subagent;
+
 impl SessionManager {
     pub(crate) async fn test_gateway_call_context(
         &self,

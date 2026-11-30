@@ -2175,33 +2175,15 @@ impl Session {
         &mut self,
         event: NormalizedEvent,
     ) -> Result<Option<SubscriberDelivery>, CliError> {
-        let child = match &event {
-            NormalizedEvent::PromptSubmitted(event)
-            | NormalizedEvent::TurnEnded(event)
-            | NormalizedEvent::TurnStarted(event)
-            | NormalizedEvent::Compaction(event)
-            | NormalizedEvent::Notification(event)
-            | NormalizedEvent::HookMark(event) => self.child_turn_owner(event),
-            NormalizedEvent::SubagentStarted(event) | NormalizedEvent::SubagentEnded(event) => {
-                Some(event.subagent_id.clone())
-            }
-            NormalizedEvent::LlmHint(event) => {
-                event.subagent_id.clone().or_else(|| event.agent_id.clone())
-            }
-            NormalizedEvent::ToolStarted(event) | NormalizedEvent::ToolEnded(event) => {
-                event.subagent_id.clone()
-            }
-            _ => None,
-        };
-        // Finished Codex children may deliver delayed hooks, including the hint preceding Stop.
-        // Ignore the entire event before it can revive a parent turn or refresh the idle clock.
-        if self.agent_kind == AgentKind::Codex
-            && !matches!(&event, NormalizedEvent::SubagentStarted(_))
+        let child = completion::hook_child(&event);
+        // Finished children may deliver delayed hooks, including the hint preceding Stop.
+        // Divert the entire event before it can revive a parent turn or refresh the idle clock.
+        if !matches!(&event, NormalizedEvent::SubagentStarted(_))
             && child
                 .as_ref()
                 .is_some_and(|id| self.completed_subagents.contains(id))
         {
-            return Ok(None);
+            return self.apply_finished_child(event).await;
         }
         self.touch_activity();
         self.touch_subagent_activity(child.as_deref());
@@ -2245,6 +2227,28 @@ impl Session {
                 }
             })
             .await
+    }
+
+    async fn apply_finished_child(
+        &mut self,
+        event: NormalizedEvent,
+    ) -> Result<Option<SubscriberDelivery>, CliError> {
+        let NormalizedEvent::ToolStarted(event) = event else {
+            return Ok(None);
+        };
+        let (_, rewrite) = TASK_SCOPE_STACK
+            .scope(
+                self.scope_stack.clone(),
+                Self::gate_tool(
+                    self.agent_kind,
+                    &event.tool_name,
+                    &event.tool_call_id,
+                    event.arguments,
+                ),
+            )
+            .await?;
+        self.tool_argument_transform = rewrite;
+        Ok(None)
     }
 
     // Legacy manual-lifecycle gateway start used by tests. Production code uses
@@ -3337,23 +3341,13 @@ impl Session {
         Ok(())
     }
 
-    // Ends a subagent by id. Unknown endings usually become mark events, while duplicate endings for
-    // a subagent already closed by another provider-specific completion signal are ignored. Claude
+    // Ends a subagent by id. Unknown endings usually become mark events. Claude
     // Code can also report late orphan stops after a turn has closed; those are logged and ignored
     // when there is no active turn so they cannot create lifecycle-only traces.
     async fn end_subagent(
         &mut self,
         event: SubagentEvent,
     ) -> Result<Option<SubscriberDelivery>, CliError> {
-        if self.completed_subagents.contains(&event.subagent_id)
-            && event
-                .metadata
-                .get("subagent_id_generated")
-                .and_then(Value::as_bool)
-                != Some(true)
-        {
-            return Ok(None);
-        }
         if !self.subagents.contains_key(&event.subagent_id)
             && !self.retiring_subagents.contains_key(&event.subagent_id)
         {
