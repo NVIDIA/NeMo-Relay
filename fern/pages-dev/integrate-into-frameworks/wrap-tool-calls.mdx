@@ -41,6 +41,11 @@ Managed wrappers are the first choice because NeMo Relay owns the full call boun
 
 ## Concrete Tool Example
 
+For Python callbacks, Relay runs synchronous tool functions on the calling
+`asyncio` event-loop thread. Adapt blocking I/O with `async def` and
+`await asyncio.to_thread(...)` as described in
+[Python Callback Execution](/about-nemo-relay/concepts/middleware#python-callback-execution).
+
 The examples below wrap one framework tool callback and attach it to the active parent scope.
 
 <Tabs>
