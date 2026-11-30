@@ -220,9 +220,12 @@ pip install "nemo-relay[cli]"
 
 ### Cargo
 
-Building the CLI from source requires Buf 1.75.0 or later on `PATH`, or selected
-through `BUF`. Cargo supplies `protoc` automatically. The first build needs
-access to the Buf Schema Registry to download the locked validation schema.
+Building the CLI from source requires the
+[Protocol Buffers compiler](https://protobuf.dev/installation/) (`protoc`) 31.1
+or later and [Buf](https://buf.build/docs/installation/) 1.75.0 or later.
+Install both tools on `PATH`, or set `PROTOC` and `BUF` to their executable
+paths. The first build needs access to the Buf Schema Registry to download
+the locked validation schema.
 
 ```bash
 cargo install nemo-relay-cli
