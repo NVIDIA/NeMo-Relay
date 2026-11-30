@@ -66,6 +66,14 @@ The scope groups the call, and the subscriber prints events before being removed
 
 <Tabs>
 <Tab title="Python" language="python">
+<Warning title="Keep Blocking Work Off the Event Loop">
+Synchronous tool functions run on the calling `asyncio` event-loop thread;
+Relay does not offload them automatically. Use an `async def` adapter with
+`await asyncio.to_thread(...)` for blocking I/O. Refer to
+[Python Callback Execution](/about-nemo-relay/concepts/middleware#python-callback-execution)
+for an example and guidance for execution intercepts.
+</Warning>
+
 Save the following code as `tool_call.py` in your Quick Start project:
 
 <Code src="_code/python/tool_call.py" language="python" title="tool_call.py" maxLines={0} highlight={[32, 33, 34, 35, 36, 37]} />

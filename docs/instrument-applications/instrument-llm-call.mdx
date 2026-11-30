@@ -61,6 +61,15 @@ with your provider SDK invocation when connecting a model provider.
 
 <Tabs>
 <Tab title="Python" language="python">
+<Warning title="Keep Blocking Work Off the Event Loop">
+Synchronous LLM provider callbacks run on the calling `asyncio` event-loop
+thread; Relay does not offload them automatically. Prefer an asynchronous SDK,
+or wrap a blocking SDK call in an `async def` callback that awaits
+`asyncio.to_thread(...)`. Refer to
+[Python Callback Execution](/about-nemo-relay/concepts/middleware#python-callback-execution)
+for the adapter pattern and guidance for execution intercepts.
+</Warning>
+
 Save the following code as `llm_call.py` in your Quick Start project:
 
 <Code src="_code/python/llm_call.py" language="python" title="llm_call.py" maxLines={0} highlight={[29, 30, 31, 32, 33, 34, 35]} />
