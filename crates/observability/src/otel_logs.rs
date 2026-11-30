@@ -44,6 +44,7 @@ use super::header_file::{
 use super::otel::{
     DEFAULT_COMPLETED_SPAN_CONTEXT_TTL, ExporterInitializationError, ExporterInitializationResult,
     OpenTelemetryError, OtlpTransport, Result, normalize_shutdown_result,
+    trace_endpoint_log_identity,
 };
 use super::otel_signal::{
     MAX_DYNAMIC_SIGNAL_PIPELINES, MetricMarkClassification, OtlpSignal, PartialSuccessHttpClient,
@@ -865,7 +866,7 @@ impl LogDeliveryDiagnostics {
 
     #[doc(hidden)]
     pub fn record_export_failure(&self, error: &impl std::fmt::Display) {
-        self.export_failures.fetch_add(1, Ordering::Relaxed);
+        let failure_count = self.export_failures.fetch_add(1, Ordering::Relaxed) + 1;
         self.runtime_diagnostics.record(
             "otel.logs_export_failed",
             format!(
@@ -874,6 +875,15 @@ impl LogDeliveryDiagnostics {
             ),
             1,
         );
+        if should_relog_runtime_diagnostic(failure_count) {
+            let endpoint = trace_endpoint_log_identity(&self.endpoint);
+            log::error!(
+                target: "nemo_relay.observability",
+                event = "otel_logs_export_failed",
+                endpoint = endpoint.as_str();
+                "OpenTelemetry log export failed"
+            );
+        }
     }
 
     #[doc(hidden)]

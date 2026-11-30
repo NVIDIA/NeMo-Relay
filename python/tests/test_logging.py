@@ -50,6 +50,50 @@ def test_binding_disables_stderr_logging_from_environment() -> None:
     assert not completed.stderr
 
 
+def test_otlp_log_export_failure_reports_to_stderr() -> None:
+    completed = _run_nemo_relay(
+        """
+import socket
+
+import nemo_relay.scope as scope
+from nemo_relay import OpenTelemetryLogConfig, OpenTelemetryLogSubscriber
+from nemo_relay.scope import ScopeType
+
+with socket.socket() as collector:
+    # Reserve a port without listening so the exporter gets a connection failure.
+    collector.bind(("127.0.0.1", 0))
+    origin = f"http://127.0.0.1:{collector.getsockname()[1]}"
+    config = OpenTelemetryLogConfig(origin + "/v1/logs?token=private-log-endpoint")
+    config.scheduled_delay_millis = 600_000
+    subscriber = OpenTelemetryLogSubscriber(config)
+    subscriber.register("test-log-stderr")
+    try:
+        with scope.scope("agent", ScopeType.Agent) as handle:
+            scope.event("mark", handle=handle, data={})
+        try:
+            subscriber.force_flush()
+        except RuntimeError as error:
+            assert "OpenTelemetry log provider error" in str(error)
+        else:
+            raise AssertionError("log export unexpectedly succeeded")
+        assert subscriber.runtime_diagnostics().get("otel.logs_export_failed") is not None
+        print(origin)
+    finally:
+        subscriber.deregister("test-log-stderr")
+        subscriber.shutdown()
+""",
+        NEMO_RELAY_LOG_STDERR_FORMAT="jsonl",
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    records = [json.loads(line) for line in completed.stderr.splitlines()]
+    failures = [record for record in records if record["event"] == "otel_logs_export_failed"]
+    assert len(failures) == 1, completed.stderr
+    assert failures[0]["level"] == "error"
+    assert failures[0]["fields"]["endpoint"] == completed.stdout.strip()
+    assert "private-log-endpoint" not in completed.stderr
+
+
 def test_binding_rejects_invalid_logging_environment() -> None:
     completed = _run_nemo_relay(NEMO_RELAY_LOG="")
 
