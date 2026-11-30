@@ -4,16 +4,15 @@
 //! Terminal-only prompt adapter for first-run configuration.
 
 use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Confirm, MultiSelect};
-use toml_edit::DocumentMut;
 
 use super::model::{
-    SetupAnswers, agent_key_and_command, build_config, detect_installed_agents, home_dir,
-    plugins_edit_command, plugins_resume_command, preview_paths, read_existing_defaults,
-    save_config,
+    SetupAnswers, apply_answers, detect_installed_agents, home_dir, parse_config,
+    plugins_edit_command, plugins_resume_command, read_agents_from_doc, read_config, save_config,
+    user_config_path,
 };
 use crate::agents::CodingAgent;
 use crate::error::CliError;
@@ -22,16 +21,15 @@ use crate::error::CliError;
 ///
 /// When `agent_hint` is present, the agent picker is skipped because the command already
 /// identified the requested agent.
-pub(crate) fn prompt_user(
+fn prompt_user(
     detected_agents: &[CodingAgent],
+    configured_agents: &[CodingAgent],
     agent_hint: Option<CodingAgent>,
 ) -> Result<SetupAnswers, CliError> {
-    ensure_tty()?;
-    let defaults = read_existing_defaults().unwrap_or_default();
     crate::banner::print_intro();
     match agent_hint {
         Some(agent) => {
-            let (name, _) = agent_key_and_command(agent);
+            let name = agent.as_arg();
             println!("  Setting up {name}.");
             println!("  Re-run `nemo-relay config` later to configure additional agents.");
         }
@@ -47,7 +45,7 @@ pub(crate) fn prompt_user(
         println!();
         print_detected_agents(detected_agents);
     }
-    if defaults.has_any() {
+    if !configured_agents.is_empty() {
         println!();
         println!("  Existing config detected — current values are pre-selected.");
     }
@@ -63,7 +61,7 @@ pub(crate) fn prompt_user(
     let theme = ColorfulTheme::default();
     let agents = match agent_hint {
         Some(agent) => vec![agent],
-        None => ask_agents(&theme, detected_agents, &defaults.agents)?,
+        None => ask_agents(&theme, detected_agents, configured_agents)?,
     };
     if agents.contains(&CodingAgent::Codex) {
         print_codex_api_key_guide();
@@ -76,25 +74,31 @@ pub(super) async fn run(
     agent_hint: Option<CodingAgent>,
     explicit_plugin_path: Option<PathBuf>,
 ) -> Result<(), CliError> {
-    let detected = detect_installed_agents();
-    let answers = prompt_user(&detected, agent_hint)?;
-
+    ensure_tty()?;
     let home = home_dir().ok_or_else(|| {
         CliError::Config("cannot determine home directory (set $HOME or $USERPROFILE)".into())
     })?;
-    let doc = build_config(&answers);
-    let preview_paths = preview_paths(&home);
+    let path = user_config_path(&home);
+    let original = read_config(&path)?;
+    let mut doc = parse_config(original.as_deref())?;
+    let configured = read_agents_from_doc(&doc);
+    let answers = prompt_user(&detect_installed_agents(), &configured, agent_hint)?;
+    let remove_legacy_plugins = doc.contains_key("plugins");
+    apply_answers(&mut doc, &answers, agent_hint);
 
-    if !confirm_summary(&preview_paths, &doc)? {
+    if !confirm_summary(
+        &path,
+        &configured,
+        &answers,
+        agent_hint,
+        remove_legacy_plugins,
+    )? {
         return Err(CliError::Config("setup cancelled — no config saved".into()));
     }
 
-    let written = save_config(&doc, &home, agent_hint)?;
+    save_config(&path, original.as_deref(), &doc)?;
     println!();
-    println!("  ✓ Saved:");
-    for path in &written {
-        println!("    {}", path.display());
-    }
+    println!("  ✓ Saved {}", path.display());
     println!();
     if answers.agents.contains(&CodingAgent::Pi) {
         offer_pi_extension();
@@ -244,7 +248,7 @@ fn ensure_tty() -> Result<(), CliError> {
 fn print_detected_agents(detected: &[CodingAgent]) {
     println!("  Detected agents on $PATH:");
     for agent in detected {
-        let (name, _) = agent_key_and_command(*agent);
+        let name = agent.as_arg();
         println!("    ✓ {name}");
     }
     if detected.is_empty() {
@@ -257,21 +261,9 @@ fn ask_agents(
     detected: &[CodingAgent],
     configured: &[CodingAgent],
 ) -> Result<Vec<CodingAgent>, CliError> {
-    // Every supported agent, not a hand-written pair. Saving an unscoped result replaces
-    // the whole `[agents]` table, so an agent missing from this list is removed from the
-    // user's config by a wizard that never offered it.
     let all_supported = CodingAgent::ALL;
-    let labels: Vec<String> = all_supported
-        .iter()
-        .map(|a| {
-            let (name, _) = agent_key_and_command(*a);
-            name.to_string()
-        })
-        .collect();
-    // Pre-check: union of "already in the existing config" and "detected on $PATH". The existing
-    // entries take precedence — if the user previously deselected an agent that's on PATH, we
-    // shouldn't re-check it for them. On first run (no existing config), this falls back to
-    // pre-checking everything detected.
+    let labels = all_supported.map(CodingAgent::as_arg);
+    // Prefer the previous selections. On first run, select the detected agents.
     let defaults: Vec<bool> = if configured.is_empty() {
         all_supported.iter().map(|a| detected.contains(a)).collect()
     } else {
@@ -282,30 +274,42 @@ fn ask_agents(
     };
     let selected_idx = MultiSelect::with_theme(theme)
         .with_prompt("Which agents to observe?")
-        .items(&labels)
+        .items(labels)
         .defaults(&defaults)
         .interact()
         .map_err(setup_error)?;
     Ok(selected_idx.into_iter().map(|i| all_supported[i]).collect())
 }
 
-/// Confirms the summary with the user before writing the file. Returns true if the user accepted.
-/// Shows both the destination path(s) and the exact TOML body about to be written so the user
-/// can verify what they're committing to instead of confirming a path blind.
-pub(crate) fn confirm_summary(
-    written_paths: &[PathBuf],
-    doc: &DocumentMut,
+// Summarize the changes without printing existing configuration values, which can hold secrets.
+fn confirm_summary(
+    path: &Path,
+    configured: &[CodingAgent],
+    answers: &SetupAnswers,
+    agent_hint: Option<CodingAgent>,
+    remove_legacy_plugins: bool,
 ) -> Result<bool, CliError> {
     println!();
     println!("  ─── Summary ─────────────────────────────────────────────");
-    println!("  Will write to:");
-    for path in written_paths {
-        println!("    {}", path.display());
+    println!("  Will save to {}", path.display());
+    for agent in &answers.agents {
+        let key = agent.as_arg();
+        if configured.contains(agent) {
+            println!("    Keep existing [agents.{key}] settings");
+        } else {
+            println!("    Add [agents.{key}] with the inherited or default command");
+        }
     }
-    println!();
-    println!("  Contents:");
-    for line in doc.to_string().lines() {
-        println!("    {line}");
+    if agent_hint.is_none() {
+        for agent in configured
+            .iter()
+            .filter(|agent| !answers.agents.contains(agent))
+        {
+            println!("    Remove [agents.{}] and its settings", agent.as_arg());
+        }
+    }
+    if remove_legacy_plugins {
+        println!("    Remove legacy [plugins] settings from config.toml");
     }
     println!();
     Confirm::with_theme(&ColorfulTheme::default())
