@@ -134,7 +134,14 @@ After closing the stream, the example function returns the first chunk:
 Always close a stream after you finish reading it, including after a read
 error. Use `await stream.aclose()` in Python, `await stream.close()` in
 Node.js, or `stream.close().await` in Rust. Closing waits for producer cleanup
-and finalization. Repeated calls return the same close result.
+and finalization.
+
+In Python, finalizer errors are reported once, either while reading the stream
+to completion or by `aclose()`. After the error has been reported, later
+`aclose()` calls return normally without running the finalizer again. For
+example, if the finalizer raises `RuntimeError("fin")` during early close, the
+first `await stream.aclose()` raises that error; the second returns normally.
+In Node.js and Rust, repeated close calls return the same close result.
 
 In Node.js, both `llmStreamCallExecute` and `typedLlmStreamExecute` report
 failures at the following points:
