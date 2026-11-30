@@ -16,13 +16,15 @@ _LOG_ENVIRONMENT = (
 )
 
 
-def _run_nemo_relay(source: str = "import nemo_relay", **logging_environment: str) -> subprocess.CompletedProcess[str]:
+def _run_nemo_relay(
+    source: str = "import nemo_relay", *args: str, **logging_environment: str
+) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     for name in _LOG_ENVIRONMENT:
         environment.pop(name, None)
     environment.update(logging_environment)
     return subprocess.run(
-        [sys.executable, "-c", source],
+        [sys.executable, "-c", source, *args],
         check=False,
         capture_output=True,
         text=True,
@@ -48,6 +50,88 @@ def test_binding_disables_stderr_logging_from_environment() -> None:
 
     assert completed.returncode == 0, completed.stderr
     assert not completed.stderr
+
+
+@pytest.mark.parametrize("signal", ["logs", "metrics", "traces"])
+def test_otlp_export_failure_reports_to_stderr(signal: str) -> None:
+    completed = _run_nemo_relay(
+        """
+import socket
+import sys
+
+import nemo_relay.scope as scope
+from nemo_relay import (
+    MetricKind,
+    MetricMeasurement,
+    MetricValueType,
+    OpenTelemetryConfig,
+    OpenTelemetryLogConfig,
+    OpenTelemetryLogSubscriber,
+    OpenTelemetryMetricConfig,
+    OpenTelemetryMetricSubscriber,
+    OpenTelemetrySubscriber,
+)
+from nemo_relay.scope import ScopeType
+
+signal = sys.argv[1]
+with socket.socket() as collector:
+    # Reserve a port without listening so the exporter gets a connection failure.
+    collector.bind(("127.0.0.1", 0))
+    origin = f"http://127.0.0.1:{collector.getsockname()[1]}"
+    endpoint = f"{origin}/v1/{signal}"
+    if signal == "metrics":
+        config = OpenTelemetryMetricConfig(endpoint)
+        config.export_interval_millis = 600_000
+        subscriber = OpenTelemetryMetricSubscriber(config)
+    else:
+        endpoint += "?token=private-otlp-endpoint"
+        if signal == "logs":
+            config = OpenTelemetryLogConfig(endpoint)
+            config.scheduled_delay_millis = 600_000
+            subscriber = OpenTelemetryLogSubscriber(config)
+        else:
+            subscriber = OpenTelemetrySubscriber(OpenTelemetryConfig("full", endpoint))
+
+    subscriber.register("test-otlp-stderr")
+    try:
+        with scope.scope("agent", ScopeType.Agent) as handle:
+            scope.event("mark", handle=handle, data={})
+            scope.metric(
+                "metrics",
+                [MetricMeasurement("counter", MetricKind.Counter, MetricValueType.U64, 1)],
+                handle=handle,
+            )
+        try:
+            subscriber.force_flush()
+        except RuntimeError as error:
+            assert "provider error" in str(error)
+        else:
+            raise AssertionError(f"{signal} export unexpectedly succeeded")
+        assert subscriber.runtime_diagnostics().get(f"otel.{signal}_export_failed") is not None
+        print(origin)
+    finally:
+        subscriber.deregister("test-otlp-stderr")
+        try:
+            subscriber.shutdown()
+        except RuntimeError as error:
+            # The metric reader can attempt one more export during shutdown.
+            assert signal == "metrics" and "metric provider error" in str(error)
+""",
+        signal,
+        NEMO_RELAY_LOG_STDERR_FORMAT="jsonl",
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    records = [json.loads(line) for line in completed.stderr.splitlines()]
+    failures = [record for record in records if record["event"] == f"otel_{signal}_export_failed"]
+    assert failures, completed.stderr
+    origin = completed.stdout.strip()
+    expected_endpoint = f"{origin}/v1/metrics" if signal == "metrics" else origin
+    for failure in failures:
+        assert failure["level"] == "error"
+        assert failure["target"] == "nemo_relay.observability"
+        assert failure["fields"]["endpoint"] == expected_endpoint
+    assert "private-otlp-endpoint" not in completed.stderr
 
 
 def test_binding_rejects_invalid_logging_environment() -> None:
