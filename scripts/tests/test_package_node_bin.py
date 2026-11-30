@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from subprocess import CompletedProcess
 from typing import IO
 from unittest.mock import patch
 
@@ -105,7 +106,20 @@ class PackageNodeBinTests(unittest.TestCase):
             (node_dir / binary_name).write_bytes(b"native")
 
             platform = PACKAGE_NODE_BIN.PLATFORMS["linux-amd64"]
-            native = PACKAGE_NODE_BIN.build_native_package(node_dir, platform, "0.7.0-rc.1", output)
+            symbols = """Symbol table '.dynsym' contains 4 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND
+     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND memcpy@GLIBC_2.17 (2)
+     2: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND napi_get_version
+     3: 0000000000000000     0 FUNC    GLOBAL DEFAULT   14 example@@GLIBC_2.38
+"""
+            with (
+                patch.object(PACKAGE_NODE_BIN.shutil, "which", return_value="readelf"),
+                patch.object(PACKAGE_NODE_BIN.subprocess, "run", return_value=CompletedProcess([], 0, symbols, "")),
+            ):
+                native = PACKAGE_NODE_BIN.build_native_package(
+                    node_dir, platform, "0.7.0-rc.1", output, max_glibc_version="2.17"
+                )
             metapackage = PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0-rc.1", output)
 
             self.assertEqual(native.name, "nemo-relay-node-npm-linux-x64-0.7.0-rc.1.tgz")
@@ -156,6 +170,29 @@ class PackageNodeBinTests(unittest.TestCase):
                 self.assertTrue(
                     all(version == "0.7.0+deadbeef" for version in manifest["optionalDependencies"].values())
                 )
+
+    def test_rejects_incompatible_gnu_addon_before_packing(self) -> None:
+        symbols = """Symbol table '.dynsym' contains 4 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND
+     1: 0000000000000000     0 NOTYPE  GLOBAL DEFAULT  UND __isoc23_strtol
+     2: 0000000000000000     0 NOTYPE  GLOBAL DEFAULT  UND __isoc23_sscanf
+     3: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND getrandom@GLIBC_2.25 (2)
+"""
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            patch.object(PACKAGE_NODE_BIN.shutil, "which", return_value="readelf"),
+            patch.object(PACKAGE_NODE_BIN.subprocess, "run", return_value=CompletedProcess([], 0, symbols, "")),
+        ):
+            output = Path(temporary)
+            platform = PACKAGE_NODE_BIN.PLATFORMS["linux-arm64"]
+            (output / "package.json").write_text("{}")
+            (output / platform.binary).write_bytes(b"native")
+            with self.assertRaisesRegex(
+                ValueError, r"glibc 2\.17 baseline: __isoc23_sscanf, __isoc23_strtol, getrandom@GLIBC_2\.25"
+            ):
+                PACKAGE_NODE_BIN.build_native_package(output, platform, "1.0.0", output, max_glibc_version="2.17")
+            self.assertEqual(list(output.glob("*.tgz")), [])
 
 
 if __name__ == "__main__":

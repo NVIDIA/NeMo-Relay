@@ -263,6 +263,11 @@ just --set output_dir "$PWD/target/release-artifacts" --set ref_name 0.1.0 packa
 just --set output_dir "$PWD/target/release-artifacts" --set ref_name 0.1.0 package-python-sdist
 ```
 
+For a GNU/Linux Node package, install `cargo-zigbuild`, `readelf`, and the Rust
+target for the package architecture. Add `--set node_build_strategy zig` and
+`--set node_target x86_64-unknown-linux-gnu` to the `package-node` command on
+x86_64. Use `aarch64-unknown-linux-gnu` on ARM64.
+
 Be aware that the local packaging recipes intentionally rewrite version fields
 in place while they build artifacts. In a disposable CI workspace that is fine.
 In a local checkout, restore those temporary manifest edits before continuing if
@@ -303,7 +308,9 @@ The release pipeline then:
    - `package-rust` packs the published Rust crates for local validation.
    - `package-node` packs one native npm Node.js package per supported platform,
      including GNU and musl Linux packages for x86_64 and ARM64, and creates the
-     JavaScript and TypeScript metapackage once.
+     JavaScript and TypeScript metapackage once. GNU release builds target
+     glibc 2.17 via Zig. Packaging checks the native module's glibc imports with
+     `readelf`, and CI smoke-tests both GNU packages on Debian 12.
    - `package-openclaw` packs the npm OpenClaw plugin package.
    - `package-python` builds platform `nemo-relay` wheels, including
      `musllinux_1_2_x86_64` and `musllinux_1_2_aarch64` wheels.
