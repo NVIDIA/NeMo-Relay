@@ -36,9 +36,17 @@ pub(crate) struct SupervisedChild {
 
 impl SupervisedChild {
     /// Spawns a command into an independently terminable process tree.
+    #[cfg(test)]
     pub(crate) async fn spawn(command: &mut tokio::process::Command) -> std::io::Result<Self> {
+        Self::spawn_with_cleanup(command, &[]).await
+    }
+
+    pub(crate) async fn spawn_with_cleanup(
+        command: &mut tokio::process::Command,
+        temp_dirs: &[std::path::PathBuf],
+    ) -> std::io::Result<Self> {
         command.kill_on_drop(true);
-        let (child, tree) = platform::spawn(command).await.inspect_err(|_| {
+        let (child, tree) = platform::spawn(command, temp_dirs).await.inspect_err(|_| {
             diag::failure(
                 Operation::Child,
                 CliFailureCode::ChildSpawn,

@@ -5841,6 +5841,128 @@ while True:
 }
 
 #[cfg(unix)]
+#[test]
+fn cli_sigkill_cleans_agent_descendants_and_temporary_directories() {
+    for (agent_name, version, temp_prefix) in [
+        (
+            "claude",
+            "2.1.300 (Claude Code)",
+            Some("nemo-relay-claude-plugin-"),
+        ),
+        (
+            "codex",
+            "codex-cli 0.150.0",
+            Some("nemo-relay-codex-hooks-"),
+        ),
+        ("pi", "1.6.0", None),
+    ] {
+        // Spaces and shell metacharacters must remain literal cleanup arguments.
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let tmp = root.join("tmp ' $ watchdog");
+        std::fs::create_dir(&tmp).unwrap();
+        let unrelated = tmp.join("unrelated-run");
+        std::fs::create_dir(&unrelated).unwrap();
+        std::fs::write(unrelated.join("keep"), "unrelated run").unwrap();
+        let pids = root.join("agent-pids");
+        // An inline Python wrapper avoids platform security checks on newly created executables.
+        // The final host token also exercises the supported wrapper-command launch path.
+        let program = base64::engine::general_purpose::STANDARD.encode(format!(
+            r#"import os, subprocess, sys
+if sys.argv[-1] == "--version":
+    print("{version}")
+    sys.exit(0)
+descendant = subprocess.Popen(["/bin/sleep", "60"])
+path = os.environ["NEMO_RELAY_TEST_AGENT_PIDS"]
+with open(path + ".tmp", "w") as output:
+    output.write(f"{{os.getpid()}} {{descendant.pid}}")
+os.replace(path + ".tmp", path)
+os.execl("/bin/sleep", "sleep", "60")
+"#
+        ));
+        let config = root.join("config.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[agents.{agent_name}]\ncommand = {}\n",
+                toml_basic_string(&format!(
+                    "python3 -c exec(__import__('base64').b64decode('{program}')) {agent_name}"
+                ))
+            ),
+        )
+        .unwrap();
+        let plugins = root.join("plugins.toml");
+        std::fs::write(&plugins, "version = 1\ncomponents = []\n").unwrap();
+        let mut relay = ChildGuard::new(
+            Command::new(gateway_bin())
+                .current_dir(root)
+                .env_clear()
+                .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+                .arg("--config")
+                .arg(&config)
+                .arg("--plugin-config-path")
+                .arg(&plugins)
+                .arg(agent_name)
+                .env("HOME", root)
+                .env("XDG_CONFIG_HOME", root.join("xdg"))
+                .env("TMPDIR", &tmp)
+                .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+                .env("NEMO_RELAY_TEST_AGENT_PIDS", &pids)
+                .env(
+                    "NEMO_RELAY_PI_EXTENSION",
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/pi-extension"),
+                )
+                .env("PI_CODING_AGENT_DIR", root.join("pi-home"))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        wait_for_agent_pid_file(relay.child_mut(), &pids, agent_name);
+        let supervised_pids: Vec<i32> = std::fs::read_to_string(&pids)
+            .unwrap()
+            .split_whitespace()
+            .map(|pid| pid.parse().unwrap())
+            .collect();
+        assert_eq!(supervised_pids.len(), 2);
+        let run_dirs: Vec<_> = std::fs::read_dir(&tmp)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path != &unrelated)
+            .collect();
+        if let Some(prefix) = temp_prefix {
+            assert!(
+                run_dirs.iter().any(|path| path
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with(prefix)),
+                "missing {agent_name} launch directory"
+            );
+        }
+        // Killing only Relay must also stop a descendant holding inherited standard streams.
+        relay.child_mut().kill().unwrap();
+        assert!(!relay.wait().success());
+        for pid in supervised_pids {
+            assert_process_exits(pid, "SIGKILL");
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while run_dirs.iter().any(|path| path.exists()) {
+            assert!(
+                Instant::now() < deadline,
+                "{agent_name} temporary launch directory survived SIGKILL"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(
+            std::fs::read_to_string(unrelated.join("keep")).unwrap(),
+            "unrelated run"
+        );
+    }
+}
+
+#[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 fn assert_non_tty_signal_forwarding(
     root: &Path,
