@@ -66,6 +66,9 @@ for setup and login-specific options.
 
 ## Run Syntax
 
+After the agent exits, Relay preserves its exit code even if gateway shutdown
+reports an exporter delivery failure. Relay logs shutdown failures separately.
+
 Use an explicit executable after `--`:
 
 ```bash

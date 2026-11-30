@@ -310,8 +310,15 @@ async fn supervise_prepared_run_with_target(
         status = child.wait() => {
             let restore = prepared.restore();
             let server_result = running_server.stop().await;
+            if let Err(error) = server_result {
+                log::warn!(
+                    target: "nemo_relay.agent",
+                    event = "agent_gateway_shutdown_failed",
+                    error_kind = error.log_kind();
+                    "Gateway shutdown failed after the agent exited: {error}"
+                );
+            }
             restore?;
-            server_result?;
             Ok(exit_code(status?))
         }
         gateway_result = running_server.wait() => {
