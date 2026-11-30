@@ -121,6 +121,41 @@ fn test_propagation_context_with_root_as_parent_uses_one_synthetic_root() {
 }
 
 #[test]
+fn test_only_local_scope_stacks_have_an_implicit_root() {
+    let local = create_scope_stack();
+    let agent = ScopeHandle::builder()
+        .name("agent")
+        .scope_type(ScopeType::Agent)
+        .build();
+    let agent_uuid = agent.uuid;
+    local.write().unwrap().push(agent);
+    let local = local.read().unwrap();
+    assert!(local.is_implicit_root(local.root_uuid()));
+    assert!(!local.is_implicit_root(agent_uuid));
+
+    let root_uuid = Uuid::now_v7();
+    for (root, parent_uuid) in [
+        (Some(root_uuid), Uuid::now_v7()),
+        (Some(root_uuid), root_uuid),
+        (None, Uuid::now_v7()),
+    ] {
+        let imported = create_scope_stack_from_propagation(&PropagationContext {
+            version: PropagationContext::VERSION,
+            root_uuid: root,
+            parent_uuid,
+            traceparent: None,
+            tracestate: None,
+        })
+        .unwrap();
+        let imported = imported.read().unwrap();
+        assert!(
+            !imported.is_implicit_root(imported.root_uuid()),
+            "root {root:?} with parent {parent_uuid}"
+        );
+    }
+}
+
+#[test]
 fn test_propagation_context_rejects_invalid_wire_values() {
     for context in [
         PropagationContext {

@@ -107,6 +107,12 @@ impl nemo_relay_observability::host::ObservabilityHost for RuntimeObservabilityH
             .map(|stack| stack.root_uuid() == parent || stack.is_propagated_parent(parent))
             .unwrap_or(false)
     }
+    fn is_implicit_root(&self, root: uuid::Uuid) -> bool {
+        nemo_relay_runtime::api::runtime::current_scope_stack()
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_implicit_root(root)
+    }
     fn record_plugin_diagnostic(
         &self,
         diagnostic: nemo_relay_plugin::component::RuntimeDiagnostic,

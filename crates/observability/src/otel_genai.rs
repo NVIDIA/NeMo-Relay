@@ -274,8 +274,12 @@ pub(crate) fn push_conversation_attribute(attributes: &mut Vec<KeyValue>, event:
             "thread_id",
         ],
     )
-    .or_else(|| event.propagation_root_uuid().map(|root| root.to_string()))
-    {
+    .or_else(|| {
+        event
+            .propagation_root_uuid()
+            .filter(|root| !event.host.is_implicit_root(*root))
+            .map(|root| root.to_string())
+    }) {
         attributes.push(KeyValue::new(
             semconv::GEN_AI_CONVERSATION_ID,
             conversation_id,
