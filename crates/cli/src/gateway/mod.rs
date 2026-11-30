@@ -30,11 +30,9 @@ use nemo_relay_codecs::resolve::{
 use nemo_relay_diagnostics::{CliFailureCode, FailureClass, SuccessCode};
 use nemo_relay_runtime::api::llm::gateway::{
     ResponseCompletionFn, execute as execute_gateway_stream,
+    execute_buffered as execute_gateway_buffered,
 };
-use nemo_relay_runtime::api::llm::{
-    LlmCallExecuteParams, LlmRequest, LlmStreamCallExecuteParams,
-    llm_call_execute_with_cancellation,
-};
+use nemo_relay_runtime::api::llm::{LlmCallExecuteParams, LlmRequest, LlmStreamCallExecuteParams};
 use nemo_relay_runtime::api::runtime::{
     LlmCodecIdentity, LlmExecutionNextFn, LlmFinalizerFn, LlmJsonStream, LlmStreamExecutionNextFn,
     LlmStreamInner, TASK_SCOPE_STACK,
@@ -932,7 +930,7 @@ async fn run_managed_buffered(
         .build();
     let result = TASK_SCOPE_STACK
         .scope(scope_stack, async move {
-            llm_call_execute_with_cancellation(params, Some(cancelled)).await
+            execute_gateway_buffered(params, cancelled).await
         })
         .await;
     match result {

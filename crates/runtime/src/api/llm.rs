@@ -1709,10 +1709,7 @@ pub async fn llm_call_execute(params: LlmCallExecuteParams) -> Result<Json> {
 }
 
 /// Runs [`llm_call_execute`], recording a dropped call as `UNSET` once `cancelled` is set.
-///
-/// Internal API for the gateway, which knows when a client disconnected.
-#[doc(hidden)]
-pub async fn llm_call_execute_with_cancellation(
+async fn llm_call_execute_with_cancellation(
     params: LlmCallExecuteParams,
     cancelled: Option<Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<Json> {
@@ -1967,6 +1964,14 @@ pub mod gateway {
 
     /// Internal callback for saving gateway response state before sanitization.
     pub type ResponseCompletionFn = crate::api::runtime::callbacks::LlmStreamResponseCompletionFn;
+
+    /// Run a buffered gateway call, recording a dropped call as `UNSET` once `cancelled` is set.
+    pub async fn execute_buffered(
+        params: LlmCallExecuteParams,
+        cancelled: Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Json> {
+        super::llm_call_execute_with_cancellation(params, Some(cancelled)).await
+    }
 
     /// Run a gateway stream and save response state before sanitization.
     pub async fn execute(
