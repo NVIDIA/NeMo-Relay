@@ -3979,6 +3979,153 @@ fn cli_doctor_plugin_accepts_json_flag() {
     );
 }
 
+fn sidecar_check(checks: &serde_json::Value) -> &serde_json::Value {
+    checks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["name"] == "Sidecar health")
+        .expect("missing sidecar health check")
+}
+
+fn write_doctor_integration_fixtures(home: &Path, bind: SocketAddr) {
+    use serde_json::json;
+
+    let install_dir = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/nemo-relay/plugins")
+    } else {
+        home.join("nemo-relay/plugins")
+    };
+    for host in ["codex", "claude-code"] {
+        let marketplace = install_dir.join(format!("{host}-marketplace"));
+        let plugin = marketplace.join("plugins/nemo-relay-plugin");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(
+            plugin.join(".nemo-relay-generation"),
+            format!("{ACTIVE_GENERATION_TOKEN}\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            install_dir.join(format!("{host}.json")),
+            json!({ "marketplaceRoot": marketplace, "pluginRoot": plugin }).to_string(),
+        )
+        .unwrap();
+        let server = json!({ "env": { "NEMO_RELAY_GATEWAY_BIND": bind.to_string() } });
+        let manifest = if host == "codex" {
+            json!({ "nemo-relay": server })
+        } else {
+            json!({ "mcpServers": { "nemo-relay": server } })
+        };
+        std::fs::write(plugin.join(".mcp.json"), manifest.to_string()).unwrap();
+    }
+}
+
+fn run_integration_doctor(home: &Path, args: &[&str]) -> Output {
+    Command::new(gateway_bin())
+        .current_dir(home)
+        .env("HOME", home)
+        .env("LOCALAPPDATA", home)
+        .env("XDG_DATA_HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .env("XDG_RUNTIME_DIR", home.join("runtime"))
+        .env("TMPDIR", home)
+        .env("PATH", home)
+        .arg("doctor")
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn integration_doctor_report(home: &Path, args: &[&str]) -> serde_json::Value {
+    serde_json::from_slice(&run_integration_doctor(home, args).stdout).unwrap()
+}
+
+fn assert_doctor_skips_the_sidecar_probe(home: &Path, foreign: &TcpListener) {
+    let output = integration_doctor_report(home, &["--offline", "--json"]);
+    let plugins = output["host_plugins"].as_array().unwrap();
+    assert_eq!(plugins.len(), 2);
+    for plugin in plugins {
+        let check = sidecar_check(&plugin["checks"]);
+        assert_eq!(check["ok"], true);
+        assert_eq!(check["details"], "skipped in offline mode");
+    }
+
+    let output = integration_doctor_report(home, &["--plugin", "codex", "--offline", "--json"]);
+    assert_eq!(output["checks"]["sidecar_health"], "not_checked_offline");
+    foreign.set_nonblocking(true).unwrap();
+    assert_eq!(
+        foreign.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+fn assert_doctor_reports_conflict_in_json(home: &Path, bind: SocketAddr, remediation: &str) {
+    let output = integration_doctor_report(home, &["--json"]);
+    let plugins = output["host_plugins"].as_array().unwrap();
+    assert_eq!(plugins.len(), 2);
+    for plugin in plugins {
+        let check = sidecar_check(&plugin["checks"]);
+        assert_eq!(check["ok"], false);
+        let details = check["details"].as_str().unwrap();
+        assert!(details.contains(&format!("http://{bind}")), "{details}");
+        assert!(details.contains(remediation), "{details}");
+        if listeners::IS_OS_SUPPORTED {
+            let pid = std::process::id();
+            assert!(details.contains(&format!("PID {pid}")), "{details}");
+        }
+    }
+
+    let output = integration_doctor_report(home, &["--plugin", "codex", "--json"]);
+    assert_eq!(output["ok"], false);
+    assert_eq!(output["checks"]["sidecar_health"], "port_conflict");
+}
+
+#[test]
+fn cli_doctor_reports_the_installed_integrations_gateway_port_conflict() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = foreign.local_addr().unwrap();
+    write_doctor_integration_fixtures(home, bind);
+    assert_doctor_skips_the_sidecar_probe(home, &foreign);
+
+    let remediation = "stop that service or configure another port";
+    let output = run_integration_doctor(home, &[]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains(remediation), "{text}");
+    assert!(!text.contains("All checks passed"), "{text}");
+
+    let output = run_integration_doctor(home, &["--plugin", "codex"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("Sidecar health: failed"), "{text}");
+    assert!(text.contains(remediation), "{text}");
+
+    assert_doctor_reports_conflict_in_json(home, bind, remediation);
+    assert!(
+        !home
+            .join("xdg/nemo-relay/bootstrap/fingerprint-hmac.key")
+            .exists()
+    );
+
+    drop(foreign);
+    let codex_json = ["--plugin", "codex", "--json"];
+    let output = integration_doctor_report(home, &codex_json);
+    assert_eq!(output["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert_eq!(sidecar_check(&output["readiness_checks"])["ok"], true);
+
+    let (mut mcp, stdin) = start_mcp_client_with_idle_timeout(home, bind, "30");
+    let owner = wait_for_owned_sidecar(home, None);
+    let healthy = integration_doctor_report(home, &codex_json);
+    drop(stdin);
+    let mcp_exit = wait_child(&mut mcp);
+    stop_owned_sidecar(&owner);
+    assert!(mcp_exit.success());
+    assert_eq!(healthy["checks"]["sidecar_health"], "running");
+    assert_eq!(sidecar_check(&healthy["readiness_checks"])["ok"], true);
+}
+
 #[test]
 fn cli_easy_path_invokes_setup_when_no_config_found() {
     // When no config exists anywhere, the easy path fires setup. In a non-TTY test

@@ -183,6 +183,30 @@ fn health_probe_classifies_invalid_and_malformed_endpoints_as_unavailable_or_for
 }
 
 #[test]
+fn listener_inspection_requires_a_proof_even_for_a_relay_health_response() {
+    let temp = tempfile::tempdir().unwrap();
+    let _environment = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(temp.path().as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+    ]);
+    BootstrapChallengeKey::load().unwrap();
+    let body = serde_json::json!({
+        "status": "ok",
+        "service": "nemo-relay",
+        "bootstrap_protocol": BOOTSTRAP_PROTOCOL_VERSION,
+        "instance_id": "unverified-listener"
+    })
+    .to_string();
+    let response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let (url, _, server) = serve_once(response.as_bytes());
+    assert_eq!(inspect_listener(&url), RelayHealth::Foreign);
+    server.join().unwrap();
+}
+
+#[test]
 fn loopback_helpers_normalize_localhost_and_ipv6_authorities() {
     assert_eq!(
         loopback_bind("http://localhost:47632").unwrap(),

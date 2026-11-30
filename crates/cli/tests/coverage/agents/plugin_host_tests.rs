@@ -2705,13 +2705,12 @@ supports_websockets = false
 }
 
 #[test]
-fn plugin_host_doctor_reports_lazy_claude_status() {
+fn plugin_host_doctor_reports_missing_claude_provider_routing() {
     let dir = tempdir().unwrap();
     let _home = HomeScope::enter(dir.path());
 
     let report = doctor_plugin_json(CodingAgent::ClaudeCode, DEFAULT_URL, dir.path()).unwrap();
     assert_eq!(report["ok"], json!(false));
-    assert_eq!(report["sidecar_health"], json!("not_running_mcp_start"));
     assert_eq!(report["checks"]["claude_provider_routing"], json!(false));
 }
 
@@ -5071,13 +5070,8 @@ fn plugin_host_entrypoints_report_json() {
     .unwrap();
 
     let report = doctor_plugin_json(CodingAgent::ClaudeCode, DEFAULT_URL, &plugin_root).unwrap();
-    assert_eq!(report["sidecar_health"], json!("not_running_mcp_start"));
     assert_eq!(report["checks"]["claude_provider_routing"], json!(true));
     let codex_report = doctor_plugin_json(CodingAgent::Codex, DEFAULT_URL, &plugin_root).unwrap();
-    assert_eq!(
-        codex_report["sidecar_health"],
-        json!("not_running_mcp_start")
-    );
     assert_eq!(codex_report["checks"]["codex_provider_alias"], json!(false));
     assert_eq!(codex_report["checks"]["codex_hooks"], json!(false));
     assert!(

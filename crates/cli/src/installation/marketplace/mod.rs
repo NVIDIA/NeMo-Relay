@@ -13,6 +13,7 @@ pub(crate) use spec::{MarketplaceHost, PluginSetupSnapshot};
 
 use std::collections::HashMap;
 use std::fs;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -20,7 +21,13 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::bootstrap::{
+    FOREIGN_LISTENER_REMEDIATION, INCOMPATIBLE_GATEWAY_REMEDIATION, foreign_listener_message,
+    incompatible_relay_message,
+};
+use crate::doctor::DoctorProbeMode;
 use crate::error::CliError;
+use crate::gateway::client::{RelayHealth, inspect_listener};
 use crate::installation::generation::{
     GENERATION_FILE_NAME, GenerationRetirement, InstallGeneration,
 };
@@ -315,9 +322,12 @@ pub(crate) fn collect_marketplace_readiness(
     host: impl MarketplaceHost,
     options: &PluginInstallOptions,
     runner: &dyn CommandRunner,
+    probe_mode: DoctorProbeMode,
 ) -> HostPluginReadiness {
     let setup_runner = HostPluginSetupRunner::new(host);
-    collect_host_plugin_readiness(host, options, runner, &setup_runner)
+    let mut readiness = collect_host_plugin_readiness(host, options, runner, &setup_runner);
+    append_sidecar_health(&mut readiness, probe_mode);
+    readiness
 }
 
 pub(crate) fn install(
@@ -451,9 +461,10 @@ pub(crate) fn plugin_doctor_options(install_dir: Option<PathBuf>) -> PluginInsta
 pub(crate) fn doctor_marketplace_integration(
     host: impl MarketplaceHost,
     options: &PluginInstallOptions,
+    probe_mode: DoctorProbeMode,
 ) -> Result<(), CliError> {
-    run_for_host(host, options, doctor_host)?;
-    Ok(())
+    let readiness = collect_marketplace_readiness(host, options, &RealCommandRunner, probe_mode);
+    print_host_readiness(host, &readiness).map_err(CliError::Install)
 }
 
 fn run_for_host<H, F>(
@@ -479,10 +490,10 @@ where
 pub(crate) fn doctor_marketplace_report(
     host: impl MarketplaceHost,
     options: &PluginInstallOptions,
-) -> Result<Value, CliError> {
-    let runner = RealCommandRunner;
-    let setup_runner = HostPluginSetupRunner::new(host);
-    doctor_host_json_value(host, options, &runner, &setup_runner).map_err(CliError::Install)
+    probe_mode: DoctorProbeMode,
+) -> Value {
+    let readiness = collect_marketplace_readiness(host, options, &RealCommandRunner, probe_mode);
+    host_readiness_json(&readiness)
 }
 
 pub(crate) fn default_marketplace_install_dir() -> PathBuf {
@@ -1952,13 +1963,10 @@ fn uninstall_host_with_setup_override(
     Ok(())
 }
 
-fn doctor_host(
+fn print_host_readiness(
     host: impl MarketplaceHost,
-    options: &PluginInstallOptions,
-    runner: &dyn CommandRunner,
-    setup_runner: &dyn PluginSetupRunner,
+    readiness: &HostPluginReadiness,
 ) -> Result<(), String> {
-    let readiness = collect_host_plugin_readiness(host, options, runner, setup_runner);
     println!("host: {}", readiness.host);
     println!("state: {}", readiness.state_path.display());
     if let Some(path) = &readiness.marketplace {
@@ -1980,13 +1988,7 @@ fn doctor_host(
     })
 }
 
-fn doctor_host_json_value(
-    host: impl MarketplaceHost,
-    options: &PluginInstallOptions,
-    runner: &dyn CommandRunner,
-    setup_runner: &dyn PluginSetupRunner,
-) -> Result<Value, String> {
-    let readiness = collect_host_plugin_readiness(host, options, runner, setup_runner);
+fn host_readiness_json(readiness: &HostPluginReadiness) -> Value {
     let host_registration_ok = readiness.host_plugin_registered == Some(true)
         && readiness.host_marketplace_registered == Some(true)
         && !readiness.host_marketplace_unloadable;
@@ -1998,7 +2000,7 @@ fn doctor_host_json_value(
     if readiness.host_marketplace_unloadable {
         host_registration["host_marketplace_unloadable"] = json!(true);
     }
-    Ok(json!({
+    json!({
         "ok": readiness.ok(),
         "host": readiness.host,
         "remediation": readiness.remediation,
@@ -2009,7 +2011,7 @@ fn doctor_host_json_value(
         "checks": readiness.plugin_setup,
         "state_path": readiness.state_path,
         "readiness_checks": readiness.checks
-    }))
+    })
 }
 
 fn collect_host_plugin_readiness(
@@ -2195,14 +2197,8 @@ fn collect_host_plugin_readiness(
 }
 
 fn append_plugin_setup_checks(readiness: &mut HostPluginReadiness, report: &Value) {
-    if let Some(health) = report.get("sidecar_health").and_then(Value::as_str) {
-        readiness.push("Sidecar health", Ok(health.to_string()));
-    }
     if let Some(checks) = report.get("checks").and_then(Value::as_object) {
         for (name, value) in checks {
-            if name == "sidecar_running" {
-                continue;
-            }
             let details = name.replace('_', " ");
             readiness.push(
                 details,
@@ -2214,6 +2210,81 @@ fn append_plugin_setup_checks(readiness: &mut HostPluginReadiness, report: &Valu
             );
         }
     }
+}
+
+fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: DoctorProbeMode) {
+    let Some(bind) = readiness.plugin.as_deref().and_then(installed_mcp_bind) else {
+        return; // The generated MCP manifest has its own readiness check.
+    };
+    let url = format!("http://{bind}");
+    let (status, result) = if probe_mode.is_offline() {
+        ("not_checked_offline", Ok("skipped in offline mode".into()))
+    } else {
+        match inspect_listener(&url) {
+            RelayHealth::Compatible => ("running", Ok("running".into())),
+            RelayHealth::Unavailable => {
+                ("not_running_mcp_start", Ok("not_running_mcp_start".into()))
+            }
+            RelayHealth::Foreign => (
+                "port_conflict",
+                Err((
+                    foreign_listener_message(&url, listener_pid(bind)),
+                    FOREIGN_LISTENER_REMEDIATION,
+                )),
+            ),
+            RelayHealth::Incompatible => (
+                "incompatible_gateway",
+                Err((
+                    incompatible_relay_message(&url),
+                    INCOMPATIBLE_GATEWAY_REMEDIATION,
+                )),
+            ),
+        }
+    };
+    if let Some(setup) = &mut readiness.plugin_setup {
+        setup["sidecar_health"] = json!(status);
+        setup["checks"]["sidecar_running"] = json!(status == "running");
+        if result.is_err() {
+            setup["ok"] = json!(false);
+        }
+    }
+    let result = result.map_err(|(details, remediation)| {
+        if readiness.ok() {
+            readiness.remediation = remediation.into();
+        }
+        details
+    });
+    readiness.push("Sidecar health", result);
+}
+
+fn installed_mcp_bind(plugin_root: &Path) -> Option<SocketAddr> {
+    let raw = fs::read(plugin_mcp_config_path(plugin_root)).ok()?;
+    let manifest: Value = serde_json::from_slice(&raw).ok()?;
+    let server = manifest
+        .get("mcpServers")
+        .unwrap_or(&manifest)
+        .get(crate::mcp::SERVER_NAME)?;
+    let bind: SocketAddr = server["env"]
+        .get("NEMO_RELAY_GATEWAY_BIND")
+        .map_or(Some(crate::bootstrap::DEFAULT_BIND), Value::as_str)?
+        .parse()
+        .ok()?;
+    (bind.ip().is_loopback() && bind.port() != 0).then_some(bind)
+}
+
+fn listener_pid(bind: SocketAddr) -> Option<u32> {
+    let listeners = listeners::get_all().ok()?;
+    let bind_ip = bind.ip().to_canonical();
+    let mut pids = listeners.iter().filter_map(|listener| {
+        let ip = listener.socket.ip().to_canonical();
+        (listener.protocol == listeners::Protocol::TCP
+            && listener.socket.port() == bind.port()
+            && (ip == bind_ip || (ip.is_unspecified() && ip.is_ipv4() == bind_ip.is_ipv4()))
+            && listener.process.pid != 0)
+            .then_some(listener.process.pid)
+    });
+    let pid = pids.next()?;
+    pids.all(|other| other == pid).then_some(pid)
 }
 
 fn without_version(mut value: Value) -> Value {

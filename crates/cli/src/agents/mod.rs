@@ -10,6 +10,8 @@ pub(crate) mod shared;
 
 use semver::Version;
 
+use crate::doctor::DoctorProbeMode;
+
 /// Coding-agent hosts supported by the CLI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum CodingAgent {
@@ -710,15 +712,17 @@ pub(crate) fn uninstallable_integrations(
 pub(crate) fn doctor_integration(
     agent: CodingAgent,
     options: &crate::installation::marketplace::state::PluginInstallOptions,
+    probe_mode: DoctorProbeMode,
 ) -> Result<(), crate::error::CliError> {
-    crate::installation::marketplace::doctor_marketplace_integration(agent, options)
+    crate::installation::marketplace::doctor_marketplace_integration(agent, options, probe_mode)
 }
 
 pub(crate) fn doctor_integration_report(
     agent: CodingAgent,
     options: &crate::installation::marketplace::state::PluginInstallOptions,
-) -> Result<serde_json::Value, crate::error::CliError> {
-    crate::installation::marketplace::doctor_marketplace_report(agent, options)
+    probe_mode: DoctorProbeMode,
+) -> serde_json::Value {
+    crate::installation::marketplace::doctor_marketplace_report(agent, options, probe_mode)
 }
 
 struct PendingIntegrationReadiness {
@@ -727,15 +731,16 @@ struct PendingIntegrationReadiness {
     receiver: std::sync::mpsc::Receiver<crate::installation::marketplace::HostPluginReadiness>,
 }
 
-pub(crate) fn collect_default_integration_readiness()
--> Vec<crate::installation::marketplace::HostPluginReadiness> {
+pub(crate) fn collect_default_integration_readiness(
+    probe_mode: DoctorProbeMode,
+) -> Vec<crate::installation::marketplace::HostPluginReadiness> {
     const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
     let install_dir = crate::installation::marketplace::default_marketplace_install_dir();
     let agents = installed_integrations(&CodingAgent::ALL, Some(&install_dir), false);
     let pending = agents
         .into_iter()
-        .map(|agent| spawn_integration_readiness(agent, install_dir.clone()))
+        .map(|agent| spawn_integration_readiness(agent, install_dir.clone(), probe_mode))
         .collect::<Vec<_>>();
     let deadline = std::time::Instant::now() + TIMEOUT;
     pending
@@ -794,6 +799,7 @@ pub(crate) fn receive_integration_readiness_for_test(
 fn spawn_integration_readiness(
     agent: CodingAgent,
     install_dir: PathBuf,
+    probe_mode: DoctorProbeMode,
 ) -> PendingIntegrationReadiness {
     let state_path = crate::installation::marketplace::marketplace_state_path(agent, &install_dir);
     let worker_install_dir = install_dir.clone();
@@ -808,7 +814,7 @@ fn spawn_integration_readiness(
         };
         let runner = crate::installation::marketplace::host::RealCommandRunner;
         let readiness = crate::installation::marketplace::collect_marketplace_readiness(
-            agent, &options, &runner,
+            agent, &options, &runner, probe_mode,
         );
         let _ = sender.send(readiness);
     });
@@ -924,14 +930,12 @@ pub(crate) fn doctor_plugin_json(
     plugin_root: &Path,
 ) -> Result<Value, String> {
     let plugin_binary = current_exe().ok().is_some_and(|path| path.exists());
-    let sidecar_running = healthz(gateway_url);
     let (checks, ok, codex_trust) = match agent {
         CodingAgent::ClaudeCode => {
             let provider = claude_settings_base_url().as_deref() == Some(gateway_url);
             (
                 json!({
                     "plugin_binary": plugin_binary,
-                    "sidecar_running": sidecar_running,
                     "claude_provider_routing": provider
                 }),
                 plugin_binary && provider,
@@ -951,7 +955,6 @@ pub(crate) fn doctor_plugin_json(
             (
                 json!({
                     "plugin_binary": plugin_binary,
-                    "sidecar_running": sidecar_running,
                     "codex_provider_alias": provider,
                     "codex_hooks": hooks,
                     "codex_hooks_trusted": hooks_trusted
@@ -968,7 +971,6 @@ pub(crate) fn doctor_plugin_json(
             (
                 json!({
                     "plugin_binary": plugin_binary,
-                    "sidecar_running": sidecar_running,
                     "pi_extension_located": extension
                 }),
                 plugin_binary && extension,
@@ -978,11 +980,6 @@ pub(crate) fn doctor_plugin_json(
     };
     let mut report = json!({
         "ok": ok,
-        "sidecar_health": if sidecar_running {
-            "running"
-        } else {
-            "not_running_mcp_start"
-        },
         "checks": checks
     });
     if let Some(trust) = codex_trust {

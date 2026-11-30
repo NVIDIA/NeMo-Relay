@@ -45,6 +45,26 @@ use super::*;
 use crate::agents::CodingAgent;
 use crate::agents::strip_windows_verbatim_prefix;
 
+fn doctor_host(
+    host: CodingAgent,
+    options: &PluginInstallOptions,
+    runner: &MockRunner,
+    setup_runner: &MockSetupRunner,
+) -> Result<(), String> {
+    let readiness = collect_host_plugin_readiness(host, options, runner, setup_runner);
+    print_host_readiness(host, &readiness)
+}
+
+fn doctor_host_json_value(
+    host: CodingAgent,
+    options: &PluginInstallOptions,
+    runner: &MockRunner,
+    setup_runner: &MockSetupRunner,
+) -> Value {
+    let readiness = collect_host_plugin_readiness(host, options, runner, setup_runner);
+    host_readiness_json(&readiness)
+}
+
 const OPERATION_LOCK_HELPER_DIR_ENV: &str = "NEMO_RELAY_TEST_OPERATION_LOCK_DIR";
 const OPERATION_LOCK_HELPER_GLOBAL_DIR_ENV: &str = "NEMO_RELAY_TEST_OPERATION_LOCK_GLOBAL_DIR";
 const GENERATION_LOCK_HELPER_PATH_ENV: &str = "NEMO_RELAY_TEST_GENERATION_LOCK_PATH";
@@ -146,6 +166,7 @@ fn readiness_worker_returns_a_report_and_handles_channel_disconnects() {
         CodingAgent::Codex,
         &options(dir.path()),
         &MockRunner::default(),
+        DoctorProbeMode::Offline,
     );
     assert_eq!(readiness.host, "codex");
     assert!(!readiness.checks.is_empty());
@@ -2435,9 +2456,13 @@ fn top_level_install_uninstall_and_doctor_report_empty_host_selection() {
     );
 
     let doctor_options = plugin_doctor_options(Some(dir.path().join("install")));
-    let codex_doctor_error = crate::agents::doctor_integration(CodingAgent::Codex, &doctor_options)
-        .unwrap_err()
-        .to_string();
+    let codex_doctor_error = crate::agents::doctor_integration(
+        CodingAgent::Codex,
+        &doctor_options,
+        DoctorProbeMode::Live,
+    )
+    .unwrap_err()
+    .to_string();
     assert!(
         codex_doctor_error.contains("nemo-relay install codex --force"),
         "error was: {codex_doctor_error}"
@@ -6283,8 +6308,7 @@ fn doctor_json_uses_quiet_plugin_report() {
     let options = options(dir.path());
     write_installed_state(CodingAgent::Codex, dir.path());
 
-    let report =
-        doctor_host_json_value(CodingAgent::Codex, &options, &runner, &setup_runner).unwrap();
+    let report = doctor_host_json_value(CodingAgent::Codex, &options, &runner, &setup_runner);
 
     assert_eq!(
         setup_runner.calls(),
@@ -6358,8 +6382,7 @@ fn codex_doctor_reports_upgrade_remediation_for_old_and_malformed_versions() {
         let options = options(dir.path());
         write_installed_state(CodingAgent::Codex, dir.path());
 
-        let report =
-            doctor_host_json_value(CodingAgent::Codex, &options, &runner, &setup_runner).unwrap();
+        let report = doctor_host_json_value(CodingAgent::Codex, &options, &runner, &setup_runner);
         let version_check = report["readiness_checks"]
             .as_array()
             .unwrap()
@@ -6405,8 +6428,7 @@ fn claude_doctor_reports_upgrade_remediation_for_old_and_malformed_versions() {
         write_installed_state(CodingAgent::ClaudeCode, dir.path());
 
         let report =
-            doctor_host_json_value(CodingAgent::ClaudeCode, &options, &runner, &setup_runner)
-                .unwrap();
+            doctor_host_json_value(CodingAgent::ClaudeCode, &options, &runner, &setup_runner);
         let version_check = report["readiness_checks"]
             .as_array()
             .unwrap()
@@ -6879,8 +6901,7 @@ fn doctor_json_reports_a_dangling_marketplace_without_guessing_plugin_registrati
     let options = options(dir.path());
     write_installed_state(CodingAgent::Codex, dir.path());
 
-    let report =
-        doctor_host_json_value(CodingAgent::Codex, &options, &runner, &setup_runner).unwrap();
+    let report = doctor_host_json_value(CodingAgent::Codex, &options, &runner, &setup_runner);
 
     assert_eq!(report["host_registration"]["ok"], json!(false));
     assert!(report["host_registration"]["host_plugin_registered"].is_null());
@@ -6920,47 +6941,54 @@ fn timed_out_host_plugin_readiness_is_actionable() {
 }
 
 #[test]
-fn stopped_lazy_sidecar_does_not_fail_host_readiness() {
+fn lazy_sidecar_readiness_fails_only_while_an_unverified_listener_occupies_the_port() {
+    let dir = tempdir().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = listener.local_addr().unwrap();
+    std::fs::write(
+        plugin_mcp_config_path(dir.path()),
+        json!({
+            "nemo-relay": { "env": { "NEMO_RELAY_GATEWAY_BIND": bind.to_string() } }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let setup = json!({
+        "ok": true,
+        "checks": { "plugin_binary": true, "codex_provider_alias": true, "codex_hooks": true }
+    });
     let mut readiness = HostPluginReadiness {
         host: "codex".into(),
         remediation: "nemo-relay install codex --force".into(),
         state_path: PathBuf::from("/tmp/codex.json"),
         marketplace: None,
-        plugin: None,
+        plugin: Some(dir.path().into()),
         checks: vec![],
         relay: None,
         host_plugin_registered: None,
         host_marketplace_registered: None,
         host_marketplace_unloadable: false,
-        plugin_setup: None,
+        plugin_setup: Some(setup),
     };
 
-    append_plugin_setup_checks(
-        &mut readiness,
-        &json!({
-            "sidecar_health": "not_running_mcp_start",
-            "checks": {
-                "plugin_binary": true,
-                "sidecar_running": false,
-                "codex_provider_alias": true,
-                "codex_hooks": true
-            }
-        }),
+    let mut occupied = readiness.clone();
+    append_sidecar_health(&mut occupied, DoctorProbeMode::Live);
+    assert!(!occupied.ok());
+    let report = host_readiness_json(&occupied);
+    assert_eq!(report["ok"], false);
+    assert_eq!(
+        report["remediation"],
+        "stop that service or configure another port"
     );
+    assert_eq!(report["checks"]["ok"], false);
+    assert_eq!(report["checks"]["sidecar_health"], "port_conflict");
 
+    drop(listener);
+    append_sidecar_health(&mut readiness, DoctorProbeMode::Live);
     assert!(readiness.ok());
-    assert!(
-        readiness
-            .checks
-            .iter()
-            .any(|check| check.name == "Sidecar health")
-    );
-    assert!(
-        !readiness
-            .checks
-            .iter()
-            .any(|check| check.name == "sidecar running")
-    );
+    let report = host_readiness_json(&readiness);
+    assert_eq!(report["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert_eq!(report["checks"]["checks"]["sidecar_running"], false);
 }
 
 #[test]

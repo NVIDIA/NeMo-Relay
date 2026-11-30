@@ -487,6 +487,29 @@ pub(crate) fn probe_with_instance(
     url: &str,
     bootstrap_fingerprint: Option<&str>,
 ) -> (RelayHealth, Option<String>) {
+    probe_with_challenge(url, bootstrap_fingerprint, || {
+        cached_bootstrap_challenge_key().ok()
+    })
+}
+
+/// Checks listener identity with the existing per-user key and no startup configuration.
+pub(crate) fn inspect_listener(url: &str) -> RelayHealth {
+    // Use the endpoint-bound challenge context without resolving provider configuration.
+    let fingerprint = crate::configuration::transparent_gateway_fingerprint(url);
+    probe_with_challenge(url, Some(&fingerprint), || {
+        BootstrapChallengeKey::load_existing()
+            .ok()
+            .flatten()
+            .map(Arc::new)
+    })
+    .0
+}
+
+fn probe_with_challenge(
+    url: &str,
+    bootstrap_fingerprint: Option<&str>,
+    load_key: impl FnOnce() -> Option<Arc<BootstrapChallengeKey>>,
+) -> (RelayHealth, Option<String>) {
     let Ok((host, port)) = parse_loopback_url(url) else {
         return (RelayHealth::Unavailable, None);
     };
@@ -515,7 +538,7 @@ pub(crate) fn probe_with_instance(
         return (RelayHealth::Foreign, None);
     }
     let challenge = bootstrap_fingerprint.map(|fingerprint| {
-        let key = cached_bootstrap_challenge_key().map_err(|_| ())?;
+        let key = load_key().ok_or(())?;
         let mut nonce = [0_u8; 32];
         SystemRandom::new().fill(&mut nonce).map_err(|_| ())?;
         let nonce = nonce
