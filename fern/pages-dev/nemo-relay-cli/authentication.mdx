@@ -238,7 +238,8 @@ The command reads the provider from the effective configuration, including a
 file passed with `--config`. `--config` is a global option, so put it before
 `auth`, for example `nemo-relay --config path/to/config.toml auth login`. When
 both providers have an `oidc` section with different values, add
-`--provider openai` or `--provider anthropic`.
+`--provider openai` or `--provider anthropic`. For issuer, client ID, and
+scope overrides, refer to [Auth Options](/nemo-relay-cli/command-reference#auth-options).
 
 The command signs in through the browser with an OAuth 2.0 authorization code
 and PKCE. It listens on `http://127.0.0.1:<port>/callback`, opens the issuer's
@@ -379,7 +380,7 @@ Sideband attachment routes use `openai_base_url`. Relay never adds
 its own provider credentials to these requests. It keeps the caller's provider
 credential by default. With a custom `openai_base_url`, Relay removes recognized
 ChatGPT tokens and `chatgpt-account-id`. Refer to
-[Known Issues in 0.11.0](/about-nemo-relay/release-notes#known-issues-in-0110)
+[Known Issues in 1.0.0](/about-nemo-relay/release-notes#known-issues-in-100)
 before routing a ChatGPT voice sideband through a custom OpenAI upstream.
 
 ## Passthrough Requests and Redirects
