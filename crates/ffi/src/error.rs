@@ -270,10 +270,7 @@ mod callback_cause_tests {
             assert_eq!(cause_ids(), [1]);
             assert_eq!(status_from_error(&selected), NemoRelayStatus::Internal);
             assert_eq!(cause_ids(), [2, 3]);
-            assert_eq!(
-                last_error_message().as_deref(),
-                Some("internal error: same message")
-            );
+            assert_eq!(last_error_message().as_deref(), Some("same message"));
             set_last_error("another error");
             assert!(cause_ids().is_empty());
             unsafe {

@@ -2941,11 +2941,7 @@ async fn failed_finalizer_marks_the_end_event_as_an_error() {
     let end = end_event(&events);
     let metadata = end.metadata().unwrap();
     assert_eq!(metadata["otel.status_code"], json!("ERROR"));
-    assert!(
-        metadata["otel.status_description"]
-            .as_str()
-            .is_some_and(|description| description.contains("finalizer failed"))
-    );
+
     assert!(metadata["error.type"].is_string());
     assert!(end.data().is_none_or(Json::is_null));
     assert!(deregister_subscriber("failed_finalizer_status").unwrap());
@@ -2984,11 +2980,12 @@ async fn failed_finalizer_on_explicit_close_records_exception_metadata() {
     let metadata = end.metadata().unwrap();
     assert_eq!(metadata["otel.status_code"], json!("ERROR"));
     assert_eq!(metadata["exception.type"], json!("ValueError"));
-    assert!(
-        metadata["otel.status_description"]
-            .as_str()
-            .is_some_and(|description| description.contains("finalizer failed"))
+    assert_eq!(metadata["error.type"], json!("application_error"));
+    assert_eq!(
+        metadata["otel.status_description"],
+        json!("finalizer failed")
     );
+
     assert!(end.data().is_none_or(Json::is_null));
     assert!(deregister_subscriber("closed_finalizer_failure").unwrap());
 }

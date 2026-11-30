@@ -522,7 +522,7 @@ fn finalizer_failure_retains_callback_cause_ids() {
     }
     let (_, finalizer, state) = wrap_stream_callbacks(None, Some(fail), std::ptr::null_mut(), None);
     let failure = finalizer().unwrap_err();
-    assert_eq!(failure.to_string(), "internal error: finalizer cause");
+    assert_eq!(failure.to_string(), "finalizer cause");
     let captured = state.take_failure().unwrap();
     clear_last_error();
     assert_eq!(status_from_error(&captured), NemoRelayStatus::Internal);

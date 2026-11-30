@@ -430,8 +430,8 @@ describe('Tool execute', () => {
       assert.equal(errorEnd.category_profile.tool_call_id, 'node-managed-error-123');
       assert.equal(errorEnd.metadata.caller, 'node-tool-error');
       assert.equal(errorEnd.metadata['otel.status_code'], 'ERROR');
-      assert.match(errorEnd.metadata['otel.status_description'], /tool status failure/);
-      assert.equal(errorEnd.metadata['error.type'], 'internal_error');
+      assert.equal(errorEnd.metadata['otel.status_description'], 'tool status failure');
+      assert.equal(errorEnd.metadata['error.type'], 'application_error');
       assert.equal(errorEnd.metadata['exception.type'], 'TypeError');
     } finally {
       deregisterSubscriber('node_tool_status_metadata_sub');

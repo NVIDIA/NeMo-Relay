@@ -68,15 +68,21 @@ use crate::py_types::{
 type PyValueFuture = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>;
 
 fn python_callback_error(error: PyErr) -> FlowError {
-    let exception_type = Python::attach(|py| {
-        error
+    let (message, exception_type) = Python::attach(|py| {
+        let message = error
+            .value(py)
+            .str()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| "<exception message unavailable>".to_string());
+        let exception_type = error
             .get_type(py)
             .getattr("__name__")
             .and_then(|name| name.extract::<String>())
-            .unwrap_or_else(|_| "Exception".to_string())
+            .unwrap_or_else(|_| "Exception".to_string());
+        (message, exception_type)
     });
     FlowError::CallbackException {
-        message: error.to_string(),
+        message,
         exception_type,
         source: Some(Arc::new(error)),
     }

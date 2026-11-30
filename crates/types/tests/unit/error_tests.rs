@@ -99,17 +99,18 @@ fn otel_error_type_maps_relay_variants() {
 }
 
 #[test]
-fn otel_error_type_maps_internal_failures_to_generic_code() {
+fn otel_error_type_distinguishes_application_and_internal_failures() {
     assert_eq!(
         FlowError::Internal("application callback failed".into()).otel_error_type(),
         "internal_error"
     );
     let external = FlowError::CallbackException {
-        message: "ValueError: boom".into(),
+        message: "boom".into(),
         exception_type: "ValueError".into(),
         source: None,
     };
-    assert_eq!(external.otel_error_type(), "internal_error");
+    assert_eq!(external.otel_error_type(), "application_error");
+    assert_eq!(external.to_string(), "boom");
     assert_eq!(external.exception_type(), Some("ValueError"));
 }
 
@@ -134,4 +135,12 @@ fn upstream_failures_classify_retryability_and_render_status() {
     };
     assert!(!rejected.is_retryable());
     assert!(rejected.to_string().contains("transport failure"));
+}
+
+#[test]
+fn application_failure_keeps_message_and_type_separate() {
+    let error = FlowError::application("ticket lookup failed", "TicketError");
+    assert_eq!(error.to_string(), "ticket lookup failed");
+    assert_eq!(error.otel_error_type(), "application_error");
+    assert_eq!(error.exception_type(), Some("TicketError"));
 }

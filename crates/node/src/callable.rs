@@ -157,7 +157,7 @@ fn decode_envelope(envelope: Unknown, error_prefix: &str) -> napi::Result<Result
     let message: String = envelope_field(&envelope, "message")?;
     let exception_type: String = envelope_field(&envelope, "exceptionType")?;
     Ok(Err(FlowError::CallbackException {
-        message: format!("{error_prefix}: {message}"),
+        message,
         exception_type,
         source: Some(Arc::new(napi::Error::from_unknown_without_coercion(
             exception,

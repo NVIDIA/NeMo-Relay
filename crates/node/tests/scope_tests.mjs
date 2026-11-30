@@ -340,7 +340,7 @@ describe('withScope', () => {
       );
       assert.ok(end, 'expected scope end event');
       assert.equal(end.metadata['otel.status_code'], 'ERROR');
-      assert.match(end.metadata['otel.status_description'], /node status failure/);
+      assert.equal(end.metadata['otel.status_description'], 'node status failure');
     } finally {
       deregisterSubscriber('node_with_scope_error_status_sub');
     }

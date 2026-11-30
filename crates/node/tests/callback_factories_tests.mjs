@@ -146,9 +146,9 @@ describe('failure description', () => {
     assert.deepEqual(await rejectionOf(null), { exception: null, message: 'null', exceptionType: 'Null' });
   });
 
-  it('describes objects without a name by their type tag', async () => {
+  it('preserves an empty message and describes an unnamed exception by its type tag', async () => {
     const thrown = { message: '' };
-    assert.deepEqual(await rejectionOf(thrown), { exception: thrown, message: 'Object', exceptionType: 'Object' });
+    assert.deepEqual(await rejectionOf(thrown), { exception: thrown, message: '', exceptionType: 'Object' });
   });
 });
 
