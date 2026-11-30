@@ -3144,6 +3144,146 @@ fn test_programmatic_observability_destinations_concatenate_with_discovered_file
 }
 
 #[test]
+fn test_resolved_component_reenable_warning_names_discovered_and_explicit_sources() {
+    let source = PathBuf::from("user/plugins.toml");
+    for explicit in [false, true] {
+        let resolved = resolve_plugin_config_documents(
+            PluginConfig {
+                components: vec![PluginComponentSpec::new("observability")],
+                ..PluginConfig::default()
+            },
+            explicit.then_some(source.as_path()),
+            vec![(
+                source.clone(),
+                json!({
+                    "components": [{
+                        "kind": "observability",
+                        "enabled": false,
+                        "config": {"token": "private-config-value"}
+                    }]
+                }),
+            )],
+            None,
+        )
+        .unwrap();
+
+        assert!(resolved.config.components[0].enabled);
+        assert_eq!(resolved.config_paths, vec![source.display().to_string()]);
+        let warnings = resolved
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "plugin.component_reenabled")
+            .collect::<Vec<_>>();
+        assert_eq!(warnings.len(), 1, "explicit={explicit}");
+        let warning = warnings[0];
+        assert_eq!(warning.level, DiagnosticLevel::Warning);
+        assert_eq!(warning.component.as_deref(), Some("observability"));
+        assert_eq!(warning.field.as_deref(), Some("enabled"));
+        assert!(warning.message.contains(&source.display().to_string()));
+        assert!(!warning.message.contains("private-config-value"));
+    }
+}
+
+#[test]
+fn test_resolved_component_reenable_warning_tracks_effective_file_layers() {
+    let lower = PathBuf::from("user/plugins.toml");
+    let higher = PathBuf::from("system/plugins.toml");
+    for (lower_enabled, higher_enabled, expected_warning_count) in [
+        (None, None, 0),
+        (None, Some(false), 0),
+        (None, Some(true), 0),
+        (Some(false), None, 0),
+        (Some(false), Some(false), 1),
+        (Some(false), Some(true), 0),
+        (Some(true), None, 0),
+        (Some(true), Some(false), 0),
+        (Some(true), Some(true), 0),
+    ] {
+        let documents = [(&lower, lower_enabled), (&higher, higher_enabled)]
+            .into_iter()
+            .map(|(path, enabled)| {
+                let mut component = json!({"kind": "observability"});
+                if let Some(enabled) = enabled {
+                    component["enabled"] = json!(enabled);
+                }
+                (path.clone(), json!({"components": [component]}))
+            })
+            .collect();
+        let resolved = resolve_plugin_config_documents(
+            PluginConfig {
+                components: vec![PluginComponentSpec::new("observability")],
+                ..PluginConfig::default()
+            },
+            None,
+            documents,
+            None,
+        )
+        .unwrap();
+
+        assert!(resolved.config.components[0].enabled);
+        let warnings = resolved
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "plugin.component_reenabled")
+            .collect::<Vec<_>>();
+        assert_eq!(
+            warnings.len(),
+            expected_warning_count,
+            "lower_enabled={lower_enabled:?}, higher_enabled={higher_enabled:?}"
+        );
+        if let Some(warning) = warnings.first() {
+            assert!(warning.message.contains(&higher.display().to_string()));
+            assert!(!warning.message.contains(&lower.display().to_string()));
+        }
+    }
+}
+
+#[test]
+fn test_resolved_component_reenable_warning_is_absent_without_override() {
+    for (file_enabled, programmatic_enabled) in [
+        (None, Some(true)),
+        (Some(true), Some(true)),
+        (Some(false), Some(false)),
+        (Some(false), None),
+        (Some(true), None),
+    ] {
+        let documents = file_enabled
+            .map(|enabled| {
+                vec![(
+                    PathBuf::from("user/plugins.toml"),
+                    json!({"components": [{"kind": "observability", "enabled": enabled}]}),
+                )]
+            })
+            .unwrap_or_default();
+        let components = programmatic_enabled
+            .map(|enabled| {
+                let mut component = PluginComponentSpec::new("observability");
+                component.enabled = enabled;
+                vec![component]
+            })
+            .unwrap_or_default();
+        let resolved = resolve_plugin_config_documents(
+            PluginConfig {
+                components,
+                ..PluginConfig::default()
+            },
+            None,
+            documents,
+            None,
+        )
+        .unwrap();
+
+        assert!(
+            resolved
+                .diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.code != "plugin.component_reenabled"),
+            "file_enabled={file_enabled:?}, programmatic_enabled={programmatic_enabled:?}"
+        );
+    }
+}
+
+#[test]
 fn test_resolved_plugin_config_reports_every_contributing_file() {
     let user = PathBuf::from("user/plugins.toml");
     let system = PathBuf::from("system/plugins.toml");
