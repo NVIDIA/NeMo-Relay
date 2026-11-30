@@ -225,6 +225,12 @@ Review these limits when you plan an upgrade.
   and Claude Code load provider settings at startup. The managed Pi
   extension needs `NEMO_RELAY_CLIENT_TOKEN`. Refer to
   [Credential Resolution](/daemon/configuration#credential-resolution).
+- Sideband attachment can fail when the ChatGPT backend creates a voice call
+  and Relay sends the sideband to a custom `openai_base_url`. Relay removes
+  recognized ChatGPT credentials from sideband requests to the custom upstream.
+  Leave Codex's sideband URL at its default to connect directly to OpenAI, or
+  use a destination that can access the call without the caller's ChatGPT credential.
+  Refer to [WebRTC Sidebands](/nemo-relay-cli/gateway-reference#webrtc-sidebands).
 - Coding-agent traces depend on local hooks and provider requests that reach
   Relay. Remote execution can bypass the local integration. Pi, Google ADK,
   and OpenClaw have provider or execution limits. Refer to
