@@ -324,10 +324,15 @@ Relay uses the following settings in order, from highest to lowest priority:
 
 Limits must be whole numbers from 1 through 2,147,483,647 bytes. They apply to
 each sent or received message for that callback, including stream chunks and
-calls to continuations. They do not limit the total stream size. Control RPCs
-use the default limit. Zero is invalid. These limits do not change model
-context limits or provide automatic compaction. Reactivate the plugin after changing the manifest or host
-environment.
+calls to continuations. Control RPCs use the default limit. Update both Relay
+and the worker SDK for RPCs that carry the provider request and its normalized
+annotation. This includes the LLM request intercept input and outcome, and the
+`EncodeLlmCodecRequest` input. For these messages, Relay and the SDK charge the
+shared fields and protobuf framing against each representation's limit. The
+combined message can use up to twice the configured limit, subject to the
+2,147,483,647-byte transport ceiling. Account for that combined size when
+choosing limits for concurrent calls. Reactivate the plugin after changing the
+manifest or host environment.
 
 ## Validation and Errors
 

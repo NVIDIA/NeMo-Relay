@@ -735,6 +735,7 @@ export interface RuntimeDiagnostic {
   field?: string;
   message: string;
   session_id?: string;
+  /** Total count, capped at `Number.MAX_SAFE_INTEGER`. */
   count: number;
 }
 ```
@@ -2307,7 +2308,10 @@ export declare class AtofExporter {
    * timeout is logged and does not by itself return an error.
    */
   shutdown(): void
-  /** Return delivery diagnostics recorded by this exporter's stream sink. */
+  /**
+   * Return delivery diagnostics recorded by this exporter's stream sink.
+   * Counts are capped at `Number.MAX_SAFE_INTEGER`.
+   */
   runtimeDiagnostics(): Array<{ code: string; message: string; count: number }>
 }
 ```
@@ -2475,7 +2479,10 @@ export declare class OpenTelemetryLogSubscriber {
    * A successful flush updates `runtimeDiagnostics()` with queue drops observed so far.
    */
   forceFlush(): void
-  /** Return bounded runtime diagnostics recorded by this subscriber. */
+  /**
+   * Return bounded runtime diagnostics recorded by this subscriber.
+   * Counts are capped at `Number.MAX_SAFE_INTEGER`.
+   */
   runtimeDiagnostics(): Array<{ code: string; message: string; count: number }>
   /** Shut down the underlying logger provider. */
   shutdown(): void
@@ -2496,7 +2503,10 @@ export declare class OpenTelemetryMetricSubscriber {
   deregister(name: string): boolean
   /** Collect and export current metric aggregates immediately. */
   forceFlush(): void
-  /** Return bounded runtime diagnostics recorded by this subscriber. */
+  /**
+   * Return bounded runtime diagnostics recorded by this subscriber.
+   * Counts are capped at `Number.MAX_SAFE_INTEGER`.
+   */
   runtimeDiagnostics(): Array<{ code: string; message: string; count: number }>
   /** Shut down the underlying meter provider. */
   shutdown(): void
@@ -2523,7 +2533,10 @@ export declare class OpenTelemetrySubscriber {
    * A successful flush updates `runtimeDiagnostics()` with queue drops observed so far.
    */
   forceFlush(): void
-  /** Return bounded runtime diagnostics recorded by this subscriber. */
+  /**
+   * Return bounded runtime diagnostics recorded by this subscriber.
+   * Counts are capped at `Number.MAX_SAFE_INTEGER`.
+   */
   runtimeDiagnostics(): Array<{ code: string; message: string; count: number }>
   /** Shut down the underlying tracer provider. */
   shutdown(): void
@@ -2538,7 +2551,7 @@ Keep this object alive while code may invoke callbacks registered by the dynamic
 
 ```ts
 export declare class PluginHostActivation {
-  /** Return the validation report produced by activation. */
+  /** Return the plugin host report, including runtime diagnostics observed so far. */
   get report(): PluginHostReport
   /**
    * Return whether this activation handle has not begun teardown.

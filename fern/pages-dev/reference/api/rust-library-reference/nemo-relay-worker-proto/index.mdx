@@ -33,12 +33,17 @@ The [`nvidia_worker_v1`](/reference/api/rust-library-reference/nemo-relay-worker
 - [FILE_DESCRIPTOR_SET](/reference/api/rust-library-reference/nemo-relay-worker-proto/constant-file-descriptor-set): Descriptors for the worker contract, including its imported messages.
 - [WORKER_CALLBACK_METADATA](/reference/api/rust-library-reference/nemo-relay-worker-proto/constant-worker-callback-metadata): Binary metadata preserves exact UTF-8 registration names before body decoding.
 - [WORKER_MAX_MESSAGE_BYTES_BY_NAME_ENV](/reference/api/rust-library-reference/nemo-relay-worker-proto/constant-worker-max-message-bytes-by-name-env): Host overrides keyed by exact callback registration name, as a JSON byte-limit map.
-- [WORKER_MAX_MESSAGE_BYTES_ENV](/reference/api/rust-library-reference/nemo-relay-worker-proto/constant-worker-max-message-bytes-env): Host-owned limit for a complete worker execution gRPC message, in bytes.
+- [WORKER_MAX_MESSAGE_BYTES_ENV](/reference/api/rust-library-reference/nemo-relay-worker-proto/constant-worker-max-message-bytes-env): Host-owned size limit for worker execution RPCs, in bytes.
 
 ## Functions
 
 - [callback_name](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-callback-name): Read callback identity independently of an RPC method name.
 - [callback_request](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-callback-request): Attach an invocation's registered callback name to a request.
+- [check_codec_encode_size](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-check-codec-encode-size): Checks both LLM request representations in a call to the host codec.
+- [check_invoke_request_size](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-check-invoke-request-size): Checks a callback request, accounting separately for the two LLM request representations.
+- [check_invoke_response_size](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-check-invoke-response-size): Checks a callback response, accounting separately for the two LLM request representations.
+- [check_worker_message_size](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-check-worker-message-size): Checks a worker RPC's encoded length against its configured limit.
+- [paired_request_transport_limit](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-paired-request-transport-limit): Transport ceiling for RPCs carrying both provider and normalized request representations. The application checks each representation with the rest of the envelope after decoding.
 - [parse_worker_max_message_bytes](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-parse-worker-max-message-bytes): Parses the positive decimal byte limit shared by Rust and Python workers.
 - [validate_callback_request](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-validate-callback-request): Reject mismatched callback metadata; named limits require the updated host.
 - [worker_max_message_bytes_from_env](/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-worker-max-message-bytes-from-env): Reads the worker message limit once when creating a host activation or worker.

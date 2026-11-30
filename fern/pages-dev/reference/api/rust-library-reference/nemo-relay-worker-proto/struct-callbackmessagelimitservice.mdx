@@ -27,6 +27,12 @@ Select a generated tonic server's codec limits before decoding each RPC body.
 
 Wrap a generated tonic server with its send/receive configuration function.
 
+#### `with_paired_llm_requests`
+
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_paired_llm_requests(\n    inner: S,\n    limits: <a href=\"struct-workercallbackmessagelimits\">WorkerCallbackMessageLimits</a>,\n    configure: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.fn.html\">fn</a>(S, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>) -&gt; S,\n) -&gt; Self"}} /></pre>
+
+Allow paired LLM request representations on `Invoke` and `EncodeLlmCodecRequest`. Handlers must enforce the representation-aware checks on decoded messages.
+
 ## Trait Implementations
 
 ### `impl<S: Clone> Clone for CallbackMessageLimitService<S>`

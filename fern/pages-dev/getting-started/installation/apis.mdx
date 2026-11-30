@@ -34,10 +34,11 @@ Continue with the [Node.js Quick Start](/getting-started/quick-start/nodejs).
 
 ## Rust
 
-Requires a Cargo project (`cargo init` for a new project); building requires a
-Rust toolchain and Buf 1.75.0 or newer on `PATH`, or selected
-through `BUF`. Cargo supplies `protoc` automatically. The first build needs
-access to the Buf Schema Registry to download the locked validation schema.
+Run `cargo init` if you need to create a Cargo project. Building requires a
+Rust toolchain, the Protocol Buffers compiler (`protoc`) 31.1 or later, and Buf
+1.75.0 or later. Install `protoc` and Buf on `PATH`, or set `PROTOC` and `BUF`
+to their executable paths. The first build needs access to the Buf Schema
+Registry to download the locked validation schema.
 
 ```bash
 cargo add nemo-relay
