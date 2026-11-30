@@ -1076,7 +1076,7 @@ fn test_plugin_configuration_registers_event_metadata_injector() {
     reset_global();
 }
 #[test]
-fn test_validate_plugin_config_honors_policy_and_duplicate_singletons() {
+fn test_validate_plugin_config_rejects_unknown_components_and_duplicate_singletons() {
     let _guard = lock_runtime_owner();
     reset_global();
     register_plugin(Arc::new(SingletonPlugin)).unwrap();
@@ -1101,15 +1101,11 @@ fn test_validate_plugin_config_honors_policy_and_duplicate_singletons() {
             .iter()
             .any(|diag| diag.code == "plugin.duplicate_component")
     );
-    assert!(
-        report
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "plugin.unknown_component"
-                && diag.level == DiagnosticLevel::Warning)
-    );
+    assert!(report.diagnostics.iter().any(
+        |diag| diag.code == "plugin.unknown_component" && diag.level == DiagnosticLevel::Error
+    ));
 
-    let ignored = test_validate_static_plugin_config(&PluginConfig {
+    let rejected = test_validate_static_plugin_config(&PluginConfig {
         components: vec![PluginComponentSpec::new("still.missing")],
         policy: ConfigPolicy {
             unknown_component: UnsupportedBehavior::Ignore,
@@ -1117,7 +1113,7 @@ fn test_validate_plugin_config_honors_policy_and_duplicate_singletons() {
         },
         ..PluginConfig::default()
     });
-    assert!(ignored.diagnostics.is_empty());
+    assert!(rejected.has_errors());
 
     reset_global();
 }
@@ -1196,7 +1192,7 @@ fn test_plugin_config_defaults_debug_and_invalid_config_messages() {
     match error {
         PluginError::InvalidConfig(message) => {
             assert!(message.contains("plugin config version 2 is unsupported"));
-            assert!(message.contains("plugin component kind 'missing.plugin' is unsupported"));
+            assert!(message.contains("plugin component 'missing.plugin' is not registered"));
             assert!(message.contains(";"));
         }
         other => panic!("unexpected invalid config error: {other}"),
@@ -2238,28 +2234,62 @@ fn test_singleton_plugin_registration_discovers_ordinal() {
 }
 
 #[test]
-fn test_removed_nemo_guardrails_is_not_a_builtin() {
+fn test_unknown_components_match_activation_for_every_policy() {
     let _guard = lock_runtime_owner();
     reset_global();
-    let config = PluginConfig {
-        components: vec![PluginComponentSpec::new("nemo_guardrails")],
-        ..PluginConfig::default()
-    };
-    let report = test_validate_static_plugin_config(&config);
-    assert!(report.diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == "plugin.unknown_component"
-            && diagnostic.component.as_deref() == Some("nemo_guardrails")
-    }));
-
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
-    let error = runtime
-        .block_on(test_initialize_plugin_host_exact(config))
-        .unwrap_err();
-    assert!(matches!(error, PluginError::NotFound(message) if message.contains("nemo_guardrails")));
-    assert!(test_plugin_host_report().is_none());
+    for kind in ["nemo_guardrails", "missing.plugin"] {
+        for policy in [
+            UnsupportedBehavior::Ignore,
+            UnsupportedBehavior::Warn,
+            UnsupportedBehavior::Error,
+        ] {
+            for enabled in [true, false] {
+                let mut component = PluginComponentSpec::new(kind);
+                component.enabled = enabled;
+                let config = PluginConfig {
+                    components: vec![component],
+                    policy: ConfigPolicy {
+                        unknown_component: policy,
+                        ..ConfigPolicy::default()
+                    },
+                    ..PluginConfig::default()
+                };
+                let report = test_validate_static_plugin_config(&config);
+                assert_eq!(report.has_errors(), enabled, "{kind}: {policy:?}");
+                let result = runtime.block_on(test_initialize_plugin_host_exact(config));
+                if enabled {
+                    let diagnostic = &report.diagnostics[0];
+                    assert_eq!(diagnostic.code, "plugin.unknown_component");
+                    assert_eq!(diagnostic.component.as_deref(), Some(kind));
+                    if kind == "nemo_guardrails" {
+                        assert!(diagnostic.message.contains("removed in 1.0"));
+                        assert!(
+                            diagnostic
+                                .message
+                                .contains("migration-guides#remove-built-in")
+                        );
+                        assert!(diagnostic.message.contains("nemo-guardrails-plugin-0.1.0"));
+                        assert!(
+                            diagnostic
+                                .message
+                                .contains("cannot replace it on Relay 1.0")
+                        );
+                    }
+                    assert!(matches!(result, Err(PluginError::InvalidConfig(message))
+                        if message.contains(&diagnostic.message)));
+                    assert!(test_plugin_host_report().is_none());
+                } else {
+                    assert!(report.diagnostics.is_empty());
+                    result.unwrap();
+                    test_close_plugin_host().unwrap();
+                }
+            }
+        }
+    }
     reset_global();
 }
 
