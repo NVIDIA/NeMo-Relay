@@ -17,7 +17,7 @@ Policy for how unsupported plugin/runtime config is handled.
 
 ### `unknown_component: UnsupportedBehavior`
 
-Policy applied when a component kind is unknown to the plugin registry.
+Policy available to plugin validators for unknown component kinds. The host always rejects enabled unregistered kinds and skips disabled ones.
 
 ### `unknown_field: UnsupportedBehavior`
 
