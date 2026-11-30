@@ -127,7 +127,7 @@ async fn inspector_reports_unavailable_for_gateway_and_daemon_worker_transport()
         assert!(
             error
                 .to_string()
-                .contains("diagnostic inspection unavailable")
+                .contains("invalid shared gateway loopback URL")
         );
     }
 }

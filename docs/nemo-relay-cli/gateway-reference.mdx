@@ -192,7 +192,7 @@ for details about the provider's sideband lifecycle.
 ### Unmatched Routes
 
 When a request does not match a supported Relay path or method, Relay logs a
-`route_unmatched` record at error level. The record identifies the gateway,
+`route_unmatched` record at debug level. The record identifies the gateway,
 daemon, or worker that handled the request. It includes the HTTP method and
 response status.
 The path is `/<redacted>`, or `/v1/nemo-relay/<redacted>` for requests in the
