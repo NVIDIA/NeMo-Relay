@@ -4019,3 +4019,48 @@ fn doctor_otlp_files_reject_parent_traversal_before_probing() {
     assert!(!temp.path().join("unused").exists());
     assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 2);
 }
+
+#[tokio::test]
+async fn doctor_rejects_enabled_removed_guardrails_and_accepts_disabled_entries() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("plugins.toml");
+    for mode in ["local", "remote"] {
+        for enabled in [true, false] {
+            std::fs::write(&path, format!(
+                "[[components]]\nkind = \"nemo_guardrails\"\nenabled = {enabled}\n[components.config]\nmode = \"{mode}\"\n"
+            )).unwrap();
+            let validation = collect_plugin_host_validation(
+                &ResolvedConfig::default(),
+                &GatewayOverrides {
+                    plugin_config_path: Some(path.clone()),
+                    ..GatewayOverrides::default()
+                },
+            );
+            let mut doctor = empty_report();
+            doctor.configuration.plugin_host_validation = validation;
+            assert_eq!(exit_code(&doctor), if enabled { 1 } else { 0 });
+            if enabled {
+                assert_eq!(
+                    doctor.configuration.plugin_host_validation.status,
+                    Status::Fail
+                );
+                let human = format_human(&doctor);
+                assert!(human.contains("removed in 1.0"), "{human}");
+                assert!(human.contains("migration-guides"), "{human}");
+                let json: serde_json::Value =
+                    serde_json::from_str(&format_json(&doctor).unwrap()).unwrap();
+                let diagnostics = &json["configuration"]["plugin_host_validation"]["report"]["config"]
+                    ["diagnostics"];
+                assert!(
+                    diagnostics
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|d| d["level"] == "error"
+                            && d["message"].as_str().unwrap().contains("removed in 1.0"))
+                );
+            }
+        }
+    }
+}

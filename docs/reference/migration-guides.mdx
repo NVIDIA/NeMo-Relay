@@ -353,13 +353,16 @@ host activates the same bundle with the same policy.
 
 ## Remove Built-In NeMo Guardrails Configuration
 
-**What changed.** Relay removed the built-in `nemo_guardrails` plugin,
+**What changed.** Relay 1.0 removed the built-in `nemo_guardrails` plugin,
 including the local worker, remote backend, and CLI editor. Rust
 packages no longer offer the `guardrails-remote` Cargo feature.
 
 **How to migrate.** Remove `nemo_guardrails` entries from `plugins.toml`
 and your app's plugin configuration. Remove the Cargo feature from
-your Rust dependencies. Plan for any policy checks that depended on
+your Rust dependencies. The external `nemo-guardrails-plugin-0.1.0`
+release supports Relay versions below 1.0 and cannot replace the built-in
+plugin on Relay 1.0. There is currently no compatible NeMo Guardrails
+integration for Relay 1.0. Replace any policy checks that depended on
 the removed plugin before you deploy.
 
 **Validate.** Build your app and run `nemo-relay doctor` with your

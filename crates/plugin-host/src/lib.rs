@@ -1232,14 +1232,17 @@ pub fn validate_static_plugin_config(config: &PluginConfig) -> ConfigReport {
 
     for component in &config.components {
         let Some(plugin) = lookup_registered_plugin(&component.kind) else {
-            push_policy_diag(
-                &mut report.diagnostics,
-                config.policy.unknown_component,
-                "plugin.unknown_component",
-                Some(component.kind.clone()),
-                None,
-                format!("plugin component kind '{}' is unsupported", component.kind),
-            );
+            // An enabled unknown component always blocks activation, regardless of the
+            // unknown-component policy. Disabled unknown components have nothing to load.
+            if component.enabled {
+                report.diagnostics.push(ConfigDiagnostic {
+                    level: DiagnosticLevel::Error,
+                    code: "plugin.unknown_component".to_string(),
+                    component: Some(component.kind.clone()),
+                    field: None,
+                    message: unregistered_component_message(&component.kind),
+                });
+            }
             continue;
         };
         report
@@ -1248,6 +1251,20 @@ pub fn validate_static_plugin_config(config: &PluginConfig) -> ConfigReport {
     }
 
     report
+}
+
+fn unregistered_component_message(kind: &str) -> String {
+    if kind == "nemo_guardrails" {
+        return "the built-in 'nemo_guardrails' component was removed in 1.0; remove or disable \
+                this component in plugins.toml and application plugin configuration. \
+                The external nemo-guardrails-plugin-0.1.0 supports Relay versions below 1.0 \
+                and cannot replace it on Relay 1.0. See \
+                https://docs.nvidia.com/nemo/relay/reference/migration-guides#remove-built-in-nemo-guardrails-configuration"
+            .to_string();
+    }
+    format!(
+        "plugin component '{kind}' is not registered; register the plugin or remove or disable this component"
+    )
 }
 
 /// Layers `right` (higher precedence) onto `left` in place.
@@ -2667,9 +2684,8 @@ async fn initialize_plugin_components(
         .filter(|component| component.enabled)
     {
         let Some(plugin) = lookup_registered_plugin(&component.kind) else {
-            return Err(PluginError::NotFound(format!(
-                "plugin component '{}' is not registered",
-                component.kind
+            return Err(PluginError::NotFound(unregistered_component_message(
+                &component.kind,
             )));
         };
 
