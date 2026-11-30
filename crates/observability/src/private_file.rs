@@ -14,27 +14,24 @@ pub fn create_private_dir_all(path: &Path) -> io::Result<()> {
     open_or_create_private_dir(path).map(drop)
 }
 
-fn open_or_create_private_dir(path: &Path) -> io::Result<ConfinedDir> {
+fn resolve_private_directory(path: &Path) -> io::Result<PathBuf> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
         std::env::current_dir()?.join(path)
     };
     let mut anchor = PathBuf::new();
-    for component in absolute.components() {
+    let mut components = absolute.components().peekable();
+    if matches!(components.peek(), Some(Component::Prefix(_))) {
+        anchor.push(components.next().unwrap().as_os_str());
+    }
+    // Consume the root from the original path, not from the rebuilt anchor: UNC
+    // prefixes already have an implicit root when inspected through components().
+    if matches!(components.peek(), Some(Component::RootDir)) {
+        anchor.push(components.next().unwrap().as_os_str());
+    }
+    for component in components {
         match component {
-            Component::Prefix(_) if anchor.as_os_str().is_empty() => {
-                anchor.push(component.as_os_str());
-            }
-            // Windows absolute paths are represented as a drive prefix followed by a root
-            // component (`C:` then `\\`). Both components make up the trusted filesystem anchor.
-            Component::RootDir
-                if anchor.as_os_str().is_empty()
-                    || matches!(anchor.components().next(), Some(Component::Prefix(_)))
-                        && anchor.components().nth(1).is_none() =>
-            {
-                anchor.push(component.as_os_str());
-            }
             Component::Normal(name) => anchor.push(name),
             Component::CurDir => {}
             Component::ParentDir | Component::Prefix(_) | Component::RootDir => {
@@ -53,6 +50,11 @@ fn open_or_create_private_dir(path: &Path) -> io::Result<ConfinedDir> {
         )));
     }
 
+    Ok(anchor)
+}
+
+fn open_or_create_private_dir(path: &Path) -> io::Result<ConfinedDir> {
+    let anchor = resolve_private_directory(path)?;
     let mut existing = anchor.as_path();
     let mut missing = Vec::new();
     while !fs::metadata(existing).is_ok_and(|metadata| metadata.is_dir()) {
@@ -156,6 +158,6 @@ fn prepare_confined_parent(root: &Path, path: &Path) -> io::Result<(ConfinedDir,
     Ok((current, filename))
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 #[path = "../tests/unit/private_file_tests.rs"]
 mod private_file_tests;
