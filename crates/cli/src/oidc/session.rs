@@ -66,16 +66,59 @@ pub(crate) fn write_session(path: &Path, session: &Session) -> Result<(), CliErr
 }
 
 pub(crate) fn ensure_sessions_dir(dir: &Path) -> Result<(), CliError> {
-    if dir.exists() {
-        return Ok(());
-    }
     if let Some(parent) = dir.parent() {
         crate::filesystem::create_private_dir_all(parent)?;
     }
     match crate::filesystem::create_private_dir(dir) {
-        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => Err(CliError::Io(error)),
-        _ => Ok(()),
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+            return Err(CliError::Io(error));
+        }
+        _ => {}
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        // Check and protect the same directory even if its path is replaced.
+        let directory = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(dir)?;
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        protect_unix_sessions_dir(dir, &directory, unsafe { libc::geteuid() })?;
+    }
+    #[cfg(not(unix))]
+    {
+        let metadata = std::fs::symlink_metadata(dir)?;
+        if !metadata.file_type().is_dir() {
+            return Err(CliError::Config(format!(
+                "OIDC sign-in directory {} must be a real directory",
+                dir.display()
+            )));
+        }
+        #[cfg(windows)]
+        crate::filesystem::protect_private_windows_path(&std::fs::canonicalize(dir)?)?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+pub(super) fn protect_unix_sessions_dir(
+    dir: &Path,
+    directory: &std::fs::File,
+    current_uid: u32,
+) -> Result<(), CliError> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let metadata = directory.metadata()?;
+    if metadata.uid() != current_uid {
+        return Err(CliError::Config(format!(
+            "OIDC sign-in directory {} is not owned by the current user",
+            dir.display()
+        )));
+    }
+    directory.set_permissions(std::fs::Permissions::from_mode(0o700))?;
+    Ok(())
 }
 
 /// One file per issuer, client and scope, so sign-ins to several providers, or with other
