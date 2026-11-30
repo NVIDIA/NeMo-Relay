@@ -787,6 +787,10 @@ own error message is not included, because it can contain payload data. The
 export still counts as successful, so `force_flush()` and `shutdown()` can
 succeed.
 
+In Node.js, `runtimeDiagnostics()` and the plugin activation report cap each
+diagnostic count at `Number.MAX_SAFE_INTEGER` (2^53 − 1). The counts remain
+safe integers and serialize with `JSON.stringify()`.
+
 <Warning>
 **Known limitation: OTLP/gRPC partial success is not reported.** Over gRPC,
 NeMo Relay treats a partial success response as successful and adds no runtime

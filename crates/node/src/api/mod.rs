@@ -820,7 +820,7 @@ fn exporter_runtime_diagnostics_json(
                 serde_json::json!({
                     "code": diagnostic.code,
                     "message": diagnostic.message,
-                    "count": diagnostic.count,
+                    "count": diagnostic.count.min(JAVASCRIPT_MAX_SAFE_INTEGER),
                 })
             })
             .collect(),
@@ -3522,6 +3522,7 @@ impl AtofExporter {
     }
 
     /// Return delivery diagnostics recorded by this exporter's stream sink.
+    /// Counts are capped at `Number.MAX_SAFE_INTEGER`.
     #[napi(
         ts_return_type = "Array<{ code: string; message: string; count: number }>",
         catch_unwind
@@ -3835,6 +3836,7 @@ macro_rules! otel_subscriber_methods {
             }
 
             /// Return bounded runtime diagnostics recorded by this subscriber.
+            /// Counts are capped at `Number.MAX_SAFE_INTEGER`.
             #[napi(
                 ts_return_type = "Array<{ code: string; message: string; count: number }>",
                 catch_unwind
@@ -4447,12 +4449,14 @@ mod dynamic_plugin_close_state_tests;
 
 #[napi]
 impl PluginHostActivation {
-    /// Return the validation report produced by activation.
+    /// Return the plugin host report, including runtime diagnostics observed so far.
     #[napi(getter, ts_return_type = "PluginHostReport", catch_unwind)]
     pub fn report(&self) -> Result<Json> {
-        serde_json::to_value(self.close_state.report())
-            .map(Json)
-            .map_err(Error::from)
+        let mut report = self.close_state.report();
+        for diagnostic in &mut report.config.runtime_diagnostics {
+            diagnostic.count = diagnostic.count.min(JAVASCRIPT_MAX_SAFE_INTEGER);
+        }
+        serde_json::to_value(report).map(Json).map_err(Error::from)
     }
 
     /// Return whether this activation handle has not begun teardown.

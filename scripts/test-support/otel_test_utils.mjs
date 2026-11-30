@@ -7,12 +7,20 @@ import { fileURLToPath } from 'node:url';
 
 function encodeVarint(value) {
   const bytes = [];
+  let remaining = BigInt.asUintN(64, BigInt(value));
   do {
-    const byte = value % 128;
-    value = Math.floor(value / 128);
-    bytes.push(value === 0 ? byte : byte | 0x80);
-  } while (value !== 0);
+    const byte = Number(remaining & 0x7fn);
+    remaining >>= 7n;
+    bytes.push(remaining === 0n ? byte : byte | 0x80);
+  } while (remaining !== 0n);
   return Buffer.from(bytes);
+}
+
+export function tracePartialSuccessResponse(rejectedSpans) {
+  // ExportTraceServiceResponse.partial_success (field 1, length-delimited),
+  // containing ExportTracePartialSuccess.rejected_spans (field 1, varint).
+  const count = encodeVarint(rejectedSpans);
+  return Buffer.concat([Buffer.from([0x0a, count.length + 1, 0x08]), count]);
 }
 
 export function assertOtlpStringAttribute(body, key, value) {
@@ -32,7 +40,7 @@ export function assertOtlpStringAttribute(body, key, value) {
   }
 }
 
-export async function startCollector() {
+export async function startCollector(responseBody = Buffer.alloc(0)) {
   const requests = [];
   let nextRequestIndex = 0;
   const pendingResolvers = [];
@@ -43,7 +51,7 @@ export async function startCollector() {
     rejectReady = reject;
   });
   const collectorPath = fileURLToPath(new URL('./otel_collector.mjs', import.meta.url));
-  const child = spawn(process.execPath, [collectorPath], {
+  const child = spawn(process.execPath, [collectorPath, responseBody.toString('base64')], {
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let stdout = '';

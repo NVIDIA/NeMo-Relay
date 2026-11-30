@@ -3,6 +3,8 @@
 
 import http from 'node:http';
 
+const responseBody = Buffer.from(process.argv[2] ?? '', 'base64');
+
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (chunk) => chunks.push(chunk));
@@ -16,7 +18,8 @@ const server = http.createServer((req, res) => {
       })}\n`,
     );
     res.statusCode = 200;
-    res.end();
+    res.setHeader('content-type', 'application/x-protobuf');
+    res.end(responseBody);
   });
 });
 
