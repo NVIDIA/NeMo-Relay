@@ -11,9 +11,12 @@ at an ``await``. Callback exceptions are returned to the Relay host as
 structured worker errors.
 
 Public data types:
+    ApplicationExecutionContext: Extensible, structured per-invocation application context.
     Json: Any JSON-serializable Python value.
     Event: A Relay event represented as a JSON object.
     LlmRequest: A Relay LLM request represented as a JSON object.
+    LlmApplicationExecutionContext: Invocation-local application data supplied
+        separately from provider requests to LLM execution intercepts.
     AnnotatedLlmRequest: An annotated Relay LLM request represented as a JSON
         object.
     PendingMarkSpec: A mark Relay emits under its managed lifecycle scope.
@@ -70,10 +73,15 @@ import importlib
 import inspect
 import ipaddress
 import json
+import math
 import os
 import platform
+import signal
 import stat
+import sys
 import tempfile
+import threading
+import time
 import tomllib
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Generator, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -81,15 +89,22 @@ from datetime import datetime, timezone
 from enum import Enum
 from importlib import metadata
 from pathlib import Path
-from typing import Any, ClassVar, NotRequired, Protocol, TypeAlias, TypedDict
+from typing import Any, ClassVar, Literal, NotRequired, Protocol, TypeAlias, TypedDict, cast
 from urllib.parse import urlsplit
 
-from . import _protocol
+from . import _protocol, codecs
 from ._diagnostics import DiagnosticDeliveryError, WorkerDiagnostics, _open_diagnostic_channel
-from ._message_limits import CALLBACK_NAME, MessageLimitInterceptor, RpcHostChannel, named_message_limits
+from ._message_limits import (
+    CALLBACK_NAME,
+    MessageLimitInterceptor,
+    RpcHostChannel,
+    named_message_limits,
+    paired_request_transport_limit,
+)
 from ._proto.nvidia.nemo.relay.worker.v1 import (
     common_pb2 as common_pb,
 )
+from ._proto.nvidia.nemo.relay.worker.v1 import content_pb2 as content_pb
 from ._proto.nvidia.nemo.relay.worker.v1 import (
     event_pb2 as event_pb,
 )
@@ -120,6 +135,20 @@ grpc: Any = importlib.import_module("grpc")
 
 #: Any JSON-serializable Python value accepted by the worker protocol.
 Json: TypeAlias = Any
+
+
+class ApplicationExecutionContext(TypedDict, total=False):
+    """Concrete invocation context with optional application-owned JSON data.
+
+    Relay reserves the outer fields for its API. Application-specific fields
+    belong inside ``data`` and are interpreted and validated by middleware.
+    The complete context is limited to 16 KiB and 64 object/array levels.
+    Supplying context does not establish authorization.
+    """
+
+    data: dict[str, Json]
+
+
 #: A Relay event represented as a JSON object.
 Event: TypeAlias = dict[str, Any]
 
@@ -294,6 +323,84 @@ class WorkerResponseCodec:
         return await self._runtime._decode_llm_codec_response(self._capability_id, self._invocation_id, response)
 
 
+class LlmApplicationExecutionContext(TypedDict, total=False):
+    """Application data for one LLM call.
+
+    Relay checks its structure. Middleware decides whether to trust its contents.
+    """
+
+    data: dict[str, Json]
+
+
+def _llm_context_number_size(number: int | float) -> int:
+    """Size a finite JSON number with serde_json's float formatting thresholds."""
+    text = repr(number)
+    if "e" not in text:
+        return len(text)
+    mantissa, exponent_text = text.split("e")
+    exponent = int(exponent_text)
+    if -5 <= exponent <= 15:
+        sign = int(mantissa.startswith("-"))
+        digits = len(mantissa.lstrip("-").replace(".", ""))
+        point = exponent + 1
+        if point <= 0:
+            return sign + 2 - point + digits
+        if point >= digits:
+            return sign + point + 2  # Preserve the float's trailing .0.
+        return sign + digits + 1
+    # Rust omits zero padding in exponents, keeping the sign for positive ones.
+    return len(mantissa) + 1 + len(str(exponent)) + int(exponent >= 0)
+
+
+def _llm_application_execution_context(invocation: Any) -> LlmApplicationExecutionContext | None:
+    if not invocation.HasField("execution_context"):
+        return None
+    raw = invocation.execution_context.json
+    try:
+        value = _protocol.unpack_llm_context(raw)
+    except (ValueError, RecursionError) as error:
+        raise WorkerSdkError(str(error)) from error
+    if (
+        not isinstance(value, dict)
+        or value.keys() - {"data"}
+        or ("data" in value and not isinstance(value["data"], dict))
+    ):
+        raise WorkerSdkError("invalid LLM application execution context")
+    pending = [(value, 1)]
+    remaining_bytes = 16_384
+    while pending:
+        child, depth = pending.pop()
+        if isinstance(child, (dict, list)):
+            if depth > 64:
+                raise WorkerSdkError("LLM execution context exceeds 64 container levels")
+            if isinstance(child, dict):
+                pending.extend((key, depth + 1) for key in child)
+            size = 2 + max(0, len(child) - 1) + (len(child) if isinstance(child, dict) else 0)
+            children = child.values() if isinstance(child, dict) else child
+            pending.extend((item, depth + 1) for item in children)
+        elif child is None:
+            size = 4
+        elif isinstance(child, bool):
+            size = 4 if child else 5
+        elif isinstance(child, (int, float)):
+            try:
+                finite = math.isfinite(child)
+            except OverflowError:
+                finite = False
+            if not finite:
+                raise WorkerSdkError("LLM execution context contains an out-of-range number")
+            size = _llm_context_number_size(child)
+        elif isinstance(child, str):
+            try:
+                size = len(json.dumps(child, ensure_ascii=False).encode("utf-8"))
+            except UnicodeEncodeError as error:
+                raise WorkerSdkError("LLM execution context contains an unpaired UTF-16 surrogate") from error
+        remaining_bytes -= size
+        if remaining_bytes < 0:
+            raise WorkerSdkError("LLM execution context exceeds 16384 serialized bytes")
+    return value
+
+
 @dataclass(frozen=True)
 class LlmExecutionContext:
     """Directional codec context for one LLM execution invocation.
@@ -305,6 +412,7 @@ class LlmExecutionContext:
 
     request_codec: LlmRequestContext
     response_codec: LlmResponseContext | None
+    execution_context: LlmApplicationExecutionContext | None = field(default=None, repr=False)
 
 
 def _codec_identity(codec: Any) -> LlmCodecIdentity:
@@ -349,11 +457,13 @@ def _llm_execution_context(
     return LlmExecutionContext(
         request_codec=request_context,
         response_codec=response_context,
+        execution_context=_llm_application_execution_context(invocation),
     )
 
 
 WORKER_PROTOCOL = _protocol.PACKAGE
 _WORKER_MAX_MESSAGE_BYTES_ENV = "NEMO_RELAY_WORKER_MAX_MESSAGE_BYTES"
+_HOST_LOSS_EXIT_DELAY_SECONDS = 2.0
 _DEFAULT_WORKER_MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 
 
@@ -915,6 +1025,103 @@ class LlmRequestInterceptOutcome:
         }
 
 
+def _validate_application_execution_context(value: object) -> ApplicationExecutionContext:
+    """Validate and snapshot context using the Rust serializer's byte budget."""
+    remaining_bytes = 16_384
+
+    def charge(amount: int) -> None:
+        nonlocal remaining_bytes
+        remaining_bytes -= amount
+        if remaining_bytes < 0:
+            raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
+
+    def encoded_string(text: str) -> str:
+        if len(text) > remaining_bytes:
+            raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
+        try:
+            charge(len(json.dumps(text, ensure_ascii=False).encode("utf-8")))
+        except UnicodeError as error:
+            raise WorkerSdkError("invalid application execution context") from error
+        return str.__str__(text)
+
+    def snapshot(item: object, parent_depth: int) -> Any:
+        if isinstance(item, (dict, list)):
+            depth = parent_depth + 1
+            if depth > 64:
+                raise WorkerSdkError("tool execution context exceeds 64 container levels")
+            charge(2)
+            if len(item) > remaining_bytes + 1:
+                raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
+            if isinstance(item, dict):
+                result = {}
+                for index, (key, child) in enumerate(item.items()):
+                    if not isinstance(key, str):
+                        raise WorkerSdkError("invalid application execution context")
+                    charge(1 + (index > 0))
+                    key = encoded_string(key)
+                    result[key] = snapshot(child, depth)
+                return result
+            result_list = []
+            for index, child in enumerate(item):
+                charge(index > 0)
+                result_list.append(snapshot(child, depth))
+            return result_list
+        if isinstance(item, str):
+            return encoded_string(item)
+        if item is None:
+            charge(4)
+            return None
+        if isinstance(item, bool):
+            charge(4 if item else 5)
+            return item
+        if isinstance(item, int):
+            if (int.bit_length(item) + 3) // 4 > remaining_bytes:
+                raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
+            number = int.__int__(item)
+            try:
+                charge(len(str(number)))
+            except (ValueError, OverflowError) as error:
+                raise WorkerSdkError("invalid application execution context") from error
+            return number
+        if isinstance(item, float):
+            number = float.__float__(item)
+            if not math.isfinite(number):
+                raise WorkerSdkError("invalid application execution context")
+            # Both serializers use shortest-roundtrip digits. Rust uses fixed
+            # notation at exponent -5 and unpadded scientific exponents elsewhere.
+            text = repr(number)
+            if "e" in text:
+                mantissa, exponent_text = text.split("e")
+                exponent = int(exponent_text)
+                if exponent == -5:
+                    sign = "-" if mantissa.startswith("-") else ""
+                    digits = mantissa.lstrip("-").replace(".", "")
+                    text = sign + "0.0000" + digits
+                else:
+                    text = f"{mantissa}e{exponent:+d}"
+            charge(len(text))
+            return number
+        raise WorkerSdkError("invalid application execution context")
+
+    if not isinstance(value, dict):
+        raise WorkerSdkError("tool execution context must be an object")
+    copied = snapshot(value, 0)
+    if any(key != "data" for key in copied) or ("data" in copied and not isinstance(copied["data"], dict)):
+        raise WorkerSdkError("invalid application execution context")
+    return cast(ApplicationExecutionContext, copied)
+
+
+def _application_execution_context_from_proto(value: Any) -> ApplicationExecutionContext:
+    """Decode Relay's concrete context without interpreting application data."""
+    try:
+        _protocol.preflight_application_execution_context(value)
+    except ValueError as error:
+        raise WorkerSdkError(str(error)) from error
+    if value.HasField("data"):
+        return {"data": _decode_payload(value.data, "tool execution context data")}
+    return {}
+
+
 @dataclass(frozen=True, slots=True)
 class ToolExecutionContext:
     """Per-call context provided to a tool execution intercept.
@@ -923,11 +1130,31 @@ class ToolExecutionContext:
     the managed tool call, or ``None`` when the call did not record one. It lets
     an intercept that completes execution without calling
     :meth:`ToolNext.call` associate its result with the originating tool call.
+
+    ``execution_context`` is structured application context, separate from tool arguments
+    and event metadata; it grants no authority. Construction snapshots it and
+    each read returns a defensive copy. Standard ``dataclasses.replace()`` can
+    preserve, replace or clear it without sharing mutable context data.
     """
 
     tool_name: str
     args: Json
     tool_call_id: str | None = None
+    execution_context: ApplicationExecutionContext | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        # Read the stored value directly: the public getter returns a copy.
+        supplied = object.__getattribute__(self, "execution_context")
+        snapshot = _validate_application_execution_context(supplied) if supplied is not None else None
+        object.__setattr__(self, "execution_context", snapshot)
+
+    def __getattribute__(self, name: str) -> Any:
+        """Return an independent snapshot when inspecting execution context."""
+        value = object.__getattribute__(self, name)
+        # Keep this a real constructor/dataclass field so dataclasses.replace()
+        # can preserve or replace it. Only this field needs copy-on-read;
+        # existing business arguments retain their original access semantics.
+        return copy.deepcopy(value) if name == "execution_context" else value
 
 
 @dataclass(slots=True)
@@ -1877,6 +2104,78 @@ class PluginRuntime:
             self._conditional_middleware_callbacks.pop(handle._callback_name, None)
         return response.removed
 
+    async def inspect_llm_content(
+        self,
+        source: Literal["request", "response", "message", "content"],
+        value: Json,
+        selection: Literal[
+            "last_message", "message_index", "instructions", "system_prompt", "last_user_message", "output", "all"
+        ],
+        *,
+        message_index: int | None = None,
+    ) -> codecs.MessageView | None:
+        """Select normalized content through the Rust host and retain an owned snapshot.
+
+        Args:
+            source: Normalized request, response, standalone message, or content.
+            value: Caller-supplied normalized dictionary/content; no provider decoding occurs.
+            selection: Host selection applied before text extraction.
+            message_index: Signed history index when selection is message_index.
+
+        Returns:
+            An independent read-only snapshot, or None for an absent selection.
+
+        Raises:
+            WorkerSdkError: Unsupported host, expired activation, malformed input, or transport failure.
+            IndexError: The explicit history index is out of range.
+        """
+        source_types = {
+            "request": llm_pb.AnnotatedLlmRequest,
+            "response": llm_pb.AnnotatedLlmResponse,
+            "message": llm_pb.LlmMessage,
+            "content": llm_pb.MessageContent,
+        }
+        if source in {"request", "response"}:
+            if not isinstance(value, Mapping):
+                raise WorkerSdkError("normalized annotation must be an object")
+            # Transport only content fields; selection and extraction remain entirely in Rust.
+            value = (
+                {"messages": value.get("messages", []), "instructions": value.get("instructions")}
+                if source == "request"
+                else {"message": value.get("message"), "tool_calls": value.get("tool_calls")}
+            )
+        elif isinstance(value, Mapping):
+            value = dict(value)
+        try:
+            selector = content_pb.LlmContentSelection()
+            if selection == "message_index":
+                if message_index is None:
+                    raise ValueError("message_index selection requires an index")
+                selector.message_index = message_index
+            else:
+                getattr(selector, selection).SetInParent()
+            request = host_pb.InspectLlmContentRequest(
+                credentials=common_pb.Credentials(activation_id=self._activation_id, auth_token=self._auth_token),
+                selection=selector,
+                **{source: _encode_payload(source_types[source], value)},
+            )
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise WorkerSdkError(f"invalid content inspection input: {error}") from error
+        try:
+            response = await self._host_stub.InspectLlmContent(request)
+        except grpc.aio.AioRpcError as error:
+            if error.code() == grpc.StatusCode.UNIMPLEMENTED:
+                raise WorkerSdkError(
+                    "content inspection is unsupported by this host; upgrade the Relay host"
+                ) from error
+            if error.code() == grpc.StatusCode.OUT_OF_RANGE:
+                raise IndexError("message index out of range") from error
+            raise WorkerSdkError(f"InspectLlmContent failed: {error.details()}") from error
+        _validate_response(response)
+        if response.WhichOneof("result") == "no_selection":
+            return None
+        return codecs._from_proto(response.snapshot)
+
     async def _decode_llm_codec_request(
         self, capability_id: str, invocation_id: str, request: LlmRequest
     ) -> AnnotatedLlmRequest:
@@ -2496,19 +2795,24 @@ async def serve_plugin(plugin: _SupportsWorkerPlugin) -> None:
     Raises:
         WorkerSdkError: A required environment variable is empty or missing,
             the worker message limit is invalid, or the endpoint cannot be bound.
-        OSError: Unix socket cleanup or endpoint-file creation fails.
+        OSError: Standard input inspection, Unix socket cleanup, or endpoint-file
+            creation fails.
         grpc.RpcError: gRPC server or host-channel startup fails.
         asyncio.CancelledError: The task running the worker is cancelled.
 
     Note:
         The function closes the gRPC server and both host channels during shutdown or
-        cancellation. It returns only after the host accepts a shutdown request.
+        cancellation. It returns after a host shutdown request, or after EOF on a
+        standard input pipe from the host. Pipe EOF ends the process two seconds
+        later, including after this function has already returned. A process that
+        leads its own process group takes that group down with it.
     """
     _plugin_id(plugin)
     worker_endpoint = _required_env("NEMO_RELAY_WORKER_SOCKET")
     host_endpoint = _required_env("NEMO_RELAY_HOST_SOCKET")
     activation_id = _required_env("NEMO_RELAY_WORKER_ID")
     auth_token = _required_env("NEMO_RELAY_WORKER_TOKEN")
+    host_pipe = _is_pipe(0)
     endpoint_file = os.environ.get("NEMO_RELAY_WORKER_ENDPOINT_FILE")
     max_message_bytes = _worker_max_message_bytes()
     try:
@@ -2528,10 +2832,11 @@ async def serve_plugin(plugin: _SupportsWorkerPlugin) -> None:
         diagnostic_stub=diagnostics_grpc.RelayDiagnosticsServiceStub(diagnostic_channel),
     )
     shutdown_event = asyncio.Event()
+    host_lost = threading.Event()
     service = _WorkerService(plugin, runtime, shutdown_event)
     server = grpc.aio.server(
-        options=_worker_grpc_options(max([max_message_bytes, *by_name.values()])),
-        interceptors=(MessageLimitInterceptor(max_message_bytes, by_name),) if by_name else (),
+        options=_worker_grpc_options(paired_request_transport_limit(max([max_message_bytes, *by_name.values()]))),
+        interceptors=(MessageLimitInterceptor(max_message_bytes, by_name),),
     )
     health_service = None
     try:
@@ -2549,6 +2854,8 @@ async def serve_plugin(plugin: _SupportsWorkerPlugin) -> None:
         if endpoint_file:
             path = Path(endpoint_file)
             _write_endpoint_file(path, _announced_worker_endpoint(worker_endpoint, bound_port))
+        if host_pipe:
+            _start_host_liveness_watcher(0, asyncio.get_running_loop(), shutdown_event, host_lost)
         await shutdown_event.wait()
     finally:
         if health_service is not None:
@@ -2558,6 +2865,50 @@ async def serve_plugin(plugin: _SupportsWorkerPlugin) -> None:
             await runtime._close_diagnostics()
         finally:
             await asyncio.gather(host_channel.close(), diagnostic_channel.close())
+        if host_lost.is_set():
+            _terminate_own_process_group()
+
+
+def _is_pipe(descriptor: int) -> bool:
+    return stat.S_ISFIFO(os.fstat(descriptor).st_mode)
+
+
+def _start_host_liveness_watcher(
+    descriptor: int,
+    loop: asyncio.AbstractEventLoop,
+    shutdown_event: asyncio.Event,
+    host_lost: threading.Event,
+) -> threading.Thread:
+    duplicate = os.dup(descriptor)
+    if hasattr(os, "set_blocking"):
+        os.set_blocking(duplicate, True)
+    pipe = os.fdopen(duplicate, "rb", buffering=0)
+
+    def confirm_host_loss() -> None:
+        if not shutdown_event.is_set():
+            host_lost.set()
+            shutdown_event.set()
+
+    def watch() -> None:
+        try:
+            with pipe:
+                while pipe.read(1):
+                    pass
+        finally:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(confirm_host_loss)
+            time.sleep(_HOST_LOSS_EXIT_DELAY_SECONDS)
+            _terminate_own_process_group()
+            os._exit(0)
+
+    watcher = threading.Thread(target=watch, name="nemo-relay-host-liveness", daemon=True)
+    watcher.start()
+    return watcher
+
+
+def _terminate_own_process_group() -> None:
+    if sys.platform != "win32" and os.getpgrp() == os.getpid():
+        os.killpg(os.getpid(), signal.SIGKILL)
 
 
 @dataclass(slots=True)
@@ -2902,6 +3253,11 @@ class _WorkerService(worker_grpc.PluginWorkerServiceServicer):
                     tool_name=payload.tool_name,
                     args=_decode_payload(payload.args, "tool value"),
                     tool_call_id=(payload.tool_call_id if payload.HasField("tool_call_id") else None),
+                    execution_context=(
+                        _application_execution_context_from_proto(payload.execution_context)
+                        if payload.HasField("execution_context")
+                        else None
+                    ),
                 )
                 result = await _maybe_await(
                     self._handler(self._handlers.tool_executions, request.registration_name)(
@@ -3091,7 +3447,7 @@ def _tool_execution_intercept_outcome_to_proto(value: ToolExecutionInterceptOutc
 
 
 def _encode_payload(message_type: Any, value: Json) -> Any:
-    if message_type is not common_pb.JsonValue and not isinstance(value, dict):
+    if message_type not in (common_pb.JsonValue, llm_pb.MessageContent) and not isinstance(value, dict):
         raise WorkerSdkError(f"{message_type.DESCRIPTOR.name} payload must be a JSON object")
     _validate_json_object_keys(value)
     return _protocol.pack(message_type, value)
@@ -3380,16 +3736,8 @@ def _open_host_channel(
     limit = _worker_max_message_bytes() if max_message_bytes is None else max_message_bytes
     if by_name is None:
         by_name = named_message_limits()
-    if by_name:
-        authority = (("grpc.default_authority", "localhost"),) if endpoint.startswith("unix://") else ()
-        return RpcHostChannel(target, limit, by_name, authority)
-    options = _worker_grpc_options(limit)
-    if endpoint.startswith("unix://"):
-        return grpc.aio.insecure_channel(
-            target,
-            options=(*options, ("grpc.default_authority", "localhost")),
-        )
-    return grpc.aio.insecure_channel(target, options=options)
+    authority = (("grpc.default_authority", "localhost"),) if endpoint.startswith("unix://") else ()
+    return RpcHostChannel(target, limit, by_name, authority)
 
 
 def _announced_worker_endpoint(worker_endpoint: str, bound_port: int) -> str:

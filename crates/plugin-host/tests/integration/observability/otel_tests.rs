@@ -27,7 +27,7 @@ use nemo_relay_runtime::api::runtime::{
 };
 use nemo_relay_runtime::api::scope::{ScopeHandle, ScopeType};
 use nemo_relay_runtime::api::scope::{event, pop_scope, push_scope};
-use nemo_relay_runtime::api::tool::ToolAttributes;
+use nemo_relay_runtime::api::tool::{ToolAttributes, ToolCallExecuteParams, tool_call_execute};
 use nemo_relay_types::Json;
 use nemo_relay_types::codec::request::{AnnotatedLlmRequest, MessageContent};
 use nemo_relay_types::codec::response::{
@@ -512,6 +512,127 @@ fn explicit_capture_root_controls_receiver_trace_from_local_senders() {
         assert_eq!(context.root_uuid, Some(root));
         assert_eq!(context.traceparent, None);
         assert_eq!(context.tracestate, None);
+    }
+}
+
+#[test]
+fn work_without_an_agent_scope_exports_no_gen_ai_conversation_id() {
+    let _guard = crate::observability_test_support::test_mutex()
+        .lock()
+        .unwrap();
+    let _restore_guard = RestoreThreadScopeStackGuard(capture_thread_scope_stack());
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+    let runtime = test_tokio_runtime();
+    let _runtime_guard = runtime.enter();
+    let (provider, exporter) = make_provider();
+    let subscriber = crate::exporter::opentelemetry_from_provider_with_type(
+        provider,
+        "implicit-root",
+        OpenTelemetryType::GenAi,
+    );
+    let subscriber_name = format!("implicit_root_{}", Uuid::now_v7().simple());
+    subscriber.register(&subscriber_name).unwrap();
+
+    for _ in 0..2 {
+        runtime.block_on(execute_llm_and_capture_traceparent("unscoped-llm"));
+        runtime
+            .block_on(tool_call_execute(
+                ToolCallExecuteParams::builder()
+                    .name("unscoped-tool")
+                    .args(json!({}))
+                    .func(Arc::new(|args| Box::pin(async move { Ok(args.into()) })))
+                    .build(),
+            ))
+            .unwrap();
+    }
+    let function = push_scope(
+        nemo_relay_runtime::api::scope::PushScopeParams::builder()
+            .name("top-level-function")
+            .scope_type(ScopeType::Function)
+            .build(),
+    )
+    .unwrap();
+    runtime.block_on(execute_llm_and_capture_traceparent("function-llm"));
+    pop_scope(
+        nemo_relay_runtime::api::scope::PopScopeParams::builder()
+            .handle_uuid(&function.uuid)
+            .build(),
+    )
+    .unwrap();
+
+    let spans = finish_trace_subscriber(&subscriber, &subscriber_name, &exporter);
+    assert_eq!(spans.len(), 6);
+    for span in &spans {
+        assert!(
+            !attr_map(&span.attributes).contains_key("gen_ai.conversation.id"),
+            "{}",
+            span.name
+        );
+    }
+}
+
+#[test]
+fn agent_and_propagated_roots_export_as_the_gen_ai_conversation_id() {
+    let _guard = crate::observability_test_support::test_mutex()
+        .lock()
+        .unwrap();
+    let _restore_guard = RestoreThreadScopeStackGuard(capture_thread_scope_stack());
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+    let runtime = test_tokio_runtime();
+    let _runtime_guard = runtime.enter();
+    let (provider, exporter) = make_provider();
+    let subscriber = crate::exporter::opentelemetry_from_provider_with_type(
+        provider,
+        "established-root",
+        OpenTelemetryType::GenAi,
+    );
+    let subscriber_name = format!("established_root_{}", Uuid::now_v7().simple());
+    subscriber.register(&subscriber_name).unwrap();
+
+    let agent = push_scope(
+        nemo_relay_runtime::api::scope::PushScopeParams::builder()
+            .name("local-agent")
+            .scope_type(ScopeType::Agent)
+            .build(),
+    )
+    .unwrap();
+    runtime.block_on(execute_llm_and_capture_traceparent("agent-llm"));
+    pop_scope(
+        nemo_relay_runtime::api::scope::PopScopeParams::builder()
+            .handle_uuid(&agent.uuid)
+            .build(),
+    )
+    .unwrap();
+    let root = Uuid::now_v7();
+    let imported = create_scope_stack_from_propagation(&PropagationContext {
+        version: PropagationContext::VERSION,
+        root_uuid: Some(root),
+        parent_uuid: root,
+        traceparent: None,
+        tracestate: None,
+    })
+    .unwrap();
+    runtime.block_on(TASK_SCOPE_STACK.scope(
+        imported,
+        execute_llm_and_capture_traceparent("imported-llm"),
+    ));
+
+    let spans = finish_trace_subscriber(&subscriber, &subscriber_name, &exporter);
+    assert_eq!(spans.len(), 3);
+    for span in &spans {
+        let expected = if span.span_context.trace_id() == relay_trace_id(root) {
+            root
+        } else {
+            agent.uuid
+        };
+        assert_eq!(
+            attr_map(&span.attributes).get("gen_ai.conversation.id"),
+            Some(&expected.to_string()),
+            "{}",
+            span.name
+        );
     }
 }
 

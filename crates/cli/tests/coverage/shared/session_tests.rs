@@ -1896,6 +1896,8 @@ async fn nests_agent_subagent_and_tool_lifecycle() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -2246,6 +2248,151 @@ async fn codex_post_only_tool_execution_metadata() {
 #[tokio::test]
 async fn pi_paired_tool_execution_metadata() {
     assert_harness_tool_execution_metadata(AgentKind::Pi, false).await;
+}
+
+#[tokio::test]
+async fn pi_nested_tools_resolve_only_the_explicit_active_parent() {
+    let session_id = "pi-nested-mcp-tools";
+    let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
+    let events = Arc::clone(&captured);
+    register_filtered_session_subscriber(
+        session_id,
+        tracked_sessions(&[session_id]),
+        Arc::new(move |event| events.lock().unwrap().push(event.clone())),
+    );
+    let manager = SessionManager::new(session_test_config());
+    let headers = HeaderMap::new();
+    for (hook, name, id, parent) in [
+        ("turn_start", "", "", None),
+        ("tool_call", "codemode", "outer", None),
+        ("tool_call", "mcp__docs__search", "left", Some("outer")),
+        ("tool_call", "mcp__docs__search", "right", Some("outer")),
+        ("tool_call", "read", "deep", Some("left")),
+        (
+            "tool_execution_end",
+            "mcp__docs__search",
+            "right",
+            Some("outer"),
+        ),
+        ("tool_execution_end", "read", "deep", Some("left")),
+        (
+            "tool_execution_end",
+            "mcp__docs__search",
+            "left",
+            Some("outer"),
+        ),
+        // Pi also ends calls blocked before execution, with no matching tool start.
+        (
+            "tool_execution_end",
+            "mcp__docs__delete",
+            "blocked",
+            Some("outer"),
+        ),
+        ("tool_execution_end", "codemode", "outer", None),
+        ("tool_call", "mcp__docs__search", "outer/direct", None),
+        ("tool_call", "read", "orphan", Some("outer")),
+        ("tool_execution_end", "read", "orphan", Some("outer")),
+        (
+            "tool_execution_end",
+            "mcp__docs__search",
+            "outer/direct",
+            None,
+        ),
+        ("tool_call", "codemode", "interrupted", None),
+        ("tool_call", "read", "unfinished", Some("interrupted")),
+        ("session_shutdown", "", "", None),
+    ] {
+        let mut payload = json!({
+            "session_id": session_id, "hook_event_name": hook, "tool_name": name,
+            "tool_call_id": id, "input": {}, "status": if id == "blocked" { "error" } else { "ok" },
+        });
+        if hook == "tool_execution_end" && id == "left" {
+            payload["pi_duration_ms"] = json!(0);
+        }
+        if let Some(parent) = parent {
+            payload["parent_tool_call_id"] = json!(parent);
+        }
+        let hooks = crate::agents::shared::adapters::pi::adapt(payload, &headers);
+        manager.apply_events(&headers, hooks.events).await.unwrap();
+        if hook == "turn_start" {
+            // The model also requested a direct MCP call identical to both children.
+            let mut sessions = manager.inner.lock().await;
+            sessions
+                .get_mut(session_id)
+                .unwrap()
+                .add_tool_hints_from_llm_response(
+                    &json!({"output": [{
+                        "type": "function_call", "call_id": "outer/direct",
+                        "name": "mcp__docs__search", "arguments": "{}"
+                    }]}),
+                    None,
+                );
+        }
+    }
+    flush_subscribers().unwrap();
+    deregister_subscriber(session_id).unwrap();
+    let events = captured.lock().unwrap();
+    let pair = |id: &str| {
+        let pair: Vec<_> = events
+            .iter()
+            .filter(|e| e.tool_call_id() == Some(id))
+            .collect();
+        assert_eq!(pair.len(), 2, "{id}");
+        assert_eq!(pair[0].parent_uuid(), pair[1].parent_uuid());
+        pair[0]
+    };
+    let measured_end = events
+        .iter()
+        .find(|e| {
+            e.tool_call_id() == Some("left") && e.scope_category() == Some(ScopeCategory::End)
+        })
+        .unwrap();
+    assert_eq!(measured_end.metadata().unwrap()["pi_duration_ms"], 0);
+    let outer = pair("outer");
+    for id in ["left", "right"] {
+        let child = pair(id);
+        assert_eq!(child.parent_uuid(), Some(outer.uuid()));
+        assert_eq!(child.metadata().unwrap()["parent_tool_call_id"], "outer");
+        assert_eq!(child.metadata().unwrap()["mcp.method.name"], "tools/call");
+    }
+    assert_eq!(pair("deep").parent_uuid(), Some(pair("left").uuid()));
+    let direct = pair("outer/direct");
+    assert_eq!(direct.parent_uuid(), outer.parent_uuid());
+    assert_eq!(
+        direct.metadata().unwrap()["tool_correlation_tool_call_id"],
+        "outer/direct"
+    );
+    assert!(
+        direct
+            .metadata()
+            .unwrap()
+            .get("parent_tool_call_id")
+            .is_none()
+    );
+    assert_eq!(direct.metadata().unwrap()["mcp.method.name"], "tools/call");
+    assert_eq!(pair("orphan").parent_uuid(), outer.parent_uuid());
+    assert_eq!(
+        pair("orphan").metadata().unwrap()["parent_tool_call_id"],
+        "outer"
+    );
+    assert_eq!(
+        pair("unfinished").parent_uuid(),
+        Some(pair("interrupted").uuid())
+    );
+    let interrupted_ends: Vec<_> = events
+        .iter()
+        .filter(|event| event.scope_category() == Some(ScopeCategory::End))
+        .filter_map(Event::tool_call_id)
+        .filter(|id| matches!(*id, "interrupted" | "unfinished"))
+        .collect();
+    assert_eq!(interrupted_ends, ["unfinished", "interrupted"]);
+    let blocked = events
+        .iter()
+        .find(|e| e.name() == "tool_end_without_start")
+        .unwrap();
+    assert_eq!(blocked.parent_uuid(), Some(outer.uuid()));
+    assert_eq!(blocked.data().unwrap()["tool_call_id"], "blocked");
+    assert_eq!(blocked.metadata().unwrap()["status"], "error");
 }
 
 #[tokio::test]
@@ -4593,6 +4740,243 @@ async fn new_subagent_claims_first_unhinted_llm_when_siblings_active() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn main_request_class_keeps_the_llm_on_the_turn_while_a_subagent_runs() {
+    let manager = SessionManager::new(session_test_config());
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![
+                NormalizedEvent::AgentStarted(session_event("main-class-owner", "SessionStart")),
+                NormalizedEvent::SubagentStarted(SubagentEvent {
+                    session_id: "main-class-owner".into(),
+                    agent_kind: AgentKind::ClaudeCode,
+                    event_name: "SubagentStart".into(),
+                    subagent_id: "worker-1".into(),
+                    payload: json!({}),
+                    metadata: json!({}),
+                }),
+            ],
+        )
+        .await
+        .unwrap();
+    let anthropic_start = || LlmGatewayStart {
+        session_id: Some("main-class-owner".into()),
+        provider: "anthropic.messages".into(),
+        ..llm_start()
+    };
+
+    let subagent_call = manager
+        .prepare_gateway_call(&HeaderMap::new(), anthropic_start())
+        .await
+        .unwrap();
+    assert_eq!(subagent_call.owner_subagent_id.as_deref(), Some("worker-1"));
+    manager
+        .finish_gateway_call(&subagent_call.context, subagent_call.session_finish)
+        .await;
+    let (worker_uuid, turn_uuid) = {
+        let sessions = manager.inner.lock().await;
+        let session = sessions.get("main-class-owner").unwrap();
+        (
+            session.subagents.get("worker-1").unwrap().scope_handle.uuid,
+            session.root_work_scope().unwrap().uuid,
+        )
+    };
+
+    let mut main_headers = HeaderMap::new();
+    main_headers.insert(
+        "x-claude-code-request-class",
+        axum::http::HeaderValue::from_static("main"),
+    );
+    let main_call = manager
+        .prepare_gateway_call(&main_headers, anthropic_start())
+        .await
+        .unwrap();
+    assert_eq!(main_call.owner_subagent_id, None);
+    assert_eq!(
+        main_call.parent.as_ref().map(|parent| parent.uuid),
+        Some(turn_uuid)
+    );
+    assert_eq!(
+        main_call.metadata["llm_correlation_status"],
+        json!("explicit")
+    );
+    assert_eq!(
+        main_call.metadata["llm_correlation_source"],
+        json!("claude_code_request_class")
+    );
+    assert_eq!(
+        main_call.metadata["claude_code_request_class"],
+        json!("main")
+    );
+    assert!(main_call.record_task_response);
+    manager
+        .finish_gateway_call(&main_call.context, main_call.session_finish)
+        .await;
+
+    let unlabeled_call = manager
+        .prepare_gateway_call(&HeaderMap::new(), anthropic_start())
+        .await
+        .unwrap();
+    assert_eq!(
+        unlabeled_call.owner_subagent_id.as_deref(),
+        Some("worker-1")
+    );
+    assert_eq!(
+        unlabeled_call.parent.as_ref().map(|parent| parent.uuid),
+        Some(worker_uuid)
+    );
+    assert_eq!(
+        unlabeled_call.metadata["llm_correlation_status"],
+        json!("sticky_last_owner")
+    );
+    manager
+        .finish_gateway_call(&unlabeled_call.context, unlabeled_call.session_finish)
+        .await;
+}
+
+#[tokio::test]
+async fn main_request_class_consumes_root_owned_hints_and_leaves_subagent_hints() {
+    let manager = SessionManager::new(session_test_config());
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![
+                NormalizedEvent::AgentStarted(session_event("main-hint-owner", "SessionStart")),
+                NormalizedEvent::SubagentStarted(SubagentEvent {
+                    session_id: "main-hint-owner".into(),
+                    agent_kind: AgentKind::ClaudeCode,
+                    event_name: "SubagentStart".into(),
+                    subagent_id: "worker-1".into(),
+                    payload: json!({}),
+                    metadata: json!({}),
+                }),
+            ],
+        )
+        .await
+        .unwrap();
+    let anthropic_start = || LlmGatewayStart {
+        session_id: Some("main-hint-owner".into()),
+        provider: "anthropic.messages".into(),
+        ..llm_start()
+    };
+    let hint = |subagent_id: Option<&str>, generation_id: &str| {
+        NormalizedEvent::LlmHint(LlmHintEvent {
+            session_id: "main-hint-owner".into(),
+            agent_kind: AgentKind::ClaudeCode,
+            event_name: "PreLlmCall".into(),
+            subagent_id: subagent_id.map(Into::into),
+            agent_id: None,
+            agent_type: None,
+            conversation_id: None,
+            generation_id: Some(generation_id.into()),
+            request_id: None,
+            model: None,
+            payload: json!({}),
+            metadata: json!({}),
+        })
+    };
+    let mut main_headers = HeaderMap::new();
+    main_headers.insert(
+        "x-claude-code-request-class",
+        axum::http::HeaderValue::from_static("main"),
+    );
+
+    let subagent_call = manager
+        .prepare_gateway_call(&HeaderMap::new(), anthropic_start())
+        .await
+        .unwrap();
+    assert_eq!(subagent_call.owner_subagent_id.as_deref(), Some("worker-1"));
+    manager
+        .finish_gateway_call(&subagent_call.context, subagent_call.session_finish)
+        .await;
+
+    manager
+        .apply_events(&HeaderMap::new(), vec![hint(None, "gen-main")])
+        .await
+        .unwrap();
+    let main_call = manager
+        .prepare_gateway_call(&main_headers, anthropic_start())
+        .await
+        .unwrap();
+    assert_eq!(main_call.owner_subagent_id, None);
+    assert_eq!(
+        main_call.metadata["llm_correlation_status"],
+        json!("explicit")
+    );
+    assert_eq!(
+        main_call.metadata["llm_correlation_generation_id"],
+        json!("gen-main")
+    );
+    {
+        let sessions = manager.inner.lock().await;
+        assert!(
+            sessions["main-hint-owner"]
+                .correlation
+                .pending_llm_hints
+                .is_empty()
+        );
+    }
+    manager
+        .finish_gateway_call(&main_call.context, main_call.session_finish)
+        .await;
+
+    let unlabeled_call = manager
+        .prepare_gateway_call(&HeaderMap::new(), anthropic_start())
+        .await
+        .unwrap();
+    assert_eq!(
+        unlabeled_call.owner_subagent_id.as_deref(),
+        Some("worker-1")
+    );
+    assert_eq!(
+        unlabeled_call.metadata["llm_correlation_status"],
+        json!("sticky_last_owner")
+    );
+    manager
+        .finish_gateway_call(&unlabeled_call.context, unlabeled_call.session_finish)
+        .await;
+
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![hint(Some("worker-1"), "gen-worker")],
+        )
+        .await
+        .unwrap();
+    let main_call = manager
+        .prepare_gateway_call(&main_headers, anthropic_start())
+        .await
+        .unwrap();
+    assert_eq!(main_call.owner_subagent_id, None);
+    assert!(
+        main_call
+            .metadata
+            .get("llm_correlation_generation_id")
+            .is_none()
+    );
+    manager
+        .finish_gateway_call(&main_call.context, main_call.session_finish)
+        .await;
+
+    let hinted_call = manager
+        .prepare_gateway_call(&HeaderMap::new(), anthropic_start())
+        .await
+        .unwrap();
+    assert_eq!(hinted_call.owner_subagent_id.as_deref(), Some("worker-1"));
+    assert_eq!(
+        hinted_call.metadata["llm_correlation_status"],
+        json!("single_hint")
+    );
+    assert_eq!(
+        hinted_call.metadata["llm_correlation_generation_id"],
+        json!("gen-worker")
+    );
+    manager
+        .finish_gateway_call(&hinted_call.context, hinted_call.session_finish)
+        .await;
+}
+
 /// Verify transcript-derived parent identity nests a Codex child under its parent task.
 #[tokio::test]
 async fn codex_subagent_session_start_uses_transcript_parent_thread() {
@@ -5244,6 +5628,8 @@ async fn writes_atif_on_session_end_from_plugin_config() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     let mut headers = HeaderMap::new();
@@ -5963,6 +6349,143 @@ async fn codex_child_turn_and_tool_inherit_delegated_agent_identity() {
 }
 
 #[tokio::test]
+async fn claude_code_sessions_keep_one_conversation_id_per_session_on_gen_ai_spans() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let subscriber_name = "cli-session-conversation-id-per-session";
+    let (subscriber, exporter) = make_gen_ai_test_subscriber(subscriber_name);
+    subscriber.register(subscriber_name).unwrap();
+    let manager = SessionManager::new(session_test_config());
+    let sessions = [
+        ("conversation-session-1", "worker-1"),
+        ("conversation-session-2", "worker-2"),
+    ];
+    for (session_id, subagent_id) in sessions {
+        let hook_metadata = |hook: &str| json!({ "hook_event_name": hook });
+        manager
+            .apply_events(
+                &HeaderMap::new(),
+                vec![
+                    NormalizedEvent::AgentStarted(SessionEvent {
+                        session_id: session_id.into(),
+                        agent_kind: AgentKind::ClaudeCode,
+                        event_name: "SessionStart".into(),
+                        payload: json!({}),
+                        metadata: hook_metadata("SessionStart"),
+                    }),
+                    NormalizedEvent::PromptSubmitted(SessionEvent {
+                        session_id: session_id.into(),
+                        agent_kind: AgentKind::ClaudeCode,
+                        event_name: "UserPromptSubmit".into(),
+                        payload: json!({ "prompt": "work" }),
+                        metadata: hook_metadata("UserPromptSubmit"),
+                    }),
+                    NormalizedEvent::SubagentStarted(SubagentEvent {
+                        session_id: session_id.into(),
+                        agent_kind: AgentKind::ClaudeCode,
+                        event_name: "SubagentStart".into(),
+                        subagent_id: subagent_id.into(),
+                        payload: json!({}),
+                        metadata: hook_metadata("SubagentStart"),
+                    }),
+                    NormalizedEvent::ToolStarted(ToolEvent {
+                        session_id: session_id.into(),
+                        agent_kind: AgentKind::ClaudeCode,
+                        event_name: "PreToolUse".into(),
+                        tool_call_id: "call-1".into(),
+                        tool_name: "Bash".into(),
+                        subagent_id: Some(subagent_id.into()),
+                        arguments: json!({ "command": "ls" }),
+                        result: Value::Null,
+                        status: None,
+                        payload: json!({}),
+                        metadata: hook_metadata("PreToolUse"),
+                    }),
+                    NormalizedEvent::ToolEnded(ToolEvent {
+                        session_id: session_id.into(),
+                        agent_kind: AgentKind::ClaudeCode,
+                        event_name: "PostToolUse".into(),
+                        tool_call_id: "call-1".into(),
+                        tool_name: "Bash".into(),
+                        subagent_id: Some(subagent_id.into()),
+                        arguments: Value::Null,
+                        result: json!({ "stdout": "" }),
+                        status: None,
+                        payload: json!({}),
+                        metadata: hook_metadata("PostToolUse"),
+                    }),
+                ],
+            )
+            .await
+            .unwrap();
+        let prep = manager
+            .prepare_gateway_call(
+                &HeaderMap::new(),
+                llm_start_with_messages_task(session_id, "work"),
+            )
+            .await
+            .unwrap();
+        execute_prepared_llm(
+            &manager,
+            prep,
+            json!({
+                "model": "claude-test",
+                "content": [{"type": "text", "text": "Done."}],
+                "stop_reason": "end_turn"
+            }),
+        )
+        .await;
+    }
+    manager.close_all("test_shutdown").await.unwrap();
+    flush_subscribers().unwrap();
+    subscriber.force_flush().unwrap();
+    assert!(subscriber.deregister(subscriber_name).unwrap());
+
+    let spans = exporter.get_finished_spans().unwrap();
+    let mut attributed_spans = 0;
+    let mut trace_ids = HashSet::new();
+    for (session_id, subagent_id) in sessions {
+        let subagent_span_name = format!("invoke_agent subagent:{subagent_id}");
+        let trace_id = spans
+            .iter()
+            .find(|span| span.name == subagent_span_name)
+            .map(|span| span.span_context.trace_id())
+            .expect("expected the session's subagent span");
+        assert!(trace_ids.insert(trace_id), "{session_id}: {spans:?}");
+        let session_spans: Vec<_> = spans
+            .iter()
+            .filter(|span| span.span_context.trace_id() == trace_id)
+            .collect();
+        attributed_spans += session_spans.len();
+        let operations: HashSet<String> = session_spans
+            .iter()
+            .filter_map(|span| {
+                attr_map(&span.attributes)
+                    .get("gen_ai.operation.name")
+                    .cloned()
+            })
+            .collect();
+        assert_eq!(
+            operations,
+            HashSet::from([
+                "invoke_agent".to_string(),
+                "execute_tool".to_string(),
+                "chat".to_string(),
+            ]),
+            "{session_id}: {session_spans:?}"
+        );
+        assert!(
+            session_spans.iter().all(|span| {
+                attr_map(&span.attributes).get("gen_ai.conversation.id")
+                    == Some(&session_id.to_string())
+            }),
+            "{session_id}: {session_spans:?}"
+        );
+    }
+    assert_eq!(attributed_spans, spans.len(), "{spans:?}");
+    subscriber.shutdown().unwrap();
+}
+
+#[tokio::test]
 async fn gateway_child_turn_uses_only_explicit_agent_identity() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let subscriber_name = "cli-unnamed-gateway-child-turn";
@@ -6012,10 +6535,7 @@ async fn gateway_child_turn_uses_only_explicit_agent_identity() {
     let spans = exporter.get_finished_spans().unwrap();
     let child = spans
         .iter()
-        .find(|span| {
-            span.name == "invoke_agent subagent:worker"
-                && !attr_map(&span.attributes).contains_key("gen_ai.conversation.id")
-        })
+        .find(|span| span.name == "invoke_agent subagent:worker")
         .expect("expected child Agent span");
     let turn = spans
         .iter()
@@ -6446,6 +6966,8 @@ async fn duplicate_agent_end_does_not_overwrite_atif_with_empty_session() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -6781,6 +7303,8 @@ async fn handles_out_of_order_subagent_and_tool_end_events() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -6869,6 +7393,8 @@ async fn out_of_order_started_subagent_end_does_not_leak_scope() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -6953,6 +7479,8 @@ async fn agent_end_closes_nested_active_subagents_lifo() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -7021,6 +7549,8 @@ async fn llm_lifecycle_starts_implicit_gateway_session() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     let active = manager
@@ -7861,6 +8391,8 @@ async fn llm_lifecycle_uses_single_active_hook_session_when_header_is_missing() 
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     manager
@@ -8000,6 +8532,8 @@ async fn single_pending_llm_hint_claims_next_gateway_llm() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     manager
@@ -8110,6 +8644,8 @@ async fn multiple_llm_hints_resolve_by_generation_id() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     manager
@@ -8269,6 +8805,8 @@ async fn ambiguous_llm_hints_fall_back_to_agent_scope() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     manager
@@ -8374,6 +8912,8 @@ async fn no_active_hint_reuses_last_llm_owner() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     manager
@@ -10977,6 +11517,8 @@ fn session_test_config() -> GatewayConfig {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     }
 }
 
@@ -11003,6 +11545,8 @@ async fn turn_ended_is_noop_without_active_turn_scope() {
         max_passthrough_body_bytes: crate::configuration::DEFAULT_MAX_PASSTHROUGH_BODY_BYTES,
         openai_oidc: None,
         anthropic_oidc: None,
+        openai_oidc_ignored: false,
+        anthropic_oidc_ignored: false,
     };
     let manager = SessionManager::new(config);
     manager

@@ -179,6 +179,13 @@ mark intended for log export. Use `nemo_relay.scope.metric()` with
 `nemo_relay.MetricMeasurement` objects for metrics; Relay validates the complete
 measurement group before publishing it.
 
+When managed execution is awaited from an `asyncio` event loop, synchronous
+tool functions, LLM providers, and execution intercepts run on that loop's
+thread. Blocking work stalls other tasks. Prefer asynchronous I/O, or use an
+`async def` adapter with `await asyncio.to_thread(...)` for blocking I/O. Refer
+to [Python Callback Execution](https://docs.nvidia.com/nemo/relay/about-nemo-relay/concepts/middleware#python-callback-execution)
+for an example.
+
 ## OTLP Logs and Metrics
 
 For plugin-managed export, configure version 4 and enable `logs` and `metrics`.

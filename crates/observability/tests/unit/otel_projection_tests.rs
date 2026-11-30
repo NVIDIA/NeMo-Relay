@@ -950,6 +950,56 @@ fn gen_ai_projection_emits_provider_reasoning_token_usage() {
 }
 
 #[test]
+fn gen_ai_projection_uses_the_propagation_root_as_the_conversation_id_fallback() {
+    let root_uuid = Uuid::now_v7();
+    for scope_type in [
+        ScopeType::Agent,
+        ScopeType::Llm,
+        ScopeType::Tool,
+        ScopeType::Embedder,
+        ScopeType::Retriever,
+        ScopeType::Function,
+        ScopeType::Custom,
+    ] {
+        let mut event = make_start_event(Uuid::now_v7(), None, "scope", scope_type, None);
+        event.set_propagation_root_uuid(Some(root_uuid));
+        let attributes = attr_map(&crate::test_support::otel_genai::start_attributes(&event));
+        assert_eq!(
+            attributes.get("gen_ai.conversation.id"),
+            Some(&root_uuid.to_string()),
+            "{scope_type:?}"
+        );
+
+        let unrooted = make_start_event(Uuid::now_v7(), None, "scope", scope_type, None);
+        let attributes = attr_map(&crate::test_support::otel_genai::start_attributes(
+            &unrooted,
+        ));
+        assert!(
+            !attributes.contains_key("gen_ai.conversation.id"),
+            "{scope_type:?}"
+        );
+    }
+
+    let mut explicit = make_start_event_with_metadata(
+        Uuid::now_v7(),
+        None,
+        "agent",
+        json!({ "conversation_id": "conversation-1" }),
+    );
+    explicit.set_propagation_root_uuid(Some(root_uuid));
+    let attributes = attr_map(&crate::test_support::otel_genai::start_attributes(
+        &explicit,
+    ));
+    assert_eq!(attributes["gen_ai.conversation.id"], "conversation-1");
+
+    let mut function = make_start_event(Uuid::now_v7(), None, "step", ScopeType::Function, None);
+    function.set_propagation_root_uuid(Some(root_uuid));
+    let attributes = crate::test_support::otel_genai::start_attributes(&function);
+    assert_eq!(attributes.len(), 1);
+    assert_eq!(attributes[0].key.as_str(), "gen_ai.conversation.id");
+}
+
+#[test]
 fn gen_ai_projection_emits_only_span_specific_attributes() {
     let common = json!({
         "provider": "openai",
@@ -1007,6 +1057,7 @@ fn gen_ai_projection_emits_only_span_specific_attributes() {
             ScopeType::Embedder,
             "embed",
             [
+                "gen_ai.conversation.id",
                 "gen_ai.operation.name",
                 "gen_ai.provider.name",
                 "gen_ai.request.model",
@@ -1019,6 +1070,7 @@ fn gen_ai_projection_emits_only_span_specific_attributes() {
             ScopeType::Retriever,
             "retrieve",
             [
+                "gen_ai.conversation.id",
                 "gen_ai.data_source.id",
                 "gen_ai.operation.name",
                 "gen_ai.provider.name",
@@ -1042,13 +1094,6 @@ fn gen_ai_projection_emits_only_span_specific_attributes() {
             .map(|attribute| attribute.key.as_str())
             .collect::<BTreeSet<_>>();
         assert_eq!(actual, expected.iter().copied().collect());
-        assert!(attributes.iter().all(|attribute| {
-            attribute.key.as_str() != "gen_ai.conversation.id"
-                || matches!(
-                    scope_type,
-                    ScopeType::Agent | ScopeType::Llm | ScopeType::Tool
-                )
-        }));
         if scope_type == ScopeType::Retriever {
             let top_k = attributes
                 .iter()
@@ -2044,6 +2089,541 @@ fn gen_ai_projection_covers_output_tool_calls_and_empty_output() {
         &empty_event,
     ));
     assert!(!attributes.contains_key("gen_ai.output.messages"));
+}
+
+fn gen_ai_output_messages_for(response: AnnotatedLlmResponse, output: Option<Json>) -> Json {
+    let event = make_scope_event_with_profile(
+        ScopeCategory::End,
+        Uuid::now_v7(),
+        None,
+        "chat",
+        ScopeType::Llm,
+        output,
+        Some(
+            CategoryProfile::builder()
+                .annotated_response(std::sync::Arc::new(response))
+                .build(),
+        ),
+    );
+    let attributes = attr_map(&crate::test_support::otel_genai::end_attributes(&event));
+    serde_json::from_str(&attributes["gen_ai.output.messages"]).unwrap()
+}
+
+fn api_specific_response(value: Json) -> Option<ApiSpecificResponse> {
+    Some(serde_json::from_value(value).unwrap())
+}
+
+#[test]
+fn gen_ai_projection_preserves_anthropic_reasoning_text_and_tool_order() {
+    let first_answer = "a".repeat(30_000);
+    let second_answer = "Final answer.";
+    let messages = gen_ai_output_messages_for(
+        AnnotatedLlmResponse {
+            message: Some(MessageContent::Text(format!(
+                "{first_answer}\n{second_answer}"
+            ))),
+            tool_calls: Some(vec![ResponseToolCall {
+                id: "call-1".to_string(),
+                name: "lookup".to_string(),
+                arguments: json!({"topic": "Relay"}),
+            }]),
+            finish_reason: Some(FinishReason::Complete),
+            api_specific: api_specific_response(json!({
+                "api": "anthropic_messages",
+                "content_blocks": [
+                    {"type": "thinking", "thinking": "First thought.", "signature": "sig-1"},
+                    {"type": "redacted_thinking", "data": "opaque"},
+                    {"type": "thinking", "thinking": "", "signature": "sig-2"},
+                    {"type": "text", "text": first_answer},
+                    {
+                        "type": "tool_use",
+                        "id": "call-1",
+                        "name": "lookup",
+                        "input": {"topic": "Relay"}
+                    },
+                    {"type": "thinking", "thinking": "Second thought.", "signature": "sig-3"},
+                    {"type": "text", "text": second_answer}
+                ]
+            })),
+            ..empty_annotated_response()
+        },
+        None,
+    );
+
+    assert_eq!(
+        messages,
+        json!([{
+            "role": "assistant",
+            "parts": [
+                {"type": "reasoning", "content": "First thought."},
+                {"type": "text", "content": first_answer},
+                {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "lookup",
+                    "arguments": {"topic": "Relay"}
+                },
+                {"type": "reasoning", "content": "Second thought."},
+                {"type": "text", "content": second_answer}
+            ],
+            "finish_reason": "stop"
+        }])
+    );
+
+    let fallback_messages = gen_ai_output_messages_for(
+        AnnotatedLlmResponse {
+            message: Some(MessageContent::Text("Normalized answer.".to_string())),
+            tool_calls: Some(vec![ResponseToolCall {
+                id: "call-2".to_string(),
+                name: "search".to_string(),
+                arguments: json!({"query": "fallback"}),
+            }]),
+            finish_reason: Some(FinishReason::Complete),
+            api_specific: api_specific_response(json!({
+                "api": "anthropic_messages",
+                "content_blocks": [
+                    {"type": "thinking", "thinking": "Native thought.", "signature": "sig"}
+                ]
+            })),
+            ..empty_annotated_response()
+        },
+        None,
+    );
+    assert_eq!(
+        fallback_messages[0]["parts"],
+        json!([
+            {"type": "reasoning", "content": "Native thought."},
+            {"type": "text", "content": "Normalized answer."},
+            {
+                "type": "tool_call",
+                "id": "call-2",
+                "name": "search",
+                "arguments": {"query": "fallback"}
+            }
+        ])
+    );
+
+    let tool_fallback_messages = gen_ai_output_messages_for(
+        AnnotatedLlmResponse {
+            message: Some(MessageContent::Text("Normalized answer.".to_string())),
+            tool_calls: Some(vec![ResponseToolCall {
+                id: "call-3".to_string(),
+                name: "search".to_string(),
+                arguments: json!({"query": "mixed"}),
+            }]),
+            finish_reason: Some(FinishReason::Complete),
+            api_specific: api_specific_response(json!({
+                "api": "anthropic_messages",
+                "content_blocks": [
+                    {"type": "thinking", "thinking": "Native thought.", "signature": "sig"},
+                    {"type": "text", "text": "Native answer."}
+                ]
+            })),
+            ..empty_annotated_response()
+        },
+        None,
+    );
+    assert_eq!(
+        tool_fallback_messages[0]["parts"],
+        json!([
+            {"type": "reasoning", "content": "Native thought."},
+            {"type": "text", "content": "Normalized answer."},
+            {
+                "type": "tool_call",
+                "id": "call-3",
+                "name": "search",
+                "arguments": {"query": "mixed"}
+            }
+        ])
+    );
+}
+
+#[test]
+fn gen_ai_projection_preserves_openai_responses_output_item_order() {
+    let messages = gen_ai_output_messages_for(
+        AnnotatedLlmResponse {
+            message: Some(MessageContent::Text(
+                "First answer.\nFinal answer.".to_string(),
+            )),
+            tool_calls: Some(vec![ResponseToolCall {
+                id: "call-1".to_string(),
+                name: "lookup".to_string(),
+                arguments: json!({"topic": "Relay"}),
+            }]),
+            finish_reason: Some(FinishReason::Complete),
+            api_specific: api_specific_response(json!({
+                "api": "openai_responses",
+                "output_items": [
+                    {
+                        "type": "reasoning",
+                        "summary": [{"type": "summary_text", "text": "Summary only."}]
+                    },
+                    {
+                        "type": "message",
+                        "content": [{"type": "output_text", "text": "First answer."}]
+                    },
+                    {
+                        "type": "function_call",
+                        "call_id": "call-1",
+                        "name": "lookup",
+                        "arguments": "{\"topic\":\"Relay\"}"
+                    },
+                    {
+                        "type": "reasoning",
+                        "summary": [{"type": "summary_text", "text": "Short summary."}],
+                        "content": [
+                            {"type": "reasoning_text", "text": "Full step one."},
+                            {"type": "reasoning_text", "text": "Full step two."}
+                        ]
+                    },
+                    {"type": "reasoning", "summary": [], "encrypted_content": "opaque"},
+                    {
+                        "type": "message",
+                        "content": [{"type": "output_text", "text": "Final answer."}]
+                    }
+                ]
+            })),
+            ..empty_annotated_response()
+        },
+        None,
+    );
+
+    assert_eq!(
+        messages[0]["parts"],
+        json!([
+            {"type": "reasoning", "content": "Summary only."},
+            {"type": "text", "content": "First answer."},
+            {
+                "type": "tool_call",
+                "id": "call-1",
+                "name": "lookup",
+                "arguments": {"topic": "Relay"}
+            },
+            {"type": "reasoning", "content": "Full step one.\n\nFull step two."},
+            {"type": "text", "content": "Final answer."}
+        ])
+    );
+
+    let fallback_messages = gen_ai_output_messages_for(
+        AnnotatedLlmResponse {
+            message: Some(MessageContent::Text("Normalized answer.".to_string())),
+            tool_calls: Some(vec![ResponseToolCall {
+                id: "call-2".to_string(),
+                name: "search".to_string(),
+                arguments: json!({"query": "fallback"}),
+            }]),
+            finish_reason: Some(FinishReason::Complete),
+            api_specific: api_specific_response(json!({
+                "api": "openai_responses",
+                "output_items": [{
+                    "type": "reasoning",
+                    "content": [{"type": "reasoning_text", "text": "Native thought."}]
+                }]
+            })),
+            ..empty_annotated_response()
+        },
+        None,
+    );
+    assert_eq!(
+        fallback_messages[0]["parts"],
+        json!([
+            {"type": "reasoning", "content": "Native thought."},
+            {"type": "text", "content": "Normalized answer."},
+            {
+                "type": "tool_call",
+                "id": "call-2",
+                "name": "search",
+                "arguments": {"query": "fallback"}
+            }
+        ])
+    );
+
+    let text_fallback_messages = gen_ai_output_messages_for(
+        AnnotatedLlmResponse {
+            message: Some(MessageContent::Text("Normalized answer.".to_string())),
+            tool_calls: Some(vec![ResponseToolCall {
+                id: "call-3".to_string(),
+                name: "search".to_string(),
+                arguments: json!({"query": "normalized"}),
+            }]),
+            finish_reason: Some(FinishReason::Complete),
+            api_specific: api_specific_response(json!({
+                "api": "openai_responses",
+                "output_items": [
+                    {
+                        "type": "reasoning",
+                        "content": [{"type": "reasoning_text", "text": "Native thought."}]
+                    },
+                    {
+                        "type": "function_call",
+                        "call_id": "call-3",
+                        "name": "search",
+                        "arguments": "{\"query\":\"mixed\"}"
+                    }
+                ]
+            })),
+            ..empty_annotated_response()
+        },
+        None,
+    );
+    assert_eq!(
+        text_fallback_messages[0]["parts"],
+        json!([
+            {"type": "reasoning", "content": "Native thought."},
+            {
+                "type": "tool_call",
+                "id": "call-3",
+                "name": "search",
+                "arguments": {"query": "normalized"}
+            },
+            {"type": "text", "content": "Normalized answer."}
+        ])
+    );
+}
+
+#[test]
+fn gen_ai_projection_uses_normalized_payloads_for_provider_ordering() {
+    for (api, api_specific, reasoning) in [
+        (
+            "anthropic_messages",
+            json!({
+                "api": "anthropic_messages",
+                "content_blocks": [
+                    {"type": "thinking", "thinking": "Native thought.", "signature": "sig"},
+                    {"type": "text", "text": "native-text-secret"},
+                    {
+                        "type": "tool_use",
+                        "id": "call-1",
+                        "name": "lookup",
+                        "input": {"query": "native-tool-secret"}
+                    }
+                ]
+            }),
+            "Native thought.",
+        ),
+        (
+            "openai_responses",
+            json!({
+                "api": "openai_responses",
+                "output_items": [
+                    {
+                        "type": "reasoning",
+                        "content": [{"type": "reasoning_text", "text": "Native thought."}]
+                    },
+                    {
+                        "type": "message",
+                        "content": [{"type": "output_text", "text": "native-text-secret"}]
+                    },
+                    {
+                        "type": "function_call",
+                        "call_id": "call-1",
+                        "name": "lookup",
+                        "arguments": "{\"query\":\"native-tool-secret\"}"
+                    }
+                ]
+            }),
+            "Native thought.",
+        ),
+    ] {
+        let messages = gen_ai_output_messages_for(
+            AnnotatedLlmResponse {
+                message: Some(MessageContent::Text("[REDACTED]".to_string())),
+                tool_calls: Some(vec![ResponseToolCall {
+                    id: "call-1".to_string(),
+                    name: "lookup".to_string(),
+                    arguments: json!({"query": "[REDACTED]"}),
+                }]),
+                finish_reason: Some(FinishReason::Complete),
+                api_specific: api_specific_response(api_specific),
+                ..empty_annotated_response()
+            },
+            None,
+        );
+
+        assert_eq!(
+            messages[0]["parts"],
+            json!([
+                {"type": "reasoning", "content": reasoning},
+                {"type": "text", "content": "[REDACTED]"},
+                {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "lookup",
+                    "arguments": {"query": "[REDACTED]"}
+                }
+            ]),
+            "api: {api}"
+        );
+        assert!(!messages.to_string().contains("secret"), "api: {api}");
+    }
+}
+
+#[test]
+fn gen_ai_projection_splits_interleaved_text_only_on_exact_match() {
+    let reasoning = json!({"type": "reasoning", "content": "Native thought."});
+    for (native_a, native_b, normalized, expected) in [
+        (
+            "first\nline",
+            "second\nlast",
+            "first\nline\nsecond\nlast",
+            json!([
+                {"type": "text", "content": "first\nline"},
+                reasoning,
+                {"type": "text", "content": "second\nlast"}
+            ]),
+        ),
+        (
+            "native-secret-a",
+            "native-secret-b",
+            "[REDACTED-A]\n[REDACTED-B]",
+            json!([{"type": "text", "content": "[REDACTED-A]\n[REDACTED-B]"}, reasoning]),
+        ),
+        (
+            "native-secret\nfirst",
+            "second\nlast",
+            "[REDACTED]\nsecond\nlast",
+            json!([{"type": "text", "content": "[REDACTED]\nsecond\nlast"}, reasoning]),
+        ),
+    ] {
+        for (api, api_specific) in [
+            (
+                "anthropic_messages",
+                json!({
+                    "api": "anthropic_messages",
+                    "content_blocks": [
+                        {"type": "text", "text": native_a},
+                        {"type": "thinking", "thinking": "Native thought.", "signature": "sig"},
+                        {"type": "text", "text": native_b}
+                    ]
+                }),
+            ),
+            (
+                "openai_responses",
+                json!({
+                    "api": "openai_responses",
+                    "output_items": [
+                        {
+                            "type": "message",
+                            "content": [{"type": "output_text", "text": native_a}]
+                        },
+                        {
+                            "type": "reasoning",
+                            "content": [{"type": "reasoning_text", "text": "Native thought."}]
+                        },
+                        {
+                            "type": "message",
+                            "content": [{"type": "output_text", "text": native_b}]
+                        }
+                    ]
+                }),
+            ),
+        ] {
+            let messages = gen_ai_output_messages_for(
+                AnnotatedLlmResponse {
+                    message: Some(MessageContent::Text(normalized.to_string())),
+                    finish_reason: Some(FinishReason::Complete),
+                    api_specific: api_specific_response(api_specific),
+                    ..empty_annotated_response()
+                },
+                None,
+            );
+
+            assert_eq!(
+                messages[0]["parts"], expected,
+                "api: {api}, normalized: {normalized:?}"
+            );
+            assert!(
+                !messages.to_string().contains("secret"),
+                "api: {api}, normalized: {normalized:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn gen_ai_projection_appends_normalized_tool_calls_missing_from_native_output() {
+    let messages = gen_ai_output_messages_for(
+        AnnotatedLlmResponse {
+            tool_calls: Some(vec![
+                ResponseToolCall {
+                    id: "call-1".to_string(),
+                    name: "lookup".to_string(),
+                    arguments: json!({"query": "normalized-one"}),
+                },
+                ResponseToolCall {
+                    id: "call-2".to_string(),
+                    name: "search".to_string(),
+                    arguments: json!({"query": "normalized-two"}),
+                },
+            ]),
+            finish_reason: Some(FinishReason::Complete),
+            api_specific: api_specific_response(json!({
+                "api": "openai_responses",
+                "output_items": [{
+                    "type": "function_call",
+                    "call_id": "call-1",
+                    "name": "lookup",
+                    "arguments": "{\"query\":\"native-secret\"}"
+                }]
+            })),
+            ..empty_annotated_response()
+        },
+        None,
+    );
+
+    assert_eq!(
+        messages[0]["parts"],
+        json!([
+            {
+                "type": "tool_call",
+                "id": "call-1",
+                "name": "lookup",
+                "arguments": {"query": "normalized-one"}
+            },
+            {
+                "type": "tool_call",
+                "id": "call-2",
+                "name": "search",
+                "arguments": {"query": "normalized-two"}
+            }
+        ])
+    );
+}
+
+#[test]
+fn gen_ai_projection_exports_openai_chat_reasoning_aliases() {
+    let answer = "a".repeat(30_000);
+    for field in ["reasoning_content", "reasoning"] {
+        let mut output = json!({
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": answer,
+                },
+                "finish_reason": "stop"
+            }]
+        });
+        output["choices"][0]["message"][field] = json!("Checked the list.");
+        let messages = gen_ai_output_messages_for(
+            AnnotatedLlmResponse {
+                message: Some(MessageContent::Text(answer.clone())),
+                finish_reason: Some(FinishReason::Complete),
+                api_specific: api_specific_response(json!({"api": "openai_chat"})),
+                ..empty_annotated_response()
+            },
+            Some(output),
+        );
+
+        assert_eq!(
+            messages[0]["parts"],
+            json!([
+                {"type": "reasoning", "content": "Checked the list."},
+                {"type": "text", "content": answer}
+            ]),
+            "field: {field}"
+        );
+    }
 }
 
 #[test]
@@ -3633,6 +4213,94 @@ fn finished_span_named<'a>(
         .iter()
         .find(|span| span.name.as_ref() == name)
         .unwrap_or_else(|| panic!("missing span {name}"))
+}
+
+#[test]
+fn manual_anthropic_cache_writes_use_duration_specific_costs() {
+    let _pricing_guard = pricing_test_mutex().lock().unwrap();
+    let _reset_guard = ResetPricingResolverGuard;
+    for default_rate in [false, true] {
+        let mut cache_write_rates = vec![
+            json!({"duration": 300, "per_million": 3.75}),
+            json!({"duration": 3600, "per_million": 6.0}),
+        ];
+        if default_rate {
+            cache_write_rates.push(json!({"per_million": 4.0}));
+        }
+        let catalog = PricingCatalog::from_json_str(
+            &json!({
+                "version": 1,
+                "entries": [{
+                    "provider": "anthropic",
+                    "model_id": "claude-split",
+                    "pricing_as_of": "2026-11-27",
+                    "pricing_source": "test",
+                    "rates": {
+                        "input_per_million": 3.0,
+                        "output_per_million": 15.0,
+                        "cache_write_rates": cache_write_rates
+                    },
+                    "prompt_cache": {"read_accounting": "separate"}
+                }]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        set_active_pricing_resolver(PricingResolver::from_catalogs(vec![catalog])).unwrap();
+        for explicit_five_minute in [true, false] {
+            let mut output = json!({
+                "model": "claude-split",
+                "usage": {
+                    "prompt_tokens": 100,
+                    "completion_tokens": 50,
+                    "cache_creation_input_tokens": 3000,
+                    "cache_creation": {"ephemeral_1h_input_tokens": 2000}
+                }
+            });
+            if explicit_five_minute {
+                output["usage"]["cache_creation"]["ephemeral_5m_input_tokens"] = json!(1000);
+            }
+            for (otel_type, cost_key) in [
+                (OpenTelemetryType::Full, "nemo_relay.llm.cost.total"),
+                (OpenTelemetryType::OpenInference, "llm.cost.total"),
+            ] {
+                let (provider, exporter) = make_provider();
+                let mut processor = OtelEventProcessor::builder()
+                    .provider(provider)
+                    .instrumentation_scope("manual-cache-duration-test")
+                    .otel_type(otel_type)
+                    .build();
+                let uuid = Uuid::now_v7();
+                processor.process(&crate::test_support::event_view(&make_start_event(
+                    uuid,
+                    None,
+                    "chat",
+                    ScopeType::Llm,
+                    None,
+                )));
+                processor.process(&crate::test_support::event_view(&make_end_event(
+                    uuid,
+                    None,
+                    "chat",
+                    ScopeType::Llm,
+                    Some(output.clone()),
+                )));
+                processor.force_flush().unwrap();
+                let spans = exporter.get_finished_spans().unwrap();
+                assert_eq!(spans.len(), 1);
+                let attributes = attr_map(&spans[0].attributes);
+                let total = attributes
+                    .get(cost_key)
+                    .and_then(|value| value.parse::<f64>().ok());
+                // (100 * 3 + 50 * 15 + 1000 * 3.75 + 2000 * 6) / 1_000_000.
+                assert!(
+                    total.is_some_and(|value| (value - 0.0168).abs() < 1e-12),
+                    "{otel_type:?}: default rate {default_rate}, explicit five-minute count \
+                     {explicit_five_minute}, total {total:?}"
+                );
+            }
+        }
+    }
 }
 
 fn install_disambiguation_pricing(model_id: &str, preferred_provider: &str) {

@@ -25,6 +25,7 @@ The schema files have the following roles:
 | --- | --- |
 | `common.proto` | Credentials, protocol identity, lossless JSON, schema identity, errors, registration surfaces, scope types, severity |
 | `llm.proto` | Request/response DTOs, multimodal variants, open codec-owned provider data, optimization contributions and summaries |
+| `content.proto` | Content selections, read-time locations, typed owned parts/payloads, and authoritative text projections |
 | `event.proto` | ATOF envelopes, scope/mark variants, category profiles, sanitizer fields, pending marks |
 | `runtime.proto` | Lifecycle, per-surface invocation, continuations, codecs, scopes, registration, and logging messages |
 | `diagnostics.proto` | Delivery/session contracts and the canonical diagnostic snapshot graph |
@@ -32,7 +33,7 @@ The schema files have the following roles:
 | `diagnostic_memory.proto` | Canonical memory page, backing footprints, row attribution, and selection totals |
 | `diagnostic_resource.proto` | Typed resource memory samples, units, numeric kinds, availability, and fixed nullable limit slots |
 | `plugin_worker_service.proto` | Worker service and its eight request and response pairs |
-| `relay_host_runtime_service.proto` | Host runtime service and its 17 request and response pairs |
+| `relay_host_runtime_service.proto` | Host runtime service and its 18 request and response pairs |
 | `relay_diagnostics_service.proto` | Diagnostic service and its six request and response pairs |
 
 The shared data types in `nemo-relay-types` define application behavior. Protobuf
@@ -69,6 +70,15 @@ Apply these version and compatibility rules:
   mandatory enum values, and missing mandatory alternatives. They must not
   interpret them as success, allow, or an empty payload. Tolerating unknown wire
   fields is not proof that a runtime conversion preserves those fields.
+- Preserving `ToolExecutionInvocation.execution_context` in tool execution
+  callbacks is required by the `1.0.0` worker contract, not an optional negotiated
+  feature. The value remains optional on each invocation: absence means no
+  context and an empty object is present context. Every worker claiming this
+  contract must preserve both cases. Hosts and SDKs check protocol identity at
+  activation rather than negotiating a separate context capability.
+  Workers must implement this field even when their declared protocol version
+  already matches. Rebuild and repackage workers that omit it. The handshake
+  cannot detect an implementation that advertises the version but drops context.
 - Provider extensions belong in explicit `extra` maps or provider-native variants.
   Unknown fields in those maps must round-trip. Encode and decode reject keys
   that shadow modeled native JSON fields, including `role` and `type`
@@ -288,6 +298,27 @@ pre-decode admission, deadlines, retry bounds, and cleanup behavior.
 
 ## Shared Native and Worker Authoring Contract
 
+Tool execution context is limited by host admission to 16 KiB of serialized
+UTF-8 JSON and 64 container levels (root object at level 1; each nested object
+or array adds a level; scalars add none). The depth bound is checked before
+serialization and middleware dispatch and retains the worker decoder's recursion
+protection.
+
+Tool execution context is a concrete optional Relay-owned DTO, separate from tool
+arguments, results, annotations, and event metadata. Its optional `data` field is
+an application-owned JSON object/map. Unknown top-level JSON properties and
+non-object `data` are rejected. Omission, `{}`, and `{"data":{}}` remain distinct.
+Application keys belong inside `data`; middleware owns their schema and trust
+policy. Relay does not interpret approval claims or grant authorization from them.
+The protobuf `ApplicationExecutionContext` and native v1.0 DTO have a dedicated
+optional data field rather than arbitrary JSON at the top level.
+
+Continuations preserve the original context; changing tool arguments does not
+change context, and nested managed calls do not inherit it. Python SDK access
+returns defensive copies. Native and worker SDKs must preserve the same context
+semantics. A matching version identity alone does not prove that an implementation
+preserves the field.
+
 Use the Rust types in `nemo-relay-types` for shared plugin APIs. Keep generated
 protobuf messages, gRPC statuses, credentials, and capability IDs out of callback
 signatures. Each backend keeps its own startup settings and raw ABI APIs. Native
@@ -364,13 +395,14 @@ them, and both the host and Rust worker reuse its implementations. Generated
 messages therefore stay out of callback APIs. Closed DTOs are converted by field;
 only open application data and codec-owned data use JSON serialization.
 
-The conversion code is split across three files:
+The following files implement the conversions.
 
 | File | Responsibility |
 | --- | --- |
 | `src/conversions/mod.rs` | Shared checked conversions and the private mapping macros. |
 | `src/conversions/dto.rs` | Declarative struct fields, enum mappings, and collection wrappers. |
 | `src/conversions/variants.rs` | Explicit mappings for Rust enum variants, protobuf oneofs, and structures with different layouts. |
+| `src/conversions/content.rs` | Protobuf mappings for normalized content selections, locations, and snapshots. |
 
 A `dto!` declaration uses `field: mode` when names match and
 `source => target: mode` when they differ. This example shows the declaration syntax:
@@ -478,10 +510,8 @@ this repository; no external namespace registration or governance approval is cl
 
 ## Current-Contract Checks
 
-This contract is unreleased. Tests check the current schema and its Rust and
-Python implementations. They do not compare earlier development snapshots,
-committed descriptors, or old wire bytes. After the first release, check future
-changes against that released schema.
+Tests check the current schema and its Rust and Python implementations. They do
+not establish compatibility with earlier schemas or worker binaries.
 
 Use the following checks:
 
@@ -517,3 +547,40 @@ marks. Test inputs live in test source; serialized messages and descriptors are
 generated during the build or test run. Python checks also compare runtime struct
 fields with protobuf DTOs. SDK validation and Rust/Python host interoperability
 are covered by the worker SDK and installed-wheel host integration suites.
+
+## Normalized Content Inspection
+
+`InspectLlmContent` is an additive authenticated host runtime operation. It accepts
+one typed normalized request, response, message, or content source and a closed
+selection. Rust selects before extracting and returns either explicit absence
+or a complete owned `LlmContentSnapshot`. Entry kinds, normalized locations, and
+tool payload representations are closed protobuf alternatives. Provider/media
+payloads remain lossless JSON. `text_parts` is authoritative output from shared
+Rust extraction; an empty list differs from a list containing an empty string.
+
+No snapshot handle or provider state is retained by the host. Inspection needs
+activation credentials but no invocation-bound codec capability because the
+source is already supplied by the worker. Invalid source/selection pairs return
+`INVALID_ARGUMENT`; out-of-range history indices return `OUT_OF_RANGE`. Message
+limits bound the complete input and projection. Shutdown activations fail
+inspection. Old hosts return `UNIMPLEMENTED`; SDKs expose this explicitly without
+running independent extraction policies locally. Existing v1 methods, fields,
+and protocol/version identities are unchanged.
+
+## LLM Application Execution Context
+
+`LlmExecutionInvocation.execution_context` and
+`InvokeStreamRequest.execution_context` carry an optional `JsonValue`. This value
+must be a JSON object with only an optional `data` field. If present, `data` must
+also be an object. Reject unknown fields outside `data`. Keep no context, `{}`,
+and `{"data":{}}` as three different values.
+
+The complete context must fit within 16 KiB when encoded as JSON. It can contain
+up to 64 nested object or array levels. The root object counts as level 1.
+
+Only execution middleware receives this value. The context stays separate from
+the provider request, codec capabilities, event metadata, and continuation input.
+Nested calls do not inherit it. SDKs check the context before they call user
+callbacks. Relay does not treat application data as permission to perform an
+action. The worker contract version stays `1.0.0`. Rebuild hosts and workers
+with the matching SDK.

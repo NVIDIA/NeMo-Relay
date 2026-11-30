@@ -2,6 +2,57 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::*;
+use serde_json::json;
+
+#[test]
+fn tool_context_decoding_preserves_optional_objects_independently_of_args() {
+    // Maximum host-admitted nesting must survive the actual worker wire decoder.
+    let mut nested_arrays = Json::Null;
+    let mut nested_objects = Json::Null;
+    for _ in 2..64 {
+        nested_arrays = json!([nested_arrays]);
+        nested_objects = json!({"nested": nested_objects});
+    }
+    for context in [
+        None,
+        Some(json!({})),
+        Some(json!({"data": {"operation": {"attempt": 1}, "integer": u64::MAX}})),
+        Some(json!({"data": {"nested": nested_arrays}})),
+        Some(json!({"data": {"nested": nested_objects}})),
+    ] {
+        let invocation = wire::InvokeRequest {
+            invocation_id: "invocation".into(),
+            registration_name: "tool".into(),
+            invocation: Some(wire::invoke_request::Invocation::ToolExecutionIntercept(
+                wire::ToolExecutionInvocation {
+                    tool_name: "lookup".into(),
+                    args: Some(
+                        encode_wire::<_, wire::JsonValue>(&json!({"query": "test"})).unwrap(),
+                    ),
+                    tool_call_id: Some("call".into()),
+                    continuation_id: "next".into(),
+                    execution_context: context.clone().map(|value| {
+                        encode_wire(
+                            &nemo_relay_types::api::tool::ApplicationExecutionContext::try_from(
+                                value,
+                            )
+                            .unwrap(),
+                        )
+                        .unwrap()
+                    }),
+                },
+            )),
+            ..Default::default()
+        };
+        let invocation = CallbackInvocation::try_from(invocation).unwrap();
+        let payload = tool_payload(invocation.payload).unwrap();
+        assert_eq!(payload.value, json!({"query": "test"}));
+        assert_eq!(
+            payload.execution_context.map(|value| value.to_json()),
+            context
+        );
+    }
+}
 
 #[test]
 fn endpoint_announcement_creates_parents_and_reports_conflicting_paths() {
@@ -252,7 +303,7 @@ async fn cancellation_acknowledgement_matches_acceptance_after_cleanup() {
             let (completion_tx, completion_rx) = watch::channel(false);
             let service = WorkerService {
                 health_reporter: tonic_health::server::HealthReporter::new(),
-                shutdown: Arc::new(tokio::sync::Notify::new()),
+                shutdown: watch::channel(None).0,
                 draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 registration: Arc::new(tokio::sync::Mutex::new(None)),
                 registration_cancel: watch::channel(false).0,
@@ -314,7 +365,7 @@ async fn shutdown_rejects_stream_handoff_from_a_completed_opener() {
     }
     let service = WorkerService {
         health_reporter: tonic_health::server::HealthReporter::new(),
-        shutdown: Arc::new(tokio::sync::Notify::new()),
+        shutdown: watch::channel(None).0,
         draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         registration: Arc::new(tokio::sync::Mutex::new(None)),
         registration_cancel: watch::channel(false).0,
@@ -391,7 +442,7 @@ async fn repeated_shutdown_does_not_reopen_health_watches() {
     let (completion_tx, completion_rx) = watch::channel(false);
     let service = WorkerService {
         health_reporter: tonic_health::server::HealthReporter::new(),
-        shutdown: Arc::new(tokio::sync::Notify::new()),
+        shutdown: watch::channel(None).0,
         draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         registration: Arc::new(tokio::sync::Mutex::new(None)),
         registration_cancel: watch::channel(false).0,
@@ -502,7 +553,7 @@ async fn validation_rejects_wrong_plugin_and_shutdown_without_running_callback()
     let calls = Arc::new(AtomicU64::new(0));
     let service = WorkerService {
         health_reporter: tonic_health::server::HealthReporter::new(),
-        shutdown: Arc::new(tokio::sync::Notify::new()),
+        shutdown: watch::channel(None).0,
         draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         registration: Arc::new(tokio::sync::Mutex::new(None)),
         registration_cancel: watch::channel(false).0,
@@ -651,4 +702,121 @@ async fn invalid_metric_measurements_are_rejected_before_contacting_the_host() {
         .await
         .unwrap_err();
     assert!(matches!(error, WorkerSdkError::InvalidInput(_)));
+}
+
+#[test]
+fn llm_application_context_worker_preserves_empty_and_validates_envelope() {
+    let codec = wire::LlmCodecContext {
+        codec: Some(wire::LlmCodecReference {
+            kind: "none".into(),
+            id: None,
+        }),
+        capability_id: None,
+    };
+    for value in [
+        None,
+        Some(serde_json::json!({})),
+        Some(serde_json::json!({"data": {}})),
+        Some(serde_json::json!({"data": {"private": "sentinel"}})),
+    ] {
+        let payload = LlmPayload {
+            execution_context: value
+                .as_ref()
+                .map(|value| conversions::encode(value.clone()).unwrap()),
+            request_codec: Some(codec.clone()),
+            ..Default::default()
+        };
+        let context = payload
+            .execution_context(&disconnected_runtime(), "invocation", false)
+            .unwrap();
+        assert_eq!(
+            context.execution_context().map(|value| value.to_json()),
+            value
+        );
+        assert!(!format!("{context:?}").contains("sentinel"));
+    }
+    let payload = LlmPayload {
+        execution_context: Some(conversions::encode(serde_json::json!({"data": null})).unwrap()),
+        request_codec: Some(codec),
+        ..Default::default()
+    };
+    assert!(
+        payload
+            .execution_context(&disconnected_runtime(), "invocation", false)
+            .is_err()
+    );
+}
+
+#[test]
+fn llm_context_decoder_refuses_wire_limits_and_recovers() {
+    for raw in [
+        format!("{{\"data\":{{\"value\":\"{}\"}}}}", "x".repeat(1_048_576)),
+        format!(
+            "{{\"data\":{{\"value\":{}null{}}}}}",
+            "[".repeat(1100),
+            "]".repeat(1100)
+        ),
+    ] {
+        let mut payload = LlmPayload {
+            execution_context: Some(wire::JsonValue {
+                json: raw.into_bytes(),
+            }),
+            request_codec: Some(wire::LlmCodecContext {
+                codec: Some(wire::LlmCodecReference {
+                    kind: "none".into(),
+                    id: None,
+                }),
+                capability_id: None,
+            }),
+            ..Default::default()
+        };
+        let error = payload
+            .execution_context(&disconnected_runtime(), "invocation", false)
+            .unwrap_err();
+        assert!(error.to_string().contains("LLM execution context exceeds"));
+        payload.execution_context = Some(wire::JsonValue {
+            json: br#"{"data":{"recovery":true}}"#.to_vec(),
+        });
+        payload
+            .execution_context(&disconnected_runtime(), "invocation", false)
+            .unwrap();
+    }
+}
+
+#[test]
+fn the_first_shutdown_reason_wins() {
+    let (shutdown, receiver) = watch::channel(None);
+    request_shutdown(&shutdown, ShutdownReason::HostRequest);
+    request_shutdown(&shutdown, ShutdownReason::HostLost);
+    assert_eq!(*receiver.borrow(), Some(ShutdownReason::HostRequest));
+}
+
+#[tokio::test]
+async fn gated_invocation_runs_after_open_and_aborts_on_drop() {
+    use std::sync::atomic::AtomicBool;
+
+    for open in [false, true] {
+        let ran = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&ran);
+        let (completion_tx, mut completion_rx) = watch::channel(false);
+        let (task, gate) = spawn_gated_invocation(
+            async move {
+                flag.store(true, Ordering::SeqCst);
+                "ran"
+            },
+            InvocationCompletion::new(completion_tx),
+        );
+        tokio::task::yield_now().await;
+        assert!(!ran.load(Ordering::SeqCst));
+        if open {
+            gate.open();
+            assert_eq!(task.await.unwrap(), "ran");
+        } else {
+            drop(gate);
+            assert!(task.await.unwrap_err().is_cancelled());
+        }
+        assert_eq!(ran.load(Ordering::SeqCst), open);
+        completion_rx.changed().await.unwrap();
+        assert!(*completion_rx.borrow());
+    }
 }

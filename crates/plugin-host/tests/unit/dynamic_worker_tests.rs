@@ -1159,7 +1159,20 @@ fn worker_handshake_validation_accepts_v1_and_rejects_v2() {
         .unwrap()
         .name = WORKER_PROTOCOL.into();
     validate_worker_handshake("fixture_worker", &handshake)
-        .expect("a grpc-v1 handshake response should be accepted");
+        .expect("the required 1.0 worker contract should be accepted");
+    for version in ["0.11.1", "2.0.0"] {
+        handshake
+            .identity
+            .as_mut()
+            .unwrap()
+            .protocol
+            .as_mut()
+            .unwrap()
+            .version = version.into();
+        let error = validate_worker_handshake("fixture_worker", &handshake)
+            .expect_err("another contract version must fail before registration");
+        assert!(error.to_string().contains("incompatible worker identity"));
+    }
 }
 
 #[test]
@@ -1191,6 +1204,59 @@ async fn worker_unix_connection_reports_a_missing_socket() {
         .await
         .expect_err("a missing worker socket should fail to connect");
     assert!(error.to_string().contains(&missing.display().to_string()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tool_execution_context_is_forwarded_as_part_of_the_required_worker_contract() {
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let (callback, _shutdown) = fake_callback_service({
+        let received = received.clone();
+        move |request| {
+            let Some(invoke_request_payload::Payload::Tool(tool)) = request.payload else {
+                panic!("expected tool payload");
+            };
+            received.lock().unwrap().push(tool.execution_context);
+            InvokeResponse {
+                result: Some(InvokeResult::ToolExecutionOutcome(
+                    ProtoToolExecutionInterceptOutcome {
+                        value: Some(pb::ToolExecutionResult {
+                            result: Some(encode_json(JSON_SCHEMA, &json!("done"))),
+                            annotation: None,
+                        }),
+                        pending_marks: Vec::new(),
+                    },
+                )),
+            }
+        }
+    })
+    .await;
+    let contexts = [
+        None,
+        Some(json!({})),
+        Some(json!({"data": {"operation": {"attempt": 1}, "integer": u64::MAX}})),
+    ];
+    for context in &contexts {
+        callback
+            .invoke_tool_execution(
+                "context",
+                "lookup",
+                json!({"query": "test"}),
+                Some("call"),
+                context.clone().map(|value| value.try_into().unwrap()),
+                Arc::new(|_| panic!("worker completes without invoking continuation")),
+            )
+            .await
+            .unwrap();
+        assert!(callback.host_state.continuations.lock().unwrap().is_empty());
+    }
+    let values = received.lock().unwrap();
+    assert_eq!(values.len(), contexts.len());
+    for (encoded, expected) in values.iter().zip(contexts) {
+        let decoded: Option<nemo_relay_types::api::tool::ApplicationExecutionContext> =
+            encoded.as_ref().map(decode_wire).transpose().unwrap();
+        let decoded = decoded.map(|value| value.to_json());
+        assert_eq!(decoded, expected);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1359,6 +1425,7 @@ async fn callback_helpers_cover_worker_response_edges() {
             "lookup",
             json!({}),
             None,
+            None,
             Arc::new(|args| Box::pin(async move { Ok(ToolExecutionResult::new(args)) })),
         )
         .await
@@ -1370,6 +1437,7 @@ async fn callback_helpers_cover_worker_response_edges() {
             "tool_intercept_invalid_result",
             "lookup",
             json!({}),
+            None,
             None,
             Arc::new(|args| Box::pin(async move { Ok(ToolExecutionResult::new(args)) })),
         )
@@ -3797,6 +3865,60 @@ async fn host_runtime_codec_capabilities_are_directional_authorized_and_ephemera
         .await
         .expect_err("removed capability must expire");
     assert_eq!(expired.code(), tonic::Code::NotFound);
+}
+
+#[tokio::test]
+async fn host_runtime_rejects_oversized_codec_encode_response() {
+    const CALLBACK: &str = "rewrite-request";
+    const LIMIT: usize = 2048;
+    let mut state = WorkerHostRuntimeState::new(ACTIVATION_ID.into(), AUTH_TOKEN.into());
+    state.message_limits.by_name.insert(CALLBACK.into(), LIMIT);
+    let state = Arc::new(state);
+    let invocation_id = "codec-invocation";
+    let codec = Arc::new(OpenAIChatCodec);
+    let capability = state
+        .issue_request_codec(invocation_id, codec.clone())
+        .unwrap();
+    let service = WorkerHostRuntimeService { state };
+    let original = LlmRequest {
+        headers: Map::from_iter([("x-test".into(), json!("x".repeat(1200)))]),
+        content: json!({"model": "gpt-test", "messages": [{"role": "user", "content": "small"}]}),
+    };
+    let mut annotated = codec.decode(&original).unwrap();
+    annotated
+        .extra
+        .insert("added".into(), json!("y".repeat(1200)));
+    let request = LlmCodecEncodeRequest {
+        credentials: Some(pb::Credentials {
+            activation_id: ACTIVATION_ID.into(),
+            auth_token: AUTH_TOKEN.into(),
+        }),
+        codec_capability_id: capability.id().to_owned(),
+        invocation_id: invocation_id.into(),
+        annotated_request: Some(encode_wire(&annotated).unwrap()),
+        original_request: Some(encode_wire(&original).unwrap()),
+    };
+    check_codec_encode_size(&request, LIMIT).expect("the paired input must fit");
+
+    let error = service
+        .encode_llm_codec_request(nemo_relay_worker_proto::callback_request(request, CALLBACK))
+        .await
+        .expect_err("the encoded reply combines the original headers and the added field");
+
+    assert_eq!(error.code(), tonic::Code::ResourceExhausted);
+    assert!(
+        error
+            .message()
+            .starts_with(WORKER_MESSAGE_SIZE_ERROR_PREFIX)
+    );
+    assert!(error.message().contains("2048 bytes"));
+    assert!(error.message().contains("load.max_message_bytes.by_name"));
+    let callback_error = worker_error_to_flow(WorkerError {
+        code: "worker.error".into(),
+        message: format!("transport failed: {error}"),
+        ..Default::default()
+    });
+    assert!(is_worker_message_size_error(&callback_error));
 }
 
 #[tokio::test]
@@ -6446,6 +6568,7 @@ fn received_invocation(v: pb::InvokeRequest) -> PreparedInvocation {
     let mut continuation_id = String::new();
     let llm = |request, response, request_codec, response_codec, annotated_request, model_name| {
         transport::LlmInvocation {
+            execution_context: None,
             model_name,
             request,
             response,
@@ -6492,12 +6615,14 @@ fn received_invocation(v: pb::InvokeRequest) -> PreparedInvocation {
                     tool_name: v.tool_name,
                     value: v.args,
                     tool_call_id: v.tool_call_id,
+                    execution_context: v.execution_context,
                 }),
             )
         }
         I::LlmSanitizeRequestGuardrail(v) => (
             S::LlmSanitizeRequestGuardrail,
             invoke_request_payload::Payload::Llm(Box::new(transport::LlmInvocation {
+                execution_context: None,
                 model_name: String::new(),
                 request: v.request,
                 response: None,
@@ -6511,6 +6636,7 @@ fn received_invocation(v: pb::InvokeRequest) -> PreparedInvocation {
         I::LlmSanitizeResponseGuardrail(v) => (
             S::LlmSanitizeResponseGuardrail,
             invoke_request_payload::Payload::Llm(Box::new(transport::LlmInvocation {
+                execution_context: None,
                 model_name: String::new(),
                 request: None,
                 response: v.response,
@@ -6547,14 +6673,18 @@ fn received_invocation(v: pb::InvokeRequest) -> PreparedInvocation {
             continuation_id = v.continuation_id;
             (
                 S::LlmExecutionIntercept,
-                invoke_request_payload::Payload::Llm(Box::new(llm(
-                    v.request,
-                    None,
-                    v.request_codec,
-                    v.response_codec,
-                    None,
-                    v.model_name,
-                ))),
+                invoke_request_payload::Payload::Llm(Box::new({
+                    let mut invocation = llm(
+                        v.request,
+                        None,
+                        v.request_codec,
+                        v.response_codec,
+                        None,
+                        v.model_name,
+                    );
+                    invocation.execution_context = v.execution_context;
+                    invocation
+                })),
             )
         }
         I::ConditionalMiddlewareGuardrail(v) => (
@@ -6579,6 +6709,7 @@ fn received_tool(v: pb::ToolValueInvocation) -> invoke_request_payload::Payload 
         tool_name: v.tool_name,
         value: v.value,
         tool_call_id: None,
+        execution_context: None,
     })
 }
 fn received_stream_invocation(v: pb::InvokeStreamRequest) -> PreparedInvocation {
@@ -6593,6 +6724,7 @@ fn received_stream_invocation(v: pb::InvokeStreamRequest) -> PreparedInvocation 
         continuation_id: v.continuation_id,
         payload: Some(invoke_request_payload::Payload::Llm(Box::new(
             transport::LlmInvocation {
+                execution_context: v.execution_context,
                 model_name: v.model_name,
                 request: v.request,
                 response: None,
@@ -6707,6 +6839,7 @@ impl WorkerPluginCallback {
                     capability_id: None,
                 };
                 invoke_request_payload::Payload::Llm(Box::new(transport::LlmInvocation {
+                    execution_context: None,
                     model_name: "model".into(),
                     request: Some(encode_wire(&valid_llm_request()).expect("valid test request")),
                     response: None,
@@ -7490,4 +7623,271 @@ async fn component_launch_reuses_concurrently_cached_worker_and_cleans_duplicate
     assert!(!selected.teardown_started.load(Ordering::Acquire));
     assert!(owner.shutdown_checked().errors.is_empty());
     assert!(!selected.activation_dir.exists());
+}
+
+#[tokio::test]
+async fn content_inspection_authenticates_projects_and_validates_selection() {
+    use nemo_relay_types::codec::content::{ContentSelection, ContentSnapshot};
+    use pb::inspect_llm_content_request::Source;
+    use pb::inspect_llm_content_response::Result as Outcome;
+    let state = Arc::new(WorkerHostRuntimeState::new(
+        ACTIVATION_ID.into(),
+        AUTH_TOKEN.into(),
+    ));
+    let service = WorkerHostRuntimeService {
+        state: state.clone(),
+    };
+    let annotation: AnnotatedLlmRequest = serde_json::from_value(json!({"messages":[
+        {"role":"user","content":"earlier"},
+        {"role":"assistant","content":[{"type":"refusal","refusal":""}],"tool_calls":[
+            {"id":"c","type":"function","function":{"name":"f","arguments":"{invalid}"}}
+        ]}
+    ]}))
+    .unwrap();
+    let request = pb::InspectLlmContentRequest {
+        credentials: Some(pb::Credentials {
+            activation_id: ACTIVATION_ID.into(),
+            auth_token: AUTH_TOKEN.into(),
+        }),
+        source: Some(Source::Request(Box::new(encode_wire(&annotation).unwrap()))),
+        selection: Some(
+            nemo_relay_worker_proto::conversions::encode(ContentSelection::LastMessage).unwrap(),
+        ),
+    };
+    let response = service
+        .inspect_llm_content(Request::new(request.clone()))
+        .await
+        .unwrap()
+        .into_inner();
+    let Some(Outcome::Snapshot(snapshot)) = response.result else {
+        panic!("snapshot required")
+    };
+    let snapshot: ContentSnapshot = nemo_relay_worker_proto::conversions::decode(snapshot).unwrap();
+    assert_eq!(snapshot, annotation.last_message().unwrap().snapshot());
+    assert_eq!(snapshot.text_parts, [""]);
+    for credentials in [
+        None,
+        Some(pb::Credentials {
+            activation_id: ACTIVATION_ID.into(),
+            auth_token: "wrong".into(),
+        }),
+    ] {
+        let invalid = pb::InspectLlmContentRequest {
+            credentials,
+            ..request.clone()
+        };
+        assert_eq!(
+            service
+                .inspect_llm_content(Request::new(invalid))
+                .await
+                .unwrap_err()
+                .code(),
+            tonic::Code::Unauthenticated
+        );
+    }
+    let mut invalid = request.clone();
+    invalid.selection = None;
+    assert_eq!(
+        service
+            .inspect_llm_content(Request::new(invalid))
+            .await
+            .unwrap_err()
+            .code(),
+        tonic::Code::InvalidArgument
+    );
+    for (selection, expected) in [
+        (ContentSelection::Output, tonic::Code::InvalidArgument),
+        (ContentSelection::Message(i64::MIN), tonic::Code::OutOfRange),
+        (ContentSelection::Message(2), tonic::Code::OutOfRange),
+    ] {
+        let mut invalid = request.clone();
+        invalid.selection = Some(nemo_relay_worker_proto::conversions::encode(selection).unwrap());
+        assert_eq!(
+            service
+                .inspect_llm_content(Request::new(invalid))
+                .await
+                .unwrap_err()
+                .code(),
+            expected
+        );
+    }
+    let mut absent = request.clone();
+    absent.source = Some(Source::Request(Box::new(
+        encode_wire(&AnnotatedLlmRequest::default()).unwrap(),
+    )));
+    assert!(matches!(
+        service
+            .inspect_llm_content(Request::new(absent))
+            .await
+            .unwrap()
+            .into_inner()
+            .result,
+        Some(Outcome::NoSelection(()))
+    ));
+    let output = pb::InspectLlmContentRequest {
+        source: Some(Source::Response(Box::default())),
+        selection: Some(
+            nemo_relay_worker_proto::conversions::encode(ContentSelection::Output).unwrap(),
+        ),
+        ..request.clone()
+    };
+    assert!(
+        matches!(service.inspect_llm_content(Request::new(output)).await.unwrap().into_inner().result, Some(Outcome::Snapshot(snapshot)) if snapshot.parts.is_empty() && snapshot.text_parts.is_empty())
+    );
+    let mut native = request.clone();
+    native.source = Some(Source::Message(encode_wire(&serde_json::from_value::<nemo_relay_types::codec::request::Message>(json!({
+        "role":"provider_native","provider":"openai_responses","kind":"message","value":{"role":"user","content":[
+            {"type":"input_text","text":"known"},{"type":"reasoning","text":"hidden"}
+        ]}
+    })).unwrap()).unwrap()));
+    native.selection =
+        Some(nemo_relay_worker_proto::conversions::encode(ContentSelection::All).unwrap());
+    assert!(
+        matches!(service.inspect_llm_content(Request::new(native)).await.unwrap().into_inner().result, Some(Outcome::Snapshot(snapshot)) if snapshot.text_parts == ["known"])
+    );
+    state.scope_accepting.store(false, Ordering::Release);
+    assert_eq!(
+        service
+            .inspect_llm_content(Request::new(request))
+            .await
+            .unwrap_err()
+            .code(),
+        tonic::Code::FailedPrecondition
+    );
+}
+
+#[tokio::test]
+async fn llm_application_context_reaches_unary_and_streaming_worker_wire() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let unary_seen = seen.clone();
+    let stream_seen = seen.clone();
+    let (callback, _shutdown) = fake_callback_service_with_stream(
+        move |request| {
+            let Some(invoke_request_payload::Payload::Llm(payload)) = request.payload else {
+                panic!("LLM payload")
+            };
+            unary_seen.lock().unwrap().push(
+                payload
+                    .execution_context
+                    .map(|value| conversions::decode::<Json, _>(value).unwrap()),
+            );
+            InvokeResponse {
+                result: Some(InvokeResult::LlmResponse(
+                    json_envelope(JSON_SCHEMA, &json!({"ok": true})).unwrap(),
+                )),
+            }
+        },
+        move |request| {
+            let Some(invoke_request_payload::Payload::Llm(payload)) = request.payload else {
+                panic!("LLM payload")
+            };
+            stream_seen.lock().unwrap().push(
+                payload
+                    .execution_context
+                    .map(|value| conversions::decode::<Json, _>(value).unwrap()),
+            );
+            Box::pin(futures_util::stream::empty()) as FakeInvokeStream
+        },
+    )
+    .await;
+    for value in [
+        None,
+        Some(json!({})),
+        Some(json!({"data": {}})),
+        Some(json!({"data": {"private": "sentinel"}})),
+    ] {
+        let application = value.clone().map(|value| {
+            nemo_relay_types::api::llm::ApplicationExecutionContext::try_from(value).unwrap()
+        });
+        callback
+            .invoke_llm_execution(
+                "application-context",
+                "model",
+                valid_llm_request(),
+                LlmExecutionContext::for_non_streaming(None, None)
+                    .with_execution_context(application.clone()),
+                Arc::new(|_| Box::pin(async { Ok(json!(null)) })),
+            )
+            .await
+            .unwrap();
+        let mut stream = callback
+            .invoke_llm_stream_execution(
+                "application-context",
+                "model",
+                valid_llm_request(),
+                LlmExecutionContext::for_streaming(None).with_execution_context(application),
+                Arc::new(|_| {
+                    Box::pin(async { Ok(LlmJsonStream::new(futures_util::stream::empty())) })
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(stream.next().await.is_none());
+        let records = seen.lock().unwrap();
+        assert_eq!(&records[records.len() - 2..], &[value.clone(), value]);
+    }
+}
+
+#[cfg(target_vendor = "apple")]
+#[test]
+fn group_liveness_reports_live_members_and_ignores_zombies() {
+    use std::os::unix::process::CommandExt;
+    use std::time::{Duration, Instant};
+
+    let mut zombie_only = std::process::Command::new("true")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let mut mixed = std::process::Command::new("sh")
+        .args(["-c", "sleep 600 >/dev/null 2>&1 & exit 0"])
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let zombie_group = zombie_only.id() as libc::pid_t;
+    let mixed_group = mixed.id() as libc::pid_t;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while super::group_has_live_members(zombie_group).unwrap() {
+        assert!(Instant::now() < deadline, "the zombie-only leader exits");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(super::group_has_live_members(mixed_group).unwrap());
+    // SAFETY: A negative PID addresses the test-owned process group and dereferences no memory.
+    assert_eq!(unsafe { libc::kill(-mixed_group, libc::SIGKILL) }, 0);
+    while super::group_has_live_members(mixed_group).unwrap() {
+        assert!(
+            Instant::now() < deadline,
+            "the killed member leaves the group"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    zombie_only.wait().unwrap();
+    mixed.wait().unwrap();
+}
+
+#[test]
+fn block_on_handle_on_a_runtime_worker_keeps_that_runtime_running() {
+    // Gate callbacks block on the worker-host runtime from inside its own host RPC handlers.
+    // The awaited call needs that runtime's scheduler and timer, so blocking its only worker
+    // thread must not stall it.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let handle = runtime.handle().clone();
+    let (result_tx, result_rx) = std::sync::mpsc::channel();
+    runtime.spawn(async move {
+        let value = block_on_handle(&handle, async {
+            tokio::spawn(async {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                7
+            })
+            .await
+            .unwrap()
+        });
+        let _ = result_tx.send(value);
+    });
+    let result = result_rx.recv_timeout(std::time::Duration::from_secs(5));
+    runtime.shutdown_background();
+    assert_eq!(result, Ok(7));
 }

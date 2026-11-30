@@ -221,6 +221,18 @@ Json: TypeAlias = JsonValue
 UnsupportedBehavior: TypeAlias = Literal["ignore", "warn", "error"]
 
 
+class ApplicationExecutionContext(TypedDict, total=False):
+    """Concrete invocation context with optional application-owned JSON data.
+
+    Relay reserves the outer fields for its API. Application-specific fields
+    belong inside ``data`` and are interpreted and validated by middleware.
+    The complete context is limited to 16 KiB and 64 object/array levels.
+    Supplying context does not establish authorization.
+    """
+
+    data: dict[str, Json]
+
+
 class DataSchema(TypedDict):
     """Schema identifier attached to an event's opaque data payload."""
 
@@ -283,9 +295,17 @@ LlmConditionalExecutionGuardrail: TypeAlias = Callable[[LLMRequest], Optional[st
 #: Arguments are the tool name and current JSON payload. The return value
 #: becomes the payload seen by later request intercepts and tool execution.
 ToolRequestIntercept: TypeAlias = AbcCallable[[str, Json], Json | Awaitable[Json]]
+
+
 #: Execution intercept callback that wraps tool execution with middleware
 #: behavior. The callback receives a ``ToolExecutionContext`` and the next
 #: callable. It may await ``next(context.args)`` or short-circuit.
+class LlmApplicationExecutionContext(TypedDict, total=False):
+    """Optional application data for the execution intercepts of one LLM call."""
+
+    data: dict[str, Json]
+
+
 ToolExecutionIntercept: TypeAlias = Callable[
     [ToolExecutionContext, Callable[[Json], Awaitable[ToolExecutionResult[Json]]]],
     ToolExecutionInterceptOutcome | Awaitable[ToolExecutionInterceptOutcome],
@@ -820,6 +840,7 @@ Event = typing.Union[
 ]
 
 __all__ = [
+    "ApplicationExecutionContext",
     "ExecutionOptions",
     # Submodules
     "scope",
@@ -918,6 +939,7 @@ __all__ = [
     "LlmSanitizeResponseGuardrail",
     "LlmCodecIdentity",
     "LlmExecutionContext",
+    "LlmApplicationExecutionContext",
     "LlmRequestContext",
     "LlmResponseContext",
     "LlmSanitizeRequestContext",

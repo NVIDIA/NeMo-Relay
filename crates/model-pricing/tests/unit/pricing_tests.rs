@@ -1476,3 +1476,54 @@ fn test_cache_write_rates_reject_invalid_prices_and_repeated_durations() {
         );
     }
 }
+
+#[test]
+fn test_repeated_cache_write_duration_diagnostics() {
+    for (duration, repeated_rate) in [
+        (Some(300_u64), "cache write duration 300"),
+        (Some(0), "cache write duration 0"),
+        (Some(u64::MAX), "cache write duration 18446744073709551615"),
+        (None, "the cache write rate without a duration"),
+    ] {
+        for scheduled in [false, true] {
+            let mut entry = flat_pricing_entry("configured", "configured-model", 1.0, 2.0);
+            let mut first_rate = json!({"per_million": 3.75});
+            if let Some(duration) = duration {
+                first_rate["duration"] = json!(duration);
+            }
+            // An omitted duration and explicit null both select the default rate.
+            entry["rates"]["cache_write_rates"] = json!([
+                first_rate,
+                {"duration": duration, "per_million": 4.0}
+            ]);
+            let field = if scheduled {
+                let rates = entry.as_object_mut().unwrap().remove("rates").unwrap();
+                entry["rate_schedule"] = json!({
+                    "type": "prompt_token_threshold",
+                    "tiers": [{"rates": rates}]
+                });
+                "rate_schedule.tiers[0].rates.cache_write_rates[1]"
+            } else {
+                "rates.cache_write_rates[1]"
+            };
+            let valid_entry = flat_pricing_entry("other", "other-model", 1.0, 2.0);
+            let error = pricing_catalog_error(json!([valid_entry, entry]));
+            assert_eq!(
+                error.to_string(),
+                format!("model pricing entry 1 repeats {repeated_rate} at {field}")
+            );
+            match error {
+                PricingCatalogError::DuplicateCacheWriteDuration {
+                    entry_index,
+                    field: actual_field,
+                    duration: actual_duration,
+                } => {
+                    assert_eq!(entry_index, 1);
+                    assert_eq!(actual_field, field);
+                    assert_eq!(actual_duration, duration);
+                }
+                error => panic!("expected repeated cache write duration, got {error}"),
+            }
+        }
+    }
+}

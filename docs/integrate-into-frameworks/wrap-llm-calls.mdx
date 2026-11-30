@@ -1,6 +1,6 @@
 ---
 title: "Wrap LLM Calls"
-description: ""
+description: "Wrap framework-owned model calls with managed NeMo Relay execution, middleware, and lifecycle events."
 position: 4
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -82,6 +82,11 @@ Managed execution derives the status from the provider callback's result or
 exception; callers do not need to supply these fields.
 
 ## Concrete LLM Example
+
+For Python callbacks, Relay runs synchronous providers on the calling
+`asyncio` event-loop thread. Prefer an asynchronous provider SDK, or adapt
+blocking I/O with `async def` and `await asyncio.to_thread(...)` as described in
+[Python Callback Execution](/about-nemo-relay/concepts/middleware#python-callback-execution).
 
 The examples below wrap one provider call and attach it to the active parent scope.
 

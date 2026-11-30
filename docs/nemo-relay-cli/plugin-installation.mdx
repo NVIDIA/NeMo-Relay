@@ -427,7 +427,7 @@ When breakaway is unavailable and the host permits nested assignment, the
 gateway remains scoped to the host job and can exit before the normal idle reuse
 window. If the host rejects nested assignment, persistent bootstrap stops and
 explains the conflict instead of running without process-tree cleanup
-guarantees.
+guarantees. Managed workers launched for MCP hosts follow the same rule.
 
 The compatibility fingerprint covers resolved provider, exporter, dynamic
 plugin, and relevant environment settings without exposing their values in the
@@ -496,9 +496,14 @@ integration's `host_registration` object. In that state,
 the plugin is registered.
 
 For Claude Code, doctor also validates version 2.1.121 or newer, the generated
-`alwaysLoad` MCP server, and its generation marker. A stopped sidecar remains
-informational because the next MCP process starts it. Persistent hooks wait for
-that MCP-owned gateway instead of starting it themselves.
+`alwaysLoad` MCP server, and its generation marker. Persistent hooks wait for
+the MCP process to start the shared gateway.
+
+For both hosts, the `Sidecar health` check passes when doctor verifies a running
+Relay gateway or the port is free for the next MCP process. If another service is
+listening on that port, doctor fails and reports the endpoint and, when available,
+the owning PID. Stop that service or configure another port, then rerun doctor.
+Use `--offline` to skip the live sidecar check.
 
 Use the focused plugin doctor when diagnosing one host or an installation that
 uses a custom directory:

@@ -61,6 +61,11 @@ impl TryFrom<wire::InvokeRequest> for CallbackInvocation {
                         tool_name: v.tool_name,
                         value: required_json::<Json>(v.args, "tool args")?,
                         tool_call_id: v.tool_call_id,
+                        execution_context: v
+                            .execution_context
+                            .as_ref()
+                            .map(decode_wire)
+                            .transpose()?,
                     }),
                 )
             }
@@ -103,6 +108,7 @@ impl TryFrom<wire::InvokeRequest> for CallbackInvocation {
                     CallbackPayload::Llm(Box::new(LlmPayload {
                         model_name: v.model_name,
                         request: v.request,
+                        execution_context: v.execution_context,
                         request_codec: v.request_codec,
                         response_codec: v.response_codec,
                         ..Default::default()
@@ -136,6 +142,7 @@ impl From<wire::InvokeStreamRequest> for CallbackInvocation {
             payload: Some(CallbackPayload::Llm(Box::new(LlmPayload {
                 model_name: v.model_name,
                 request: v.request,
+                execution_context: v.execution_context,
                 request_codec: v.request_codec,
                 ..Default::default()
             }))),
@@ -148,5 +155,6 @@ fn tool(v: wire::ToolValueInvocation) -> Result<CallbackPayload> {
         tool_name: v.tool_name,
         value: required_json::<Json>(v.value, "tool value")?,
         tool_call_id: None,
+        execution_context: None,
     }))
 }

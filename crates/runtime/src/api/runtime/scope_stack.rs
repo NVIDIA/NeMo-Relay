@@ -511,6 +511,11 @@ impl ScopeStack {
         self.propagated_parent_uuid == Some(uuid)
     }
 
+    #[doc(hidden)]
+    pub fn is_implicit_root(&self, uuid: Uuid) -> bool {
+        self.propagated_parent_uuid.is_none() && self.root_uuid() == uuid
+    }
+
     /// Return the full ordered stack of scope handles.
     ///
     /// # Returns

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item, Table, value};
+use toml_edit::{DocumentMut, InlineTable, Item, Table, value};
 
 use crate::agents::CodingAgent;
 use crate::error::CliError;
@@ -60,56 +60,86 @@ pub(crate) fn detect_installed_agents_in(path_var: Option<&std::ffi::OsStr>) -> 
         .collect()
 }
 
-/// Builds the TOML document that represents the setup's answers. Pure and testable.
-///
-/// The shape mirrors the runtime model: agents live under `[agents.<name>]`.
-/// Sections are only emitted when the user opted into the corresponding behavior so the resulting
-/// file stays minimal.
-pub(crate) fn build_config(answers: &SetupAnswers) -> DocumentMut {
-    let mut doc = DocumentMut::new();
+/// Updates the agent selection without overriding commands or preset settings.
+pub(crate) fn apply_answers(
+    doc: &mut DocumentMut,
+    answers: &SetupAnswers,
+    agent_hint: Option<CodingAgent>,
+) {
+    // Plugin configuration moved to plugins.toml. Drop the obsolete block as on previous saves.
+    doc.remove("plugins");
 
-    if let Some(agents_table) = build_agents_table(answers) {
-        doc["agents"] = Item::Table(agents_table);
+    if doc.get("agents").and_then(Item::as_table_like).is_none() {
+        if answers.agents.is_empty() {
+            doc.remove("agents");
+            return;
+        }
+        let mut agents = Table::new();
+        agents.set_implicit(true);
+        doc["agents"] = Item::Table(agents);
     }
 
-    doc
+    let agents = doc["agents"]
+        .as_table_like_mut()
+        .expect("agents is initialized as a table");
+    let mut removed = false;
+    for agent in CodingAgent::ALL {
+        if agent_hint.is_some_and(|hint| hint != agent) {
+            continue;
+        }
+        let key = agent.as_arg();
+        if answers.agents.contains(&agent) {
+            if agents.get(key).and_then(Item::as_table_like).is_none() {
+                // An empty block records the selection while letting the runtime resolve
+                // the command from presets, other config layers, or its built-in default.
+                let entry = if agents.is_dotted() {
+                    value(InlineTable::new())
+                } else {
+                    Item::Table(Table::new())
+                };
+                agents.insert(key, entry);
+            }
+        } else if agent_hint.is_none() {
+            removed |= agents.remove(key).is_some();
+        }
+    }
+    if removed && agents.is_empty() {
+        doc.remove("agents");
+    }
 }
 
-pub(crate) fn build_agents_table(answers: &SetupAnswers) -> Option<Table> {
-    if answers.agents.is_empty() {
-        return None;
+pub(crate) fn read_config(path: &Path) -> Result<Option<String>, CliError> {
+    match std::fs::read_to_string(path) {
+        Ok(raw) => Ok(Some(raw)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
     }
-
-    let mut agents_table = Table::new();
-    for agent in &answers.agents {
-        let (key, command) = agent_key_and_command(*agent);
-        let mut agent_table = Table::new();
-        agent_table["command"] = value(command);
-        agents_table.insert(key, Item::Table(agent_table));
-    }
-    Some(agents_table)
 }
 
-/// Writes the setup's TOML document to the user configuration path.
-///
-/// When `merge_scope` is `Some(agent)`, an existing `config.toml` at the target path is parsed
-/// and only the single `[agents.<agent>]` block owned by THIS wizard run is replaced. Other
-/// `[agents.*]` blocks are preserved when omitted from the wizard output. When `merge_scope` is
-/// `None`, the full `[agents]` table is replaced while unrelated configuration sections are
-/// preserved.
-///
-/// Returns the list of paths written. `home` and `cwd` are explicit so tests can drive this with
-/// tempdirs.
+pub(crate) fn parse_config(raw: Option<&str>) -> Result<DocumentMut, CliError> {
+    raw.unwrap_or_default()
+        .parse()
+        .map_err(|error| CliError::Config(format!("could not parse existing config: {error}")))
+}
+
+/// Saves the reviewed document if the config still matches what the wizard read.
 pub(crate) fn save_config(
+    path: &Path,
+    original: Option<&str>,
     doc: &DocumentMut,
-    home: &Path,
-    merge_scope: Option<CodingAgent>,
-) -> Result<Vec<PathBuf>, CliError> {
-    let user_dir = user_config_dir(home);
-    std::fs::create_dir_all(&user_dir)?;
-    let path = user_dir.join("config.toml");
-    write_or_merge(&path, doc, merge_scope)?;
-    Ok(vec![path])
+) -> Result<(), CliError> {
+    if read_config(path)?.as_deref() != original {
+        return Err(CliError::Config(format!(
+            "{} changed during setup; run `nemo-relay config` again",
+            path.display()
+        )));
+    }
+    let contents = doc.to_string();
+    if Some(contents.as_str()) != original {
+        crate::filesystem::atomic_write_preserving_symlink(path, contents.as_bytes())
+            .map_err(CliError::Config)?;
+    }
+    Ok(())
 }
 
 // Resolves the user nemo-relay config directory. Prefers `$XDG_CONFIG_HOME/nemo-relay` (matches
@@ -125,69 +155,6 @@ pub(crate) fn user_config_dir(home: &Path) -> PathBuf {
     home.join(".config").join("nemo-relay")
 }
 
-// Writes the wizard-built `doc` to `path`. When `merge_scope` is `Some(agent)` and the file
-// already exists, preserves any `[agents.<other>]` blocks while replacing the shared sections
-// and the target agent's block. When `merge_scope` is `None`, replaces the complete agents table
-// while preserving sections owned by other configuration commands.
-pub(crate) fn write_or_merge(
-    path: &Path,
-    doc: &DocumentMut,
-    merge_scope: Option<CodingAgent>,
-) -> Result<(), CliError> {
-    if !path.exists() {
-        std::fs::write(path, doc.to_string())?;
-        return Ok(());
-    }
-    let existing_raw = std::fs::read_to_string(path)?;
-    let mut existing: DocumentMut = existing_raw
-        .parse()
-        .map_err(|err| CliError::Config(format!("could not parse existing config: {err}")))?;
-    existing.remove("plugins");
-    let Some(agent) = merge_scope else {
-        match doc.get("agents") {
-            Some(agents) => {
-                existing["agents"] = agents.clone();
-            }
-            None => {
-                existing.remove("agents");
-            }
-        }
-        std::fs::write(path, existing.to_string())?;
-        return Ok(());
-    };
-    let agent_key = agent_key_and_command(agent).0;
-    // Remove the legacy plugin configuration block so the merged config remains loadable after
-    // plugin configuration moved to plugins.toml.
-    merge_agents_entry(&mut existing, doc, agent_key);
-    std::fs::write(path, existing.to_string())?;
-    Ok(())
-}
-
-// Replaces the single `[agents.<agent>]` block in `dst` with the one from `src`. If `src` does
-// not contain that block, the existing entry in `dst` is left as-is.
-pub(crate) fn merge_agents_entry(dst: &mut DocumentMut, src: &DocumentMut, agent_key: &str) {
-    let Some(src_agent) = src
-        .get("agents")
-        .and_then(|item| item.as_table())
-        .and_then(|table| table.get(agent_key))
-    else {
-        return;
-    };
-    // Defensive: if the existing config has `agents = "literal"` or `agents = [...]` (anything
-    // not a table) the original `.as_table_mut().unwrap()` panicked. Replace any non-table
-    // value with a fresh table so a malformed user file degrades to an overwrite, not a crash.
-    let needs_init = dst
-        .get("agents")
-        .is_none_or(|item| item.as_table().is_none());
-    if needs_init {
-        dst["agents"] = Item::Table(Table::new());
-    }
-    let agents_table = dst["agents"]
-        .as_table_mut()
-        .expect("agents key is a table after the init guard above");
-    agents_table.insert(agent_key, src_agent.clone());
-}
-
 /// Removes the user `config.toml` (or just one agent's block within it).
 ///
 /// `agent_hint = None` deletes the whole user config file. `agent_hint = Some(agent)` parses
@@ -197,11 +164,7 @@ pub(crate) fn reset(agent_hint: Option<CodingAgent>) -> Result<(), CliError> {
     let home = home_dir().ok_or_else(|| {
         CliError::Config("cannot resolve the home directory for user reset".into())
     })?;
-    reset_config_path(
-        &user_config_dir(&home).join("config.toml"),
-        "user",
-        agent_hint,
-    )
+    reset_config_path(&user_config_path(&home), "user", agent_hint)
 }
 
 fn reset_config_path(
@@ -220,7 +183,7 @@ fn reset_config_path(
             println!("  Run `nemo-relay config` to set up again.");
         }
         Some(agent) => {
-            let agent_key = agent_key_and_command(agent).0;
+            let agent_key = agent.as_arg();
             let raw = std::fs::read_to_string(path)?;
             let mut doc: DocumentMut = raw.parse().map_err(|err| {
                 CliError::Config(format!("could not parse existing config: {err}"))
@@ -255,56 +218,18 @@ fn reset_config_path(
     Ok(())
 }
 
-/// Pre-filled wizard defaults read from an existing `config.toml`. When the file is missing or
-/// unparseable the defaults are all-empty and the wizard behaves like a first-run setup.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Defaults {
-    pub(crate) agents: Vec<CodingAgent>,
-}
-
-impl Defaults {
-    pub(crate) fn has_any(&self) -> bool {
-        !self.agents.is_empty()
-    }
-}
-
-/// Reads the user config file and derives wizard defaults from it. Missing or malformed files
-/// yield `None` (the wizard then behaves as if no config existed).
-pub(crate) fn read_existing_defaults() -> Option<Defaults> {
-    let path = user_config_dir(&home_dir()?).join("config.toml");
-    let doc: DocumentMut = std::fs::read_to_string(path).ok()?.parse().ok()?;
-
-    Some(Defaults {
-        agents: read_agents_from_doc(&doc),
-    })
-}
-
 pub(crate) fn read_agents_from_doc(doc: &DocumentMut) -> Vec<CodingAgent> {
-    let Some(table) = doc.get("agents").and_then(|i| i.as_table()) else {
+    let Some(table) = doc.get("agents").and_then(Item::as_table_like) else {
         return Vec::new();
     };
-    // Driven from `CodingAgent::ALL` rather than a hand-written match: an agent missing
-    // from this list is not just unreported, it is *deleted*. An unscoped wizard run
-    // rewrites the whole `[agents]` table from what it read here, so a key it cannot
-    // parse silently disappears from the user's configuration.
-    let mut found = Vec::new();
-    for (key, _) in table.iter() {
-        if let Some(agent) = CodingAgent::ALL
-            .into_iter()
-            .find(|agent| agent_key_and_command(*agent).0 == key)
-        {
-            found.push(agent);
-        }
-    }
-    found
+    CodingAgent::ALL
+        .into_iter()
+        .filter(|agent| table.contains_key(agent.as_arg()))
+        .collect()
 }
 
-pub(crate) fn agent_key_and_command(agent: CodingAgent) -> (&'static str, &'static str) {
-    (agent.as_arg(), agent.executable())
-}
-
-pub(crate) fn preview_paths(home: &Path) -> Vec<PathBuf> {
-    vec![user_config_dir(home).join("config.toml")]
+pub(crate) fn user_config_path(home: &Path) -> PathBuf {
+    user_config_dir(home).join("config.toml")
 }
 
 pub(crate) fn home_dir() -> Option<PathBuf> {

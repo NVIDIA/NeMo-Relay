@@ -5,6 +5,37 @@
 
 use super::*;
 
+pub(super) fn warn_incompatible_native_plugin(plugin_id: &str, error: &str) {
+    eprintln!("warning: dynamic plugin '{plugin_id}' is enabled but cannot load: {error}");
+}
+
+pub(super) fn render_validation(
+    input: ValidateResponseInput<'_>,
+    json: bool,
+) -> Result<ExitCode, CliError> {
+    let incompatible = validation_compatibility_error(input.manifest, input.entry).is_some();
+    if json {
+        print_response_json(&validate_success(input))?;
+    } else {
+        println!(
+            "{}",
+            PluginValidationSummaryView {
+                manifest: input.manifest,
+                manifest_ref: input.manifest_ref,
+                entry: input.entry,
+                host_config: input.host_config,
+                policy: input.policy,
+                trust: input.trust,
+            }
+        );
+    }
+    Ok(if incompatible {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
 pub(super) fn warn_incomplete_uninstall_cleanup(path: &Path, error: &std::io::Error) {
     eprintln!(
         "warning: could not fully delete {}: {error}",
@@ -282,18 +313,10 @@ impl fmt::Display for PluginValidationSummaryView<'_> {
             .entry
             .map(|entry| entry.record.status.validation.environment)
             .unwrap_or(DynamicPluginCheckState::Unknown);
-        if let Err(error) = self.manifest.validate() {
+        if let Some(error) = validation_compatibility_error(self.manifest, self.entry) {
             writeln!(
                 f,
                 "Dynamic plugin '{}' has incompatible settings: {error}",
-                self.manifest.plugin.id
-            )?;
-        } else if self.entry.is_some_and(|entry| {
-            entry.record.status.validation.compatibility == DynamicPluginCheckState::Invalid
-        }) {
-            writeln!(
-                f,
-                "Dynamic plugin '{}' has an incompatible registered declaration.",
                 self.manifest.plugin.id
             )?;
         } else if self.policy.policy_satisfied

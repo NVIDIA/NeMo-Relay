@@ -33,7 +33,7 @@ kind = "in_memory"
 
 [components.config.telemetry]
 subscriber_name = "adaptive.telemetry"
-learners = ["tool_parallelism"]
+learners = ["latency_sensitivity"]
 
 [components.config.adaptive_hints]
 priority = 100
@@ -42,8 +42,10 @@ inject_header = true
 inject_body_path = "nvext.agent_hints"
 ```
 
-This configuration injects adaptive guidance into outgoing model requests while
-allowing later request intercepts to continue running.
+The `latency_sensitivity` learner produces request scheduling hints from
+completed agent runs. The `tool_parallelism` learner produces tool execution
+plans instead. This configuration allows later request intercepts to continue
+running.
 
 ## Plugin Configuration
 
@@ -69,7 +71,7 @@ adaptive_config = nemo_relay.adaptive.AdaptiveConfig(
     state=nemo_relay.adaptive.StateConfig(
         backend=nemo_relay.adaptive.BackendSpec.in_memory(),
     ),
-    telemetry=nemo_relay.adaptive.TelemetryConfig(learners=["tool_parallelism"]),
+    telemetry=nemo_relay.adaptive.TelemetryConfig(learners=["latency_sensitivity"]),
     adaptive_hints=nemo_relay.adaptive.AdaptiveHintsConfig(
         inject_body_path="nvext.agent_hints",
     ),
@@ -100,7 +102,7 @@ const plugin = require("nemo-relay-node/plugin");
 const adaptiveConfig = adaptive.defaultConfig();
 adaptiveConfig.agent_id = "planner";
 adaptiveConfig.state = { backend: adaptive.inMemoryBackend() };
-adaptiveConfig.telemetry = adaptive.telemetryConfig({ learners: ["tool_parallelism"] });
+adaptiveConfig.telemetry = adaptive.telemetryConfig({ learners: ["latency_sensitivity"] });
 adaptiveConfig.adaptive_hints = adaptive.adaptiveHintsConfig({
   inject_body_path: "nvext.agent_hints",
 });
@@ -144,7 +146,7 @@ adaptive.state = Some(StateConfig {
     backend: BackendSpec::in_memory(),
 });
 adaptive.telemetry = Some(TelemetryComponentConfig {
-    learners: vec!["tool_parallelism".into()],
+    learners: vec!["latency_sensitivity".into()],
     ..TelemetryComponentConfig::default()
 });
 adaptive.adaptive_hints = Some(AdaptiveHintsComponentConfig {
@@ -170,7 +172,24 @@ Ok(())
 
 </Tabs>
 
+## Learning From Completed Runs
+
+Run managed model calls inside an
+[agent scope](/about-nemo-relay/concepts/scopes). The learner updates hints
+asynchronously after the agent scope completes.
+
+The examples use an in-memory backend with no initial history. The first run
+has no learned hints. Later runs can receive hints after learning finishes.
+The state is not retained across adaptive runtime restarts.
+
 ## Manual API
+
+To supply latency guidance before any runs have completed, set a value on the
+active scope before calling the model:
+
+- Python: `nemo_relay.adaptive.set_latency_sensitivity(8)`.
+- Node.js: `adaptive.setLatencySensitivity(8)`.
+- Rust: `nemo_relay_adaptive::set_latency_sensitivity(8)?`.
 
 For manual runtime construction and lifecycle examples, refer to
 [Manual API](/reference/api/adaptive#adaptive-hints-manual-api).
@@ -192,10 +211,11 @@ after known application middleware.
 
 ## Expected Output
 
-Outgoing managed LLM requests receive adaptive hint metadata in the configured
-header and body location. The hints do not replace the application callback or
-change the returned value by themselves. Downstream code must explicitly
-interpret the metadata before behavior changes.
+When learned or manual hints are available, the example configuration adds them
+to the `x-nemo-relay-adaptive-agent-hints` header and `nvext.agent_hints` in the
+request body. The hints do not replace the application callback or change the
+returned value by themselves. Downstream code must explicitly interpret the
+metadata before behavior changes.
 
 ## Common Configuration and Runtime Issues
 

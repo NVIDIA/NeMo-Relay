@@ -5,6 +5,7 @@
 name = "nemo-relay-codecs"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Provider request, response, streaming codecs and normalization for NeMo Relay."

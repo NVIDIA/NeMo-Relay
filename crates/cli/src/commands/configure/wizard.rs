@@ -10,22 +10,16 @@ use std::path::PathBuf;
 #[cfg(test)]
 use toml_edit::DocumentMut;
 
-#[cfg(test)]
-use self::model::{
-    build_config, plugins_edit_command, plugins_resume_command, preview_paths, save_config,
-};
 use super::model;
 use crate::agents::CodingAgent;
 use crate::error::CliError;
 
 #[cfg(test)]
 use self::model::{
-    Defaults, SetupAnswers, read_agents_from_doc, read_existing_defaults, reset, user_config_dir,
-    write_or_merge,
+    SetupAnswers, apply_answers, detect_installed_agents_in, parse_config, plugins_edit_command,
+    plugins_resume_command, read_agents_from_doc, read_config, reset, save_config, user_config_dir,
+    user_config_path,
 };
-
-#[cfg(test)]
-use self::model::detect_installed_agents_in;
 
 mod prompt;
 

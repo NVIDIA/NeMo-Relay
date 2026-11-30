@@ -26,6 +26,7 @@ pub(crate) struct ToolInvocation {
     pub tool_name: String,
     pub value: Option<pb::JsonValue>,
     pub tool_call_id: Option<String>,
+    pub execution_context: Option<pb::ApplicationExecutionContext>,
 }
 #[derive(Clone)]
 pub(crate) struct LlmInvocation {
@@ -71,6 +72,7 @@ impl InvocationFixture {
                         args: v.value,
                         tool_call_id: v.tool_call_id,
                         continuation_id: self.continuation_id,
+                        execution_context: v.execution_context,
                     })
                 } else {
                     let value = pb::ToolValueInvocation {
@@ -122,6 +124,7 @@ impl InvocationFixture {
                         .execution_codec_context
                         .ok_or_else(|| missing("execution codec context"))?;
                     I::LlmExecutionIntercept(pb::LlmExecutionInvocation {
+                        execution_context: None,
                         model_name: v.model_name,
                         request: v.request,
                         continuation_id: self.continuation_id,
@@ -155,6 +158,7 @@ impl InvocationFixture {
             .execution_codec_context
             .ok_or_else(|| missing("stream request codec"))?;
         Ok(pb::InvokeStreamRequest {
+            execution_context: None,
             credentials: self.credentials,
             invocation_id: self.invocation_id,
             registration_name: self.registration_name,

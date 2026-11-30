@@ -42,6 +42,9 @@ pub(crate) const DEFAULT_BIND: &str = "127.0.0.1:47632";
 pub(crate) const DEFAULT_URL: &str = "http://127.0.0.1:47632";
 pub(crate) const HEALTHZ_TIMEOUT: Duration = Duration::from_millis(500);
 pub(crate) const BOOTSTRAP_PROTOCOL_VERSION: u64 = 4;
+pub(crate) const FOREIGN_LISTENER_REMEDIATION: &str = "stop that service or configure another port";
+pub(crate) const INCOMPATIBLE_GATEWAY_REMEDIATION: &str =
+    "stop it, wait for idle shutdown, or reinstall the integration with --force";
 
 pub(super) const BOOTSTRAP_LOCK_TIMEOUT: Duration = Duration::from_secs(20);
 // A managed gateway resolves its complete persistent configuration after it is
@@ -421,8 +424,13 @@ fn foreign_listener_error(url: &str) -> String {
         remediation = "stop_listener_or_configure_another_port";
         "Gateway endpoint is occupied by an unverified listener"
     );
+    foreign_listener_message(url, None)
+}
+
+pub(crate) fn foreign_listener_message(url: &str, pid: Option<u32>) -> String {
+    let owner = pid.map_or_else(String::new, |pid| format!(" (PID {pid})"));
     format!(
-        "{url} is occupied by a service that is not a compatible NeMo Relay gateway; stop that service or configure another port"
+        "{url} is occupied by a service{owner} that is not a compatible NeMo Relay gateway; {FOREIGN_LISTENER_REMEDIATION}"
     )
 }
 
@@ -435,8 +443,12 @@ fn incompatible_relay_error(url: &str) -> String {
         remediation = "stop_gateway_wait_for_idle_shutdown_or_reinstall_with_force";
         "Gateway endpoint is occupied by an incompatible NeMo Relay gateway"
     );
+    incompatible_relay_message(url)
+}
+
+pub(crate) fn incompatible_relay_message(url: &str) -> String {
     format!(
-        "{url} is occupied by NeMo Relay with a different version or persistent configuration; stop it, wait for idle shutdown, or reinstall the integration with --force"
+        "{url} is occupied by NeMo Relay with a different version or persistent configuration; {INCOMPATIBLE_GATEWAY_REMEDIATION}"
     )
 }
 

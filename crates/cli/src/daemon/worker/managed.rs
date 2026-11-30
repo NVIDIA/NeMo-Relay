@@ -18,6 +18,7 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::header::{ACCEPT, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, StatusCode, Uri};
 use axum::response::IntoResponse;
+use futures_util::StreamExt as _;
 use http_body_util::LengthLimitError;
 use hyper::body::{Body as HttpBody, Frame, Incoming, SizeHint};
 use nemo_relay_codecs::resolve::{ProviderSurface, request_codec, streaming_codec};
@@ -27,7 +28,7 @@ use nemo_relay_runtime::api::llm::{
     llm_request_intercepts_with_source,
 };
 use nemo_relay_runtime::api::registry::{RuntimeRegistrationKind, runtime_registration_presence};
-use nemo_relay_runtime::api::runtime::{TASK_SCOPE_STACK, with_active_event_uuid};
+use nemo_relay_runtime::api::runtime::{LlmJsonStream, TASK_SCOPE_STACK, with_active_event_uuid};
 use nemo_relay_runtime::codec::response_codec;
 use nemo_relay_types::error::{FlowError, UpstreamFailure, UpstreamFailureClass};
 use serde_json::{Value, json};
@@ -1460,100 +1461,144 @@ impl ObservationReceiver {
     }
 
     async fn finish_inner(mut self, surface: ProviderSurface, streaming: bool) -> ObservedResponse {
-        let value = if streaming {
+        let signal = Arc::clone(&self.signal);
+        let status = self.status;
+        // HTTP rejection bodies can be ordinary JSON even for streaming requests.
+        let observe_stream = streaming && status.is_success();
+        let result = if observe_stream {
             self.finish_stream(surface).await
         } else {
             self.finish_buffered().await
         };
-        let terminal = self.signal.wait().await;
-        let truncated = self.signal.truncated.load(Ordering::Acquire);
-        let mut failure = match terminal {
-            OBSERVATION_COMPLETE => None,
+        let terminal = signal.wait().await;
+        let (value, response_failure) = match result {
+            Ok(value) => (value, None),
+            Err(error) => (None, Some(error.to_string())),
+        };
+        let truncated = signal.truncated.load(Ordering::Acquire)
+            || (observe_stream && terminal == OBSERVATION_COMPLETE && response_failure.is_some());
+        let failure = match terminal {
+            // A transport failure is more specific than capture or HTTP errors.
             OBSERVATION_BODY_ERROR => Some("provider response body failed".to_owned()),
+            // Closing a failed stream can truncate capture; preserve its known error.
+            OBSERVATION_COMPLETE if observe_stream && response_failure.is_some() => {
+                response_failure
+            }
+            OBSERVATION_COMPLETE if truncated => {
+                Some("provider response observation was truncated".to_owned())
+            }
+            OBSERVATION_COMPLETE | OBSERVATION_CANCELLED if !status.is_success() => {
+                Some(format!("provider returned HTTP {}", status.as_u16()))
+            }
+            OBSERVATION_COMPLETE => response_failure,
             // Dropping delivery is a downstream decision, not a provider failure.
+            // An already received HTTP error is still reported by the branch above.
             OBSERVATION_CANCELLED => None,
             _ => Some("provider response observation ended unexpectedly".to_owned()),
         };
-        if truncated {
-            failure = Some("provider response observation was truncated".to_owned());
-        } else if !self.status.is_success() {
-            failure = Some(format!("provider returned HTTP {}", self.status.as_u16()));
-        }
         ObservedResponse {
             value: if truncated { None } else { value },
             truncated,
             terminal,
-            status: self.status,
+            status,
             failure,
         }
     }
 
-    async fn finish_buffered(&mut self) -> Option<Value> {
+    async fn finish_buffered(&mut self) -> Result<Option<Value>, FlowError> {
         let mut bytes = Vec::new();
         while let Some(chunk) = self.receiver.recv().await {
             bytes.extend_from_slice(&chunk);
         }
         if self.signal.truncated.load(Ordering::Acquire) {
-            return None;
+            return Ok(None);
         }
-        serde_json::from_slice(&bytes).ok()
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| FlowError::Internal("provider response was not valid JSON".into()))
     }
 
-    async fn finish_stream(&mut self, surface: ProviderSurface) -> Option<Value> {
-        let mut decoder = SseEventDecoder::new();
+    async fn finish_stream(mut self, surface: ProviderSurface) -> Result<Option<Value>, FlowError> {
         let codec = streaming_codec(surface);
         let mut collector = codec.collector();
         let finalizer = codec.finalizer();
-        let mut valid = true;
-        let mut first_event = true;
-        let mut first_event_warned = false;
-        let mut last_event_at = tokio::time::Instant::now();
-        loop {
-            let chunk = self
+        let signal = Arc::clone(&self.signal);
+        // Observation owns its source, so validation stays off the delivery path.
+        let source = LlmJsonStream::new(async_stream::stream! {
+            let mut decoder = SseEventDecoder::new();
+            let mut first_event = true;
+            let mut first_event_warned = false;
+            let mut last_event_at = tokio::time::Instant::now();
+            while let Some(chunk) = self
                 .next_stream_chunk(first_event, &mut first_event_warned, &mut last_event_at)
-                .await;
-            let Some(chunk) = chunk else {
-                break;
-            };
-            if !valid || self.signal.truncated.load(Ordering::Acquire) {
-                continue;
-            }
-            for event in decoder.push_bytes_results(&chunk) {
-                match event {
-                    Ok(event) => {
-                        if first_event {
-                            operational::upstream_first_event(&self.operational);
-                            first_event = false;
+                .await
+            {
+                if self.signal.truncated.load(Ordering::Acquire) {
+                    continue;
+                }
+                for result in decoder.push_bytes_results(&chunk) {
+                    match result {
+                        Ok(event) => {
+                            if first_event {
+                                operational::upstream_first_event(&self.operational);
+                                first_event = false;
+                            }
+                            last_event_at = tokio::time::Instant::now();
+                            yield Ok(event.data);
                         }
-                        last_event_at = tokio::time::Instant::now();
-                        if collector(event.data).is_ok() {
-                            continue;
+                        Err(_) => {
+                            // Decoder errors can include raw response payloads.
+                            yield Err(FlowError::Internal(
+                                "provider response stream contained malformed SSE data".into(),
+                            ));
+                            return;
                         }
-                        valid = false;
-                        self.signal.truncate();
-                        break;
-                    }
-                    Err(_) => {
-                        valid = false;
-                        self.signal.truncate();
-                        break;
                     }
                 }
             }
-        }
-        if valid
-            && !self.signal.truncated.load(Ordering::Acquire)
-            && let Ok(Some(event)) = decoder.finish()
-        {
-            if first_event {
-                operational::upstream_first_event(&self.operational);
+            if !self.signal.truncated.load(Ordering::Acquire) {
+                match decoder.finish() {
+                    Ok(Some(event)) => {
+                        if first_event {
+                            operational::upstream_first_event(&self.operational);
+                        }
+                        yield Ok(event.data);
+                    }
+                    Ok(None) => {}
+                    Err(_) => yield Err(FlowError::Internal(
+                        "provider response stream contained malformed SSE data".into(),
+                    )),
+                }
             }
-            if collector(event.data).is_err() {
-                self.signal.truncate();
-                valid = false;
+        });
+        let mut stream = codec.validate_stream(source);
+        let mut result = Ok(());
+        while let Some(event) = stream.next().await {
+            result = match event {
+                Ok(event) => collector(event).map_err(|_| {
+                    // Collection errors can include unsanitized provider field values.
+                    FlowError::Internal(
+                        "provider response stream event could not be collected".into(),
+                    )
+                }),
+                Err(error) => Err(error),
+            };
+            if result.is_err() {
+                break;
             }
         }
-        (valid && !self.signal.truncated.load(Ordering::Acquire)).then(finalizer)
+        // Capture loss can manufacture a completion error. Snapshot it before closing
+        // the receiver, which can itself make subsequent capture attempts fail.
+        let capture_truncated = signal.truncated.load(Ordering::Acquire);
+        let cleanup = stream.close().await.map_err(|_| {
+            FlowError::Internal("provider response observation cleanup failed".into())
+        });
+        if capture_truncated {
+            return Ok(None);
+        }
+        result?;
+        cleanup?;
+        Ok(Some(finalizer()))
     }
 
     async fn next_stream_chunk(

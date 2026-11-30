@@ -57,6 +57,7 @@ describe('Type constants', () => {
       '--moduleResolution',
       'NodeNext',
       'tests/public_observability_api_fixture.ts',
+      'tests/public_application_execution_context_fixture.ts',
       'tests/public_event_metadata_api_fixture.ts',
       'tests/public_resource_metrics_api_fixture.ts',
       'tests/public_diagnostics_api_fixture.ts',
@@ -66,6 +67,7 @@ describe('Type constants', () => {
       'tests/public_plugin_api_fixture.ts',
       'tests/public_json_compatible_api_fixture.ts',
       'tests/public_entry_points_fixture.ts',
+      'tests/public_content_api_fixture.ts',
     ]);
   });
 

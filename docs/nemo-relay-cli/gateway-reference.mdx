@@ -82,6 +82,16 @@ private Relay authentication and routing headers before forwarding requests.
 - `GET /v1/live` and `GET /v1/realtime` with a WebSocket upgrade (also available
   as `/live` and `/realtime`)
 
+### Client Cancellation
+
+When a client such as Codex disconnects before Relay establishes a terminal
+outcome for a managed model stream, Relay ends the LLM scope and records
+`llm.stream.close_reason` as `cancelled` in its ATOF end event metadata. The event
+retains the partial provider response, which can still have a status of
+`in_progress`. Cancellation alone leaves the OpenTelemetry span status `UNSET`.
+In the `full` projection, filter for the span attribute
+`nemo_relay.end.metadata.llm.stream.close_reason` to find these cancellations.
+
 ### OpenShell Request Receipts
 
 On managed model routes, the gateway records an `openshell.request.receipt`
@@ -182,7 +192,7 @@ for details about the provider's sideband lifecycle.
 ### Unmatched Routes
 
 When a request does not match a supported Relay path or method, Relay logs a
-`route_unmatched` record at error level. The record identifies the gateway,
+`route_unmatched` record at debug level. The record identifies the gateway,
 daemon, or worker that handled the request. It includes the HTTP method and
 response status.
 The path is `/<redacted>`, or `/v1/nemo-relay/<redacted>` for requests in the
@@ -224,7 +234,10 @@ including delivery to daemon workers. Generated Claude Code and Codex hook
 configs use the same 30-second limit. This allows LLM judge guardrails to take
 longer than two seconds; configure their evaluation timeouts to leave room for
 hook transport within that limit. Delivery timeouts follow the hook's failure
-policy, and timed-out requests are not retried.
+policy, and timed-out requests are not retried. Relay completes pinned TLS
+authentication before buffering the hook payload. A stalled TLS handshake
+uses the configured socket timeout once and is reported as a handshake
+failure before payload delivery.
 
 The failure-policy and exit-code rules below do not apply to
 `hook-forward pi --pi-extension-client`. That mode exits successfully when it

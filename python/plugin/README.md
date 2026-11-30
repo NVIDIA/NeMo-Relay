@@ -41,10 +41,28 @@ The SDK provides the following types and helpers.
 | Typed runtime helpers | Share JSON, event, scope, middleware, continuation, and diagnostic contracts with the Relay host. |
 | Tool results | Preserve application results and opaque annotations across tool callbacks and continuations. |
 | `LlmExecutionContext` | Provides the selected request codec and, for non-streaming calls, the completed-response codec while the callback is active. |
+| `nemo_relay_plugin.codecs` | Selects normalized content through one authenticated Rust-host RPC, then exposes typed local snapshots without the main runtime extension. |
 | Generated transport bindings | Ship private protobuf bindings in the wheel, so installation does not require `protoc` or `grpcio-tools`. |
 
 The worker process isolates Python dependencies and crashes from Relay while preserving
 host-owned execution, event, scope, cancellation, and shutdown semantics.
+
+### Normalized Content Access
+
+Annotations remain dictionaries. Use async helpers such as
+`await codecs.last_message(ctx.runtime, request)` and
+`await codecs.output(ctx.runtime, response)` from `nemo_relay_plugin.codecs`.
+Each selection makes one authenticated `InspectLlmContent` RPC. Rust performs
+selection and extraction; Python only adapts the typed response.
+
+Returned views provide local `parts()`, `text_parts()`, and `text()` access.
+Typed entries distinguish text/refusals, tools, media, and opaque native content.
+Tool payloads retain their original representation. Snapshots are independent
+and read-only, and returned Python payload values are independent copies.
+Existing dictionary callbacks and codec decode/encode operations are unchanged.
+Older hosts report unsupported inspection explicitly; no Python policy fallback
+is used. Refer to the [Python worker content guide](https://docs.nvidia.com/nemo/relay/build-plugins/workers/python#inspect-normalized-llm-content)
+for async selectors, ownership, limits, and compatibility.
 
 ## Propagating Continuation Errors
 
@@ -105,6 +123,26 @@ default limit is 4 MiB. Restart the host and workers after changing these settin
 Refer to [execution message limits](https://docs.nvidia.com/nemo/relay/build-plugins/workers/grpc-v1-protocol#configure-execution-message-size).
 
 ## Getting Started
+
+Tool execution interceptors receive `ToolExecutionContext.execution_context`
+when the caller supplied a concrete execution-context object. Its optional
+`data` field is a JSON object for application-owned fields; unknown outer fields
+and non-object `data` are rejected. Relay validates the envelope and resource
+limits; middleware validates and interprets the payload inside `data`. It is separate from
+`args` and event metadata. Each access returns a defensive copy; editing it or
+passing new arguments to `ToolNext.call()` does not replace the original
+context. Nested managed calls do not inherit it automatically. Relay assigns
+no authorization meaning to its contents and does not authenticate any claim
+inside the object.
+
+Preserving this field is required by the Relay 1.0 worker contract; there is no
+separate feature advertisement or opt-in. The value is still optional on each
+call: omission means no context, `{}` is an empty context, and `{"data":{}}`
+explicitly supplies empty application data. The
+handshake checks the protocol identity and exact contract version. Rebuild and
+repackage development workers with the matching SDK before using this baseline;
+an obsolete development binary advertising the same `1.0.0` identity cannot be
+distinguished by that version alone.
 
 A minimal worker plugin looks like this:
 

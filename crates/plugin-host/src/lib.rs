@@ -1826,8 +1826,14 @@ pub(crate) fn resolve_plugin_config_documents(
     diagnostic_context: Option<&Diagnostics>,
 ) -> Result<ResolvedPluginConfig> {
     let explicit_path = explicit_path.map(Path::to_path_buf);
+    let file_component_enabled_sources = component_enabled_sources(&documents);
     let (file_value, mut sources) = merge_plugin_config_documents(documents)?
         .unwrap_or_else(|| (Json::Object(Map::new()), Vec::new()));
+    let component_reenable_diagnostics = programmatic_enable_override_diagnostics(
+        &file_value,
+        &file_component_enabled_sources,
+        &config,
+    );
     let config_paths = sources
         .iter()
         .map(|source| source.display().to_string())
@@ -1840,7 +1846,11 @@ pub(crate) fn resolve_plugin_config_documents(
     Ok(ResolvedPluginConfig {
         resolved_config: value.clone(),
         config: serde_json::from_value(value)?,
-        diagnostics: inherited_plugin_config_diagnostics(&sources, diagnostic_context),
+        diagnostics: {
+            let mut diagnostics = inherited_plugin_config_diagnostics(&sources, diagnostic_context);
+            diagnostics.extend(component_reenable_diagnostics);
+            diagnostics
+        },
         config_paths,
     })
 }
@@ -1980,9 +1990,8 @@ fn inherited_plugin_config_diagnostics(
         .collect()
 }
 
-// Legacy resolution helpers are retained only for focused unit coverage of
-// the former programmatic-over-file behavior. Production initialization uses
-// `resolve_plugin_config_with_explicit`, where file layers are authoritative.
+// Legacy resolution entry points remain for focused unit coverage. Production
+// configuration resolution uses the same source tracking and override diagnostics.
 #[cfg(test)]
 fn resolve_discovered_plugin_config(
     documents: Vec<(PathBuf, Json)>,
@@ -2004,14 +2013,13 @@ struct TestDiscoveredPluginConfig {
     sources: Vec<PathBuf>,
 }
 
-#[cfg(test)]
-struct TestComponentEnabledSource {
+struct ComponentEnabledSource {
     enabled: bool,
     path: PathBuf,
 }
 
 #[cfg(test)]
-use TestComponentEnabledSource as ComponentEnabledSource;
+type TestComponentEnabledSource = ComponentEnabledSource;
 
 #[cfg(test)]
 fn resolve_programmatic_plugin_config(
@@ -2038,10 +2046,9 @@ fn resolve_programmatic_plugin_config(
     })
 }
 
-#[cfg(test)]
 fn component_enabled_sources(
     documents: &[(PathBuf, Json)],
-) -> HashMap<String, TestComponentEnabledSource> {
+) -> HashMap<String, ComponentEnabledSource> {
     let mut sources = HashMap::new();
     for (path, document) in documents {
         let Some(components) = document.get("components").and_then(Json::as_array) else {
@@ -2051,24 +2058,25 @@ fn component_enabled_sources(
             let Some(kind) = component_kind(component) else {
                 continue;
             };
-            if let Some(enabled) = component.get("enabled").and_then(Json::as_bool) {
-                sources.insert(
-                    kind.to_string(),
-                    TestComponentEnabledSource {
-                        enabled,
-                        path: path.clone(),
-                    },
-                );
-            }
+            let enabled = component
+                .get("enabled")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            sources.insert(
+                kind.to_string(),
+                ComponentEnabledSource {
+                    enabled,
+                    path: path.clone(),
+                },
+            );
         }
     }
     sources
 }
 
-#[cfg(test)]
 fn programmatic_enable_override_diagnostics(
     discovered: &Json,
-    enabled_sources: &HashMap<String, TestComponentEnabledSource>,
+    enabled_sources: &HashMap<String, ComponentEnabledSource>,
     programmatic: &PluginConfig,
 ) -> Vec<ConfigDiagnostic> {
     let Some(discovered_components) = discovered.get("components").and_then(Json::as_array) else {
@@ -2082,9 +2090,12 @@ fn programmatic_enable_override_diagnostics(
             nth_component_by_kind(discovered_components, &component.kind, *nth)
                 .and_then(|index| discovered_components.get(index));
         *nth += 1;
-        let discovered_enabled = discovered_component
-            .and_then(|component| component.get("enabled"))
-            .and_then(Json::as_bool);
+        let discovered_enabled = discovered_component.map(|component| {
+            component
+                .get("enabled")
+                .and_then(Json::as_bool)
+                .unwrap_or(true)
+        });
         let file_disabled = discovered_enabled == Some(false)
             || (discovered_enabled.is_none()
                 && enabled_sources

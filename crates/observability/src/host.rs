@@ -57,6 +57,7 @@ pub trait ObservabilityHost: LlmNormalizer {
     fn scope_deregister_subscriber(&self, scope: &uuid::Uuid, name: &str) -> Result<bool>;
     /// Whether a scope's parent is the active root or a propagated parent.
     fn is_trajectory_parent(&self, parent: uuid::Uuid) -> bool;
+    fn is_implicit_root(&self, root: uuid::Uuid) -> bool;
     /// Record an ATIF diagnostic, retaining its session correlation.
     fn record_plugin_diagnostic(&self, diagnostic: nemo_relay_plugin::component::RuntimeDiagnostic);
 }
@@ -148,6 +149,9 @@ impl ObservabilityHost for DetachedHost {
         Ok(false)
     }
     fn is_trajectory_parent(&self, _: uuid::Uuid) -> bool {
+        false
+    }
+    fn is_implicit_root(&self, _: uuid::Uuid) -> bool {
         false
     }
     fn record_plugin_diagnostic(&self, _: nemo_relay_plugin::component::RuntimeDiagnostic) {}

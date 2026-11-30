@@ -5,6 +5,7 @@
 name = "nemo-relay-adaptive"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Adaptive runtime primitives and Redis-backed learning components for NeMo Relay."

@@ -179,3 +179,172 @@ fn isolated_scope_stack_operations_require_nonempty_handles() {
         assert_eq!(validate(&request).is_ok(), !scope_stack_id.is_empty());
     }
 }
+
+#[test]
+fn content_inspection_rejects_incomplete_or_contradictory_wire_values() {
+    assert!(validate(&pb::InspectLlmContentRequest::default()).is_err());
+    assert!(validate(&pb::InspectLlmContentResponse::default()).is_err());
+    assert!(validate(&pb::LlmContentPayload::default()).is_err());
+    assert!(validate(&pb::LlmContentEntry::default()).is_err());
+    assert!(validate(&pb::LlmContentSelection::default()).is_err());
+    let location = pb::LlmContentLocation {
+        root: pb::LlmContentRoot::RequestMessage as i32,
+        field: pb::LlmContentField::Content as i32,
+        message_index: Some(0),
+        index: None,
+    };
+    assert!(validate(&location).is_ok());
+    let invalid = pb::LlmContentLocation {
+        message_index: None,
+        ..location
+    };
+    assert!(validate(&invalid).is_err());
+    let invalid = pb::LlmContentLocation {
+        root: pb::LlmContentRoot::Response as i32,
+        ..location
+    };
+    assert!(validate(&invalid).is_err());
+    let empty_text = pb::LlmContentEntry {
+        location: Some(pb::LlmContentLocation {
+            root: pb::LlmContentRoot::Content as i32,
+            field: pb::LlmContentField::Content as i32,
+            ..Default::default()
+        }),
+        kind: Some(pb::llm_content_entry::Kind::Text(String::new())),
+    };
+    assert!(validate(&empty_text).is_ok());
+    let explicit_null = pb::LlmContentPayload {
+        kind: Some(pb::llm_content_payload::Kind::Null(())),
+    };
+    assert!(validate(&explicit_null).is_ok());
+}
+
+#[test]
+fn llm_context_wire_limits_precede_json_materialization() {
+    let codec = || pb::LlmCodecContext {
+        codec: Some(pb::LlmCodecReference {
+            kind: "none".into(),
+            id: None,
+        }),
+        capability_id: None,
+    };
+    let request = || pb::LlmRequest {
+        headers: Some(pb::JsonObject::default()),
+        content: Some(pb::JsonValue {
+            json: b"{}".to_vec(),
+        }),
+    };
+    for (json, message) in [
+        (
+            format!("{{\"data\":{{\"value\":\"{}\"}}}}", "x".repeat(1_048_576)),
+            "16384 serialized bytes",
+        ),
+        (
+            format!(
+                "{{\"data\":{{\"value\":{}null{}}}}}",
+                "[".repeat(1100),
+                "]".repeat(1100)
+            ),
+            "64 container levels",
+        ),
+    ] {
+        let unary = pb::LlmExecutionInvocation {
+            model_name: "model".into(),
+            request: Some(request()),
+            continuation_id: "next".into(),
+            request_codec: Some(codec()),
+            response_codec: Some(codec()),
+            execution_context: Some(pb::JsonValue {
+                json: json.into_bytes(),
+            }),
+        };
+        let error = validate(&unary).unwrap_err();
+        assert!(error.contains(message), "{error}");
+        let mut streaming = pb::InvokeStreamRequest {
+            credentials: Some(pb::Credentials {
+                activation_id: "act".into(),
+                auth_token: "token".into(),
+            }),
+            invocation_id: "invoke".into(),
+            registration_name: "context".into(),
+            request: Some(request()),
+            continuation_id: "next".into(),
+            request_codec: Some(codec()),
+            execution_context: unary.execution_context,
+            ..Default::default()
+        };
+        let error = validate(&streaming).unwrap_err();
+        assert!(error.contains(message), "{error}");
+        streaming.execution_context = Some(pb::JsonValue {
+            json: br#"{"data":{"recovery":true}}"#.to_vec(),
+        });
+        validate(&streaming).unwrap();
+    }
+}
+
+#[test]
+fn application_execution_context_wire_validation_checks_limits_before_json_syntax() {
+    for (value, expected) in [
+        (
+            format!("\"{}\"", "x".repeat(1_048_576)),
+            "16384 serialized bytes",
+        ),
+        (
+            format!("{}null{}", "[".repeat(1_100), "]".repeat(1_100)),
+            "64 container levels",
+        ),
+    ] {
+        let context = pb::ApplicationExecutionContext {
+            data: Some(pb::JsonObject {
+                fields: [(
+                    "value".into(),
+                    pb::JsonValue {
+                        json: value.into_bytes(),
+                    },
+                )]
+                .into(),
+            }),
+        };
+        assert!(validate(&context).unwrap_err().contains(expected));
+    }
+    for levels in [64, 65] {
+        let value = format!("{}null{}", "[".repeat(levels - 2), "]".repeat(levels - 2));
+        let context = pb::ApplicationExecutionContext {
+            data: Some(pb::JsonObject {
+                fields: [(
+                    "value".into(),
+                    pb::JsonValue {
+                        json: value.into_bytes(),
+                    },
+                )]
+                .into(),
+            }),
+        };
+        assert_eq!(validate(&context).is_ok(), levels == 64);
+    }
+    let wide = pb::ApplicationExecutionContext {
+        data: Some(pb::JsonObject {
+            fields: (0..20_000)
+                .map(|index| {
+                    (
+                        index.to_string(),
+                        pb::JsonValue {
+                            json: b"null".to_vec(),
+                        },
+                    )
+                })
+                .collect(),
+        }),
+    };
+    assert!(
+        validate(&wide)
+            .unwrap_err()
+            .contains("16384 serialized bytes")
+    );
+    validate(&pb::ApplicationExecutionContext {
+        data: Some(pb::JsonObject {
+            fields: Default::default(),
+        }),
+    })
+    .unwrap();
+}

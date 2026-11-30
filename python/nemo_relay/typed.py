@@ -45,7 +45,7 @@ import pickle
 import typing
 from typing import AsyncIterator, Awaitable, Callable, Generic, Iterable, Protocol, TypeVar, cast, overload
 
-from nemo_relay import Json, llm, tools
+from nemo_relay import ApplicationExecutionContext, Json, llm, tools
 from nemo_relay._native import (
     ExecutionOptions,
     LLMAttributes,
@@ -524,6 +524,7 @@ async def tool_execute(
     metadata: Json | None = None,
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
 ) -> ToolExecutionResult[TResult]: ...
 
 
@@ -541,6 +542,7 @@ async def tool_execute(
     metadata: Json | None = None,
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
 ) -> ToolExecutionResult[TResult]: ...
 
 
@@ -557,6 +559,7 @@ async def tool_execute(
     metadata: Json | None = None,
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
 ) -> ToolExecutionResult[TResult]:
     """Run ``nemo_relay.tools.execute`` with typed arguments and results.
 
@@ -575,6 +578,10 @@ async def tool_execute(
         metadata: Optional JSON metadata recorded on the emitted start event.
         tool_call_id: Optional provider-specific tool call identifier recorded
             on the emitted start and end events.
+        execution_context: Optional structured application context (at most 16 KiB).
+            Execution intercepts receive a defensive copy, separate from tool
+            arguments and event metadata. It grants no authority and is not
+            inherited by nested calls.
         execution_options: Choose which middleware stages run for this call.
             Omit this option to run all stages. Turning off conditional execution
             skips its checks. Relay still sanitizes event data, uses codecs,
@@ -635,6 +642,7 @@ async def tool_execute(
         metadata=metadata,
         tool_call_id=tool_call_id,
         execution_options=execution_options,
+        execution_context=execution_context,
     )
     return ToolExecutionResult(result_codec.from_json(json_result.result), json_result.annotation)
 
@@ -654,6 +662,7 @@ async def llm_execute(
     codec: LlmCodec | None = None,
     response_codec: LlmResponseCodec | None = None,
     execution_options: ExecutionOptions | None = None,
+    execution_context: llm.LlmApplicationExecutionContext | None = None,
 ) -> TResponse: ...
 
 
@@ -672,6 +681,7 @@ async def llm_execute(
     codec: LlmCodec | None = None,
     response_codec: LlmResponseCodec | None = None,
     execution_options: ExecutionOptions | None = None,
+    execution_context: llm.LlmApplicationExecutionContext | None = None,
 ) -> TResponse: ...
 
 
@@ -689,6 +699,7 @@ async def llm_execute(
     codec: LlmCodec | None = None,
     response_codec: LlmResponseCodec | None = None,
     execution_options: ExecutionOptions | None = None,
+    execution_context: llm.LlmApplicationExecutionContext | None = None,
 ) -> TResponse:
     """Run ``nemo_relay.llm.execute`` and decode the returned response type.
 
@@ -710,6 +721,9 @@ async def llm_execute(
             request intercepts.
         response_codec: Optional observability codec used to attach an
             annotated response to the emitted ``LLMEnd`` event.
+        execution_context: Optional LLM application envelope exposed only to execution
+            intercepts. Limited to 16 KiB and 64 container levels; not inherited
+            by nested calls or automatically recorded in events.
         execution_options: Choose which middleware stages run for this call.
             Omit this option to run all stages. Turning off conditional execution
             skips its checks. Relay still sanitizes event data, uses codecs,
@@ -764,6 +778,7 @@ async def llm_execute(
         codec=codec,
         response_codec=response_codec,
         execution_options=execution_options,
+        execution_context=execution_context,
     )
     return response_json_codec.from_json(json_result)
 
@@ -773,8 +788,8 @@ async def llm_stream_execute(
     name: str,
     request: LLMRequest,
     func: Callable[[LLMRequest], AsyncIterator[TResponseChunk]],
-    collector: Callable[[TResponseChunk], None],
-    finalizer: Callable[[], TResponse],
+    collector: Callable[[TResponseChunk], None | Awaitable[None]],
+    finalizer: Callable[[], TResponse | Awaitable[TResponse]],
     chunk_json_codec: Codec[TResponseChunk],
     response_json_codec: Codec[TResponse],
     *,
@@ -786,6 +801,7 @@ async def llm_stream_execute(
     codec: LlmCodec | None = None,
     response_codec: LlmResponseCodec | None = None,
     execution_options: ExecutionOptions | None = None,
+    execution_context: llm.LlmApplicationExecutionContext | None = None,
 ) -> LlmStream:  # SONAR_IGNORE_STOP
     """Run ``nemo_relay.llm.stream_execute`` with typed chunks and final output.
 
@@ -812,6 +828,9 @@ async def llm_stream_execute(
             request intercepts.
         response_codec: Optional observability codec used to attach an
             annotated response to the emitted ``LLMEnd`` event.
+        execution_context: Optional LLM application envelope exposed only to execution
+            intercepts. Limited to 16 KiB and 64 container levels; not inherited
+            by nested calls or automatically recorded in events.
         execution_options: Choose which middleware stages run for this call.
             Omit this option to run all stages. Turning off conditional execution
             skips its checks. Relay still sanitizes event data, uses codecs,
@@ -823,6 +842,8 @@ async def llm_stream_execute(
     Notes:
         ``collector`` receives typed chunks, but the returned stream still
         yields the raw JSON chunk values produced by the underlying runtime.
+        Collectors and finalizers may return awaitables, which are awaited before
+        yielding the chunk or encoding the final response, respectively.
 
         When stopping early, await ``stream.aclose()`` to finish cleanup.
         If the source iterator provides ``aclose()``, the wrapper awaits it
@@ -884,11 +905,14 @@ async def llm_stream_execute(
             if close_source_iterator is not None:
                 await close_source_iterator()
 
-    def _json_collector(json_chunk: Json) -> None:
-        collector(chunk_json_codec.from_json(json_chunk))
+    def _json_collector(json_chunk: Json) -> None | Awaitable[None]:
+        return collector(chunk_json_codec.from_json(json_chunk))
 
-    def _json_finalizer() -> Json:
-        return response_json_codec.to_json(finalizer())
+    async def _json_finalizer() -> Json:
+        response = finalizer()
+        if inspect.isawaitable(response):
+            response = await response
+        return response_json_codec.to_json(response)
 
     return await llm.stream_execute(
         name,
@@ -904,6 +928,7 @@ async def llm_stream_execute(
         codec=codec,
         response_codec=response_codec,
         execution_options=execution_options,
+        execution_context=execution_context,
     )
 
 

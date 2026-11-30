@@ -5,6 +5,7 @@
 name = "nemo-relay-pii-redaction"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "First-party deterministic and model-backed PII redaction plugin surfaces for NeMo Relay."

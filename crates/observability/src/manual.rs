@@ -94,22 +94,30 @@ pub(crate) fn usage_from_manual_llm_output(output: Option<&Json>) -> Option<Usag
         "cacheWrite",
     ];
     let cache_write_tokens = first_u64_from_manual_usage(usage, token_usage, &cache_write_aliases);
+    let cache_write_5m_tokens = first_nested_u64_from_manual_usage(
+        usage,
+        token_usage,
+        "cache_creation",
+        "ephemeral_5m_input_tokens",
+    );
     let cache_write_1h_aliases = [
         "cache_creation_1h_input_tokens",
         "cacheCreation1hInputTokens",
     ];
     // Preserve map precedence: inspect all supported shapes in `usage`
     // before falling back to the lower-priority `token_usage` map.
-    let cache_write_1h_tokens = usage
-        .and_then(|value| first_u64(value, &cache_write_1h_aliases))
-        .or_else(|| {
-            usage.and_then(|value| nested_u64(value, "cache_creation", "ephemeral_1h_input_tokens"))
+    let (cache_write_1h_tokens, inferred_rest_duration) = [usage, token_usage]
+        .into_iter()
+        .flatten()
+        .find_map(|value| {
+            first_u64(value, &cache_write_1h_aliases)
+                .map(|count| (count, None))
+                .or_else(|| {
+                    nested_u64(value, "cache_creation", "ephemeral_1h_input_tokens")
+                        .map(|count| (count, Some(300)))
+                })
         })
-        .or_else(|| token_usage.and_then(|value| first_u64(value, &cache_write_1h_aliases)))
-        .or_else(|| {
-            token_usage
-                .and_then(|value| nested_u64(value, "cache_creation", "ephemeral_1h_input_tokens"))
-        });
+        .map_or((None, None), |(count, duration)| (Some(count), duration));
     let uncached_input_tokens = first_u64_from_manual_usage(
         usage,
         token_usage,
@@ -125,11 +133,34 @@ pub(crate) fn usage_from_manual_llm_output(output: Option<&Json>) -> Option<Usag
             })
     };
     let scalar_writes = || {
-        CacheWriteTokenCounts::from_total_and_one_hour(
+        // Anthropic's nested split identifies the remainder as five-minute writes.
+        // Explicit partial counts still leave unreported writes unknown.
+        let rest_duration = if cache_write_5m_tokens.is_none() {
+            inferred_rest_duration
+        } else {
+            None
+        };
+        let mut writes = CacheWriteTokenCounts::from_total_and_one_hour(
             cache_write_tokens,
             cache_write_1h_tokens,
-            None,
-        )
+            rest_duration,
+        )?;
+        if let Some(five_minute) = cache_write_5m_tokens
+            && let Some(rest) = writes.first_mut().filter(|write| write.duration.is_none())
+        {
+            // Keep the total authoritative and leave unclassified writes unknown.
+            let count = five_minute.min(rest.count);
+            if count == rest.count {
+                rest.duration = Some(300);
+            } else if count > 0 {
+                rest.count -= count;
+                writes.push(CacheWriteTokenCounts {
+                    count,
+                    duration: Some(300),
+                });
+            }
+        }
+        Some(writes)
     };
     let cache_writes = cache_write_list(usage)
         .or_else(|| {

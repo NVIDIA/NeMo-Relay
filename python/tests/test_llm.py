@@ -5,6 +5,7 @@
 
 import asyncio
 import contextvars
+import copy
 import subprocess
 import sys
 import textwrap
@@ -1643,6 +1644,85 @@ class TestLLMInterceptsAsync:
 
 
 class TestLLMStreaming:
+    @pytest.mark.parametrize("collector_kind", ["sync", "async", "awaitable"])
+    @pytest.mark.parametrize("finalizer_kind", ["sync", "async", "awaitable"])
+    @pytest.mark.parametrize("close_early", [False, True])
+    async def test_stream_callbacks_await_before_yield_and_finalize(
+        self, collector_kind: str, finalizer_kind: str, close_early: bool
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        request_id = contextvars.ContextVar("stream_callbacks_request_id")
+        request_id.set("caller")
+        collected = []
+        finalizer_calls = []
+        events = []
+
+        def check_context():
+            assert asyncio.get_running_loop() is loop
+            assert request_id.get() == "caller"
+
+        async def provider(_request):
+            yield {"d": 0}
+            if close_early:
+                await asyncio.Event().wait()
+            yield {"d": 1}
+
+        def collect(chunk):
+            check_context()
+            collected.append(chunk)
+
+        def finish():
+            check_context()
+            finalizer_calls.append(True)
+            return {"chunks": collected}
+
+        async def async_collect(chunk):
+            await asyncio.sleep(0)
+            collect(chunk)
+
+        async def async_finish():
+            await asyncio.sleep(0)
+            return finish()
+
+        # Regular functions returning Futures exercise awaitable detection
+        # independently of coroutine-function detection.
+        def future_collect(chunk):
+            return asyncio.ensure_future(async_collect(chunk))
+
+        def future_finish():
+            return asyncio.ensure_future(async_finish())
+
+        callbacks = {
+            "sync": (collect, finish),
+            "async": (async_collect, async_finish),
+            "awaitable": (future_collect, future_finish),
+        }
+        subscribers.register("py_stream_callbacks", events.append)
+        stream = None
+        try:
+            stream = await llm.stream_execute(
+                "stream_callbacks", make_request(), provider, callbacks[collector_kind][0], callbacks[finalizer_kind][1]
+            )
+            chunks = [await asyncio.wait_for(anext(stream), 5)]
+            assert collected[: len(chunks)] == chunks
+            if close_early:
+                await asyncio.wait_for(stream.aclose(), 5)
+            else:
+                chunks.extend([chunk async for chunk in stream])
+            assert collected == chunks
+            assert finalizer_calls == [True]
+            await asyncio.wait_for(stream.aclose(), 5)
+            assert finalizer_calls == [True]
+        finally:
+            if stream is not None:
+                await stream.aclose()
+            await subscribers.flush_async()
+            subscribers.deregister("py_stream_callbacks")
+
+        end = _llm_event(events, "stream_callbacks", "end")
+        assert end.data == {"chunks": chunks}
+        assert end.metadata["otel.status_code"] == ("ERROR" if close_early else "OK")
+
     @pytest.mark.skipif(sys.platform not in {"darwin", "linux"}, reason="local polling requires native stack bounds")
     @pytest.mark.parametrize("layers", [0, 2])
     async def test_stream_chunks_stay_on_event_loop_and_isolate_collector_mutations(self, layers: int) -> None:
@@ -1753,8 +1833,16 @@ class TestLLMStreaming:
                     yield {"token": "hello"}
                     yield {"token": "world"}
 
-                def finalize():
+                async def collect(chunk):
+                    "Await collection on the constrained caller's loop."
+                    await asyncio.sleep(0)
+                    assert request_id.get() == "small-stack"
+                    collected.append(chunk)
+
+                async def finalize():
                     "Record finalization and return the collected stream payload."
+                    await asyncio.sleep(0)
+                    assert request_id.get() == "small-stack"
                     finalized.append(True)
                     return {"chunks": collected}
 
@@ -1763,7 +1851,7 @@ class TestLLMStreaming:
                         "small-stack",
                         LLMRequest({}, {"messages": [], "model": "test-model"}),
                         provider,
-                        collected.append,
+                        collect,
                         finalize,
                     )
                     chunks = [chunk async for chunk in stream]
@@ -1870,6 +1958,9 @@ class TestLLMStreaming:
         # Collector should have received all chunks
         assert len(collected) == len(chunks)
 
+        assert await asyncio.wait_for(stream.aclose(), timeout=1) is None
+        assert await asyncio.wait_for(stream.aclose(), timeout=1) is None
+
     async def test_async_response_sanitizer_runs_during_stream_finalization(self) -> None:
         events = []
         originating_loop = asyncio.get_running_loop()
@@ -1960,9 +2051,9 @@ class TestLLMStreaming:
         )
         assert await anext(stream) == {"token": "first"}
 
-        await asyncio.wait_for(stream.aclose(), timeout=1)
+        assert await asyncio.wait_for(stream.aclose(), timeout=1) is None
         assert producer_closed.is_set()
-        await asyncio.wait_for(stream.aclose(), timeout=1)
+        assert await asyncio.wait_for(stream.aclose(), timeout=1) is None
         with pytest.raises(StopAsyncIteration):
             await asyncio.wait_for(anext(stream), timeout=1)
 
@@ -2177,7 +2268,8 @@ class TestLLMStreaming:
         assert isinstance(metadata, dict)
         assert metadata["exception.type"] == "ValueError"
 
-    async def test_stream_execute_collector_failure_raises(self) -> None:
+    @pytest.mark.parametrize("async_callback", [False, True])
+    async def test_stream_execute_collector_failure_raises(self, async_callback: bool) -> None:
         events = []
         subscribers.register("py_llm_stream_collector_failure_sub", events.append)
 
@@ -2187,16 +2279,27 @@ class TestLLMStreaming:
 
             return gen()
 
+        failure = RuntimeError("collector boom")
+
+        def collect(_chunk):
+            raise failure
+
+        async def async_collect(chunk):
+            await asyncio.sleep(0)
+            collect(chunk)
+
         try:
             stream = await llm.stream_execute(
                 "stream_collector_fail_llm",
                 make_request(),
                 stream_func,
-                lambda chunk: raise_runtime_error("collector boom"),
+                async_collect if async_callback else collect,
                 lambda: {},
             )
-            with pytest.raises(RuntimeError, match="collector boom"):
-                await anext(stream)
+            with pytest.raises(RuntimeError, match="collector boom") as caught:
+                await asyncio.wait_for(anext(stream), 5)
+            assert caught.value is failure
+            await stream.aclose()
             await subscribers.flush_async()
         finally:
             subscribers.deregister("py_llm_stream_collector_failure_sub")
@@ -2243,9 +2346,12 @@ class TestLLMStreaming:
         assert isinstance(metadata, dict)
         assert metadata["exception.type"] == "TypeError"
 
+    @pytest.mark.parametrize("async_callback", [False, True])
     @pytest.mark.parametrize("close_early", [False, True])
     @pytest.mark.parametrize("invalid_output", [False, True])
-    async def test_stream_execute_finalizer_failure_propagates(self, close_early: bool, invalid_output: bool) -> None:
+    async def test_stream_execute_finalizer_failure_propagates(
+        self, close_early: bool, invalid_output: bool, async_callback: bool
+    ) -> None:
         events: list[Event] = []
         subscriber_name = "py_llm_finalizer_failure"
         name = "finalizer_failure"
@@ -2271,9 +2377,15 @@ class TestLLMStreaming:
                 return cast(Json, object())
             raise finalizer_exception
 
+        async def async_finish():
+            await asyncio.sleep(0)
+            return finish()
+
         stream = None
         try:
-            stream = await llm.stream_execute(name, make_request(), stream_func, lambda chunk: None, finish)
+            stream = await llm.stream_execute(
+                name, make_request(), stream_func, lambda chunk: None, async_finish if async_callback else finish
+            )
             assert await asyncio.wait_for(anext(stream), timeout=5) == {"token": "hello"}
             expected_exception = ValueError if invalid_output else RuntimeError
             expected_message = "Failed to convert to JSON" if invalid_output else "finalizer boom"
@@ -2307,8 +2419,11 @@ class TestLLMStreaming:
         assert end.metadata["otel.status_code"] == "ERROR"
         assert end.metadata["exception.type"] == expected_exception.__name__
 
+    @pytest.mark.parametrize("async_callback", [False, True])
     @pytest.mark.parametrize("response", [None, {"text": "hello"}])
-    async def test_stream_execute_finalizer_success_preserves_aggregate(self, response: Json) -> None:
+    async def test_stream_execute_finalizer_success_preserves_aggregate(
+        self, response: Json, async_callback: bool
+    ) -> None:
         events: list[Event] = []
         subscriber_name = "py_llm_finalizer_success"
         finalizer_calls = 0
@@ -2322,10 +2437,18 @@ class TestLLMStreaming:
             finalizer_calls += 1
             return response
 
+        async def async_finish():
+            await asyncio.sleep(0)
+            return finish()
+
         stream = None
         try:
             stream = await llm.stream_execute(
-                "finalizer_success", make_request(), stream_func, lambda chunk: None, finish
+                "finalizer_success",
+                make_request(),
+                stream_func,
+                lambda chunk: None,
+                async_finish if async_callback else finish,
             )
             assert [chunk async for chunk in stream] == [{"token": "hello"}]
             assert finalizer_calls == 1
@@ -2342,9 +2465,10 @@ class TestLLMStreaming:
         assert isinstance(end.metadata, dict)
         assert end.metadata["otel.status_code"] == "OK"
 
+    @pytest.mark.parametrize("async_callback", [False, True])
     @pytest.mark.parametrize("close_with_unread_error", [False, True])
     async def test_stream_execute_source_failure_precedes_finalizer_failure(
-        self, close_with_unread_error: bool
+        self, close_with_unread_error: bool, async_callback: bool
     ) -> None:
         events: list[Event] = []
         subscriber_name = "py_llm_finalizer_precedence"
@@ -2375,9 +2499,16 @@ class TestLLMStreaming:
             raise RuntimeError("finalizer failed")
 
         subscribers.register(subscriber_name, observe)
+
+        async def async_finish():
+            await asyncio.sleep(0)
+            return finish()
+
         stream = None
         try:
-            stream = await llm.stream_execute(name, make_request(), stream_func, lambda chunk: None, finish)
+            stream = await llm.stream_execute(
+                name, make_request(), stream_func, lambda chunk: None, async_finish if async_callback else finish
+            )
             assert await asyncio.wait_for(anext(stream), timeout=5) == {"token": "hello"}
             if close_with_unread_error:
                 await asyncio.wait_for(source_ended.wait(), timeout=5)
@@ -2458,3 +2589,129 @@ class _CancelledAsyncIter:
 
     async def __anext__(self):
         raise asyncio.CancelledError("iterator cancelled itself")
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize("supplied", [None, {}, {"data": {}}, {"data": {"private": "llm-context-sentinel"}}])
+async def test_llm_application_context_isolated_snapshot_and_nested_calls(streaming, supplied):
+    seen = []
+    expected = copy.deepcopy(supplied)
+
+    async def inner(name, request, context, next_call):
+        seen.append((name, copy.deepcopy(context.execution_context)))
+        return await next_call(request)
+
+    async def outer(name, request, context, next_call):
+        if name == "nested":
+            return await next_call(request)
+        snapshot = context.execution_context
+        if snapshot is not None:
+            snapshot["data"] = {"changed": True}
+        await llm.execute("nested", make_request(), lambda request: {"nested": True})
+        return await next_call(request)
+
+    register = intercepts.register_llm_stream_execution if streaming else intercepts.register_llm_execution
+    deregister = intercepts.deregister_llm_stream_execution if streaming else intercepts.deregister_llm_execution
+    intercepts.register_llm_execution("application-inner", 10, inner)
+    if streaming:
+        intercepts.register_llm_stream_execution("application-stream-inner", 10, inner)
+    register("application-outer", 1, outer)
+
+    async def provider(request):
+        yield {"chunk": 1}
+
+    try:
+        if streaming:
+            stream = await llm.stream_execute(
+                "parent", make_request(), provider, lambda chunk: None, lambda: {}, execution_context=supplied
+            )
+            assert [chunk async for chunk in stream] == [{"chunk": 1}]
+        else:
+            assert await llm.execute(
+                "parent", make_request(), lambda request: {"ok": True}, execution_context=supplied
+            ) == {"ok": True}
+        assert supplied == expected
+        assert seen == [("nested", None), ("parent", expected)]
+    finally:
+        deregister("application-outer")
+        intercepts.deregister_llm_execution("application-inner")
+        if streaming:
+            intercepts.deregister_llm_stream_execution("application-stream-inner")
+
+
+@pytest.mark.parametrize("value", [[], {"unknown": {}}, {"data": None}, {"data": []}, {"data": {"huge": "x" * 16384}}])
+async def test_llm_application_context_rejected_before_callbacks(value):
+    with pytest.raises((ValueError, TypeError, RuntimeError)):
+        await llm.execute(
+            "invalid", make_request(), lambda request: pytest.fail("provider ran"), execution_context=value
+        )
+
+
+async def test_llm_application_context_bounds_python_conversion():
+    deep = {}
+    for _ in range(2000):
+        deep = {"child": deep}
+    with pytest.raises(ValueError, match="64 container levels"):
+        llm.execute("deep", make_request(), lambda request: {}, execution_context=deep)
+    shared = None
+    for _ in range(18):
+        shared = [shared, shared]
+    with pytest.raises(ValueError, match="16384 serialized bytes"):
+        llm.execute("shared", make_request(), lambda request: {}, execution_context={"data": {"value": shared}})
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize("number", [float("nan"), float("inf"), -float("inf")])
+async def test_llm_context_rejects_nonfinite_numbers_before_middleware(streaming, number):
+    calls = []
+
+    async def intercept(name, request, context, next_call):
+        calls.append("intercept")
+        return await next_call(request)
+
+    register = intercepts.register_llm_stream_execution if streaming else intercepts.register_llm_execution
+    deregister = intercepts.deregister_llm_stream_execution if streaming else intercepts.deregister_llm_execution
+    register("nonfinite-context", 1, intercept)
+    try:
+
+        def provider(request):
+            calls.append("provider")
+            return {}
+
+        with pytest.raises((ValueError, TypeError, RuntimeError)):
+            if streaming:
+                await llm.stream_execute(
+                    "invalid-context",
+                    make_request(),
+                    provider,
+                    lambda chunk: None,
+                    lambda: {},
+                    execution_context={"data": {"number": number}},
+                )
+            else:
+                await llm.execute(
+                    "invalid-context", make_request(), provider, execution_context={"data": {"number": number}}
+                )
+        assert calls == []
+        valid_context = {"data": {"recovery": True}}
+        if streaming:
+
+            async def recovery_provider(request):
+                calls.append("provider")
+                yield {"recovered": True}
+
+            stream = await llm.stream_execute(
+                "recovery",
+                make_request(),
+                recovery_provider,
+                lambda chunk: None,
+                lambda: {},
+                execution_context=valid_context,
+            )
+            assert [chunk async for chunk in stream] == [{"recovered": True}]
+            assert calls == ["intercept", "provider"]
+        else:
+            assert await llm.execute("recovery", make_request(), provider, execution_context=valid_context) == {}
+            assert calls == ["intercept", "provider"]
+    finally:
+        deregister("nonfinite-context")

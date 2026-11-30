@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::install::InstallTarget;
 use super::root::AgentArg;
+use crate::doctor::DoctorProbeMode;
 use crate::error::CliError;
 
 #[derive(Debug, Clone, Args)]
@@ -58,14 +59,15 @@ pub(super) async fn execute(
             .expect("clap requires a managed bundle SHA-256");
         return crate::doctor::run_managed_bundle_doctor(&bundle, &expected_sha256, command.json);
     }
+    let probe_mode = DoctorProbeMode::from_offline_flag(command.offline);
     if let Some(plugin) = command.plugin {
-        return execute_plugin_doctor(plugin, command.install_dir, command.json);
+        return execute_plugin_doctor(plugin, command.install_dir, command.json, probe_mode);
     }
     let gateway_overrides = server.to_runtime();
     crate::doctor::run_doctor(
         command.agent.map(Into::into),
         command.json,
-        crate::doctor::DoctorProbeMode::from_offline_flag(command.offline),
+        probe_mode,
         &gateway_overrides,
         logging_fallback_error,
     )
@@ -76,6 +78,7 @@ fn execute_plugin_doctor(
     plugin: InstallTarget,
     install_dir: Option<PathBuf>,
     json: bool,
+    probe_mode: DoctorProbeMode,
 ) -> Result<ExitCode, CliError> {
     let candidates = plugin.agents();
     let agents = if plugin.is_all() {
@@ -104,22 +107,23 @@ fn execute_plugin_doctor(
     let options = crate::installation::marketplace::plugin_doctor_options(install_dir);
     if !json {
         for agent in agents {
-            crate::agents::doctor_integration(agent, &options)?;
+            crate::agents::doctor_integration(agent, &options, probe_mode)?;
         }
         return Ok(ExitCode::SUCCESS);
     }
-    print_plugin_doctor_json(&agents, &options)
+    print_plugin_doctor_json(&agents, &options, probe_mode)
 }
 
 fn print_plugin_doctor_json(
     agents: &[crate::agents::CodingAgent],
     options: &crate::installation::marketplace::state::PluginInstallOptions,
+    probe_mode: DoctorProbeMode,
 ) -> Result<ExitCode, CliError> {
     let reports = agents
         .iter()
         .copied()
-        .map(|agent| crate::agents::doctor_integration_report(agent, options))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|agent| crate::agents::doctor_integration_report(agent, options, probe_mode))
+        .collect::<Vec<_>>();
     let ready = reports
         .iter()
         .all(|report| report.get("ok").and_then(Value::as_bool) == Some(true));

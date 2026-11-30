@@ -8,6 +8,12 @@ export type JsonObject = { [Key in string]: JsonValue };
 export type JsonArray = JsonValue[] | readonly JsonValue[];
 export type JsonValue = JsonPrimitive | JsonObject | JsonArray;
 export type Json = JsonValue;
+/** Concrete invocation context; application-owned JSON belongs inside data. */
+export interface ApplicationExecutionContext {
+  /** Opaque application fields. Middleware validates their schema and meaning. */
+  data?: JsonObject;
+}
+
 export type LlmRequestShape = {
   headers: JsonObject;
   content: Json;
@@ -457,12 +463,18 @@ export type LlmRequestContext = LlmSanitizeRequestContext;
 /** Response codec context for an LLM execution intercept. */
 export type LlmResponseContext = LlmSanitizeResponseContext;
 
-/** Codecs available to one LLM execution intercept call. */
+/** Invocation-local application payload for LLM execution intercepts. */
+export interface LlmApplicationExecutionContext {
+  data?: { [key: string]: Json };
+}
+
+/** Codecs and application data available to one LLM execution intercept call. */
 export interface LlmExecutionContext {
   /** Request codec, with decode and encode when available. */
   requestCodec: LlmRequestContext;
   /** Response codec, with decode when available; `null` for streaming. */
   responseCodec: LlmResponseContext | null;
+  executionContext: LlmApplicationExecutionContext | null;
 }
 
 /** Schema tag for an optimization payload. */
@@ -677,6 +689,7 @@ export interface RuntimeDiagnostic {
   field?: string;
   message: string;
   session_id?: string;
+  /** Total count, capped at `Number.MAX_SAFE_INTEGER`. */
   count: number;
 }
 

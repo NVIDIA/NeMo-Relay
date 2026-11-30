@@ -13,7 +13,11 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use nemo_relay_codecs::anthropic::AnthropicMessagesCodec;
+use nemo_relay_codecs::anthropic::{AnthropicMessagesCodec, AnthropicMessagesStreamingCodec};
+use nemo_relay_codecs::gemini_generate_content::{
+    GeminiGenerateContentCodec, GeminiGenerateContentStreamingCodec,
+};
+use nemo_relay_codecs::openai_chat::{OpenAIChatCodec, OpenAIChatStreamingCodec};
 use nemo_relay_codecs::openai_responses::{OpenAIResponsesCodec, OpenAIResponsesStreamingCodec};
 use nemo_relay_model_pricing::{
     PricingCatalog, PricingResolver, reset_active_pricing_resolver, set_active_pricing_resolver,
@@ -25,7 +29,8 @@ use nemo_relay_runtime::api::llm::{
 };
 use nemo_relay_runtime::api::optimization::LlmOptimizationRecorder;
 use nemo_relay_runtime::api::registry::{
-    deregister_llm_sanitize_response_guardrail, register_llm_sanitize_response_guardrail,
+    deregister_llm_sanitize_response_guardrail, deregister_llm_stream_execution_intercept,
+    register_llm_sanitize_response_guardrail, register_llm_stream_execution_intercept,
 };
 use nemo_relay_runtime::api::runtime::global_context;
 use nemo_relay_runtime::api::runtime::subscriber_dispatcher::flush_subscribers_with_started_signal;
@@ -917,6 +922,482 @@ async fn test_stream_wrapper_drop_emits_end_event_for_partial_stream() {
     deregister_subscriber("stream_drop_end_test").unwrap();
 }
 
+#[tokio::test]
+async fn chat_stream_validation_reports_provider_errors_before_reading_the_source_again() {
+    for (error, tail, description) in [
+        (
+            json!({"code": 502, "message": "Provider disconnected"}),
+            make_stream(vec![]),
+            "OpenAI Chat stream reported 502: Provider disconnected",
+        ),
+        (
+            json!({"code": "server_error", "message": "Provider disconnected"}),
+            LlmJsonStream::new(tokio_stream::pending()),
+            "OpenAI Chat stream reported server_error: Provider disconnected",
+        ),
+        (
+            json!({"type": "server_error", "code": null, "message": "Provider disconnected"}),
+            make_stream(vec![Err(FlowError::Internal(
+                "later transport error".into(),
+            ))]),
+            "OpenAI Chat stream reported server_error: Provider disconnected",
+        ),
+        (
+            json!({}),
+            LlmJsonStream::new(tokio_stream::pending()),
+            "OpenAI Chat stream reported error: stream failed",
+        ),
+    ] {
+        let event = json!({"error": error});
+        let close_calls = Arc::new(AtomicUsize::new(0));
+        let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+            stream: Box::pin(tokio_stream::iter(vec![Ok(event.clone())]).chain(tail)),
+            close_calls: close_calls.clone(),
+            close_error: None,
+            closed: false,
+        });
+        let mut stream = OpenAIChatStreamingCodec::new().validate_stream(source);
+        assert_eq!(stream.next().await.unwrap().unwrap(), event);
+        let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+        let Poll::Ready(Some(Err(FlowError::Internal(message)))) =
+            Pin::new(&mut stream).poll_next(&mut cx)
+        else {
+            panic!("expected the provider error without waiting for the source");
+        };
+        assert_eq!(message, description);
+        assert!(stream.next().await.is_none());
+        stream.close().await.unwrap();
+        assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[tokio::test]
+async fn chat_stream_validation_requires_finished_choices_and_preserves_close() {
+    let chunk = |index: u64, reason: Option<&str>| json!({"choices": [{"index": index, "delta": {}, "finish_reason": reason}]});
+    let audio_start = json!({"choices": [{"index": 0, "delta": {"audio": {
+        "id": "audio-test", "data": "AQI=", "transcript": "Hi"
+    }}, "finish_reason": null}]});
+    for (chunks, complete) in [
+        (vec![], false),
+        (vec![chunk(0, None)], false),
+        (vec![chunk(0, Some(""))], false),
+        (
+            vec![
+                chunk(0, Some("stop")),
+                chunk(1, None),
+                chunk(0, Some("stop")),
+            ],
+            false,
+        ),
+        (
+            vec![
+                chunk(9, None),
+                chunk(0, Some("length")),
+                chunk(9, Some("tool_calls")),
+            ],
+            true,
+        ),
+        (vec![audio_start.clone()], false),
+        (
+            vec![
+                audio_start.clone(),
+                json!({"choices": [{"index": 0, "delta": {
+                    "audio": {"expires_at": 1, "id": null, "data": null, "transcript": null},
+                    "content": null, "role": null
+                }}]}),
+            ],
+            true,
+        ),
+        (
+            vec![
+                audio_start.clone(),
+                json!({"choices": [{"index": 0, "delta": {
+                    "audio": {"expires_at": 1, "data": "AQI="}
+                }}]}),
+            ],
+            false,
+        ),
+        (
+            vec![
+                audio_start,
+                json!({"choices": [{"index": 0, "delta": {
+                    "audio": {"expires_at": 1}, "content": "still generating"
+                }}]}),
+            ],
+            false,
+        ),
+        (
+            vec![
+                json!({"id": "", "choices": [], "prompt_annotations": []}),
+                chunk(0, Some("content_filter")),
+                json!({"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 1}}),
+                json!({"service_tier": "default"}),
+                json!({"choices": [{"index": 0, "delta": {}, "finish_reason": null,
+                    "content_filter_results": {}}]}),
+            ],
+            true,
+        ),
+        (
+            vec![
+                chunk(0, Some("stop")),
+                json!({"choices": [{
+                    "index": 0, "delta": {"audio": {"expires_at": 1}}
+                }]}),
+            ],
+            true,
+        ),
+        (
+            vec![json!({"choices": [], "usage": {"total_tokens": 11}})],
+            false,
+        ),
+    ] {
+        let close_calls = Arc::new(AtomicUsize::new(0));
+        let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+            stream: Box::pin(tokio_stream::iter(chunks.clone().into_iter().map(Ok))),
+            close_calls: Arc::clone(&close_calls),
+            close_error: None,
+            closed: false,
+        });
+        // Validate before collecting, as middleware may drain the source ahead of the collector.
+        let mut stream = OpenAIChatStreamingCodec::new().validate_stream(source);
+        for expected in &chunks {
+            assert_eq!(&stream.next().await.unwrap().unwrap(), expected);
+        }
+        let terminal = stream.next().await;
+        if complete {
+            assert!(terminal.is_none(), "{chunks:?}: {terminal:?}");
+        } else {
+            assert!(
+                matches!(terminal, Some(Err(FlowError::Internal(message)))
+                if message == "OpenAI Chat stream ended before all choices finished"),
+                "{chunks:?}"
+            );
+        }
+        assert!(stream.next().await.is_none());
+        stream.close().await.unwrap();
+        assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+    }
+
+    let mut stream = OpenAIChatStreamingCodec::new().validate_stream(make_stream(vec![Err(
+        FlowError::Internal("transport failed".into()),
+    )]));
+    assert!(
+        matches!(stream.next().await, Some(Err(FlowError::Internal(message)))
+        if message == "transport failed")
+    );
+    assert!(stream.next().await.is_none());
+
+    let mut stream = OpenAIChatStreamingCodec::new()
+        .validate_stream(LlmJsonStream::new(tokio_stream::pending()));
+    stream.close().await.unwrap();
+    assert!(stream.next().await.is_none());
+}
+
+#[tokio::test]
+async fn chat_streams_record_failures_and_preserve_partial_output() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+    let captured = events.clone();
+    register_subscriber(
+        "chat_stream_errors",
+        Arc::new(move |event| captured.lock().unwrap().push(event.clone())),
+    )
+    .unwrap();
+
+    let cases = [
+        ("complete", None),
+        (
+            "provider_error",
+            Some("OpenAI Chat stream reported 502: Provider disconnected"),
+        ),
+        (
+            "early_eof",
+            Some("OpenAI Chat stream ended before all choices finished"),
+        ),
+        ("complete", None),
+    ];
+    for (scenario, expected_error) in cases {
+        let failed = scenario == "provider_error";
+        let codec = OpenAIChatStreamingCodec::new();
+        let chunks = vec![
+            json!({"id": "chatcmpl-test", "object": "chat.completion.chunk", "model": "gpt-test",
+                "choices": [{"index": 0, "delta": {"role": "assistant", "content": "Partial"}}]}),
+            json!({"object": "chat.completion.chunk",
+                "error": if failed { json!({"code": 502, "message": "Provider disconnected"}) } else { Json::Null },
+                "choices": if scenario == "early_eof" { json!([]) } else {
+                    json!([{"index": 0, "delta": {}, "finish_reason": if failed { "error" } else { "stop" }}])
+                },
+                "usage": {"prompt_tokens": 10, "completion_tokens": 1, "total_tokens": 11}}),
+        ];
+        let mut stream = LlmStreamWrapper::new(
+            codec.validate_stream(make_stream(chunks.clone().into_iter().map(Ok).collect())),
+            make_llm_handle("openai.chat"),
+            codec.collector(),
+            codec.finalizer(),
+            None,
+            None,
+            Some(Arc::new(OpenAIChatCodec)),
+        );
+        for chunk in chunks {
+            assert_eq!(stream.next().await.unwrap().unwrap(), chunk);
+        }
+        let terminal = stream.next().await;
+        assert!(stream.next().await.is_none());
+        let captured = captured_snapshot(&events);
+        let end = captured.iter().rfind(|event| is_llm_end(event)).unwrap();
+        let metadata = end.metadata().unwrap();
+        assert_eq!(
+            metadata["otel.status_code"],
+            if expected_error.is_some() {
+                "ERROR"
+            } else {
+                "OK"
+            }
+        );
+        if let Some(description) = expected_error {
+            assert_eq!(
+                metadata["otel.status_description"],
+                FlowError::Internal(description.into()).to_string()
+            );
+            assert_eq!(
+                terminal.unwrap().unwrap_err().to_string(),
+                FlowError::Internal(description.into()).to_string()
+            );
+        } else {
+            assert!(terminal.is_none());
+        }
+        let response = end.annotated_response().unwrap();
+        assert_eq!(response.response_text().as_deref(), Some("Partial"));
+        let usage = response.usage.as_ref().unwrap();
+        assert_eq!(usage.prompt_tokens, Some(10));
+        assert_eq!(usage.completion_tokens, Some(1));
+    }
+    assert_eq!(
+        captured_snapshot(&events)
+            .iter()
+            .filter(|event| is_llm_end(event))
+            .count(),
+        cases.len()
+    );
+    deregister_subscriber("chat_stream_errors").unwrap();
+}
+
+#[tokio::test]
+async fn gemini_stream_validation_checks_completion_before_collection() {
+    let partial =
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"text": "Partial"}]}}]});
+    let finish = |reason: &str| json!({"candidates": [{"index": 0, "finishReason": reason}]});
+    let blocked = json!({"promptFeedback": {"blockReason": "SAFETY"}});
+    for (chunks, complete) in [
+        (vec![], false),
+        (vec![partial.clone()], false),
+        (vec![finish("")], false),
+        (vec![finish("FINISH_REASON_UNSPECIFIED")], false),
+        (vec![partial.clone(), finish("STOP")], true),
+        (vec![finish("MAX_TOKENS")], true),
+        (vec![finish("SAFETY")], true),
+        (vec![finish("future_reason")], true),
+        (vec![blocked.clone()], true),
+        (vec![blocked, partial], false),
+        (
+            vec![json!({"promptFeedback": {"blockReason": "BLOCK_REASON_UNSPECIFIED"}})],
+            false,
+        ),
+        (
+            vec![json!({"promptFeedback": {"safetyRatings": []}})],
+            false,
+        ),
+        (
+            vec![
+                finish("STOP"),
+                json!({"candidates": [{"index": 0, "safetyRatings": []}]}),
+                json!({"usageMetadata": {"totalTokenCount": 11}}),
+            ],
+            true,
+        ),
+    ] {
+        let close_calls = Arc::new(AtomicUsize::new(0));
+        let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+            stream: Box::pin(tokio_stream::iter(chunks.clone().into_iter().map(Ok))),
+            close_calls: Arc::clone(&close_calls),
+            close_error: None,
+            closed: false,
+        });
+        // Middleware can drain the validated source before the collector receives its events.
+        let mut stream = GeminiGenerateContentStreamingCodec::new().validate_stream(source);
+        for chunk in &chunks {
+            assert_eq!(&stream.next().await.unwrap().unwrap(), chunk);
+        }
+        let terminal = stream.next().await;
+        if complete {
+            assert!(terminal.is_none(), "{chunks:?}: {terminal:?}");
+        } else {
+            assert!(
+                matches!(terminal, Some(Err(FlowError::Internal(message)))
+                if message == "Gemini stream ended before the response finished"),
+                "{chunks:?}"
+            );
+        }
+        assert!(stream.next().await.is_none());
+        stream.close().await.unwrap();
+        assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+    }
+
+    for tail in [
+        LlmJsonStream::new(tokio_stream::pending()),
+        make_stream(vec![Err(FlowError::Internal(
+            "later transport error".into(),
+        ))]),
+    ] {
+        let event = json!({"error": {"status": "INTERNAL", "message": "Unavailable"}});
+        let source = LlmJsonStream::new(tokio_stream::iter(vec![Ok(event.clone())]).chain(tail));
+        let mut stream = GeminiGenerateContentStreamingCodec::new().validate_stream(source);
+        assert_eq!(stream.next().await.unwrap().unwrap(), event);
+        let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+        assert!(matches!(Pin::new(&mut stream).poll_next(&mut cx),
+            Poll::Ready(Some(Err(FlowError::Internal(message))))
+            if message == "Gemini stream reported INTERNAL: Unavailable"));
+        assert!(stream.next().await.is_none());
+    }
+
+    let mut stream =
+        GeminiGenerateContentStreamingCodec::new().validate_stream(make_stream(vec![Err(
+            FlowError::Internal("transport failed".into()),
+        )]));
+    assert!(
+        matches!(stream.next().await, Some(Err(FlowError::Internal(message)))
+        if message == "transport failed")
+    );
+    assert!(stream.next().await.is_none());
+
+    let mut stream = GeminiGenerateContentStreamingCodec::new()
+        .validate_stream(LlmJsonStream::new(tokio_stream::pending()));
+    stream.close().await.unwrap();
+    assert!(stream.next().await.is_none());
+
+    let mut stream = GeminiGenerateContentStreamingCodec::new()
+        .validate_stream(LlmJsonStream::new(tokio_stream::pending()));
+    stream.terminalize();
+    assert!(stream.next().await.is_none());
+}
+
+#[tokio::test]
+async fn gemini_stream_failures_preserve_partial_output_and_cleanup() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    for borrowed in [false, true] {
+        for (partial, early_eof) in [(false, false), (true, false), (false, true), (true, true)] {
+            reset_global();
+            let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+            let captured = Arc::clone(&events);
+            register_subscriber(
+                "gemini_stream_errors",
+                Arc::new(move |event| captured.lock().unwrap().push(event.clone())),
+            )
+            .unwrap();
+
+            let codec = Arc::new(GeminiGenerateContentStreamingCodec::new());
+            let source_codec = Arc::clone(&codec);
+            let partial_chunk = json!({
+                "candidates": [{"index": 0, "content": {"parts": [{"text": "Partial"}]}}],
+                "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 1}
+            });
+            let mut chunks = Vec::new();
+            if partial {
+                chunks.push(Ok(partial_chunk.clone()));
+            }
+            if !early_eof {
+                chunks.push(Ok(json!({"error": {
+                    "code": 500, "status": "INTERNAL", "message": "Internal error encountered."
+                }})));
+            }
+            let close_calls = Arc::new(AtomicUsize::new(0));
+            let source_close_calls = Arc::clone(&close_calls);
+            let mut stream = llm_stream_call_execute(
+                LlmStreamCallExecuteParams::builder()
+                    .name("gemini.generate_content")
+                    .request(LlmRequest {
+                        headers: Default::default(),
+                        content: json!({}),
+                    })
+                    .func(Arc::new(move |_| {
+                        let chunks = chunks.clone();
+                        let close_calls = Arc::clone(&source_close_calls);
+                        let codec = Arc::clone(&source_codec);
+                        Box::pin(async move {
+                            let tail = if early_eof {
+                                make_stream(vec![])
+                            } else {
+                                LlmJsonStream::new(tokio_stream::pending())
+                            };
+                            Ok(codec.validate_stream(LlmJsonStream::from_closeable(
+                                CloseTrackingStream {
+                                    // An explicit error must not wait for a stalled source to end.
+                                    stream: Box::pin(tokio_stream::iter(chunks).chain(tail)),
+                                    close_calls,
+                                    close_error: None,
+                                    closed: false,
+                                },
+                            )))
+                        })
+                    }))
+                    .collector(codec.collector())
+                    .borrowed_collector_opt(if borrowed {
+                        codec.borrowed_collector()
+                    } else {
+                        None
+                    })
+                    .finalizer(codec.finalizer())
+                    .response_codec(Arc::new(GeminiGenerateContentCodec))
+                    .build(),
+            )
+            .await
+            .unwrap();
+            if partial {
+                assert_eq!(stream.next().await.unwrap().unwrap(), partial_chunk);
+            }
+            let error = tokio::time::timeout(Duration::from_secs(1), stream.next())
+                .await
+                .expect("stream failure must not wait for more input")
+                .unwrap()
+                .expect_err("stream failure must fail the call");
+            assert!(matches!(&error, FlowError::Internal(_)));
+            assert_eq!(
+                error.to_string(),
+                FlowError::Internal(if early_eof {
+                    "Gemini stream ended before the response finished".into()
+                } else {
+                    "Gemini stream reported INTERNAL (500): Internal error encountered.".into()
+                })
+                .to_string()
+            );
+            assert!(stream.next().await.is_none());
+            stream.close().await.unwrap();
+            stream.close().await.unwrap();
+            assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+
+            let captured = captured_snapshot(&events);
+            let ends: Vec<_> = captured.iter().filter(|event| is_llm_end(event)).collect();
+            assert_eq!(ends.len(), 1);
+            let end = ends[0];
+            let metadata = end.metadata().unwrap();
+            assert_eq!(metadata["otel.status_code"], "ERROR");
+            assert_eq!(metadata["otel.status_description"], error.to_string());
+            let response = end.annotated_response().unwrap();
+            if partial {
+                assert_eq!(response.response_text().as_deref(), Some("Partial"));
+                let usage = response.usage.as_ref().unwrap();
+                assert_eq!(usage.prompt_tokens, Some(10));
+                assert_eq!(usage.completion_tokens, Some(1));
+            } else {
+                assert!(response.message.is_none());
+                assert!(response.usage.is_none());
+            }
+            deregister_subscriber("gemini_stream_errors").unwrap();
+        }
+    }
+}
+
 /// The built-in collector rejects early EOF and forwards producer cleanup.
 #[tokio::test]
 async fn responses_stream_validation_checks_completion_and_preserves_close() {
@@ -931,9 +1412,24 @@ async fn responses_stream_validation_checks_completion_and_preserves_close() {
             vec![json!({"type": "response.completed", "response": null})],
             true,
         ),
-        (vec![completed], false),
-        (vec![failed], false),
-        (vec![incomplete], false),
+        (vec![completed.clone()], false),
+        (vec![incomplete.clone()], false),
+        (vec![completed, failed.clone()], false),
+        (vec![incomplete, failed], false),
+        (
+            vec![
+                json!({"type": "response.completed", "response": {"status": "completed"}}),
+                json!({"type": "error", "code": "server_error", "message": "late error"}),
+            ],
+            false,
+        ),
+        (
+            vec![
+                json!({"type": "future.event"}),
+                json!({"type": "response.completed", "response": {"status": "completed"}}),
+            ],
+            false,
+        ),
     ] {
         let codec = OpenAIResponsesStreamingCodec::new();
         let close_calls = Arc::new(AtomicUsize::new(0));
@@ -1002,7 +1498,78 @@ async fn responses_stream_validation_checks_completion_and_preserves_close() {
     assert_eq!(close_calls.load(Ordering::SeqCst), 1);
 }
 
-/// Sessions keep final usage and mark only calls that end early as errors.
+#[tokio::test]
+async fn responses_stream_validation_reports_failure_before_reading_the_source_again() {
+    let failed = json!({"type": "response.failed", "response": {
+        "status": "failed", "error": {"code": "server_error", "message": "Generation failed"}
+    }});
+    let description = "OpenAI Responses stream reported server_error: Generation failed";
+    for (failed, tail, description) in [
+        (failed.clone(), make_stream(vec![]), description),
+        (
+            failed.clone(),
+            LlmJsonStream::new(tokio_stream::pending()),
+            description,
+        ),
+        (
+            failed,
+            make_stream(vec![Err(FlowError::Internal(
+                "later transport error".into(),
+            ))]),
+            description,
+        ),
+        (
+            json!({"type": "response.failed", "response": {"status": "failed"}}),
+            LlmJsonStream::new(tokio_stream::pending()),
+            "OpenAI Responses stream reported error: response failed",
+        ),
+        (
+            json!({"type": "error", "code": "server_error", "message": "Generation failed", "param": null, "sequence_number": 3}),
+            make_stream(vec![]),
+            description,
+        ),
+        (
+            json!({"type": "error", "code": "server_error", "message": "Generation failed"}),
+            LlmJsonStream::new(tokio_stream::pending()),
+            description,
+        ),
+        (
+            json!({"type": "error", "code": "server_error", "message": "Generation failed"}),
+            make_stream(vec![Err(FlowError::Internal(
+                "later transport error".into(),
+            ))]),
+            description,
+        ),
+        (
+            json!({"type": "error", "code": null, "message": "Generation failed"}),
+            LlmJsonStream::new(tokio_stream::pending()),
+            "OpenAI Responses stream reported error: Generation failed",
+        ),
+    ] {
+        let close_calls = Arc::new(AtomicUsize::new(0));
+        let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+            stream: Box::pin(tokio_stream::iter(vec![Ok(failed.clone())]).chain(tail)),
+            close_calls: close_calls.clone(),
+            close_error: None,
+            closed: false,
+        });
+        let mut stream = OpenAIResponsesStreamingCodec::new().validate_stream(source);
+        // Failure detection must not depend on a collector having run.
+        assert_eq!(stream.next().await.unwrap().unwrap(), failed);
+        let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+        let Poll::Ready(Some(Err(FlowError::Internal(message)))) =
+            Pin::new(&mut stream).poll_next(&mut cx)
+        else {
+            panic!("expected the provider failure without another source read");
+        };
+        assert_eq!(message, description);
+        assert!(stream.next().await.is_none());
+        stream.close().await.unwrap();
+        assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+    }
+}
+
+/// Sessions keep final usage and distinguish provider failures from successful completion.
 #[tokio::test]
 async fn responses_sessions_keep_usage_and_flag_eof_without_terminal_events() {
     let _lock = TEST_MUTEX.lock().unwrap();
@@ -1019,6 +1586,8 @@ async fn responses_sessions_keep_usage_and_flag_eof_without_terminal_events() {
         "missing_terminal",
         "late_snapshot",
         "terminal_without_usage",
+        "provider_failure",
+        "provider_error_event",
     ] {
         let session = push_scope(
             PushScopeParams::builder()
@@ -1040,15 +1609,28 @@ async fn responses_sessions_keep_usage_and_flag_eof_without_terminal_events() {
                     "item": {"type": "message", "content": [{"type": "output_text", "text": "retained output"}]}
                 }),
             ];
-            if !(affected && scenario == "missing_terminal") {
+            if affected && scenario == "provider_error_event" {
+                chunks.push(json!({
+                    "type": "response.in_progress",
+                    "response": {"id": "resp_session", "model": "gpt-test", "status": "in_progress",
+                        "usage": {"input_tokens": 25208, "output_tokens": 356}}
+                }));
+                chunks.push(json!({"type": "error", "code": "server_error", "message": "Generation failed"}));
+            } else if !(affected && scenario == "missing_terminal") {
                 let usage = if affected && scenario == "terminal_without_usage" {
                     Json::Null
                 } else {
                     json!({"input_tokens": 25208, "output_tokens": 356})
                 };
+                let failed = affected && scenario == "provider_failure";
                 chunks.push(json!({
-                    "type": "response.completed",
-                    "response": {"id": "resp_session", "model": "gpt-test", "status": "completed", "usage": usage}
+                    "type": if failed { "response.failed" } else { "response.completed" },
+                    "response": {
+                        "id": "resp_session", "model": "gpt-test",
+                        "status": if failed { "failed" } else { "completed" },
+                        "error": if failed { json!({"code": "server_error", "message": "Generation failed"}) } else { Json::Null },
+                        "usage": usage
+                    }
                 }));
             }
             if affected && scenario == "late_snapshot" {
@@ -1083,7 +1665,12 @@ async fn responses_sessions_keep_usage_and_flag_eof_without_terminal_events() {
             for expected in expected_chunks {
                 assert_eq!(wrapper.next().await.unwrap().unwrap(), expected);
             }
-            if affected && scenario == "missing_terminal" {
+            if affected
+                && matches!(
+                    scenario,
+                    "missing_terminal" | "provider_failure" | "provider_error_event"
+                )
+            {
                 assert!(wrapper.next().await.unwrap().is_err());
             }
             assert!(wrapper.next().await.is_none());
@@ -1099,10 +1686,16 @@ async fn responses_sessions_keep_usage_and_flag_eof_without_terminal_events() {
         ends.sort_by_key(|event| event.metadata().unwrap()["call_index"].as_u64().unwrap());
         for (call, end) in ends.iter().enumerate() {
             let missing_terminal = call == 1 && scenario == "missing_terminal";
+            let provider_failure =
+                call == 1 && matches!(scenario, "provider_failure" | "provider_error_event");
             let metadata = end.metadata().unwrap();
             assert_eq!(
                 metadata["otel.status_code"],
-                if missing_terminal { "ERROR" } else { "OK" }
+                if missing_terminal || provider_failure {
+                    "ERROR"
+                } else {
+                    "OK"
+                }
             );
             if missing_terminal {
                 assert_eq!(
@@ -1111,12 +1704,18 @@ async fn responses_sessions_keep_usage_and_flag_eof_without_terminal_events() {
                         .to_string()
                 );
             }
+            if provider_failure {
+                assert_eq!(
+                    metadata["otel.status_description"],
+                    FlowError::Internal(
+                        "OpenAI Responses stream reported server_error: Generation failed".into()
+                    )
+                    .to_string()
+                );
+            }
             let response = end.annotated_response().unwrap();
-            assert!(
-                response.message.is_some(),
-                "keep output received before the stream ended"
-            );
-            if call == 1 && scenario != "late_snapshot" {
+            assert_eq!(response.response_text().as_deref(), Some("retained output"));
+            if call == 1 && matches!(scenario, "missing_terminal" | "terminal_without_usage") {
                 assert!(
                     response.usage.is_none(),
                     "missing usage must not become zero"
@@ -1129,6 +1728,115 @@ async fn responses_sessions_keep_usage_and_flag_eof_without_terminal_events() {
         }
     }
     deregister_subscriber("responses_session_completion").unwrap();
+}
+
+/// A stream execution intercept can drain the validated source to EOF before the collector sees
+/// any event. A forwarded terminal event must still end the call as OK with its snapshot, and a
+/// source without one must still end as ERROR.
+#[tokio::test]
+async fn responses_validation_survives_intercepts_that_drain_before_replaying() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+    let captured = events.clone();
+    register_subscriber(
+        "responses_draining_intercept",
+        Arc::new(move |event| captured.lock().unwrap().push(event.clone())),
+    )
+    .unwrap();
+    register_llm_stream_execution_intercept(
+        "drain-then-replay",
+        1,
+        Arc::new(|_name, request, _context, next| {
+            Box::pin(async move {
+                let mut source = next(request).await?;
+                let mut drained = Vec::new();
+                while let Some(item) = source.next().await {
+                    drained.push(item);
+                }
+                Ok(LlmJsonStream::new(tokio_stream::iter(drained)))
+            })
+        }),
+    )
+    .unwrap();
+
+    let created = json!({
+        "type": "response.created",
+        "response": {"id": "resp_drained", "model": "gpt-test", "status": "in_progress"}
+    });
+    let completed = json!({
+        "type": "response.completed",
+        "response": {
+            "id": "resp_drained",
+            "model": "gpt-test",
+            "status": "completed",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "done"}]}],
+            "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
+        }
+    });
+    for (chunks, complete) in [
+        (vec![created.clone(), completed.clone()], true),
+        (vec![created.clone()], false),
+    ] {
+        let codec = Arc::new(OpenAIResponsesStreamingCodec::new());
+        let source = Arc::new(Mutex::new(Some(chunks.clone())));
+        let validating_codec = Arc::clone(&codec);
+        let mut stream =
+            llm_stream_call_execute(
+                LlmStreamCallExecuteParams::builder()
+                    .name("openai.responses")
+                    .request(LlmRequest {
+                        headers: Default::default(),
+                        content: json!({"input": "drain"}),
+                    })
+                    .func(Arc::new(move |_| {
+                        let chunks = source.lock().unwrap().take().unwrap();
+                        let codec = Arc::clone(&validating_codec);
+                        Box::pin(async move {
+                            Ok(codec
+                                .validate_stream(make_stream(chunks.into_iter().map(Ok).collect())))
+                        })
+                    }))
+                    .collector(codec.collector())
+                    .borrowed_collector_opt(codec.borrowed_collector())
+                    .finalizer(codec.finalizer())
+                    .attributes(LlmAttributes::STREAMING)
+                    .build(),
+            )
+            .await
+            .unwrap();
+        for expected in &chunks {
+            assert_eq!(&stream.next().await.unwrap().unwrap(), expected);
+        }
+        if !complete {
+            assert!(stream.next().await.unwrap().is_err());
+        }
+        assert!(stream.next().await.is_none());
+        drop(stream);
+
+        let captured = captured_snapshot(&events);
+        let ends: Vec<_> = captured.iter().filter(|event| is_llm_end(event)).collect();
+        assert_eq!(ends.len(), 1, "exactly one END event per call");
+        let metadata = ends[0].metadata().unwrap();
+        let output = ends[0].output().unwrap();
+        if complete {
+            assert_eq!(metadata["otel.status_code"], "OK");
+            assert!(metadata.get("otel.status_description").is_none());
+            assert_eq!(output, &completed["response"]);
+        } else {
+            assert_eq!(metadata["otel.status_code"], "ERROR");
+            assert_eq!(
+                metadata["otel.status_description"],
+                FlowError::Internal("stream ended before its final response event".into())
+                    .to_string()
+            );
+            assert_eq!(output["status"], "in_progress");
+        }
+        events.lock().unwrap().clear();
+    }
+
+    assert!(deregister_llm_stream_execution_intercept("drain-then-replay").unwrap());
+    deregister_subscriber("responses_draining_intercept").unwrap();
 }
 
 /// A custom collector sets its own completion rules even for response-prefixed chunks.
@@ -1249,6 +1957,86 @@ async fn dropped_stream_after_terminal_response_emits_success() {
     assert!(metadata.get("otel.status_description").is_none());
 
     deregister_subscriber("stream_terminal_drop_status_test").unwrap();
+}
+
+#[tokio::test]
+async fn cancelled_stream_emits_an_unset_end_event() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let events = capture_events("stream_cancel_status_test");
+
+    let (collector, finalizer, _collected) = make_collector_finalizer();
+    let mut wrapper = LlmStreamWrapper::new(
+        make_stream(vec![
+            Ok(json!({"token": "partial"})),
+            Ok(json!({"token": "unread"})),
+        ]),
+        make_llm_handle("stream_cancel_llm"),
+        collector,
+        finalizer,
+        None,
+        None,
+        None,
+    );
+    assert_eq!(
+        wrapper.next().await.unwrap().unwrap(),
+        json!({"token": "partial"})
+    );
+    let mut stream = LlmJsonStream::from_closeable(wrapper);
+    stream.cancel();
+    drop(stream);
+
+    let events = captured_snapshot(&events);
+    assert_eq!(events.iter().filter(|event| is_llm_end(event)).count(), 1);
+    let metadata = end_event(&events).metadata().unwrap();
+    assert_eq!(metadata["otel.status_code"], json!("UNSET"));
+    assert_eq!(metadata["llm.stream.close_reason"], json!("cancelled"));
+    assert!(metadata.get("otel.status_description").is_none());
+    assert!(metadata.get("exception.type").is_none());
+    assert!(deregister_subscriber("stream_cancel_status_test").unwrap());
+}
+
+#[tokio::test]
+async fn cancelled_stream_after_terminal_response_emits_success() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let events = capture_events("stream_cancel_terminal_status_test");
+
+    let terminal_event = json!({
+        "type": "response.completed",
+        "response": {
+            "id": "resp_cancel_complete",
+            "model": "gpt-5",
+            "status": "completed",
+            "output": [{
+                "type": "message",
+                "content": [{"type": "output_text", "text": "done"}]
+            }],
+            "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
+        }
+    });
+    let streaming_codec = OpenAIResponsesStreamingCodec::new();
+    let mut wrapper = LlmStreamWrapper::new(
+        make_stream(vec![Ok(terminal_event.clone())]),
+        make_llm_handle("openai.responses"),
+        streaming_codec.collector(),
+        streaming_codec.finalizer(),
+        None,
+        None,
+        Some(Arc::new(OpenAIResponsesCodec)),
+    );
+    assert_eq!(wrapper.next().await.unwrap().unwrap(), terminal_event);
+    let mut stream = LlmJsonStream::from_closeable(wrapper);
+    stream.cancel();
+    drop(stream);
+
+    let events = captured_snapshot(&events);
+    assert_eq!(events.iter().filter(|event| is_llm_end(event)).count(), 1);
+    let metadata = end_event(&events).metadata().unwrap();
+    assert_eq!(metadata["otel.status_code"], json!("OK"));
+    assert!(metadata.get("llm.stream.close_reason").is_none());
+    assert!(metadata.get("otel.status_description").is_none());
+    assert!(deregister_subscriber("stream_cancel_terminal_status_test").unwrap());
 }
 
 #[tokio::test]
@@ -2609,4 +3397,276 @@ async fn close_keeps_the_stream_error_variant_when_cleanup_also_fails() {
     }
     assert_eq!(close_calls.load(Ordering::SeqCst), 1);
     assert!(stream.next().await.is_none());
+}
+
+/// Completion validation runs independently of collection and preserves producer cleanup.
+#[tokio::test]
+async fn anthropic_stream_validation_requires_message_stop_and_preserves_close() {
+    let start = json!({"type": "message_start", "message": {
+        "id": "msg_1", "type": "message", "role": "assistant", "content": [],
+        "usage": {"input_tokens": 1, "output_tokens": 1}}});
+    let delta = json!({"type": "content_block_delta", "index": 0,
+        "delta": {"type": "text_delta", "text": "Partial"}});
+    let stop = json!({"type": "message_stop"});
+    let final_delta = json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}});
+    let unknown = json!({"type": "future_event"});
+    let error = json!({"type": "error",
+        "error": {"type": "overloaded_error", "message": "Overloaded"}});
+    for (chunks, expected_error) in [
+        (
+            vec![],
+            Some("Anthropic stream ended before its message_stop event"),
+        ),
+        (
+            vec![start.clone(), delta.clone()],
+            Some("Anthropic stream ended before its message_stop event"),
+        ),
+        (
+            vec![start.clone(), final_delta],
+            Some("Anthropic stream ended before its message_stop event"),
+        ),
+        (vec![start.clone(), delta.clone(), stop.clone()], None),
+        (vec![start.clone(), unknown.clone(), stop.clone()], None),
+        (
+            vec![start.clone(), delta.clone(), error.clone()],
+            Some("Anthropic stream reported overloaded_error: Overloaded"),
+        ),
+    ] {
+        let codec = AnthropicMessagesStreamingCodec::new();
+        let close_calls = Arc::new(AtomicUsize::new(0));
+        let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+            stream: Box::pin(tokio_stream::iter(chunks.clone().into_iter().map(Ok))),
+            close_calls: close_calls.clone(),
+            close_error: None,
+            closed: false,
+        });
+        let mut stream = codec.validate_stream(source);
+        for expected in chunks {
+            assert_eq!(stream.next().await.unwrap().unwrap(), expected);
+        }
+        if let Some(description) = expected_error {
+            assert_eq!(
+                stream.next().await.unwrap().unwrap_err().to_string(),
+                FlowError::Internal(description.into()).to_string()
+            );
+        }
+        assert!(stream.next().await.is_none());
+        assert!(stream.next().await.is_none());
+        stream.close().await.unwrap();
+        assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+    }
+
+    let failure = FlowError::Internal("upstream read failed".into());
+    let close_calls = Arc::new(AtomicUsize::new(0));
+    let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+        stream: Box::pin(tokio_stream::iter(vec![Err(failure.clone())])),
+        close_calls: close_calls.clone(),
+        close_error: Some(failure.clone()),
+        closed: false,
+    });
+    let mut stream = AnthropicMessagesStreamingCodec::new().validate_stream(source);
+    assert_eq!(
+        stream.next().await.unwrap().unwrap_err().to_string(),
+        failure.to_string()
+    );
+    assert!(stream.next().await.is_none());
+    assert_eq!(
+        stream.close().await.unwrap_err().to_string(),
+        failure.to_string()
+    );
+    assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+
+    let close_calls = Arc::new(AtomicUsize::new(0));
+    let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+        stream: Box::pin(tokio_stream::pending()),
+        close_calls: close_calls.clone(),
+        close_error: None,
+        closed: false,
+    });
+    let mut stream = AnthropicMessagesStreamingCodec::new().validate_stream(source);
+    stream.close().await.unwrap();
+    assert!(stream.next().await.is_none());
+    assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+}
+
+/// Provider errors and premature EOF fail the call while retaining collected output.
+#[tokio::test]
+async fn anthropic_sessions_record_stream_failures_and_preserve_partial_output() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+    let captured = events.clone();
+    register_subscriber(
+        "anthropic_stream_error_status",
+        Arc::new(move |event| captured.lock().unwrap().push(event.clone())),
+    )
+    .unwrap();
+    let session = push_scope(
+        PushScopeParams::builder()
+            .name("anthropic_stream_error")
+            .scope_type(ScopeType::Agent)
+            .build(),
+    )
+    .unwrap();
+
+    let cases = [
+        ("complete", None),
+        (
+            "provider_error",
+            Some("Anthropic stream reported overloaded_error: Overloaded"),
+        ),
+        (
+            "early_eof",
+            Some("Anthropic stream ended before its message_stop event"),
+        ),
+    ];
+    for (call, (scenario, expected_error)) in cases.iter().copied().enumerate() {
+        let codec = AnthropicMessagesStreamingCodec::new();
+        let mut chunks = vec![
+            json!({"type": "message_start", "message": {
+                "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-test",
+                "content": [], "stop_reason": null, "stop_sequence": null,
+                "usage": {"input_tokens": 10, "output_tokens": 1}}}),
+            json!({"type": "content_block_start", "index": 0,
+                "content_block": {"type": "text", "text": ""}}),
+            json!({"type": "content_block_delta", "index": 0,
+                "delta": {"type": "text_delta", "text": "Partial"}}),
+        ];
+        if scenario == "provider_error" {
+            chunks.push(json!({"type": "error",
+                "error": {"type": "overloaded_error", "message": "Overloaded"}}));
+        } else if scenario == "complete" {
+            chunks.push(json!({"type": "content_block_stop", "index": 0}));
+            chunks.push(json!({"type": "message_delta",
+                "delta": {"stop_reason": "end_turn", "stop_sequence": null},
+                "usage": {"output_tokens": 5}}));
+            chunks.push(json!({"type": "message_stop"}));
+        }
+        let request = LlmRequest {
+            headers: serde_json::Map::new(),
+            content: json!({"messages": []}),
+        };
+        let handle = llm_call(
+            LlmCallParams::builder()
+                .name("anthropic.messages")
+                .parent(&session)
+                .request(&request)
+                .attributes(LlmAttributes::STREAMING)
+                .build(),
+        )
+        .unwrap();
+        let expected_chunks = chunks.clone();
+        let mut wrapper = LlmStreamWrapper::new(
+            codec.validate_stream(make_stream(chunks.into_iter().map(Ok).collect())),
+            handle,
+            codec.collector(),
+            codec.finalizer(),
+            None,
+            Some(json!({"call_index": call})),
+            Some(Arc::new(AnthropicMessagesCodec)),
+        );
+        for expected in expected_chunks {
+            assert_eq!(wrapper.next().await.unwrap().unwrap(), expected);
+        }
+        if let Some(description) = expected_error {
+            assert_eq!(
+                wrapper.next().await.unwrap().unwrap_err().to_string(),
+                FlowError::Internal(description.into()).to_string()
+            );
+        }
+        assert!(wrapper.next().await.is_none());
+    }
+    pop_scope(PopScopeParams::builder().handle_uuid(&session.uuid).build()).unwrap();
+
+    let captured = captured_snapshot(&events);
+    let mut ends: Vec<_> = captured
+        .iter()
+        .filter(|event| is_llm_end(event) && event.parent_uuid() == Some(session.uuid))
+        .collect();
+    assert_eq!(ends.len(), cases.len());
+    ends.sort_by_key(|event| event.metadata().unwrap()["call_index"].as_u64().unwrap());
+    for (end, (_, expected_error)) in ends.iter().zip(cases) {
+        let metadata = end.metadata().unwrap();
+        assert_eq!(
+            metadata["otel.status_code"],
+            if expected_error.is_some() {
+                "ERROR"
+            } else {
+                "OK"
+            }
+        );
+        if let Some(description) = expected_error {
+            assert_eq!(
+                metadata["otel.status_description"],
+                FlowError::Internal(description.into()).to_string()
+            );
+        }
+        let response = end.annotated_response().unwrap();
+        assert_eq!(response.response_text().as_deref(), Some("Partial"));
+        let usage = response.usage.as_ref().unwrap();
+        assert_eq!(usage.prompt_tokens, Some(10));
+        assert_eq!(
+            usage.completion_tokens,
+            Some(if expected_error.is_some() { 1 } else { 5 })
+        );
+    }
+    deregister_subscriber("anthropic_stream_error_status").unwrap();
+}
+
+/// An Anthropic `error` event is reported before polling the source again.
+#[tokio::test]
+async fn anthropic_stream_validation_reports_error_events_before_polling_the_source_again() {
+    let delta = json!({"type": "content_block_delta", "index": 0,
+        "delta": {"type": "text_delta", "text": "Partial"}});
+    let error = json!({"type": "error",
+        "error": {"type": "overloaded_error", "message": "Overloaded"}});
+    let expected =
+        FlowError::Internal("Anthropic stream reported overloaded_error: Overloaded".into())
+            .to_string();
+
+    // A source that stalls after the error event must not keep the call open.
+    let close_calls = Arc::new(AtomicUsize::new(0));
+    let stalled = tokio_stream::iter(vec![Ok(delta.clone()), Ok(error.clone())])
+        .chain(tokio_stream::pending());
+    let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+        stream: Box::pin(stalled),
+        close_calls: close_calls.clone(),
+        close_error: None,
+        closed: false,
+    });
+    let mut stream = AnthropicMessagesStreamingCodec::new().validate_stream(source);
+    assert_eq!(stream.next().await.unwrap().unwrap(), delta);
+    assert_eq!(stream.next().await.unwrap().unwrap(), error);
+    let reported = tokio::time::timeout(Duration::from_secs(1), stream.next())
+        .await
+        .expect("the error must be reported without waiting for the source")
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(reported.to_string(), expected);
+    assert!(stream.next().await.is_none());
+    stream.close().await.unwrap();
+    assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+
+    // A transport error after the error event must not replace the provider's error.
+    let close_calls = Arc::new(AtomicUsize::new(0));
+    let source = LlmJsonStream::from_closeable(CloseTrackingStream {
+        stream: Box::pin(tokio_stream::iter(vec![
+            Ok(delta.clone()),
+            Ok(error.clone()),
+            Err(FlowError::Internal("connection reset".into())),
+        ])),
+        close_calls: close_calls.clone(),
+        close_error: None,
+        closed: false,
+    });
+    let mut stream = AnthropicMessagesStreamingCodec::new().validate_stream(source);
+    assert_eq!(stream.next().await.unwrap().unwrap(), delta);
+    assert_eq!(stream.next().await.unwrap().unwrap(), error);
+    assert_eq!(
+        stream.next().await.unwrap().unwrap_err().to_string(),
+        expected
+    );
+    assert!(stream.next().await.is_none());
+    stream.close().await.unwrap();
+    assert_eq!(close_calls.load(Ordering::SeqCst), 1);
 }

@@ -7,11 +7,16 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import io
 import json
 import os
+import queue
+import signal
 import socket
+import sys
 import tempfile
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -62,6 +67,7 @@ from nemo_relay_plugin._api import (  # noqa: E402
     _decode_json_value,
     _decode_payload,
     _grpc_target,
+    _is_pipe,
     _json_value,
     _open_host_channel,
     _required_env,
@@ -132,8 +138,10 @@ class _LlmPayload(_Fixture):
 
 
 class _ToolPayload(_Fixture):
-    def __init__(self, tool_name="lookup", value=None, tool_call_id=None):
-        super().__init__(tool_name=tool_name, value=value, tool_call_id=tool_call_id)
+    def __init__(self, tool_name="lookup", value=None, tool_call_id=None, execution_context=None):
+        super().__init__(
+            tool_name=tool_name, value=value, tool_call_id=tool_call_id, execution_context=execution_context
+        )
 
 
 def _wire_codec(kind="none", id=None):
@@ -817,6 +825,7 @@ async def test_health_handshake_validate_register_and_all_surfaces(service: _Wor
     assert handshake.identity.protocol.name == WORKER_PROTOCOL
     assert handshake.identity.sdk_version == plugin_api._SDK_VERSION
     assert set(handshake.supported_surfaces) == set(_all_expected_surfaces())
+    assert handshake.identity.protocol.version == plugin_api._protocol.VERSION
 
     validate = await service.Validate(
         worker_pb.ValidateRequest(
@@ -923,6 +932,16 @@ def test_encode_payload_decode_rejects_non_standard_constants(payload: bytes) ->
     envelope = common_pb.JsonValue(json=payload)
     with pytest.raises(WorkerSdkError, match="non-standard JSON constant"):
         _decode_payload(envelope, "json value")
+
+
+@pytest.mark.parametrize("version", ["0.11.1", "2.0.0"])
+async def test_handshake_requires_the_exact_worker_contract_version(service: _WorkerService, version: str) -> None:
+    request = _handshake_request()
+    request.protocol.version = version
+    with pytest.raises(GrpcAbort) as error:
+        await service.Handshake(request, AbortContext())
+    assert error.value.code == grpc.StatusCode.INVALID_ARGUMENT
+    assert "protocol.version" in error.value.details
 
 
 @pytest.mark.parametrize("payload", [b"{", b"\xff"])
@@ -3563,6 +3582,250 @@ async def test_serve_plugin_closes_resources_when_startup_fails(
     assert all(channel.closed for channel in channels)
 
 
+async def test_host_liveness_watcher_reports_eof(monkeypatch: pytest.MonkeyPatch) -> None:
+    read_fd, write_fd = os.pipe()
+    shutdown_event = asyncio.Event()
+    forced_exit = plugin_api.threading.Event()
+    monkeypatch.setattr(plugin_api, "_terminate_own_process_group", lambda: None)
+    reads_started: queue.SimpleQueue[int | None] = queue.SimpleQueue()
+
+    class ObservedPipe(io.FileIO):
+        def read(self, size: int | None = -1, /) -> bytes:
+            reads_started.put(size)
+            return super().read(size)
+
+    monkeypatch.setattr(plugin_api.os, "fdopen", lambda fd, mode, buffering: ObservedPipe(fd, mode))
+    monkeypatch.setattr(plugin_api.os, "_exit", lambda code: forced_exit.set())
+    monkeypatch.setattr(plugin_api, "_HOST_LOSS_EXIT_DELAY_SECONDS", 0.0)
+    host_lost = plugin_api.threading.Event()
+    watcher = plugin_api._start_host_liveness_watcher(read_fd, asyncio.get_running_loop(), shutdown_event, host_lost)
+    try:
+        assert await asyncio.to_thread(reads_started.get, timeout=1) == 1
+        assert not shutdown_event.is_set()
+        os.write(write_fd, b"x")
+        assert await asyncio.to_thread(reads_started.get, timeout=1) == 1
+        assert not shutdown_event.is_set()
+        os.close(write_fd)
+        write_fd = -1
+        await asyncio.wait_for(shutdown_event.wait(), timeout=1)
+        assert host_lost.is_set()
+        assert await asyncio.to_thread(forced_exit.wait, 1)
+    finally:
+        if write_fd >= 0:
+            os.close(write_fd)
+        await asyncio.to_thread(watcher.join, 5)
+        assert not watcher.is_alive()
+        os.close(read_fd)
+
+
+async def test_host_liveness_watcher_defers_to_an_earlier_shutdown_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_fd, write_fd = os.pipe()
+    shutdown_event = asyncio.Event()
+    shutdown_event.set()
+    forced_exit = plugin_api.threading.Event()
+    group_terminations: list[None] = []
+    monkeypatch.setattr(plugin_api, "_terminate_own_process_group", lambda: group_terminations.append(None))
+    monkeypatch.setattr(plugin_api.os, "_exit", lambda code: forced_exit.set())
+    monkeypatch.setattr(plugin_api, "_HOST_LOSS_EXIT_DELAY_SECONDS", 0.0)
+    host_lost = plugin_api.threading.Event()
+    watcher = plugin_api._start_host_liveness_watcher(read_fd, asyncio.get_running_loop(), shutdown_event, host_lost)
+    try:
+        os.close(write_fd)
+        write_fd = -1
+        assert await asyncio.to_thread(forced_exit.wait, 1)
+        await asyncio.sleep(0)
+        assert not host_lost.is_set()
+        assert group_terminations == [None]
+    finally:
+        if write_fd >= 0:
+            os.close(write_fd)
+        await asyncio.to_thread(watcher.join, 5)
+        assert not watcher.is_alive()
+        os.close(read_fd)
+
+
+@pytest.mark.skipif(not hasattr(os, "set_blocking"), reason="pipes cannot be made non-blocking here")
+async def test_host_liveness_watcher_reads_a_nonblocking_pipe_in_blocking_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_fd, write_fd = os.pipe()
+    os.set_blocking(read_fd, False)
+    shutdown_event = asyncio.Event()
+    forced_exit = plugin_api.threading.Event()
+    monkeypatch.setattr(plugin_api, "_terminate_own_process_group", lambda: None)
+    monkeypatch.setattr(plugin_api.os, "_exit", lambda code: forced_exit.set())
+    monkeypatch.setattr(plugin_api, "_HOST_LOSS_EXIT_DELAY_SECONDS", 0.0)
+    host_lost = plugin_api.threading.Event()
+    watcher = plugin_api._start_host_liveness_watcher(read_fd, asyncio.get_running_loop(), shutdown_event, host_lost)
+    try:
+        assert os.get_blocking(read_fd)
+        assert not shutdown_event.is_set()
+        os.close(write_fd)
+        write_fd = -1
+        await asyncio.wait_for(shutdown_event.wait(), timeout=1)
+        assert await asyncio.to_thread(forced_exit.wait, 1)
+    finally:
+        if write_fd >= 0:
+            os.close(write_fd)
+        await asyncio.to_thread(watcher.join, 5)
+        assert not watcher.is_alive()
+        os.close(read_fd)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are a Unix concept")
+async def test_host_liveness_watcher_kills_the_process_group_it_leads(monkeypatch: pytest.MonkeyPatch) -> None:
+    read_fd, write_fd = os.pipe()
+    shutdown_event = asyncio.Event()
+    forced_exit = plugin_api.threading.Event()
+    group_kills: list[tuple[int, int]] = []
+    monkeypatch.setattr(plugin_api.os, "getpgrp", os.getpid)
+    monkeypatch.setattr(plugin_api.os, "killpg", lambda pgid, sig: group_kills.append((pgid, sig)))
+    monkeypatch.setattr(plugin_api.os, "_exit", lambda code: forced_exit.set())
+    monkeypatch.setattr(plugin_api, "_HOST_LOSS_EXIT_DELAY_SECONDS", 0.0)
+    host_lost = plugin_api.threading.Event()
+    watcher = plugin_api._start_host_liveness_watcher(read_fd, asyncio.get_running_loop(), shutdown_event, host_lost)
+    try:
+        os.close(write_fd)
+        write_fd = -1
+        await asyncio.wait_for(shutdown_event.wait(), timeout=1)
+        assert await asyncio.to_thread(forced_exit.wait, 1)
+        assert group_kills == [(os.getpid(), signal.SIGKILL)]
+    finally:
+        if write_fd >= 0:
+            os.close(write_fd)
+        await asyncio.to_thread(watcher.join, 5)
+        assert not watcher.is_alive()
+        os.close(read_fd)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are a Unix concept")
+async def test_host_liveness_watcher_leaves_a_shared_process_group_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    read_fd, write_fd = os.pipe()
+    shutdown_event = asyncio.Event()
+    forced_exit = plugin_api.threading.Event()
+    group_kills: list[tuple[int, int]] = []
+    monkeypatch.setattr(plugin_api.os, "getpgrp", lambda: os.getpid() + 1)
+    monkeypatch.setattr(plugin_api.os, "killpg", lambda pgid, sig: group_kills.append((pgid, sig)))
+    monkeypatch.setattr(plugin_api.os, "_exit", lambda code: forced_exit.set())
+    monkeypatch.setattr(plugin_api, "_HOST_LOSS_EXIT_DELAY_SECONDS", 0.0)
+    host_lost = plugin_api.threading.Event()
+    watcher = plugin_api._start_host_liveness_watcher(read_fd, asyncio.get_running_loop(), shutdown_event, host_lost)
+    try:
+        os.close(write_fd)
+        write_fd = -1
+        await asyncio.wait_for(shutdown_event.wait(), timeout=1)
+        assert await asyncio.to_thread(forced_exit.wait, 1)
+        assert group_kills == []
+    finally:
+        if write_fd >= 0:
+            os.close(write_fd)
+        await asyncio.to_thread(watcher.join, 5)
+        assert not watcher.is_alive()
+        os.close(read_fd)
+
+
+async def test_host_liveness_watcher_setup_failure_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing_dup(descriptor: int) -> int:
+        raise OSError(f"cannot duplicate descriptor {descriptor}")
+
+    monkeypatch.setattr(plugin_api.os, "dup", failing_dup)
+    with pytest.raises(OSError, match="cannot duplicate descriptor 0"):
+        plugin_api._start_host_liveness_watcher(
+            0, asyncio.get_running_loop(), asyncio.Event(), plugin_api.threading.Event()
+        )
+    assert all(thread.name != "nemo-relay-host-liveness" for thread in plugin_api.threading.enumerate())
+
+
+def test_is_pipe_distinguishes_pipes_from_devices() -> None:
+    read_fd, write_fd = os.pipe()
+    null_fd = os.open(os.devnull, os.O_RDONLY)
+    try:
+        assert _is_pipe(read_fd)
+        assert not _is_pipe(null_fd)
+    finally:
+        for descriptor in (read_fd, write_fd, null_fd):
+            os.close(descriptor)
+
+
+async def test_serve_plugin_stops_and_closes_resources_on_confirmed_host_loss(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    host_lost = asyncio.Event()
+
+    class FakeChannel:
+        closed = False
+
+        async def close(self) -> None:
+            self.closed = True
+
+    class FakeServer:
+        def add_generic_rpc_handlers(self, *args):
+            """Accept standard health service registration."""
+
+        def add_registered_method_handlers(self, *args):
+            """Accept optimized standard health method registration."""
+
+        stopped = False
+
+        def add_insecure_port(self, target: str) -> int:
+            assert target == "127.0.0.1:0"
+            return 43123
+
+        async def start(self) -> None:
+            pass
+
+        async def stop(self, grace: int) -> None:
+            assert grace == 2
+            self.stopped = True
+
+    def start_host_liveness_watcher(
+        descriptor: int,
+        loop: asyncio.AbstractEventLoop,
+        shutdown_event: asyncio.Event,
+        confirmed_host_loss: plugin_api.threading.Event,
+    ) -> None:
+        assert descriptor == 0
+
+        async def notify() -> None:
+            await host_lost.wait()
+            confirmed_host_loss.set()
+            shutdown_event.set()
+
+        loop.create_task(notify())
+
+    group_terminations: list[None] = []
+    monkeypatch.setattr(plugin_api, "_terminate_own_process_group", lambda: group_terminations.append(None))
+
+    channels = [FakeChannel(), FakeChannel()]
+    pending_channels = iter(channels)
+    server = FakeServer()
+    monkeypatch.setattr(plugin_api.grpc.aio, "insecure_channel", lambda target, **kwargs: next(pending_channels))
+    monkeypatch.setattr(plugin_api.grpc.aio, "server", lambda **kwargs: server)
+    monkeypatch.setattr(plugin_api.host_grpc, "RelayHostRuntimeServiceStub", lambda channel: object())
+    monkeypatch.setattr(plugin_api.diagnostics_grpc, "RelayDiagnosticsServiceStub", lambda channel: object())
+    monkeypatch.setattr(
+        plugin_api.worker_grpc, "add_PluginWorkerServiceServicer_to_server", lambda service, server: None
+    )
+    monkeypatch.setattr(plugin_api, "_start_host_liveness_watcher", start_host_liveness_watcher)
+    monkeypatch.setattr(plugin_api, "_is_pipe", lambda descriptor: descriptor == 0)
+    monkeypatch.setenv("NEMO_RELAY_WORKER_SOCKET", "tcp://127.0.0.1:0")
+    monkeypatch.setenv("NEMO_RELAY_HOST_SOCKET", "http://127.0.0.1:9")
+    monkeypatch.setenv("NEMO_RELAY_WORKER_ID", ACTIVATION_ID)
+    monkeypatch.setenv("NEMO_RELAY_WORKER_TOKEN", AUTH_TOKEN)
+    monkeypatch.delenv("NEMO_RELAY_WORKER_ENDPOINT_FILE", raising=False)
+
+    task = asyncio.create_task(serve_plugin(AllSurfacesPlugin()))
+    await asyncio.sleep(0)
+    assert not task.done()
+    host_lost.set()
+    await asyncio.wait_for(task, timeout=1)
+    assert server.stopped
+    assert all(channel.closed for channel in channels)
+    assert group_terminations == [None]
+
+
 async def test_serve_plugin_closes_resources_when_endpoint_bind_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """Release both channels and the server when endpoint binding returns no port."""
 
@@ -3662,6 +3925,140 @@ async def test_serve_plugin_announces_tcp_endpoint_and_accepts_health_shutdown(
                 await task
 
 
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize("supplied", [None, {}, {"data": {}}, {"data": {"private": "sentinel"}}])
+def test_llm_application_context_worker_roundtrip(streaming, supplied):
+    invocation = worker_pb.InvokeStreamRequest() if streaming else runtime_pb.LlmExecutionInvocation()
+    if supplied is not None:
+        invocation.execution_context.CopyFrom(plugin_api._protocol.pack(common_pb.JsonValue, supplied))
+    assert plugin_api._llm_application_execution_context(invocation) == supplied
+
+
+@pytest.mark.parametrize("value", [{"unknown": {}}, {"data": None}, {"data": []}, {"data": {"huge": "x" * 16384}}])
+def test_llm_application_context_worker_rejects_invalid(value):
+    invocation = runtime_pb.LlmExecutionInvocation(
+        execution_context=plugin_api._protocol.pack(common_pb.JsonValue, value)
+    )
+    with pytest.raises(WorkerSdkError, match="execution context"):
+        plugin_api._llm_application_execution_context(invocation)
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_llm_context_wire_limits_recovery_and_float_boundary(streaming):
+    calls = []
+
+    class ContextPlugin(WorkerPlugin):
+        plugin_id = "tests.context_limits"
+
+        def register(self, ctx, config):
+            def unary(name, request, context, next_call):
+                calls.append(context.execution_context)
+                return {}
+
+            async def stream(name, request, context, next_call):
+                calls.append(context.execution_context)
+                yield {}
+
+            ctx.register_llm_execution_intercept("context", unary)
+            ctx.register_llm_stream_execution_intercept("context-stream", stream)
+
+    service = _service(ContextPlugin(), RecordingHostStub())
+    await _register(service)
+
+    def wire(raw):
+        fields = dict(
+            invocation_id="context-limits",
+            registration_name="context-stream" if streaming else "context",
+            credentials=common_pb.Credentials(activation_id=ACTIVATION_ID, auth_token=AUTH_TOKEN),
+        )
+        invocation = runtime_pb.LlmExecutionInvocation(
+            request=_protocol_request(),
+            continuation_id="next",
+            model_name="model",
+            request_codec=runtime_pb.LlmCodecContext(codec=_wire_codec()),
+            response_codec=runtime_pb.LlmCodecContext(codec=_wire_codec()),
+            execution_context=common_pb.JsonValue(json=raw),
+        )
+        if streaming:
+            return worker_pb.InvokeStreamRequest(
+                **fields,
+                request=invocation.request,
+                continuation_id="next",
+                request_codec=invocation.request_codec,
+                execution_context=invocation.execution_context,
+            )
+        return worker_pb.InvokeRequest(**fields, llm_execution_intercept=invocation)
+
+    async def invoke(raw, *, valid=True):
+        if streaming:
+            results = [item async for item in service.InvokeStream(wire(raw), AbortContext())]
+        else:
+            results = [await service.Invoke(wire(raw), AbortContext())]
+        assert results
+        for result in results:
+            assert result.HasField("error") != valid, result
+        return results
+
+    for raw, message in [
+        (b'{"data":{"value":"' + b"x" * 1_048_576 + b'"}}', "16384 serialized bytes"),
+        (b'{"data":{"value":' + b"[" * 1100 + b"null" + b"]" * 1100 + b"}}", "64 container levels"),
+    ]:
+        before = len(calls)
+        with pytest.raises(GrpcAbort) as error:
+            await invoke(raw)
+        assert error.value.code == plugin_api.grpc.StatusCode.INVALID_ARGUMENT
+        assert message in error.value.details
+        assert len(calls) == before
+        await invoke(b'{"data":{"recovery":true}}')
+        assert calls[-1] == {"data": {"recovery": True}}
+    prefix = b'{"data":{"number":1e-7,"pad":"'
+    suffix = b'"}}'
+    raw = prefix + b"x" * (16384 - len(prefix) - len(suffix)) + suffix
+    await invoke(raw)
+    assert calls[-1]["data"]["number"] == 1e-7
+    for raw in [
+        b'{"data":{"values":[' + b",".join([b"1e1"] * 4000) + b"]}}",
+        b'{"data":{"value":[1e400]}}',
+        b'{"data":{"value":-1e400}}',
+        b'{"data":{"value":' + b"9" * 400 + b"}}",
+        b'{"data":{"value":"\\ud800"}}',
+        b'{"data":{"value":"\\udfff"}}',
+        b'{"data":{"nested":{"\\ud800":true}}}',
+    ]:
+        before = len(calls)
+        results = await invoke(raw, valid=False)
+        assert all("LLM execution context" in result.error.message for result in results)
+        assert len(calls) == before
+        await invoke(b'{"data":{"recovery":true}}')
+        assert calls[-1] == {"data": {"recovery": True}}
+    await invoke(b'{"data":{"\\ud83d\\ude00":[1e308,"\\ud83d\\ude00"]}}')
+    assert calls[-1] == {"data": {"😀": [1e308, "😀"]}}
+
+
+@pytest.mark.parametrize(
+    "number, normalized_size",
+    [("1e1", 4), ("1e16", 5), ("1.5e16", 7), ("1e-5", 7), ("1e-7", 4), ("-0", 4), ("1e308", 6)],
+)
+def test_llm_context_normalized_number_size_boundaries(number, normalized_size):
+    prefix = b'{"data":{"number":' + number.encode() + b',"pad":"'
+    suffix = b'"}}'
+    padding = 16384 - len(prefix) - len(suffix) - (normalized_size - len(number))
+    for extra in (0, 1):
+        invocation = runtime_pb.LlmExecutionInvocation(
+            execution_context=common_pb.JsonValue(json=prefix + b"x" * (padding + extra) + suffix)
+        )
+        if extra:
+            with pytest.raises(WorkerSdkError, match="16384 serialized bytes"):
+                plugin_api._llm_application_execution_context(invocation)
+        else:
+            context = plugin_api._llm_application_execution_context(invocation)
+            assert context["data"]["number"] == float(number)
+
+
+def _protocol_request():
+    return plugin_api._protocol.pack(llm_pb.LlmRequest, {"headers": {}, "content": {}})
+
+
 def _service(plugin: WorkerPlugin, host_stub: RecordingHostStub) -> _WorkerService:
     runtime = PluginRuntime(activation_id=ACTIVATION_ID, auth_token=AUTH_TOKEN, host_stub=host_stub)
     return _WorkerService(plugin, runtime, asyncio.Event())
@@ -3756,6 +4153,7 @@ def _invoke_request(
                 args=tool.value,
                 tool_call_id=tool.tool_call_id,
                 continuation_id=continuation_id,
+                execution_context=tool.execution_context,
             )
         else:
             fields[surface_name] = runtime_pb.ToolValueInvocation(tool_name=tool.tool_name, value=tool.value)
@@ -3915,7 +4313,10 @@ def _all_expected_surfaces() -> list[int]:
     ]
 
 
-async def test_tool_execution_intercept_receives_tool_call_id() -> None:
+@pytest.mark.parametrize(
+    "execution_context", [None, {}, {"data": {}}, {"data": {"operation": {"attempt": 1}, "integer": 2**64 - 1}}]
+)
+async def test_required_worker_contract_delivers_context_without_feature_negotiation(execution_context) -> None:
     seen: dict[str, Json] = {}
 
     class ContextPlugin(WorkerPlugin):
@@ -3928,12 +4329,21 @@ async def test_tool_execution_intercept_receives_tool_call_id() -> None:
                 seen["tool_name"] = context.tool_name
                 seen["arguments"] = context.args
                 seen["tool_call_id"] = context.tool_call_id
+                seen["execution_context"] = context.execution_context
+                if context.execution_context is not None:
+                    changed = cast(dict[str, Json], context.execution_context)
+                    changed["changed"] = True
+                    assert context.execution_context == execution_context
                 downstream = await next_call.call(context.args)
                 return ToolExecutionInterceptOutcome(result=downstream.result)
 
             ctx.register_tool_execution_intercept("context", tool_execution)
 
     service = _service(ContextPlugin(), RecordingHostStub())
+    handshake_request = _handshake_request()
+    handshake_request.plugin_id = "tests.context"
+    handshake = await service.Handshake(handshake_request, AbortContext())
+    assert handshake.identity.protocol.version == plugin_api._protocol.VERSION
     await _register(service)
     response = await service.Invoke(
         _invoke_request(
@@ -3944,6 +4354,13 @@ async def test_tool_execution_intercept_receives_tool_call_id() -> None:
                 tool_name="lookup",
                 value=_encode_payload(common_pb.JsonValue, {"query": "relay"}),
                 tool_call_id="worker-call-9",
+                execution_context=(
+                    runtime_pb.ApplicationExecutionContext(
+                        data=_encode_payload(common_pb.JsonObject, execution_context["data"])
+                    )
+                    if execution_context is not None and "data" in execution_context
+                    else (runtime_pb.ApplicationExecutionContext() if execution_context is not None else None)
+                ),
             ),
         ),
         AbortContext(),
@@ -3953,6 +4370,60 @@ async def test_tool_execution_intercept_receives_tool_call_id() -> None:
     assert seen["tool_name"] == "lookup"
     assert seen["arguments"] == {"query": "relay"}
     assert seen["tool_call_id"] == "worker-call-9"
+    assert seen["execution_context"] == execution_context
+
+
+def test_tool_execution_context_is_a_private_defensive_snapshot() -> None:
+    original = {"data": {"operation": {"attempt": 1}}}
+    context = ToolExecutionContext("lookup", {}, execution_context=original)
+    original["data"]["operation"]["attempt"] = 2
+    returned = cast(dict[str, Json], context.execution_context)
+    returned["data"]["operation"]["attempt"] = 3
+    assert context.execution_context == {"data": {"operation": {"attempt": 1}}}
+    assert "attempt" not in repr(context)
+    with pytest.raises((AttributeError, TypeError)):
+        setattr(context, "execution_context", {})
+
+
+@pytest.mark.parametrize("supplied", [None, {"data": {"operation": {"attempt": 1}}}])
+def test_tool_execution_context_replace_preserves_context(supplied: dict[str, Json] | None) -> None:
+    context = ToolExecutionContext("lookup", {"query": "before"}, "call-1", execution_context=supplied)
+
+    updated = replace(context, args={"query": "after"})
+
+    assert context.args == {"query": "before"}
+    assert updated.args == {"query": "after"}
+    assert updated.tool_name == "lookup"
+    assert updated.tool_call_id == "call-1"
+    assert updated.execution_context == supplied
+    if supplied is not None:
+        supplied["data"]["operation"]["attempt"] = 2
+        returned = cast(dict[str, Json], updated.execution_context)
+        returned["data"]["operation"]["attempt"] = 3
+        assert context.execution_context == {"data": {"operation": {"attempt": 1}}}
+        assert updated.execution_context == {"data": {"operation": {"attempt": 1}}}
+
+
+def test_tool_execution_context_replace_can_replace_or_clear_context() -> None:
+    original = ToolExecutionContext("lookup", {}, execution_context=cast(Any, {"data": {"operation": {"attempt": 1}}}))
+    supplied = {"data": {"operation": {"attempt": 2}}}
+
+    updated = replace(original, execution_context=supplied)
+    cleared = replace(updated, execution_context=None)
+    supplied["data"]["operation"]["attempt"] = 3
+    returned = cast(dict[str, Json], updated.execution_context)
+    returned["data"]["operation"]["attempt"] = 4
+
+    assert original.execution_context == {"data": {"operation": {"attempt": 1}}}
+    assert updated.execution_context == {"data": {"operation": {"attempt": 2}}}
+    assert cleared.execution_context is None
+
+
+@pytest.mark.parametrize("invalid", [[], "not-an-object", True])
+def test_tool_execution_context_replace_rejects_invalid_context(invalid: Json) -> None:
+    context = ToolExecutionContext("lookup", {})
+    with pytest.raises(WorkerSdkError, match="tool execution context must be an object"):
+        replace(context, execution_context=invalid)
 
 
 async def test_tool_execution_intercept_tool_call_id_is_none_when_absent() -> None:
@@ -4283,3 +4754,282 @@ def test_protocol_repeated_enum_round_trip() -> None:
     message.kinds.append(999)
     with pytest.raises(ValueError, match="unknown RegistrationSurface"):
         plugin_api._protocol.unpack(message)
+
+
+@pytest.mark.parametrize(
+    "application_data",
+    [
+        {},
+        {"host_approval": None},
+        {"host_approval": {"decision": "denied", "version": 2}},
+        {"source": "application", "custom": [1, None, True]},
+    ],
+)
+def test_application_data_is_opaque_to_relay(application_data: dict[str, Json]) -> None:
+    supplied = {"data": application_data}
+    context = ToolExecutionContext("lookup", {}, execution_context=supplied)
+    assert context.execution_context == supplied
+    assert replace(context, args={"changed": True}).execution_context == supplied
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"host_approval": {}},
+        {"unknown": 1},
+        {"data": None},
+        {"data": []},
+        {"data": "text"},
+        {"data": True},
+    ],
+)
+def test_concrete_context_rejects_unknown_fields_and_nonobject_data(invalid: Json) -> None:
+    with pytest.raises(WorkerSdkError, match="invalid application execution context"):
+        ToolExecutionContext("lookup", {}, execution_context=invalid)
+
+
+def test_context_checks_limits_before_recursive_snapshot() -> None:
+    value: dict[str, Json] = {}
+    for _ in range(2_000):
+        value = {"child": value}
+    with pytest.raises(WorkerSdkError, match="64 container levels"):
+        ToolExecutionContext("lookup", {}, execution_context={"data": value})
+    with pytest.raises(WorkerSdkError, match="16384 serialized bytes"):
+        ToolExecutionContext("lookup", {}, execution_context={"data": {"extension": "x" * 16_384}})
+
+
+def test_context_resource_budget_checks_serialized_bytes_and_large_integers() -> None:
+    overhead_bytes = len(json.dumps({"data": {"value": ""}}, separators=(",", ":")).encode("utf-8"))
+    boundary = {"data": {"value": "x" * (16_384 - overhead_bytes)}}
+    context = ToolExecutionContext("lookup", {}, execution_context=boundary)
+    assert context.execution_context == boundary
+    for supplied in (
+        {"data": {"value": boundary["data"]["value"] + "x"}},
+        {"data": {"value": "\0" * 3_000}},
+        {"data": {"value": 1 << 100_000}},
+    ):
+        with pytest.raises(WorkerSdkError, match="16384 serialized bytes"):
+            ToolExecutionContext("lookup", {}, execution_context=supplied)
+
+
+def test_context_resource_budget_bounds_shared_container_expansion() -> None:
+    class CountedList(list):
+        expanded_visits = 0
+
+        def __iter__(self):
+            for value in super().__iter__():
+                type(self).expanded_visits += 1
+                if type(self).expanded_visits > 16_384:
+                    raise AssertionError("context traversal exceeded its resource budget")
+                yield value
+
+    shared = CountedList([None, None])
+    small_context = {"data": {"value": [shared, shared]}}
+    context = ToolExecutionContext("lookup", {}, execution_context=small_context)
+    assert context.execution_context == small_context
+    supplied = None
+    for _ in range(18):
+        supplied = CountedList([supplied, supplied])
+    CountedList.expanded_visits = 0
+    with pytest.raises(WorkerSdkError, match="16384 serialized bytes"):
+        ToolExecutionContext("lookup", {}, execution_context={"data": {"value": supplied}})
+    assert 0 < CountedList.expanded_visits <= 16_384
+
+
+@pytest.mark.parametrize(
+    "case",
+    json.loads(
+        (
+            Path(__file__).resolve().parents[3] / "crates/types/tests/fixtures/application_execution_context.json"
+        ).read_text()
+    ),
+    ids=lambda case: case["name"],
+)
+def test_application_context_matches_shared_schema_vectors(case: dict[str, Any]) -> None:
+    if case["valid"]:
+        result = ToolExecutionContext("lookup", {}, execution_context=case["value"])
+        assert result.execution_context == case["value"]
+    else:
+        # None is omission at the public optional argument, not a supplied JSON
+        # null. Exercise the structural validator directly for that vector.
+        with pytest.raises(WorkerSdkError):
+            plugin_api._validate_application_execution_context(case["value"])
+        if case["value"] is not None:
+            with pytest.raises(WorkerSdkError):
+                ToolExecutionContext("lookup", {}, execution_context=case["value"])
+
+
+@pytest.mark.parametrize(
+    "number, rust_spelling",
+    [
+        (1e-7, "1e-7"),
+        (1e-6, "1e-6"),
+        (1e-5, "0.00001"),
+        (1e16, "1e+16"),
+        (1.0, "1.0"),
+        (-0.0, "-0.0"),
+        (5e-324, "5e-324"),
+        (1.7976931348623157e308, "1.7976931348623157e+308"),
+    ],
+)
+def test_context_float_boundary_matches_rust(number, rust_spelling) -> None:
+    from dataclasses import replace
+
+    envelope_bytes = len('{"data":{"number":' + rust_spelling + ',"padding":""}}')
+    supplied = {"data": {"number": number, "padding": "x" * (16_384 - envelope_bytes)}}
+    context = ToolExecutionContext("float-boundary", {}, execution_context=supplied)
+    assert context.execution_context == supplied
+    assert replace(context, args={"changed": True}).execution_context == supplied
+    supplied["data"]["padding"] += "x"
+    with pytest.raises(WorkerSdkError, match="16384 serialized bytes"):
+        ToolExecutionContext("float-over-boundary", {}, execution_context=supplied)
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), float("inf"), -float("inf")])
+def test_context_snapshot_refuses_nonfinite_numbers(invalid) -> None:
+    with pytest.raises(WorkerSdkError, match="invalid application execution context"):
+        ToolExecutionContext("finite-context", {}, execution_context={"data": {"value": invalid}})
+
+
+def test_context_snapshot_preserves_stored_primitive_subclass_values() -> None:
+    class CustomString(str):
+        def __str__(self):
+            pytest.fail("snapshot must use the stored string")
+
+    class CustomInteger(int):
+        def __int__(self):
+            pytest.fail("snapshot must use the stored integer")
+
+    class CustomFloat(float):
+        def __float__(self):
+            pytest.fail("snapshot must use the stored float")
+
+    supplied = {
+        "data": {CustomString("label"): CustomString("value"), "integer": CustomInteger(1), "float": CustomFloat(1e-7)}
+    }
+    context = ToolExecutionContext("primitive-values", {}, execution_context=supplied)
+    assert context.execution_context == {"data": {"label": "value", "integer": 1, "float": 1e-7}}
+
+
+def test_context_snapshot_translates_integer_conversion_limit() -> None:
+    import sys
+
+    original_limit = sys.get_int_max_str_digits()
+    try:
+        sys.set_int_max_str_digits(640)
+        with pytest.raises(WorkerSdkError, match="invalid application execution context"):
+            ToolExecutionContext("integer-conversion", {}, execution_context={"data": {"value": 10**700}})
+    finally:
+        sys.set_int_max_str_digits(original_limit)
+
+
+async def test_context_wire_limits_reject_before_callbacks_and_recover_over_grpc() -> None:
+    seen = []
+
+    class ContextBudgetPlugin(WorkerPlugin):
+        plugin_id = "tests.context_budget"
+
+        def register(self, ctx: PluginContext, config: Json) -> None:
+            async def execute(context: ToolExecutionContext, next_call: ToolNext):
+                seen.append(context.execution_context)
+                return ToolExecutionInterceptOutcome(result=context.execution_context)
+
+            ctx.register_tool_execution_intercept("context_budget", execute)
+
+    server = grpc.aio.server()
+    port = server.add_insecure_port("127.0.0.1:0")
+    assert port != 0
+    channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
+    runtime = PluginRuntime(
+        activation_id=ACTIVATION_ID,
+        auth_token=AUTH_TOKEN,
+        host_stub=plugin_api.host_grpc.RelayHostRuntimeServiceStub(channel),
+    )
+    service = _WorkerService(ContextBudgetPlugin(), runtime, asyncio.Event())
+    plugin_api.worker_grpc.add_PluginWorkerServiceServicer_to_server(service, server)
+    await server.start()
+    stub = plugin_api.worker_grpc.PluginWorkerServiceStub(channel)
+    try:
+        registered = await stub.Register(_register_request(plugin_id="tests.context_budget"), timeout=5)
+        assert not registered.HasField("error")
+
+        async def invoke(raw: bytes | dict[str, bytes]):
+            fields = raw if isinstance(raw, dict) else {"value": raw}
+            request = _invoke_request(
+                "context_budget",
+                common_pb.REGISTRATION_SURFACE_TOOL_EXECUTION_INTERCEPT,
+                tool=_ToolPayload(
+                    tool_name="context_budget",
+                    value=common_pb.JsonValue(json=b"{}"),
+                    execution_context=runtime_pb.ApplicationExecutionContext(
+                        data=common_pb.JsonObject(
+                            fields={key: common_pb.JsonValue(json=value) for key, value in fields.items()}
+                        )
+                    ),
+                ),
+            )
+            return await stub.Invoke(request, timeout=5)
+
+        for raw, expected in [
+            (b'"' + b"x" * 1_048_576 + b'"', "16384 serialized bytes"),
+            (b"[" * 1_100 + b"null" + b"]" * 1_100, "64 container levels"),
+            ({str(index): b"null" for index in range(20_000)}, "16384 serialized bytes"),
+        ]:
+            before = len(seen)
+            with pytest.raises(grpc.aio.AioRpcError) as refused:
+                await invoke(raw)
+            assert refused.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+            assert expected in refused.value.details()
+            assert len(seen) == before
+            response = await invoke(b"true")
+            assert not response.HasField("error")
+            assert seen[-1] == {"data": {"value": True}}
+            assert len(seen) == before + 1
+
+        overhead = len(b'{"data":{"value":""}}')
+        await invoke(b'"' + b"x" * (16_384 - overhead) + b'"')
+        assert len(seen[-1]["data"]["value"]) == 16_384 - overhead
+        with pytest.raises(grpc.aio.AioRpcError, match="16384 serialized bytes"):
+            await invoke(b'"' + b"x" * (16_384 - overhead + 1) + b'"')
+        escaped = b'"' + b"\\u0061" * 3_000 + b'"'
+        assert not (await invoke(escaped)).HasField("error")
+        assert seen[-1] == {"data": {"value": "a" * 3_000}}
+        before = len(seen)
+        exact_refusal = await invoke(b'"' + b"\\u0000" * 3_000 + b'"')
+        assert exact_refusal.error.code == "worker.sdk_error"
+        assert "16384 serialized bytes" in exact_refusal.error.message
+        assert len(seen) == before
+        assert not (await invoke(b"true")).HasField("error")
+        for levels in [64, 65]:
+            raw = b"[" * (levels - 2) + b"null" + b"]" * (levels - 2)
+            if levels == 64:
+                assert not (await invoke(raw)).HasField("error")
+            else:
+                with pytest.raises(grpc.aio.AioRpcError, match="64 container levels"):
+                    await invoke(raw)
+    finally:
+        await channel.close()
+        await server.stop(0)
+
+
+def test_context_wire_preflight_avoids_materializing_oversized_json() -> None:
+    import tracemalloc
+
+    raw = b'"' + b"x" * 1_048_576 + b'"'
+    value = runtime_pb.ApplicationExecutionContext(
+        data=common_pb.JsonObject(
+            fields={
+                "value": common_pb.JsonValue(json=raw),
+            }
+        )
+    )
+    tracemalloc.start()
+    try:
+        with pytest.raises(WorkerSdkError, match="16384 serialized bytes"):
+            plugin_api._application_execution_context_from_proto(value)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    # A protobuf field can expose an owned bytes buffer; no decoded megabyte
+    # string or copied context may be added on top of that wire representation.
+    assert peak < len(raw) + 256 * 1024

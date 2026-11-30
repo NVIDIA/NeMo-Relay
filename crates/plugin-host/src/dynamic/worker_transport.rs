@@ -27,9 +27,11 @@ pub(crate) struct ToolInvocation {
     pub tool_name: String,
     pub value: Option<wire::JsonValue>,
     pub tool_call_id: Option<String>,
+    pub execution_context: Option<wire::ApplicationExecutionContext>,
 }
 #[derive(Clone)]
 pub(crate) struct LlmInvocation {
+    pub execution_context: Option<wire::JsonValue>,
     pub model_name: String,
     pub request: Option<wire::LlmRequest>,
     pub annotated_request: Option<wire::AnnotatedLlmRequest>,
@@ -72,6 +74,7 @@ impl PreparedInvocation {
                         args: v.value,
                         tool_call_id: v.tool_call_id,
                         continuation_id: self.continuation_id,
+                        execution_context: v.execution_context,
                     })
                 } else {
                     let value = wire::ToolValueInvocation {
@@ -123,6 +126,7 @@ impl PreparedInvocation {
                         .execution_codec_context
                         .ok_or_else(|| missing("execution codec context"))?;
                     I::LlmExecutionIntercept(wire::LlmExecutionInvocation {
+                        execution_context: v.execution_context,
                         model_name: v.model_name,
                         request: v.request,
                         continuation_id: self.continuation_id,
@@ -159,6 +163,7 @@ impl PreparedInvocation {
             .execution_codec_context
             .ok_or_else(|| missing("stream request codec"))?;
         Ok(wire::InvokeStreamRequest {
+            execution_context: v.execution_context,
             credentials: Some(wire::Credentials {
                 activation_id: self.activation_id,
                 auth_token: self.auth_token,

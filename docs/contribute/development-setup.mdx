@@ -1,6 +1,6 @@
 ---
 title: "Development Setup"
-description: ""
+description: "Prepare a source checkout and development tools to build and contribute to NeMo Relay."
 position: 2
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -24,6 +24,7 @@ source-first.
 Install these tools before you start:
 
 - Rust stable
+- Protocol Buffers compiler (`protoc`) 31.1 or later
 - Buf 1.75.0 or later
 - Python 3.11.5 or newer
 - `uv`
@@ -34,9 +35,9 @@ Install these tools before you start:
 - `cargo-deny`
 - `cargo-about` 0.9.1
 
-Install Buf on `PATH`, or select it with `BUF`. Cargo supplies `protoc`
-automatically. The first build needs access to the Buf Schema Registry to
-download the locked validation schema.
+Install `protoc` and Buf on `PATH`, or set `PROTOC` and `BUF` to their executable
+paths. The first build needs access to the Buf Schema Registry to download
+the locked validation schema.
 
 If you touch Go or the raw FFI surface, build and validate those
 bindings from source in the same branch.

@@ -155,7 +155,9 @@ To remove a CLI installed with the PowerShell installer, run:
 irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/uninstall.ps1 | iex
 ```
 
-The uninstall scripts remove only the installed CLI binary. They leave the
+The uninstall scripts remove the installed CLI binary. The PowerShell script
+also removes backup binaries created by earlier installs, including when the
+installed binary is already absent. They leave the
 installation directory, any `PATH` entry, Relay configuration and output, and
 coding-agent integrations unchanged. They refuse removal when the installed
 CLI has active Relay processes, including MCP clients owned by coding agents.
@@ -163,6 +165,13 @@ Close those agents and retry, or use `--force` (`-Force` in PowerShell) to
 confirm termination of each detected process tree. Run `nemo-relay uninstall
 all` before removing the binary if you also want to remove Relay-managed
 coding-agent integrations.
+
+On Windows, reinstalling while Relay is running can leave the old executable as
+`.nemo-relay.backup.<guid>` until its process exits. The PowerShell installer
+retries backup cleanup on each install and warns when a backup cannot be deleted.
+Close the processes using the backup, then rerun the installer or uninstaller.
+The uninstaller exits nonzero if a backup cannot be removed; `-DryRun` lists the
+backups it would remove without deleting them.
 
 `--force` is intentionally interactive; it does not terminate a detected
 coding-agent process without its own confirmation.
@@ -220,9 +229,12 @@ pip install "nemo-relay[cli]"
 
 ### Cargo
 
-Building the CLI from source requires Buf 1.75.0 or later on `PATH`, or selected
-through `BUF`. Cargo supplies `protoc` automatically. The first build needs
-access to the Buf Schema Registry to download the locked validation schema.
+Building the CLI from source requires the
+[Protocol Buffers compiler](https://protobuf.dev/installation/) (`protoc`) 31.1
+or later and [Buf](https://buf.build/docs/installation/) 1.75.0 or later.
+Install both tools on `PATH`, or set `PROTOC` and `BUF` to their executable
+paths. The first build needs access to the Buf Schema Registry to download
+the locked validation schema.
 
 ```bash
 cargo install nemo-relay-cli

@@ -114,6 +114,30 @@ async fn observation_preserves_delivery_while_capturing_json() {
     assert_eq!(observed.value, Some(json!({ "ok": true })));
     assert!(!observed.truncated);
     assert_eq!(observed.terminal, OBSERVATION_COMPLETE);
+    assert_eq!(observed.metadata()["otel.status_code"], "OK");
+}
+
+#[tokio::test]
+async fn non_streaming_observation_records_invalid_json_as_error() {
+    for payload in [b"".as_slice(), br#"{"secret":"do-not-publish""#] {
+        let expected = Bytes::copy_from_slice(payload);
+        let (body, observation) = observe_body(
+            Full::new(expected.clone()),
+            StatusCode::OK,
+            DEFAULT_OBSERVATION_CAPTURE_BYTES,
+            OperationalContext::new(),
+        );
+        assert_eq!(body.collect().await.unwrap().to_bytes(), expected);
+        let observed = observation.finish(ProviderSurface::OpenAIChat, false).await;
+        assert!(observed.value.is_none());
+        assert!(!observed.truncated);
+        assert_eq!(observed.terminal, OBSERVATION_COMPLETE);
+        assert_eq!(observed.metadata()["otel.status_code"], "ERROR");
+        assert_eq!(
+            observed.metadata()["otel.status_description"],
+            "internal error: provider response was not valid JSON",
+        );
+    }
 }
 
 #[tokio::test]
@@ -319,6 +343,402 @@ async fn observation_body_deadline_terminates_a_stalled_observer() {
         Some("provider response observation timed out")
     );
     assert_eq!(started.elapsed(), OBSERVATION_COMPLETION_TIMEOUT);
+}
+
+#[tokio::test]
+async fn chat_stream_early_eof_fails_observation_without_changing_delivery() {
+    for complete in [false, true] {
+        let partial = json!({"choices": [{"index": 0,
+            "delta": {"content": "Partial"}, "finish_reason": null}]});
+        let mut wire = format!("data: {partial}\n\n");
+        if complete {
+            wire.push_str(&format!(
+                "data: {}\n\n",
+                json!({"choices": [{
+                    "index": 0, "delta": {}, "finish_reason": "stop"
+                }]})
+            ));
+        }
+        wire.push_str("data: [DONE]\n\n");
+        let expected = Bytes::from(wire);
+        let (body, observation) = observe_body(
+            Full::new(expected.clone()),
+            StatusCode::OK,
+            DEFAULT_OBSERVATION_CAPTURE_BYTES,
+            OperationalContext::new(),
+        );
+        assert_eq!(body.collect().await.unwrap().to_bytes(), expected);
+        let observed = observation.finish(ProviderSurface::OpenAIChat, true).await;
+        assert_eq!(observed.terminal, OBSERVATION_COMPLETE);
+        assert_eq!(observed.truncated, !complete);
+        assert_eq!(observed.value.is_some(), complete);
+        assert_eq!(
+            observed.metadata()["otel.status_code"],
+            if complete { "OK" } else { "ERROR" }
+        );
+        if !complete {
+            assert_eq!(
+                observed.metadata()["otel.status_description"],
+                "internal error: OpenAI Chat stream ended before all choices finished"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn stream_observation_validates_responses_completion_without_changing_delivery() {
+    for terminal in [None, Some("completed"), Some("failed"), Some("incomplete")] {
+        let mut wire = String::from(
+            "data: {\"type\":\"response.created\",\"response\":{\"id\":\"test\",\"output\":[]}}\n\n",
+        );
+        if let Some(status) = terminal {
+            wire.push_str(&format!(
+                "data: {}\n\n",
+                json!({
+                    "type": format!("response.{status}"),
+                    "response": {"id": "test", "status": status, "output": []}
+                })
+            ));
+        }
+        let expected = Bytes::from(wire);
+        let (body, observation) = observe_body(
+            Full::new(expected.clone()),
+            StatusCode::OK,
+            DEFAULT_OBSERVATION_CAPTURE_BYTES,
+            OperationalContext::new(),
+        );
+        assert_eq!(body.collect().await.unwrap().to_bytes(), expected);
+        let observed = observation
+            .finish(ProviderSurface::OpenAIResponses, true)
+            .await;
+        assert_eq!(observed.terminal, OBSERVATION_COMPLETE);
+        let valid = matches!(terminal, Some("completed" | "incomplete"));
+        assert_eq!(observed.truncated, !valid, "{terminal:?}");
+        assert_eq!(observed.value.is_some(), valid, "{terminal:?}");
+        assert_eq!(observed.failure.is_some(), !valid, "{terminal:?}");
+    }
+}
+
+#[tokio::test]
+async fn stream_observation_rejects_incomplete_anthropic_messages_without_changing_delivery() {
+    for complete in [false, true] {
+        let mut events = vec![
+            json!({"type": "message_start", "message": {
+                "id": "msg_test", "type": "message", "role": "assistant", "content": []
+            }}),
+            json!({"type": "content_block_start", "index": 0,
+                "content_block": {"type": "text", "text": "Partial"}}),
+        ];
+        if complete {
+            events.extend([
+                json!({"type": "content_block_stop", "index": 0}),
+                json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}}),
+                json!({"type": "message_stop"}),
+            ]);
+        }
+        let wire: String = events
+            .iter()
+            .map(|event| format!("data: {event}\n\n"))
+            .collect();
+        let expected = Bytes::from(wire);
+        let (body, observation) = observe_body(
+            Full::new(expected.clone()),
+            StatusCode::OK,
+            DEFAULT_OBSERVATION_CAPTURE_BYTES,
+            OperationalContext::new(),
+        );
+        assert_eq!(body.collect().await.unwrap().to_bytes(), expected);
+        let observed = observation
+            .finish(ProviderSurface::AnthropicMessages, true)
+            .await;
+        assert_eq!(observed.terminal, OBSERVATION_COMPLETE);
+        assert_eq!(observed.truncated, !complete);
+        assert_eq!(observed.value.is_some(), complete);
+        assert_eq!(
+            observed.metadata()["otel.status_code"],
+            if complete { "OK" } else { "ERROR" }
+        );
+        if !complete {
+            assert_eq!(
+                observed.metadata()["otel.status_description"],
+                "internal error: Anthropic stream ended before its message_stop event"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn stream_observation_preserves_provider_failure_details() {
+    for (surface, event, description) in [
+        (
+            ProviderSurface::OpenAIResponses,
+            json!({"type": "response.failed", "response": {
+                "id": "test", "status": "failed", "output": [],
+                "error": {"code": "server_error", "message": "Generation failed"}
+            }}),
+            "OpenAI Responses stream reported server_error: Generation failed",
+        ),
+        (
+            ProviderSurface::OpenAIChat,
+            json!({"error": {"code": 502, "message": "Provider disconnected"}}),
+            "OpenAI Chat stream reported 502: Provider disconnected",
+        ),
+        (
+            ProviderSurface::AnthropicMessages,
+            json!({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}),
+            "Anthropic stream reported overloaded_error: Overloaded",
+        ),
+    ] {
+        let wire = Bytes::from(format!("data: {event}\n\n"));
+        let tail = Bytes::from_static(b": keep-alive\n\n");
+        let frames = [
+            Ok::<_, Infallible>(Frame::data(wire.clone())),
+            Ok(Frame::data(tail.clone())),
+        ];
+        let (mut body, observation) = observe_body(
+            StreamBody::new(futures_util::stream::iter(frames)),
+            StatusCode::OK,
+            DEFAULT_OBSERVATION_CAPTURE_BYTES,
+            OperationalContext::new(),
+        );
+        assert_eq!(
+            body.frame().await.unwrap().unwrap().into_data().unwrap(),
+            wire,
+        );
+        let mut observation = Box::pin(observation.finish(surface, true));
+        // Validation stops observing before delivery forwards the remaining bytes.
+        assert!(futures_util::poll!(observation.as_mut()).is_pending());
+        assert_eq!(body.collect().await.unwrap().to_bytes(), tail);
+        let observed = observation.await;
+        assert_eq!(observed.metadata()["otel.status_code"], "ERROR");
+        assert_eq!(
+            observed.metadata()["otel.status_description"],
+            FlowError::Internal(description.into()).to_string(),
+        );
+        assert!(observed.value.is_none());
+    }
+}
+
+#[tokio::test]
+async fn stream_observation_preserves_http_rejection_with_json_body() {
+    let expected = Bytes::from_static(br#"{"error":"busy"}"#);
+    let (body, observation) = observe_body(
+        Full::new(expected.clone()),
+        StatusCode::TOO_MANY_REQUESTS,
+        DEFAULT_OBSERVATION_CAPTURE_BYTES,
+        OperationalContext::new(),
+    );
+    assert_eq!(body.collect().await.unwrap().to_bytes(), expected);
+    let observed = observation
+        .finish(ProviderSurface::OpenAIResponses, true)
+        .await;
+    assert_eq!(observed.terminal, OBSERVATION_COMPLETE);
+    assert!(!observed.truncated);
+    assert_eq!(observed.value, Some(json!({"error":"busy"})));
+    assert_eq!(
+        observed.metadata()["otel.status_description"],
+        "provider returned HTTP 429"
+    );
+}
+
+#[tokio::test]
+async fn stream_observation_reports_malformed_sse_without_payloads() {
+    // A final response cannot hide malformed data, with or without an SSE terminator.
+    for ending in ["", "\n\n"] {
+        let expected = Bytes::from(format!(
+            "data: {{\"type\":\"response.completed\",\"response\":{{\"output\":[]}}}}\n\ndata: {{\"secret\":\"do-not-publish\"{ending}",
+        ));
+        let (body, observation) = observe_body(
+            Full::new(expected.clone()),
+            StatusCode::OK,
+            DEFAULT_OBSERVATION_CAPTURE_BYTES,
+            OperationalContext::new(),
+        );
+        assert_eq!(body.collect().await.unwrap().to_bytes(), expected);
+        let observed = observation
+            .finish(ProviderSurface::OpenAIResponses, true)
+            .await;
+        assert!(observed.truncated);
+        assert!(observed.value.is_none());
+        assert_eq!(
+            observed.metadata()["otel.status_description"],
+            FlowError::Internal("provider response stream contained malformed SSE data".into())
+                .to_string(),
+        );
+        assert!(!observed.metadata().to_string().contains("do-not-publish"));
+    }
+}
+
+#[tokio::test]
+async fn stream_observation_reports_collection_failure_without_payloads() {
+    let event = json!({"candidates": [{"index": 0, "content": {"parts": [{
+        "functionCall": {"name": "lookup", "partialArgs": [{
+            "jsonPath": "$.id", "numberValue": "do-not-publish"
+        }]}
+    }]}}]});
+    let expected = Bytes::from(format!("data: {event}\n\n"));
+    let (body, observation) = observe_body(
+        Full::new(expected.clone()),
+        StatusCode::OK,
+        DEFAULT_OBSERVATION_CAPTURE_BYTES,
+        OperationalContext::new(),
+    );
+    assert_eq!(body.collect().await.unwrap().to_bytes(), expected);
+    let observed = observation
+        .finish(ProviderSurface::GeminiGenerateContent, true)
+        .await;
+    assert!(observed.truncated);
+    assert!(observed.value.is_none());
+    assert_eq!(
+        observed.metadata()["otel.status_description"],
+        FlowError::Internal("provider response stream event could not be collected".into())
+            .to_string(),
+    );
+    assert!(!observed.metadata().to_string().contains("do-not-publish"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn stream_observation_preserves_cancelled_and_failed_transport_outcomes() {
+    for terminal in [OBSERVATION_CANCELLED, OBSERVATION_BODY_ERROR] {
+        let (sender, receiver) = mpsc::channel(1);
+        let signal = Arc::new(ObservationSignal::new());
+        sender.send(Bytes::from_static(b"data: {\"type\":\"response.created\",\"response\":{\"id\":\"test\",\"output\":[]}}\n\n")).await.unwrap();
+        drop(sender);
+        // EOF can become visible before the delivery task records why it ended.
+        let delivery_signal = Arc::clone(&signal);
+        let delivery = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            delivery_signal.finish(terminal);
+        });
+        let observation = ObservationReceiver {
+            receiver,
+            signal,
+            status: StatusCode::OK,
+            operational: OperationalContext::new(),
+        };
+        let observed = observation
+            .finish(ProviderSurface::OpenAIResponses, true)
+            .await;
+        delivery.await.unwrap();
+        assert_eq!(observed.terminal, terminal);
+        assert!(!observed.truncated);
+        assert!(observed.value.is_none());
+        assert_eq!(
+            observed.failure.is_some(),
+            terminal == OBSERVATION_BODY_ERROR
+        );
+        assert_eq!(
+            observed.metadata()["otel.status_code"],
+            if terminal == OBSERVATION_CANCELLED {
+                "UNSET"
+            } else {
+                "ERROR"
+            }
+        );
+    }
+}
+
+#[tokio::test]
+async fn truncated_observation_preserves_delivery_outcomes_and_http_errors() {
+    let first = Bytes::from_static(
+        b"data: {\"type\":\"response.created\",\"response\":{\"id\":\"test\",\"output\":[]}}\n\n",
+    );
+    for streaming in [false, true] {
+        for (terminal, status, failure, otel_status, terminal_name) in [
+            (
+                OBSERVATION_COMPLETE,
+                StatusCode::OK,
+                Some("provider response observation was truncated"),
+                "ERROR",
+                "complete",
+            ),
+            (
+                OBSERVATION_CANCELLED,
+                StatusCode::OK,
+                None,
+                "UNSET",
+                "cancelled",
+            ),
+            (
+                OBSERVATION_BODY_ERROR,
+                StatusCode::OK,
+                Some("provider response body failed"),
+                "ERROR",
+                "body_error",
+            ),
+            (
+                OBSERVATION_COMPLETE,
+                StatusCode::BAD_GATEWAY,
+                Some("provider response observation was truncated"),
+                "ERROR",
+                "complete",
+            ),
+            (
+                OBSERVATION_CANCELLED,
+                StatusCode::BAD_GATEWAY,
+                Some("provider returned HTTP 502"),
+                "ERROR",
+                "cancelled",
+            ),
+            (
+                OBSERVATION_BODY_ERROR,
+                StatusCode::BAD_GATEWAY,
+                Some("provider response body failed"),
+                "ERROR",
+                "body_error",
+            ),
+        ] {
+            let next = if terminal == OBSERVATION_BODY_ERROR {
+                Err(io::Error::other("transport read failed"))
+            } else {
+                Ok(Frame::data(Bytes::from_static(b"tail")))
+            };
+            let frames = futures_util::stream::iter([Ok(Frame::data(first.clone())), next]);
+            let (mut body, observation) = observe_body(
+                StreamBody::new(frames),
+                status,
+                1,
+                OperationalContext::new(),
+            );
+            // Exceed capture capacity before delivery is cancelled or fails.
+            let delivered = body.frame().await.unwrap().unwrap().into_data().unwrap();
+            assert_eq!(delivered, first);
+            match terminal {
+                OBSERVATION_CANCELLED => drop(body),
+                OBSERVATION_BODY_ERROR => {
+                    assert!(body.frame().await.unwrap().is_err());
+                    drop(body);
+                }
+                _ => {
+                    assert_eq!(body.collect().await.unwrap().to_bytes(), "tail");
+                }
+            }
+            let observed = observation
+                .finish(ProviderSurface::OpenAIResponses, streaming)
+                .await;
+            assert!(observed.truncated);
+            assert!(observed.value.is_none());
+            assert_eq!(observed.terminal, terminal);
+            assert_eq!(observed.failure.as_deref(), failure);
+            let metadata = observed.metadata();
+            assert_eq!(metadata["otel.status_code"], otel_status);
+            assert_eq!(
+                metadata
+                    .get("otel.status_description")
+                    .and_then(Value::as_str),
+                failure
+            );
+            assert_eq!(
+                metadata["daemon_worker_observation"]["terminal"],
+                terminal_name
+            );
+            assert_eq!(metadata["daemon_worker_observation"]["truncated"], true);
+            assert_eq!(
+                metadata["daemon_worker_observation"]["http_status"],
+                status.as_u16()
+            );
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -1212,7 +1632,10 @@ async fn observation_reports_provider_body_errors_and_metadata() {
         .await;
     assert_eq!(observed.terminal, OBSERVATION_BODY_ERROR);
     assert_eq!(observed.status, StatusCode::BAD_GATEWAY);
-    assert!(observed.failure.is_some());
+    assert_eq!(
+        observed.failure.as_deref(),
+        Some("provider response body failed")
+    );
     assert_eq!(
         observed.metadata()["daemon_worker_observation"]["terminal"],
         "body_error"
@@ -2165,7 +2588,7 @@ async fn observed_responses_preserve_sanitized_payloads_and_usage_without_a_fall
             .filter(|event| event.annotated_response().is_some())
         {
             let annotated = end.annotated_response().unwrap();
-            assert_eq!(annotated.response_text(), Some("[REDACTED]"));
+            assert_eq!(annotated.response_text(), Some("[REDACTED]".into()));
             let usage = serde_json::to_value(annotated.usage.as_ref().unwrap()).unwrap();
             assert_eq!(usage["prompt_tokens"], 17);
             assert_eq!(usage["completion_tokens"], 5);
@@ -2352,7 +2775,8 @@ async fn managed_runtime_executes_unary_and_stream_middleware_before_delivery() 
                         yield Ok::<_, Infallible>(Bytes::from_static(
                             b"data: {\"id\":\"test\",\"object\":\"chat.completion.chunk\",\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"provider\"}}]}\n\n"));
                         release.notified().await;
-                        yield Ok(Bytes::from_static(b"data: [DONE]\n\n"));
+                        yield Ok(Bytes::from_static(
+                            b"data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"));
                     };
                     Response::builder().header(CONTENT_TYPE, "text/event-stream")
                         .body(Body::from_stream(stream)).unwrap()
@@ -3052,19 +3476,24 @@ async fn managed_hook_rejects_invalid_and_oversized_json_before_adapter_dispatch
 
 #[tokio::test]
 async fn observation_handles_empty_invalid_and_unsuccessful_provider_responses() {
-    let (body, observation) = observe_body(
-        http_body_util::Empty::<Bytes>::new(),
-        StatusCode::BAD_REQUEST,
-        DEFAULT_OBSERVATION_CAPTURE_BYTES,
-        OperationalContext::new(),
-    );
-    assert!(body.is_end_stream());
-    let observed = observation
-        .finish(ProviderSurface::OpenAIResponses, false)
-        .await;
-    assert_eq!(observed.terminal, OBSERVATION_COMPLETE);
-    assert!(observed.value.is_none());
-    assert!(observed.failure.unwrap().contains("HTTP 400"));
+    for streaming in [false, true] {
+        let (body, observation) = observe_body(
+            http_body_util::Empty::<Bytes>::new(),
+            StatusCode::BAD_REQUEST,
+            DEFAULT_OBSERVATION_CAPTURE_BYTES,
+            OperationalContext::new(),
+        );
+        assert!(body.is_end_stream());
+        let observed = observation
+            .finish(ProviderSurface::OpenAIResponses, streaming)
+            .await;
+        assert_eq!(observed.terminal, OBSERVATION_COMPLETE);
+        assert!(observed.value.is_none());
+        assert_eq!(
+            observed.failure.as_deref(),
+            Some("provider returned HTTP 400")
+        );
+    }
 
     let malformed = Bytes::from_static(b"data: {not-json}\n\n");
     let (body, observation) = observe_body(
@@ -3079,7 +3508,11 @@ async fn observation_handles_empty_invalid_and_unsuccessful_provider_responses()
         .await;
     assert!(observed.truncated);
     assert!(observed.value.is_none());
-    assert!(observed.failure.unwrap().contains("truncated"));
+    assert_eq!(
+        observed.failure.unwrap(),
+        FlowError::Internal("provider response stream contained malformed SSE data".into())
+            .to_string(),
+    );
 }
 
 #[cfg(unix)]

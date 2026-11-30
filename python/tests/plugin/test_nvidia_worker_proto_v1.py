@@ -59,7 +59,7 @@ def contract(tmp_path_factory):
 
 
 def test_all_rpcs_have_dedicated_request_response_types(contract):
-    counts = {"PluginWorkerService": 8, "RelayHostRuntimeService": 17, "RelayDiagnosticsService": 6}
+    counts = {"PluginWorkerService": 8, "RelayHostRuntimeService": 18, "RelayDiagnosticsService": 6}
     types = set()
     for name, count in counts.items():
         service = contract.FindServiceByName(f"{PACKAGE}.{name}")
@@ -253,6 +253,8 @@ def test_runtime_struct_fields_are_all_modeled(contract):
 # Open application data is intentional; new entries require contract review.
 OPEN_JSON_FIELDS = frozenset(
     """
+    LlmExecutionInvocation.execution_context
+    InvokeStreamRequest.execution_context
     AnnotatedLlmRequest.api_specific
     AnnotatedLlmResponse.api_specific
     AnnotatedLlmRequest.extra
@@ -285,6 +287,10 @@ OPEN_JSON_FIELDS = frozenset(
     LlmOptimizationContribution.payload
     LlmRequest.content
     LlmRequest.headers
+    LlmContentEntry.image
+    LlmContentEntry.audio
+    LlmContentEntry.file
+    LlmContentPayload.json
     LlmSanitizeResponseInvocation.response
     LlmStreamNextResponse.value
     LogRequest.fields
@@ -302,6 +308,7 @@ OPEN_JSON_FIELDS = frozenset(
     ToolCallItem.arguments
     ToolCallItem.extra
     ToolExecutionInvocation.args
+    ApplicationExecutionContext.data
     ToolExecutionResult.annotation
     ToolExecutionResult.result
     ToolNextRequest.value

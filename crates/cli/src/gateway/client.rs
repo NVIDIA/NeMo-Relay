@@ -166,7 +166,7 @@ pub(crate) fn post_daemon_verified(
 }
 
 /// Inspect an existing listener over pinned TLS without health polling, acquisition,
-/// compatibility checks, or bootstrap-state creation.
+/// or bootstrap-state creation.
 pub(crate) fn get_diagnostics(
     url: &str,
     path: &str,
@@ -219,7 +219,13 @@ fn post_authenticated(
         ))
     })?;
     let setup_timeout = readiness_timeout.unwrap_or(timeout);
+    let service = if daemon { "daemon" } else { "gateway" };
     let mut stream = connect_loopback(addresses, setup_timeout).map_err(|error| {
+        if inspection && error.kind() == std::io::ErrorKind::ConnectionRefused {
+            return VerifiedHttpError::before_readiness(format!(
+                "No NeMo Relay {service} is running at {url}"
+            ));
+        }
         VerifiedHttpError::before_readiness(format!(
             "failed to connect to verified gateway {url}: {error}"
         ))
@@ -247,37 +253,20 @@ fn post_authenticated(
             ))
         })?;
 
-    // Daemon delivery needs no per-user key. Explicit diagnostics inspection additionally
-    // requires the operator key; it still authenticates the daemon using pinned TLS.
-    let key = if daemon && !inspection {
+    // Delivery retains its credential checks before contacting the tunnel. Inspection
+    // checks whether the listener speaks the protocol before loading local credentials.
+    let key = if daemon || inspection {
         None
     } else {
-        let key = if inspection {
-            BootstrapChallengeKey::load_existing()
-                .map_err(|error| error.to_string())
-                .and_then(|key| {
-                    key.map(Arc::new)
-                        .ok_or_else(|| "diagnostic credentials unavailable".to_owned())
-                })
-        } else {
-            cached_bootstrap_challenge_key()
-        };
-        Some(key.map_err(|_| {
+        Some(cached_bootstrap_challenge_key().map_err(|_| {
             VerifiedHttpError::before_payload("Relay bootstrap credentials unavailable")
         })?)
     };
-    // A daemon may run under another account and serve a certificate its administrator
-    // published; a gateway always runs as this user and serves this user's identity.
-    let client_config = if daemon {
-        crate::gateway::tls::daemon_client_config()
+    let client_config = if inspection {
+        None
     } else {
-        cached_tls_identity().and_then(|identity| identity.client_config())
-    }
-    .map_err(|error| {
-        VerifiedHttpError::before_payload(format!(
-            "failed to load pinned Relay TLS identity: {error}"
-        ))
-    })?;
+        Some(verified_client_config(daemon)?)
+    };
     let mut nonce = [0_u8; 32];
     SystemRandom::new().fill(&mut nonce).map_err(|_| {
         VerifiedHttpError::after_payload("failed to generate a Relay bootstrap challenge")
@@ -295,11 +284,35 @@ fn post_authenticated(
             "failed to request the Relay TLS tunnel: {error}"
         ))
     })?;
-    let (tunnel_headers, _) = read_http_message(&mut stream, 0).map_err(|error| {
-        VerifiedHttpError::before_readiness(format!(
-            "failed to read the Relay TLS tunnel response: {error}"
+    let tunnel_headers = if inspection {
+        read_inspection_tunnel_headers(&mut stream, url, address, daemon)?
+    } else {
+        read_http_message(&mut stream, 0)
+            .map_err(|error| {
+                VerifiedHttpError::before_readiness(format!(
+                    "failed to read the Relay TLS tunnel response: {error}"
+                ))
+            })?
+            .0
+    };
+    if http_status(&tunnel_headers) != Some(101) {
+        return Err(VerifiedHttpError::before_readiness(
+            "gateway did not establish an authenticated Relay TLS tunnel",
+        ));
+    }
+    let key = if inspection {
+        Some(Arc::new(
+            BootstrapChallengeKey::load_existing()
+                .map_err(|error| VerifiedHttpError::before_payload(format!(
+                    "Could not read private Relay diagnostics credentials: {error}"
+                )))?
+                .ok_or_else(|| VerifiedHttpError::before_payload(
+                    format!("Private Relay diagnostics credentials are unavailable. Run diagnostics with the {service} operator's credentials.")
+                ))?,
         ))
-    })?;
+    } else {
+        key
+    };
     let proof_valid = tunnel_proof_valid(
         key.as_deref(),
         &tunnel_headers,
@@ -307,11 +320,6 @@ fn post_authenticated(
         address,
         &nonce,
     );
-    if http_status(&tunnel_headers) != Some(101) {
-        return Err(VerifiedHttpError::before_readiness(
-            "gateway did not establish an authenticated Relay TLS tunnel",
-        ));
-    }
     if (!daemon && !proof_valid)
         || http_header(&tunnel_headers, "upgrade") != Some("nemo-relay-tls")
     {
@@ -331,6 +339,7 @@ fn post_authenticated(
                 ))
             })?;
     }
+    let client_config = client_config.map_or_else(|| verified_client_config(daemon), Ok)?;
     let server_name = rustls::pki_types::ServerName::try_from("localhost").map_err(|error| {
         VerifiedHttpError::before_payload(format!("invalid Relay TLS server name: {error}"))
     })?;
@@ -339,6 +348,18 @@ fn post_authenticated(
             VerifiedHttpError::before_payload(format!("failed to create Relay TLS client: {error}"))
         })?;
     let mut stream = rustls::StreamOwned::new(connection, stream);
+    // Authenticate before buffering application bytes. Otherwise the first buffered flush
+    // starts TLS lazily; a failed handshake is misreported as ambiguous payload delivery,
+    // and BufWriter's drop retries that flush using another socket timeout.
+    stream.conn.complete_io(&mut stream.sock).map_err(|error| {
+        VerifiedHttpError::before_payload(format!("Relay TLS handshake failed: {error}"))
+    })?;
+    // WouldBlock after partial I/O can return Ok while the handshake is still incomplete.
+    if stream.conn.is_handshaking() {
+        return Err(VerifiedHttpError::before_payload(
+            "Relay TLS handshake failed: incomplete handshake",
+        ));
+    }
 
     // Only gateway delivery loads the challenge key, so this block never runs for a daemon.
     if !inspection && let Some(key) = key.as_deref() {
@@ -445,6 +466,72 @@ fn post_authenticated(
     })
 }
 
+fn verified_client_config(daemon: bool) -> Result<Arc<rustls::ClientConfig>, VerifiedHttpError> {
+    // A daemon can use a certificate published by its administrator. A gateway uses this
+    // account's identity.
+    if daemon {
+        crate::gateway::tls::daemon_client_config()
+    } else {
+        cached_tls_identity().and_then(|identity| identity.client_config())
+    }
+    .map_err(|error| {
+        VerifiedHttpError::before_payload(format!(
+            "failed to load pinned Relay TLS identity: {error}"
+        ))
+    })
+}
+
+fn read_inspection_tunnel_headers(
+    stream: &mut TcpStream,
+    url: &str,
+    address: SocketAddr,
+    daemon: bool,
+) -> Result<Vec<u8>, VerifiedHttpError> {
+    let service = if daemon { "daemon" } else { "gateway" };
+    // The TLS upgrade has no body. A foreign HTTP server can send an ordinary error page,
+    // whose body and Content-Length are irrelevant to the diagnostic response budget.
+    let (mut headers, header_end) = read_http_head(stream).map_err(|error| {
+        VerifiedHttpError::before_readiness(format!(
+            "Could not read a NeMo Relay {service} response from {url}: {error}"
+        ))
+    })?;
+    headers.truncate(header_end - 4);
+    match http_status(&headers) {
+        Some(101)
+            if http_header(&headers, "upgrade") == Some("nemo-relay-tls")
+                && http_header(&headers, "transfer-encoding").is_none() =>
+        {
+            Ok(headers)
+        }
+        Some(status) if status != 101 && !daemon => {
+            // A gateway with HTTP diagnostics disabled also returns 404. Check public health
+            // once at the same socket address to explain the rejection. This check grants no
+            // access and sends no credentials.
+            let message = match probe(&format!("http://{address}"), None) {
+                RelayHealth::Compatible if status == 404 => format!(
+                    "The NeMo Relay gateway at {url} does not expose HTTP diagnostics. Check whether HTTP reads are enabled."
+                ),
+                RelayHealth::Compatible => format!(
+                    "The NeMo Relay gateway at {url} refused the diagnostics connection (HTTP {status})"
+                ),
+                RelayHealth::Incompatible => format!(
+                    "The NeMo Relay gateway at {url} uses an incompatible bootstrap protocol"
+                ),
+                RelayHealth::Foreign | RelayHealth::Unavailable => format!(
+                    "The program listening at {url} did not respond as a NeMo Relay gateway (HTTP {status})"
+                ),
+            };
+            Err(VerifiedHttpError::before_readiness(message))
+        }
+        Some(status) if status != 101 => Err(VerifiedHttpError::before_readiness(format!(
+            "The listener at {url} refused the NeMo Relay daemon diagnostics connection (HTTP {status})"
+        ))),
+        _ => Err(VerifiedHttpError::before_readiness(format!(
+            "The listener at {url} did not return a valid NeMo Relay {service} TLS upgrade"
+        ))),
+    }
+}
+
 pub(crate) fn healthz(url: &str) -> bool {
     probe(url, None) == RelayHealth::Compatible
 }
@@ -475,6 +562,29 @@ pub(crate) fn probe_with_instance(
     url: &str,
     bootstrap_fingerprint: Option<&str>,
 ) -> (RelayHealth, Option<String>) {
+    probe_with_challenge(url, bootstrap_fingerprint, || {
+        cached_bootstrap_challenge_key().ok()
+    })
+}
+
+/// Checks listener identity with the existing per-user key and no startup configuration.
+pub(crate) fn inspect_listener(url: &str) -> RelayHealth {
+    // Use the endpoint-bound challenge context without resolving provider configuration.
+    let fingerprint = crate::configuration::transparent_gateway_fingerprint(url);
+    probe_with_challenge(url, Some(&fingerprint), || {
+        BootstrapChallengeKey::load_existing()
+            .ok()
+            .flatten()
+            .map(Arc::new)
+    })
+    .0
+}
+
+fn probe_with_challenge(
+    url: &str,
+    bootstrap_fingerprint: Option<&str>,
+    load_key: impl FnOnce() -> Option<Arc<BootstrapChallengeKey>>,
+) -> (RelayHealth, Option<String>) {
     let Ok((host, port)) = parse_loopback_url(url) else {
         return (RelayHealth::Unavailable, None);
     };
@@ -503,7 +613,7 @@ pub(crate) fn probe_with_instance(
         return (RelayHealth::Foreign, None);
     }
     let challenge = bootstrap_fingerprint.map(|fingerprint| {
-        let key = cached_bootstrap_challenge_key().map_err(|_| ())?;
+        let key = load_key().ok_or(())?;
         let mut nonce = [0_u8; 32];
         SystemRandom::new().fill(&mut nonce).map_err(|_| ())?;
         let nonce = nonce
@@ -753,29 +863,7 @@ fn read_http_message(
     stream: &mut impl Read,
     max_body_bytes: usize,
 ) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
-    const MAX_HEADER_BYTES: usize = 16 * 1024;
-
-    let mut response = Vec::new();
-    let header_end = loop {
-        if let Some(index) = response.windows(4).position(|window| window == b"\r\n\r\n") {
-            break index + 4;
-        }
-        if response.len() >= MAX_HEADER_BYTES {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "HTTP response headers exceed the Relay limit",
-            ));
-        }
-        let mut chunk = [0_u8; 1024];
-        let read = stream.read(&mut chunk)?;
-        if read == 0 {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::UnexpectedEof,
-                "HTTP response ended before its headers",
-            ));
-        }
-        response.extend_from_slice(&chunk[..read]);
-    };
+    let (response, header_end) = read_http_head(stream)?;
     let headers = response[..header_end - 4].to_vec();
     if http_header(&headers, "transfer-encoding").is_some() {
         return Err(std::io::Error::new(
@@ -823,6 +911,34 @@ fn read_http_message(
         body.extend_from_slice(&chunk[..read]);
     }
     Ok((headers, body))
+}
+
+// The buffer can also contain body bytes read alongside the end of the headers.
+fn read_http_head(stream: &mut impl Read) -> std::io::Result<(Vec<u8>, usize)> {
+    const MAX_HEADER_BYTES: usize = 16 * 1024;
+
+    let mut response = Vec::new();
+    loop {
+        if let Some(index) = response.windows(4).position(|window| window == b"\r\n\r\n") {
+            return Ok((response, index + 4));
+        }
+        let mut chunk = [0_u8; 1024];
+        let remaining = (MAX_HEADER_BYTES - response.len()).min(chunk.len());
+        if remaining == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "HTTP response headers exceed the Relay limit",
+            ));
+        }
+        let read = stream.read(&mut chunk[..remaining])?;
+        if read == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "HTTP response ended before its headers",
+            ));
+        }
+        response.extend_from_slice(&chunk[..read]);
+    }
 }
 
 fn split_http_response(response: &[u8]) -> Option<(&[u8], &[u8])> {

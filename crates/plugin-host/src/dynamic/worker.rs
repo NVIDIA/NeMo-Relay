@@ -35,8 +35,11 @@ use nemo_relay_worker_proto::nvidia_worker_v1::*;
 use nemo_relay_worker_proto::{
     CallbackMessageLimitService, DEFAULT_WORKER_MAX_MESSAGE_BYTES,
     WORKER_MAX_MESSAGE_BYTES_BY_NAME_ENV, WORKER_MAX_MESSAGE_BYTES_ENV,
-    WorkerCallbackMessageLimits,
+    WORKER_MESSAGE_SIZE_ERROR_PREFIX, WorkerCallbackMessageLimits, check_codec_encode_size,
+    check_invoke_request_size, check_invoke_response_size, check_worker_message_size,
+    paired_request_transport_limit,
 };
+use prost::Message;
 type JsonEnvelope = wire::JsonValue;
 type StreamChunk = wire::InvokeStreamResponse;
 type LogLevel = wire::LogSeverity;
@@ -567,6 +570,8 @@ impl WorkerPluginInstance {
         {
             outcome.record_error(format!("worker owned scope cleanup failed: {error}"), false);
         }
+        self.close_host_liveness(&mut outcome);
+
         if let Some(diagnostics) = &self.host_state.diagnostics {
             diagnostics.revoke();
         }
@@ -634,6 +639,23 @@ impl WorkerPluginInstance {
         outcome
     }
 
+    fn close_host_liveness(&self, outcome: &mut DynamicPluginTeardownOutcome) {
+        match self.process.lock() {
+            Ok(mut process) => {
+                if let Some(child) = process.as_mut() {
+                    child.stdin.take();
+                }
+            }
+            Err(error) => outcome.record_error(
+                format!(
+                    "worker plugin '{}' process lock poisoned while closing host liveness: {error}",
+                    self.plugin_kind
+                ),
+                false,
+            ),
+        }
+    }
+
     fn stop_process_checked(&self, outcome: &mut DynamicPluginTeardownOutcome) {
         let mut process = match self.process.lock() {
             Ok(process) => process,
@@ -651,6 +673,17 @@ impl WorkerPluginInstance {
         let Some(child) = process.as_mut() else {
             return;
         };
+        #[cfg(unix)]
+        if let Err(error) = terminate_worker_process_group(child) {
+            outcome.record_error(
+                format!(
+                    "worker plugin '{}' process group kill failed: {error}",
+                    self.plugin_kind
+                ),
+                false,
+            );
+            return;
+        }
         match child.try_wait() {
             Ok(Some(_)) => {
                 process.take();
@@ -1174,13 +1207,13 @@ async fn serve_host_runtime(
         .max_decoding_message_size(diagnostic_transport::REQUEST_BYTES)
         .max_encoding_message_size(diagnostic_transport::RESPONSE_BYTES),
     );
-    let service = CallbackMessageLimitService::new(
+    let service = CallbackMessageLimitService::with_paired_llm_requests(
         RelayHostRuntimeServer::new(WorkerHostRuntimeService { state }),
         max_message_bytes,
-        |server, limit| {
+        |server, receive, send| {
             server
-                .max_decoding_message_size(limit)
-                .max_encoding_message_size(limit)
+                .max_decoding_message_size(receive)
+                .max_encoding_message_size(send)
         },
     );
     let result = match endpoint {
@@ -1460,9 +1493,14 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
             serde_json::to_string(&spec.max_message_bytes.by_name)
                 .map_err(|e| PluginError::Internal(e.to_string()))?,
         )
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     if let Some(path) = spec.worker_endpoint_file {
         command.env("NEMO_RELAY_WORKER_ENDPOINT_FILE", path);
     }
@@ -1890,6 +1928,7 @@ impl WorkerPluginInstance {
                     let callback_name = callback_name.clone();
                     let tool_name = context.tool_name().to_owned();
                     let tool_call_id = context.tool_call_id().map(str::to_owned);
+                    let execution_context = context.execution_context().cloned();
                     let value = context.into_args();
                     Box::pin(async move {
                         instance
@@ -1898,6 +1937,7 @@ impl WorkerPluginInstance {
                                 &tool_name,
                                 value,
                                 tool_call_id.as_deref(),
+                                execution_context,
                                 next,
                             )
                             .await
@@ -2510,8 +2550,13 @@ impl WorkerPluginCallback {
         tool_name: &str,
         value: Json,
         tool_call_id: Option<&str>,
+        execution_context: Option<nemo_relay_types::api::tool::ApplicationExecutionContext>,
         next: ToolExecutionNextFn,
     ) -> FlowResult<ToolExecutionInterceptOutcome> {
+        // Preserving optional execution context is required by the 1.0 worker
+        // contract, not negotiated. Activation checks the declared identity and
+        // version; it cannot detect obsolete development binaries claiming the
+        // same identity. Those binaries are unsupported and must be rebuilt.
         let continuation_id = self
             .host_state
             .insert_continuation(Continuation::tool(next))?;
@@ -2519,7 +2564,12 @@ impl WorkerPluginCallback {
             registration_name,
             RegistrationSurface::ToolExecutionIntercept,
             Some(continuation_id),
-            Some(invoke_request_payload_tool(tool_name, value, tool_call_id)),
+            Some(invoke_request_payload::Payload::Tool(ToolInvocation {
+                tool_name: tool_name.into(),
+                value: Some(encode_json(JSON_SCHEMA, &value)),
+                tool_call_id: tool_call_id.map(Into::into),
+                execution_context: execution_context.as_ref().map(encode_wire).transpose()?,
+            })),
         )?;
         let response = self.invoke_async(request).await?;
         match response.result {
@@ -2741,6 +2791,20 @@ impl WorkerPluginCallback {
             Some(registration_name),
         );
         let mut guard = WorkerInvocationGuard::new(self, &invoke);
+        let limit = self
+            .host_state
+            .message_limits
+            .for_callback(registration_name);
+        let request = worker_stream_rpc_request(invoke)?;
+        if let Err(error) = check_worker_message_size(request.get_ref().encoded_len(), limit) {
+            self.host_state.observer.rpc_failure(
+                DiagnosticOperation::WorkerTransport,
+                &error,
+                DiagnosticPhase::Runtime,
+            );
+            guard.finish_and_wait().await?;
+            return Err(worker_status_to_flow("worker stream invoke failed", error));
+        }
         let (tx, rx) = mpsc::channel(16);
         let (next_ready_tx, next_ready_rx) = oneshot::channel();
         let (completion_tx, completion_rx) = watch::channel(None);
@@ -2751,7 +2815,7 @@ impl WorkerPluginCallback {
             let outcome = async move {
                 let _codec_capabilities = codec_capabilities;
                 let result = tokio::select! {
-                    result = client.invoke_stream(worker_stream_rpc_request(invoke)?) => result,
+                    result = client.invoke_stream(request) => result,
                     _ = tx.closed() => {
                         guard.cancel_and_wait("host stopped consuming the worker stream").await?;
                         guard.finish_and_wait().await?;
@@ -2787,7 +2851,7 @@ impl WorkerPluginCallback {
                                     if !is_downstream_status(&err, &guard.continuation_id) {
                                         observer.rpc_failure(DiagnosticOperation::WorkerTransport, &err, DiagnosticPhase::Runtime);
                                     }
-                                    Err(FlowError::Internal(format!("worker stream transport failed: {err}")))
+                                    Err(worker_status_to_flow("worker stream transport failed", err))
                                 }
                             };
                             let terminal = result.is_err();
@@ -2892,6 +2956,9 @@ impl WorkerPluginCallback {
         let Some(invoke_request_payload::Payload::Llm(llm)) = invoke.payload.as_mut() else {
             unreachable!("LLM execution invocation must have an LLM payload");
         };
+        llm.execution_context = context
+            .execution_context()
+            .map(|context| encode_json(JSON_SCHEMA, &context.to_json()));
         llm.execution_codec_context = Some(Box::new(ProtoLlmExecutionCodecContext {
             request: Some(request),
             response,
@@ -3002,15 +3069,26 @@ impl WorkerPluginCallback {
         let surface_name = RegistrationSurface::try_from(request.surface)
             .map(|surface| surface.as_str_name())
             .unwrap_or("UNKNOWN");
-        let mut client = message_limited_client(
-            &self.client,
-            &self.host_state.message_limits,
-            Some(&callback_name),
-        );
-        let response = client.invoke(worker_callback_rpc_request(request)?);
-        let result = match timeout {
-            Some(timeout) => worker_rpc_with_timeout(timeout, response).await,
-            None => response.await,
+        let limit = self.host_state.message_limits.for_callback(&callback_name);
+        let transport_limit = match surface {
+            Some(RegistrationSurface::LlmRequestIntercept) => paired_request_transport_limit(limit),
+            _ => limit,
+        };
+        let mut client = self
+            .client
+            .clone()
+            .max_encoding_message_size(transport_limit)
+            .max_decoding_message_size(transport_limit);
+        let request = worker_callback_rpc_request(request)?;
+        let result = match check_invoke_request_size(request.get_ref(), limit) {
+            Ok(()) => {
+                let response = client.invoke(request);
+                match timeout {
+                    Some(timeout) => worker_rpc_with_timeout(timeout, response).await,
+                    None => response.await,
+                }
+            }
+            Err(error) => Err(error),
         };
         if result
             .as_ref()
@@ -3020,6 +3098,7 @@ impl WorkerPluginCallback {
         }
         guard.finish_and_wait().await?;
         let result = result.and_then(|response| {
+            check_invoke_response_size(response.get_ref(), limit)?;
             nemo_relay_worker_proto::validation::validate(response.get_ref())
                 .map_err(Status::data_loss)?;
             validate_callback_result(surface, response.get_ref())?;
@@ -3105,10 +3184,93 @@ impl ChildGuard {
 impl Drop for ChildGuard {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
+            #[cfg(unix)]
+            let _ = terminate_worker_process_group(&child);
             let _ = child.kill();
             let _ = child.wait();
         }
     }
+}
+
+#[cfg(unix)]
+fn terminate_worker_process_group(child: &Child) -> std::io::Result<()> {
+    match rustix::process::kill_process_group(
+        rustix::process::Pid::from_child(child),
+        rustix::process::Signal::KILL,
+    ) {
+        Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
+        #[cfg(target_vendor = "apple")]
+        Err(rustix::io::Errno::PERM) if !group_has_live_members(child.id() as libc::pid_t)? => {
+            Ok(())
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(target_vendor = "apple")]
+const PROC_PGRP_ONLY: u32 = 2;
+
+#[cfg(target_vendor = "apple")]
+fn group_has_live_members(group: libc::pid_t) -> std::io::Result<bool> {
+    let group_id = u32::try_from(group).map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "process group id is negative",
+        )
+    })?;
+    // SAFETY: A null buffer asks libproc for the byte count the member list needs.
+    let needed = unsafe { libc::proc_listpids(PROC_PGRP_ONLY, group_id, std::ptr::null_mut(), 0) };
+    if needed < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut members =
+        vec![0 as libc::pid_t; needed as usize / std::mem::size_of::<libc::pid_t>() + 8];
+    let capacity = libc::c_int::try_from(members.len() * std::mem::size_of::<libc::pid_t>())
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "process group member list is too large",
+            )
+        })?;
+    // SAFETY: `members` is a writable buffer of `capacity` bytes for the duration of the call.
+    let written = unsafe {
+        libc::proc_listpids(
+            PROC_PGRP_ONLY,
+            group_id,
+            members.as_mut_ptr().cast(),
+            capacity,
+        )
+    };
+    if written < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    members.truncate(written as usize / std::mem::size_of::<libc::pid_t>());
+    for member in members.into_iter().filter(|member| *member != 0) {
+        // SAFETY: `proc_bsdinfo` is a plain C struct for which all-zero bytes are a valid value.
+        let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+        let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+        // SAFETY: `info` is valid for `size` bytes of writes.
+        let returned = unsafe {
+            libc::proc_pidinfo(
+                member,
+                libc::PROC_PIDTBSDINFO,
+                0,
+                std::ptr::from_mut(&mut info).cast(),
+                size,
+            )
+        };
+        if returned == size {
+            if info.pbi_status != libc::SZOMB {
+                return Ok(true);
+            }
+            continue;
+        }
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() != Some(libc::ESRCH) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 struct ActivationDirGuard {
@@ -3190,16 +3352,23 @@ where
     F: Future + Send,
     F::Output: Send,
 {
-    if tokio::runtime::Handle::try_current().is_ok() {
-        let handle = handle.clone();
-        std::thread::scope(|scope| {
-            scope
-                .spawn(move || handle.block_on(future))
-                .join()
-                .expect("worker callback blocking thread panicked")
-        })
-    } else {
-        handle.block_on(future)
+    match tokio::runtime::Handle::try_current() {
+        // Gate callbacks run from host RPC handlers on the worker-host runtime, and the
+        // callback's gRPC call, I/O, and timeout need that runtime's threads. Hand this thread's
+        // scheduler slot to another thread first, or callers on every worker deadlock it.
+        Ok(current) if current.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(|| handle.block_on(future))
+        }
+        Ok(_) => {
+            let handle = handle.clone();
+            std::thread::scope(|scope| {
+                scope
+                    .spawn(move || handle.block_on(future))
+                    .join()
+                    .expect("worker callback blocking thread panicked")
+            })
+        }
+        Err(_) => handle.block_on(future),
     }
 }
 
@@ -5214,6 +5383,11 @@ impl RelayHostRuntime for WorkerHostRuntimeService {
         &self,
         request: Request<EncodeLlmCodecRequestRequest>,
     ) -> Result<Response<EncodeLlmCodecRequestResponse>, Status> {
+        let callback = nemo_relay_worker_proto::callback_name(request.metadata());
+        let limit = self
+            .state
+            .message_limits
+            .for_callback(callback.as_deref().unwrap_or_default());
         let request = request.into_inner();
         let credentials = request
             .credentials
@@ -5221,6 +5395,7 @@ impl RelayHostRuntime for WorkerHostRuntimeService {
             .ok_or_else(|| Status::unauthenticated("missing credentials"))?;
         self.state
             .authorize(&credentials.activation_id, &credentials.auth_token)?;
+        check_codec_encode_size(&request, limit)?;
         nemo_relay_worker_proto::validation::validate(&request)
             .map_err(Status::invalid_argument)?;
         let codec = self
@@ -5238,10 +5413,92 @@ impl RelayHostRuntime for WorkerHostRuntimeService {
                     .map_err(|err| FlowError::Internal(err.to_string()))
             })
             .map_err(status_from_flow)?;
-        Ok(Response::new(typed_json_result(
-            LLM_REQUEST_SCHEMA,
-            codec.encode(&annotated, &original),
-        )))
+        let response: EncodeLlmCodecRequestResponse =
+            typed_json_result(LLM_REQUEST_SCHEMA, codec.encode(&annotated, &original));
+        check_worker_message_size(response.encoded_len(), limit)?;
+        Ok(Response::new(response))
+    }
+
+    async fn inspect_llm_content(
+        &self,
+        request: Request<wire::InspectLlmContentRequest>,
+    ) -> Result<Response<wire::InspectLlmContentResponse>, Status> {
+        use nemo_relay_types::codec::content::{
+            ContentSelection, ContentSelectionError, ContentSource,
+        };
+        use wire::inspect_llm_content_request::Source;
+        use wire::inspect_llm_content_response::Result as Outcome;
+
+        let request = request.into_inner();
+        let credentials = request
+            .credentials
+            .as_ref()
+            .ok_or_else(|| Status::unauthenticated("missing credentials"))?;
+        self.state
+            .authorize(&credentials.activation_id, &credentials.auth_token)?;
+        if !self.state.scope_accepting.load(Ordering::Acquire) {
+            return Err(Status::failed_precondition(
+                "worker activation is shutting down",
+            ));
+        }
+        nemo_relay_worker_proto::validation::validate(&request)
+            .map_err(Status::invalid_argument)?;
+        let selection: ContentSelection = nemo_relay_worker_proto::conversions::decode(
+            request
+                .selection
+                .ok_or_else(|| Status::invalid_argument("missing selection"))?,
+        )
+        .map_err(|error| Status::invalid_argument(error.to_string()))?;
+        let projection = |source| {
+            selection
+                .select(source)
+                .map(|view| view.map(|view| view.snapshot()))
+                .map_err(|error| match error {
+                    ContentSelectionError::IndexOutOfRange => {
+                        Status::out_of_range(error.to_string())
+                    }
+                    ContentSelectionError::InvalidSource => {
+                        Status::invalid_argument(error.to_string())
+                    }
+                })
+        };
+        let snapshot = match request
+            .source
+            .ok_or_else(|| Status::invalid_argument("missing source"))?
+        {
+            Source::Request(value) => {
+                let source: AnnotatedLlmRequest =
+                    nemo_relay_worker_proto::conversions::decode(*value)
+                        .map_err(|error| Status::invalid_argument(error.to_string()))?;
+                projection(ContentSource::Request(&source))?
+            }
+            Source::Response(value) => {
+                let source: AnnotatedLlmResponse =
+                    nemo_relay_worker_proto::conversions::decode(*value)
+                        .map_err(|error| Status::invalid_argument(error.to_string()))?;
+                projection(ContentSource::Response(&source))?
+            }
+            Source::Message(value) => {
+                let source = nemo_relay_worker_proto::conversions::decode(value)
+                    .map_err(|error| Status::invalid_argument(error.to_string()))?;
+                projection(ContentSource::Message(&source))?
+            }
+            Source::Content(value) => {
+                let source = nemo_relay_worker_proto::conversions::decode(value)
+                    .map_err(|error| Status::invalid_argument(error.to_string()))?;
+                projection(ContentSource::Content(&source))?
+            }
+        };
+        let result = match snapshot {
+            Some(snapshot) => Outcome::Snapshot(
+                nemo_relay_worker_proto::conversions::encode(snapshot)
+                    .map_err(|error| Status::internal(error.to_string()))?,
+            ),
+            None => Outcome::NoSelection(()),
+        };
+        Ok(Response::new(wire::InspectLlmContentResponse {
+            result: Some(result),
+        }))
     }
 
     async fn decode_llm_codec_response(
@@ -5373,6 +5630,7 @@ fn invoke_request_payload_tool(
         tool_name: tool_name.into(),
         value: Some(encode_json(JSON_SCHEMA, &value)),
         tool_call_id: tool_call_id.map(Into::into),
+        execution_context: None,
     })
 }
 
@@ -5384,6 +5642,7 @@ fn invoke_request_payload_llm(
 ) -> FlowResult<invoke_request_payload::Payload> {
     Ok(invoke_request_payload::Payload::Llm(Box::new(
         LlmInvocation {
+            execution_context: None,
             model_name: model_name.into(),
             request: request.as_ref().map(encode_wire).transpose()?,
             annotated_request: annotated_request.as_ref().map(encode_wire).transpose()?,
@@ -5626,6 +5885,12 @@ fn worker_error_to_flow(error: WorkerError) -> FlowError {
     }
 }
 
+/// Recognizes size failures after worker and continuation errors carry them as text.
+#[doc(hidden)]
+pub fn is_worker_message_size_error(error: &FlowError) -> bool {
+    matches!(error, FlowError::Internal(message) if message.contains(WORKER_MESSAGE_SIZE_ERROR_PREFIX))
+}
+
 fn worker_status_to_flow(context: &str, error: Status) -> FlowError {
     match error.code() {
         tonic::Code::DeadlineExceeded => {
@@ -5633,6 +5898,23 @@ fn worker_status_to_flow(context: &str, error: Status) -> FlowError {
         }
         tonic::Code::Cancelled => {
             FlowError::Internal(format!("worker invocation cancelled: {error}"))
+        }
+        tonic::Code::ResourceExhausted
+            if error
+                .message()
+                .starts_with(WORKER_MESSAGE_SIZE_ERROR_PREFIX) =>
+        {
+            FlowError::Internal(format!("{context}: {}", error.message()))
+        }
+        code if (code == tonic::Code::OutOfRange
+            && error.message().contains("message length too large"))
+            || (code == tonic::Code::ResourceExhausted
+                && error.message().contains("message larger than max")) =>
+        {
+            FlowError::Internal(format!(
+                "{context}: {WORKER_MESSAGE_SIZE_ERROR_PREFIX}. {}. Set load.max_message_bytes.default_bytes or load.max_message_bytes.by_name",
+                error.message(),
+            ))
         }
         _ => FlowError::Internal(format!("{context}: {error}")),
     }

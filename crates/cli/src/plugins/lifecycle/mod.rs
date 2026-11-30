@@ -375,10 +375,40 @@ pub(crate) fn enforce_required_dynamic_plugin_startup(
     )))
 }
 
+fn validation_compatibility_error(
+    manifest: &DynamicPluginManifest,
+    entry: Option<&ScopedDynamicPluginRecord>,
+) -> Option<String> {
+    if let Some(entry) = entry
+        && entry.record.status.validation.compatibility == DynamicPluginCheckState::Invalid
+    {
+        return Some(
+            entry
+                .record
+                .status
+                .validation
+                .message
+                .clone()
+                .unwrap_or_else(|| "invalid registered compatibility declaration".into()),
+        );
+    }
+    manifest
+        .validate()
+        .err()
+        .or_else(|| {
+            manifest
+                .compat
+                .native_api
+                .as_deref()
+                .and_then(|api| nemo_relay_plugin_host::dynamic::native_api_support(api).err())
+        })
+        .map(|error| error.to_string())
+}
+
 pub(crate) fn validate(
     command: PluginsValidateRequest,
     server: &GatewayOverrides,
-) -> Result<(), CliError> {
+) -> Result<ExitCode, CliError> {
     match PluginTarget::parse(&command.target) {
         PluginTarget::Path(path) => {
             if !path.exists() {
@@ -388,10 +418,13 @@ pub(crate) fn validate(
                     format!("dynamic plugin target '{}' does not exist", command.target),
                 ));
             }
-            let resolved = resolve_plugins_config_with_path(
+            let mut resolved = resolve_plugins_config_with_path(
                 server.config.as_ref(),
                 server.plugin_config_path.as_ref(),
             )?;
+            crate::plugins::policy::apply_secure_runtime_defaults(
+                &mut resolved.dynamic_plugin_policy,
+            );
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &path)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
@@ -399,8 +432,8 @@ pub(crate) fn validate(
             let policy =
                 evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
             let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
-            if command.json {
-                print_response_json(&validate_success(ValidateResponseInput {
+            render_validation(
+                ValidateResponseInput {
                     command: "plugins validate",
                     target: Some(command.target.as_str()),
                     target_kind: "path",
@@ -411,28 +444,19 @@ pub(crate) fn validate(
                     host_config: None,
                     policy: &policy,
                     trust: &trust,
-                }))?;
-            } else {
-                println!(
-                    "{}",
-                    PluginValidationSummaryView {
-                        manifest: &manifest,
-                        manifest_ref: &manifest_ref,
-                        entry: None,
-                        host_config: None,
-                        policy: &policy,
-                        trust: &trust,
-                    }
-                );
-            }
-            Ok(())
+                },
+                command.json,
+            )
         }
         PluginTarget::Id(plugin_id) => {
             let explicit_plugin_config = lifecycle_plugin_config_path(server);
-            let resolved = resolve_plugins_config_with_path(
+            let mut resolved = resolve_plugins_config_with_path(
                 server.config.as_ref(),
                 server.plugin_config_path.as_ref(),
             )?;
+            crate::plugins::policy::apply_secure_runtime_defaults(
+                &mut resolved.dynamic_plugin_policy,
+            );
             let host_config_by_id = host_config_by_id(&resolved);
             let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
             let entry =
@@ -441,13 +465,23 @@ pub(crate) fn validate(
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &manifest_ref)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
-            if let Some(schema) = load_config_schema_for_manifest(&manifest, &manifest_ref)? {
-                let config = host_config_by_id
-                    .get(&plugin_id)
-                    .map(|host_config| Value::Object(host_config.config.clone()))
-                    .unwrap_or_else(|| Value::Object(Map::new()));
-                schema.validate(&config)?;
-            }
+            load_config_schema_for_manifest(&manifest, &manifest_ref)
+                .and_then(|schema| {
+                    let Some(schema) = schema else {
+                        return Ok(());
+                    };
+                    let config = host_config_by_id
+                        .get(&plugin_id)
+                        .map(|host_config| Value::Object(host_config.config.clone()))
+                        .unwrap_or_else(|| Value::Object(Map::new()));
+                    schema.validate(&config)
+                })
+                .map_err(
+                    |error| match validation_compatibility_error(&manifest, Some(&entry)) {
+                        Some(reason) => CliError::Config(format!("{reason}; {error}")),
+                        None => error,
+                    },
+                )?;
             let policy =
                 evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
             let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
@@ -461,8 +495,8 @@ pub(crate) fn validate(
             scopes[entry.scope_index].save()?;
             let refreshed = find_effective_record_by_id(&scopes, Some(&resolved), &plugin_id)?
                 .expect("validated registry record should still exist");
-            if command.json {
-                print_response_json(&validate_success(ValidateResponseInput {
+            render_validation(
+                ValidateResponseInput {
                     command: "plugins validate",
                     target: Some(plugin_id.as_str()),
                     target_kind: "plugin_id",
@@ -473,21 +507,9 @@ pub(crate) fn validate(
                     host_config: host_config_by_id.get(&plugin_id),
                     policy: &policy,
                     trust: &trust,
-                }))?;
-            } else {
-                println!(
-                    "{}",
-                    PluginValidationSummaryView {
-                        manifest: &manifest,
-                        manifest_ref: &manifest_ref,
-                        entry: Some(&refreshed),
-                        host_config: host_config_by_id.get(&plugin_id),
-                        policy: &policy,
-                        trust: &trust,
-                    }
-                );
-            }
-            Ok(())
+                },
+                command.json,
+            )
         }
     }
 }
@@ -2282,24 +2304,23 @@ fn active_dynamic_plugin_components_from_scopes(
                 resolved_plugin.plugin_id
             )));
         };
-        if record.spec.enabled
-            && !record.is_tombstoned()
-            && record.status.validation.compatibility == DynamicPluginCheckState::Invalid
-        {
-            log::warn!(
-                target: "nemo_relay.plugin",
-                event = "dynamic_plugin_incompatible",
-                plugin_id = record.metadata.id.as_str();
-                "Skipping enabled dynamic plugin '{}': {}. Remove its old registration with `nemo-relay plugins remove`, then rebuild and reinstall the plugin.",
-                record.metadata.id,
-                record.status.validation.message.as_deref().unwrap_or("invalid compatibility")
-            );
+        if record.is_tombstoned() || !record.spec.enabled {
+            continue;
         }
-        if record.is_tombstoned()
-            || !record.spec.enabled
-            || record.status.validation.compatibility == DynamicPluginCheckState::Invalid
-            || optional_trust_failure(record)
-        {
+        if record.status.validation.compatibility == DynamicPluginCheckState::Invalid {
+            if create_activation_snapshots {
+                log::error!(
+                    target: "nemo_relay.plugin",
+                    event = "dynamic_plugin_incompatible",
+                    plugin_id = record.metadata.id.as_str();
+                    "Skipping enabled dynamic plugin '{}': {}. Remove its old registration with `nemo-relay plugins remove`, then rebuild and reinstall the plugin.",
+                    record.metadata.id,
+                    record.status.validation.message.as_deref().unwrap_or("invalid compatibility")
+                );
+            }
+            continue;
+        }
+        if optional_trust_failure(record) {
             continue;
         }
         let host_config = host_config_by_id.get(&record.metadata.id).ok_or_else(|| {
@@ -2473,6 +2494,9 @@ fn mutate_enabled_state(
         if enabled { "Enabled" } else { "Disabled" },
         plugin_id
     );
+    if enabled && let Some(error) = native_api_error_message(&entry.record) {
+        warn_incompatible_native_plugin(&plugin_id, error);
+    }
     Ok(())
 }
 
@@ -2649,6 +2673,15 @@ fn update_registry_policy_status(
             policy.last_error(plugin_id),
         )
         .map_err(|error| CliError::Config(error.to_string()))
+}
+
+fn native_api_error_message(record: &DynamicPluginRecord) -> Option<&str> {
+    record
+        .status
+        .last_error
+        .as_ref()
+        .filter(|error| error.code == "native_api_unsupported")
+        .map(|error| error.message.as_str())
 }
 
 /// Refresh stored validation results while retaining unsupported native API failures.

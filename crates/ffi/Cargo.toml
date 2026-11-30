@@ -5,6 +5,7 @@
 name = "nemo-relay-ffi"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "C-compatible FFI bindings for integrating NeMo Relay into native applications."

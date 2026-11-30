@@ -9,6 +9,10 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
+import re
+import shutil
+import subprocess
 import tarfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,7 +74,10 @@ def metapackage_files(manifest: dict[str, object]) -> list[str]:
         "README.md",
         "binding.js",
         "binding.d.ts",
+        "dist/codecs.js",
+        "dist/codecs.d.ts",
         "dist/diagnostics_query_contract.js",
+        "dist/native_load.js",
     }
     exports = manifest.get("exports")
     if not isinstance(exports, dict):
@@ -93,7 +100,43 @@ def metapackage_files(manifest: dict[str, object]) -> list[str]:
     return sorted(files)
 
 
-def build_native_package(node_dir: Path, platform: Platform, version: str, output: Path) -> Path:
+def validate_glibc_imports(binary: Path, maximum: str) -> None:
+    """Reject GNU add-ons whose dynamic imports exceed the glibc baseline."""
+    readelf = shutil.which("readelf") or shutil.which("llvm-readelf") or shutil.which("greadelf")
+    if readelf is None:
+        raise ValueError("GNU Node package validation requires readelf (GNU binutils or LLVM)")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+", maximum):
+        raise ValueError(f"Invalid glibc baseline: {maximum}")
+    limit = (*map(int, maximum.split(".")), 0)
+    result = subprocess.run(
+        [readelf, "--dyn-syms", "--wide", str(binary.resolve())],
+        env={**os.environ, "LC_ALL": "C"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode or result.stderr or "Symbol table '.dynsym'" not in result.stdout:
+        raise ValueError(f"Could not inspect dynamic imports in {binary}: {result.stderr.strip() or 'missing .dynsym'}")
+
+    incompatible = set()
+    for symbol in re.findall(r"^[ \t]*\d+:[^\n]*[ \t]UND[ \t]+(\S+)", result.stdout, re.MULTILINE):
+        name, _, version = symbol.partition("@")
+        # A newer C library header can introduce these imports without a version tag.
+        if name.startswith("__isoc23_"):
+            incompatible.add(symbol)
+        if version.startswith("GLIBC_"):
+            match = re.fullmatch(r"GLIBC_([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", version)
+            if match is None or tuple(int(part or "0") for part in match.groups()) > limit:
+                incompatible.add(symbol)
+
+    if incompatible:
+        symbols = ", ".join(sorted(incompatible))
+        raise ValueError(f"{binary} exceeds the glibc {maximum} baseline: {symbols}")
+
+
+def build_native_package(
+    node_dir: Path, platform: Platform, version: str, output: Path, *, max_glibc_version: str | None = None
+) -> Path:
     """Build one OS- and CPU-constrained native npm package."""
     source_manifest = json.loads((node_dir / "package.json").read_text())
     manifest = {
@@ -110,6 +153,8 @@ def build_native_package(node_dir: Path, platform: Platform, version: str, outpu
     binary = node_dir / platform.binary
     if not binary.is_file():
         raise FileNotFoundError(f"Node native binary does not exist: {binary}")
+    if platform.libc == "glibc" and max_glibc_version is not None:
+        validate_glibc_imports(binary, max_glibc_version)
     artifact_suffix = f"{platform.npm_os}-{platform.npm_cpu}"
     if platform.libc == "musl":
         artifact_suffix += "-musl"
@@ -152,6 +197,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--platform", choices=sorted(PLATFORMS))
     parser.add_argument("--version")
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--max-glibc-version", help="Validate GNU package imports against this glibc baseline")
     parser.add_argument("--metapackage", action="store_true")
     parser.add_argument("--print-platforms", action="store_true")
     args = parser.parse_args()
@@ -170,7 +216,13 @@ def main() -> None:
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     artifacts = [
-        build_native_package(args.node_dir, PLATFORMS[args.platform], args.version, args.output_dir),
+        build_native_package(
+            args.node_dir,
+            PLATFORMS[args.platform],
+            args.version,
+            args.output_dir,
+            max_glibc_version=args.max_glibc_version,
+        ),
     ]
     if args.metapackage:
         artifacts.append(build_metapackage(args.node_dir, args.version, args.output_dir))

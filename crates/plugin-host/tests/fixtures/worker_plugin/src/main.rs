@@ -320,9 +320,20 @@ fn wait_for_registration_gate(config: &Json) -> Result<(), String> {
     }
     let pending_marker = directory.join("entered.json.tmp");
     let entered_marker = directory.join("entered.json");
+    let child = if fixture_flag(config, "spawn_child") {
+        let executable = std::env::current_exe()
+            .map_err(|error| format!("cannot locate the fixture executable: {error}"))?;
+        let child = std::process::Command::new(executable)
+            .env("NEMO_RELAY_TEST_FIXTURE_IDLE_CHILD", "1")
+            .spawn()
+            .map_err(|error| format!("cannot spawn the fixture child: {error}"))?;
+        Some(child.id())
+    } else {
+        None
+    };
     std::fs::write(
         &pending_marker,
-        json!({"pid": std::process::id()}).to_string(),
+        json!({"pid": std::process::id(), "child": child}).to_string(),
     )
     .and_then(|()| std::fs::rename(&pending_marker, &entered_marker))
     .map_err(|error| {
@@ -546,7 +557,7 @@ fn register_fixture_llm_hooks(
         "fixture_llm_request_intercept",
         0,
         false,
-        move |_name, request, annotated| async move {
+        move |name, request, annotated| async move {
             if llm_request_error {
                 return Err(WorkerSdkError::Callback(
                     "fixture LLM request error requested".into(),
@@ -557,6 +568,11 @@ fn register_fixture_llm_hooks(
                     annotated
                         .extra
                         .insert("worker_plugin_annotated_request".into(), json!(true));
+                    if name == "llm-request-message-size-large-outcome" {
+                        annotated
+                            .extra
+                            .insert("large".into(), json!("x".repeat(5 * 1024 * 1024)));
+                    }
                     (request, Some(annotated))
                 }
                 None => (
@@ -580,10 +596,16 @@ fn register_fixture_llm_hooks(
     ctx.register_llm_execution_intercept(
         "fixture_llm_execution",
         0,
-        move |name, request, _context, next: LlmNext| {
+        move |name, mut request, context, next: LlmNext| {
             let runtime = unary_runtime.clone();
             let name = name.to_owned();
             async move {
+                if name == "llm-request-message-size" {
+                    let codec = context.request_codec().resolve_codec().unwrap();
+                    request = codec
+                        .encode(&codec.decode(&request).await?, &request)
+                        .await?;
+                }
                 runtime
                     .emit_mark(
                         "fixture.worker.llm_execution.runtime.mark",
@@ -723,6 +745,10 @@ fn mark_json(mut value: Json, key: &str) -> Json {
 
 #[tokio::main]
 async fn main() {
+    if std::env::var_os("NEMO_RELAY_TEST_FIXTURE_IDLE_CHILD").is_some() {
+        std::thread::sleep(std::time::Duration::from_secs(600));
+        return;
+    }
     if let Err(error) = serve_plugin(FixtureWorkerPlugin).await {
         eprintln!("fixture worker failed: {error}");
         std::process::exit(1);

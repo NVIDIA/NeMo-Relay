@@ -51,6 +51,7 @@ const PI_ARTIFACT_PATHS: &[&str] = &[
     "pi/extension-v1/managed-config.json",
     "pi/extension-v1/package.json",
     "pi/extension-v1/tsconfig.json",
+    "pi/extension-v1/provider-transport.ts",
 ];
 
 // Part of the v1 artifact family. The 0.11 Claude StopFailure and the Codex SessionEnd and
@@ -481,6 +482,7 @@ fn render_codex(spec: &ManagedBundleSpec) -> Result<Vec<RenderedArtifact>, CliEr
     let mcp = json!({
         "nemo-relay": {
             "command": spec.dispatcher_command,
+            "cwd": dispatcher_directory(spec),
             "args": ["daemon", "mcp", "--daemon-address", spec.daemon_address],
             "env_vars": [ROUTE_TOKEN_ENV],
             "required": true,
@@ -516,6 +518,24 @@ fn render_codex(spec: &ManagedBundleSpec) -> Result<Vec<RenderedArtifact>, CliEr
             settings.into_bytes(),
         ),
     ])
+}
+
+/// Returns the dispatcher's parent directory, keeping its separators.
+fn dispatcher_directory(spec: &ManagedBundleSpec) -> String {
+    let command = spec.dispatcher_command.as_str();
+    let separators: &[char] = match spec.platform {
+        ManagedPlatform::Windows => &['/', '\\'],
+        ManagedPlatform::Linux | ManagedPlatform::Macos => &['/'],
+    };
+    // validate_dispatcher accepts only absolute file paths, so a separator exists.
+    let separator = command
+        .rfind(separators)
+        .expect("validated absolute dispatcher");
+    let drive_root = matches!(spec.platform, ManagedPlatform::Windows)
+        && separator == 2
+        && command.as_bytes()[1] == b':';
+    let is_root = separator == 0 || drive_root;
+    command[..if is_root { separator + 1 } else { separator }].to_owned()
 }
 
 fn render_claude(spec: &ManagedBundleSpec) -> Result<Vec<RenderedArtifact>, CliError> {
@@ -578,6 +598,14 @@ fn render_pi(spec: &ManagedBundleSpec) -> Result<Vec<RenderedArtifact>, CliError
             ManagedAgent::Pi,
             PI_ARTIFACT_PATHS[3],
             canonical_embedded_text(include_str!("pi_extension/package.json")).into_bytes(),
+        ),
+        artifact(
+            ManagedAgent::Pi,
+            PI_ARTIFACT_PATHS[5],
+            canonical_embedded_text(include_str!(
+                "../../../assets/pi-extension/src/provider-transport.ts"
+            ))
+            .into_bytes(),
         ),
         artifact(
             ManagedAgent::Pi,
@@ -787,7 +815,10 @@ fn validate_dispatcher(command: &str, platform: ManagedPlatform) -> Result<(), C
                 .any(|root| path == *root || path.starts_with(&format!("{root}/")))
         }
     };
-    let points_to_directory = normalized.ends_with('/');
+    let points_to_directory = normalized.ends_with('/')
+        || (matches!(platform, ManagedPlatform::Windows)
+            && normalized.starts_with("//")
+            && parts.clone().count() < 3);
     if command.is_empty()
         || !absolute
         || !platform_separators_are_valid

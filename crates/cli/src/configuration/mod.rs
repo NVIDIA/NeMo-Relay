@@ -74,12 +74,14 @@ struct FileConfig {
     agents: Option<FileAgentsConfig>,
     logging: Option<logging::FileLoggingConfig>,
     diagnostics: Option<RuntimeDiagnosticsConfig>,
+    #[serde(flatten)]
+    unknown: BTreeMap<String, toml::Value>,
 }
 
 impl FileConfig {
-    /// Dotted names of keys in the daemon, gateway, upstream, and agent sections that Relay does not know.
+    /// Unknown root keys and dotted names of unknown daemon, gateway, upstream, and agent keys.
     fn unknown_keys(&self) -> Vec<String> {
-        let mut keys = Vec::new();
+        let mut keys: Vec<String> = self.unknown.keys().cloned().collect();
         let mut collect = |section: &str, unknown: &BTreeMap<String, toml::Value>| {
             keys.extend(unknown.keys().map(|key| format!("{section}.{key}")));
         };
@@ -1962,7 +1964,8 @@ pub(crate) fn set_test_system_config_dir(path: Option<PathBuf>) -> Option<PathBu
 // are ignored, preserving defaults and prior merge layers.
 fn apply_file_config(resolved: &mut ResolvedConfig, value: toml::Value) -> Result<(), CliError> {
     let config = parse_file_config(value)?;
-    for key in config.unknown_keys() {
+    resolved.unknown_config_keys = config.unknown_keys();
+    for key in &resolved.unknown_config_keys {
         log::warn!(
             target: "nemo_relay.configuration",
             event = "configuration_unknown_key",
@@ -2439,7 +2442,7 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
         if config.openai_base_url != value {
             config.openai_api_key = None;
             config.openai_api_key_helper = None;
-            config.openai_oidc = None;
+            config.openai_oidc_ignored |= config.openai_oidc.take().is_some();
         }
         replace_upstream_base_url(
             &mut config.openai_base_url,
@@ -2461,7 +2464,7 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
         if config.anthropic_base_url != value {
             config.anthropic_api_key = None;
             config.anthropic_api_key_helper = None;
-            config.anthropic_oidc = None;
+            config.anthropic_oidc_ignored |= config.anthropic_oidc.take().is_some();
         }
         replace_upstream_base_url(
             &mut config.anthropic_base_url,

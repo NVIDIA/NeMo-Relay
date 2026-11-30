@@ -213,6 +213,47 @@ entrypoint = "plugin.py"
     .unwrap();
 }
 
+fn write_native_dynamic_plugin_manifest(dir: &Path, plugin_id: &str, api: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    let artifact = b"validation-only native plugin fixture";
+    std::fs::write(dir.join("plugin.so"), artifact).unwrap();
+    std::fs::write(
+        dir.join("relay-plugin.toml"),
+        format!(
+            r#"manifest_version = 1
+[plugin]
+id = {plugin_id:?}
+kind = "rust_dynamic"
+[compat]
+relay = ">=1.0.0,<2.0"
+native_api = {api:?}
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_native", "config_schema"]
+[source]
+artifact = "plugin.so"
+[integrity]
+sha256 = "sha256:{digest}"
+[load]
+library = "plugin.so"
+[config_schema]
+path = "config.schema.json"
+"#,
+            digest = Sha256::digest(artifact)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("config.schema.json"),
+        r#"{"$schema":"http://json-schema.org/draft-07/schema#","type":"object"}"#,
+    )
+    .unwrap();
+}
+
 fn write_python_dynamic_plugin_manifest(dir: &std::path::Path, plugin_id: &str) {
     std::fs::create_dir_all(dir).unwrap();
     let artifact_body = "def main():\n    return None\n";
@@ -658,7 +699,7 @@ fn cli_gateway_start_honors_explicit_logging_without_config() {
 }
 
 #[test]
-fn cli_gateway_logs_unmatched_routes_at_error_level() {
+fn cli_gateway_logs_unmatched_routes_at_debug_level() {
     let temp = tempfile::tempdir().unwrap();
     let probe = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = probe.local_addr().unwrap();
@@ -669,7 +710,7 @@ fn cli_gateway_logs_unmatched_routes_at_error_level() {
             "--bind",
             &address.to_string(),
             "--log-level",
-            "error",
+            "debug",
             "--log-stderr-format",
             "jsonl",
             "gateway",
@@ -697,6 +738,10 @@ fn cli_gateway_logs_unmatched_routes_at_error_level() {
     }
 
     for (method, path, status) in [
+        ("HEAD", "/", "404"),
+        ("GET", "/", "404"),
+        ("HEAD", "/v1", "404"),
+        ("GET", "/v1", "404"),
         ("GET", "/unknown?token=query-secret", "404"),
         ("POST", "/healthz", "405"),
         ("GET", "/reset/reset-token-secret", "404"),
@@ -756,19 +801,20 @@ fn cli_gateway_logs_unmatched_routes_at_error_level() {
         .filter_map(|line| serde_json::from_str(line).ok())
         .filter(|record: &serde_json::Value| record["event"] == "route_unmatched")
         .collect();
-    assert_eq!(records.len(), 12, "{stderr}");
+    assert_eq!(records.len(), 16, "{stderr}");
     for record in &records {
         assert_eq!(
             record["level"].as_str().unwrap().to_ascii_lowercase(),
-            "error"
+            "debug"
         );
         assert_eq!(record["fields"]["boundary"], "gateway");
     }
-    for record in &records[..3] {
+    for record in &records[..7] {
         assert_eq!(record["fields"]["path"], "/<redacted>");
     }
-    assert_eq!(records[1]["fields"]["method"], "POST");
-    for record in &records[3..] {
+    assert_eq!(records[0]["fields"]["method"], "HEAD");
+    assert_eq!(records[5]["fields"]["method"], "POST");
+    for record in &records[7..] {
         assert_eq!(record["fields"]["path"], "/v1/nemo-relay/<redacted>");
     }
     for secret in [
@@ -779,6 +825,57 @@ fn cli_gateway_logs_unmatched_routes_at_error_level() {
     ] {
         assert!(!stderr.contains(secret), "{stderr}");
     }
+}
+
+#[test]
+fn cli_diagnostics_distinguishes_a_missing_gateway_from_a_foreign_http_listener() {
+    let temp = tempfile::tempdir().unwrap();
+    let config_home = temp.path().join("xdg");
+    let inspect = |url: &str| {
+        let output = Command::new(gateway_bin())
+            .args(["diagnostics", "--gateway-url", url])
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", &config_home)
+            .env("APPDATA", &config_home)
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    assert_eq!(
+        inspect(&url).trim(),
+        format!("launcher error: No NeMo Relay gateway is running at {url}")
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        for path in ["/bootstrap/tunnel", "/healthz"] {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let request = read_http_request(&mut stream);
+            assert!(request.starts_with(&format!("GET {path} HTTP/1.1")));
+            assert!(!request.to_ascii_lowercase().contains("diagnostics-read:"));
+            stream
+                .write_all(b"HTTP/1.0 404 File not found\r\nContent-Length: 9\r\n\r\nNot found")
+                .unwrap();
+        }
+    });
+    assert_eq!(
+        inspect(&url).trim(),
+        format!(
+            "launcher error: The program listening at {url} did not respond as a NeMo Relay gateway (HTTP 404)"
+        )
+    );
+    server.join().unwrap();
+    assert!(!config_home.join("nemo-relay").join("bootstrap").exists());
 }
 
 #[test]
@@ -2306,10 +2403,332 @@ fn cli_doctor_accepts_discovered_stderr_logging_opt_out() {
 }
 
 #[test]
+fn cli_plugins_validate_id_explains_native_incompatibility_with_and_without_config_errors() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    for api in ["v1.0", "1", "v2.0"] {
+        let temp = tempfile::tempdir().unwrap();
+        let plugin_dir = temp.path().join("plugin");
+        let plugin_id = "acme.native-validation";
+        write_native_dynamic_plugin_manifest(&plugin_dir, plugin_id, api);
+        std::fs::write(
+            plugin_dir.join("config.schema.json"),
+            r#"{
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                    "token": {"type": "string", "writeOnly": true},
+                    "url": {"type": "string"}
+                },
+                "oneOf": [{"required": ["token"]}, {"required": ["url"]}]
+            }"#,
+        )
+        .unwrap();
+        let runtime_config = temp.path().join("config.toml");
+        std::fs::write(&runtime_config, "").unwrap();
+        let plugin_config = temp.path().join("plugins.toml");
+        for invalid_config in [false, true] {
+            let extra = if invalid_config {
+                "url = 'private-url'\n"
+            } else {
+                ""
+            };
+            std::fs::write(
+                &plugin_config,
+                format!(
+                    "[[plugins.dynamic]]\nmanifest = {}\n[plugins.dynamic.config]\ntoken = 'private-token'\n{extra}\n[plugins.policy.defaults]\nattestation = 'integrity_only'\n",
+                    toml_basic_string(plugin_dir.join("relay-plugin.toml").to_str().unwrap()),
+                ),
+            )
+            .unwrap();
+            for json in [false, true] {
+                let mut command = Command::new(gateway_bin());
+                command
+                    .current_dir(temp.path())
+                    .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                    .env("HOME", temp.path())
+                    .args(["--log-level", "error"])
+                    .arg("--config")
+                    .arg(&runtime_config)
+                    .arg("--plugin-config-path")
+                    .arg(&plugin_config)
+                    .args(["plugins", "validate", plugin_id]);
+                if json {
+                    command.arg("--json");
+                }
+                let output = command.output().unwrap();
+                let text = format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert_eq!(
+                    output.status.success(),
+                    !invalid_config && api == "v1.0",
+                    "{api}: {text}"
+                );
+                assert_eq!(text.contains("native API"), api != "v1.0", "{api}: {text}");
+                assert_eq!(text.contains("oneOf"), invalid_config, "{api}: {text}");
+                assert!(!text.contains("private-token"), "{text}");
+                assert!(!text.contains("private-url"), "{text}");
+                if json && !invalid_config {
+                    let response: serde_json::Value =
+                        serde_json::from_slice(&output.stdout).unwrap();
+                    assert_eq!(response["data"]["valid"], api == "v1.0");
+                    let errors = response["data"]["errors"].as_array().unwrap();
+                    assert_eq!(errors.is_empty(), api == "v1.0", "{response}");
+                }
+            }
+        }
+    }
+}
+
+fn set_registered_legacy_plugin_compatibility(root: &Path, native_id: &str, worker_id: &str) {
+    let state_path = root.join(".dynamic-plugins.json");
+    let mut state: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    let records = state["records"].as_array_mut().unwrap();
+    for (id, kind, field, version) in [
+        (native_id, "rust_dynamic", "native_api", "1"),
+        (worker_id, "worker", "worker_protocol", "grpc-v1"),
+    ] {
+        let record = records
+            .iter_mut()
+            .find(|record| record["metadata"]["id"] == id)
+            .unwrap();
+        record["compatibility"][kind][field] = version.into();
+    }
+    std::fs::write(&state_path, serde_json::to_vec(&state).unwrap()).unwrap();
+}
+
+#[test]
+fn cli_legacy_plugin_compatibility_is_visible_at_startup_and_fails_validation() {
+    let temp = tempfile::tempdir().unwrap();
+    let runtime_config = temp.path().join("config.toml");
+    std::fs::write(&runtime_config, "").unwrap();
+    let plugin_config = temp.path().join("plugins.toml");
+    let policy =
+        "[plugins.policy.defaults]\nstartup = 'optional'\nattestation = 'integrity_only'\n";
+    std::fs::write(&plugin_config, policy).unwrap();
+    let native = temp.path().join("native");
+    let worker = temp.path().join("worker");
+    let native_id = "acme.legacy-native";
+    let worker_id = "acme.legacy-worker";
+    write_native_dynamic_plugin_manifest(&native, native_id, "v1.0");
+    write_dynamic_plugin_manifest(&worker, worker_id);
+
+    let cli = || {
+        let mut command = Command::new(gateway_bin());
+        command
+            .current_dir(temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .env(
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                temp.path().join("system"),
+            )
+            .arg("--config")
+            .arg(&runtime_config)
+            .arg("--plugin-config-path")
+            .arg(&plugin_config);
+        command
+    };
+    for (id, dir) in [(native_id, &native), (worker_id, &worker)] {
+        let add = cli().args(["plugins", "add"]).arg(dir).output().unwrap();
+        assert!(
+            add.status.success(),
+            "{}",
+            String::from_utf8_lossy(&add.stderr)
+        );
+        let enable = cli().args(["plugins", "enable", id]).output().unwrap();
+        assert!(
+            enable.status.success(),
+            "{}",
+            String::from_utf8_lossy(&enable.stderr)
+        );
+    }
+
+    write_native_dynamic_plugin_manifest(&native, native_id, "1");
+    let worker_manifest = worker.join("relay-plugin.toml");
+    let legacy_worker = std::fs::read_to_string(&worker_manifest)
+        .unwrap()
+        .replace("nvidia.nemo.relay.worker.v1", "grpc-v1");
+    std::fs::write(&worker_manifest, legacy_worker).unwrap();
+    set_registered_legacy_plugin_compatibility(temp.path(), native_id, worker_id);
+
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = probe.local_addr().unwrap();
+    drop(probe);
+    let gateway = ChildGuard::new(
+        cli()
+            .args(["--bind", &address.to_string(), "gateway", "start"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(address);
+    let output = gateway.finish();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for (id, reason) in [
+        (native_id, "native API 1 is obsolete"),
+        (worker_id, "grpc-v1"),
+    ] {
+        assert_eq!(
+            stderr
+                .matches(&format!("Skipping enabled dynamic plugin '{id}'"))
+                .count(),
+            1,
+            "{stderr}"
+        );
+        assert!(stderr.contains(reason), "{stderr}");
+    }
+
+    for (id, dir, reason) in [
+        (native_id, &native, "native API 1 is obsolete"),
+        (worker_id, &worker, "worker_protocol"),
+    ] {
+        let manifest = dir.join("relay-plugin.toml");
+        for target in [id, manifest.to_str().unwrap()] {
+            let args = ["plugins", "validate", target];
+            let output = cli().args(args).output().unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            assert!(stdout.contains(reason), "{stdout}");
+
+            let output = cli().args(args).arg("--json").output().unwrap();
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(response["data"]["valid"], false);
+            assert!(
+                response["data"]["errors"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|error| error.as_str().unwrap().contains(reason)),
+                "{response}"
+            );
+        }
+    }
+
+    let mut config: toml::Value =
+        toml::from_str(&std::fs::read_to_string(&plugin_config).unwrap()).unwrap();
+    config["plugins"]["policy"]["defaults"]["startup"] = toml::Value::String("required".into());
+    std::fs::write(&plugin_config, toml::to_string(&config).unwrap()).unwrap();
+    let output = wait_child_with_output(
+        cli()
+            .args(["--bind", &address.to_string(), "gateway", "start"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("required dynamic plugin startup preflight failed"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(native_id) && stderr.contains(worker_id),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_plugins_enable_warns_about_native_incompatibility_without_changing_enabled_state() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let plugin_dir = temp.path().join("plugin");
+    let plugin_id = "acme.native-enable";
+    let runtime_config = temp.path().join("config.toml");
+    std::fs::write(&runtime_config, "").unwrap();
+    let plugin_config = temp.path().join("plugins.toml");
+    std::fs::write(
+        &plugin_config,
+        format!(
+            "[[plugins.dynamic]]\nmanifest = {}\n[plugins.policy.defaults]\nattestation = 'integrity_only'\n",
+            toml_basic_string(plugin_dir.join("relay-plugin.toml").to_str().unwrap()),
+        ),
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        Command::new(gateway_bin())
+            .current_dir(temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .args(["--log-level", "error"])
+            .arg("--config")
+            .arg(&runtime_config)
+            .arg("--plugin-config-path")
+            .arg(&plugin_config)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let mut generation = None;
+    // A repeated enable and a repaired manifest must retain the same desired state.
+    for api in ["1", "1", "v1.0"] {
+        write_native_dynamic_plugin_manifest(&plugin_dir, plugin_id, api);
+        let output = run(&["plugins", "enable", plugin_id]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            format!("Enabled dynamic plugin {plugin_id}")
+        );
+        assert_eq!(stderr.contains("warning:"), api != "v1.0", "{stderr}");
+        if api != "v1.0" {
+            assert!(stderr.contains("native API 1 is obsolete"), "{stderr}");
+            assert!(stderr.contains("cannot load"), "{stderr}");
+        }
+        let state: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(temp.path().join(".dynamic-plugins.json")).unwrap(),
+        )
+        .unwrap();
+        let data = &state["records"][0];
+        assert_eq!(data["spec"]["enabled"], true);
+        assert_eq!(
+            data["status"]["validation"]["compatibility"],
+            if api == "v1.0" { "valid" } else { "invalid" }
+        );
+        if api == "v1.0" {
+            assert!(data["status"]["last_error"].is_null());
+        } else {
+            assert_eq!(
+                data["status"]["last_error"]["code"],
+                "native_api_unsupported"
+            );
+        }
+        let current_generation = data["metadata"]["generation"].as_u64().unwrap();
+        if let Some(previous) = generation {
+            assert_eq!(current_generation, previous);
+        }
+        generation = Some(current_generation);
+    }
+}
+
+#[test]
 fn cli_plugins_validate_json_emits_versioned_success_output() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let plugin_dir = temp.path().join("plugins").join("acme");
-    write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-json");
+    let user_config_dir = temp.path().join("xdg").join("nemo-relay");
+    std::fs::create_dir_all(&user_config_dir).unwrap();
+    write_dynamic_plugin_manifest_with_options(
+        &plugin_dir,
+        "acme.cli-json",
+        &["plugin_worker"],
+        Some("plugin.py.sig"),
+    );
+    let trusted_public_key = write_detached_ed25519_signature(&plugin_dir, "plugin.py.sig");
+    std::fs::write(
+        user_config_dir.join("plugins.toml"),
+        format!(
+            "[plugins.policy.defaults]\ntrusted_public_keys = [{}]\n",
+            toml_basic_string(&trusted_public_key)
+        ),
+    )
+    .unwrap();
 
     let output = Command::new(gateway_bin())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -2333,8 +2752,8 @@ fn cli_plugins_validate_json_emits_versioned_success_output() {
     assert_eq!(parsed["data"]["resolved_plugin_id"], "acme.cli-json");
     assert_eq!(parsed["data"]["valid"], true);
     assert_eq!(parsed["data"]["policy_state"], "valid");
-    assert_eq!(parsed["data"]["startup_class"], "optional");
-    assert_eq!(parsed["data"]["attestation_mode"], "integrity_only");
+    assert_eq!(parsed["data"]["startup_class"], "required");
+    assert_eq!(parsed["data"]["attestation_mode"], "signature_required");
 }
 
 #[test]
@@ -2537,13 +2956,95 @@ allowed = false
     assert_eq!(parsed["data"]["target_kind"], "path");
     assert_eq!(parsed["data"]["valid"], false);
     assert_eq!(parsed["data"]["policy_state"], "invalid");
-    assert_eq!(parsed["data"]["startup_class"], "optional");
-    assert_eq!(parsed["data"]["attestation_mode"], "integrity_only");
+    assert_eq!(parsed["data"]["startup_class"], "required");
+    assert_eq!(parsed["data"]["attestation_mode"], "signature_required");
     assert!(
         parsed["data"]["errors"][0]
             .as_str()
             .unwrap()
             .contains("blocked by host policy")
+    );
+}
+
+#[test]
+fn cli_plugins_validate_applies_secure_defaults_when_policy_omits_them() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let plugin_dir = temp.path().join("plugins").join("acme");
+    write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-unsigned-default");
+
+    let output = Command::new(gateway_bin())
+        .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+        .env("HOME", temp.path())
+        .args(["plugins", "validate"])
+        .arg(&plugin_dir)
+        .arg("--json")
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "stderr was:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(parsed["data"]["valid"], false);
+    assert_eq!(parsed["data"]["startup_class"], "required");
+    assert_eq!(parsed["data"]["attestation_mode"], "signature_required");
+    assert!(
+        parsed["data"]["errors"][0]
+            .as_str()
+            .unwrap()
+            .contains("requires integrity.signature")
+    );
+}
+
+#[test]
+fn cli_plugins_validate_applies_secure_defaults_for_installed_id_target() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path().join("workdir");
+    let plugin_dir = cwd.join("plugins").join("acme");
+    std::fs::create_dir_all(&cwd).unwrap();
+    write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-unsigned-id");
+
+    let add = Command::new(gateway_bin())
+        .current_dir(&cwd)
+        .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+        .env("HOME", temp.path())
+        .args(["plugins", "add", "--user"])
+        .arg(&plugin_dir)
+        .output()
+        .unwrap();
+    assert!(
+        add.status.success(),
+        "stderr was:\n{}",
+        String::from_utf8_lossy(&add.stderr)
+    );
+
+    let validate = Command::new(gateway_bin())
+        .current_dir(&cwd)
+        .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+        .env("HOME", temp.path())
+        .args(["plugins", "validate", "acme.cli-unsigned-id", "--json"])
+        .output()
+        .unwrap();
+
+    assert!(
+        validate.status.success(),
+        "stderr was:\n{}",
+        String::from_utf8_lossy(&validate.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&validate.stdout).unwrap();
+    assert_eq!(parsed["data"]["target_kind"], "plugin_id");
+    assert_eq!(parsed["data"]["valid"], false);
+    assert_eq!(parsed["data"]["startup_class"], "required");
+    assert_eq!(parsed["data"]["attestation_mode"], "signature_required");
+    assert!(
+        parsed["data"]["errors"][0]
+            .as_str()
+            .unwrap()
+            .contains("requires integrity.signature")
     );
 }
 
@@ -3144,6 +3645,28 @@ fn cli_completions_prints_script_for_requested_shell() {
 }
 
 #[test]
+fn cli_completions_exits_quietly_when_output_pipe_is_closed() {
+    for shell in ["bash", "zsh", "fish"] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+
+        let output = Command::new(gateway_bin())
+            .args(["--log-level", "error", "completions", shell])
+            .stdout(writer)
+            .output()
+            .unwrap();
+
+        assert!(
+            output.status.success(),
+            "{shell}: status {}; stderr: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty(), "{shell}: {:?}", output.stderr);
+    }
+}
+
+#[test]
 fn cli_plugins_edit_requires_tty() {
     let temp = tempfile::tempdir().unwrap();
     let output = Command::new(gateway_bin())
@@ -3208,6 +3731,36 @@ fn cli_model_pricing_validate_rejects_invalid_catalog() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("invalid model pricing catalog"));
     assert!(stderr.contains("rates or rate_schedule"));
+}
+
+#[test]
+fn cli_model_pricing_validate_reports_repeated_cache_write_duration() {
+    let temp = tempfile::tempdir().unwrap();
+    let catalog = temp.path().join("pricing.json");
+    for (duration, repeated_rate) in [
+        (Some(300), "cache write duration 300"),
+        (None, "the cache write rate without a duration"),
+    ] {
+        let mut document: serde_json::Value =
+            serde_json::from_str(&pricing_catalog_json("test-model")).unwrap();
+        document["entries"][0]["rates"]["cache_write_rates"] = serde_json::json!([
+            {"duration": duration, "per_million": 3.75},
+            {"duration": duration, "per_million": 4.0}
+        ]);
+        std::fs::write(&catalog, document.to_string()).unwrap();
+
+        let output = Command::new(gateway_bin())
+            .args(["model-pricing", "validate"])
+            .arg(&catalog)
+            .output()
+            .unwrap();
+
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let expected =
+            format!("model pricing entry 0 repeats {repeated_rate} at rates.cache_write_rates[1]");
+        assert!(stderr.contains(&expected), "stderr was:\n{stderr}");
+    }
 }
 
 #[test]
@@ -3439,6 +3992,73 @@ fn cli_pi_shortcut_prepares_a_pi_launch_with_the_extension() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn cli_pi_launch_warns_for_unverified_versions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let executable = temp.path().join("pi");
+    let config = temp.path().join("config.toml");
+    let plugins = temp.path().join("plugins.toml");
+    let extension = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/pi-extension");
+    std::fs::write(
+        &config,
+        format!(
+            "[agents.pi]\ncommand = {}\n",
+            toml_basic_string(executable.to_str().unwrap())
+        ),
+    )
+    .unwrap();
+    std::fs::write(&plugins, "version = 1\ncomponents = []\n").unwrap();
+
+    for (version, exit_code, unverified) in
+        [("1.6.0", 0, false), ("1.6.1", 0, true), ("2.0.0", 7, true)]
+    {
+        std::fs::write(
+            &executable,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then printf '%s\\n' '{version}'; exit 0; fi\nprintf 'pi child output\\n'\nexit {exit_code}\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let mut command = Command::new(gateway_bin());
+        command
+            .current_dir(temp.path())
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .env("NEMO_RELAY_PI_EXTENSION", &extension)
+            .env("PI_CODING_AGENT_DIR", temp.path().join("pi-home"))
+            .arg("--config")
+            .arg(&config)
+            .arg("--plugin-config-path")
+            .arg(&plugins)
+            .arg("pi");
+        // Keep subprocess profiles in the coverage runner's output directory.
+        if let Some(profile_file) = std::env::var_os("LLVM_PROFILE_FILE") {
+            command.env("LLVM_PROFILE_FILE", profile_file);
+        }
+        let output = command.output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(exit_code), "{version}: {stderr}");
+        assert_eq!(output.stdout, b"pi child output\n", "{version}: {stderr}");
+        if unverified {
+            assert!(
+                stderr.contains(&format!("warning: pi {version} is unverified.")),
+                "{version}: {stderr}"
+            );
+            assert!(stderr.contains("verified pi 1.6.0"), "{stderr}");
+        } else {
+            assert!(!stderr.contains("unverified"), "{version}: {stderr}");
+        }
+    }
+}
+
 #[test]
 fn cli_rejects_removed_cursor_entry_points() {
     let output = Command::new(gateway_bin()).arg("cursor").output().unwrap();
@@ -3601,12 +4221,158 @@ fn cli_doctor_plugin_accepts_json_flag() {
     );
 }
 
+fn sidecar_check(checks: &serde_json::Value) -> &serde_json::Value {
+    checks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["name"] == "Sidecar health")
+        .expect("missing sidecar health check")
+}
+
+fn write_doctor_integration_fixtures(home: &Path, bind: SocketAddr) {
+    use serde_json::json;
+
+    let install_dir = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/nemo-relay/plugins")
+    } else {
+        home.join("nemo-relay/plugins")
+    };
+    for host in ["codex", "claude-code"] {
+        let marketplace = install_dir.join(format!("{host}-marketplace"));
+        let plugin = marketplace.join("plugins/nemo-relay-plugin");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(
+            plugin.join(".nemo-relay-generation"),
+            format!("{ACTIVE_GENERATION_TOKEN}\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            install_dir.join(format!("{host}.json")),
+            json!({ "marketplaceRoot": marketplace, "pluginRoot": plugin }).to_string(),
+        )
+        .unwrap();
+        let server = json!({ "env": { "NEMO_RELAY_GATEWAY_BIND": bind.to_string() } });
+        let manifest = if host == "codex" {
+            json!({ "nemo-relay": server })
+        } else {
+            json!({ "mcpServers": { "nemo-relay": server } })
+        };
+        std::fs::write(plugin.join(".mcp.json"), manifest.to_string()).unwrap();
+    }
+}
+
+fn run_integration_doctor(home: &Path, args: &[&str]) -> Output {
+    Command::new(gateway_bin())
+        .current_dir(home)
+        .env("HOME", home)
+        .env("LOCALAPPDATA", home)
+        .env("XDG_DATA_HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .env("XDG_RUNTIME_DIR", home.join("runtime"))
+        .env("TMPDIR", home)
+        .env("PATH", home)
+        .arg("doctor")
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn integration_doctor_report(home: &Path, args: &[&str]) -> serde_json::Value {
+    serde_json::from_slice(&run_integration_doctor(home, args).stdout).unwrap()
+}
+
+fn assert_doctor_skips_the_sidecar_probe(home: &Path, foreign: &TcpListener) {
+    let output = integration_doctor_report(home, &["--offline", "--json"]);
+    let plugins = output["host_plugins"].as_array().unwrap();
+    assert_eq!(plugins.len(), 2);
+    for plugin in plugins {
+        let check = sidecar_check(&plugin["checks"]);
+        assert_eq!(check["ok"], true);
+        assert_eq!(check["details"], "skipped in offline mode");
+    }
+
+    let output = integration_doctor_report(home, &["--plugin", "codex", "--offline", "--json"]);
+    assert_eq!(output["checks"]["sidecar_health"], "not_checked_offline");
+    foreign.set_nonblocking(true).unwrap();
+    assert_eq!(
+        foreign.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+fn assert_doctor_reports_conflict_in_json(home: &Path, bind: SocketAddr, remediation: &str) {
+    let output = integration_doctor_report(home, &["--json"]);
+    let plugins = output["host_plugins"].as_array().unwrap();
+    assert_eq!(plugins.len(), 2);
+    for plugin in plugins {
+        let check = sidecar_check(&plugin["checks"]);
+        assert_eq!(check["ok"], false);
+        let details = check["details"].as_str().unwrap();
+        assert!(details.contains(&format!("http://{bind}")), "{details}");
+        assert!(details.contains(remediation), "{details}");
+        if listeners::IS_OS_SUPPORTED {
+            let pid = std::process::id();
+            assert!(details.contains(&format!("PID {pid}")), "{details}");
+        }
+    }
+
+    let output = integration_doctor_report(home, &["--plugin", "codex", "--json"]);
+    assert_eq!(output["ok"], false);
+    assert_eq!(output["checks"]["sidecar_health"], "port_conflict");
+}
+
+#[test]
+fn cli_doctor_reports_the_installed_integrations_gateway_port_conflict() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = foreign.local_addr().unwrap();
+    write_doctor_integration_fixtures(home, bind);
+    assert_doctor_skips_the_sidecar_probe(home, &foreign);
+
+    let remediation = "stop that service or configure another port";
+    let output = run_integration_doctor(home, &[]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains(remediation), "{text}");
+    assert!(!text.contains("All checks passed"), "{text}");
+
+    let output = run_integration_doctor(home, &["--plugin", "codex"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("Sidecar health: failed"), "{text}");
+    assert!(text.contains(remediation), "{text}");
+
+    assert_doctor_reports_conflict_in_json(home, bind, remediation);
+    assert!(
+        !home
+            .join("xdg/nemo-relay/bootstrap/fingerprint-hmac.key")
+            .exists()
+    );
+
+    drop(foreign);
+    let codex_json = ["--plugin", "codex", "--json"];
+    let output = integration_doctor_report(home, &codex_json);
+    assert_eq!(output["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert_eq!(sidecar_check(&output["readiness_checks"])["ok"], true);
+
+    let (mut mcp, stdin) = start_mcp_client_with_idle_timeout(home, bind, "30");
+    let owner = wait_for_owned_sidecar(home, None);
+    let healthy = integration_doctor_report(home, &codex_json);
+    drop(stdin);
+    let mcp_exit = wait_child(&mut mcp);
+    stop_owned_sidecar(&owner);
+    assert!(mcp_exit.success());
+    assert_eq!(healthy["checks"]["sidecar_health"], "running");
+    assert_eq!(sidecar_check(&healthy["readiness_checks"])["ok"], true);
+}
+
 #[test]
 fn cli_easy_path_invokes_setup_when_no_config_found() {
     // When no config exists anywhere, the easy path fires setup. In a non-TTY test
     // context the setup errors with a clear "requires a TTY" message; that's the contract
-    // we lock in here. Interactive testing of setup itself lives in the unit tests
-    // (build_config, save_config) since spawning real prompt UI from cargo-test is brittle.
+    // we lock in here. The setup unit tests cover how selections are applied and saved.
     let temp = tempfile::tempdir().unwrap();
     let xdg = temp.path().join("xdg");
     std::fs::create_dir_all(&xdg).unwrap();
@@ -3811,26 +4577,31 @@ fn cli_doctor_json_reports_a_missing_explicit_logging_config() {
     std::fs::create_dir_all(&xdg).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
-        .current_dir(&cwd)
-        .env("XDG_CONFIG_HOME", &xdg)
-        .env("HOME", temp.path())
-        .args(["--log-config-path"])
-        .arg(&config)
-        .args(["doctor", "--json"])
-        .output()
-        .unwrap();
+    let runtime_config = temp.path().join("config.toml");
+    for text in ["", "[upstream]\nmisspeled = 1\n"] {
+        std::fs::write(&runtime_config, text).unwrap();
+        let output = Command::new(gateway_bin())
+            .current_dir(&cwd)
+            .env("XDG_CONFIG_HOME", &xdg)
+            .env("HOME", temp.path())
+            .arg("--config")
+            .arg(&runtime_config)
+            .arg("--log-config-path")
+            .arg(&config)
+            .args(["doctor", "--json"])
+            .output()
+            .unwrap();
 
-    assert!(!output.status.success());
-    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    let resolution = &report["configuration"]["resolution"];
-    assert_eq!(resolution["status"], "fail");
-    assert!(
-        resolution["details"]
-            .as_str()
-            .unwrap()
-            .contains(config.to_str().unwrap())
-    );
+        assert!(!output.status.success());
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let resolution = &report["configuration"]["resolution"];
+        assert_eq!(resolution["status"], "fail");
+        let details = resolution["details"].as_str().unwrap();
+        assert!(details.contains(config.to_str().unwrap()));
+        if !text.is_empty() {
+            assert!(details.contains("unknown keys ignored: upstream.misspeled"));
+        }
+    }
 }
 
 #[test]
@@ -6682,13 +7453,14 @@ fn cli_pi_extension_forwarding_authenticates_standalone_hooks_and_preserves_verd
     wait_for_port_open(address);
     assert_eq!(relay_health(address)["status"], "ok");
     let gateway_url = format!("http://{address}");
-    let forward = |client: &str, event: &str| {
-        let mut child = Command::new(gateway_bin())
+    let command = |client: &str, url: &str| {
+        let mut command = Command::new(gateway_bin());
+        command
             .args([
                 "hook-forward",
                 "pi",
                 "--gateway-url",
-                &gateway_url,
+                url,
                 "--pi-extension-client",
                 client,
                 "--fail-closed",
@@ -6698,9 +7470,11 @@ fn cli_pi_extension_forwarding_authenticates_standalone_hooks_and_preserves_verd
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::piped());
+        command
+    };
+    let forward = |client: &str, event: &str| {
+        let mut child = command(client, &gateway_url).spawn().unwrap();
         let payload = serde_json::json!({"session_id": "pi-wire-victim", "hook_event_name": event});
         child
             .stdin
@@ -6720,7 +7494,162 @@ fn cli_pi_extension_forwarding_authenticates_standalone_hooks_and_preserves_verd
     assert_eq!(started["status"], 200);
     assert_eq!(started["body"], "{}");
     assert_eq!(forward("attacker", "session_shutdown")["status"], 401);
-    assert_eq!(forward("victim", "session_shutdown")["status"], 200);
+
+    let stream = |client: &str, url: &str, frames: &[u8]| {
+        let mut child = command(client, url)
+            .arg("--pi-extension-stream")
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(frames).unwrap();
+        wait_child_with_output(child)
+    };
+    let verdicts = |output: Output| {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        BufReader::new(output.stdout.as_slice())
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(&line.unwrap()).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let frame = |session, event| {
+        format!(
+            "{}\n",
+            serde_json::json!({"session_id": session, "hook_event_name": event})
+        )
+    };
+    let shutdown = frame("pi-wire-victim", "session_shutdown");
+    let frames = format!("{shutdown}{shutdown}");
+    let refused = verdicts(stream("attacker", &gateway_url, frames.as_bytes()));
+    assert_eq!(refused.len(), 2);
+    assert!(refused.iter().all(|reply| reply["status"] == 401));
+
+    let start = frame("pi-wire-next", "session_start");
+    let joined = verdicts(stream(
+        "victim",
+        &gateway_url,
+        format!("{shutdown}{start}").as_bytes(),
+    ));
+    assert_eq!(joined, vec![started.clone(), started]);
+
+    for (frame, diagnostic) in [
+        (b"{}".as_slice(), "invalid or oversized Pi hook frame"),
+        (b"\xff\n".as_slice(), "Pi hook frame is not UTF-8"),
+    ] {
+        let invalid = stream("victim", &gateway_url, frame);
+        assert!(!invalid.status.success());
+        assert!(
+            String::from_utf8_lossy(&invalid.stderr).contains(diagnostic),
+            "{}",
+            String::from_utf8_lossy(&invalid.stderr)
+        );
+    }
+
+    // A listener that closes the connection before the bootstrap reply produces a transport
+    // fault for this frame, with the CLI still exiting cleanly on stdin EOF.
+    let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
+    let foreign_url = format!("http://{}", foreign.local_addr().unwrap());
+    let closer = thread::spawn(move || drop(foreign.accept().unwrap()));
+    let faults = verdicts(stream("victim", &foreign_url, start.as_bytes()));
+    closer.join().unwrap();
+    assert_eq!(faults.len(), 1);
+    assert!(faults[0]["transportError"].is_string());
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn cli_oidc_url_overrides_explain_ignored_sign_in() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config.toml");
+    for (provider, env_name, check_name) in [
+        ("openai", "NEMO_RELAY_OPENAI_BASE_URL", "OpenAI auth"),
+        (
+            "anthropic",
+            "NEMO_RELAY_ANTHROPIC_BASE_URL",
+            "Anthropic auth",
+        ),
+    ] {
+        for (configured, endpoint, ignored) in [
+            (true, "https://configured.example", false),
+            (true, "https://replacement.example", true),
+            (false, "https://replacement.example", false),
+        ] {
+            let mut text =
+                format!("[upstream]\n{provider}_base_url = 'https://configured.example'\n");
+            if configured {
+                text.push_str(&format!(
+                    "[upstream.{provider}_oidc]\nissuer = 'https://issuer.example'\nclient_id = 'relay'\n"
+                ));
+            }
+            std::fs::write(&config, text).unwrap();
+            let command = || {
+                let mut command = Command::new(gateway_bin());
+                command
+                    .current_dir(temp.path())
+                    .env("HOME", temp.path())
+                    .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                    .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+                    .env(
+                        "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                        temp.path().join("system"),
+                    )
+                    .env_remove("NEMO_RELAY_OPENAI_BASE_URL")
+                    .env_remove("NEMO_RELAY_ANTHROPIC_BASE_URL")
+                    .env_remove("NEMO_RELAY_OPENAI_AUTH_HEADER")
+                    .env_remove("NEMO_RELAY_ANTHROPIC_AUTH_HEADER")
+                    .env_remove("OPENAI_API_KEY")
+                    .env_remove("ANTHROPIC_API_KEY")
+                    .env(env_name, endpoint)
+                    .args(["--config", config.to_str().unwrap()]);
+                command
+            };
+            for selection in [vec![], vec!["--provider", provider]] {
+                let output = command()
+                    .args(["auth", "token"])
+                    .args(selection)
+                    .output()
+                    .unwrap();
+                assert!(!output.status.success());
+                let error = String::from_utf8_lossy(&output.stderr);
+                assert_eq!(error.contains(env_name), ignored, "{error}");
+                if ignored {
+                    assert!(
+                        error.contains(&format!("upstream.{provider}_oidc")),
+                        "{error}"
+                    );
+                    assert!(error.contains("unset"), "{error}");
+                    assert!(!error.contains("add one"), "{error}");
+                }
+            }
+            let output = command()
+                .args(["doctor", "--json", "--offline"])
+                .output()
+                .unwrap();
+            let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                report["configuration"]["upstream_auth"][provider],
+                if configured && !ignored {
+                    "configured"
+                } else {
+                    "unset"
+                }
+            );
+            let check = report["configuration"]["upstream_auth"]["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|check| check["name"] == check_name)
+                .unwrap();
+            let details = check["details"].as_str().unwrap();
+            assert_eq!(details.contains(env_name), ignored, "{check}");
+            if ignored {
+                assert_eq!(check["status"], "warn");
+                assert!(details.contains("unset"), "{details}");
+            }
+        }
+    }
 }
 
 #[cfg(feature = "__skip-implicit-config")]

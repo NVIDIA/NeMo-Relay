@@ -5,6 +5,7 @@
 name = "nemo-relay-node"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Node.js native bindings for NeMo Relay built with napi-rs."

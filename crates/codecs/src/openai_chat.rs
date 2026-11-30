@@ -6,11 +6,18 @@
 //! Implements [`LlmCodec`] (request decode/encode) and [`LlmResponseCodec`]
 //! (response decode) for the OpenAI Chat Completions format.
 
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
 use serde::Deserialize;
+use tokio_stream::Stream;
 
 use nemo_relay_types::Json;
 use nemo_relay_types::api::llm::LlmRequest;
-use nemo_relay_types::api::runtime::{BuiltinLlmCodec, LlmCodecIdentity};
+use nemo_relay_types::api::runtime::{
+    BuiltinLlmCodec, LlmCodecIdentity, LlmJsonStream, LlmStreamInner,
+};
 use nemo_relay_types::error::{FlowError, Result};
 
 use super::request::{
@@ -70,7 +77,31 @@ struct RawChoice {
 #[derive(Deserialize)]
 struct RawMessage {
     content: Option<String>,
+    refusal: Option<String>,
     tool_calls: Option<Vec<RawToolCall>>,
+}
+
+impl RawMessage {
+    fn take_content(&mut self) -> Option<MessageContent> {
+        match (self.content.take(), self.refusal.take()) {
+            (None, None) => None,
+            (Some(text), None) => Some(MessageContent::Text(text)),
+            (text, Some(refusal)) => {
+                let mut parts = Vec::with_capacity(1 + usize::from(text.is_some()));
+                if let Some(text) = text {
+                    parts.push(ContentPart::Text {
+                        text,
+                        extra: Default::default(),
+                    });
+                }
+                parts.push(ContentPart::Refusal {
+                    refusal,
+                    extra: Default::default(),
+                });
+                Some(MessageContent::Parts(parts))
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -1117,6 +1148,10 @@ fn patch_chat_api_fields(
 // ---------------------------------------------------------------------------
 
 impl LlmResponseCodec for OpenAIChatCodec {
+    fn redaction(&self) -> Option<&dyn nemo_relay_types::codec::redaction::LlmResponseRedaction> {
+        Some(self)
+    }
+
     fn codec_identity(&self) -> LlmCodecIdentity {
         LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
     }
@@ -1132,8 +1167,7 @@ impl LlmResponseCodec for OpenAIChatCodec {
         let message = choice
             .as_mut()
             .and_then(|c| c.message.as_mut())
-            .and_then(|m| m.content.take())
-            .map(super::request::MessageContent::Text);
+            .and_then(RawMessage::take_content);
 
         // Map tool calls, skipping entries that lack a usable function body.
         // Some providers (proxies, vLLM, NIM) may return partial tool_calls
@@ -1213,6 +1247,10 @@ impl LlmResponseCodec for OpenAIChatCodec {
 // ---------------------------------------------------------------------------
 
 impl LlmCodec for OpenAIChatCodec {
+    fn redaction(&self) -> Option<&dyn nemo_relay_types::codec::redaction::LlmRequestRedaction> {
+        Some(self)
+    }
+
     fn codec_identity(&self) -> LlmCodecIdentity {
         LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
     }
@@ -1431,13 +1469,16 @@ fn json_f64(v: f64) -> Json {
 ///
 /// Chat Completions streams untyped SSE chunks of `{choices: [{index, delta: {...},
 /// finish_reason: ...}]}`. Each delta may carry a `role` (typically only on the first chunk),
-/// incremental `content` text, or partial `tool_calls` whose `function.arguments` stream as a
+/// incremental `content` or `refusal` text, or partial `tool_calls` whose `function.arguments` stream as a
 /// JSON-encoded string fragment-by-fragment. Top-level fields (`id`, `model`, `created`) are
 /// repeated on every chunk; we capture them once. Final-chunk `usage` is preserved when emitted
 /// (only sent when `stream_options.include_usage` is set on the request).
 ///
 /// The OpenAI `[DONE]` end-of-stream sentinel is dropped by the SSE event decoder before
 /// reaching the collector, so this codec never sees it.
+///
+/// Use [`StreamingCodec::validate_stream`](nemo_relay_types::codec::streaming::StreamingCodec::validate_stream)
+/// to report provider errors carried in top-level `error` objects.
 ///
 /// Internal state lives behind `Arc<Mutex<...>>` so the `&self`-produced collector and finalizer
 /// closures share access. Each instance is single-use because [`LlmFinalizerFn`] consumes the
@@ -1464,6 +1505,16 @@ impl Default for OpenAIChatStreamingCodec {
 }
 
 impl nemo_relay_types::codec::streaming::StreamingCodec for OpenAIChatStreamingCodec {
+    /// Reports provider errors and rejects EOF before every observed choice has finished.
+    fn validate_stream(&self, stream: LlmJsonStream) -> LlmJsonStream {
+        LlmJsonStream::from_closeable(ChatCompletionStream {
+            inner: stream,
+            provider_error: None,
+            choice_completion: Default::default(),
+            ended: false,
+        })
+    }
+
     fn collector(&self) -> nemo_relay_types::api::runtime::LlmCollectorFn {
         let state = std::sync::Arc::clone(&self.state);
         Box::new(move |event: Json| -> Result<()> {
@@ -1497,12 +1548,128 @@ impl nemo_relay_types::codec::streaming::StreamingCodec for OpenAIChatStreamingC
     }
 }
 
+struct ChatCompletionStream {
+    inner: LlmJsonStream,
+    provider_error: Option<FlowError>,
+    // Track forwarded choices independently of when middleware feeds the collector.
+    choice_completion: std::collections::BTreeMap<u64, bool>,
+    ended: bool,
+}
+
+impl Stream for ChatCompletionStream {
+    type Item = Result<Json>;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        if this.ended {
+            return Poll::Ready(None);
+        }
+        if let Some(error) = this.provider_error.take() {
+            this.ended = true;
+            return Poll::Ready(Some(Err(error)));
+        }
+        match Pin::new(&mut this.inner).poll_next(cx) {
+            Poll::Ready(Some(Ok(event))) => {
+                if let Some(error) = event.get("error").filter(|error| error.is_object()) {
+                    this.provider_error = Some(chat_stream_error(error));
+                } else if let Some(choices) = event.get("choices").and_then(Json::as_array) {
+                    for choice in choices {
+                        let index = choice.get("index").and_then(Json::as_u64).unwrap_or(0);
+                        let finished = this.choice_completion.entry(index).or_default();
+                        // Completion is sticky; audio can end with only an expiry update.
+                        *finished |= choice
+                            .get("finish_reason")
+                            .and_then(Json::as_str)
+                            .is_some_and(|reason| !reason.is_empty())
+                            || choice.get("delta").is_some_and(is_audio_done_delta);
+                    }
+                }
+                Poll::Ready(Some(Ok(event)))
+            }
+            Poll::Ready(None) => {
+                this.ended = true;
+                if !this.choice_completion.is_empty()
+                    && this.choice_completion.values().all(|finished| *finished)
+                {
+                    Poll::Ready(None)
+                } else {
+                    log::warn!(
+                        target: "nemo_relay.runtime",
+                        event = "llm_stream_incomplete",
+                        reason = "unfinished_choices";
+                        "OpenAI Chat stream ended before all choices finished"
+                    );
+                    Poll::Ready(Some(Err(FlowError::Internal(
+                        "OpenAI Chat stream ended before all choices finished".into(),
+                    ))))
+                }
+            }
+            Poll::Ready(Some(Err(error))) => {
+                this.ended = true;
+                Poll::Ready(Some(Err(error)))
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+// Audio can end with an expiry-only delta; SDK serialization may add null placeholders.
+fn is_audio_done_delta(delta: &Json) -> bool {
+    let Some(delta) = delta.as_object() else {
+        return false;
+    };
+    let Some(audio) = delta.get("audio").and_then(Json::as_object) else {
+        return false;
+    };
+    audio.get("expires_at").is_some_and(Json::is_number)
+        && ["id", "data", "transcript"]
+            .iter()
+            .all(|field| audio.get(*field).is_none_or(Json::is_null))
+        && delta
+            .iter()
+            .all(|(field, value)| field == "audio" || value.is_null())
+}
+
+fn chat_stream_error(error: &Json) -> FlowError {
+    let code = match error.get("code") {
+        Some(Json::String(code)) => code.clone(),
+        Some(Json::Number(code)) => code.to_string(),
+        _ => error
+            .get("type")
+            .and_then(Json::as_str)
+            .unwrap_or("error")
+            .to_owned(),
+    };
+    let message = error
+        .get("message")
+        .and_then(Json::as_str)
+        .unwrap_or("stream failed");
+    // Do not introduce a retryable upstream failure after output has been forwarded.
+    FlowError::Internal(format!("OpenAI Chat stream reported {code}: {message}"))
+}
+
+impl LlmStreamInner for ChatCompletionStream {
+    fn terminalize(self: Pin<&mut Self>) {
+        let this = self.get_mut();
+        this.ended = true;
+        this.inner.terminalize();
+    }
+
+    fn close(self: Pin<&mut Self>) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
+        let this = self.get_mut();
+        this.ended = true;
+        Box::pin(this.inner.close())
+    }
+}
+
 #[derive(Debug, Default)]
 struct OpenAIChatStreamingState {
     id: Option<String>,
     object: Option<String>,
     created: Option<u64>,
     model: Option<String>,
+    system_fingerprint: Option<String>,
+    service_tier: Option<String>,
     /// Per-choice accumulator keyed by `choice.index`. BTreeMap so finalize emits choices in
     /// stable order.
     choices: std::collections::BTreeMap<u64, ChoiceState>,
@@ -1515,10 +1682,16 @@ struct ChoiceState {
     role: Option<String>,
     content: String,
     has_content: bool,
+    /// Presence distinguishes an explicit empty refusal from no refusal.
+    refusal: Option<String>,
+    /// Non-standard reasoning text streamed by OpenAI-compatible servers, keyed by the delta field
+    /// name (`reasoning_content` or `reasoning`) so the assembled message keeps the wire name.
+    reasoning: std::collections::BTreeMap<&'static str, String>,
     /// Tool calls keyed by their `index` within the choice. Each tool call's `arguments` is
     /// streamed as a JSON-encoded string accumulated fragment-by-fragment.
     tool_calls: std::collections::BTreeMap<u64, ToolCallState>,
     finish_reason: Option<String>,
+    logprobs: Option<Json>,
 }
 
 #[derive(Debug, Default)]
@@ -1565,6 +1738,16 @@ impl OpenAIChatStreamingState {
                 self.usage = Some(usage.clone());
             }
         }
+        for (field, target) in [
+            ("system_fingerprint", &mut self.system_fingerprint),
+            ("service_tier", &mut self.service_tier),
+        ] {
+            if target.is_none()
+                && let Some(value) = chunk.get(field).and_then(Json::as_str)
+            {
+                *target = Some(value.to_owned());
+            }
+        }
         let Some(choices) = chunk.get("choices").and_then(Json::as_array) else {
             return;
         };
@@ -1576,6 +1759,7 @@ impl OpenAIChatStreamingState {
     fn observe_choice(&mut self, choice: &Json) {
         let index = choice.get("index").and_then(Json::as_u64).unwrap_or(0);
         let entry = self.choices.entry(index).or_default();
+        entry.observe_logprobs(choice.get("logprobs"));
         entry.observe_finish_reason(choice);
         entry.observe_delta(choice.get("delta"));
     }
@@ -1602,6 +1786,14 @@ impl OpenAIChatStreamingState {
         if let Some(model) = self.model {
             output.insert("model".to_string(), Json::String(model));
         }
+        for (field, value) in [
+            ("system_fingerprint", self.system_fingerprint),
+            ("service_tier", self.service_tier),
+        ] {
+            if let Some(value) = value {
+                output.insert(field.to_owned(), Json::String(value));
+            }
+        }
         let choices: Vec<Json> = self
             .choices
             .into_iter()
@@ -1616,6 +1808,36 @@ impl OpenAIChatStreamingState {
 }
 
 impl ChoiceState {
+    fn observe_logprobs(&mut self, update: Option<&Json>) {
+        let Some(update) = update.filter(|value| !value.is_null()) else {
+            return;
+        };
+        if let (Some(Json::Object(current)), Json::Object(update)) = (&mut self.logprobs, update) {
+            for (key, value) in update {
+                if matches!(key.as_str(), "content" | "refusal") {
+                    if let Some(entries) = value.as_array() {
+                        let target = current
+                            .entry(key.clone())
+                            .or_insert_with(|| Json::Array(Vec::new()));
+                        if let Some(target) = target.as_array_mut() {
+                            target.extend(entries.iter().cloned());
+                        } else {
+                            *target = value.clone();
+                        }
+                        continue;
+                    }
+                    // Usage/finish chunks can carry null fields after the actual entries.
+                    if value.is_null() && current.contains_key(key) {
+                        continue;
+                    }
+                }
+                current.insert(key.clone(), value.clone());
+            }
+        } else {
+            self.logprobs = Some(update.clone());
+        }
+    }
+
     fn observe_finish_reason(&mut self, choice: &Json) {
         if let Some(reason) = choice.get("finish_reason").and_then(Json::as_str) {
             self.finish_reason = Some(reason.to_string());
@@ -1632,6 +1854,16 @@ impl ChoiceState {
         if let Some(content) = delta.get("content").and_then(Json::as_str) {
             self.content.push_str(content);
             self.has_content = true;
+        }
+        if let Some(refusal) = delta.get("refusal").and_then(Json::as_str) {
+            self.refusal
+                .get_or_insert_with(String::new)
+                .push_str(refusal);
+        }
+        for field in ["reasoning_content", "reasoning"] {
+            if let Some(reasoning) = delta.get(field).and_then(Json::as_str) {
+                self.reasoning.entry(field).or_default().push_str(reasoning);
+            }
         }
         self.observe_tool_calls(delta);
     }
@@ -1672,6 +1904,12 @@ impl ChoiceState {
         } else {
             message.insert("content".to_string(), Json::Null);
         }
+        if let Some(refusal) = self.refusal {
+            message.insert("refusal".to_string(), Json::String(refusal));
+        }
+        for (field, reasoning) in self.reasoning {
+            message.insert(field.to_string(), Json::String(reasoning));
+        }
         if !self.tool_calls.is_empty() {
             let tool_calls: Vec<Json> = self
                 .tool_calls
@@ -1683,6 +1921,9 @@ impl ChoiceState {
         let mut choice = serde_json::Map::new();
         choice.insert("index".to_string(), Json::Number(index.into()));
         choice.insert("message".to_string(), Json::Object(message));
+        if let Some(logprobs) = self.logprobs {
+            choice.insert("logprobs".to_owned(), logprobs);
+        }
         if let Some(reason) = self.finish_reason {
             choice.insert("finish_reason".to_string(), Json::String(reason));
         } else {

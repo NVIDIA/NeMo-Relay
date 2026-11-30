@@ -432,9 +432,11 @@ async fn worker_service_enforces_auth_and_reports_registrations() {
         .expect("shutdown returns ack")
         .into_inner();
     assert!(shutdown == pb::ShutdownResponse::default());
-    assert!(shutdown == pb::ShutdownResponse::default());
-
-    handle.abort();
+    tokio::time::timeout(Duration::from_secs(5), handle)
+        .await
+        .expect("shutdown stops the worker")
+        .expect("worker task joins")
+        .expect("worker exits cleanly");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1671,6 +1673,72 @@ async fn worker_service_validates_env_and_endpoints() {
         .expect_err("unix endpoint with missing parent fails during bind");
         assert_error_contains(bind_err, "failed to bind worker socket");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tool_execution_context_reaches_rust_worker_without_becoming_continuation_args() {
+    struct ContextPlugin;
+    impl WorkerPlugin for ContextPlugin {
+        fn plugin_kind(&self) -> &str {
+            "tool.context"
+        }
+        fn allows_multiple_components(&self) -> bool {
+            false
+        }
+        fn register<'a>(
+            &'a self,
+            _config: &'a serde_json::Map<String, Json>,
+            ctx: &'a mut PluginContext,
+        ) -> nemo_relay_worker::PluginFuture<'a, ()> {
+            Box::pin(async move {
+                ctx.register_tool_execution_intercept("context", 0, |context, next| async move {
+                    assert_eq!(context.args(), &json!({"query": "test"}));
+                    assert_eq!(context.tool_call_id(), Some("provider-call"));
+                    assert_eq!(
+                        context.execution_context().map(|value| value.to_json()),
+                        Some(json!({"data": {"operation": {"attempt": 1}, "integer": u64::MAX}}))
+                    );
+                    assert!(!format!("{context:?}").contains("attempt"));
+                    let downstream = next.call(context.into_args()).await?;
+                    Ok(ToolExecutionInterceptOutcome::from(downstream))
+                });
+                Ok(())
+            })
+        }
+    }
+    let host = MockHost::default();
+    let (host_handle, endpoint) = spawn_host(host.clone()).await;
+    let (worker_handle, mut client) = spawn_worker(Arc::new(ContextPlugin), endpoint).await;
+    register_plugin(&mut client).await;
+    let mut request = tool_invoke(
+        "context",
+        RegistrationSurface::ToolExecutionIntercept,
+        json!({"query": "test"}),
+    );
+    let Some(Payload::Tool(tool)) = request.payload.as_mut() else {
+        panic!("expected tool")
+    };
+    tool.tool_call_id = Some("provider-call".into());
+    tool.execution_context = Some(
+        conversions::encode(
+            nemo_relay_types::api::tool::ApplicationExecutionContext::try_from(
+                json!({"data": {"operation": {"attempt": 1}, "integer": u64::MAX}}),
+            )
+            .unwrap(),
+        )
+        .unwrap(),
+    );
+    let outcome = invoke_tool_execution(&mut client, request).await;
+    assert_eq!(outcome.result, json!({"next": "tool"}));
+    let next_requests = host.tool_next_requests.lock().unwrap();
+    assert_eq!(next_requests.len(), 1);
+    assert_eq!(
+        conversions::decode::<Json, _>(next_requests[0].value.clone().unwrap()).unwrap(),
+        json!({"query": "test"})
+    );
+    drop(next_requests);
+    worker_handle.abort();
+    host_handle.abort();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -3121,6 +3189,7 @@ struct ScopeRequests {
 #[derive(Clone, Default)]
 struct MockHost {
     calls: Arc<Mutex<Vec<String>>>,
+    tool_next_requests: Arc<Mutex<Vec<ToolNextRequest>>>,
     logs: Arc<Mutex<Vec<LogRequest>>>,
     marks: Arc<Mutex<Vec<EmitMarkRequest>>>,
     failures: Arc<Mutex<MockHostFailures>>,
@@ -3130,6 +3199,8 @@ struct MockHost {
     registration_error: Arc<Mutex<Option<Status>>>,
     snapshot_error: Arc<Mutex<Option<Status>>>,
     snapshot_response: Arc<Mutex<Option<pb::GetCurrentScopeStackSnapshotResponse>>>,
+    content_response: Arc<Mutex<Option<pb::InspectLlmContentResponse>>>,
+    content_requests: Arc<Mutex<Vec<pb::InspectLlmContentRequest>>>,
 }
 
 impl MockHost {
@@ -3437,6 +3508,10 @@ impl RelayHostRuntime for MockHost {
         let request = request.into_inner();
         let credentials = request.credentials.as_ref().unwrap();
         authorize_host(&credentials.activation_id, &credentials.auth_token)?;
+        self.tool_next_requests
+            .lock()
+            .unwrap()
+            .push(request.clone());
         self.record(format!("tool_next:{}", request.continuation_id));
         if self.failures().tool_next {
             return Err(Status::internal((worker_error("tool next failed")).message));
@@ -3561,6 +3636,20 @@ impl RelayHostRuntime for MockHost {
                 wire_value(&json!({"headers": {}, "content": {}})).expect("encode LLM request"),
             )),
         }))
+    }
+
+    async fn inspect_llm_content(
+        &self,
+        request: Request<pb::InspectLlmContentRequest>,
+    ) -> std::result::Result<Response<pb::InspectLlmContentResponse>, Status> {
+        let request = request.into_inner();
+        let credentials = request.credentials.as_ref().unwrap();
+        authorize_host(&credentials.activation_id, &credentials.auth_token)?;
+        self.content_requests.lock().unwrap().push(request);
+        match self.content_response.lock().unwrap().clone() {
+            Some(response) => Ok(Response::new(response)),
+            None => Err(Status::unimplemented("old host fixture")),
+        }
     }
 
     async fn decode_llm_codec_response(
@@ -3846,6 +3935,7 @@ fn tool_invoke(
             tool_name: "tool".into(),
             value: Some(json_env(value)),
             tool_call_id: None,
+            execution_context: None,
         })),
         credentials: Some(pb::Credentials {
             activation_id: ACTIVATION_ID.into(),
@@ -4901,4 +4991,77 @@ async fn worker_registration_rpc_cancellation_releases_context_for_retry() {
         .unwrap();
     assert_eq!(plugin.calls.load(Ordering::SeqCst), 2);
     close_registration_worker(handle, &mut client).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn content_inspection_worker_uses_typed_host_snapshot_and_explicit_unsupported_error() {
+    use nemo_relay_types::codec::request::MessageContent;
+    use nemo_relay_worker::{ContentSelection, ContentSource};
+    struct ContentRuntime(Arc<Mutex<Option<PluginRuntime>>>);
+    impl WorkerPlugin for ContentRuntime {
+        fn plugin_kind(&self) -> &str {
+            "test.content"
+        }
+        fn register<'a>(
+            &'a self,
+            _: &serde_json::Map<String, Json>,
+            context: &'a mut PluginContext,
+        ) -> nemo_relay_worker::PluginFuture<'a, ()> {
+            Box::pin(async move {
+                *self.0.lock().unwrap() = context.runtime();
+                Ok(())
+            })
+        }
+    }
+    let captured = Arc::new(Mutex::new(None));
+    let host = MockHost::default();
+    let (host_handle, endpoint) = spawn_host(host.clone()).await;
+    let (worker_handle, mut client) =
+        spawn_worker(Arc::new(ContentRuntime(captured.clone())), endpoint).await;
+    register_plugin(&mut client).await;
+    let runtime = captured.lock().unwrap().take().unwrap();
+    let content = MessageContent::Text("local text must not replace host projection".into());
+    let error = runtime
+        .inspect_llm_content(ContentSource::Content(&content), ContentSelection::All)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("unsupported"));
+    *host.content_response.lock().unwrap() = Some(pb::InspectLlmContentResponse {
+        result: Some(pb::inspect_llm_content_response::Result::Snapshot(
+            pb::LlmContentSnapshot {
+                parts: vec![],
+                text_parts: vec!["host authoritative".into(), "".into()],
+            },
+        )),
+    });
+    let snapshot = runtime
+        .inspect_llm_content(ContentSource::Content(&content), ContentSelection::All)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(snapshot.text_parts, ["host authoritative", ""]);
+    assert!(snapshot.parts.is_empty());
+    *host.content_response.lock().unwrap() = Some(pb::InspectLlmContentResponse {
+        result: Some(pb::inspect_llm_content_response::Result::NoSelection(())),
+    });
+    assert!(
+        runtime
+            .inspect_llm_content(
+                ContentSource::Request(&Default::default()),
+                ContentSelection::LastMessage
+            )
+            .await
+            .unwrap()
+            .is_none()
+    );
+    *host.content_response.lock().unwrap() = Some(pb::InspectLlmContentResponse { result: None });
+    assert!(
+        runtime
+            .inspect_llm_content(ContentSource::Content(&content), ContentSelection::All)
+            .await
+            .is_err()
+    );
+    assert_eq!(host.content_requests.lock().unwrap().len(), 4);
+    worker_handle.abort();
+    host_handle.abort();
 }

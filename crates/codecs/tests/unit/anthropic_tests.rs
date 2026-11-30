@@ -768,7 +768,7 @@ fn test_decode_request_vllm_system_array_ignores_non_text_blocks() {
     let annotated = codec.decode(&request).unwrap();
     assert_eq!(
         annotated.system_prompt(),
-        Some("Only answer in one sentence.")
+        Some("Only answer in one sentence.".into())
     );
 }
 
@@ -831,7 +831,7 @@ fn test_decode_request_litellm_cache_control_blocks_preserved() {
     }));
     let annotated = codec.decode(&request).unwrap();
     // System text should still extract.
-    assert_eq!(annotated.system_prompt(), Some("Be terse"));
+    assert_eq!(annotated.system_prompt(), Some("Be terse".into()));
     // `system` is a modeled key in Anthropic decode and should not live in extra.
     assert!(annotated.extra.get("system").is_none());
     let Some(MessageContent::Parts(parts)) = &annotated.instructions else {
@@ -2366,4 +2366,46 @@ fn response_decode_preserves_retained_array_validation_and_unknown_fields() {
         other => panic!("unexpected response: {other:?}"),
     };
     assert_eq!(retained.as_ref(), response["content"].as_array());
+}
+
+#[test]
+fn anthropic_streaming_codec_keeps_message_start_usage_when_delta_reports_null() {
+    let codec = AnthropicMessagesStreamingCodec::new();
+    let mut collector = codec.collector();
+    collector(json!({
+        "type": "message_start",
+        "message": {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-sonnet-4-20250514",
+            "content": [],
+            "stop_reason": null,
+            "stop_sequence": null,
+            "usage": {
+                "input_tokens": 10,
+                "cache_creation_input_tokens": 200,
+                "cache_read_input_tokens": 900,
+                "output_tokens": 1
+            }
+        }
+    }))
+    .unwrap();
+    collector(json!({
+        "type": "message_delta",
+        "delta": {"stop_reason": "end_turn", "stop_sequence": null},
+        "usage": {
+            "input_tokens": null,
+            "cache_creation_input_tokens": null,
+            "cache_read_input_tokens": null,
+            "output_tokens": 15
+        }
+    }))
+    .unwrap();
+
+    let usage = &codec.finalizer()()["usage"];
+    assert_eq!(usage["input_tokens"], json!(10));
+    assert_eq!(usage["cache_creation_input_tokens"], json!(200));
+    assert_eq!(usage["cache_read_input_tokens"], json!(900));
+    assert_eq!(usage["output_tokens"], json!(15));
 }

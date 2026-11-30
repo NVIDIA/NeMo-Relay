@@ -17,6 +17,24 @@ grpc: Any = importlib.import_module("grpc")
 LIMITS_BY_NAME_ENV = "NEMO_RELAY_WORKER_MAX_MESSAGE_BYTES_BY_NAME"
 CALLBACK_METADATA = "nemo-relay-worker-callback-bin"
 CALLBACK_NAME: contextvars.ContextVar[str | None] = contextvars.ContextVar("worker_callback_name", default=None)
+_WORKER_INVOKE = "/nvidia.nemo.relay.worker.v1.PluginWorkerService/Invoke"
+_ENCODE_LLM_REQUEST = "/nvidia.nemo.relay.worker.v1.RelayHostRuntimeService/EncodeLlmCodecRequest"
+
+
+def paired_request_transport_limit(limit: int) -> int:
+    return min(2 * limit, 2_147_483_647)
+
+
+def _size_error(size: int, limit: int) -> str:
+    return (
+        f"worker gRPC message exceeds the configured limit of {limit} bytes ({size} bytes). "
+        "Set load.max_message_bytes.default_bytes or load.max_message_bytes.by_name"
+    )
+
+
+def _request_representation_size(size: int, provider: Any, annotated: Any) -> int:
+    # Count the shared envelope against both representations, as the Rust host does.
+    return size - min(provider.ByteSize(), annotated.ByteSize())
 
 
 def named_message_limits() -> dict[str, int]:
@@ -51,20 +69,22 @@ class RpcHostChannel:
         self._default = default
         self._by_name = by_name
         self._authority = authority
-        self._channels: dict[int, Any] = {}
+        self._channels: dict[tuple[int, int], Any] = {}
+        if not by_name:
+            self._channel(default, default)
 
-    def _channel(self, callback: str | None) -> Any:
-        limit = self._by_name.get(callback or "", self._default)
-        if limit not in self._channels:
-            self._channels[limit] = grpc.aio.insecure_channel(
+    def _channel(self, receive: int, send: int) -> Any:
+        key = (receive, send)
+        if key not in self._channels:
+            self._channels[key] = grpc.aio.insecure_channel(
                 self._target,
                 options=(
-                    ("grpc.max_receive_message_length", limit),
-                    ("grpc.max_send_message_length", limit),
+                    ("grpc.max_receive_message_length", receive),
+                    ("grpc.max_send_message_length", send),
                     *self._authority,
                 ),
             )
-        return self._channels[limit]
+        return self._channels[key]
 
     def unary_unary(self, method: str, *args: Any, **kwargs: Any) -> Any:
         return self._callable("unary_unary", method, args, kwargs)
@@ -85,7 +105,17 @@ class RpcHostChannel:
             forwarded = tuple((key, value) for key, value in (metadata or ()) if key != CALLBACK_METADATA)
             if callback is not None:
                 forwarded += ((CALLBACK_METADATA, callback.encode("utf-8")),)
-            rpc = getattr(self._channel(callback), kind)(method, *args, **kwargs)
+            limit = self._by_name.get(callback or "", self._default)
+            send = limit
+            if method == _ENCODE_LLM_REQUEST:
+                send = paired_request_transport_limit(limit)
+                size = request.ByteSize()
+                representation = _request_representation_size(size, request.original_request, request.annotated_request)
+                if representation > limit:
+                    raise ValueError(_size_error(representation, limit))
+                if size > send:
+                    raise ValueError(_size_error(size, send))
+            rpc = getattr(self._channel(limit, send), kind)(method, *args, **kwargs)
             return rpc(
                 request,
                 timeout=timeout,
@@ -123,19 +153,30 @@ class MessageLimitInterceptor(grpc.aio.ServerInterceptor):
 
     async def intercept_service(self, continuation: Any, details: Any) -> Any:
         handler = await continuation(details)
-        if handler is None:
-            return None
+        # The standard health Watch uses context.write rather than an async iterator.
+        if handler is None or details.method == "/grpc.health.v1.Health/Watch":
+            return handler
         method = details.method.rsplit("/", 1)[-1]
         worker = details.method.startswith("/nvidia.nemo.relay.worker.v1.PluginWorkerService/")
         invocation = worker and method in ("Invoke", "InvokeStream")
+        paired = details.method == _WORKER_INVOKE
         callback = _callback_name(details)
         limit = self._by_name.get(callback or "", self._default) if not worker or invocation else self._default
 
+        transport_limit = paired_request_transport_limit(limit) if paired else limit
+
         def deserialize(raw: bytes) -> Any:
-            return _OversizedRequest(len(raw)) if len(raw) > limit else handler.request_deserializer(raw)
+            if len(raw) > transport_limit:
+                return _OversizedRequest(len(raw))
+            request = handler.request_deserializer(raw)
+            size = len(raw)
+            if paired and request.HasField("llm_request_intercept"):
+                payload = request.llm_request_intercept
+                size = _request_representation_size(size, payload.request, payload.annotated_request)
+            return _OversizedRequest(size) if size > limit else request
 
         async def reject(context: Any, size: int) -> None:
-            await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, f"message larger than max ({size} vs. {limit})")
+            await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, _size_error(size, limit))
 
         async def validate(request: Any, context: Any) -> None:
             if isinstance(request, _OversizedRequest):
@@ -151,8 +192,15 @@ class MessageLimitInterceptor(grpc.aio.ServerInterceptor):
         async def unary(request: Any, context: Any) -> Any:
             await validate(request, context)
             response = await handler.unary_unary(request, context)
-            if response.ByteSize() > limit:
-                await reject(context, response.ByteSize())
+            wire_size = response.ByteSize()
+            size = wire_size
+            if paired and response.HasField("llm_request_outcome"):
+                outcome = response.llm_request_outcome
+                size = _request_representation_size(size, outcome.request, outcome.annotated_request)
+            if size > limit:
+                await reject(context, size)
+            if wire_size > transport_limit:
+                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, _size_error(wire_size, transport_limit))
             return response
 
         async def stream(request: Any, context: Any) -> Any:

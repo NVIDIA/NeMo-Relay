@@ -1,6 +1,6 @@
 ---
 title: "Wrap Tool Calls"
-description: ""
+description: "Wrap framework-owned tool calls with managed NeMo Relay execution while preserving framework return behavior."
 position: 3
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -40,6 +40,11 @@ Follow this sequence to keep framework work attached to the expected runtime con
 Managed wrappers are the first choice because NeMo Relay owns the full call boundary. That gives subscribers complete start and end events, lets execution intercepts wrap the real callback, and keeps guardrails and request intercepts in the normal middleware order.
 
 ## Concrete Tool Example
+
+For Python callbacks, Relay runs synchronous tool functions on the calling
+`asyncio` event-loop thread. Adapt blocking I/O with `async def` and
+`await asyncio.to_thread(...)` as described in
+[Python Callback Execution](/about-nemo-relay/concepts/middleware#python-callback-execution).
 
 The examples below wrap one framework tool callback and attach it to the active parent scope.
 

@@ -113,7 +113,7 @@ impl PyLlmSanitizeResponseContext {
     }
 }
 
-/// Codec capabilities for one managed LLM execution intercept invocation.
+/// Codec access and application data for one managed LLM call.
 #[pyclass(name = "LlmExecutionContext", frozen)]
 pub struct PyLlmExecutionContext {
     pub(crate) inner: LlmExecutionContext,
@@ -121,6 +121,15 @@ pub struct PyLlmExecutionContext {
 
 #[pymethods]
 impl PyLlmExecutionContext {
+    /// Application context kept separate from requests, events, and other intercepts.
+    #[getter]
+    fn execution_context(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        match self.inner.execution_context() {
+            Some(context) => crate::convert::json_to_py(py, &context.to_json()),
+            None => Ok(py.None()),
+        }
+    }
+
     /// Request codec identity and optional decode/encode capability.
     #[getter]
     fn request_codec(&self) -> PyLlmRequestContext {
@@ -208,6 +217,7 @@ impl PyLlmStream {
         let mut closed = self.closed.clone();
         let receiver = Arc::clone(&self.receiver);
         let finalizer_error = self.finalizer_error.clone();
+        let none = py.None();
 
         crate::py_async::future_into_py(py, async move {
             cancel.send_replace(true);
@@ -235,7 +245,7 @@ impl PyLlmStream {
             result.map_err(PyErr::new::<pyo3::exceptions::PyRuntimeError, _>)?;
             match finalizer_error {
                 Some(error) => Err(flow_error_to_py_err(error)),
-                None => Ok(()),
+                None => Ok(none),
             }
         })
     }
@@ -1358,6 +1368,7 @@ pub struct PyToolExecutionContext {
     tool_name: String,
     args: Arc<Py<PyAny>>,
     tool_call_id: Option<String>,
+    execution_context: Option<nemo_relay_types::api::tool::ApplicationExecutionContext>,
 }
 
 #[pymethods]
@@ -1381,6 +1392,16 @@ impl PyToolExecutionContext {
         self.tool_call_id.as_deref()
     }
 
+    /// A fresh copy of the host-supplied invocation context, or `None`.
+    /// This is separate from arguments and event metadata and grants no authority.
+    #[getter]
+    fn execution_context(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        self.execution_context
+            .as_ref()
+            .map(|value| json_to_py(py, &value.to_json()))
+            .transpose()
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "ToolExecutionContext(tool_name={:?}, tool_call_id={:?})",
@@ -1395,6 +1416,7 @@ impl PyToolExecutionContext {
             tool_name: inner.tool_name().to_string(),
             args: Arc::new(json_to_py(py, inner.args())?),
             tool_call_id: inner.tool_call_id().map(str::to_string),
+            execution_context: inner.execution_context().cloned(),
         })
     }
 }

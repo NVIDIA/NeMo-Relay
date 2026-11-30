@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 use std::path::PathBuf;
@@ -71,6 +72,7 @@ use nemo_relay_runtime::api::subscriber as core_subscriber_api;
 use nemo_relay_runtime::api::tool as core_tool_api;
 use nemo_relay_runtime::api::tool::ToolAttributes;
 use nemo_relay_runtime::shared_runtime::initialize_shared_runtime_binding;
+use nemo_relay_types::api::tool::ApplicationExecutionContext;
 use nemo_relay_types::codec::request::AnnotatedLlmRequest;
 use nemo_relay_types::codec::response::Usage;
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
@@ -80,8 +82,8 @@ use crate::callback_factory::{self, CallbackScope, Wrapper};
 use crate::convert::{
     BoxFuture, Callback, JAVASCRIPT_MAX_SAFE_INTEGER, JsArg, JsArgs2,
     clear_last_callback_error as clear_recorded_callback_error, closure_function, detach,
-    get_last_callback_error as get_recorded_callback_error, js_value, lock, opt_json, parse_json,
-    parse_timestamp_micros, record_callback_error, settled,
+    execution_context_json, get_last_callback_error as get_recorded_callback_error, js_value, lock,
+    opt_json, parse_json, parse_timestamp_micros, record_callback_error, settled,
 };
 use crate::environment::spawn_promise;
 use crate::error::{Error, Result};
@@ -443,9 +445,10 @@ node_metrics! {
     }
 }
 
-fn effective_scope(env: &Env) -> Result<CallbackScope> {
-    Ok(
-        callback_factory::callback_scope(env)?.unwrap_or_else(|| CallbackScope {
+fn effective_scope(env: &Env) -> Result<Cow<'_, CallbackScope>> {
+    Ok(match callback_factory::callback_scope(env)? {
+        Some(scope) => Cow::Borrowed(scope),
+        None => Cow::Owned(CallbackScope {
             scope_stack: current_scope_stack_handle(),
             publication_buffer: None,
             propagation: None,
@@ -453,7 +456,7 @@ fn effective_scope(env: &Env) -> Result<CallbackScope> {
             publication_context_id: None,
             publication_context_captured: false,
         }),
-    )
+    })
 }
 
 fn with_callback_scope<CallbackResult>(
@@ -469,7 +472,8 @@ fn with_callback_scope<CallbackResult>(
 }
 
 fn with_effective_scope_stack<T>(env: &Env, callback: impl FnOnce() -> T) -> Result<T> {
-    Ok(with_callback_scope(&effective_scope(env)?, callback))
+    let scope = effective_scope(env)?;
+    Ok(with_callback_scope(&scope, callback))
 }
 
 fn parse_uuid(value: &str, what: &str) -> Result<uuid::Uuid> {
@@ -495,7 +499,7 @@ impl CallContext {
         };
         Ok(Self {
             publication_context_id,
-            scope,
+            scope: scope.into_owned(),
         })
     }
 
@@ -816,7 +820,7 @@ fn exporter_runtime_diagnostics_json(
                 serde_json::json!({
                     "code": diagnostic.code,
                     "message": diagnostic.message,
-                    "count": diagnostic.count,
+                    "count": diagnostic.count.min(JAVASCRIPT_MAX_SAFE_INTEGER),
                 })
             })
             .collect(),
@@ -926,7 +930,7 @@ fn scoped_fn<A: Send + 'static, R: Send + 'static>(
     encode: fn(A) -> FlowResult<Value>,
     decode: fn(Value) -> FlowResult<R>,
 ) -> napi::Result<ScopedFn<A, R>> {
-    let func: Function<JsArg, JsArg> = callback_factory::wrap(env, Wrapper::Execution, func)?;
+    let func: Function<JsArg, JsArg> = callback_factory::wrap(env, Wrapper::Sync, func)?;
     let scoped: Function<JsArgs2, JsArg> = callback_factory::wrap(env, Wrapper::Scoped, &func)?;
     let func: Arc<callable::AsyncReplyTsfn<ScopedJsonCall>> =
         Arc::new(callable::reply_tsfn(env, &scoped, error_prefix)?);
@@ -1119,7 +1123,7 @@ fn node_conditional_middleware_guardrail(
 ) -> napi::Result<ConditionalMiddlewareGuardrailFn> {
     let callback = callable::SyncJsCallback::new(
         env,
-        callback_factory::wrap::<JsArgs2, JsArg>(env, Wrapper::ConditionalGate, guardrail)?,
+        callback_factory::wrap::<JsArgs2, JsArg>(env, Wrapper::Sync, guardrail)?,
         CONDITIONAL_GATE_PREFIX,
         Some(CONDITIONAL_GATE_CALLBACK_TIMEOUT),
     )?;
@@ -1454,7 +1458,7 @@ pub fn fork_scope_stack(env: Env) -> Result<ScopeStack> {
             "cannot fork scope stack without an active Relay context",
         ));
     }
-    let mut scope = effective_scope(&env)?;
+    let mut scope = effective_scope(&env)?.into_owned();
     let context = with_callback_scope(&scope, MiddlewareContinuationContext::capture)
         .isolated_with_scope_stack(&scope.scope_stack)
         .map_err(Error::from)?;
@@ -1494,6 +1498,7 @@ pub fn with_scope_stack<'env>(
             scope_stack: stack.inner.clone(),
             publication_buffer: effective_scope(env)?
                 .publication_buffer
+                .clone()
                 .or_else(|| stack.publication_buffer.clone()),
             propagation: None,
             execution_context: None,
@@ -1543,6 +1548,7 @@ pub fn set_thread_scope_stack(env: Env, stack: &ScopeStack) -> Result<()> {
             scope_stack: stack.inner.clone(),
             publication_buffer: effective_scope(&env)?
                 .publication_buffer
+                .clone()
                 .or_else(|| stack.publication_buffer.clone()),
             propagation: None,
             execution_context: None,
@@ -2019,7 +2025,10 @@ pub fn tool_call_end(
 /// It does not emit a Start/End pair. The call returns `GuardrailRejected`.
 /// Sanitizers change event data. They do not change the result returned to the caller.
 /// An optional `toolCallId` is recorded in both lifecycle events.
-/// Use the last `executionOptions` argument to choose which stages run for this call.
+/// Use `executionOptions` to choose which stages run for this call.
+/// Optional `executionContext` is a host-supplied JSON object (at most 16 KiB)
+/// exposed only to execution intercepts. It is not arguments or event metadata,
+/// grants no authorization, and is not inherited by nested calls.
 #[allow(clippy::too_many_arguments)]
 #[napi(
     ts_generic_types = "TArgs extends JsonCompatible<TArgs>, TResult extends ToolExecutionResultCompatible<TResult>, TData extends JsonCompatible<TData> = Json, TMetadata extends JsonCompatible<TMetadata> = Json",
@@ -2037,7 +2046,11 @@ pub fn tool_call_execute<'env>(
     #[napi(ts_arg_type = "TMetadata | null")] metadata: Option<Json>,
     tool_call_id: Option<String>,
     execution_options: Option<ExecutionOptions>,
+    #[napi(ts_arg_type = "ApplicationExecutionContext | null")] execution_context: Option<
+        Unknown<'env>,
+    >,
 ) -> Result<PromiseRaw<'env, ToolExecutionResult>> {
+    let execution_context = execution_context_json(execution_context)?;
     let func = scoped_fn(
         env,
         &func,
@@ -2056,6 +2069,7 @@ pub fn tool_call_execute<'env>(
         metadata,
         tool_call_id,
         execution_options,
+        execution_context,
     )
 }
 
@@ -2071,6 +2085,7 @@ fn execute_tool_call<'env>(
     metadata: Option<Json>,
     tool_call_id: Option<String>,
     execution_options: Option<ExecutionOptions>,
+    execution_context: Option<ApplicationExecutionContext>,
 ) -> Result<PromiseRaw<'env, ToolExecutionResult>> {
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = ToolAttributes::from_bits_truncate(attributes.unwrap_or(0));
@@ -2090,6 +2105,7 @@ fn execute_tool_call<'env>(
                     .data_opt(opt_json(data))
                     .metadata_opt(opt_json(metadata))
                     .tool_call_id_opt(tool_call_id)
+                    .execution_context_opt(execution_context)
                     .build(),
             )
             .await
@@ -2104,7 +2120,10 @@ fn execute_tool_call<'env>(
 ///
 /// Runs the same lifecycle as `toolCallExecute`. An optional `toolCallId` is
 /// recorded in both lifecycle events.
-/// Use the last `executionOptions` argument to choose which stages run for this call.
+/// Use `executionOptions` to choose which stages run for this call.
+/// Optional `executionContext` is a host-supplied JSON object (at most 16 KiB)
+/// exposed only to execution intercepts. It is not arguments or event metadata,
+/// grants no authorization, and is not inherited by nested calls.
 #[allow(clippy::too_many_arguments)]
 #[napi(
     ts_generic_types = "TArgs extends JsonCompatible<TArgs>, TResult extends ToolExecutionResultCompatible<TResult>, TData extends JsonCompatible<TData> = Json, TMetadata extends JsonCompatible<TMetadata> = Json",
@@ -2123,7 +2142,11 @@ pub fn tool_call_execute_async<'env>(
     #[napi(ts_arg_type = "TMetadata | null")] metadata: Option<Json>,
     tool_call_id: Option<String>,
     execution_options: Option<ExecutionOptions>,
+    #[napi(ts_arg_type = "ApplicationExecutionContext | null")] execution_context: Option<
+        Unknown<'env>,
+    >,
 ) -> Result<PromiseRaw<'env, ToolExecutionResult>> {
+    let execution_context = execution_context_json(execution_context)?;
     let pa_fn = Arc::new(PromiseAwareFn::new(env, &func)?);
     let func: ToolExecutionNextFn = Arc::new(move |args| {
         let pa_fn = pa_fn.clone();
@@ -2143,6 +2166,7 @@ pub fn tool_call_execute_async<'env>(
         metadata,
         tool_call_id,
         execution_options,
+        execution_context,
     )
 }
 
@@ -2254,7 +2278,9 @@ pub fn llm_call_end(
 /// Sanitizers change event data. They do not change the result returned to the caller.
 /// Pass a JSON object with `headers` and `content` fields in `request`.
 /// Supply `codecDecode` and `codecEncode` together or omit both.
-/// Use the last `executionOptions` argument to choose which stages run for this call.
+/// Use `executionOptions` to choose which stages run for this call.
+/// Optional `executionContext` passes application data to execution intercepts
+/// for this call. The data stays separate from provider input and event metadata.
 #[allow(clippy::too_many_arguments)]
 #[napi(
     ts_generic_types = "TRequest extends LlmRequestCompatible<TRequest>, TResponse extends JsonCompatible<TResponse>, TData extends JsonCompatible<TData> = Json, TMetadata extends JsonCompatible<TMetadata> = Json, TAnnotated extends JsonCompatible<TAnnotated> = Json, TEncoded extends LlmRequestCompatible<TEncoded> = LlmRequestShape, TDecodedResponse extends JsonCompatible<TDecodedResponse> = Json",
@@ -2280,7 +2306,12 @@ pub fn llm_call_execute<'env>(
         Callback,
     >,
     execution_options: Option<ExecutionOptions>,
+    #[napi(ts_arg_type = "LlmApplicationExecutionContext | null")] execution_context: Option<
+        Unknown<'env>,
+    >,
 ) -> Result<PromiseRaw<'env, Json>> {
+    let execution_context =
+        crate::llm_application_context::execution_context_json(execution_context)?;
     let request: LlmRequest = parse_json(request.0, "LlmRequest")?;
     let func = scoped_fn(
         env,
@@ -2303,6 +2334,7 @@ pub fn llm_call_execute<'env>(
         codec_encode,
         response_codec_decode,
         execution_options,
+        execution_context,
     )
 }
 
@@ -2321,6 +2353,7 @@ fn execute_llm_call<'env>(
     codec_encode: Option<Callback>,
     response_codec_decode: Option<Callback>,
     execution_options: Option<ExecutionOptions>,
+    execution_context: Option<nemo_relay_types::api::llm::ApplicationExecutionContext>,
 ) -> Result<PromiseRaw<'env, Json>> {
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = LlmAttributes::from_bits_truncate(attributes.unwrap_or(0));
@@ -2336,6 +2369,7 @@ fn execute_llm_call<'env>(
                 .request(request)
                 .func(func)
                 .execution_options(execution_options)
+                .execution_context_opt(execution_context)
                 .parent(parent)
                 .attributes(attrs)
                 .data_opt(opt_json(data))
@@ -2356,7 +2390,9 @@ fn execute_llm_call<'env>(
 ///
 /// Runs the same lifecycle as `llmCallExecute`. Supply `codecDecode` and `codecEncode`
 /// together or omit both.
-/// Use the last `executionOptions` argument to choose which stages run for this call.
+/// Use `executionOptions` to choose which stages run for this call.
+/// Optional `executionContext` passes application data to execution intercepts
+/// for this call. The data stays separate from provider input and event metadata.
 #[allow(clippy::too_many_arguments)]
 #[napi(
     ts_generic_types = "TRequest extends LlmRequestCompatible<TRequest>, TResponse extends JsonCompatible<TResponse>, TData extends JsonCompatible<TData> = Json, TMetadata extends JsonCompatible<TMetadata> = Json, TAnnotated extends JsonCompatible<TAnnotated> = Json, TEncoded extends LlmRequestCompatible<TEncoded> = LlmRequestShape, TDecodedResponse extends JsonCompatible<TDecodedResponse> = Json",
@@ -2385,7 +2421,12 @@ pub fn llm_call_execute_async<'env>(
         Callback,
     >,
     execution_options: Option<ExecutionOptions>,
+    #[napi(ts_arg_type = "LlmApplicationExecutionContext | null")] execution_context: Option<
+        Unknown<'env>,
+    >,
 ) -> Result<PromiseRaw<'env, Json>> {
+    let execution_context =
+        crate::llm_application_context::execution_context_json(execution_context)?;
     let request: LlmRequest = parse_json(request.0, "LlmRequest")?;
     let pa_fn = Arc::new(PromiseAwareFn::new(env, &func)?);
     let func: LlmExecutionNextFn = Arc::new(move |request| {
@@ -2410,6 +2451,7 @@ pub fn llm_call_execute_async<'env>(
         codec_encode,
         response_codec_decode,
         execution_options,
+        execution_context,
     )
 }
 
@@ -2433,7 +2475,9 @@ pub fn llm_call_execute_async<'env>(
 /// the finalizer throws or rejects, the aggregated response is `null`. Consumers that
 /// stop reading early must await `stream.close()`, which aborts the signal and waits
 /// for producer cleanup. Supply `codecDecode` and `codecEncode` together or omit both.
-/// Use the last `executionOptions` argument to choose which stages run for this call.
+/// Use `executionOptions` to choose which stages run for this call.
+/// Optional `executionContext` passes application data to execution intercepts
+/// for this call. The data stays separate from provider input and event metadata.
 #[allow(clippy::too_many_arguments)]
 #[napi(
     ts_generic_types = "TRequest extends LlmRequestCompatible<TRequest>, TChunk extends JsonCompatible<TChunk>, TAggregate extends JsonCompatible<TAggregate> = Json, TData extends JsonCompatible<TData> = Json, TMetadata extends JsonCompatible<TMetadata> = Json, TAnnotated extends JsonCompatible<TAnnotated> = Json, TEncoded extends LlmRequestCompatible<TEncoded> = LlmRequestShape, TDecodedResponse extends JsonCompatible<TDecodedResponse> = Json",
@@ -2464,7 +2508,12 @@ pub fn llm_stream_call_execute<'env>(
         Callback,
     >,
     execution_options: Option<ExecutionOptions>,
+    #[napi(ts_arg_type = "LlmApplicationExecutionContext | null")] execution_context: Option<
+        Unknown<'env>,
+    >,
 ) -> Result<PromiseRaw<'env, LlmStream>> {
+    let execution_context =
+        crate::llm_application_context::execution_context_json(execution_context)?;
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = LlmAttributes::from_bits_truncate(attributes.unwrap_or(0));
     let context = CallContext::capture(env)?;
@@ -2499,6 +2548,7 @@ pub fn llm_stream_call_execute<'env>(
                 .request(llm_request)
                 .func(default_fn)
                 .execution_options(execution_options)
+                .execution_context_opt(execution_context)
                 .collector(wrapped_collector)
                 .finalizer(wrapped_finalizer)
                 .parent(parent)
@@ -2827,8 +2877,10 @@ registration_api! {
     #[doc = " Register a tool execution intercept following the middleware chain pattern."]
     #[doc = ""]
     #[doc = " The `callable` receives `ToolExecutionContext` and `next`. The context"]
-    #[doc = " exposes `toolName`, `args`, and `toolCallId`; `toolCallId` is `null` when"]
-    #[doc = " the managed call has no provider-issued correlation identifier. Call"]
+    #[doc = " exposes `toolName`, `args`, `toolCallId`, and `executionContext`. The latter"]
+    #[doc = " is a host-supplied JSON object or `null`, separate from event metadata"]
+    #[doc = " and tool arguments; it grants no authorization. `toolCallId` is `null`"]
+    #[doc = " when the call has no provider-issued correlation identifier. Call"]
     #[doc = " `next(context.args)` to continue the chain, or return an outcome directly"]
     #[doc = " to short-circuit execution."]
     fn register_tool_execution_intercept(callable: "(context: ToolExecutionContext, next: <TNextArgs extends JsonCompatible<TNextArgs>>(args: TNextArgs) => ToolExecutionResult | Promise<ToolExecutionResult>) => TOutcome | Promise<TOutcome>", generics: "TOutcome extends ToolExecutionInterceptOutcomeCompatible<TOutcome>", plugin: method("registerToolExecutionIntercept", "tool execution intercept"))
@@ -3019,8 +3071,10 @@ registration_api! {
     #[doc = " Register a scope-local tool execution intercept following the middleware chain pattern."]
     #[doc = ""]
     #[doc = " The `callable` receives `ToolExecutionContext` and `next`. The context"]
-    #[doc = " exposes `toolName`, `args`, and `toolCallId`; `toolCallId` is `null` when"]
-    #[doc = " the managed call has no provider-issued correlation identifier. Call"]
+    #[doc = " exposes `toolName`, `args`, `toolCallId`, and `executionContext`. The latter"]
+    #[doc = " is a host-supplied JSON object or `null`, separate from event metadata"]
+    #[doc = " and tool arguments; it grants no authorization. `toolCallId` is `null`"]
+    #[doc = " when the call has no provider-issued correlation identifier. Call"]
     #[doc = " `next(context.args)` to continue the chain, or return an outcome directly"]
     #[doc = " to short-circuit execution."]
     fn scope_register_tool_execution_intercept(callable: "(context: ToolExecutionContext, next: <TNextArgs extends JsonCompatible<TNextArgs>>(args: TNextArgs) => ToolExecutionResult | Promise<ToolExecutionResult>) => TOutcome | Promise<TOutcome>", generics: "TOutcome extends ToolExecutionInterceptOutcomeCompatible<TOutcome>", scope: scope_uuid)
@@ -3468,6 +3522,7 @@ impl AtofExporter {
     }
 
     /// Return delivery diagnostics recorded by this exporter's stream sink.
+    /// Counts are capped at `Number.MAX_SAFE_INTEGER`.
     #[napi(
         ts_return_type = "Array<{ code: string; message: string; count: number }>",
         catch_unwind
@@ -3781,6 +3836,7 @@ macro_rules! otel_subscriber_methods {
             }
 
             /// Return bounded runtime diagnostics recorded by this subscriber.
+            /// Counts are capped at `Number.MAX_SAFE_INTEGER`.
             #[napi(
                 ts_return_type = "Array<{ code: string; message: string; count: number }>",
                 catch_unwind
@@ -4209,14 +4265,14 @@ pub fn register_plugin(
         .map(|func| {
             callable::SyncJsCallback::new(
                 &env,
-                callback_factory::wrap(&env, Wrapper::Middleware, &func)?,
+                callback_factory::wrap(&env, Wrapper::Sync, &func)?,
                 PLUGIN_VALIDATE_PREFIX,
                 None,
             )
         })
         .transpose()?;
     let register: Function<JsArgs2, JsArg> =
-        callback_factory::wrap(&env, Wrapper::Middleware, &register)?;
+        callback_factory::wrap(&env, Wrapper::Sync, &register)?;
     let register = callable::reply_tsfn(&env, &register, PLUGIN_REGISTER_PREFIX)?;
 
     register_plugin_impl(Arc::new(NodePlugin {
@@ -4393,12 +4449,14 @@ mod dynamic_plugin_close_state_tests;
 
 #[napi]
 impl PluginHostActivation {
-    /// Return the validation report produced by activation.
+    /// Return the plugin host report, including runtime diagnostics observed so far.
     #[napi(getter, ts_return_type = "PluginHostReport", catch_unwind)]
     pub fn report(&self) -> Result<Json> {
-        serde_json::to_value(self.close_state.report())
-            .map(Json)
-            .map_err(Error::from)
+        let mut report = self.close_state.report();
+        for diagnostic in &mut report.config.runtime_diagnostics {
+            diagnostic.count = diagnostic.count.min(JAVASCRIPT_MAX_SAFE_INTEGER);
+        }
+        serde_json::to_value(report).map(Json).map_err(Error::from)
     }
 
     /// Return whether this activation handle has not begun teardown.

@@ -217,14 +217,14 @@ fn agent_version_diagnostics_separate_unverified_optional_and_required_failures(
     let mut details = Vec::new();
     apply_agent_version_status(
         CodingAgent::Pi,
-        Some("0.85.0"),
+        Some("1.6.1"),
         true,
         false,
         &mut status,
         &mut details,
     );
     assert_eq!(status, Status::Warn);
-    assert!(details.iter().any(|detail| detail.contains("0.84")));
+    assert!(details.iter().any(|detail| detail.contains("1.6.0")));
 
     let mut status = Status::Pass;
     let mut details = Vec::new();
@@ -856,7 +856,7 @@ fn format_human_uses_symbols_for_agent_statuses() {
             configured: true,
             command: "pi".into(),
             path: Some(PathBuf::from("/bin/pi")),
-            version: Some("0.84.0".into()),
+            version: Some("1.6.0".into()),
             annotation: "hooks: emitted by the extension".into(),
             checks: vec![Check {
                 name: "pi extension load path",
@@ -1001,6 +1001,62 @@ fn dynamic_plugin_diagnostic_checks_distinguish_registry_and_host_config_sources
     let check = dynamic_plugin_host_config_check(&present);
     assert_eq!(check.status, Status::Info);
     assert!(check.details.contains("host-owned config present"));
+}
+
+#[tokio::test]
+async fn collect_report_warns_about_unknown_keys_in_cross_file_presets() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let temp = tempfile::tempdir().unwrap();
+    let xdg = temp.path().join("xdg");
+    let user = xdg.join("nemo-relay");
+    let system = temp.path().join("system");
+    std::fs::create_dir_all(&user).unwrap();
+    std::fs::create_dir_all(&system).unwrap();
+    std::fs::write(
+        system.join("config.toml"),
+        "[presets.team.upstream]\nmisspeled = 1\n[presets.valid.upstream]\nresponse_timeout_secs = 25\n",
+    )
+    .unwrap();
+    let _environment = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(xdg.as_os_str())),
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(system.as_os_str()),
+        ),
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+    ]);
+    let previous_system = crate::configuration::set_test_system_config_dir(Some(system));
+    for prepared in [false, true] {
+        for (selection, status, details) in [
+            (
+                "preset = 'team'\n",
+                Status::Warn,
+                "unknown keys ignored: upstream.misspeled",
+            ),
+            ("preset = 'valid'\n", Status::Pass, "valid"),
+            ("", Status::Pass, "valid"),
+        ] {
+            std::fs::write(user.join("config.toml"), selection).unwrap();
+            let report = collect_report(
+                None,
+                DoctorProbeMode::Offline,
+                &GatewayOverrides {
+                    prepared: prepared.then(|| {
+                        Arc::new(crate::configuration::PreparedConfig::load(None).unwrap())
+                    }),
+                    ..GatewayOverrides::default()
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                report.configuration.resolution.status, status,
+                "selection={selection:?}, prepared={prepared}"
+            );
+            assert_eq!(report.configuration.resolution.details, details);
+        }
+    }
+    crate::configuration::set_test_system_config_dir(previous_system);
 }
 
 #[tokio::test]
@@ -1325,6 +1381,50 @@ fn diagnostic_layer_status_rejects_toml_syntax_before_shape_validation() {
 }
 
 #[test]
+fn layer_status_warns_about_unknown_root_config_keys_without_disabling_the_layer() {
+    let temp = tempfile::tempdir().unwrap();
+    for (name, text, unknown_key) in [
+        ("root-value", "misspeled = true\n", Some("misspeled")),
+        (
+            "root-table",
+            "[upstreem]\nopenai_base_url = 'https://team.example/v1'\n",
+            Some("upstreem"),
+        ),
+        (
+            "selected-preset",
+            "preset = 'team'\n[presets.team.upstreem]\nopenai_base_url = 'https://team.example/v1'\n",
+            Some("upstreem"),
+        ),
+        (
+            "valid-preset",
+            "preset = 'team'\n[presets.team.upstream]\nopenai_base_url = 'https://team.example/v1'\n",
+            None,
+        ),
+        (
+            "inactive-preset",
+            "[presets.unused.upstreem]\nopenai_base_url = 'https://team.example/v1'\n",
+            None,
+        ),
+    ] {
+        let path = temp.path().join(format!("{name}.toml"));
+        std::fs::write(&path, text).unwrap();
+        let layer = layer_status(&path);
+        assert!(layer.active, "{name}");
+        match unknown_key {
+            Some(key) => {
+                assert_eq!(layer.status, Status::Warn, "{name}");
+                assert_eq!(
+                    layer.details,
+                    format!("unknown keys ignored: {key}"),
+                    "{name}"
+                );
+            }
+            None => assert_eq!(layer.status, Status::Pass, "{name}"),
+        }
+    }
+}
+
+#[test]
 fn check_dir_writable_does_not_create_missing_dir() {
     let temp = tempfile::tempdir().unwrap();
     let missing = temp.path().join("missing-atif");
@@ -1618,10 +1718,56 @@ fn collect_completions_reports_shell_specific_paths() {
     assert!(checks[0].details.contains("_nemo-relay"));
 
     drop(_env);
-    let _env = EnvScope::set(&[("SHELL", Some(std::ffi::OsStr::new("/bin/fish")))]);
+    let fish_completion = temp
+        .path()
+        .join(".config")
+        .join("fish")
+        .join("completions")
+        .join("nemo-relay.fish");
+    std::fs::create_dir_all(fish_completion.parent().unwrap()).unwrap();
+    std::fs::write(&fish_completion, "complete -c nemo-relay\n").unwrap();
+    for xdg_config_home in [None, Some(std::ffi::OsStr::new(""))] {
+        let _env = EnvScope::set(&[
+            ("SHELL", Some(std::ffi::OsStr::new("/bin/fish"))),
+            ("XDG_CONFIG_HOME", xdg_config_home),
+        ]);
+        let checks = collect_completions(Some(temp.path()));
+        assert_eq!(checks[0].status, Status::Pass);
+        assert!(
+            checks[0]
+                .details
+                .contains(fish_completion.to_str().unwrap())
+        );
+    }
+
+    let config_dir = temp.path().join("config");
+    let selected_completion = config_dir
+        .join("fish")
+        .join("completions")
+        .join("nemo-relay.fish");
+    let _env = EnvScope::set(&[
+        ("SHELL", Some(std::ffi::OsStr::new("/bin/fish"))),
+        ("XDG_CONFIG_HOME", Some(config_dir.as_os_str())),
+    ]);
     let checks = collect_completions(Some(temp.path()));
     assert_eq!(checks[0].status, Status::Info);
-    assert!(checks[0].details.contains("nemo-relay.fish"));
+    assert!(
+        checks[0]
+            .details
+            .contains(selected_completion.to_str().unwrap())
+    );
+
+    std::fs::create_dir_all(selected_completion.parent().unwrap()).unwrap();
+    std::fs::write(&selected_completion, "complete -c nemo-relay\n").unwrap();
+    for home in [Some(temp.path()), None] {
+        let checks = collect_completions(home);
+        assert_eq!(checks[0].status, Status::Pass);
+        assert!(
+            checks[0]
+                .details
+                .contains(selected_completion.to_str().unwrap())
+        );
+    }
 
     drop(_env);
     let _env = EnvScope::set(&[("SHELL", None)]);
@@ -3208,7 +3354,7 @@ fn format_agents_json_matches_doctor_agents_shape() {
             configured: true,
             command: "pi".into(),
             path: Some(PathBuf::from("/opt/homebrew/bin/pi")),
-            version: Some("0.84.0".into()),
+            version: Some("1.6.0".into()),
             annotation: "hooks: emitted by the extension".into(),
             checks: vec![Check {
                 name: "pi extension load path",

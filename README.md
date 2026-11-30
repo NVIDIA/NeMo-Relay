@@ -125,9 +125,11 @@ Follow these steps to record a local session:
 > ```
 >
 > Enable **Observability**, then **ATOF**. Add a file sink with `output_directory`
-> set to `logs`, `filename` to `events.jsonl`, and `mode` to `overwrite`. Preview
+> set to `logs`, `filename` to `events.jsonl`, and `mode` to `append`. Preview
 > from the top-level menu with `p` and save with `s`. Setup writes your user-scoped
-> Relay configuration.
+> Relay configuration. Append mode preserves earlier recordings in the same file;
+> later sessions add events to it. Between sessions, archive or remove it for a
+> fresh log.
 >
 > ### Run and Inspect a Session
 >
@@ -177,6 +179,9 @@ Pick the row closest to what you are trying to do.
 | Build a framework, host, or provider integration | [Integrate into Frameworks](https://docs.nvidia.com/nemo/relay/integrate-into-frameworks/about) | Wrap the framework's tool and LLM call sites. |
 | Package reusable exporters, middleware, or policy | [Build Plugins](https://docs.nvidia.com/nemo/relay/build-plugins/about) | Ship language-binding, native, or gRPC worker plugins that turn on from configuration. |
 | Develop or test this repository | [CONTRIBUTING.md](CONTRIBUTING.md) | Build from source. |
+
+For Rust build prerequisites, refer to
+[API Installation](https://docs.nvidia.com/nemo/relay/getting-started/installation/apis#rust).
 
 ## How Relay Fits
 

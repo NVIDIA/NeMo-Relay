@@ -194,59 +194,180 @@ pub unsafe extern "C" fn nemo_relay_tool_call_end(
     }
 }
 
-/// Execute a tool call end-to-end: run conditional-execution guardrails (on raw
-/// args), then request intercepts, sanitize-request guardrails, execution
-/// intercepts, the callback, and sanitize-response
-/// guardrails. On rejection, only a standalone Mark event is emitted (no
-/// Start/End pair) and `GuardrailRejected` is returned. Blocks the calling
-/// thread until completion.
+fn parse_application_context(
+    pointer: *const c_char,
+) -> Result<Option<nemo_relay_types::api::tool::ApplicationExecutionContext>, NemoRelayStatus> {
+    use nemo_relay_types::api::tool::ApplicationExecutionContext;
+    if pointer.is_null() {
+        return Ok(None);
+    }
+    // The public entry point requires a readable NUL-terminated C string.
+    let input = unsafe { std::ffi::CStr::from_ptr(pointer) }
+        .to_str()
+        .map_err(|_| {
+            set_last_error("invalid execution context UTF-8");
+            NemoRelayStatus::InvalidJson
+        })?;
+    context_input_budget(input.as_bytes()).map_err(|message| {
+        set_last_error(message);
+        NemoRelayStatus::InvalidArg
+    })?;
+    let value: serde_json::Value = serde_json::from_str(input).map_err(|_| {
+        set_last_error("invalid execution context JSON");
+        NemoRelayStatus::InvalidJson
+    })?;
+    ApplicationExecutionContext::try_from(value)
+        .map(Some)
+        .map_err(|error| {
+            set_last_error(&error.to_string());
+            NemoRelayStatus::InvalidArg
+        })
+}
+
+fn context_input_budget(input: &[u8]) -> Result<(), &'static str> {
+    use nemo_relay_types::api::tool::application_context::{
+        ApplicationExecutionContextError, preflight_context_json,
+    };
+    preflight_context_json(input, 0, &mut 16_384).map_err(|error| match error {
+        ApplicationExecutionContextError::TooDeep => {
+            "tool execution context exceeds 64 container levels"
+        }
+        ApplicationExecutionContextError::TooLarge => {
+            "tool execution context exceeds 16384 serialized bytes"
+        }
+        ApplicationExecutionContextError::InvalidSchema => "invalid application execution context",
+    })
+}
+
+/// Normalize application context from borrowed UTF-8 bytes to bounded JSON.
 ///
-/// This legacy entry point does not accept an external tool call ID. Use
-/// `nemo_relay_tool_call_execute_v2` to record one on the managed Start and End
-/// events.
-///
-/// # Parameters
-/// - `name`: Null-terminated tool name.
-/// - `args_json`: Tool arguments as a JSON C string.
-/// - `func`: C callback that performs the actual tool execution.
-/// - `func_user_data`: Opaque pointer passed to `func`.
-/// - `func_free`: Optional destructor for `func_user_data`.
-/// - `parent`: Optional parent scope handle, or null.
-/// - `attributes`: Bitfield of tool attributes.
-/// - `data_json`: Optional JSON data, or null.
-/// - `metadata_json`: Optional JSON metadata, or null.
-/// - `out`: On success, receives a serialized `ToolExecutionResult` as a JSON C
-///   string. Caller must free it with `nemo_relay_string_free`.
+/// Validates the complete context before returning an owned JSON string of at
+/// most 16 KiB. Does not require runtime initialization. The caller must release
+/// the result with `nemo_relay_string_free`. On failure, `out` is set to null.
 ///
 /// # Safety
-/// `name`, `args_json`, and `out` must be valid, non-null pointers.
+/// `input` must be readable for `input_length` bytes for this call; the library
+/// does not retain it. `out` must be non-null and writable. The input length
+/// must not exceed `isize::MAX`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nemo_relay_tool_call_execute(
-    name: *const c_char,
-    args_json: *const c_char,
-    func: NemoRelayToolExecCb,
-    func_user_data: *mut libc::c_void,
-    func_free: NemoRelayFreeFn,
-    parent: *const FfiScopeHandle,
-    attributes: u32,
-    data_json: *const c_char,
-    metadata_json: *const c_char,
+pub unsafe extern "C" fn nemo_relay_application_execution_context_normalize_json(
+    input: *const u8,
+    input_length: usize,
     out: *mut *mut c_char,
 ) -> NemoRelayStatus {
-    unsafe {
-        nemo_relay_tool_call_execute_v2(
-            name,
-            args_json,
-            func,
-            func_user_data,
-            func_free,
-            parent,
-            attributes,
-            data_json,
-            metadata_json,
-            std::ptr::null(),
-            out,
-        )
+    use nemo_relay_types::api::tool::ApplicationExecutionContext;
+    clear_last_error();
+    if out.is_null() {
+        set_last_error("out pointer is null");
+        return NemoRelayStatus::NullPointer;
+    }
+    unsafe { *out = std::ptr::null_mut() };
+    if input.is_null() || input_length > isize::MAX as usize {
+        set_last_error("invalid execution context input buffer");
+        return NemoRelayStatus::InvalidArg;
+    }
+    let input = unsafe { std::slice::from_raw_parts(input, input_length) };
+    if let Err(message) = context_input_budget(input) {
+        set_last_error(message);
+        return NemoRelayStatus::InvalidArg;
+    }
+    let value = match serde_json::from_slice::<serde_json::Value>(input) {
+        Ok(value) => value,
+        Err(_) => {
+            set_last_error("invalid execution context JSON");
+            return NemoRelayStatus::InvalidJson;
+        }
+    };
+    match ApplicationExecutionContext::try_from(value) {
+        Ok(value) => {
+            unsafe { *out = json_to_c_string(&value.to_json()) };
+            NemoRelayStatus::Ok
+        }
+        Err(error) => {
+            set_last_error(&error.to_string());
+            NemoRelayStatus::InvalidArg
+        }
+    }
+}
+
+/// Normalize one application-data value within the enclosing context budget.
+///
+/// `maximum_serialized_bytes` must be between one and 16384. The context root
+/// and its data object count as two enclosing containers. The caller charges
+/// envelope, key and separator bytes separately. On failure, `out` is null.
+/// Release a successful result with `nemo_relay_string_free`.
+///
+/// # Safety
+/// `input` must be readable for `input_length` bytes during this call, with
+/// length at most `isize::MAX`. `out` must be non-null and writable. The library
+/// does not retain the borrowed input.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nemo_relay_application_execution_context_value_normalize_json(
+    input: *const u8,
+    input_length: usize,
+    maximum_serialized_bytes: usize,
+    out: *mut *mut c_char,
+) -> NemoRelayStatus {
+    use nemo_relay_types::api::tool::application_context::preflight_context_json;
+    clear_last_error();
+    if out.is_null() {
+        set_last_error("out pointer is null");
+        return NemoRelayStatus::NullPointer;
+    }
+    unsafe { *out = std::ptr::null_mut() };
+    if input.is_null()
+        || input_length > isize::MAX as usize
+        || !(1..=16_384).contains(&maximum_serialized_bytes)
+    {
+        set_last_error("invalid application context value buffer or budget");
+        return NemoRelayStatus::InvalidArg;
+    }
+    let input = unsafe { std::slice::from_raw_parts(input, input_length) };
+    let mut remaining_bytes = maximum_serialized_bytes;
+    if let Err(error) = preflight_context_json(input, 2, &mut remaining_bytes) {
+        set_last_error(&error.to_string());
+        return NemoRelayStatus::InvalidArg;
+    }
+    let value = match serde_json::from_slice::<serde_json::Value>(input) {
+        Ok(value) => value,
+        Err(_) => {
+            set_last_error("invalid application context value JSON");
+            return NemoRelayStatus::InvalidJson;
+        }
+    };
+    // The preflight bounds strings/containers; serde_json parses numeric tokens
+    // directly from the borrowed input. Exact serialized size remains separate.
+    let mut encoded = ContextValueWriter {
+        output: Vec::new(),
+        remaining: maximum_serialized_bytes,
+    };
+    if serde_json::to_writer(&mut encoded, &value).is_err() {
+        set_last_error("tool execution context exceeds 16384 serialized bytes");
+        return NemoRelayStatus::InvalidArg;
+    }
+    let encoded = std::ffi::CString::new(encoded.output)
+        .expect("serialized JSON escapes embedded NUL characters");
+    unsafe { *out = encoded.into_raw() };
+    NemoRelayStatus::Ok
+}
+
+struct ContextValueWriter {
+    output: Vec<u8>,
+    remaining: usize,
+}
+
+impl std::io::Write for ContextValueWriter {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.remaining = self
+            .remaining
+            .checked_sub(buffer.len())
+            .ok_or_else(|| std::io::Error::other("context value exceeds its byte budget"))?;
+        self.output.extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
@@ -270,59 +391,26 @@ pub unsafe extern "C" fn nemo_relay_tool_call_execute(
 /// - `metadata_json`: Optional JSON metadata, or null.
 /// - `tool_call_id`: Optional null-terminated external correlation ID recorded
 ///   on both managed lifecycle events, or null.
+/// - `execution_context_json`: Optional application context JSON, separate from
+///   business arguments and event metadata. Null omits context. A supplied object
+///   is limited to 16 KiB serialized JSON and 64 container levels. It reaches
+///   execution middleware only and is not inherited by nested calls.
+/// - `cancellation`: Optional cancellation signal, or null.
 /// - `out`: On success, receives the result as a JSON C string. Caller must free
 ///   with `nemo_relay_string_free`.
+///
+/// - `skip_stages`: Bitwise OR of `NEMO_RELAY_SKIP_*` constants. Zero runs all
+///   middleware stages. Unknown bits return `InvalidArg`. Event sanitization,
+///   codecs, trace context, and completion still run.
+///
+/// Relay owns callback data when the call starts. It releases the data even if validation fails.
 ///
 /// # Safety
 /// `name`, `args_json`, and `out` must be valid, non-null pointers. Optional
 /// pointer arguments may be null; when non-null, they must be valid for reads
 /// for the duration of the call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nemo_relay_tool_call_execute_v2(
-    name: *const c_char,
-    args_json: *const c_char,
-    func: NemoRelayToolExecCb,
-    func_user_data: *mut libc::c_void,
-    func_free: NemoRelayFreeFn,
-    parent: *const FfiScopeHandle,
-    attributes: u32,
-    data_json: *const c_char,
-    metadata_json: *const c_char,
-    tool_call_id: *const c_char,
-    out: *mut *mut c_char,
-) -> NemoRelayStatus {
-    unsafe {
-        nemo_relay_tool_call_execute_with_options(
-            name,
-            args_json,
-            func,
-            func_user_data,
-            func_free,
-            parent,
-            attributes,
-            data_json,
-            metadata_json,
-            tool_call_id,
-            0,
-            out,
-        )
-    }
-}
-
-/// Choose which middleware stages run for one call.
-/// Combine `NEMO_RELAY_SKIP_*` constants with bitwise OR in `skip_stages`.
-/// Zero runs all stages. Unknown bits return `NEMO_RELAY_STATUS_INVALID_ARG`.
-/// Relay still sanitizes event data, uses codecs, passes trace context,
-/// and handles call completion. Nested calls use their own options.
-///
-/// Relay takes ownership of callback data when this function starts.
-/// It releases that data even if input validation fails.
-///
-/// # Safety
-/// Use the same pointer and callback rules as the existing execute function.
-/// `out` must point to writable storage for the output pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn nemo_relay_tool_call_execute_with_options(
+pub unsafe extern "C" fn nemo_relay_tool_call_execute(
     name: *const c_char,
     args_json: *const c_char,
     func: NemoRelayToolExecCb,
@@ -334,6 +422,8 @@ pub unsafe extern "C" fn nemo_relay_tool_call_execute_with_options(
     metadata_json: *const c_char,
     tool_call_id: *const c_char,
     skip_stages: u32,
+    execution_context_json: *const c_char,
+    cancellation: *const super::FfiCancellation,
     out: *mut *mut c_char,
 ) -> NemoRelayStatus {
     clear_last_error();
@@ -377,25 +467,44 @@ pub unsafe extern "C" fn nemo_relay_tool_call_execute_with_options(
         }
     };
 
+    let execution_context = match parse_application_context(execution_context_json) {
+        Ok(context) => context,
+        Err(status) => return status,
+    };
+
     let default_fn: ToolExecutionNextFn = Arc::new(move |args| exec_fn(args));
 
-    let result = super::block_on(async {
-        core_tool_api::tool_call_execute(
-            core_tool_api::ToolCallExecuteParams::builder()
-                .name(name)
-                .args(args)
-                .func(default_fn)
-                .execution_options(execution_options)
-                .parent_opt(parent_handle)
-                .attributes(attrs)
-                .data_opt(data)
-                .metadata_opt(metadata)
-                .tool_call_id_opt(tool_call_id)
-                .build(),
-        )
+    let cancellation = unsafe { cancellation.as_ref() }.cloned();
+    let signal = cancellation;
+    let result = super::block_on(async move {
+        super::cancellation::run(signal, async move {
+            core_tool_api::tool_call_execute(
+                core_tool_api::ToolCallExecuteParams::builder()
+                    .name(name)
+                    .args(args)
+                    .func(default_fn)
+                    .execution_options(execution_options)
+                    .parent_opt(parent_handle)
+                    .attributes(attrs)
+                    .data_opt(data)
+                    .metadata_opt(metadata)
+                    .tool_call_id_opt(tool_call_id)
+                    .execution_context_opt(execution_context)
+                    .build(),
+            )
+            .await
+        })
         .await
     });
 
+    let result = match result {
+        Ok(super::cancellation::Outcome::Completed(value)) => Ok(value),
+        Err(error) => Err(error),
+        Ok(super::cancellation::Outcome::Cancelled) => {
+            set_last_error("execution cancelled");
+            return NemoRelayStatus::Cancelled;
+        }
+    };
     match result {
         Ok(execution_result) => match serde_json::to_value(execution_result) {
             Ok(json) => {

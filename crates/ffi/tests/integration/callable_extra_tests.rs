@@ -7,6 +7,7 @@ use super::*;
 use std::ptr;
 
 use nemo_relay_runtime::api::runtime::ToolExecutionContext;
+use nemo_relay_runtime::api::tool::ToolExecutionResult;
 use tokio_stream::StreamExt;
 
 use super::test_support::resolve;
@@ -174,6 +175,58 @@ fn make_request() -> LlmRequest {
 }
 
 #[test]
+fn tool_intercept_delivers_optional_execution_context_to_foreign_code() {
+    // A C continuation blocks while polling Rust, as in the managed FFI API.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    unsafe extern "C" fn callback(
+        user_data: *mut libc::c_void,
+        context_json: *const c_char,
+        next_fn: NemoRelayToolExecNextFn,
+        next_ctx: *mut libc::c_void,
+    ) -> *mut c_char {
+        let observed: Json =
+            serde_json::from_str(unsafe { CStr::from_ptr(context_json) }.to_str().unwrap())
+                .unwrap();
+        // The test retains this storage until the wrapper and future finish.
+        *unsafe { &*user_data.cast::<Mutex<Option<Json>>>() }
+            .lock()
+            .unwrap() = Some(observed);
+        let args = CString::new(r#"{"changed":true}"#).unwrap();
+        unsafe { next_fn(args.as_ptr(), next_ctx) }
+    }
+
+    for supplied in [
+        None,
+        Some(json!({})),
+        Some(json!({"data": {}})),
+        Some(json!({"data": {"review": {"reference": "example"}}})),
+    ] {
+        let observed = Arc::new(Mutex::new(None::<Json>));
+        let next: ToolExecutionNextFn = Arc::new(move |args| {
+            Box::pin(async move {
+                Ok(ToolExecutionResult {
+                    result: args,
+                    annotation: None,
+                })
+            })
+        });
+        let intercept =
+            wrap_tool_exec_intercept_fn(callback, Arc::as_ptr(&observed).cast_mut().cast(), None);
+        let context = ToolExecutionContext::new("example", json!({}))
+            .with_execution_context(supplied.clone().map(|value| value.try_into().unwrap()));
+        let outcome = runtime.block_on(intercept(context, next)).unwrap();
+        assert_eq!(outcome.result, json!({"changed":true}));
+        let captured = observed.lock().unwrap().take().unwrap();
+        assert_eq!(captured.get("execution_context"), supplied.as_ref());
+        assert_eq!(captured["args"], json!({}));
+    }
+}
+
+#[test]
 fn test_callable_extra_trampoline_and_helper_paths() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -264,7 +317,13 @@ fn test_callable_extra_trampoline_and_helper_paths() {
         wrap_stream_callbacks(None, Some(finalizer_null_cb), std::ptr::null_mut(), None);
     let failure = finalizer().unwrap_err().to_string();
     assert_eq!(failure, "internal error: stream finalizer callback failed");
-    assert_eq!(error.take_failure().as_deref(), Some(failure.as_str()));
+    assert_eq!(
+        error
+            .take_failure()
+            .map(|error| error.to_string())
+            .as_deref(),
+        Some(failure.as_str())
+    );
 
     let (_, finalizer, error) = wrap_stream_callbacks(
         None,
@@ -277,7 +336,13 @@ fn test_callable_extra_trampoline_and_helper_paths() {
         failure,
         "internal error: stream finalizer callback failed: invalid JSON: expected ident at line 1 column 2"
     );
-    assert_eq!(error.take_failure().as_deref(), Some(failure.as_str()));
+    assert_eq!(
+        error
+            .take_failure()
+            .map(|error| error.to_string())
+            .as_deref(),
+        Some(failure.as_str())
+    );
 
     let (_, finalizer, error) = wrap_stream_callbacks(None, None, std::ptr::null_mut(), None);
     assert_eq!(finalizer().unwrap(), Json::Null);
@@ -444,4 +509,24 @@ fn test_sanitizer_context_resolves_directional_ffi_codecs() {
     .unwrap()
     .expect("codec decode returns a response");
     assert_eq!(sanitized, response);
+}
+
+#[test]
+fn finalizer_failure_retains_callback_cause_ids() {
+    unsafe extern "C" fn fail(_: *mut libc::c_void) -> *mut c_char {
+        set_last_error("finalizer cause");
+        unsafe {
+            nemo_relay_set_last_error_cause_ids([41, 42].as_ptr(), 2);
+        }
+        std::ptr::null_mut()
+    }
+    let (_, finalizer, state) = wrap_stream_callbacks(None, Some(fail), std::ptr::null_mut(), None);
+    let failure = finalizer().unwrap_err();
+    assert_eq!(failure.to_string(), "internal error: finalizer cause");
+    let captured = state.take_failure().unwrap();
+    clear_last_error();
+    assert_eq!(status_from_error(&captured), NemoRelayStatus::Internal);
+    let mut count = 0;
+    let ids = unsafe { nemo_relay_last_error_cause_ids(&mut count) };
+    assert_eq!(unsafe { std::slice::from_raw_parts(ids, count) }, &[41, 42]);
 }

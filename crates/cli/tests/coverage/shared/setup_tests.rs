@@ -109,151 +109,48 @@ fn detect_installed_agents_handles_missing_path() {
 }
 
 #[test]
-fn build_config_does_not_emit_observability_exporters() {
-    let answers = SetupAnswers { agents: vec![] };
-
-    let rendered = build_config(&answers).to_string();
-
-    assert!(!rendered.contains("[exporters]"));
-    assert!(!rendered.contains("[export."));
-    assert!(!rendered.contains("[observability]"));
-    assert!(!rendered.contains("[exporters.atif]"));
-    assert!(!rendered.contains("[exporters.openinference]"));
-}
-
-#[test]
-fn build_config_skips_empty_sections_when_no_backends_selected() {
-    let answers = SetupAnswers { agents: vec![] };
-
-    let doc = build_config(&answers);
-    let rendered = doc.to_string();
-
-    assert!(!rendered.contains("[exporters]"));
-    assert!(!rendered.contains("[observability]"));
-    assert!(!rendered.contains("[export"));
-    assert!(!rendered.contains("[agents]"));
-}
-
-#[test]
-fn build_config_emits_agents_block_with_user_facing_keys() {
-    let answers = SetupAnswers {
-        agents: vec![CodingAgent::ClaudeCode, CodingAgent::Codex],
-    };
-
-    let doc = build_config(&answers);
-    let rendered = doc.to_string();
-
-    // Agent keys match the user-facing CLI shortcut names (`claude`, not `claude-code`).
-    assert!(rendered.contains("[agents.claude]"));
-    assert!(rendered.contains(r#"command = "claude""#));
-    assert!(rendered.contains("[agents.codex]"));
-    assert!(rendered.contains(r#"command = "codex""#));
-}
-
-#[test]
-fn save_config_writes_user_scope_to_user_config_dir() {
+fn save_config_creates_user_file_with_selected_agents() {
     let _xdg = XdgScope::cleared();
-    let answers = SetupAnswers {
-        agents: vec![CodingAgent::Codex],
-    };
-    let doc = build_config(&answers);
     let home = tempfile::tempdir().unwrap();
-    let user_config_dir = home.path().join(".config/nemo-relay");
-    assert!(!user_config_dir.exists());
-
-    let written = save_config(&doc, home.path(), None).unwrap();
-
-    assert_eq!(written.len(), 1);
-    assert_eq!(
-        written[0],
-        home.path().join(".config/nemo-relay/config.toml")
+    let path = user_config_path(home.path());
+    let mut doc = parse_config(None).unwrap();
+    apply_answers(
+        &mut doc,
+        &SetupAnswers {
+            agents: vec![CodingAgent::ClaudeCode, CodingAgent::Codex],
+        },
+        None,
     );
-    let contents = std::fs::read_to_string(&written[0]).unwrap();
-    assert!(user_config_dir.is_dir());
-    assert!(!contents.contains("[exporters]"));
-    assert!(contents.contains("[agents.codex]"));
+
+    save_config(&path, None, &doc).unwrap();
+
+    assert_eq!(path, home.path().join(".config/nemo-relay/config.toml"));
+    let saved = std::fs::read_to_string(path).unwrap();
+    assert_eq!(saved, "[agents.claude]\n\n[agents.codex]\n");
 }
 
 #[test]
-fn save_config_scoped_merge_preserves_other_agents() {
-    // Seed an existing config with claude AND codex blocks, plus a custom [upstream] that the
-    // wizard does not touch. Then "re-run" the wizard scoped to claude and assert codex +
-    // upstream survive while claude is updated and observability is written fresh.
-    let home = tempfile::tempdir().unwrap();
-    let _xdg = XdgScope::cleared();
-    let user_dir = home.path().join(".config/nemo-relay");
-    std::fs::create_dir_all(&user_dir).unwrap();
-    let existing_path = user_dir.join("config.toml");
-    std::fs::write(
-        &existing_path,
-        r#"[upstream]
-openai_base_url = "http://old-openai"
+fn save_config_creates_an_empty_user_file_with_no_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("config.toml");
+    let mut doc = parse_config(None).unwrap();
+    apply_answers(&mut doc, &SetupAnswers { agents: vec![] }, None);
 
-[agents.claude]
-command = "old-claude-binary"
+    save_config(&path, None, &doc).unwrap();
 
-[agents.codex]
-command = "codex --full-auto"
-"#,
-    )
-    .unwrap();
-
-    let answers = SetupAnswers {
-        agents: vec![CodingAgent::ClaudeCode],
-    };
-    let doc = build_config(&answers);
-    save_config(&doc, home.path(), Some(CodingAgent::ClaudeCode)).unwrap();
-
-    let merged = std::fs::read_to_string(&existing_path).unwrap();
-    assert!(!merged.contains("[exporters]"));
-    assert!(merged.contains("[agents.claude]"));
-    assert!(merged.contains(r#"command = "claude""#));
-    // Other agents (not touched by this scoped run) survive.
-    assert!(
-        merged.contains("[agents.codex]"),
-        "expected scoped merge to preserve [agents.codex], got:\n{merged}"
-    );
-    assert!(
-        merged.contains("codex --full-auto"),
-        "expected scoped merge to preserve codex command, got:\n{merged}"
-    );
-    // Setup no longer owns upstream/provider settings.
-    assert!(
-        merged.contains("http://old-openai"),
-        "expected scoped merge to preserve [upstream], got:\n{merged}"
-    );
-    // Old claude command should be gone.
-    assert!(
-        !merged.contains("old-claude-binary"),
-        "expected scoped merge to overwrite [agents.claude].command, got:\n{merged}"
-    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "");
 }
 
 #[test]
-fn save_config_writes_only_user_scope() {
-    let _xdg = XdgScope::cleared();
-    let answers = SetupAnswers { agents: vec![] };
-    let doc = build_config(&answers);
-    let home = tempfile::tempdir().unwrap();
-
-    let written = save_config(&doc, home.path(), None).unwrap();
-
-    assert_eq!(
-        written,
-        vec![home.path().join(".config/nemo-relay/config.toml")]
-    );
-}
-
-#[test]
-fn user_config_dir_and_preview_paths_prefer_xdg_when_set() {
+fn user_config_path_prefers_xdg_when_set() {
     let xdg = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
     let _env = EnvScope::set(&[("XDG_CONFIG_HOME", Some(xdg.path().as_os_str()))]);
 
     assert_eq!(user_config_dir(home.path()), xdg.path().join("nemo-relay"));
     assert_eq!(
-        preview_paths(home.path()),
-        vec![xdg.path().join("nemo-relay/config.toml")]
+        user_config_path(home.path()),
+        xdg.path().join("nemo-relay/config.toml")
     );
 }
 
@@ -282,16 +179,7 @@ fn user_config_dir_ignores_empty_or_relative_xdg_config_home() {
 }
 
 #[test]
-fn existing_defaults_detects_scope_and_agents_from_docs() {
-    let empty = Defaults::default();
-    assert!(!empty.has_any());
-    assert!(
-        Defaults {
-            agents: vec![CodingAgent::Codex]
-        }
-        .has_any()
-    );
-
+fn read_agents_from_doc_ignores_unknown_agents() {
     let doc: DocumentMut = r#"
 [agents.claude]
 command = "claude"
@@ -308,9 +196,6 @@ command = "custom"
     assert_eq!(agents, vec![CodingAgent::ClaudeCode, CodingAgent::Codex]);
 }
 
-// The parser used to hand-match "claude" and "codex", so `[agents.pi]` read as
-// unknown. That is not merely unreported: an unscoped wizard run rewrites the whole
-// `[agents]` table from what this returns, so an unparsed agent is *deleted*.
 #[test]
 fn read_agents_from_doc_recognizes_every_supported_agent() {
     let doc: DocumentMut = r#"
@@ -331,118 +216,156 @@ command = "pi"
     );
 }
 
-// The failure this guards: `nemo-relay config`, answered without deselecting anything,
-// silently dropping an agent the wizard never offered.
 #[test]
-fn an_unscoped_save_preserves_every_configured_agent() {
-    let home = tempfile::tempdir().unwrap();
-    let path = home.path().join(".config/nemo-relay/config.toml");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(
-        &path,
-        "[agents.claude]\ncommand = \"claude\"\n\n[agents.pi]\ncommand = \"pi\"\n",
-    )
-    .unwrap();
+fn saving_preselected_agents_keeps_preset_metadata_and_commands() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("config.toml");
+    let raw = r#"preset = "team"
 
-    // What the wizard reads back as its pre-checked defaults...
-    let existing: DocumentMut = std::fs::read_to_string(&path).unwrap().parse().unwrap();
-    let configured = read_agents_from_doc(&existing);
+[presets.team]
+
+[agents]
+preset = "team"
+
+[agents.presets.team.codex]
+# Keep the deployment's launcher command.
+command = "agents-team-codex"
+
+[agents.codex]
+preset = "team"
+
+[agents.claude]
+command = "my-claude --custom"
+
+[agents.pi]
+command = "my-pi"
+
+[agents.future]
+command = "future"
+
+[upstream]
+openai_base_url = "https://example.test"
+"#;
+    std::fs::write(&path, raw).unwrap();
+
+    for agent_hint in [None, Some(CodingAgent::Codex)] {
+        let original = read_config(&path).unwrap();
+        let mut doc = parse_config(original.as_deref()).unwrap();
+        let agents = match agent_hint {
+            Some(agent) => vec![agent],
+            None => read_agents_from_doc(&doc),
+        };
+        apply_answers(&mut doc, &SetupAnswers { agents }, agent_hint);
+        save_config(&path, original.as_deref(), &doc).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);
+    }
+}
+
+#[test]
+fn unscoped_setup_removes_only_deselected_supported_agents() {
+    let raw = r#"
+[agents]
+preset = "team"
+
+[agents.presets.team.codex]
+command = "team-codex"
+
+[agents.claude]
+command = "my-claude"
+
+[agents.future]
+command = "future"
+"#;
+    for agents in [vec![CodingAgent::Codex], vec![]] {
+        let mut doc = parse_config(Some(raw)).unwrap();
+        apply_answers(
+            &mut doc,
+            &SetupAnswers {
+                agents: agents.clone(),
+            },
+            None,
+        );
+
+        let saved = parse_config(Some(&doc.to_string())).unwrap();
+        assert_eq!(read_agents_from_doc(&saved), agents);
+        assert_eq!(saved["agents"]["preset"].as_str(), Some("team"));
+        assert_eq!(
+            saved["agents"]["presets"]["team"]["codex"]["command"].as_str(),
+            Some("team-codex")
+        );
+        assert_eq!(
+            saved["agents"]["future"]["command"].as_str(),
+            Some("future")
+        );
+        if let Some(codex) = saved["agents"].get("codex") {
+            assert!(codex.as_table_like().unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn scoped_setup_preserves_inline_and_dotted_agent_tables() {
+    for raw in [
+        "agents = { codex = { preset = 'team' }, preset = 'team' }",
+        "agents.codex.preset = 'team'\nagents.preset = 'team'\n",
+    ] {
+        let mut doc = parse_config(Some(raw)).unwrap();
+        assert_eq!(read_agents_from_doc(&doc), vec![CodingAgent::Codex]);
+
+        apply_answers(
+            &mut doc,
+            &SetupAnswers {
+                agents: vec![CodingAgent::ClaudeCode],
+            },
+            Some(CodingAgent::ClaudeCode),
+        );
+        // Reparse the saved representation to check inline and dotted keys round-trip.
+        let saved: toml::Value = toml::from_str(&doc.to_string()).unwrap();
+        assert_eq!(saved["agents"]["preset"].as_str(), Some("team"));
+        assert_eq!(saved["agents"]["codex"]["preset"].as_str(), Some("team"));
+        assert!(saved["agents"]["claude"].as_table().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn setup_repairs_non_table_agents_and_removes_legacy_plugins() {
+    let raw = "agents = 'not-a-table'\n\n[plugins]\nconfig = { version = 1, components = [] }";
+    let mut doc = parse_config(Some(raw)).unwrap();
+    apply_answers(
+        &mut doc,
+        &SetupAnswers {
+            agents: vec![CodingAgent::Codex],
+        },
+        Some(CodingAgent::Codex),
+    );
+
+    assert_eq!(read_agents_from_doc(&doc), vec![CodingAgent::Codex]);
+    assert!(!doc.contains_key("plugins"));
+}
+
+#[test]
+fn save_config_refuses_to_overwrite_edits_made_during_setup() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("config.toml");
+    let raw = "[agents.codex]\n";
+    std::fs::write(&path, raw).unwrap();
+    let doc = parse_config(Some(raw)).unwrap();
+
+    let edited = "[agents.codex]\ncommand = 'my-codex'\n";
+    std::fs::write(&path, edited).unwrap();
+    let error = save_config(&path, Some(raw), &doc).unwrap_err();
+    assert!(error.to_string().contains("changed during setup"));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), edited);
+}
+
+#[test]
+fn parse_config_rejects_invalid_toml() {
+    let error = parse_config(Some("[agents.codex\n")).unwrap_err();
     assert!(
-        configured.contains(&CodingAgent::Pi),
-        "pi must be seen as configured, or the wizard cannot re-offer it: {configured:?}"
+        error
+            .to_string()
+            .contains("could not parse existing config")
     );
-
-    // ...and what it writes back when the user changes nothing.
-    let doc = build_config(&SetupAnswers { agents: configured });
-    save_config(&doc, home.path(), None).unwrap();
-
-    let saved: DocumentMut = std::fs::read_to_string(&path).unwrap().parse().unwrap();
-    assert_eq!(
-        read_agents_from_doc(&saved),
-        vec![CodingAgent::ClaudeCode, CodingAgent::Pi],
-        "an unscoped save replaces the whole [agents] table, so it must carry every agent forward"
-    );
-}
-
-#[test]
-fn read_existing_defaults_reads_user_config_and_ignores_project_config() {
-    let cwd = tempfile::tempdir().unwrap();
-    let home = tempfile::tempdir().unwrap();
-    let _cwd = CwdScope::enter(cwd.path());
-    let _env = EnvScope::set(&[
-        ("XDG_CONFIG_HOME", None),
-        ("HOME", Some(home.path().as_os_str())),
-        ("USERPROFILE", None),
-    ]);
-
-    assert!(read_existing_defaults().is_none());
-
-    let global_path = home.path().join(".config/nemo-relay/config.toml");
-    std::fs::create_dir_all(global_path.parent().unwrap()).unwrap();
-    std::fs::write(&global_path, "[agents.codex]\ncommand = \"codex\"\n").unwrap();
-    let defaults = read_existing_defaults().unwrap();
-    assert_eq!(defaults.agents, vec![CodingAgent::Codex]);
-
-    let workspace_path = cwd.path().join(".nemo-relay/config.toml");
-    std::fs::create_dir_all(workspace_path.parent().unwrap()).unwrap();
-    std::fs::write(&workspace_path, "[agents.claude]\ncommand = \"claude\"\n").unwrap();
-    let defaults = read_existing_defaults().unwrap();
-    assert_eq!(defaults.agents, vec![CodingAgent::Codex]);
-
-    std::fs::remove_file(&global_path).unwrap();
-    assert!(read_existing_defaults().is_none());
-}
-
-#[test]
-fn write_or_merge_recovers_from_non_table_agents_value() {
-    let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("config.toml");
-    std::fs::write(
-        &path,
-        r#"
-agents = "not-a-table"
-
-[plugins]
-config = { version = 1, components = [] }
-
-"#,
-    )
-    .unwrap();
-    let doc = build_config(&SetupAnswers {
-        agents: vec![CodingAgent::Codex],
-    });
-
-    write_or_merge(&path, &doc, Some(CodingAgent::Codex)).unwrap();
-
-    let merged = std::fs::read_to_string(path).unwrap();
-    assert!(merged.contains("[agents.codex]"));
-    assert!(merged.contains(r#"command = "codex""#));
-    assert!(!merged.contains("[plugins]"));
-}
-
-#[test]
-fn write_or_merge_replaces_agents_without_merge_scope_and_preserves_other_sections() {
-    let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("config.toml");
-    std::fs::write(
-        &path,
-        "[agents.codex]\ncommand = \"old\"\n\n[upstream]\nopenai_base_url = \"https://example.test\"\n",
-    )
-    .unwrap();
-    let doc = build_config(&SetupAnswers {
-        agents: vec![CodingAgent::ClaudeCode],
-    });
-
-    write_or_merge(&path, &doc, None).unwrap();
-    let overwritten = std::fs::read_to_string(&path).unwrap();
-    assert!(!overwritten.contains("[agents.codex]"));
-    assert!(overwritten.contains("[agents.claude]"));
-    assert!(overwritten.contains("[upstream]"));
-    assert!(overwritten.contains("https://example.test"));
-
-    std::fs::write(&path, "[agents.codex\n").unwrap();
-    let error = write_or_merge(&path, &doc, None).unwrap_err().to_string();
-    assert!(error.contains("could not parse existing config"));
 }
 
 #[test]

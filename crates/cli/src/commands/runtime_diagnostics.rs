@@ -61,14 +61,12 @@ pub(crate) async fn inspect(command: InspectCommand) -> Result<ExitCode, CliErro
         path.push('?');
         path.push_str(&encode_query(&query)?);
     }
-    let response = tokio::task::spawn_blocking(move || crate::gateway::client::get_diagnostics(
-        &url, &path, max_bytes as usize, daemon)).await
-        .map_err(|_| CliError::Launch("diagnostic inspection task failed".into()))?
-        .map_err(|error| {
-            CliError::Launch(format!(
-                "diagnostic inspection unavailable ({error}); an existing listener, private operator credentials, HTTP read policy, and a sufficient --max-response-bytes are required"
-            ))
-        })?;
+    let response = tokio::task::spawn_blocking(move || {
+        crate::gateway::client::get_diagnostics(&url, &path, max_bytes as usize, daemon)
+    })
+    .await
+    .map_err(|_| CliError::Launch("diagnostic inspection task failed".into()))?
+    .map_err(|error| CliError::Launch(error.to_string()))?;
     // Explicit inspection alone may print restricted evidence. No logging of the body.
     let mut stdout = std::io::stdout().lock();
     write_inspection(response, command.worker.is_some(), &mut stdout)

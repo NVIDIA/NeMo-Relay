@@ -173,13 +173,54 @@ try {
     Assert-PathContains $processPath $InstallDir
     Assert-NoTemporaryFiles $InstallDir
 
+    # Historical backups are collected without touching lookalikes or directories.
+    $staleBackup = Join-Path $InstallDir ('.nemo-relay.backup.' + [guid]::NewGuid().ToString('N'))
+    $unrelatedBackup = Join-Path $InstallDir '.nemo-relay.backup.keep'
+    $backupDirectory = Join-Path $InstallDir ('.nemo-relay.backup.' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType File -Path $staleBackup, $unrelatedBackup | Out-Null
+    New-Item -ItemType Directory -Path $backupDirectory | Out-Null
+
     $TestsRun++
     $env:NEMO_RELAY_VERSION = '0.9.0'
     Invoke-Installer -Directory $InstallDir -CaptureProcessPath
     Assert-Success
     $pinnedVersion = (& (Join-Path $InstallDir 'nemo-relay.exe') --version | Out-String)
     Assert-Contains $pinnedVersion 'nemo-relay 0.9.0'
+    Assert-True (-not (Test-Path -LiteralPath $staleBackup)) 'reinstall left a stale backup'
+    Assert-True (Test-Path -LiteralPath $unrelatedBackup -PathType Leaf) 'reinstall removed an unrelated file'
+    Assert-True (Test-Path -LiteralPath $backupDirectory -PathType Container) 'reinstall removed a backup-shaped directory'
+    Remove-Item -LiteralPath $unrelatedBackup, $backupDirectory
     Assert-NoTemporaryFiles $InstallDir
+
+    $TestsRun++
+    $ActiveDir = Join-Path $TestRoot 'active-bin'
+    New-Item -ItemType Directory -Path $ActiveDir | Out-Null
+    $ActiveDestination = Join-Path $ActiveDir 'nemo-relay.exe'
+    Copy-Item -LiteralPath $env:ComSpec -Destination $ActiveDestination
+    $ActiveProcess = Start-Process -FilePath $ActiveDestination -ArgumentList @(
+        '/d', '/c', 'ping -n 601 127.0.0.1 >NUL'
+    ) -PassThru
+    try {
+        Start-Sleep -Milliseconds 500
+        Assert-True (-not $ActiveProcess.HasExited) 'test executable exited before reinstall'
+        Invoke-Installer -Arguments @('-InstallDir', $ActiveDir)
+        Assert-Success
+        Assert-True (-not $ActiveProcess.HasExited) 'reinstall stopped the running executable'
+        Assert-Contains $RunOutput 'Could not remove Relay backup'
+        $backups = @(Get-ChildItem -LiteralPath $ActiveDir -Force -File -Filter '.nemo-relay.backup.*')
+        Assert-True ($backups.Count -eq 1) 'in-use reinstall did not retain exactly one backup'
+        Assert-Contains (& $ActiveDestination --version | Out-String) 'nemo-relay 0.9.0'
+    }
+    finally {
+        if (-not $ActiveProcess.HasExited) {
+            & taskkill.exe /PID $ActiveProcess.Id /T /F | Out-Null
+            $ActiveProcess.WaitForExit()
+        }
+    }
+    $TestsRun++
+    Invoke-Installer -Arguments @('-InstallDir', $ActiveDir)
+    Assert-Success
+    Assert-NoTemporaryFiles $ActiveDir
 
     $TestsRun++
     $env:NEMO_RELAY_VERSION = '999.999.999'

@@ -16,6 +16,7 @@ asynchronous callback and offload it with :func:`asyncio.to_thread` or another
 appropriate executor.
 
 Public data types:
+    ApplicationExecutionContext: Extensible, structured per-invocation application context.
     DiagnosticCodeDefinition: A built-in name or bounded extension definition.
     DiagnosticExtensionDefinition: Extension name, outcome, and allowed failure classes.
     DiagnosticObservation: One positive occurrence delta and optional restricted detail.
@@ -35,6 +36,8 @@ Public data types:
     Event: A Relay event represented as a JSON object.
     EventSanitizeFields: Mutable event observability fields.
     LlmRequest: A Relay LLM request represented as a JSON object.
+    LlmApplicationExecutionContext: Invocation-local application data supplied
+        separately from provider requests to LLM execution intercepts.
     LlmCodecIdentity: Typed discriminator for the active LLM codec.
     LlmRequestContext: Request codec context supplied to an LLM execution
         intercept.
@@ -100,12 +103,15 @@ Public authoring types:
     LlmStreamNext: Continuation for a streaming LLM execution intercept.
 
 Public functions:
+    codecs: Async host inspection and typed local snapshots for normalized annotations.
     http_error_message: Format an upstream HTTP error status for forwarding.
     serve_plugin: Run a local ``nvidia.nemo.relay.worker.v1`` worker until host shutdown.
 """
 
+from . import codecs
 from ._api import (
     AnnotatedLlmRequest,
+    ApplicationExecutionContext,
     ConditionalMiddlewareCallback,
     ConditionalMiddlewareGuardrailHandle,
     ConfigDiagnostic,
@@ -117,6 +123,7 @@ from ._api import (
     EventSanitizeCallback,
     EventSanitizeFields,
     Json,
+    LlmApplicationExecutionContext,
     LlmCodecIdentity,
     LlmConditionalCallback,
     LlmExecutionCallback,
@@ -185,6 +192,8 @@ from ._diagnostics import (
 )
 
 __all__ = [
+    "ApplicationExecutionContext",
+    "codecs",
     "DiagnosticCodeDefinition",
     "DiagnosticComponent",
     "DiagnosticDeliveryError",
@@ -210,6 +219,7 @@ __all__ = [
     "LlmCodecIdentity",
     "LlmExecutionCallback",
     "LlmExecutionContext",
+    "LlmApplicationExecutionContext",
     "LogSeverity",
     "MetricKind",
     "MetricMeasurement",
