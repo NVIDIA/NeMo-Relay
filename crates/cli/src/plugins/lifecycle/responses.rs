@@ -29,7 +29,8 @@ use super::installation::receipt_for;
 use super::state::ScopedDynamicPluginRecord;
 use super::trust::EvaluatedDynamicPluginTrust;
 use super::{
-    inspect_compat_data, inspect_load_data, list_validation_state, redacted_host_config_json,
+    inspect_compat_data, inspect_load_data, list_validation_state, native_api_error_message,
+    redacted_host_config_json,
 };
 
 #[derive(Debug)]
@@ -306,6 +307,12 @@ pub(super) fn validate_success(
                 .and_then(|entry| entry.record.status.last_error.as_ref())
                 .filter(|error| error.code == "environment_failed")
                 .map(|error| error.message.clone()),
+        )
+        .chain(
+            input
+                .entry
+                .and_then(|entry| native_api_error_message(&entry.record))
+                .map(str::to_owned),
         )
         .chain(compatibility_error.map(|error| error.to_string()))
         .collect::<Vec<_>>();

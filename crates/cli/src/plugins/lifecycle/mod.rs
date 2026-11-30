@@ -447,13 +447,21 @@ pub(crate) fn validate(
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &manifest_ref)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
-            if let Some(schema) = load_config_schema_for_manifest(&manifest, &manifest_ref)? {
-                let config = host_config_by_id
-                    .get(&plugin_id)
-                    .map(|host_config| Value::Object(host_config.config.clone()))
-                    .unwrap_or_else(|| Value::Object(Map::new()));
-                schema.validate(&config)?;
-            }
+            load_config_schema_for_manifest(&manifest, &manifest_ref)
+                .and_then(|schema| {
+                    let Some(schema) = schema else {
+                        return Ok(());
+                    };
+                    let config = host_config_by_id
+                        .get(&plugin_id)
+                        .map(|host_config| Value::Object(host_config.config.clone()))
+                        .unwrap_or_else(|| Value::Object(Map::new()));
+                    schema.validate(&config)
+                })
+                .map_err(|error| match native_api_error_message(&entry.record) {
+                    Some(native_error) => CliError::Config(format!("{native_error}; {error}")),
+                    None => error,
+                })?;
             let policy =
                 evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
             let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
@@ -2479,6 +2487,9 @@ fn mutate_enabled_state(
         if enabled { "Enabled" } else { "Disabled" },
         plugin_id
     );
+    if enabled && let Some(error) = native_api_error_message(&entry.record) {
+        warn_incompatible_native_plugin(&plugin_id, error);
+    }
     Ok(())
 }
 
@@ -2655,6 +2666,15 @@ fn update_registry_policy_status(
             policy.last_error(plugin_id),
         )
         .map_err(|error| CliError::Config(error.to_string()))
+}
+
+fn native_api_error_message(record: &DynamicPluginRecord) -> Option<&str> {
+    record
+        .status
+        .last_error
+        .as_ref()
+        .filter(|error| error.code == "native_api_unsupported")
+        .map(|error| error.message.as_str())
 }
 
 /// Refresh stored validation results while retaining unsupported native API failures.

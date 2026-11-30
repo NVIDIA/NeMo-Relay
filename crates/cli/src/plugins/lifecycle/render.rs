@@ -5,6 +5,10 @@
 
 use super::*;
 
+pub(super) fn warn_incompatible_native_plugin(plugin_id: &str, error: &str) {
+    eprintln!("warning: dynamic plugin '{plugin_id}' is enabled but cannot load: {error}");
+}
+
 pub(super) fn warn_incomplete_uninstall_cleanup(path: &Path, error: &std::io::Error) {
     eprintln!(
         "warning: could not fully delete {}: {error}",
@@ -283,6 +287,15 @@ impl fmt::Display for PluginValidationSummaryView<'_> {
             .map(|entry| entry.record.status.validation.environment)
             .unwrap_or(DynamicPluginCheckState::Unknown);
         if let Err(error) = self.manifest.validate() {
+            writeln!(
+                f,
+                "Dynamic plugin '{}' has incompatible settings: {error}",
+                self.manifest.plugin.id
+            )?;
+        } else if let Some(error) = self
+            .entry
+            .and_then(|entry| native_api_error_message(&entry.record))
+        {
             writeln!(
                 f,
                 "Dynamic plugin '{}' has incompatible settings: {error}",

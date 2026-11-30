@@ -149,6 +149,10 @@ enabled plugins when the gateway starts. Use `plugins list`, `plugins inspect`,
 and `plugins validate` to review current state and diagnostics. Use `disable`
 or `remove` to stop loading a registered plugin.
 
+After enabling a native plugin with an unsupported API, Relay warns that it
+cannot load. `plugins validate <plugin-id>` includes the native API reason in
+its output, including when configuration validation also fails.
+
 `plugins list` and `plugins inspect` calculate current validation and policy
 status in memory and do not write `.dynamic-plugins.json`. `plugins validate`
 persists its result for a registered plugin; `add`, `enable`, `disable`, and
