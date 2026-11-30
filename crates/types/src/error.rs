@@ -131,14 +131,16 @@ pub enum FlowError {
     #[error("internal error: {0}")]
     Internal(String),
 
-    /// An exception raised by a language-binding callback.
-    #[error("internal error: {message}")]
+    /// An application failure returned by Rust code or raised by a binding callback.
+    ///
+    /// Use [`FlowError::application`] to construct this variant without a source.
+    #[error("{message}")]
     CallbackException {
-        /// Original binding-rendered exception message.
+        /// Plain application message, without an exception class or Relay prefix.
         message: String,
-        /// Original language exception class name.
+        /// Application error type or original language exception class name.
         exception_type: String,
-        /// Original binding exception when binding can carry.
+        /// Original source error, when available.
         ///
         /// Formatting with `{:?}` or formatting the value returned
         /// by `Error::source()` may run binding code, like acquiring the GIL.
@@ -152,12 +154,25 @@ pub enum FlowError {
 pub type Result<T> = std::result::Result<T, FlowError>;
 
 impl FlowError {
+    /// Construct an application failure for a managed tool, LLM, or middleware callback.
+    ///
+    /// The message becomes the trace status description verbatim. The error type
+    /// is recorded separately as `exception.type`; `error.type` is the bounded
+    /// classification `application_error`. Use `Internal` only for runtime faults.
+    pub fn application(message: impl Into<String>, exception_type: impl Into<String>) -> Self {
+        Self::CallbackException {
+            message: message.into(),
+            exception_type: exception_type.into(),
+            source: None,
+        }
+    }
+
     /// Returns a low-cardinality classification suitable for OpenTelemetry's
     /// `error.type` attribute.
     ///
-    /// Relay-owned failures use stable `snake_case` codes. Internal failures
-    /// collapse to `internal_error` because Relay cannot reliably infer an
-    /// application exception type from an error message.
+    /// Relay-owned failures use stable `snake_case` codes. Application failures
+    /// use `application_error`, with their class available separately through
+    /// [`Self::exception_type`]. Messages are never used to infer a classification.
     #[doc(hidden)]
     pub fn otel_error_type(&self) -> &str {
         match self {
@@ -176,7 +191,8 @@ impl FlowError {
                 UpstreamFailureClass::InvalidRequest => "invalid_request",
                 UpstreamFailureClass::Other => "upstream_error",
             },
-            Self::Internal(_) | Self::CallbackException { .. } => "internal_error",
+            Self::Internal(_) => "internal_error",
+            Self::CallbackException { .. } => "application_error",
         }
     }
 

@@ -1045,6 +1045,7 @@ fn sanitize_scope_status_metadata(event: &Event, metadata: Json) -> Json {
             | "invalid_request"
             | "upstream_error"
             | "internal_error"
+            | "application_error"
             | "tool_execution_failed"
             | "_OTHER"),
         ) = metadata.get("error.type").and_then(Json::as_str)

@@ -190,7 +190,7 @@ describe('core plugins', () => {
         version: 1,
         components: [plugin.ComponentSpec(pluginKind, {})],
       };
-      const unconvertible = /JS plugin validate failed: .*unsupported symbol value/;
+      const unconvertible = /unsupported symbol value/;
       // initialize is asynchronous and validates through the threadsafe function.
       await assert.rejects(() => pluginHost.initialize(config), unconvertible);
       // validate is synchronous and calls the callback on this thread.

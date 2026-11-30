@@ -1060,3 +1060,35 @@ fn execution_next_context_restores_scope() {
         assert!(Arc::ptr_eq(&observed, &scope_stack));
     });
 }
+
+#[test]
+fn application_error_message_is_plain_and_str_failures_preserve_the_source() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let module = load_module(
+            py,
+            r#"
+class TicketError(TypeError):
+    pass
+class UnprintableError(Exception):
+    def __str__(self):
+        raise RuntimeError("cannot stringify")
+"#,
+        );
+        for (class, expected) in [
+            ("TicketError", "ticket lookup failed"),
+            ("UnprintableError", "<exception message unavailable>"),
+        ] {
+            let original = module
+                .getattr(class)
+                .unwrap()
+                .call1(("ticket lookup failed",))
+                .unwrap();
+            let error = python_callback_error(PyErr::from_value(original.clone()));
+            assert_eq!(error.to_string(), expected);
+            assert_eq!(error.otel_error_type(), "application_error");
+            assert_eq!(error.exception_type(), Some(class));
+            assert!(flow_error_to_py_err(error).value(py).is(&original));
+        }
+    });
+}

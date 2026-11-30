@@ -264,7 +264,7 @@ fn trajectory_redaction_preserves_exported_success_and_error_status() {
         assert_eq!(
             error_types,
             [
-                "internal_error",
+                "application_error",
                 "internal_error",
                 "invalid_request",
                 "timeout"

@@ -2317,6 +2317,7 @@ class TestLLMStreaming:
         metadata = _llm_event(events, "stream_intercept_failure_llm", "end").metadata
         assert isinstance(metadata, dict)
         assert metadata["exception.type"] == "ValueError"
+        assert metadata["error.type"] == "application_error"
 
     @pytest.mark.parametrize("async_callback", [False, True])
     async def test_stream_execute_collector_failure_raises(self, async_callback: bool) -> None:
@@ -2392,9 +2393,12 @@ class TestLLMStreaming:
         metadata = _llm_event(events, "stream_callback_fail_llm", "end").metadata
         assert isinstance(metadata, dict)
         assert metadata["exception.type"] == "ValueError"
+        assert metadata["error.type"] == "application_error"
         metadata = _llm_event(events, "async_stream_callback_fail_llm", "end").metadata
         assert isinstance(metadata, dict)
         assert metadata["exception.type"] == "TypeError"
+        assert metadata["error.type"] == "application_error"
+        assert metadata["otel.status_description"] == "async stream callback boom"
 
     @pytest.mark.parametrize("async_callback", [False, True])
     @pytest.mark.parametrize("close_early", [False, True])
@@ -2765,3 +2769,34 @@ async def test_llm_context_rejects_nonfinite_numbers_before_middleware(streaming
             assert calls == ["intercept", "provider"]
     finally:
         deregister("nonfinite-context")
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("message", ["ticket lookup failed", ""])
+async def test_application_callback_failure_has_plain_trace_message(asynchronous: bool, message: str) -> None:
+    class TicketError(TypeError):
+        pass
+
+    failure = TicketError(message)
+    events: list[Event] = []
+
+    def failing(_request) -> Never:
+        raise failure
+
+    async def async_failing(_request) -> Never:
+        raise failure
+
+    subscribers.register("application_llm_failure", events.append)
+    try:
+        with pytest.raises(TicketError) as raised:
+            await llm.execute("application_llm_failure", make_request(), async_failing if asynchronous else failing)
+        assert raised.value is failure
+        await subscribers.flush_async()
+        metadata = _llm_event(events, "application_llm_failure", "end").metadata
+        assert isinstance(metadata, dict)
+        assert metadata["otel.status_code"] == "ERROR"
+        assert metadata["otel.status_description"] == message
+        assert metadata["error.type"] == "application_error"
+        assert metadata["exception.type"] == "TicketError"
+    finally:
+        subscribers.deregister("application_llm_failure")

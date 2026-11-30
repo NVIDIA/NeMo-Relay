@@ -363,8 +363,9 @@ class TestToolsAsync:
         )
         assert events[0].uuid == events[1].uuid
         assert events[1].data is None
-        assert events[1].metadata["error.type"] == "internal_error"
+        assert events[1].metadata["error.type"] == "application_error"
         assert events[1].metadata["exception.type"] == "ValueError"
+        assert events[1].metadata["otel.status_description"] == "boom"
 
     async def test_execute_propagates_cancelled_error_raised_by_func(self) -> None:
         async def cancelling(_args: Json) -> Never:

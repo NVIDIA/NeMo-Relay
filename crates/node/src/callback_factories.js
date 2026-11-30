@@ -103,10 +103,10 @@
     return value !== null && (typeof value === 'object' || typeof value === 'function');
   }
 
-  function readableString(read) {
+  function readableString(read, allowEmpty = false) {
     try {
       const value = read();
-      return typeof value === 'string' && value.length > 0 ? value : undefined;
+      return typeof value === 'string' && (allowEmpty || value.length > 0) ? value : undefined;
     } catch {
       return undefined;
     }
@@ -125,7 +125,7 @@
       return { message: String(error), exceptionType: typeTag(error) };
     }
     const exceptionType = readableString(() => error.name) ?? typeTag(error);
-    return { message: readableString(() => error.message) ?? exceptionType, exceptionType };
+    return { message: readableString(() => error.message, true) ?? exceptionType, exceptionType };
   }
 
   function failureEnvelope(error) {
