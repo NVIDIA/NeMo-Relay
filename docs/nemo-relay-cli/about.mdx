@@ -13,9 +13,9 @@ diagnostics.
 
 You can use it to:
 
-- **Run and connect coding agents.** Launch supported agents, including Claude
-  Code and Codex, through Relay. You can also install persistent connections
-  so Relay loads when the agents start normally.
+- **Run and connect coding agents.** Launch Claude Code, Codex, or pi through
+  Relay. You can also install persistent integrations so Relay loads when the
+  agents start normally.
 - **Handle model requests and agent events.** Start a Relay gateway process that
   receives agent events and forwards model requests to configured providers.
   Supported requests and events can use Relay's configured observability and
@@ -44,14 +44,15 @@ route, deployment mode, and enabled components. Refer to the
 Choose the path that matches your task:
 
 - **Run your first coding agent session with Relay.** Follow the
-  [Claude Code](/getting-started/quick-start/claude-code) or
-  [Codex](/getting-started/quick-start/codex) quick start to install what you need,
+  [Claude Code](/getting-started/quick-start/claude-code),
+  [Codex](/getting-started/quick-start/codex), or
+  [pi](/getting-started/quick-start/pi) quick start to install what you need,
   configure output, run a task, and verify the captured activity.
 - **Enable Relay in your coding agent.** Follow the
-  [persistent setup instructions](/nemo-relay-cli/plugin-installation) so your
-  coding agent loads Relay when it starts normally. Then follow the
-  [Claude Code](/nemo-relay-cli/claude-code) or [Codex](/nemo-relay-cli/codex)
-  guide for settings and behavior specific to that agent.
+  [persistent setup instructions](/nemo-relay-cli/plugin-installation) for
+  [Claude Code](/nemo-relay-cli/claude-code) or [Codex](/nemo-relay-cli/codex).
+  For pi, [install the Relay extension](/nemo-relay-cli/pi#install-the-extension)
+  before running `nemo-relay pi` or starting pi directly.
 - **Set up a managed Relay deployment.** Follow the [Daemon](/daemon/about)
   documentation for deployment instructions and settings controlled by
   administrators. Managed deployments can serve one or multiple users.
@@ -74,6 +75,7 @@ controls.
 | --- | --- | --- | --- | --- |
 | Claude Code | Yes | Yes | Partial | Pre-tool hook responses are supported. LLM optimization uses gateway-routed traffic; full coverage depends on loaded Claude Code hooks. |
 | Codex | Yes | Yes | Partial | Persistent installation verifies the required Relay-generated hooks. A parent `Stop` or `Interrupt` finalizes the bounded task when no delegated agents remain. |
+| pi | Yes | Yes | Partial | Proof of concept. The Relay extension captures session, turn, and tool activity and can gate tool calls and inline shell commands. Model coverage depends on [supported provider routing](/nemo-relay-cli/pi#model-redirection). |
 
 For minimum agent versions, platform support, and current limitations, refer to
 the [Support Matrix](/reference/support-matrix).
