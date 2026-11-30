@@ -4215,6 +4215,94 @@ fn finished_span_named<'a>(
         .unwrap_or_else(|| panic!("missing span {name}"))
 }
 
+#[test]
+fn manual_anthropic_cache_writes_use_duration_specific_costs() {
+    let _pricing_guard = pricing_test_mutex().lock().unwrap();
+    let _reset_guard = ResetPricingResolverGuard;
+    for default_rate in [false, true] {
+        let mut cache_write_rates = vec![
+            json!({"duration": 300, "per_million": 3.75}),
+            json!({"duration": 3600, "per_million": 6.0}),
+        ];
+        if default_rate {
+            cache_write_rates.push(json!({"per_million": 4.0}));
+        }
+        let catalog = PricingCatalog::from_json_str(
+            &json!({
+                "version": 1,
+                "entries": [{
+                    "provider": "anthropic",
+                    "model_id": "claude-split",
+                    "pricing_as_of": "2026-11-27",
+                    "pricing_source": "test",
+                    "rates": {
+                        "input_per_million": 3.0,
+                        "output_per_million": 15.0,
+                        "cache_write_rates": cache_write_rates
+                    },
+                    "prompt_cache": {"read_accounting": "separate"}
+                }]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        set_active_pricing_resolver(PricingResolver::from_catalogs(vec![catalog])).unwrap();
+        for explicit_five_minute in [true, false] {
+            let mut output = json!({
+                "model": "claude-split",
+                "usage": {
+                    "prompt_tokens": 100,
+                    "completion_tokens": 50,
+                    "cache_creation_input_tokens": 3000,
+                    "cache_creation": {"ephemeral_1h_input_tokens": 2000}
+                }
+            });
+            if explicit_five_minute {
+                output["usage"]["cache_creation"]["ephemeral_5m_input_tokens"] = json!(1000);
+            }
+            for (otel_type, cost_key) in [
+                (OpenTelemetryType::Full, "nemo_relay.llm.cost.total"),
+                (OpenTelemetryType::OpenInference, "llm.cost.total"),
+            ] {
+                let (provider, exporter) = make_provider();
+                let mut processor = OtelEventProcessor::builder()
+                    .provider(provider)
+                    .instrumentation_scope("manual-cache-duration-test")
+                    .otel_type(otel_type)
+                    .build();
+                let uuid = Uuid::now_v7();
+                processor.process(&crate::test_support::event_view(&make_start_event(
+                    uuid,
+                    None,
+                    "chat",
+                    ScopeType::Llm,
+                    None,
+                )));
+                processor.process(&crate::test_support::event_view(&make_end_event(
+                    uuid,
+                    None,
+                    "chat",
+                    ScopeType::Llm,
+                    Some(output.clone()),
+                )));
+                processor.force_flush().unwrap();
+                let spans = exporter.get_finished_spans().unwrap();
+                assert_eq!(spans.len(), 1);
+                let attributes = attr_map(&spans[0].attributes);
+                let total = attributes
+                    .get(cost_key)
+                    .and_then(|value| value.parse::<f64>().ok());
+                // (100 * 3 + 50 * 15 + 1000 * 3.75 + 2000 * 6) / 1_000_000.
+                assert!(
+                    total.is_some_and(|value| (value - 0.0168).abs() < 1e-12),
+                    "{otel_type:?}: default rate {default_rate}, explicit five-minute count \
+                     {explicit_five_minute}, total {total:?}"
+                );
+            }
+        }
+    }
+}
+
 fn install_disambiguation_pricing(model_id: &str, preferred_provider: &str) {
     let catalog = PricingCatalog::from_json_str(
         &json!({
