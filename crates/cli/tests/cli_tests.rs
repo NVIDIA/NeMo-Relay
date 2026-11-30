@@ -2405,7 +2405,11 @@ fn cli_plugins_validate_id_explains_native_incompatibility_with_and_without_conf
                     String::from_utf8_lossy(&output.stdout),
                     String::from_utf8_lossy(&output.stderr)
                 );
-                assert_eq!(output.status.success(), !invalid_config, "{api}: {text}");
+                assert_eq!(
+                    output.status.success(),
+                    !invalid_config && api == "v1.0",
+                    "{api}: {text}"
+                );
                 assert_eq!(text.contains("native API"), api != "v1.0", "{api}: {text}");
                 assert_eq!(text.contains("oneOf"), invalid_config, "{api}: {text}");
                 assert!(!text.contains("private-token"), "{text}");
@@ -2420,6 +2424,158 @@ fn cli_plugins_validate_id_explains_native_incompatibility_with_and_without_conf
             }
         }
     }
+}
+
+fn set_registered_legacy_plugin_compatibility(root: &Path, native_id: &str, worker_id: &str) {
+    let state_path = root.join(".dynamic-plugins.json");
+    let mut state: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    let records = state["records"].as_array_mut().unwrap();
+    for (id, kind, field, version) in [
+        (native_id, "rust_dynamic", "native_api", "1"),
+        (worker_id, "worker", "worker_protocol", "grpc-v1"),
+    ] {
+        let record = records
+            .iter_mut()
+            .find(|record| record["metadata"]["id"] == id)
+            .unwrap();
+        record["compatibility"][kind][field] = version.into();
+    }
+    std::fs::write(&state_path, serde_json::to_vec(&state).unwrap()).unwrap();
+}
+
+#[test]
+fn cli_legacy_plugin_compatibility_is_visible_at_startup_and_fails_validation() {
+    let temp = tempfile::tempdir().unwrap();
+    let runtime_config = temp.path().join("config.toml");
+    std::fs::write(&runtime_config, "").unwrap();
+    let plugin_config = temp.path().join("plugins.toml");
+    let policy =
+        "[plugins.policy.defaults]\nstartup = 'optional'\nattestation = 'integrity_only'\n";
+    std::fs::write(&plugin_config, policy).unwrap();
+    let native = temp.path().join("native");
+    let worker = temp.path().join("worker");
+    let native_id = "acme.legacy-native";
+    let worker_id = "acme.legacy-worker";
+    write_native_dynamic_plugin_manifest(&native, native_id, "v1.0");
+    write_dynamic_plugin_manifest(&worker, worker_id);
+
+    let cli = || {
+        let mut command = Command::new(gateway_bin());
+        command
+            .current_dir(temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .env(
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                temp.path().join("system"),
+            )
+            .arg("--config")
+            .arg(&runtime_config)
+            .arg("--plugin-config-path")
+            .arg(&plugin_config);
+        command
+    };
+    for (id, dir) in [(native_id, &native), (worker_id, &worker)] {
+        let add = cli().args(["plugins", "add"]).arg(dir).output().unwrap();
+        assert!(
+            add.status.success(),
+            "{}",
+            String::from_utf8_lossy(&add.stderr)
+        );
+        let enable = cli().args(["plugins", "enable", id]).output().unwrap();
+        assert!(
+            enable.status.success(),
+            "{}",
+            String::from_utf8_lossy(&enable.stderr)
+        );
+    }
+
+    write_native_dynamic_plugin_manifest(&native, native_id, "1");
+    let worker_manifest = worker.join("relay-plugin.toml");
+    let legacy_worker = std::fs::read_to_string(&worker_manifest)
+        .unwrap()
+        .replace("nvidia.nemo.relay.worker.v1", "grpc-v1");
+    std::fs::write(&worker_manifest, legacy_worker).unwrap();
+    set_registered_legacy_plugin_compatibility(temp.path(), native_id, worker_id);
+
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = probe.local_addr().unwrap();
+    drop(probe);
+    let gateway = ChildGuard::new(
+        cli()
+            .args(["--bind", &address.to_string(), "gateway", "start"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(address);
+    let output = gateway.finish();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for (id, reason) in [
+        (native_id, "native API 1 is obsolete"),
+        (worker_id, "grpc-v1"),
+    ] {
+        assert_eq!(
+            stderr
+                .matches(&format!("Skipping enabled dynamic plugin '{id}'"))
+                .count(),
+            1,
+            "{stderr}"
+        );
+        assert!(stderr.contains(reason), "{stderr}");
+    }
+
+    for (id, dir, reason) in [
+        (native_id, &native, "native API 1 is obsolete"),
+        (worker_id, &worker, "worker_protocol"),
+    ] {
+        let manifest = dir.join("relay-plugin.toml");
+        for target in [id, manifest.to_str().unwrap()] {
+            let args = ["plugins", "validate", target];
+            let output = cli().args(args).output().unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            assert!(stdout.contains(reason), "{stdout}");
+
+            let output = cli().args(args).arg("--json").output().unwrap();
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(response["data"]["valid"], false);
+            assert!(
+                response["data"]["errors"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|error| error.as_str().unwrap().contains(reason)),
+                "{response}"
+            );
+        }
+    }
+
+    let mut config: toml::Value =
+        toml::from_str(&std::fs::read_to_string(&plugin_config).unwrap()).unwrap();
+    config["plugins"]["policy"]["defaults"]["startup"] = toml::Value::String("required".into());
+    std::fs::write(&plugin_config, toml::to_string(&config).unwrap()).unwrap();
+    let output = wait_child_with_output(
+        cli()
+            .args(["--bind", &address.to_string(), "gateway", "start"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("required dynamic plugin startup preflight failed"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(native_id) && stderr.contains(worker_id),
+        "{stderr}"
+    );
 }
 
 #[test]
