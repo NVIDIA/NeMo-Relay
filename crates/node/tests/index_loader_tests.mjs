@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync as readNodeFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -15,11 +15,18 @@ const require = createRequire(import.meta.url);
 const realLib = require('../binding.js');
 const indexFilename = new URL('../binding.js', import.meta.url);
 const indexDir = path.dirname(fileURLToPath(indexFilename));
-const indexSource = readNodeFileSync(indexFilename, 'utf8');
+const indexSource = readFileSync(indexFilename, 'utf8');
 
 const PACKAGE = 'nemo-relay-node';
 const BINARY = 'nemo-relay';
-const PACKAGE_VERSION = JSON.parse(readNodeFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const manifest = require('../package.json');
+const PACKAGE_VERSION = manifest.version;
+const PUBLISHED_NATIVE_PACKAGES = Object.fromEntries(
+  ['linux-x64-gnu', 'linux-x64-musl', 'darwin-arm64', 'win32-x64-msvc'].map((tuple) => [
+    `${PACKAGE}-${tuple}`,
+    PACKAGE_VERSION,
+  ]),
+);
 
 function loadIndexForTest({
   platform,
@@ -31,12 +38,20 @@ function loadIndexForTest({
   lddCommand = undefined,
   processReport = undefined,
   packageVersion = PACKAGE_VERSION,
+  nodeVersion = process.version,
+  packageManifest = { ...manifest, optionalDependencies: PUBLISHED_NATIVE_PACKAGES },
 }) {
   const module = { exports: {} };
   const calls = [];
 
   function fakeRequire(specifier) {
     calls.push(specifier);
+    if (specifier === './package.json') {
+      return packageManifest;
+    }
+    if (specifier === './dist/native_load.js') {
+      return require('../dist/native_load.js');
+    }
     if (specifier === 'fs') {
       return {
         readFileSync(target) {
@@ -84,6 +99,7 @@ function loadIndexForTest({
     arch,
     env,
     config,
+    version: nodeVersion,
     report:
       processReport === undefined
         ? undefined
@@ -107,32 +123,6 @@ function loadIndexForTest({
   );
 
   return { exports: module.exports, calls };
-}
-
-function causeMessages(error) {
-  const messages = [];
-  for (let current = error; current; current = current.cause) {
-    messages.push(String(current.message ?? current));
-  }
-  return messages;
-}
-
-function assertLoadFailure(run, ...patterns) {
-  let error;
-  try {
-    run();
-  } catch (thrown) {
-    error = thrown;
-  }
-  assert.ok(error, 'expected the loader to throw');
-  assert.match(error.message, /Cannot find native binding/);
-  const messages = causeMessages(error);
-  for (const pattern of patterns) {
-    assert.ok(
-      messages.some((message) => pattern.test(message)),
-      `expected a cause matching ${pattern}, got: ${JSON.stringify(messages)}`,
-    );
-  }
 }
 
 const TUPLES = [
@@ -271,7 +261,7 @@ describe('index.js loader', () => {
   });
 
   it('enforces the platform package version when asked', () => {
-    assertLoadFailure(
+    assert.throws(
       () =>
         loadIndexForTest({
           platform: 'linux',
@@ -281,71 +271,140 @@ describe('index.js loader', () => {
           packageVersion: '0.0.1',
           providedModules: { [`${PACKAGE}-linux-x64-gnu`]: binding },
         }),
-      new RegExp(`version mismatch, expected ${RegExp.escape(PACKAGE_VERSION)} but got 0\\.0\\.1`),
+      {
+        message: new RegExp(
+          `failed to load 'nemo-relay-node-linux-x64-gnu'.*version mismatch, expected ${RegExp.escape(PACKAGE_VERSION)} but got 0\\.0\\.1`,
+        ),
+      },
     );
   });
 
-  it('reports unsupported platforms and architectures', () => {
+  it('checks the minimum Node version before loading even an available binary', () => {
+    const options = {
+      platform: 'linux',
+      arch: 'x64',
+      lddFile: 'glibc',
+      providedModules: { [`./${BINARY}.linux-x64-gnu.node`]: binding },
+    };
+    const minimum = manifest.engines.node.slice(2);
+    for (const nodeVersion of ['v22.18.0', 'v24.13.0', `v${minimum}-rc.1`]) {
+      assert.throws(() => loadIndexForTest({ ...options, nodeVersion }), {
+        message: `${PACKAGE} requires Node.js ${minimum} or newer. Detected ${nodeVersion}.`,
+      });
+    }
+    const { exports } = loadIndexForTest({ ...options, nodeVersion: `v${minimum}` });
+    assert.equal(exports.toolCall, binding.toolCall);
+  });
+
+  it('reports when no compatible native package is published', () => {
     const cases = [
-      ['android', 'x64', /Unsupported architecture on Android/],
-      ['win32', 'arm', /Unsupported architecture on Windows/],
-      ['darwin', 'ia32', /Unsupported architecture on macOS/],
-      ['freebsd', 'arm', /Unsupported architecture on FreeBSD/],
-      ['linux', 'mips', /Unsupported architecture on Linux/],
-      ['openharmony', 'ia32', /Unsupported architecture on OpenHarmony/],
-      ['aix', 'x64', /Unsupported OS/],
+      ['linux', 'ppc64'],
+      ['linux', 'mips'],
+      ['darwin', 'x64'],
+      ['darwin', 'ia32'],
+      ['win32', 'x64', { config: { variables: { shlib_suffix: 'dll.a' } } }],
+      ['aix', 'x64'],
     ];
-    for (const [platform, arch, pattern] of cases) {
-      assertLoadFailure(() => loadIndexForTest({ platform, arch, lddFile: 'glibc' }), pattern);
+    for (const [platform, arch, extra = {}] of cases) {
+      assert.throws(() => loadIndexForTest({ platform, arch, lddFile: 'glibc', ...extra }), {
+        message: `${PACKAGE} publishes no compatible native package for ${platform}-${arch}.`,
+      });
     }
   });
 
-  it('chains every load error into the thrown error', () => {
-    assertLoadFailure(
+  it('names the missing published package and makes it the immediate cause', () => {
+    for (const [platform, arch, tuple, extra] of [
+      ['linux', 'x64', 'linux-x64-gnu', { lddFile: 'glibc' }],
+      ['linux', 'x64', 'linux-x64-musl', { lddFile: 'musl libc' }],
+      ['darwin', 'arm64', 'darwin-arm64', {}],
+    ]) {
+      const specifier = `${PACKAGE}-${tuple}`;
+      assert.throws(
+        () => loadIndexForTest({ platform, arch, ...extra }),
+        (error) => {
+          assert.ok(error.message.includes(`optional native package '${specifier}' is missing`));
+          assert.match(error.message, /npm install --include=optional/);
+          assert.equal(error.cause.code, 'MODULE_NOT_FOUND');
+          assert.equal(error.cause.message, `Cannot find module '${specifier}'`);
+          return true;
+        },
+      );
+    }
+  });
+
+  it('shows why a local or installed binary failed to load', () => {
+    const cases = [
+      [`./${BINARY}.linux-x64-gnu.node`, 'ERR_DLOPEN_FAILED', 'invalid ELF header'],
+      [`${PACKAGE}-linux-x64-gnu`, 'ERR_DLOPEN_FAILED', 'GLIBC_2.38 not found'],
+      [`${PACKAGE}-linux-x64-gnu`, 'MODULE_NOT_FOUND', "Cannot find module '/package/invalid-main.node'"],
+    ];
+    for (const [specifier, code, message] of cases) {
+      const cause = Object.assign(new Error(message), { code });
+      assert.throws(
+        () =>
+          loadIndexForTest({
+            platform: 'linux',
+            arch: 'x64',
+            lddFile: 'glibc',
+            providedModules: { [specifier]: cause },
+          }),
+        (error) => {
+          assert.equal(error.message, `${PACKAGE} failed to load '${specifier}' on linux-x64. ${message}`);
+          assert.equal(error.cause, cause);
+          return true;
+        },
+      );
+    }
+  });
+
+  it('identifies an invalid explicit library override', () => {
+    assert.throws(
       () =>
         loadIndexForTest({
-          platform: 'freebsd',
+          platform: 'linux',
           arch: 'x64',
-          providedModules: { [`${PACKAGE}-freebsd-x64`]: new Error('package missing') },
+          env: { NAPI_RS_NATIVE_LIBRARY_PATH: '/opt/missing.node' },
         }),
-      /package missing/,
-      new RegExp(`Cannot find module '\\./${BINARY}\\.freebsd-x64\\.node'`),
+      { message: /failed to load NAPI_RS_NATIVE_LIBRARY_PATH \(\/opt\/missing.node\).*Cannot find module/ },
+    );
+  });
+
+  it('directs an unbuilt source checkout to build the SDK', () => {
+    assert.throws(
+      () => loadIndexForTest({ platform: 'linux', arch: 'x64', lddFile: 'glibc', packageManifest: manifest }),
+      { message: /could not find a native binding for linux-x64\. Build the Node\.js SDK from source/ },
     );
   });
 
   it('propagates loader failures through the public entry point', () => {
-    const packageRoot = mkdtempSync(path.join(tmpdir(), 'nemo-relay-node-'));
+    const projectRoot = mkdtempSync(path.join(tmpdir(), 'nemo-relay-node-'));
+    const packageRoot = path.join(projectRoot, 'node_modules', PACKAGE);
     try {
-      mkdirSync(path.join(packageRoot, 'dist'));
-      for (const file of ['package.json', 'binding.js', 'dist/index.js']) {
+      mkdirSync(path.join(packageRoot, 'dist'), { recursive: true });
+      for (const file of ['binding.js', 'dist/index.js', 'dist/native_load.js']) {
         copyFileSync(path.join(indexDir, file), path.join(packageRoot, file));
       }
+      writeFileSync(
+        path.join(packageRoot, 'package.json'),
+        JSON.stringify({ ...manifest, optionalDependencies: PUBLISHED_NATIVE_PACKAGES }),
+      );
       const script = `
+        Object.defineProperty(process, 'platform', { value: 'linux' });
+        Object.defineProperty(process, 'arch', { value: 'x64' });
         try {
-          require(${JSON.stringify(path.join(packageRoot, 'dist', 'index.js'))});
+          require(${JSON.stringify(PACKAGE)});
         } catch (error) {
-          const messages = [];
-          for (let current = error; current; current = current.cause) {
-            messages.push(String(current.message ?? current));
-          }
-          process.stdout.write(JSON.stringify(messages));
+          process.stdout.write(JSON.stringify({message: error.message, cause: error.cause?.message}));
           process.exitCode = 1;
         }
       `;
-      const result = spawnSync(process.execPath, ['--eval', script], { encoding: 'utf8' });
+      const result = spawnSync(process.execPath, ['--eval', script], { cwd: projectRoot, encoding: 'utf8' });
       assert.equal(result.status, 1, result.stderr);
-      const messages = JSON.parse(result.stdout);
-      assert.match(messages[0], /Cannot find native binding/);
-      assert.ok(
-        messages.some((message) => new RegExp(`Cannot find module '${RegExp.escape(PACKAGE)}-`).test(message)),
-        `expected a platform package cause, got: ${JSON.stringify(messages)}`,
-      );
-      assert.ok(
-        messages.some((message) => new RegExp(`Cannot find module '\\./${RegExp.escape(BINARY)}\\.`).test(message)),
-        `expected a local binary cause, got: ${JSON.stringify(messages)}`,
-      );
+      const { message, cause } = JSON.parse(result.stdout);
+      assert.match(message, /optional native package 'nemo-relay-node-linux-x64-(gnu|musl)' is missing/);
+      assert.match(cause, /^Cannot find module 'nemo-relay-node-linux-x64-(gnu|musl)'/);
     } finally {
-      rmSync(packageRoot, { recursive: true, force: true });
+      rmSync(projectRoot, { recursive: true, force: true });
     }
   });
 });

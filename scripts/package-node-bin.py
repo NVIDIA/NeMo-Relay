@@ -73,6 +73,7 @@ def metapackage_files(manifest: dict[str, object]) -> list[str]:
         "dist/codecs.js",
         "dist/codecs.d.ts",
         "dist/diagnostics_query_contract.js",
+        "dist/native_load.js",
     }
     exports = manifest.get("exports")
     if not isinstance(exports, dict):

@@ -96,6 +96,8 @@ class PackageNodeBinTests(unittest.TestCase):
                 "dist/diagnostics.d.ts",
                 "dist/diagnostics_query_contract.js",
                 "dist/diagnostics_query_contract.js.map",
+                "dist/native_load.js",
+                "dist/native_load.js.map",
                 "README.md",
             ):
                 (node_dir / filename).write_text(filename)
@@ -142,6 +144,9 @@ class PackageNodeBinTests(unittest.TestCase):
                 )
                 self.assertIn("dist/diagnostics_query_contract.js.map", manifest["files"])
                 self.assertNotIn("./dist/diagnostics_query_contract.js", manifest["exports"])
+                self.assertIn("package/dist/native_load.js", names)
+                self.assertIn("package/dist/native_load.js.map", names)
+                self.assertNotIn("./dist/native_load.js", manifest["exports"])
                 self.assertFalse(any(name.endswith(".node") for name in archive.getnames()))
 
             development = PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0+deadbeef", output)
