@@ -84,6 +84,63 @@ intercept must preserve both fields in its `ToolExecutionInterceptOutcome` or
 deliberately replace or remove the annotation. Relay retains pending marks
 separately from this application-visible result.
 
+## Python Callback Execution
+
+When managed Python execution is awaited from an `asyncio` event loop, Relay
+runs tool functions, LLM provider callbacks, and tool and LLM execution
+intercepts on that event-loop thread. Synchronous (`def`) callbacks are
+supported, but Relay does not automatically move them to a thread pool. This
+also applies to synchronous work inside an `async def` callback or before a
+callback returns an awaitable.
+
+<Warning title="Blocking Python Callbacks Stall the Event Loop">
+A callback that calls `time.sleep`, performs blocking file or network I/O, or
+does long CPU work prevents other tasks on the same event loop from running
+until it yields or returns. Declaring the callback with `async def` alone does
+not prevent this. Do not call `asyncio.run()` inside a callback on the running
+loop; await the coroutine instead.
+</Warning>
+
+Prefer an asynchronous client and await its operations. For an existing
+blocking I/O function, use an `async def` adapter and await
+`asyncio.to_thread(...)`, passing the function and its arguments separately.
+For example, this tool keeps its simulated blocking lookup off the event loop
+and preserves the required `ToolExecutionResult` return type:
+
+```python
+import asyncio
+import time
+
+import nemo_relay
+
+
+def blocking_lookup(args: nemo_relay.Json) -> nemo_relay.Json:
+    time.sleep(0.5)  # Simulate a blocking I/O operation.
+    return {"echo": args}
+
+
+async def lookup(args: nemo_relay.Json) -> nemo_relay.ToolExecutionResult[nemo_relay.Json]:
+    result = await asyncio.to_thread(blocking_lookup, args)
+    return nemo_relay.ToolExecutionResult(result)
+
+
+async def main() -> None:
+    with nemo_relay.scope.scope("lookup-run", nemo_relay.ScopeType.Agent) as handle:
+        result = await nemo_relay.tools.execute("lookup", {"query": "hello"}, lookup, handle=handle)
+        print(result.result)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+Use the same adapter pattern for a blocking LLM provider, returning its normal
+provider response. In an execution intercept, offload only the blocking
+operation and keep `await next_call(...)` on the event loop. Preserve the
+intercept's documented outcome type and any result annotation. For long
+CPU-bound Python work, use a process pool or external worker rather than
+relying on threads to bypass the GIL.
+
 ## Registration Levels
 
 Middleware and subscribers can be registered at different levels depending on
