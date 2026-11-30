@@ -2058,15 +2058,17 @@ fn component_enabled_sources(
             let Some(kind) = component_kind(component) else {
                 continue;
             };
-            if let Some(enabled) = component.get("enabled").and_then(Json::as_bool) {
-                sources.insert(
-                    kind.to_string(),
-                    ComponentEnabledSource {
-                        enabled,
-                        path: path.clone(),
-                    },
-                );
-            }
+            let enabled = component
+                .get("enabled")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            sources.insert(
+                kind.to_string(),
+                ComponentEnabledSource {
+                    enabled,
+                    path: path.clone(),
+                },
+            );
         }
     }
     sources
@@ -2088,9 +2090,12 @@ fn programmatic_enable_override_diagnostics(
             nth_component_by_kind(discovered_components, &component.kind, *nth)
                 .and_then(|index| discovered_components.get(index));
         *nth += 1;
-        let discovered_enabled = discovered_component
-            .and_then(|component| component.get("enabled"))
-            .and_then(Json::as_bool);
+        let discovered_enabled = discovered_component.map(|component| {
+            component
+                .get("enabled")
+                .and_then(Json::as_bool)
+                .unwrap_or(true)
+        });
         let file_disabled = discovered_enabled == Some(false)
             || (discovered_enabled.is_none()
                 && enabled_sources

@@ -3188,16 +3188,25 @@ fn test_resolved_component_reenable_warning_names_discovered_and_explicit_source
 fn test_resolved_component_reenable_warning_tracks_effective_file_layers() {
     let lower = PathBuf::from("user/plugins.toml");
     let higher = PathBuf::from("system/plugins.toml");
-    for (lower_enabled, higher_enabled, expected_warning_count) in
-        [(false, false, 1), (false, true, 0), (true, false, 0)]
-    {
+    for (lower_enabled, higher_enabled, expected_warning_count) in [
+        (None, None, 0),
+        (None, Some(false), 0),
+        (None, Some(true), 0),
+        (Some(false), None, 0),
+        (Some(false), Some(false), 1),
+        (Some(false), Some(true), 0),
+        (Some(true), None, 0),
+        (Some(true), Some(false), 0),
+        (Some(true), Some(true), 0),
+    ] {
         let documents = [(&lower, lower_enabled), (&higher, higher_enabled)]
             .into_iter()
             .map(|(path, enabled)| {
-                (
-                    path.clone(),
-                    json!({"components": [{"kind": "observability", "enabled": enabled}]}),
-                )
+                let mut component = json!({"kind": "observability"});
+                if let Some(enabled) = enabled {
+                    component["enabled"] = json!(enabled);
+                }
+                (path.clone(), json!({"components": [component]}))
             })
             .collect();
         let resolved = resolve_plugin_config_documents(
@@ -3220,7 +3229,7 @@ fn test_resolved_component_reenable_warning_tracks_effective_file_layers() {
         assert_eq!(
             warnings.len(),
             expected_warning_count,
-            "lower_enabled={lower_enabled}, higher_enabled={higher_enabled}"
+            "lower_enabled={lower_enabled:?}, higher_enabled={higher_enabled:?}"
         );
         if let Some(warning) = warnings.first() {
             assert!(warning.message.contains(&higher.display().to_string()));
