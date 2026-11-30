@@ -142,7 +142,10 @@ tree, so a gateway failure cannot leave an agent running without its private
 gateway and hook configuration. Interactive Unix launches transfer foreground
 terminal ownership and preserve Ctrl-C and Ctrl-Z job control. Non-interactive
 Unix launches forward termination signals to the complete agent process tree
-before Relay removes the injected configuration.
+before Relay removes the injected configuration. A separate Unix watchdog detects
+when Relay exits, including after SIGKILL or a crash, and terminates the agent's
+process group and removes its temporary hook and plugin directories. Descendants
+that deliberately leave the owned process group are outside this cleanup boundary.
 
 For Claude Code and Codex, transparent mode leaves the caller's source settings,
 selected profile, and installed plugin state unchanged. A process marker makes

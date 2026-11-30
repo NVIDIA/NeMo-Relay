@@ -603,3 +603,30 @@ while (-not (Test-Path -LiteralPath $args[1])) { Start-Sleep -Milliseconds 20 }
         assert!(exited, "helper descendant survived {finish}");
     }
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn supervised_cleanup_removes_private_directories_on_exit_and_spawn_failure() {
+    for executable in ["/bin/sh", "/nonexistent/nemo-relay-test-agent"] {
+        let temp = tempfile::tempdir().unwrap();
+        let launch_dir = temp.path().join("private plugin directory");
+        std::fs::create_dir(&launch_dir).unwrap();
+        std::fs::write(launch_dir.join("hook.json"), "{}").unwrap();
+        let mut command = tokio::process::Command::new(executable);
+        command.args(["-c", "exit 0"]);
+        let result =
+            SupervisedChild::spawn_with_cleanup(&mut command, std::slice::from_ref(&launch_dir))
+                .await;
+        if executable == "/bin/sh" {
+            let mut child = result.unwrap();
+            assert!(child.wait().await.unwrap().success());
+            drop(child);
+        } else {
+            assert!(result.is_err());
+        }
+        assert!(
+            !launch_dir.exists(),
+            "private launch directory survived {executable}"
+        );
+    }
+}

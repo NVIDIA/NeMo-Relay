@@ -634,7 +634,7 @@ impl PreparedAgentLaunch {
         for (name, value) in &self.env {
             command.env(name, value);
         }
-        crate::process::SupervisedChild::spawn(&mut command)
+        crate::process::SupervisedChild::spawn_with_cleanup(&mut command, &self.temp_dirs)
             .await
             .map_err(CliError::from)
     }

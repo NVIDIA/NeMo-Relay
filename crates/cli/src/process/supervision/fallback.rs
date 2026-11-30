@@ -9,6 +9,7 @@ pub(super) struct ProcessTree;
 
 pub(super) async fn spawn(
     command: &mut tokio::process::Command,
+    _temp_dirs: &[std::path::PathBuf],
 ) -> std::io::Result<(tokio::process::Child, ProcessTree)> {
     command.spawn().map(|child| (child, ProcessTree))
 }
