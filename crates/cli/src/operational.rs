@@ -133,7 +133,7 @@ pub(crate) fn unmatched_route(
     } else {
         "/<redacted>"
     };
-    log::error!(
+    log::debug!(
         target: "nemo_relay.operational",
         event = "route_unmatched",
         boundary,
