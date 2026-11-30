@@ -9,11 +9,13 @@
 mod message_limits;
 pub use message_limits::{
     CallbackMessageLimitService, WORKER_CALLBACK_METADATA, WORKER_MAX_MESSAGE_BYTES_BY_NAME_ENV,
-    WorkerCallbackMessageLimits, WorkerCallbackMetadata, callback_name, callback_request,
+    WORKER_MESSAGE_SIZE_ERROR_PREFIX, WorkerCallbackMessageLimits, WorkerCallbackMetadata,
+    callback_name, callback_request, check_codec_encode_size, check_invoke_request_size,
+    check_invoke_response_size, check_worker_message_size, paired_request_transport_limit,
     validate_callback_request,
 };
 
-/// Host-owned limit for a complete worker execution gRPC message, in bytes.
+/// Host-owned size limit for worker execution RPCs, in bytes.
 pub const WORKER_MAX_MESSAGE_BYTES_ENV: &str = "NEMO_RELAY_WORKER_MAX_MESSAGE_BYTES";
 
 /// Preserve the gRPC libraries' default receive limit unless explicitly configured.

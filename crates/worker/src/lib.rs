@@ -1225,15 +1225,24 @@ impl PluginRuntime {
         annotated: &AnnotatedLlmRequest,
         original: &LlmRequest,
     ) -> Result<LlmRequest> {
-        let mut client = self.host_client().await?;
+        let callback = self.callback_name.clone().or_else(current_callback_name);
+        let limit = self
+            .max_message_bytes
+            .for_callback(callback.as_deref().unwrap_or_default());
+        let mut client = self.host_client().await?.max_encoding_message_size(
+            nemo_relay_worker_proto::paired_request_transport_limit(limit),
+        );
+        let request = EncodeLlmCodecRequestRequest {
+            credentials: Some(self.credentials()),
+            codec_capability_id: capability_id.into(),
+            invocation_id: invocation_id.into(),
+            annotated_request: Some(encode_wire(annotated)?),
+            original_request: Some(encode_wire(original)?),
+        };
+        nemo_relay_worker_proto::check_codec_encode_size(&request, limit)
+            .map_err(|error| WorkerSdkError::Transport(error.message().into()))?;
         let response = client
-            .encode_llm_codec_request(Request::new(EncodeLlmCodecRequestRequest {
-                credentials: Some(self.credentials()),
-                codec_capability_id: capability_id.into(),
-                invocation_id: invocation_id.into(),
-                annotated_request: Some(encode_wire(annotated)?),
-                original_request: Some(encode_wire(original)?),
-            }))
+            .encode_llm_codec_request(Request::new(request))
             .await
             .map_err(|err| WorkerSdkError::Transport(err.to_string()))?
             .into_inner();
@@ -2141,11 +2150,15 @@ fn worker_grpc_service(
     service: WorkerService,
 ) -> CallbackMessageLimitService<PluginWorkerServer<WorkerService>> {
     let limits = service.runtime.max_message_bytes.clone();
-    CallbackMessageLimitService::new(PluginWorkerServer::new(service), limits, |server, limit| {
-        server
-            .max_decoding_message_size(limit)
-            .max_encoding_message_size(limit)
-    })
+    CallbackMessageLimitService::with_paired_llm_requests(
+        PluginWorkerServer::new(service),
+        limits,
+        |server, receive, send| {
+            server
+                .max_decoding_message_size(receive)
+                .max_encoding_message_size(send)
+        },
+    )
 }
 
 type InstalledRegistration = (Map<String, Json>, wire::RegistrationPlan);
@@ -2551,6 +2564,11 @@ impl PluginWorker for WorkerService {
             .as_ref()
             .ok_or_else(|| Status::unauthenticated("missing credentials"))?;
         self.authorize(&credentials.activation_id, &credentials.auth_token)?;
+        let limit = self
+            .runtime
+            .max_message_bytes
+            .for_callback(&request.registration_name);
+        nemo_relay_worker_proto::check_invoke_request_size(&request, limit)?;
         nemo_relay_worker_proto::validation::validate(&request)
             .map_err(Status::invalid_argument)?;
         let request = CallbackInvocation::try_from(request).map_err(status_from_sdk)?;
@@ -2587,6 +2605,7 @@ impl PluginWorker for WorkerService {
             },
         };
         abort_on_drop.disarm();
+        nemo_relay_worker_proto::check_invoke_response_size(&response, limit)?;
         Ok(Response::new(response))
     }
 

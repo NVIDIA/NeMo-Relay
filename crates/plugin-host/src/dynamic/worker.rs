@@ -35,8 +35,11 @@ use nemo_relay_worker_proto::nvidia_worker_v1::*;
 use nemo_relay_worker_proto::{
     CallbackMessageLimitService, DEFAULT_WORKER_MAX_MESSAGE_BYTES,
     WORKER_MAX_MESSAGE_BYTES_BY_NAME_ENV, WORKER_MAX_MESSAGE_BYTES_ENV,
-    WorkerCallbackMessageLimits,
+    WORKER_MESSAGE_SIZE_ERROR_PREFIX, WorkerCallbackMessageLimits, check_codec_encode_size,
+    check_invoke_request_size, check_invoke_response_size, check_worker_message_size,
+    paired_request_transport_limit,
 };
+use prost::Message;
 type JsonEnvelope = wire::JsonValue;
 type StreamChunk = wire::InvokeStreamResponse;
 type LogLevel = wire::LogSeverity;
@@ -1204,13 +1207,13 @@ async fn serve_host_runtime(
         .max_decoding_message_size(diagnostic_transport::REQUEST_BYTES)
         .max_encoding_message_size(diagnostic_transport::RESPONSE_BYTES),
     );
-    let service = CallbackMessageLimitService::new(
+    let service = CallbackMessageLimitService::with_paired_llm_requests(
         RelayHostRuntimeServer::new(WorkerHostRuntimeService { state }),
         max_message_bytes,
-        |server, limit| {
+        |server, receive, send| {
             server
-                .max_decoding_message_size(limit)
-                .max_encoding_message_size(limit)
+                .max_decoding_message_size(receive)
+                .max_encoding_message_size(send)
         },
     );
     let result = match endpoint {
@@ -2788,6 +2791,20 @@ impl WorkerPluginCallback {
             Some(registration_name),
         );
         let mut guard = WorkerInvocationGuard::new(self, &invoke);
+        let limit = self
+            .host_state
+            .message_limits
+            .for_callback(registration_name);
+        let request = worker_stream_rpc_request(invoke)?;
+        if let Err(error) = check_worker_message_size(request.get_ref().encoded_len(), limit) {
+            self.host_state.observer.rpc_failure(
+                DiagnosticOperation::WorkerTransport,
+                &error,
+                DiagnosticPhase::Runtime,
+            );
+            guard.finish_and_wait().await?;
+            return Err(worker_status_to_flow("worker stream invoke failed", error));
+        }
         let (tx, rx) = mpsc::channel(16);
         let (next_ready_tx, next_ready_rx) = oneshot::channel();
         let (completion_tx, completion_rx) = watch::channel(None);
@@ -2798,7 +2815,7 @@ impl WorkerPluginCallback {
             let outcome = async move {
                 let _codec_capabilities = codec_capabilities;
                 let result = tokio::select! {
-                    result = client.invoke_stream(worker_stream_rpc_request(invoke)?) => result,
+                    result = client.invoke_stream(request) => result,
                     _ = tx.closed() => {
                         guard.cancel_and_wait("host stopped consuming the worker stream").await?;
                         guard.finish_and_wait().await?;
@@ -2834,7 +2851,7 @@ impl WorkerPluginCallback {
                                     if !is_downstream_status(&err, &guard.continuation_id) {
                                         observer.rpc_failure(DiagnosticOperation::WorkerTransport, &err, DiagnosticPhase::Runtime);
                                     }
-                                    Err(FlowError::Internal(format!("worker stream transport failed: {err}")))
+                                    Err(worker_status_to_flow("worker stream transport failed", err))
                                 }
                             };
                             let terminal = result.is_err();
@@ -3052,15 +3069,26 @@ impl WorkerPluginCallback {
         let surface_name = RegistrationSurface::try_from(request.surface)
             .map(|surface| surface.as_str_name())
             .unwrap_or("UNKNOWN");
-        let mut client = message_limited_client(
-            &self.client,
-            &self.host_state.message_limits,
-            Some(&callback_name),
-        );
-        let response = client.invoke(worker_callback_rpc_request(request)?);
-        let result = match timeout {
-            Some(timeout) => worker_rpc_with_timeout(timeout, response).await,
-            None => response.await,
+        let limit = self.host_state.message_limits.for_callback(&callback_name);
+        let transport_limit = match surface {
+            Some(RegistrationSurface::LlmRequestIntercept) => paired_request_transport_limit(limit),
+            _ => limit,
+        };
+        let mut client = self
+            .client
+            .clone()
+            .max_encoding_message_size(transport_limit)
+            .max_decoding_message_size(transport_limit);
+        let request = worker_callback_rpc_request(request)?;
+        let result = match check_invoke_request_size(request.get_ref(), limit) {
+            Ok(()) => {
+                let response = client.invoke(request);
+                match timeout {
+                    Some(timeout) => worker_rpc_with_timeout(timeout, response).await,
+                    None => response.await,
+                }
+            }
+            Err(error) => Err(error),
         };
         if result
             .as_ref()
@@ -3070,6 +3098,7 @@ impl WorkerPluginCallback {
         }
         guard.finish_and_wait().await?;
         let result = result.and_then(|response| {
+            check_invoke_response_size(response.get_ref(), limit)?;
             nemo_relay_worker_proto::validation::validate(response.get_ref())
                 .map_err(Status::data_loss)?;
             validate_callback_result(surface, response.get_ref())?;
@@ -5354,6 +5383,11 @@ impl RelayHostRuntime for WorkerHostRuntimeService {
         &self,
         request: Request<EncodeLlmCodecRequestRequest>,
     ) -> Result<Response<EncodeLlmCodecRequestResponse>, Status> {
+        let callback = nemo_relay_worker_proto::callback_name(request.metadata());
+        let limit = self
+            .state
+            .message_limits
+            .for_callback(callback.as_deref().unwrap_or_default());
         let request = request.into_inner();
         let credentials = request
             .credentials
@@ -5361,6 +5395,7 @@ impl RelayHostRuntime for WorkerHostRuntimeService {
             .ok_or_else(|| Status::unauthenticated("missing credentials"))?;
         self.state
             .authorize(&credentials.activation_id, &credentials.auth_token)?;
+        check_codec_encode_size(&request, limit)?;
         nemo_relay_worker_proto::validation::validate(&request)
             .map_err(Status::invalid_argument)?;
         let codec = self
@@ -5850,6 +5885,12 @@ fn worker_error_to_flow(error: WorkerError) -> FlowError {
     }
 }
 
+/// Recognizes size failures after worker and continuation errors carry them as text.
+#[doc(hidden)]
+pub fn is_worker_message_size_error(error: &FlowError) -> bool {
+    matches!(error, FlowError::Internal(message) if message.contains(WORKER_MESSAGE_SIZE_ERROR_PREFIX))
+}
+
 fn worker_status_to_flow(context: &str, error: Status) -> FlowError {
     match error.code() {
         tonic::Code::DeadlineExceeded => {
@@ -5857,6 +5898,23 @@ fn worker_status_to_flow(context: &str, error: Status) -> FlowError {
         }
         tonic::Code::Cancelled => {
             FlowError::Internal(format!("worker invocation cancelled: {error}"))
+        }
+        tonic::Code::ResourceExhausted
+            if error
+                .message()
+                .starts_with(WORKER_MESSAGE_SIZE_ERROR_PREFIX) =>
+        {
+            FlowError::Internal(format!("{context}: {}", error.message()))
+        }
+        code if (code == tonic::Code::OutOfRange
+            && error.message().contains("message length too large"))
+            || (code == tonic::Code::ResourceExhausted
+                && error.message().contains("message larger than max")) =>
+        {
+            FlowError::Internal(format!(
+                "{context}: {WORKER_MESSAGE_SIZE_ERROR_PREFIX}. {}. Set load.max_message_bytes.default_bytes or load.max_message_bytes.by_name",
+                error.message(),
+            ))
         }
         _ => FlowError::Internal(format!("{context}: {error}")),
     }

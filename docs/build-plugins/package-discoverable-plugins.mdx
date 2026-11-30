@@ -169,10 +169,10 @@ example sets a default limit and a larger limit for one callback:
 <Code src="_code/workers/relay-plugin.toml" language="toml" title="relay-plugin.toml" lines="4-8" showLineNumbers={false} />
 
 Limits must be whole numbers from 1 through 2,147,483,647 bytes. If you omit
-`default_bytes`, Relay uses 4 MiB. Each limit applies to each sent or received
-message, including stream chunks and calls to continuations. It does not limit
-the total stream size. Control RPCs use the default limit. Zero is invalid and
-does not disable the limit.
+`default_bytes`, Relay uses 4 MiB. Each limit applies to messages sent or
+received, including individual stream chunks and calls to continuations. When
+an LLM request RPC carries both the provider request and its annotation, each
+representation has its own budget. Control RPCs use the default limit.
 
 Reactivate the plugin after changing its manifest or host environment.
 

@@ -1101,6 +1101,9 @@ async fn exercise_worker_message_limits(test_name: &str, runtime: &str) {
     tool_request_intercepts("small-after-large", json!({"text": "ok"}))
         .await
         .expect("rejection must not poison subsequent small requests");
+    if scenario == "default" {
+        assert_llm_request_representation_limits().await;
+    }
     loaded.clear();
     if scenario == "manifest16" {
         // No host override: a subsequent activation must not inherit the previous
@@ -1111,6 +1114,59 @@ async fn exercise_worker_message_limits(test_name: &str, runtime: &str) {
             .await
             .expect("different worker remains healthy with its own smaller default");
         other.clear();
+    }
+}
+
+/// Exercises a codec-backed request through the real host and both worker SDKs.
+async fn assert_llm_request_representation_limits() {
+    const MIB: usize = 1024 * 1024;
+    for (name, bytes, accepted) in [
+        ("llm-request-message-size", 2 * MIB, true),
+        ("llm-request-message-size", 4 * MIB - 8192, true),
+        ("llm-request-message-size", 5 * MIB, false),
+        ("llm-request-message-size-large-outcome", 12, false),
+        ("llm-request-message-size", 12, true),
+    ] {
+        let prompt = "x".repeat(bytes);
+        let expected = prompt.clone();
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            llm_call_execute(
+                LlmCallExecuteParams::builder()
+                    .name(name)
+                    .request(LlmRequest {
+                        headers: Map::new(),
+                        content: json!({
+                            "model": "test-model",
+                            "messages": [{"role": "user", "content": prompt}],
+                        }),
+                    })
+                    .codec(Arc::new(OpenAIChatCodec))
+                    .response_codec(Arc::new(OpenAIChatCodec))
+                    .func(Arc::new(move |request| {
+                        assert!(accepted, "oversized request reached the provider");
+                        assert!(
+                            request.content["messages"][0]["content"].as_str()
+                                == Some(expected.as_str())
+                        );
+                        assert_eq!(request.content["worker_plugin_annotated_request"], true);
+                        Box::pin(async { Ok(json!({"id": "test-response", "choices": []})) })
+                    }))
+                    .build(),
+            ),
+        )
+        .await
+        .expect("LLM worker call must finish");
+        if accepted {
+            assert_eq!(result.unwrap()["id"], "test-response");
+        } else {
+            let message = result.unwrap_err().to_string();
+            assert!(message.contains("4194304 bytes"), "{message}");
+            assert!(
+                message.contains("load.max_message_bytes.default_bytes"),
+                "{message}"
+            );
+        }
     }
 }
 
@@ -1171,6 +1227,9 @@ fn assert_invalid_host_message_limit_rejected() {
 
 /// Runs the same named test under each isolated host/default configuration.
 async fn run_message_limit_cases(test_name: &str, runtime: &str) {
+    // The libtest harness omits the crate name but includes the module path.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let test_name = format!("{module}::{test_name}");
     let (request_name, execution_name) = if runtime == "rust" {
         ("fixture_rewrite_args", "fixture_tool_execution")
     } else {
@@ -1247,7 +1306,7 @@ async fn run_message_limit_cases(test_name: &str, runtime: &str) {
     ] {
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
         command
-            .args(["--exact", test_name, "--nocapture"])
+            .args(["--exact", &test_name, "--nocapture"])
             .env(MESSAGE_LIMIT_CHILD_ENV, scenario)
             .env_remove("NEMO_RELAY_WORKER_MAX_MESSAGE_BYTES")
             .env_remove("NEMO_RELAY_WORKER_MAX_MESSAGE_BYTES_BY_NAME")
@@ -1475,7 +1534,7 @@ async fn load_message_limit_worker(runtime: &str, default_bytes: Option<u32>) ->
         std::fs::write(
             dir.path().join("message_limit_worker.py"),
             r#"
-from nemo_relay_plugin import WorkerPlugin, ToolExecutionInterceptOutcome, serve_plugin
+from nemo_relay_plugin import LlmRequestInterceptOutcome, WorkerPlugin, ToolExecutionInterceptOutcome, serve_plugin
 
 class Echo(WorkerPlugin):
     plugin_id = "examples.python_grpc_worker"
@@ -1498,6 +1557,19 @@ class Echo(WorkerPlugin):
             return ToolExecutionInterceptOutcome(result=value)
 
         ctx.register_tool_execution_intercept("echo-execution", execute)
+
+        def llm_request(name, request, annotated):
+            annotated["worker_plugin_annotated_request"] = True
+            if name == "llm-request-message-size-large-outcome":
+                annotated["large"] = "x" * (5 * 1024 * 1024)
+            return LlmRequestInterceptOutcome(request=request, annotated_request=annotated)
+
+        async def llm_execute(name, request, context, next_call):
+            codec = context.request_codec.resolve_codec()
+            return await next_call.call(await codec.encode(await codec.decode(request), request))
+
+        ctx.register_llm_request_intercept("echo-llm-request", llm_request)
+        ctx.register_llm_execution_intercept("echo-llm-execute", llm_execute)
 
 async def main():
     await serve_plugin(Echo())

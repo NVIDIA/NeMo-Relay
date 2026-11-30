@@ -557,7 +557,7 @@ fn register_fixture_llm_hooks(
         "fixture_llm_request_intercept",
         0,
         false,
-        move |_name, request, annotated| async move {
+        move |name, request, annotated| async move {
             if llm_request_error {
                 return Err(WorkerSdkError::Callback(
                     "fixture LLM request error requested".into(),
@@ -568,6 +568,11 @@ fn register_fixture_llm_hooks(
                     annotated
                         .extra
                         .insert("worker_plugin_annotated_request".into(), json!(true));
+                    if name == "llm-request-message-size-large-outcome" {
+                        annotated
+                            .extra
+                            .insert("large".into(), json!("x".repeat(5 * 1024 * 1024)));
+                    }
                     (request, Some(annotated))
                 }
                 None => (
@@ -591,10 +596,16 @@ fn register_fixture_llm_hooks(
     ctx.register_llm_execution_intercept(
         "fixture_llm_execution",
         0,
-        move |name, request, _context, next: LlmNext| {
+        move |name, mut request, context, next: LlmNext| {
             let runtime = unary_runtime.clone();
             let name = name.to_owned();
             async move {
+                if name == "llm-request-message-size" {
+                    let codec = context.request_codec().resolve_codec().unwrap();
+                    request = codec
+                        .encode(&codec.decode(&request).await?, &request)
+                        .await?;
+                }
                 runtime
                     .emit_mark(
                         "fixture.worker.llm_execution.runtime.mark",
