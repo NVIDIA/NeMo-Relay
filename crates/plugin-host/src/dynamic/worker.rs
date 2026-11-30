@@ -5413,10 +5413,10 @@ impl RelayHostRuntime for WorkerHostRuntimeService {
                     .map_err(|err| FlowError::Internal(err.to_string()))
             })
             .map_err(status_from_flow)?;
-        Ok(Response::new(typed_json_result(
-            LLM_REQUEST_SCHEMA,
-            codec.encode(&annotated, &original),
-        )))
+        let response: EncodeLlmCodecRequestResponse =
+            typed_json_result(LLM_REQUEST_SCHEMA, codec.encode(&annotated, &original));
+        check_worker_message_size(response.encoded_len(), limit)?;
+        Ok(Response::new(response))
     }
 
     async fn inspect_llm_content(
