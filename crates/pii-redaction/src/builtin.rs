@@ -26,6 +26,7 @@ use nemo_relay_runtime::api::runtime::{
 };
 use nemo_relay_runtime::codec::response_codec as build_response_codec;
 use nemo_relay_types::codec::redaction::NormalizedEdits;
+use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message};
 use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
 
 use super::component::{
@@ -858,8 +859,16 @@ impl CompiledBuiltinBackend {
         request: &LlmRequest,
     ) -> Option<LlmRequest> {
         let capability = codec.redaction()?;
-        let baseline = serde_json::to_value(codec.decode(request).ok()?).ok()?;
-        let sanitized = self.sanitize_json_preorder_dfs(baseline.clone());
+        let annotated = codec.decode(request).ok()?;
+        let baseline = serde_json::to_value(&annotated).ok()?;
+        let sanitized = if matches!(
+            codec.codec_identity(),
+            LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
+        ) {
+            self.sanitize_chat_request(annotated)?
+        } else {
+            self.sanitize_json_preorder_dfs(baseline.clone())
+        };
         capability
             .edit_request(
                 request,
@@ -872,6 +881,51 @@ impl CompiledBuiltinBackend {
                 },
             )
             .ok()?
+    }
+
+    fn sanitize_chat_request(&self, annotated: AnnotatedLlmRequest) -> Option<Json> {
+        let mut normalized = serde_json::to_value(&annotated).ok()?;
+        let mut expanded_arguments = Vec::new();
+
+        for (message_index, message) in annotated.messages.iter().enumerate() {
+            let Message::Assistant {
+                tool_calls: Some(calls),
+                ..
+            } = message
+            else {
+                continue;
+            };
+            for (call_index, call) in calls.iter().enumerate() {
+                let pointer =
+                    format!("/messages/{message_index}/tool_calls/{call_index}/function/arguments");
+                let segments = json_pointer_segments(&pointer)?;
+                // Preserve existing string-level rules and ignore unrelated selectors.
+                if self.target_path_matcher.matches(&segments)
+                    || !self.target_path_matcher.may_match_descendant(&segments)
+                {
+                    continue;
+                }
+                let original_text = call.function.arguments.clone();
+                let parsed: Json = serde_json::from_str(&original_text).ok()?;
+                *normalized.pointer_mut(&pointer)? = parsed.clone();
+                expanded_arguments.push((pointer, original_text, parsed));
+            }
+        }
+
+        let mut sanitized = self.sanitize_json_preorder_dfs(normalized);
+
+        for (pointer, original_text, original_value) in expanded_arguments {
+            let Some(value) = sanitized.pointer_mut(&pointer) else {
+                continue;
+            };
+            let text = if *value == original_value {
+                original_text
+            } else {
+                serde_json::to_string(value).ok()?
+            };
+            *value = Json::String(text);
+        }
+        Some(sanitized)
     }
 
     fn sanitize_request_headers(&self, headers: Map<String, Json>) -> Map<String, Json> {
