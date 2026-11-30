@@ -66,6 +66,11 @@ for setup and login-specific options.
 
 ## Run Syntax
 
+After the agent exits, Relay preserves its exit code even if gateway shutdown
+reports an exporter delivery failure. Relay logs shutdown failures separately.
+The wrapper waits up to three seconds for gateway shutdown. If exporter cleanup
+exceeds that limit, Relay stops waiting and exits; pending telemetry can be lost.
+
 Use an explicit executable after `--`:
 
 ```bash
