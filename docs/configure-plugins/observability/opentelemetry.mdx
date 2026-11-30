@@ -1114,11 +1114,6 @@ logging. `minimum_severity` does not inherit `NEMO_RELAY_LOG`, and operational
 diagnostics are not fed back into ATOF or OTLP.
 </Warning>
 
-Failed log exports record `otel.logs_export_failed` in runtime diagnostics.
-NeMo Relay also emits a rate-limited operational `ERROR` with event
-`otel_logs_export_failed` and a sanitized endpoint. By default, operational
-errors appear on stderr.
-
 ## Metric Export
 
 The metric pipeline consumes only sanitized marks with this exact schema:
