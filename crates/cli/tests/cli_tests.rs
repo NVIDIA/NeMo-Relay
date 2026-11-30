@@ -699,7 +699,7 @@ fn cli_gateway_start_honors_explicit_logging_without_config() {
 }
 
 #[test]
-fn cli_gateway_logs_unmatched_routes_at_error_level() {
+fn cli_gateway_logs_unmatched_routes_at_debug_level() {
     let temp = tempfile::tempdir().unwrap();
     let probe = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = probe.local_addr().unwrap();
@@ -710,7 +710,7 @@ fn cli_gateway_logs_unmatched_routes_at_error_level() {
             "--bind",
             &address.to_string(),
             "--log-level",
-            "error",
+            "debug",
             "--log-stderr-format",
             "jsonl",
             "gateway",
@@ -738,6 +738,10 @@ fn cli_gateway_logs_unmatched_routes_at_error_level() {
     }
 
     for (method, path, status) in [
+        ("HEAD", "/", "404"),
+        ("GET", "/", "404"),
+        ("HEAD", "/v1", "404"),
+        ("GET", "/v1", "404"),
         ("GET", "/unknown?token=query-secret", "404"),
         ("POST", "/healthz", "405"),
         ("GET", "/reset/reset-token-secret", "404"),
@@ -797,19 +801,20 @@ fn cli_gateway_logs_unmatched_routes_at_error_level() {
         .filter_map(|line| serde_json::from_str(line).ok())
         .filter(|record: &serde_json::Value| record["event"] == "route_unmatched")
         .collect();
-    assert_eq!(records.len(), 12, "{stderr}");
+    assert_eq!(records.len(), 16, "{stderr}");
     for record in &records {
         assert_eq!(
             record["level"].as_str().unwrap().to_ascii_lowercase(),
-            "error"
+            "debug"
         );
         assert_eq!(record["fields"]["boundary"], "gateway");
     }
-    for record in &records[..3] {
+    for record in &records[..7] {
         assert_eq!(record["fields"]["path"], "/<redacted>");
     }
-    assert_eq!(records[1]["fields"]["method"], "POST");
-    for record in &records[3..] {
+    assert_eq!(records[0]["fields"]["method"], "HEAD");
+    assert_eq!(records[5]["fields"]["method"], "POST");
+    for record in &records[7..] {
         assert_eq!(record["fields"]["path"], "/v1/nemo-relay/<redacted>");
     }
     for secret in [
@@ -820,6 +825,57 @@ fn cli_gateway_logs_unmatched_routes_at_error_level() {
     ] {
         assert!(!stderr.contains(secret), "{stderr}");
     }
+}
+
+#[test]
+fn cli_diagnostics_distinguishes_a_missing_gateway_from_a_foreign_http_listener() {
+    let temp = tempfile::tempdir().unwrap();
+    let config_home = temp.path().join("xdg");
+    let inspect = |url: &str| {
+        let output = Command::new(gateway_bin())
+            .args(["diagnostics", "--gateway-url", url])
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", &config_home)
+            .env("APPDATA", &config_home)
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    assert_eq!(
+        inspect(&url).trim(),
+        format!("launcher error: No NeMo Relay gateway is running at {url}")
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        for path in ["/bootstrap/tunnel", "/healthz"] {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let request = read_http_request(&mut stream);
+            assert!(request.starts_with(&format!("GET {path} HTTP/1.1")));
+            assert!(!request.to_ascii_lowercase().contains("diagnostics-read:"));
+            stream
+                .write_all(b"HTTP/1.0 404 File not found\r\nContent-Length: 9\r\n\r\nNot found")
+                .unwrap();
+        }
+    });
+    assert_eq!(
+        inspect(&url).trim(),
+        format!(
+            "launcher error: The program listening at {url} did not respond as a NeMo Relay gateway (HTTP 404)"
+        )
+    );
+    server.join().unwrap();
+    assert!(!config_home.join("nemo-relay").join("bootstrap").exists());
 }
 
 #[test]

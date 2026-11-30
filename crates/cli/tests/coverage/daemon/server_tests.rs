@@ -5363,11 +5363,11 @@ async fn unmatched_routes_log_each_boundary_without_reporting_upstream_404s() {
     let directory = tempfile::tempdir().unwrap();
     let log_path = directory.path().join("unmatched.jsonl");
     let logging = init_logging(&LoggingConfig {
-        level: LogLevel::Error,
+        level: LogLevel::Debug,
         stderr_enabled: false,
         sinks: vec![LogSinkConfig::File(FileLogSinkConfig {
             path: log_path.clone(),
-            level: LogLevel::Error,
+            level: LogLevel::Debug,
             format: LogFormat::Jsonl,
             ..FileLogSinkConfig::default()
         })],
@@ -5478,7 +5478,7 @@ async fn unmatched_routes_log_each_boundary_without_reporting_upstream_404s() {
         assert_eq!(record["fields"]["path"], "/<redacted>");
         assert_eq!(
             record["level"].as_str().unwrap().to_ascii_lowercase(),
-            "error"
+            "debug"
         );
     }
     for secret in ["query-secret", "header-secret", "reset-token-secret"] {

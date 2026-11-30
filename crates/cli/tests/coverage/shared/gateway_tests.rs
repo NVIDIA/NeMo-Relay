@@ -3581,6 +3581,7 @@ async fn managed_final_response_stream(
         .finalizer(finalizer)
         .parent_opt(prep.parent.clone())
         .attributes(prep.attributes)
+        .metadata(prep.metadata.clone())
         .build();
     let stream = TASK_SCOPE_STACK
         .scope(
@@ -5150,7 +5151,10 @@ async fn streaming_response_cancellation_during_first_read_releases_stream_and_s
     .unwrap();
 }
 
-fn capture_llm_end_status(subscriber_name: &'static str) -> Arc<Mutex<Option<Value>>> {
+fn capture_llm_end_status(
+    subscriber_name: &'static str,
+    session_id: &'static str,
+) -> Arc<Mutex<Option<Value>>> {
     let _ = nemo_relay_runtime::api::subscriber::deregister_subscriber(subscriber_name);
     let captured_metadata = Arc::new(Mutex::new(None::<Value>));
     let captured = captured_metadata.clone();
@@ -5159,6 +5163,7 @@ fn capture_llm_end_status(subscriber_name: &'static str) -> Arc<Mutex<Option<Val
         Arc::new(move |event| {
             if event.scope_category() == Some(nemo_relay_runtime::api::event::ScopeCategory::End)
                 && event.name() == "openai.responses"
+                && event.metadata().and_then(|m| m["session_id"].as_str()) == Some(session_id)
             {
                 *captured.lock().unwrap() = event.metadata().cloned();
             }
@@ -5199,38 +5204,146 @@ async fn pending_managed_stream(
 }
 
 #[tokio::test]
-async fn dropped_streaming_body_records_the_llm_call_as_cancelled() {
-    let subscriber_name = "gateway-stream-client-cancel-status-test";
-    let captured_metadata = capture_llm_end_status(subscriber_name);
-    let (manager, prep, stream) = pending_managed_stream("stream-client-cancel").await;
-    let body = client_sse_body(
-        FirstEventTap::wrap(stream, Box::new(|_| {})),
-        ProviderRoute::OpenAiResponses,
-        GatewayCallGuard::new(
-            manager.clone(),
-            prep.context,
-            None,
-            prep.session_finish,
-            crate::operational::OperationalContext::new(),
-        ),
-        None,
+async fn codex_client_disconnect_marks_the_partial_model_call_cancelled() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+
+    let session_id = "codex-stream-disconnect";
+    let captured_events = Arc::new(Mutex::new(Vec::<Event>::new()));
+    let captured = Arc::clone(&captured_events);
+    nemo_relay_runtime::api::subscriber::register_subscriber(
+        session_id,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End)
+                && event.metadata().and_then(|m| m["session_id"].as_str()) == Some(session_id)
+            {
+                captured.lock().unwrap().push(event.clone());
+            }
+        }),
+    )
+    .unwrap();
+
+    let provider = axum::Router::new().route(
+        "/v1/responses",
+        axum::routing::post(|| async {
+            let body = Body::from_stream(stream! {
+                for event in [
+                    json!({
+                        "type": "response.created",
+                        "response": {
+                            "id": "resp_partial", "model": "gpt-test", "status": "in_progress",
+                            "completed_at": null, "output": [],
+                        },
+                    }),
+                    json!({
+                        "type": "response.output_item.added", "output_index": 0,
+                        "item": {
+                            "id": "msg_partial", "type": "message", "role": "assistant",
+                            "status": "in_progress", "content": [],
+                        },
+                    }),
+                ] {
+                    yield Ok::<_, std::io::Error>(Bytes::from(format!("data: {event}\n\n")));
+                }
+                std::future::pending::<()>().await;
+            });
+            ([(header::CONTENT_TYPE, "text/event-stream")], body)
+        }),
     );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut state = AppState::new(GatewayConfig {
+        openai_base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
+        ..GatewayConfig::default()
+    });
+    state.http = Client::builder().no_proxy().build().unwrap();
+    let upstream = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
 
+    let sessions = state.sessions.clone();
+    let headers = HeaderMap::new();
+    for payload in [
+        json!({"session_id": session_id, "hook_event_name": "SessionStart"}),
+        json!({"session_id": session_id, "hook_event_name": "UserPromptSubmit", "prompt": "Keep streaming"}),
+    ] {
+        let outcome = crate::agents::shared::adapters::codex::adapt(payload, &headers);
+        sessions
+            .apply_events(&headers, outcome.events)
+            .await
+            .unwrap();
+    }
+    let request = Request::post("/v1/responses")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, "Bearer fixture")
+        .body(Body::from(
+            json!({
+                "model": "gpt-test",
+                "input": "Keep streaming",
+                "stream": true,
+                "client_metadata": {
+                    "x-codex-installation-id": "fixture",
+                    "session_id": session_id,
+                },
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let mut body = tokio::time::timeout(Duration::from_secs(5), async {
+        let response = passthrough(State(state), request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        response.into_body()
+    })
+    .await
+    .unwrap();
+    for event_type in ["response.created", "response.output_item.added"] {
+        let frame = tokio::time::timeout(Duration::from_secs(5), body.frame())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap()
+            .into_data()
+            .unwrap();
+        assert!(frame.starts_with(format!("event: {event_type}\n").as_bytes()));
+    }
     drop(body);
-    tokio::task::yield_now().await;
+    let outcome = crate::agents::shared::adapters::codex::adapt(
+        json!({"session_id": session_id, "hook_event_name": "Interrupt"}),
+        &headers,
+    );
+    sessions
+        .apply_events(&headers, outcome.events)
+        .await
+        .unwrap();
     nemo_relay_runtime::api::subscriber::flush_subscribers().unwrap();
+    nemo_relay_runtime::api::subscriber::deregister_subscriber(session_id).unwrap();
+    upstream.abort();
 
-    let metadata = captured_metadata.lock().unwrap().take().unwrap();
+    let events = captured_events.lock().unwrap();
+    let turn = events
+        .iter()
+        .find(|event| event.name() == "codex-turn")
+        .unwrap();
+    assert_eq!(turn.metadata().unwrap()["error.type"], "interrupted");
+    let calls: Vec<_> = events
+        .iter()
+        .filter(|event| event.name() == "openai.responses")
+        .collect();
+    assert_eq!(calls.len(), 1);
+    let call = calls[0];
+    assert_eq!(call.parent_uuid(), Some(turn.uuid()));
+    let metadata = call.metadata().unwrap();
+    assert_eq!(metadata["llm.stream.close_reason"], "cancelled");
     assert_eq!(metadata["otel.status_code"], "UNSET");
-    assert!(metadata.get("otel.status_description").is_none());
-    nemo_relay_runtime::api::subscriber::deregister_subscriber(subscriber_name).unwrap();
+    assert!(metadata.get("error.type").is_none());
+    let output = call.output().unwrap();
+    assert_eq!(output["status"], "in_progress");
+    assert_eq!(output.get("completed_at"), Some(&Value::Null));
+    assert_eq!(output["output"][0]["status"], "in_progress");
 }
 
 #[tokio::test]
 async fn response_head_deadline_before_the_first_event_records_the_llm_call_as_failed() {
     let subscriber_name = "gateway-stream-head-deadline-status-test";
-    let captured_metadata = capture_llm_end_status(subscriber_name);
-    let (manager, prep, stream) = pending_managed_stream("stream-head-deadline").await;
+    let session_id = "stream-head-deadline";
+    let captured_metadata = capture_llm_end_status(subscriber_name, session_id);
+    let (manager, prep, stream) = pending_managed_stream(session_id).await;
     let guard = GatewayCallGuard::new(
         manager.clone(),
         prep.context,
@@ -5252,6 +5365,7 @@ async fn response_head_deadline_before_the_first_event_records_the_llm_call_as_f
 
     let metadata = captured_metadata.lock().unwrap().take().unwrap();
     assert_eq!(metadata["otel.status_code"], "ERROR");
+    assert!(metadata.get("llm.stream.close_reason").is_none());
     assert_eq!(
         manager
             .close_idle_sessions_at(

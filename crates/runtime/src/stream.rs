@@ -57,7 +57,7 @@ use crate::api::shared::{
     metadata_with_otel_error, metadata_with_otel_status, snapshot_event_sanitizers,
 };
 use crate::error::{FlowError, Result};
-use crate::json::Json;
+use crate::json::{Json, merge_json};
 use crate::pricing::attach_estimated_cost_for_provider;
 use nemo_relay_types::codec::response::{AnnotatedLlmResponse, FinishReason};
 use nemo_relay_types::codec::traits::LlmResponseCodec;
@@ -447,6 +447,13 @@ impl LlmStreamWrapper {
             ) && has_authoritative_terminal_outcome(annotated_response.as_ref())
             {
                 metadata_with_otel_status(metadata, "OK", None)
+            } else if termination == StreamTermination::Cancelled {
+                // The aggregate can still describe an in-progress provider response.
+                // Record the consumer's close reason separately from that snapshot.
+                merge_json(
+                    metadata,
+                    Some(serde_json::json!({"llm.stream.close_reason": "cancelled"})),
+                )
             } else {
                 metadata
             };

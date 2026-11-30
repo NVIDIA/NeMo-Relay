@@ -127,9 +127,10 @@ Browser-origin requests are rejected.
 Plain HTTP returns `426 authenticated_transport_required`. The diagnostic TLS
 connection exposes only diagnostic routes and has a five-second delivery deadline.
 
-Inspection only reads an existing gateway. It does not acquire a gateway or poll
-its health. It never starts or recovers the gateway and does not refresh its idle
-timer. A reused gateway keeps its own immutable diagnostic
+Inspection only reads an existing gateway. If the gateway rejects the TLS
+upgrade, the inspector checks its public health endpoint once to help explain
+the rejection. Inspection never starts or recovers the gateway and does not
+refresh its idle timer. A reused gateway keeps its own immutable diagnostic
 settings. Diagnostic settings are excluded from execution fingerprints, including
 forwarded diagnostic environment variables. Inspect effective settings with
 `--capabilities`. Change them through the existing explicit gateway restart
