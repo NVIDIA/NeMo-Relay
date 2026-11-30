@@ -180,3 +180,182 @@ async fn finished_subagent_tool_start_still_passes_guardrails() {
         manager.close_all("test_shutdown").await.unwrap();
     }
 }
+
+fn finished_worker_request(
+    session_id: &str,
+    request_class: Option<&str>,
+) -> (HeaderMap, LlmGatewayStart) {
+    let mut headers = HeaderMap::new();
+    if let Some(request_class) = request_class {
+        headers.insert(
+            "x-claude-code-request-class",
+            request_class.parse().unwrap(),
+        );
+    }
+    let mut start = llm_start_with_messages_task(session_id, "inspect the finished worker task");
+    start.subagent_id = Some(WORKER.into());
+    (headers, start)
+}
+
+#[tokio::test]
+async fn claude_finished_subagent_model_calls_open_no_turn() {
+    for stopped in [true, false] {
+        let session_id = format!("finished-model-call-{stopped}");
+        let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
+        let capture = Arc::clone(&captured);
+        register_filtered_session_subscriber(
+            &session_id,
+            tracked_sessions(&[&session_id]),
+            Arc::new(move |event| capture.lock().unwrap().push(event.clone())),
+        );
+        let manager = SessionManager::new(session_test_config());
+        finish_claude_worker(&manager, &session_id, true, stopped).await;
+
+        for request_class in [None, Some("subagent"), Some("main"), Some("auxiliary")] {
+            let (headers, start) = finished_worker_request(&session_id, request_class);
+            let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+            manager
+                .finish_gateway_call(&prep.context, prep.session_finish)
+                .await;
+
+            assert_eq!(
+                prep.owner_subagent_id.as_deref(),
+                Some(WORKER),
+                "{session_id}: {request_class:?}"
+            );
+            assert!(prep.parent.is_none(), "{session_id}: {request_class:?}");
+            assert!(
+                !prep.record_task_response,
+                "{session_id}: {request_class:?}"
+            );
+            let sessions = manager.inner.lock().await;
+            let session = &sessions[&session_id];
+            assert!(
+                session.root_turn.handle().is_none(),
+                "{session_id}: {request_class:?}"
+            );
+            assert_eq!(session.turn_index, 1, "{session_id}: {request_class:?}");
+            assert!(
+                session.correlation.llm_request_affinity.is_empty(),
+                "{session_id}: {request_class:?}"
+            );
+            assert!(
+                session.correlation.last_llm_owner.is_none(),
+                "{session_id}: {request_class:?}"
+            );
+        }
+
+        apply_claude_hook(
+            &manager,
+            json!({
+                "session_id": session_id, "hook_event_name": "UserPromptSubmit",
+                "prompt": "continue without the worker"
+            }),
+        )
+        .await
+        .unwrap();
+        let turn = manager.inner.lock().await[&session_id]
+            .root_turn
+            .handle()
+            .unwrap()
+            .uuid;
+        let (headers, start) = finished_worker_request(&session_id, None);
+        let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+        manager
+            .record_gateway_response_hints(
+                &prep.context,
+                Cow::Owned(json!({
+                    "content": [
+                        {"type": "text", "text": "late worker answer"},
+                        {"type": "tool_use", "id": "late-worker-tool", "name": "Bash", "input": {}}
+                    ]
+                })),
+            )
+            .await;
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            Some(WORKER),
+            "{session_id}"
+        );
+        assert_eq!(prep.parent.as_ref().unwrap().uuid, turn, "{session_id}");
+        {
+            let sessions = manager.inner.lock().await;
+            let session = &sessions[&session_id];
+            assert_eq!(
+                session.root_turn.handle().unwrap().uuid,
+                turn,
+                "{session_id}"
+            );
+            assert_eq!(session.turn_index, 2, "{session_id}");
+            assert!(session.root_turn.model_output().is_none(), "{session_id}");
+            assert!(
+                session.correlation.pending_tool_hints.is_empty(),
+                "{session_id}"
+            );
+        }
+
+        manager.close_all("test_shutdown").await.unwrap();
+        flush_subscribers().unwrap();
+        deregister_subscriber(&session_id).unwrap();
+        let events = captured.lock().unwrap();
+        assert_eq!(turn_starts(&events, "claude-code-turn"), 2, "{session_id}");
+    }
+}
+
+#[tokio::test]
+async fn codex_finished_child_model_calls_open_no_turn() {
+    let root_id = "finished-model-call-root";
+    let child_id = "finished-model-call-child";
+    let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
+    let capture = Arc::clone(&captured);
+    register_filtered_session_subscriber(
+        root_id,
+        tracked_sessions(&[root_id]),
+        Arc::new(move |event| capture.lock().unwrap().push(event.clone())),
+    );
+    let manager = SessionManager::new(session_test_config());
+    for (event, agent) in [
+        ("SessionStart", root_id),
+        ("UserPromptSubmit", root_id),
+        ("SubagentStart", child_id),
+        ("SubagentStop", child_id),
+        ("Stop", root_id),
+    ] {
+        apply_owned_codex_hook(
+            &manager,
+            json!({"session_id": root_id, "hook_event_name": event, "agent_id": agent}),
+        )
+        .await;
+    }
+
+    let mut start = llm_start_with_responses_task(root_id, "inspect the finished child task");
+    start.subagent_id = Some(child_id.into());
+    let prep = manager
+        .prepare_gateway_call(&HeaderMap::new(), start)
+        .await
+        .unwrap();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert_eq!(prep.owner_subagent_id.as_deref(), Some(child_id));
+    assert!(prep.parent.is_none());
+    assert!(!prep.record_task_response);
+    {
+        let sessions = manager.inner.lock().await;
+        let root = &sessions[root_id];
+        assert!(root.root_turn.handle().is_none());
+        assert!(root.task_scope.is_none());
+        assert_eq!(root.turn_index, 1);
+    }
+    manager.close_all("test_shutdown").await.unwrap();
+    flush_subscribers().unwrap();
+    deregister_subscriber(root_id).unwrap();
+    let events = captured.lock().unwrap();
+    assert_eq!(turn_starts(&events, "codex-turn"), 1);
+    assert_eq!(turn_starts(&events, "codex-task"), 1);
+}

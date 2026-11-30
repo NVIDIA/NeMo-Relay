@@ -2328,7 +2328,6 @@ impl Session {
                 } else {
                     RequestClass::Unknown
                 };
-                let record_task_response = !request_class.is_internal();
                 let mut attributes = LlmAttributes::empty();
                 if start.streaming {
                     attributes |= LlmAttributes::STREAMING;
@@ -2340,6 +2339,8 @@ impl Session {
                 } else {
                     self.resolve_llm_owner(&start)
                 };
+                let record_task_response =
+                    !request_class.is_internal() && !owner.decision.owner.is_finished();
                 if record_task_response {
                     self.close_codex_mcp_results(&start, owner.decision.owner.subagent_id())?;
                     self.ensure_turn_started_for_gateway(&start, &mut owner)?;
@@ -2550,7 +2551,7 @@ impl Session {
         self.ensure_turn_started(event_metadata)
     }
 
-    /// Open a parent turn when gateway traffic is not already owned by a live child.
+    /// Open a parent turn when gateway traffic is not already owned by a child.
     fn ensure_turn_started_for_gateway(
         &mut self,
         start: &LlmGatewayStart,
@@ -3900,13 +3901,12 @@ impl Session {
         self.fallback_llm_owner()
     }
 
-    // Uses an explicit gateway subagent id when it names an active subagent. Unknown ids do not
-    // produce an explicit result because the caller should still have a chance to use hint-based
-    // or fallback ownership.
+    // Uses an explicit gateway subagent id when it names an active or finished subagent. Unknown
+    // ids do not produce an explicit result because the caller should still have a chance to use
+    // hint-based or fallback ownership.
     fn explicit_llm_owner(&mut self, start: &LlmGatewayStart) -> Option<LlmOwnerResolution> {
-        if let Some(subagent_id) = &start.subagent_id
-            && let Some(scope) = self.child_work_scope(subagent_id)
-        {
+        let subagent_id = start.subagent_id.as_ref()?;
+        if let Some(scope) = self.child_work_scope(subagent_id) {
             self.set_last_llm_owner(Some(subagent_id.clone()));
             return Some(LlmOwnerResolution {
                 parent: Some(scope),
@@ -3918,7 +3918,21 @@ impl Session {
                 metadata: self.subagent_llm_metadata(subagent_id),
             });
         }
-        None
+        self.finished_llm_owner(subagent_id)
+    }
+
+    fn finished_llm_owner(&self, subagent_id: &str) -> Option<LlmOwnerResolution> {
+        self.completed_subagents
+            .contains(subagent_id)
+            .then(|| LlmOwnerResolution {
+                parent: self.root_work_scope(),
+                decision: OwnershipDecision::finished(
+                    subagent_id.to_owned(),
+                    OwnershipEvidence::GatewayHeader,
+                ),
+                hint: None,
+                metadata: Value::Null,
+            })
     }
 
     // Consumes a sole pending hint without scoring. A single hint is unambiguous even when it only
@@ -4035,18 +4049,21 @@ impl Session {
 
     // Side requests must not consume conversation hints or change the sticky owner.
     fn internal_llm_owner(&self, start: &LlmGatewayStart) -> LlmOwnerResolution {
-        if let Some(id) = start.subagent_id.as_deref()
-            && let Some(parent) = self.child_work_scope(id)
-        {
-            return LlmOwnerResolution {
-                parent: Some(parent),
-                decision: OwnershipDecision::new(
-                    Some(id.to_string()),
-                    OwnershipEvidence::GatewayHeader,
-                ),
-                hint: None,
-                metadata: self.subagent_llm_metadata(id),
-            };
+        if let Some(id) = start.subagent_id.as_deref() {
+            if let Some(parent) = self.child_work_scope(id) {
+                return LlmOwnerResolution {
+                    parent: Some(parent),
+                    decision: OwnershipDecision::new(
+                        Some(id.to_string()),
+                        OwnershipEvidence::GatewayHeader,
+                    ),
+                    hint: None,
+                    metadata: self.subagent_llm_metadata(id),
+                };
+            }
+            if let Some(resolution) = self.finished_llm_owner(id) {
+                return resolution;
+            }
         }
         LlmOwnerResolution {
             parent: self.root_work_scope(),
@@ -4161,10 +4178,9 @@ impl Session {
     ) {
         // An in-flight gateway response can arrive after SubagentStop removed its owner.
         // Do not let its tool suggestions become hints for unrelated parent work.
-        if self.agent_kind == AgentKind::Codex
-            && owner_subagent_id
-                .as_ref()
-                .is_some_and(|id| self.completed_subagents.contains(id))
+        if owner_subagent_id
+            .as_ref()
+            .is_some_and(|id| self.completed_subagents.contains(id))
         {
             return;
         }
