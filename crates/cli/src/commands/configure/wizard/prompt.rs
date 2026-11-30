@@ -23,7 +23,7 @@ use crate::error::CliError;
 /// identified the requested agent.
 fn prompt_user(
     detected_agents: &[CodingAgent],
-    configured_agents: &[CodingAgent],
+    configured_agents: Option<&[CodingAgent]>,
     agent_hint: Option<CodingAgent>,
 ) -> Result<SetupAnswers, CliError> {
     crate::banner::print_intro();
@@ -45,7 +45,7 @@ fn prompt_user(
         println!();
         print_detected_agents(detected_agents);
     }
-    if !configured_agents.is_empty() {
+    if configured_agents.is_some() {
         println!();
         println!("  Existing config detected — current values are pre-selected.");
     }
@@ -61,7 +61,7 @@ fn prompt_user(
     let theme = ColorfulTheme::default();
     let agents = match agent_hint {
         Some(agent) => vec![agent],
-        None => ask_agents(&theme, detected_agents, configured_agents)?,
+        None => ask_agents(&theme, configured_agents.unwrap_or(detected_agents))?,
     };
     if agents.contains(&CodingAgent::Codex) {
         print_codex_api_key_guide();
@@ -81,14 +81,18 @@ pub(super) async fn run(
     let path = user_config_path(&home);
     let original = read_config(&path)?;
     let mut doc = parse_config(original.as_deref())?;
-    let configured = read_agents_from_doc(&doc);
-    let answers = prompt_user(&detect_installed_agents(), &configured, agent_hint)?;
+    let configured = original.as_ref().map(|_| read_agents_from_doc(&doc));
+    let answers = prompt_user(
+        &detect_installed_agents(),
+        configured.as_deref(),
+        agent_hint,
+    )?;
     let remove_legacy_plugins = doc.contains_key("plugins");
     apply_answers(&mut doc, &answers, agent_hint);
 
     if !confirm_summary(
         &path,
-        &configured,
+        configured.as_deref().unwrap_or_default(),
         &answers,
         agent_hint,
         remove_legacy_plugins,
@@ -258,20 +262,11 @@ fn print_detected_agents(detected: &[CodingAgent]) {
 
 fn ask_agents(
     theme: &ColorfulTheme,
-    detected: &[CodingAgent],
-    configured: &[CodingAgent],
+    selected_by_default: &[CodingAgent],
 ) -> Result<Vec<CodingAgent>, CliError> {
     let all_supported = CodingAgent::ALL;
     let labels = all_supported.map(CodingAgent::as_arg);
-    // Prefer the previous selections. On first run, select the detected agents.
-    let defaults: Vec<bool> = if configured.is_empty() {
-        all_supported.iter().map(|a| detected.contains(a)).collect()
-    } else {
-        all_supported
-            .iter()
-            .map(|a| configured.contains(a))
-            .collect()
-    };
+    let defaults = all_supported.map(|agent| selected_by_default.contains(&agent));
     let selected_idx = MultiSelect::with_theme(theme)
         .with_prompt("Which agents to observe?")
         .items(labels)
