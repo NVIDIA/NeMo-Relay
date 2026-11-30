@@ -96,6 +96,20 @@ function Download-File([string]$Uri, [string]$Path) {
     }
 }
 
+function Remove-StaleRelayBackups([string]$Directory) {
+    # Replace can leave the old image locked until its process exits. Retry on
+    # every install, including backups left by older versions of this script.
+    foreach ($backup in @(Get-ChildItem -LiteralPath $Directory -Force -File |
+        Where-Object { $_.Name -match '^\.nemo-relay\.backup\.[0-9a-f]{32}$' })) {
+        try {
+            Remove-Item -LiteralPath $backup.FullName -Force -ErrorAction Stop
+        }
+        catch {
+            Write-Warning "Could not remove Relay backup '$($backup.FullName)'; close processes using it and rerun install.ps1 or uninstall.ps1. $($_.Exception.Message)"
+        }
+    }
+}
+
 function Add-ToPath([string]$Value, [string]$Directory) {
     foreach ($entry in ($Value -split ';')) {
         if ($entry -and [string]::Equals($entry.Trim().TrimEnd('\'), $Directory, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -194,7 +208,8 @@ try {
         }
     }
     finally {
-        Remove-Item -LiteralPath $downloadFile, $checksumFile, $backupFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $downloadFile, $checksumFile -Force -ErrorAction SilentlyContinue
+        Remove-StaleRelayBackups $InstallDir
     }
 
     Add-InstallDirectoryToPath $InstallDir

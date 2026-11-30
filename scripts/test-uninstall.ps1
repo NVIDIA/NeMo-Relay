@@ -99,6 +99,14 @@ try {
             catch {
                 Assert-Contains $_.Exception.Message 'dry run would refuse removal'
             }
+            $backupDestination = 'C:\relay\.nemo-relay.backup.0123456789abcdef0123456789abcdef'
+            $relay.ExecutablePath = $backupDestination
+            $relay.Name = '.nemo-relay.backup.0123456789abcdef0123456789abcdef'
+            $relay.CommandLine = "$backupDestination daemon"
+            Assert-True (@(Get-ActiveRelayShutdownTargets $backupDestination -ManagedOnly).Count -eq 1) 'renamed managed image was not detected'
+            $relay.CommandLine = "$backupDestination mcp"
+            $personalTargets = @(Get-ActiveRelayShutdownTargets $backupDestination)
+            Assert-True ($personalTargets.Count -eq 1 -and $personalTargets[0].ProcessId -eq 10) 'renamed MCP did not select its agent'
             $relay.ExecutablePath = 'C:\other\nemo-relay.exe'
             $relay.CommandLine = 'C:\other\nemo-relay.exe daemon'
             Assert-True (@(Get-ActiveRelayShutdownTargets $destination -ManagedOnly).Count -eq 0) 'unrelated installation blocked uninstall'
@@ -107,7 +115,7 @@ try {
             $env:OS = $originalOS
         }
     }
-    $TestsRun += 7
+    $TestsRun += 9
 
     $TestsRun++
     Invoke-Uninstaller -Arguments @('-Help')
@@ -134,16 +142,36 @@ try {
     $Destination = Join-Path $InstallDir 'nemo-relay.exe'
     $UnrelatedPath = Join-Path $InstallDir 'unrelated-tool'
     New-Item -ItemType File -Path $Destination, $UnrelatedPath | Out-Null
+    $Backup = Join-Path $InstallDir ('.nemo-relay.backup.' + [guid]::NewGuid().ToString('N'))
+    $OtherBackup = Join-Path $InstallDir '.nemo-relay.backup.keep'
+    $BackupDirectory = Join-Path $InstallDir ('.nemo-relay.backup.' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType File -Path $Backup, $OtherBackup | Out-Null
+    New-Item -ItemType Directory -Path $BackupDirectory | Out-Null
     Invoke-Uninstaller -Arguments @('-InstallDir', $InstallDir, '-DryRun')
     Assert-Success
     Assert-True (Test-Path -LiteralPath $Destination -PathType Leaf) 'dry run removed the binary'
     Assert-Contains $RunOutput "Would remove NeMo Relay CLI at $Destination"
+    Assert-Contains $RunOutput "Would remove NeMo Relay CLI backup at $Backup"
+    Assert-True (Test-Path -LiteralPath $Backup) 'dry run removed a backup'
 
     $TestsRun++
     Invoke-Uninstaller -Arguments @('-InstallDir', $InstallDir)
     Assert-Success
     Assert-True (-not (Test-Path -LiteralPath $Destination)) 'custom binary was not removed'
     Assert-True (Test-Path -LiteralPath $UnrelatedPath -PathType Leaf) 'uninstaller removed an unrelated file'
+    Assert-True (-not (Test-Path -LiteralPath $Backup)) 'uninstaller left a stale backup'
+    Assert-True (Test-Path -LiteralPath $OtherBackup -PathType Leaf) 'uninstaller removed an unrelated backup'
+    Assert-True (Test-Path -LiteralPath $BackupDirectory -PathType Container) 'uninstaller removed a backup-shaped directory'
+
+    $TestsRun++
+    New-Item -ItemType File -Path $Backup | Out-Null
+    Invoke-Uninstaller -Arguments @('-InstallDir', $InstallDir, '-DryRun')
+    Assert-Success
+    Assert-Contains $RunOutput "Would remove NeMo Relay CLI backup at $Backup"
+    Assert-True (Test-Path -LiteralPath $Backup) 'orphan dry run removed a backup'
+    Invoke-Uninstaller -Arguments @('-InstallDir', $InstallDir)
+    Assert-Success
+    Assert-True (-not (Test-Path -LiteralPath $Backup)) 'uninstaller left an orphan backup'
 
     $TestsRun++
     $AbsentDir = Join-Path $TestRoot 'absent-bin'
@@ -153,36 +181,59 @@ try {
     Assert-Contains $RunOutput "NeMo Relay CLI is not installed at $AbsentDestination"
 
     if ($env:OS -eq 'Windows_NT') {
-        foreach ($role in @('daemon', 'daemon mcp', 'daemon worker', 'daemon hook')) {
-            $TestsRun++
-            $ManagedDir = Join-Path $TestRoot ('managed-' + $TestsRun)
-            $ManagedDestination = Join-Path $ManagedDir 'nemo-relay.exe'
-            New-Item -ItemType Directory -Path $ManagedDir | Out-Null
-            Copy-Item -LiteralPath $env:ComSpec -Destination $ManagedDestination
-            # Keep a real executable alive with the managed command tokens in argv.
-            $ManagedProcess = Start-Process -FilePath $ManagedDestination -ArgumentList @(
-                '/d', '/c', "ping -n 31 127.0.0.1 >NUL & rem $role"
-            ) -PassThru
-            try {
-                Start-Sleep -Milliseconds 500
-                foreach ($mode in @('normal', 'force', 'dry-run')) {
-                    $arguments = @('-InstallDir', $ManagedDir)
-                    if ($mode -eq 'force') { $arguments += '-Force' }
-                    if ($mode -eq 'dry-run') { $arguments += '-DryRun' }
-                    Invoke-Uninstaller -Arguments $arguments -InputText 'y'
-                    Assert-Failure
-                    Assert-Contains $RunOutput 'active managed daemon deployment'
-                    Assert-Contains $RunOutput '-Force cannot'
-                    Assert-Contains $RunOutput 'override this restriction'
-                    Assert-NotContains $RunOutput 'Would remove NeMo Relay CLI'
-                    Assert-True (-not $ManagedProcess.HasExited) 'managed process was terminated'
-                    Assert-True (Test-Path -LiteralPath $ManagedDestination) 'managed binary was removed'
+        $TestsRun++
+        New-Item -ItemType File -Path $Destination, $Backup | Out-Null
+        $lock = [System.IO.File]::Open($Backup, 'Open', 'Read', 'None')
+        try {
+            Invoke-Uninstaller -Arguments @('-InstallDir', $InstallDir)
+            Assert-Failure
+            Assert-Contains $RunOutput 'could not remove Relay backup'
+            Assert-True (Test-Path -LiteralPath $Destination) 'failed backup cleanup removed the installed binary'
+        }
+        finally {
+            $lock.Dispose()
+        }
+        Invoke-Uninstaller -Arguments @('-InstallDir', $InstallDir)
+        Assert-Success
+        Assert-True (-not (Test-Path -LiteralPath $Backup)) 'retry left the unlocked backup'
+
+        foreach ($imageName in @('nemo-relay.exe', ('.nemo-relay.backup.' + [guid]::NewGuid().ToString('N')))) {
+            foreach ($role in @('daemon', 'daemon mcp', 'daemon worker', 'daemon hook')) {
+                $TestsRun++
+                $ManagedDir = Join-Path $TestRoot ('managed-' + $TestsRun)
+                $ManagedDestination = Join-Path $ManagedDir 'nemo-relay.exe'
+                New-Item -ItemType Directory -Path $ManagedDir | Out-Null
+                Copy-Item -LiteralPath $env:ComSpec -Destination $ManagedDestination
+                # Keep a real executable alive with the managed command tokens in argv.
+                $ManagedProcess = Start-Process -FilePath $ManagedDestination -ArgumentList @(
+                    '/d', '/c', "ping -n 31 127.0.0.1 >NUL & rem $role"
+                ) -PassThru
+                try {
+                    Start-Sleep -Milliseconds 500
+                    if ($imageName -ne 'nemo-relay.exe') {
+                        $backupPath = Join-Path $ManagedDir $imageName
+                        Move-Item -LiteralPath $ManagedDestination -Destination $backupPath
+                        $ManagedDestination = $backupPath
+                    }
+                    foreach ($mode in @('normal', 'force', 'dry-run')) {
+                        $arguments = @('-InstallDir', $ManagedDir)
+                        if ($mode -eq 'force') { $arguments += '-Force' }
+                        if ($mode -eq 'dry-run') { $arguments += '-DryRun' }
+                        Invoke-Uninstaller -Arguments $arguments -InputText 'y'
+                        Assert-Failure
+                        Assert-Contains $RunOutput 'active managed daemon deployment'
+                        Assert-Contains $RunOutput '-Force cannot'
+                        Assert-Contains $RunOutput 'override this restriction'
+                        Assert-NotContains $RunOutput 'Would remove NeMo Relay CLI'
+                        Assert-True (-not $ManagedProcess.HasExited) 'managed process was terminated'
+                        Assert-True (Test-Path -LiteralPath $ManagedDestination) 'managed binary was removed'
+                    }
                 }
-            }
-            finally {
-                if (-not $ManagedProcess.HasExited) {
-                    Stop-Process -Id $ManagedProcess.Id -Force
-                    $ManagedProcess.WaitForExit()
+                finally {
+                    if (-not $ManagedProcess.HasExited) {
+                        Stop-Process -Id $ManagedProcess.Id -Force
+                        $ManagedProcess.WaitForExit()
+                    }
                 }
             }
         }
@@ -197,6 +248,9 @@ try {
         ) -PassThru
         try {
             Start-Sleep -Milliseconds 500
+            $ActiveBackup = Join-Path $ActiveDir ('.nemo-relay.backup.' + [guid]::NewGuid().ToString('N'))
+            Move-Item -LiteralPath $ActiveDestination -Destination $ActiveBackup
+            Copy-Item -LiteralPath $env:ComSpec -Destination $ActiveDestination
             Invoke-Uninstaller -Arguments @('-InstallDir', $ActiveDir)
             Assert-Failure
             Assert-Contains $RunOutput 'refusing to uninstall while active Relay processes exist'
@@ -223,6 +277,7 @@ try {
             $ActiveProcess.WaitForExit(5000) | Out-Null
             Assert-True $ActiveProcess.HasExited 'accepted confirmation did not terminate the active Relay process'
             Assert-True (-not (Test-Path -LiteralPath $ActiveDestination)) 'accepted confirmation did not remove the active binary'
+            Assert-True (-not (Test-Path -LiteralPath $ActiveBackup)) 'accepted confirmation did not remove the active backup'
         }
         finally {
             if (-not $ActiveProcess.HasExited) {
