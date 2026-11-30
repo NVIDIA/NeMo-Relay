@@ -5238,3 +5238,152 @@ async fn buffered_gateway_call_cancelled_by_client_releases_session_for_idle_cle
     release.notify_one();
     provider.abort();
 }
+
+#[tokio::test]
+async fn buffered_gateway_call_cancelled_by_client_records_the_llm_call_as_cancelled() {
+    let subscriber_name = "gateway-buffered-client-cancel-status-test";
+    let _ = nemo_relay_runtime::api::subscriber::deregister_subscriber(subscriber_name);
+    let captured_metadata = Arc::new(Mutex::new(None::<Value>));
+    let captured = captured_metadata.clone();
+    nemo_relay_runtime::api::subscriber::register_subscriber(
+        subscriber_name,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(nemo_relay_runtime::api::event::ScopeCategory::End)
+                && event.name() == "anthropic.messages"
+            {
+                *captured.lock().unwrap() = event.metadata().cloned();
+            }
+        }),
+    )
+    .unwrap();
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let provider = axum::Router::new().route(
+        "/v1/messages",
+        axum::routing::post({
+            let entered = Arc::clone(&entered);
+            let release = Arc::clone(&release);
+            move || {
+                let entered = Arc::clone(&entered);
+                let release = Arc::clone(&release);
+                async move {
+                    entered.notify_one();
+                    release.notified().await;
+                    StatusCode::OK
+                }
+            }
+        }),
+    );
+    let provider = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
+    let mut state = AppState::new(GatewayConfig {
+        anthropic_base_url: format!("http://{address}"),
+        ..GatewayConfig::default()
+    });
+    state.http = Client::builder().no_proxy().build().unwrap();
+    let request = Request::post("/v1/messages")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("anthropic-version", "2023-06-01")
+        .header("x-api-key", "caller-owned")
+        .body(Body::from(
+            r#"{"model":"test","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}"#,
+        ))
+        .unwrap();
+    let call = tokio::spawn(passthrough(State(state), request));
+    tokio::time::timeout(Duration::from_secs(5), entered.notified())
+        .await
+        .unwrap();
+
+    call.abort();
+    assert!(call.await.unwrap_err().is_cancelled());
+
+    let metadata = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            nemo_relay_runtime::api::subscriber::flush_subscribers().unwrap();
+            if let Some(metadata) = captured_metadata.lock().unwrap().take() {
+                break metadata;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the cancelled buffered call did not record an LLM end event");
+    assert_eq!(metadata["otel.status_code"], "UNSET");
+    assert!(metadata.get("otel.status_description").is_none());
+    release.notify_one();
+    provider.abort();
+    nemo_relay_runtime::api::subscriber::deregister_subscriber(subscriber_name).unwrap();
+}
+
+#[tokio::test]
+async fn buffered_gateway_call_response_timeout_records_the_llm_call_as_failed() {
+    let subscriber_name = "gateway-buffered-timeout-status-test";
+    let _ = nemo_relay_runtime::api::subscriber::deregister_subscriber(subscriber_name);
+    let captured_metadata = Arc::new(Mutex::new(None::<Value>));
+    let captured = captured_metadata.clone();
+    nemo_relay_runtime::api::subscriber::register_subscriber(
+        subscriber_name,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(nemo_relay_runtime::api::event::ScopeCategory::End)
+                && event.name() == "anthropic.messages"
+            {
+                *captured.lock().unwrap() = event.metadata().cloned();
+            }
+        }),
+    )
+    .unwrap();
+    let release = Arc::new(tokio::sync::Notify::new());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let provider = axum::Router::new().route(
+        "/v1/messages",
+        axum::routing::post({
+            let release = Arc::clone(&release);
+            move || {
+                let release = Arc::clone(&release);
+                async move {
+                    release.notified().await;
+                    StatusCode::OK
+                }
+            }
+        }),
+    );
+    let provider = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
+    let mut state = AppState::new(GatewayConfig {
+        anthropic_base_url: format!("http://{address}"),
+        response_timeout_secs: 1,
+        ..GatewayConfig::default()
+    });
+    state.http = Client::builder().no_proxy().build().unwrap();
+    let request = Request::post("/v1/messages")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("anthropic-version", "2023-06-01")
+        .header("x-api-key", "caller-owned")
+        .body(Body::from(
+            r#"{"model":"test","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}"#,
+        ))
+        .unwrap();
+    let _ = daemon_execute(
+        state,
+        request,
+        crate::operational::OperationalContext::new(),
+    )
+    .await;
+
+    let metadata = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            nemo_relay_runtime::api::subscriber::flush_subscribers().unwrap();
+            if let Some(metadata) = captured_metadata.lock().unwrap().take() {
+                break metadata;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the timed-out buffered call did not record an LLM end event");
+    assert_eq!(metadata["otel.status_code"], "ERROR");
+    release.notify_one();
+    provider.abort();
+    nemo_relay_runtime::api::subscriber::deregister_subscriber(subscriber_name).unwrap();
+}
