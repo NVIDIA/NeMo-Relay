@@ -3543,6 +3543,38 @@ impl Session {
         )
     }
 
+    async fn gate_tool(
+        agent_kind: AgentKind,
+        tool_name: &str,
+        tool_call_id: &str,
+        arguments: Value,
+    ) -> Result<(Value, Option<ToolArgumentTransform>), CliError> {
+        tool_conditional_execution(tool_name, &arguments).await?;
+
+        // Guardrails decide whether the call runs; request intercepts decide what it runs with.
+        // Only worth running for a harness that can actually execute the rewrite -- see
+        // `AgentKind::applies_tool_argument_transforms`. The transformed arguments become the
+        // span's arguments too, so the trace records what will execute rather than what was
+        // proposed.
+        //
+        // The verdict above is on the arguments the harness proposed, and the chain is
+        // deliberately not re-run on the rewrite. That is the order a managed `tool_call_execute`
+        // uses, so a hook-driven tool call is gated exactly as an in-process one is. An intercept
+        // is policy, not something policy has to defend against -- re-deciding here would fork
+        // the middleware contract for one harness, and would evaluate every conditional guardrail
+        // twice, emitting two guardrail scope pairs and billing an LLM-judge guardrail twice for
+        // one call.
+        if !agent_kind.applies_tool_argument_transforms() {
+            return Ok((arguments, None));
+        }
+        let transformed = tool_request_intercepts(tool_name, arguments.clone()).await?;
+        let rewrite = (transformed != arguments).then(|| ToolArgumentTransform {
+            tool_call_id: tool_call_id.to_owned(),
+            arguments: transformed.clone(),
+        });
+        Ok((transformed, rewrite))
+    }
+
     // Starts a tool call under its calling tool, explicit subagent, or current turn
     // scope. Duplicate tool IDs are ignored so repeated pre-tool hooks do not create parallel
     // handles for one agent tool invocation.
@@ -3574,35 +3606,13 @@ impl Session {
         } else {
             event.arguments
         };
-        tool_conditional_execution(event.tool_name.as_str(), &arguments).await?;
-
-        // Guardrails decide whether the call runs; request intercepts decide what it runs with.
-        // Only worth running for a harness that can actually execute the rewrite -- see
-        // `AgentKind::applies_tool_argument_transforms`. The transformed arguments become the
-        // span's arguments too, so the trace records what will execute rather than what was
-        // proposed.
-        //
-        // The verdict above is on the arguments the harness proposed, and the chain is
-        // deliberately not re-run on the rewrite. That is the order a managed `tool_call_execute`
-        // uses, so a hook-driven tool call is gated exactly as an in-process one is. An intercept
-        // is policy, not something policy has to defend against -- re-deciding here would fork
-        // the middleware contract for one harness, and would evaluate every conditional guardrail
-        // twice, emitting two guardrail scope pairs and billing an LLM-judge guardrail twice for
-        // one call.
-        let mut rewrite = None;
-        let arguments = if self.agent_kind.applies_tool_argument_transforms() {
-            let transformed =
-                tool_request_intercepts(event.tool_name.as_str(), arguments.clone()).await?;
-            if transformed != arguments {
-                rewrite = Some(ToolArgumentTransform {
-                    tool_call_id: event.tool_call_id.clone(),
-                    arguments: transformed.clone(),
-                });
-            }
-            transformed
-        } else {
-            arguments
-        };
+        let (arguments, rewrite) = Self::gate_tool(
+            self.agent_kind,
+            &event.tool_name,
+            &event.tool_call_id,
+            arguments,
+        )
+        .await?;
 
         let parent_tool = self.pi_parent_tool_scope(&event.metadata);
         let active_tool_arguments = arguments.clone();
