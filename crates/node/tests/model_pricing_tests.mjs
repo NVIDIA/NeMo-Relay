@@ -125,6 +125,38 @@ describe('model pricing plugin helpers', () => {
     );
   });
 
+  for (const [duration, repeatedRate] of [
+    [300, 'cache write duration 300'],
+    [undefined, 'the cache write rate without a duration'],
+  ]) {
+    it(`reports repeated ${repeatedRate}`, () => {
+      const report = pricing.validateConfig(
+        pricing.pricingConfig([
+          pricing.inlineSource(
+            pricing.inlineCatalog([
+              pricedEntry({
+                rates: pricing.tokenRates({
+                  input_per_million: 1,
+                  output_per_million: 2,
+                  cache_write_rates: [
+                    { duration, per_million: 3.75 },
+                    { duration, per_million: 4 },
+                  ],
+                }),
+              }),
+            ]),
+          ),
+        ]),
+      );
+      assert.equal(report.diagnostics.length, 1);
+      assert.equal(report.diagnostics[0].code, 'pricing.invalid_config');
+      assert.equal(
+        report.diagnostics[0].message,
+        `invalid model pricing config: model pricing entry 0 repeats ${repeatedRate} at rates.cache_write_rates[1]`,
+      );
+    });
+  }
+
   it('validates only the supplied pricing config when ambient config is malformed', () => {
     const configHome = mkdtempSync(path.join(tmpdir(), 'nemo-relay-node-pricing-'));
     const relayConfig = path.join(configHome, 'nemo-relay');
