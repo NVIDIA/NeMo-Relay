@@ -779,25 +779,13 @@ struct PendingToolHint {
 struct PreparedGatewayResponse {
     hints: Vec<ToolHint>,
     turn_output: Option<Value>,
-    collect_hints: bool,
 }
 
 impl PreparedGatewayResponse {
-    fn new(
-        response: Cow<'_, Value>,
-        owner_subagent_id: Option<&str>,
-        retain_turn_output: bool,
-        collect_hints: bool,
-    ) -> Self {
-        let hints = if collect_hints {
-            tool_hints_from_llm_response(&response, owner_subagent_id)
-        } else {
-            Vec::new()
-        };
+    fn new(response: Cow<'_, Value>, owner_subagent_id: Option<&str>) -> Self {
         Self {
-            hints,
-            turn_output: retain_turn_output.then(|| response.into_owned()),
-            collect_hints,
+            hints: tool_hints_from_llm_response(&response, owner_subagent_id),
+            turn_output: owner_subagent_id.is_none().then(|| response.into_owned()),
         }
     }
 }
@@ -1635,20 +1623,16 @@ impl SessionManager {
         let owner_subagent_id = context.owner_subagent_identifier.as_deref();
         let gate = session_gate(&self.session_gates, session_id).await;
         let _gate = gate.lock().await;
-        let policy = {
+        let accepted = {
             let sessions = self.inner.lock().await;
             sessions
                 .get(session_id)
-                .map(|session| session.gateway_response_policy(context))
+                .is_some_and(|session| session.accepts_gateway_response(context))
         };
-        let Some((retain_output, collect_hints)) = policy else {
-            return;
-        };
-        if !retain_output && !collect_hints {
+        if !accepted {
             return;
         }
-        let prepared =
-            PreparedGatewayResponse::new(response, owner_subagent_id, retain_output, collect_hints);
+        let prepared = PreparedGatewayResponse::new(response, owner_subagent_id);
         let previous_output = {
             let mut sessions = self.inner.lock().await;
             sessions.get_mut(session_id).and_then(|session| {
@@ -1689,26 +1673,18 @@ impl SessionManager {
         let Ok(_gate) = gate.try_lock() else {
             return false;
         };
-        let policy = {
+        let accepted = {
             let Ok(sessions) = self.inner.try_lock() else {
                 return false;
             };
             sessions
                 .get(session_id)
-                .map(|session| session.gateway_response_policy(context))
+                .is_some_and(|session| session.accepts_gateway_response(context))
         };
-        let Some((retain_output, collect_hints)) = policy else {
-            return true;
-        };
-        if !retain_output && !collect_hints {
+        if !accepted {
             return true;
         }
-        let prepared = PreparedGatewayResponse::new(
-            Cow::Borrowed(response),
-            owner_subagent_id,
-            retain_output,
-            collect_hints,
-        );
+        let prepared = PreparedGatewayResponse::new(Cow::Borrowed(response), owner_subagent_id);
         let Ok(mut sessions) = self.inner.try_lock() else {
             // Preparing a response does not mutate session state. Contention here
             // therefore falls back to the async observer without partial updates.
@@ -4221,24 +4197,15 @@ impl Session {
             })
     }
 
-    fn gateway_response_policy(&self, context: &GatewayCallContext) -> (bool, bool) {
-        if self.session_instance_identifier != context.session_instance_identifier
-            || !self.gateway_worker_is_current(context)
-        {
-            return (false, false);
-        }
-        let owner_subagent_id = context.owner_subagent_identifier.as_deref();
-        if owner_subagent_id.is_none()
-            && (context.original_parent_identifier.is_none()
-                || self.root_turn.handle().map(|turn| turn.uuid)
-                    != context.original_parent_identifier)
-        {
-            return (false, false);
-        }
-        let retain_output = owner_subagent_id.is_none() && self.root_turn.is_open();
-        let collect_hints = !(self.agent_kind == AgentKind::Codex
-            && owner_subagent_id.is_some_and(|id| self.completed_subagents.contains(id)));
-        (retain_output, collect_hints)
+    fn accepts_gateway_response(&self, context: &GatewayCallContext) -> bool {
+        self.session_instance_identifier == context.session_instance_identifier
+            && self.gateway_worker_is_current(context)
+            && (context.owner_subagent_identifier.is_some()
+                || context.original_parent_identifier.is_some_and(|parent| {
+                    self.root_turn
+                        .handle()
+                        .is_some_and(|turn| turn.uuid == parent)
+                }))
     }
 
     fn record_prepared_gateway_response(
@@ -4247,16 +4214,14 @@ impl Session {
         owner_subagent_id: Option<&str>,
     ) -> Option<Value> {
         self.touch_subagent_activity(owner_subagent_id);
-        if prepared.collect_hints {
-            self.cleanup_correlation_state();
-            let inserted_at = session_now();
-            self.correlation.pending_tool_hints.extend(
-                prepared
-                    .hints
-                    .into_iter()
-                    .map(|hint| PendingToolHint { hint, inserted_at }),
-            );
-        }
+        self.cleanup_correlation_state();
+        let inserted_at = session_now();
+        self.correlation.pending_tool_hints.extend(
+            prepared
+                .hints
+                .into_iter()
+                .map(|hint| PendingToolHint { hint, inserted_at }),
+        );
         prepared
             .turn_output
             .and_then(|output| self.root_turn.replace_model_output(output))
