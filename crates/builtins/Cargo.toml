@@ -5,6 +5,7 @@
 name = "nemo-relay-builtins"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Default NeMo Relay plugin composition for SDKs and the CLI."

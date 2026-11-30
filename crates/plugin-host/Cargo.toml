@@ -5,6 +5,7 @@
 name = "nemo-relay-plugin-host"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Native and gRPC plugin loading, verification, registration, and lifecycle."

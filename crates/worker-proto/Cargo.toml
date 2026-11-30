@@ -5,6 +5,7 @@
 name = "nemo-relay-worker-proto"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "gRPC protocol definitions for NeMo Relay out-of-process worker plugins."

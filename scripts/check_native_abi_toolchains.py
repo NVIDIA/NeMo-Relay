@@ -21,7 +21,7 @@ def run(arguments: list[str], root: Path, environment: dict[str, str]) -> None:
 def main() -> None:
     """Build fixtures with two compilers and cross-check unchanged binaries against their hosts."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("toolchain", help="Installed comparison toolchain, such as 1.94.0")
+    parser.add_argument("toolchain", help="Installed comparison toolchain at or above the workspace Rust minimum")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     environment = dict(os.environ)
