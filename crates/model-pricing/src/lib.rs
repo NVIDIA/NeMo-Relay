@@ -29,7 +29,11 @@ static ACTIVE_PRICING_RESOLVER: LazyLock<RwLock<Arc<PricingResolver>>> =
 pub enum PricingCatalogError {
     /// Two cache write rates in one rate set name the same duration.
     #[error(
-        "model pricing entry {entry_index} repeats cache write duration {duration:?} at {field}"
+        "model pricing entry {entry_index} repeats {rate} at {field}",
+        rate = match .duration {
+            Some(duration) => format!("cache write duration {duration}"),
+            None => "the cache write rate without a duration".to_owned(),
+        }
     )]
     DuplicateCacheWriteDuration {
         /// Zero-based entry index.

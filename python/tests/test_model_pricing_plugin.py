@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from nemo_relay import plugin
 from nemo_relay.model_pricing import (
     PRICING_PLUGIN_KIND,
@@ -169,6 +171,30 @@ class TestPricingConfigHelpers:
         assert "cache_write_rates" not in TokenPricingRates(1.0, 2.0).to_dict()
         assert report_for(6.0)["diagnostics"] == []
         assert [d["code"] for d in report_for(-1.0)["diagnostics"]] == ["pricing.invalid_config"]
+
+    @pytest.mark.parametrize(
+        ("duration", "repeated_rate"),
+        [(300, "cache write duration 300"), (None, "the cache write rate without a duration")],
+    )
+    def test_repeated_cache_write_duration_diagnostic(self, duration: int | None, repeated_rate: str) -> None:
+        entry = ModelPricing(
+            provider="test",
+            model_id="priced-model",
+            pricing_as_of="2026-06-15",
+            pricing_source="https://example.com/pricing",
+            rates=TokenPricingRates(
+                1.0,
+                2.0,
+                cache_write_rates=[CacheWriteRate(3.75, duration=duration), CacheWriteRate(4.0, duration=duration)],
+            ),
+        )
+        report = validate_config(PricingConfig(sources=[InlineSource(PricingCatalog(entries=[entry]))]))
+        assert len(report["diagnostics"]) == 1
+        diagnostic = report["diagnostics"][0]
+        assert diagnostic["code"] == "pricing.invalid_config"
+        assert diagnostic["message"] == (
+            f"invalid model pricing config: model pricing entry 0 repeats {repeated_rate} at rates.cache_write_rates[1]"
+        )
 
     def test_list_kinds_includes_builtin_pricing(self) -> None:
         assert PRICING_PLUGIN_KIND in plugin.list_kinds()
