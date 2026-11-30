@@ -67,7 +67,7 @@ impl DoctorProbeMode {
         if offline { Self::Offline } else { Self::Live }
     }
 
-    fn is_offline(self) -> bool {
+    pub(crate) fn is_offline(self) -> bool {
         matches!(self, Self::Offline)
     }
 }
@@ -174,7 +174,7 @@ pub(crate) async fn collect_report(
             &plugin_diagnostics,
         ),
         agents: collect_agents(target_agent, probe_mode, &resolved).await,
-        host_plugins: crate::agents::collect_default_integration_readiness(),
+        host_plugins: crate::agents::collect_default_integration_readiness(probe_mode),
         observability,
         completions: collect_completions(home.as_deref()),
     })
