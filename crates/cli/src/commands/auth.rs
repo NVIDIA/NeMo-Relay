@@ -113,29 +113,36 @@ async fn print_token(dir: &Path, source: OidcSource) -> Result<(), CliError> {
 /// Removes the stored sign-in, revokes its tokens at the issuer and prints the result.
 async fn logout(dir: &Path, source: OidcSource) -> Result<(), CliError> {
     let outcome = crate::oidc::logout(dir, &source).await?;
-    println!("{}", logout_message(&source.issuer, &outcome));
+    println!("{}", logout_message(&source, &outcome));
     Ok(())
 }
 
 /// The line `auth logout` prints: what Relay removed, and which tokens stay valid at the issuer.
-fn logout_message(issuer: &str, outcome: &crate::oidc::Logout) -> String {
+fn logout_message(source: &OidcSource, outcome: &crate::oidc::Logout) -> String {
     use crate::oidc::{Logout, Revocation};
+    let issuer = &source.issuer;
+    let selection = format!(
+        "{issuer} with client {:?} and scope {:?}",
+        source.client_id, source.scope
+    );
     match outcome {
-        Logout::NotSignedIn => format!("No sign-in is stored for {issuer}."),
+        Logout::NotSignedIn => format!(
+            "No sign-in is stored for {selection}. Use the same --scope value used for login."
+        ),
         Logout::Removed(Revocation::Revoked) => {
-            format!("Removed the sign-in for {issuer}. The issuer revoked its tokens.")
+            format!("Removed the sign-in for {selection}. The issuer revoked its tokens.")
         }
         Logout::Removed(Revocation::RefreshTokenOnly(detail)) => format!(
-            "Removed the sign-in for {issuer}. {issuer} revoked the refresh token but not the access token ({detail}), so the access token stays valid until it expires."
+            "Removed the sign-in for {selection}. {issuer} revoked the refresh token but not the access token ({detail}), so the access token stays valid until it expires."
         ),
         Logout::Removed(Revocation::AccessTokenOnly(detail)) => format!(
-            "Removed the sign-in for {issuer}. {issuer} revoked the access token but not the refresh token ({detail}), so the refresh token stays valid until it expires."
+            "Removed the sign-in for {selection}. {issuer} revoked the access token but not the refresh token ({detail}), so the refresh token stays valid until it expires."
         ),
         Logout::Removed(Revocation::NotOffered) => format!(
-            "Removed the sign-in for {issuer}. {issuer} offers no token revocation, so its tokens stay valid until they expire."
+            "Removed the sign-in for {selection}. {issuer} offers no token revocation, so its tokens stay valid until they expire."
         ),
         Logout::Removed(Revocation::Failed(detail)) => format!(
-            "Removed the sign-in for {issuer}. {issuer} did not revoke its tokens ({detail}), so they stay valid until they expire."
+            "Removed the sign-in for {selection}. {issuer} did not revoke its tokens ({detail}), so they stay valid until they expire."
         ),
     }
 }
@@ -149,6 +156,14 @@ fn configured(server: &ServerArgs) -> Result<GatewayConfig, CliError> {
 fn select_source(
     args: ProviderArgs,
     load: impl FnOnce() -> Result<GatewayConfig, CliError>,
+) -> Result<OidcSource, CliError> {
+    select_source_with_warning(args, load, super::print_auth_warning)
+}
+
+fn select_source_with_warning(
+    args: ProviderArgs,
+    load: impl FnOnce() -> Result<GatewayConfig, CliError>,
+    mut report_warning: impl FnMut(&str),
 ) -> Result<OidcSource, CliError> {
     if let (Some(issuer), Some(client_id)) = (&args.issuer, &args.client_id) {
         return Ok(OidcSource::new(issuer, client_id, args.scope.as_deref()));
@@ -187,6 +202,12 @@ fn select_source(
         }
     };
     if let Some(scope) = args.scope {
+        if scope != source.scope {
+            report_warning(&format!(
+                "--scope {scope:?} differs from configured scope {:?}. The gateway, doctor, and auth commands without --scope use the configured scope. Use --scope {scope:?} with auth token and auth logout to select this sign-in.",
+                source.scope
+            ));
+        }
         source.scope = scope;
     }
     Ok(source)

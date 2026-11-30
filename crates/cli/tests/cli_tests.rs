@@ -7682,6 +7682,76 @@ fn cli_pi_extension_forwarding_authenticates_standalone_hooks_and_preserves_verd
 
 #[cfg(feature = "__skip-implicit-config")]
 #[test]
+fn cli_authentication_logout_reports_scope_selection_and_override_warnings() {
+    for (scope_override, expected_scope, warning_expected) in [
+        (Some("openid"), "openid", true),
+        (
+            Some("openid offline_access"),
+            "openid offline_access",
+            false,
+        ),
+        (None, "openid offline_access", false),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let configuration_path = directory.path().join("config.toml");
+        std::fs::write(
+            &configuration_path,
+            "[upstream.openai_oidc]\nissuer = 'https://issuer.example'\nclient_id = 'scope-feedback-client'\nscope = 'openid offline_access'\n",
+        )
+        .unwrap();
+        let mut command = Command::new(gateway_bin());
+        command
+            .current_dir(directory.path())
+            .env("HOME", directory.path())
+            .env("XDG_CONFIG_HOME", directory.path().join("xdg"))
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .env(
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                directory.path().join("system"),
+            )
+            .env_remove("NEMO_RELAY_OPENAI_BASE_URL")
+            .env_remove("NEMO_RELAY_ANTHROPIC_BASE_URL")
+            .env_remove("NEMO_RELAY_OPENAI_AUTH_HEADER")
+            .env_remove("NEMO_RELAY_ANTHROPIC_AUTH_HEADER")
+            .env_remove("OPENAI_API_KEY")
+            .env_remove("ANTHROPIC_API_KEY")
+            .arg("--config")
+            .arg(&configuration_path)
+            .args(["auth", "logout"]);
+        if let Some(scope) = scope_override {
+            command.args(["--scope", scope]);
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{scope_override:?}: {output:?}");
+        let standard_output = String::from_utf8(output.stdout).unwrap();
+        let standard_error = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(
+            standard_output,
+            format!(
+                "No sign-in is stored for https://issuer.example with client \"scope-feedback-client\" and scope {expected_scope:?}. Use the same --scope value used for login.\n"
+            ),
+            "{scope_override:?}"
+        );
+        if warning_expected {
+            assert_eq!(
+                standard_error,
+                concat!(
+                    "Warning: --scope \"openid\" differs from configured scope \"openid offline_access\". ",
+                    "The gateway, doctor, and auth commands without --scope use the configured scope. ",
+                    "Use --scope \"openid\" with auth token and auth logout to select this sign-in.\n"
+                )
+            );
+        } else {
+            assert!(
+                standard_error.is_empty(),
+                "{scope_override:?}: {standard_error}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
 fn cli_oidc_url_overrides_explain_ignored_sign_in() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("config.toml");

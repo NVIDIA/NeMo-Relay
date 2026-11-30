@@ -140,17 +140,17 @@ fn a_sign_in_section_needs_an_issuer_and_a_client_id() {
 #[test]
 fn logout_names_the_token_that_stays_valid_when_the_issuer_revokes_only_one() {
     use crate::oidc::{Logout, Revocation};
-    let issuer = "https://issuer.example";
+    let selected = source("https://issuer.example");
     let access_only = logout_message(
-        issuer,
+        &selected,
         &Logout::Removed(Revocation::AccessTokenOnly("invalid_request".into())),
     );
     assert_eq!(
         access_only,
-        "Removed the sign-in for https://issuer.example. https://issuer.example revoked the access token but not the refresh token (invalid_request), so the refresh token stays valid until it expires."
+        "Removed the sign-in for https://issuer.example with client \"relay\" and scope \"openid offline_access inference\". https://issuer.example revoked the access token but not the refresh token (invalid_request), so the refresh token stays valid until it expires."
     );
     let refresh_only = logout_message(
-        issuer,
+        &selected,
         &Logout::Removed(Revocation::RefreshTokenOnly(
             "unsupported_token_type".into(),
         )),
@@ -159,4 +159,78 @@ fn logout_names_the_token_that_stays_valid_when_the_issuer_revokes_only_one() {
         refresh_only.contains("so the access token stays valid until it expires"),
         "{refresh_only}"
     );
+}
+
+#[test]
+fn scope_overrides_warn_only_when_the_configured_scope_changes() {
+    let configured = OidcSource::new("https://issuer.example", "relay", None);
+    for scope_override in [None, Some("openid offline_access"), Some("openid")] {
+        let mut warnings = Vec::new();
+        let selected = select_source_with_warning(
+            ProviderArgs {
+                scope: scope_override.map(str::to_owned),
+                ..Default::default()
+            },
+            || Ok(config(Some(configured.clone()), None)),
+            |warning| warnings.push(warning.to_owned()),
+        )
+        .unwrap();
+
+        assert_eq!(selected.issuer, configured.issuer);
+        assert_eq!(selected.client_id, configured.client_id);
+        assert_eq!(selected.scope, scope_override.unwrap_or(&configured.scope));
+        if scope_override == Some("openid") {
+            assert_eq!(
+                warnings,
+                [
+                    "--scope \"openid\" differs from configured scope \"openid offline_access\". The gateway, doctor, and auth commands without --scope use the configured scope. Use --scope \"openid\" with auth token and auth logout to select this sign-in."
+                ]
+            );
+        } else {
+            assert!(warnings.is_empty(), "{warnings:?}");
+        }
+    }
+}
+
+#[test]
+fn explicit_source_flags_do_not_compare_scopes_with_configuration() {
+    let selected = select_source_with_warning(
+        ProviderArgs {
+            issuer: Some("https://issuer.example".into()),
+            client_id: Some("relay".into()),
+            scope: Some("openid".into()),
+            ..Default::default()
+        },
+        || panic!("explicit source flags must not read the configuration"),
+        |_| panic!("explicit source flags have no configured scope to compare"),
+    )
+    .unwrap();
+
+    assert_eq!(selected.scope, "openid");
+}
+
+#[test]
+fn logout_messages_identify_the_selected_client_and_scope() {
+    use crate::oidc::{Logout, Revocation};
+    let selected = OidcSource::new("https://issuer.example", "relay", Some("openid"));
+    for outcome in [
+        Logout::NotSignedIn,
+        Logout::Removed(Revocation::Revoked),
+        Logout::Removed(Revocation::RefreshTokenOnly("invalid_request".into())),
+        Logout::Removed(Revocation::AccessTokenOnly("invalid_request".into())),
+        Logout::Removed(Revocation::NotOffered),
+        Logout::Removed(Revocation::Failed("unavailable".into())),
+    ] {
+        let message = logout_message(&selected, &outcome);
+        assert!(
+            message.contains("https://issuer.example with client \"relay\" and scope \"openid\""),
+            "{message}"
+        );
+        if matches!(outcome, Logout::NotSignedIn) {
+            assert!(
+                message.contains("Use the same --scope value used for login."),
+                "{message}"
+            );
+        }
+    }
 }
