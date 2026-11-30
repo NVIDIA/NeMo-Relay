@@ -286,15 +286,18 @@ class RaisingResponseCodec:
                 .contains("must return LLMRequestInterceptOutcome")
         );
 
-        let mut collector = wrap_py_collector_fn(module.getattr("collector_ok").unwrap().unbind());
-        collector(json!({"chunk": 1})).unwrap();
+        let collector = wrap_py_collector_fn(module.getattr("collector_ok").unwrap().unbind());
+        let nemo_relay_runtime::api::runtime::LlmCollector::Async(mut collector) = collector else {
+            panic!("expected async collector")
+        };
+        runtime.block_on(collector(json!({"chunk": 1}))).unwrap();
 
         let (finalizer, finalizer_error) =
             wrap_py_finalizer_fn(module.getattr("finalizer_bad_json").unwrap().unbind());
-        let nemo_relay_runtime::api::runtime::LlmFinalizer::Fallible(finalizer) = finalizer else {
+        let nemo_relay_runtime::api::runtime::LlmFinalizer::Async(finalizer) = finalizer else {
             panic!("expected a fallible Python finalizer");
         };
-        let error = finalizer().unwrap_err();
+        let error = runtime.block_on(finalizer()).unwrap_err();
         assert!(error.to_string().contains("Failed to convert to JSON"));
         assert!(matches!(error, FlowError::CallbackException { .. }));
         assert!(finalizer_error.lock().unwrap().is_some());

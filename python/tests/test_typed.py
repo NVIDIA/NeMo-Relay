@@ -6,6 +6,7 @@
 import asyncio
 import base64
 import dataclasses
+import inspect
 import os
 import pickle
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
@@ -818,7 +819,8 @@ class TestTypedLlmStreamExecute:
         assert len(chunks) >= 2
         assert len(collected) == len(chunks)
 
-    async def test_stream_dataclass_codec(self) -> None:
+    @pytest.mark.parametrize("async_callbacks", [False, True])
+    async def test_stream_dataclass_codec(self, async_callbacks: bool) -> None:
         """Streaming with DataclassCodec produces typed dataclass instances."""
 
         def stream_func(request):
@@ -836,13 +838,21 @@ class TestTypedLlmStreamExecute:
         def finalizer():
             return StreamResponse(chunks=[c.token for c in collected])
 
+        async def async_collector(chunk):
+            await asyncio.sleep(0)
+            collector(chunk)
+
+        async def async_finalizer():
+            await asyncio.sleep(0)
+            return finalizer()
+
         request = make_request()
         stream = await typed.llm_stream_execute(
             "dc_stream",
             request,
             stream_func,
-            collector,
-            finalizer,
+            async_collector if async_callbacks else collector,
+            async_finalizer if async_callbacks else finalizer,
             stream_chunk_codec,
             stream_response_codec,
         )
@@ -904,8 +914,13 @@ class TestTypedLlmStreamExecute:
             json_chunks = []
             async for chunk in func(request):
                 json_chunks.append(chunk)
-                collector(chunk)
-            return {"chunks": json_chunks, "final": finalizer(), "kwargs": kwargs}
+                result = collector(chunk)
+                if inspect.isawaitable(result):
+                    await result
+            response = finalizer()
+            if inspect.isawaitable(response):
+                response = await response
+            return {"chunks": json_chunks, "final": response, "kwargs": kwargs}
 
         async def stream_func(request):
             yield StreamChunk(token="hello")

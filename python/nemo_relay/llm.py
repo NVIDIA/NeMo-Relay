@@ -314,8 +314,8 @@ def stream_execute(
     name: str,
     request: LLMRequest,
     func: Callable[[LLMRequest], AsyncIterator[Json]],
-    collector: Callable[[Json], None],
-    finalizer: Callable[[], Json],
+    collector: Callable[[Json], None | Awaitable[None]],
+    finalizer: Callable[[], Json | Awaitable[Json]],
     *,
     handle: ScopeHandle | None = None,
     attributes: LLMAttributes | None = None,
@@ -369,7 +369,9 @@ def stream_execute(
 
     Notes:
         ``collector`` observes a separate copy of each post-intercept chunk;
-        mutating that copy does not change the yielded value. Chunk processing
+        mutating that copy does not change the yielded value. Both callbacks may
+        return awaitables. Each collector finishes before its chunk is yielded;
+        the finalizer finishes before the end event is emitted. Chunk processing
         runs on the originating event loop when native stack bounds permit it,
         with native runtime polling retained for small or unknown caller
         stacks. ``finalizer``
