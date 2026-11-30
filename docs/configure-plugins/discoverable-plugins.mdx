@@ -152,9 +152,10 @@ or `remove` to stop loading a registered plugin.
 After enabling a native plugin with an unsupported API, Relay warns that it
 cannot load. `plugins validate` reports unsupported native APIs and worker
 protocols for both registered IDs and manifest paths and exits with status 1.
-In JSON validation reports, `data.errors` contains the compatibility error.
-For registered IDs, Relay also reports compatibility errors alongside
-configuration schema errors when both checks fail.
+A completed JSON validation report lists compatibility errors in `data.errors`.
+If a registered plugin has both a compatibility error and a configuration
+schema error, the JSON response omits `data` and puts both reasons in
+`error.message`.
 
 `plugins list` and `plugins inspect` calculate current validation and policy
 status in memory and do not write `.dynamic-plugins.json`. `plugins validate`
