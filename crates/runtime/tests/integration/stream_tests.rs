@@ -2941,8 +2941,11 @@ async fn failed_finalizer_marks_the_end_event_as_an_error() {
     let end = end_event(&events);
     let metadata = end.metadata().unwrap();
     assert_eq!(metadata["otel.status_code"], json!("ERROR"));
-
-    assert!(metadata["error.type"].is_string());
+    assert_eq!(
+        metadata["otel.status_description"],
+        json!("internal error: finalizer failed")
+    );
+    assert_eq!(metadata["error.type"], json!("internal_error"));
     assert!(end.data().is_none_or(Json::is_null));
     assert!(deregister_subscriber("failed_finalizer_status").unwrap());
 }

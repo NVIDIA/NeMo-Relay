@@ -354,7 +354,7 @@ fn single_value_adapter_preserves_interceptor_and_cleanup_failures() {
     assert_eq!(closed.load(Ordering::SeqCst), 1);
     assert_eq!(
         message,
-        "internal error: internal error: interceptor failed; stream cleanup also failed: internal error: source cleanup failed"
+        "interceptor failed; stream cleanup also failed: source cleanup failed"
     );
     assert_eq!(status_from_error(&error), NemoRelayStatus::Internal);
     let mut count = 0;
