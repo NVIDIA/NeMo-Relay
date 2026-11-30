@@ -7,7 +7,11 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertOtlpStringAttribute, startCollector } from '../../../scripts/test-support/otel_test_utils.mjs';
+import {
+  assertOtlpStringAttribute,
+  startCollector,
+  tracePartialSuccessResponse,
+} from '../../../scripts/test-support/otel_test_utils.mjs';
 
 const require = createRequire(import.meta.url);
 const {
@@ -212,6 +216,35 @@ describe('OpenTelemetrySubscriber', () => {
       subscriber.shutdown();
       delete process.env[variable];
       await collector.close();
+    }
+  });
+
+  it('returns JSON-serializable partial-success counts at the safe integer boundary', async (t) => {
+    const cases = [
+      { rejectedSpans: 7n, expected: 7 },
+      { rejectedSpans: BigInt(Number.MAX_SAFE_INTEGER), expected: Number.MAX_SAFE_INTEGER },
+      { rejectedSpans: BigInt(Number.MAX_SAFE_INTEGER) + 1n, expected: Number.MAX_SAFE_INTEGER },
+      { rejectedSpans: 9223372036854775807n, expected: Number.MAX_SAFE_INTEGER },
+    ];
+    for (const { rejectedSpans, expected } of cases) {
+      await t.test(`collector rejects ${rejectedSpans} spans`, async (t) => {
+        const collector = await startCollector(tracePartialSuccessResponse(rejectedSpans));
+        t.after(() => collector.close());
+        const subscriber = new OpenTelemetrySubscriber({ type: 'full', endpoint: collector.endpoint });
+        const name = uniqueId('node_otel_partial_success');
+        subscriber.register(name);
+        try {
+          popScope(pushScope('otel_partial_success', ScopeType.Agent));
+          subscriber.forceFlush();
+          const diagnostics = subscriber.runtimeDiagnostics();
+          const entry = diagnostics.find(({ code }) => code === 'otel.partial_success');
+          assert.equal(entry?.count, expected);
+          assert.deepEqual(JSON.parse(JSON.stringify(diagnostics)), diagnostics);
+        } finally {
+          subscriber.deregister(name);
+          subscriber.shutdown();
+        }
+      });
     }
   });
 

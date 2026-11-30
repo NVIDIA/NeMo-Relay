@@ -689,6 +689,7 @@ export interface RuntimeDiagnostic {
   field?: string;
   message: string;
   session_id?: string;
+  /** Total count, capped at `Number.MAX_SAFE_INTEGER`. */
   count: number;
 }
 

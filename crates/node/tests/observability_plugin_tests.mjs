@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { startCollector, tracePartialSuccessResponse } from '../../../scripts/test-support/otel_test_utils.mjs';
 import * as pluginHost from './plugin_host_test_helper.mjs';
 
 const require = createRequire(import.meta.url);
@@ -392,6 +393,33 @@ describe('observability plugin helpers', () => {
     assert.doesNotMatch(secondPayload, /node-first-agent/);
     assert.doesNotMatch(secondPayload, /node-nested-agent/);
   });
+});
+
+it('serializes the plugin activation report after a large OTLP partial success', async (t) => {
+  const collector = await startCollector(tracePartialSuccessResponse(9223372036854775807n));
+  t.after(() => collector.close());
+  const activation = await plugin.initialize({
+    version: 1,
+    components: [
+      observability.ComponentSpec({
+        version: 4,
+        opentelemetry: observability.openTelemetryConfig({
+          enabled: true,
+          endpoints: [observability.openTelemetryEndpoint({ type: 'full', endpoint: collector.endpoint })],
+        }),
+      }),
+    ],
+  });
+  try {
+    popScope(pushScope('otel_plugin_partial_success', ScopeType.Agent));
+  } finally {
+    await activation.close();
+  }
+
+  const report = activation.report;
+  const entry = report.config.runtime_diagnostics?.find(({ code }) => code === 'otel.partial_success');
+  assert.equal(entry?.count, Number.MAX_SAFE_INTEGER);
+  assert.deepEqual(JSON.parse(JSON.stringify(report)), report);
 });
 
 describe('opentelemetry file sinks', () => {
