@@ -1336,15 +1336,34 @@ pub fn wrap_llm_stream_exec_fn(
     })
 }
 
-/// Callback ownership and finalizer failures are shared with the managed stream.
+/// Callback ownership, source polling, and finalizer failures shared with the managed stream.
 #[derive(Default)]
 pub struct StreamCallbackState {
     // Continuations borrow callback data even if no collector/finalizer is set.
     user_data: Option<Arc<UserData>>,
     failure: std::sync::Mutex<Option<FlowError>>,
+    source_reads_stopped: std::sync::Mutex<bool>,
 }
 
 impl StreamCallbackState {
+    pub(crate) fn stop_source_reads(&self) {
+        *lock_unpoisoned(&self.source_reads_stopped) = true;
+    }
+
+    pub(crate) fn poll_source_read<T>(
+        &self,
+        poll: impl FnOnce() -> std::task::Poll<T>,
+    ) -> std::task::Poll<T> {
+        // Select a read result before cancellation, or leave it for close to
+        // discard. Never hold this gate while running collectors or finalizers.
+        let stopped = lock_unpoisoned(&self.source_reads_stopped);
+        if *stopped {
+            std::task::Poll::Pending
+        } else {
+            poll()
+        }
+    }
+
     pub(crate) fn user_data_ptr(&self) -> *mut libc::c_void {
         self.user_data
             .as_ref()

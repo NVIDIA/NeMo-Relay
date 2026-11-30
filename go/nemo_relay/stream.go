@@ -98,10 +98,16 @@ func releaseStream(cleanup streamCleanup) {
 	if cleanup.stopContext != nil {
 		cleanup.stopContext()
 	}
-	if cleanup.cancelProvider != nil {
-		cleanup.cancelProvider()
-	}
+	cancelStream(cleanup.ptr, cleanup.cancelProvider)
 	C.nemo_relay_stream_free(cleanup.ptr)
+}
+
+func cancelStream(ptr *C.FfiStream, cancelProvider context.CancelFunc) {
+	// Stop native read selection before cancelling the provider's pending reads.
+	C.nemo_relay_stream_cancel(ptr)
+	if cancelProvider != nil {
+		cancelProvider()
+	}
 }
 
 // Next returns the next chunk from the stream as a JSON value. It returns
@@ -194,10 +200,7 @@ func (s *LlmStream) Close() error {
 	ptr := s.ptr
 	cancelProvider := s.cancelProvider
 	s.mu.Unlock()
-	if cancelProvider != nil {
-		cancelProvider()
-	}
-	C.nemo_relay_stream_cancel(ptr)
+	cancelStream(ptr, cancelProvider)
 	s.closeNative(ptr)
 	s.mu.Lock()
 	err := s.closeErr
