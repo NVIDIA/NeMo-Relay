@@ -1990,6 +1990,7 @@ async fn cancelled_stream_emits_an_unset_end_event() {
     assert_eq!(events.iter().filter(|event| is_llm_end(event)).count(), 1);
     let metadata = end_event(&events).metadata().unwrap();
     assert_eq!(metadata["otel.status_code"], json!("UNSET"));
+    assert_eq!(metadata["llm.stream.close_reason"], json!("cancelled"));
     assert!(metadata.get("otel.status_description").is_none());
     assert!(metadata.get("exception.type").is_none());
     assert!(deregister_subscriber("stream_cancel_status_test").unwrap());
@@ -2033,6 +2034,7 @@ async fn cancelled_stream_after_terminal_response_emits_success() {
     assert_eq!(events.iter().filter(|event| is_llm_end(event)).count(), 1);
     let metadata = end_event(&events).metadata().unwrap();
     assert_eq!(metadata["otel.status_code"], json!("OK"));
+    assert!(metadata.get("llm.stream.close_reason").is_none());
     assert!(metadata.get("otel.status_description").is_none());
     assert!(deregister_subscriber("stream_cancel_terminal_status_test").unwrap());
 }

@@ -82,6 +82,16 @@ private Relay authentication and routing headers before forwarding requests.
 - `GET /v1/live` and `GET /v1/realtime` with a WebSocket upgrade (also available
   as `/live` and `/realtime`)
 
+### Client Cancellation
+
+When a client such as Codex disconnects before Relay establishes a terminal
+outcome for a managed model stream, Relay ends the LLM scope and records
+`llm.stream.close_reason` as `cancelled` in its ATOF end event metadata. The event
+retains the partial provider response, which can still have a status of
+`in_progress`. Cancellation alone leaves the OpenTelemetry span status `UNSET`.
+In the `full` projection, filter for the span attribute
+`nemo_relay.end.metadata.llm.stream.close_reason` to find these cancellations.
+
 ### OpenShell Request Receipts
 
 On managed model routes, the gateway records an `openshell.request.receipt`
