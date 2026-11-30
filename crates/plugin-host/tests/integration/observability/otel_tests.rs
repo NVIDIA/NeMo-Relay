@@ -637,6 +637,157 @@ fn agent_and_propagated_roots_export_as_the_gen_ai_conversation_id() {
 }
 
 #[test]
+fn explicit_gen_ai_conversation_id_reaches_spans_under_its_scope() {
+    let _guard = crate::observability_test_support::test_mutex()
+        .lock()
+        .unwrap();
+    let _restore_guard = RestoreThreadScopeStackGuard(capture_thread_scope_stack());
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+    let runtime = test_tokio_runtime();
+    let _runtime_guard = runtime.enter();
+    let (provider, exporter) = make_provider();
+    let subscriber = crate::exporter::opentelemetry_from_provider_with_type(
+        provider,
+        "scoped-conversation",
+        OpenTelemetryType::GenAi,
+    );
+    let subscriber_name = format!("scoped_conversation_{}", Uuid::now_v7().simple());
+    subscriber.register(&subscriber_name).unwrap();
+    let push = |name: &str, scope_type, metadata| {
+        push_scope(
+            nemo_relay_runtime::api::scope::PushScopeParams::builder()
+                .name(name)
+                .scope_type(scope_type)
+                .metadata_opt(metadata)
+                .build(),
+        )
+        .unwrap()
+    };
+
+    let mut conversations = HashMap::new();
+    for key in [
+        "gen_ai.conversation.id",
+        "conversation_id",
+        "session_id",
+        "thread_id",
+    ] {
+        let conversation_id = format!("conversation-{key}");
+        let agent = push(
+            "agent",
+            ScopeType::Agent,
+            Some(json!({ key: conversation_id })),
+        );
+        conversations.insert(relay_trace_id(agent.uuid), conversation_id);
+        runtime
+            .block_on(tool_call_execute(
+                ToolCallExecuteParams::builder()
+                    .name("agent-tool")
+                    .args(json!({}))
+                    .func(Arc::new(|args| Box::pin(async move { Ok(args.into()) })))
+                    .build(),
+            ))
+            .unwrap();
+        runtime.block_on(execute_llm_and_capture_traceparent("agent-llm"));
+        let function = push("function", ScopeType::Function, None);
+        runtime.block_on(execute_llm_and_capture_traceparent("function-llm"));
+        let subagent = push("subagent", ScopeType::Agent, None);
+        runtime.block_on(execute_llm_and_capture_traceparent("subagent-llm"));
+        runtime.block_on(TASK_SCOPE_STACK.scope(
+            fork_scope_stack().unwrap(),
+            execute_llm_and_capture_traceparent("forked-llm"),
+        ));
+        for scope in [subagent, function, agent] {
+            pop_scope(
+                nemo_relay_runtime::api::scope::PopScopeParams::builder()
+                    .handle_uuid(&scope.uuid)
+                    .build(),
+            )
+            .unwrap();
+        }
+    }
+
+    let spans = finish_trace_subscriber(&subscriber, &subscriber_name, &exporter);
+    assert_eq!(spans.len(), 32);
+    for span in &spans {
+        assert_eq!(
+            attr_map(&span.attributes).get("gen_ai.conversation.id"),
+            Some(&conversations[&span.span_context.trace_id()]),
+            "{}",
+            span.name
+        );
+    }
+}
+
+#[test]
+fn spans_under_a_scope_inherit_its_sanitized_gen_ai_conversation_id() {
+    let _guard = crate::observability_test_support::test_mutex()
+        .lock()
+        .unwrap();
+    let _restore_guard = RestoreThreadScopeStackGuard(capture_thread_scope_stack());
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+    let runtime = test_tokio_runtime();
+    let _runtime_guard = runtime.enter();
+    let (provider, exporter) = make_provider();
+    let subscriber = crate::exporter::opentelemetry_from_provider_with_type(
+        provider,
+        "sanitized-conversation",
+        OpenTelemetryType::GenAi,
+    );
+    let subscriber_name = format!("sanitized_conversation_{}", Uuid::now_v7().simple());
+    subscriber.register(&subscriber_name).unwrap();
+    nemo_relay_runtime::api::registry::register_scope_sanitize_start_guardrail(
+        "conversation-id-sanitizer",
+        0,
+        Arc::new(|_, mut fields| {
+            if let Some(conversation_id) = fields
+                .metadata
+                .as_mut()
+                .and_then(|metadata| metadata.get_mut("conversation_id"))
+            {
+                *conversation_id = json!("sanitized-conversation");
+            }
+            Box::pin(async move { Ok(fields) })
+        }),
+    )
+    .unwrap();
+
+    let agent = push_scope(
+        nemo_relay_runtime::api::scope::PushScopeParams::builder()
+            .name("agent")
+            .scope_type(ScopeType::Agent)
+            .metadata(json!({ "conversation_id": "raw-conversation" }))
+            .build(),
+    )
+    .unwrap();
+    runtime.block_on(execute_llm_and_capture_traceparent("agent-llm"));
+    pop_scope(
+        nemo_relay_runtime::api::scope::PopScopeParams::builder()
+            .handle_uuid(&agent.uuid)
+            .build(),
+    )
+    .unwrap();
+
+    let spans = finish_trace_subscriber(&subscriber, &subscriber_name, &exporter);
+    nemo_relay_runtime::api::registry::deregister_scope_sanitize_start_guardrail(
+        "conversation-id-sanitizer",
+    )
+    .unwrap();
+    assert_eq!(spans.len(), 2);
+    for span in &spans {
+        assert_eq!(
+            attr_map(&span.attributes)
+                .get("gen_ai.conversation.id")
+                .map(String::as_str),
+            Some("sanitized-conversation"),
+            "{}",
+            span.name
+        );
+    }
+}
+
+#[test]
 fn explicit_popped_parent_traceparent_matches_exported_span() {
     let _guard = crate::observability_test_support::test_mutex()
         .lock()

@@ -2142,6 +2142,7 @@ pub struct ActiveSpan {
     pub start_promoted_metadata: Vec<KeyValue>,
     pub descendant_error_type: Option<String>,
     pub descendant_exception_type: Option<String>,
+    pub explicit_conversation_id: Option<Arc<str>>,
 }
 
 pub(super) struct OtelEventProcessor {
@@ -2172,6 +2173,7 @@ pub struct CompletedSpanContext {
     pub closed_at: DateTime<Utc>,
     pub span_context: SpanContext,
     pub tracer: SdkTracer,
+    pub explicit_conversation_id: Option<Arc<str>>,
 }
 
 #[doc(hidden)]
@@ -2484,10 +2486,19 @@ impl OtelEventProcessor {
                 .with_start_time(to_system_time(*event.timestamp()))
                 .start_with_context(&tracer, &parent_context)
         });
-        let mut attributes = match self.otel_type {
-            OpenTelemetryType::Full => start_attributes(event),
-            OpenTelemetryType::GenAi => super::otel_genai::start_attributes(event),
-            OpenTelemetryType::OpenInference => super::openinference::start_attributes(event),
+        let (mut attributes, explicit_conversation_id) = match self.otel_type {
+            OpenTelemetryType::Full => (start_attributes(event), None),
+            OpenTelemetryType::GenAi => {
+                let explicit_conversation_id = super::otel_genai::explicit_conversation_id(event)
+                    .or_else(|| self.inherited_conversation_id(event));
+                (
+                    super::otel_genai::start_attributes(event, explicit_conversation_id.clone()),
+                    explicit_conversation_id,
+                )
+            }
+            OpenTelemetryType::OpenInference => {
+                (super::openinference::start_attributes(event), None)
+            }
         };
         if self.otel_type == OpenTelemetryType::Full && start_model_name.is_some() {
             attributes.retain(|attribute| attribute.key.as_str() != "nemo_relay.model_name");
@@ -2547,6 +2558,7 @@ impl OtelEventProcessor {
                 start_promoted_metadata,
                 descendant_error_type: None,
                 descendant_exception_type: None,
+                explicit_conversation_id,
             },
         );
     }
@@ -2560,6 +2572,7 @@ impl OtelEventProcessor {
             *event.timestamp(),
             active_span.span_context.clone(),
             active_span.tracer.clone(),
+            active_span.explicit_conversation_id.take(),
         );
 
         super::set_span_status_from_event_metadata(&mut active_span.span, event);
@@ -2951,6 +2964,18 @@ impl OtelEventProcessor {
             .and_then(|uuid| self.active_spans.get_mut(&uuid))
     }
 
+    pub fn inherited_conversation_id(&self, event: &EventView<'_>) -> Option<Arc<str>> {
+        let parent_uuid = event.parent_uuid()?;
+        match self.active_spans.get(&parent_uuid) {
+            Some(parent) => parent.explicit_conversation_id.clone(),
+            None => self
+                .completed_span_contexts
+                .get(&parent_uuid)?
+                .explicit_conversation_id
+                .clone(),
+        }
+    }
+
     pub fn remove_completed_span_context(&mut self, uuid: Uuid) {
         if let Some(context) = self.completed_span_contexts.remove(&uuid) {
             self.remove_completed_span_expiry_index_entry(uuid, context.closed_at);
@@ -2980,6 +3005,7 @@ impl OtelEventProcessor {
         closed_at: DateTime<Utc>,
         span_context: SpanContext,
         tracer: SdkTracer,
+        explicit_conversation_id: Option<Arc<str>>,
     ) {
         if let Some(previous) = self.completed_span_contexts.insert(
             uuid,
@@ -2987,6 +3013,7 @@ impl OtelEventProcessor {
                 closed_at,
                 span_context,
                 tracer,
+                explicit_conversation_id,
             },
         ) {
             self.remove_completed_span_expiry_index_entry(uuid, previous.closed_at);
