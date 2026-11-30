@@ -89,10 +89,19 @@ fn resolve_layers(
             if !require_selected {
                 continue;
             }
+            let definitions = if path.is_empty() {
+                "[presets.<name>]".to_string()
+            } else {
+                format!(
+                    "[{}presets.<name>] or a containing table such as [presets.<name>.{}]",
+                    prefix(path),
+                    path.join("."),
+                )
+            };
             return Err(CliError::Config(format!(
-                "unknown preset {name:?} at {}; define it in {}presets",
+                "unknown preset {name:?} at {}; available presets: {}; define it in {definitions}",
                 location(path),
-                prefix(path),
+                format_available_presets(&scopes, path),
             )));
         };
         let mut defaults = path[depth..]
@@ -122,6 +131,32 @@ fn resolve_layers(
         merge_gateway_config_toml(&mut merged, layer);
     }
     Ok(merged)
+}
+
+fn format_available_presets(scopes: &BTreeMap<Vec<String>, Scope>, path: &[String]) -> String {
+    let mut names = BTreeMap::new();
+    for depth in 0..=path.len() {
+        if let Some(scope) = scopes.get(&path[..depth]) {
+            for (name, definition) in &scope.definitions {
+                // A nearer definition hides the outer one even when it has no matching table.
+                let matches = path[depth..]
+                    .iter()
+                    .try_fold(definition, |value, key| value.get(key))
+                    .is_some_and(toml::Value::is_table);
+                names.insert(name, matches);
+            }
+        }
+    }
+    let names = names
+        .into_iter()
+        .filter(|(_, matches)| *matches)
+        .map(|(name, _)| format!("{name:?}"))
+        .collect::<Vec<_>>();
+    if names.is_empty() {
+        "none".into()
+    } else {
+        names.join(", ")
+    }
 }
 
 fn contains_metadata(value: &toml::Value) -> bool {

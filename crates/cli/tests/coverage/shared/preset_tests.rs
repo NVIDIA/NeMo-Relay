@@ -192,7 +192,10 @@ fn inactive_presets_are_inert_and_no_selection_preserves_explicit_values() {
 #[test]
 fn invalid_preset_metadata_and_unknown_names_report_the_scope() {
     for (text, expected) in [
-        ("[upstream]\npreset = 'missing'", "unknown preset"),
+        (
+            "[upstream]\npreset = 'missing'",
+            "unknown preset \"missing\" at [upstream]; available presets: none",
+        ),
         (
             "[upstream]\npreset = 42",
             "upstream.preset must be a non-empty string",
@@ -216,6 +219,67 @@ fn invalid_preset_metadata_and_unknown_names_report_the_scope() {
     ] {
         let error = resolve(vec![document(text)]).unwrap_err().to_string();
         assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn unknown_root_preset_lists_names_from_all_layers_without_values() {
+    let error = resolve(vec![
+        document("preset = 'teem'\n[presets.zebra.upstream]\nopenai_api_key = 'private-value'\n"),
+        document("[presets.alpha.gateway]\nmax_hook_payload_bytes = 4096\n"),
+    ])
+    .unwrap_err()
+    .to_string();
+
+    assert!(
+        error.contains("unknown preset \"teem\" at the root"),
+        "{error}"
+    );
+    assert!(
+        error.contains("available presets: \"alpha\", \"zebra\""),
+        "{error}"
+    );
+    assert!(error.contains("[presets.<name>]"), "{error}");
+    assert!(!error.contains("private-value"), "{error}");
+}
+
+#[test]
+fn unknown_nested_preset_lists_usable_names_and_both_definition_forms() {
+    let error = resolve(vec![document(
+        r#"
+[agents.codex]
+preset = "missing"
+[presets.root.agents.codex]
+command = "root-codex"
+[presets.shared.agents.codex]
+command = "outer-codex"
+[presets.hidden.agents.codex]
+command = "hidden-by-nearer-definition"
+[presets.wrong.agents.claude]
+command = "wrong-table"
+[agents.presets.middle.codex]
+command = "middle-codex"
+[agents.presets.hidden.claude]
+command = "no-matching-codex-table"
+[agents.codex.presets.local]
+command = "local-codex"
+[agents.codex.presets.shared]
+command = "nearest-codex"
+[agents.claude.presets.sibling]
+command = "sibling-claude"
+"#,
+    )])
+    .unwrap_err()
+    .to_string();
+
+    assert!(
+        error.contains("available presets: \"local\", \"middle\", \"root\", \"shared\""),
+        "{error}"
+    );
+    assert!(error.contains("[agents.codex.presets.<name>]"), "{error}");
+    assert!(error.contains("[presets.<name>.agents.codex]"), "{error}");
+    for unavailable in ["hidden", "wrong", "sibling"] {
+        assert!(!error.contains(unavailable), "{error}");
     }
 }
 
