@@ -4139,8 +4139,7 @@ fn cli_doctor_plugin_accepts_json_flag() {
 fn cli_easy_path_invokes_setup_when_no_config_found() {
     // When no config exists anywhere, the easy path fires setup. In a non-TTY test
     // context the setup errors with a clear "requires a TTY" message; that's the contract
-    // we lock in here. Interactive testing of setup itself lives in the unit tests
-    // (build_config, save_config) since spawning real prompt UI from cargo-test is brittle.
+    // we lock in here. The setup unit tests cover how selections are applied and saved.
     let temp = tempfile::tempdir().unwrap();
     let xdg = temp.path().join("xdg");
     std::fs::create_dir_all(&xdg).unwrap();
