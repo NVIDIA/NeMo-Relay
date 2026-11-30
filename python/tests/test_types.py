@@ -1161,7 +1161,7 @@ class TestOpenTelemetryTypes:
         with pytest.raises(TypeError, match="OpenTelemetryConfig"):
             OpenTelemetrySubscriber(object())
 
-    def test_config_rejects_invalid_map_values(self) -> None:
+    def test_config_rejects_invalid_map_values(self, tmp_path) -> None:
         config = OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
 
         with pytest.raises(ValueError, match="dict\\[str, str\\]"):
@@ -1175,6 +1175,15 @@ class TestOpenTelemetryTypes:
 
         with pytest.raises(ValueError, match="attribute mapping key must not be blank"):
             config.attribute_mappings = [{"key": "", "alias": "x"}]
+
+        for mapping_config in (config, OpenTelemetryFileSinkConfig("gen_ai", str(tmp_path))):
+            for alias, message in [
+                (" gen_ai.tool.name", "surrounding whitespace"),
+                ("gen_ai.tool.name ", "surrounding whitespace"),
+                ("app\nx", "control characters"),
+            ]:
+                with pytest.raises(ValueError, match=message):
+                    mapping_config.attribute_mappings = [{"key": "nemo_relay.scope_type", "alias": alias}]
 
         config.attribute_mappings = []
         config.promote_metadata_prefixes = ["nv.*"]
