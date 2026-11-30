@@ -213,6 +213,47 @@ entrypoint = "plugin.py"
     .unwrap();
 }
 
+fn write_native_dynamic_plugin_manifest(dir: &Path, plugin_id: &str, api: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    let artifact = b"validation-only native plugin fixture";
+    std::fs::write(dir.join("plugin.so"), artifact).unwrap();
+    std::fs::write(
+        dir.join("relay-plugin.toml"),
+        format!(
+            r#"manifest_version = 1
+[plugin]
+id = {plugin_id:?}
+kind = "rust_dynamic"
+[compat]
+relay = ">=1.0.0,<2.0"
+native_api = {api:?}
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_native", "config_schema"]
+[source]
+artifact = "plugin.so"
+[integrity]
+sha256 = "sha256:{digest}"
+[load]
+library = "plugin.so"
+[config_schema]
+path = "config.schema.json"
+"#,
+            digest = Sha256::digest(artifact)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("config.schema.json"),
+        r#"{"$schema":"http://json-schema.org/draft-07/schema#","type":"object"}"#,
+    )
+    .unwrap();
+}
+
 fn write_python_dynamic_plugin_manifest(dir: &std::path::Path, plugin_id: &str) {
     std::fs::create_dir_all(dir).unwrap();
     let artifact_body = "def main():\n    return None\n";
@@ -2303,6 +2344,155 @@ fn cli_doctor_accepts_discovered_stderr_logging_opt_out() {
     );
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["configuration"]["resolution"]["status"], "pass");
+}
+
+#[test]
+fn cli_plugins_validate_id_explains_native_incompatibility_with_and_without_config_errors() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    for api in ["v1.0", "1", "v2.0"] {
+        let temp = tempfile::tempdir().unwrap();
+        let plugin_dir = temp.path().join("plugin");
+        let plugin_id = "acme.native-validation";
+        write_native_dynamic_plugin_manifest(&plugin_dir, plugin_id, api);
+        std::fs::write(
+            plugin_dir.join("config.schema.json"),
+            r#"{
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                    "token": {"type": "string", "writeOnly": true},
+                    "url": {"type": "string"}
+                },
+                "oneOf": [{"required": ["token"]}, {"required": ["url"]}]
+            }"#,
+        )
+        .unwrap();
+        let runtime_config = temp.path().join("config.toml");
+        std::fs::write(&runtime_config, "").unwrap();
+        let plugin_config = temp.path().join("plugins.toml");
+        for invalid_config in [false, true] {
+            let extra = if invalid_config {
+                "url = 'private-url'\n"
+            } else {
+                ""
+            };
+            std::fs::write(
+                &plugin_config,
+                format!(
+                    "[[plugins.dynamic]]\nmanifest = {}\n[plugins.dynamic.config]\ntoken = 'private-token'\n{extra}\n[plugins.policy.defaults]\nattestation = 'integrity_only'\n",
+                    toml_basic_string(plugin_dir.join("relay-plugin.toml").to_str().unwrap()),
+                ),
+            )
+            .unwrap();
+            for json in [false, true] {
+                let mut command = Command::new(gateway_bin());
+                command
+                    .current_dir(temp.path())
+                    .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                    .env("HOME", temp.path())
+                    .args(["--log-level", "error"])
+                    .arg("--config")
+                    .arg(&runtime_config)
+                    .arg("--plugin-config-path")
+                    .arg(&plugin_config)
+                    .args(["plugins", "validate", plugin_id]);
+                if json {
+                    command.arg("--json");
+                }
+                let output = command.output().unwrap();
+                let text = format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert_eq!(output.status.success(), !invalid_config, "{api}: {text}");
+                assert_eq!(text.contains("native API"), api != "v1.0", "{api}: {text}");
+                assert_eq!(text.contains("oneOf"), invalid_config, "{api}: {text}");
+                assert!(!text.contains("private-token"), "{text}");
+                assert!(!text.contains("private-url"), "{text}");
+                if json && !invalid_config {
+                    let response: serde_json::Value =
+                        serde_json::from_slice(&output.stdout).unwrap();
+                    assert_eq!(response["data"]["valid"], api == "v1.0");
+                    let errors = response["data"]["errors"].as_array().unwrap();
+                    assert_eq!(errors.is_empty(), api == "v1.0", "{response}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn cli_plugins_enable_warns_about_native_incompatibility_without_changing_enabled_state() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let plugin_dir = temp.path().join("plugin");
+    let plugin_id = "acme.native-enable";
+    let runtime_config = temp.path().join("config.toml");
+    std::fs::write(&runtime_config, "").unwrap();
+    let plugin_config = temp.path().join("plugins.toml");
+    std::fs::write(
+        &plugin_config,
+        format!(
+            "[[plugins.dynamic]]\nmanifest = {}\n[plugins.policy.defaults]\nattestation = 'integrity_only'\n",
+            toml_basic_string(plugin_dir.join("relay-plugin.toml").to_str().unwrap()),
+        ),
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        Command::new(gateway_bin())
+            .current_dir(temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .args(["--log-level", "error"])
+            .arg("--config")
+            .arg(&runtime_config)
+            .arg("--plugin-config-path")
+            .arg(&plugin_config)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let mut generation = None;
+    // A repeated enable and a repaired manifest must retain the same desired state.
+    for api in ["1", "1", "v1.0"] {
+        write_native_dynamic_plugin_manifest(&plugin_dir, plugin_id, api);
+        let output = run(&["plugins", "enable", plugin_id]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            format!("Enabled dynamic plugin {plugin_id}")
+        );
+        assert_eq!(stderr.contains("warning:"), api != "v1.0", "{stderr}");
+        if api != "v1.0" {
+            assert!(stderr.contains("native API 1 is obsolete"), "{stderr}");
+            assert!(stderr.contains("cannot load"), "{stderr}");
+        }
+        let state: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(temp.path().join(".dynamic-plugins.json")).unwrap(),
+        )
+        .unwrap();
+        let data = &state["records"][0];
+        assert_eq!(data["spec"]["enabled"], true);
+        assert_eq!(
+            data["status"]["validation"]["compatibility"],
+            if api == "v1.0" { "valid" } else { "invalid" }
+        );
+        if api == "v1.0" {
+            assert!(data["status"]["last_error"].is_null());
+        } else {
+            assert_eq!(
+                data["status"]["last_error"]["code"],
+                "native_api_unsupported"
+            );
+        }
+        let current_generation = data["metadata"]["generation"].as_u64().unwrap();
+        if let Some(previous) = generation {
+            assert_eq!(current_generation, previous);
+        }
+        generation = Some(current_generation);
+    }
 }
 
 #[test]
