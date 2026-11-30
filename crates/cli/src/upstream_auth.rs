@@ -168,6 +168,28 @@ pub(crate) fn oidc(config: &GatewayConfig, anthropic: bool) -> Option<&crate::oi
     }
 }
 
+/// Explain a discarded OIDC configuration without retaining its credential source.
+pub(crate) fn ignored_oidc_warning(config: &GatewayConfig, anthropic: bool) -> Option<String> {
+    let (ignored, provider, environment) = if anthropic {
+        (
+            config.anthropic_oidc_ignored,
+            "anthropic",
+            "NEMO_RELAY_ANTHROPIC_BASE_URL",
+        )
+    } else {
+        (
+            config.openai_oidc_ignored,
+            "openai",
+            "NEMO_RELAY_OPENAI_BASE_URL",
+        )
+    };
+    (ignored && oidc(config, anthropic).is_none()).then(|| {
+        format!(
+            "[upstream.{provider}_oidc] was ignored because {environment} overrides the configured base URL; unset {environment} to use the configured sign-in"
+        )
+    })
+}
+
 /// Whether Relay obtains this provider's credential per request (a helper or a sign-in), which
 /// replaces the caller's credential and must never follow redirects or be retried elsewhere.
 pub(crate) fn mints_credential(config: &GatewayConfig, anthropic: bool) -> bool {
