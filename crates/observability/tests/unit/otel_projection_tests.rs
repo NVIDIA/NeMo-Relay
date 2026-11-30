@@ -1237,6 +1237,74 @@ fn gen_ai_spans_inherit_the_conversation_id_of_a_completed_parent_span() {
 }
 
 #[test]
+fn gen_ai_spans_skip_a_blank_conversation_id() {
+    let (provider, exporter) = make_provider();
+    let mut processor = OtelEventProcessor::builder()
+        .provider(provider)
+        .instrumentation_scope("blank-conversation-test")
+        .otel_type(OpenTelemetryType::GenAi)
+        .build();
+    let agent = Uuid::now_v7();
+    let unparented = Uuid::now_v7();
+    let cases = [
+        (
+            agent,
+            None,
+            json!({ "conversation_id": "conversation-1" }),
+            "conversation-1".to_string(),
+        ),
+        (
+            Uuid::now_v7(),
+            Some(agent),
+            json!({ "session_id": "" }),
+            "conversation-1".to_string(),
+        ),
+        (
+            Uuid::now_v7(),
+            Some(agent),
+            json!({ "conversation_id": " ", "thread_id": "thread-1" }),
+            "thread-1".to_string(),
+        ),
+        (
+            unparented,
+            None,
+            json!({ "session_id": "" }),
+            unparented.to_string(),
+        ),
+    ];
+
+    for (uuid, parent, metadata, _) in &cases {
+        let mut event = make_start_event_with_metadata(*uuid, *parent, "agent", metadata.clone());
+        event.set_propagation_root_uuid(Some(parent.unwrap_or(*uuid)));
+        processor.process(&crate::test_support::event_view(&event));
+    }
+    for (uuid, parent, _, _) in cases.iter().rev() {
+        processor.process(&crate::test_support::event_view(&make_end_event(
+            *uuid,
+            *parent,
+            "agent",
+            ScopeType::Agent,
+            None,
+        )));
+    }
+    processor.force_flush().unwrap();
+
+    let spans = exporter.get_finished_spans().unwrap();
+    assert_eq!(spans.len(), cases.len());
+    for (uuid, _, metadata, expected) in &cases {
+        let span = spans
+            .iter()
+            .find(|span| span.span_context.span_id() == relay_span_id(*uuid))
+            .unwrap();
+        assert_eq!(
+            attr_map(&span.attributes).get("gen_ai.conversation.id"),
+            Some(expected),
+            "{metadata}"
+        );
+    }
+}
+
+#[test]
 fn gen_ai_projection_emits_only_span_specific_attributes() {
     let common = json!({
         "provider": "openai",

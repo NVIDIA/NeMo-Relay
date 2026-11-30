@@ -270,7 +270,7 @@ pub(crate) fn push_provider_and_server_attributes(
 
 #[doc(hidden)]
 pub fn explicit_conversation_id(event: &EventView<'_>) -> Option<Arc<str>> {
-    scalar_string(
+    find_scalar(
         event,
         &[
             semconv::GEN_AI_CONVERSATION_ID,
@@ -278,8 +278,12 @@ pub fn explicit_conversation_id(event: &EventView<'_>) -> Option<Arc<str>> {
             "session_id",
             "thread_id",
         ],
+        |value| match value {
+            Json::String(text) => (!text.trim().is_empty()).then(|| Arc::from(text.as_str())),
+            Json::Number(_) | Json::Bool(_) => Some(Arc::from(value.to_string())),
+            _ => None,
+        },
     )
-    .map(Arc::from)
 }
 
 pub(crate) fn push_conversation_attribute(
