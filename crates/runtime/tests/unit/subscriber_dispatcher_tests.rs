@@ -10,6 +10,7 @@ use super::native::{
 use super::{EventSubscriberFn, SubscriberDelivery, publication_context, with_publication_context};
 use crate::api::event::{BaseEvent, Event, EventCategory, MarkEvent, ScopeCategory, ScopeEvent};
 use crate::api::registry::RegistryRecord;
+use crate::api::runtime::MiddlewareContinuationContext;
 use crate::api::runtime::scope_stack::current_scope_stack;
 use crate::api::runtime::{EventMetadataInjectorFn, EventSanitizeFn};
 use crate::api::scope::ScopeType;
@@ -789,6 +790,179 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
         ["outer", "later", "child", "grandchild"],
         "subscriber publications retain FIFO position and one flush waits for all descendants"
     );
+}
+
+#[test]
+fn flush_waits_for_publications_continued_on_another_thread() {
+    type Continue = fn(&MiddlewareContinuationContext, &dyn Fn());
+    fn delivery(name: &str, subscriber: EventSubscriberFn) -> DispatcherMessage {
+        DispatcherMessage::Deliver {
+            event: Box::new(
+                serde_json::from_value(serde_json::json!({
+                    "kind": "mark",
+                    "atof_version": "0.1",
+                    "uuid": Uuid::now_v7(),
+                    "timestamp": "2026-07-28T00:00:00Z",
+                    "name": name
+                }))
+                .expect("valid event"),
+            ),
+            transform: None,
+            injectors: Vec::new(),
+            sanitizers: Vec::new(),
+            subscribers: vec![subscriber],
+            scope_stack: current_scope_stack(),
+            publication_context: None,
+            lineage: None,
+            completion: None,
+        }
+    }
+    let continuations: [Continue; 3] = [
+        |context, publish| context.run_sync(publish),
+        |context, publish| {
+            context.sync_thread_binding(false);
+            publish();
+        },
+        |context, publish| {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("current-thread runtime")
+                .block_on(context.run(async { publish() }));
+        },
+    ];
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    for continue_on_thread in continuations {
+        flush_subscribers().unwrap();
+        let sender = dispatcher_sender().expect("dispatcher sender");
+        let (outer_started_tx, outer_started_rx) = mpsc::channel();
+        let (flush_queued_tx, flush_queued_rx) = mpsc::channel::<()>();
+        let flush_queued_rx = Mutex::new(flush_queued_rx);
+        let (child_started_tx, child_started_rx) = mpsc::channel();
+        let (release_child_tx, release_child_rx) = mpsc::channel::<()>();
+        let release_child_rx = Mutex::new(release_child_rx);
+        let child_subscriber: EventSubscriberFn = Arc::new(move |_event| {
+            child_started_tx
+                .send(())
+                .expect("child subscriber start receiver was dropped");
+            release_child_rx
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("child subscriber was not released within 2 seconds");
+        });
+        let outer_subscriber: EventSubscriberFn = Arc::new(move |_event| {
+            let context = MiddlewareContinuationContext::capture();
+            outer_started_tx
+                .send(())
+                .expect("outer subscriber start receiver was dropped");
+            flush_queued_rx
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("flush was not queued within 2 seconds");
+            let child_subscriber = child_subscriber.clone();
+            std::thread::spawn(move || {
+                continue_on_thread(&context, &|| {
+                    assert!(enqueue_dispatch_message(delivery(
+                        "child",
+                        child_subscriber.clone()
+                    )));
+                });
+            })
+            .join()
+            .expect("continuation thread panicked");
+        });
+
+        sender.send(delivery("outer", outer_subscriber)).unwrap();
+        outer_started_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("outer subscriber did not start within 2 seconds");
+        let (flush_tx, flush_rx) = mpsc::channel();
+        sender
+            .send(DispatcherMessage::Flush {
+                done: flush_tx,
+                include_pending: true,
+            })
+            .unwrap();
+        flush_queued_tx
+            .send(())
+            .expect("outer subscriber stopped waiting for the flush");
+        child_started_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("continued publication was not delivered within 2 seconds");
+        assert!(
+            matches!(
+                flush_rx.recv_timeout(std::time::Duration::from_millis(50)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ),
+            "flush must wait for a publication continued on another thread"
+        );
+        release_child_tx
+            .send(())
+            .expect("child subscriber release receiver was dropped");
+        flush_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .expect("flush must complete after the continued publication");
+    }
+}
+
+#[test]
+fn continued_flush_excludes_its_pending_publication_only_while_in_flight() {
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let pending = register_pending_publication().expect("pending publication");
+    let (context_tx, context_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let owner = std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("current-thread runtime")
+            .block_on(with_pending_publication(Some(pending), async move {
+                context_tx
+                    .send(MiddlewareContinuationContext::capture())
+                    .unwrap();
+                let _ = release_rx.recv();
+            }));
+    });
+    let context = context_rx
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .expect("pending publication did not capture its continuation");
+    let flush_in_continuation = |context: MiddlewareContinuationContext| {
+        let (flushed_tx, flushed_rx) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            context.run_sync(|| flush_subscribers().expect("flush in the continuation"));
+            flushed_tx.send(()).unwrap();
+        });
+        (thread, flushed_rx)
+    };
+
+    let (thread, flushed_rx) = flush_in_continuation(context.clone());
+    flushed_rx
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .expect("a continued flush must not wait on its own pending publication");
+    thread.join().unwrap();
+
+    release_tx.send(()).unwrap();
+    owner.join().unwrap();
+    flush_subscribers().unwrap();
+    let later = register_pending_publication().expect("later pending publication");
+    let (thread, flushed_rx) = flush_in_continuation(context);
+    assert!(
+        matches!(
+            flushed_rx.recv_timeout(std::time::Duration::from_millis(50)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ),
+        "a finished pending publication must not exempt a continued flush"
+    );
+    drop(later);
+    flushed_rx
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .expect("the continued flush must complete after the later pending publication");
+    thread.join().unwrap();
 }
 
 #[test]

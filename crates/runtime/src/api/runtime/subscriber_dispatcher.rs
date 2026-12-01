@@ -227,9 +227,15 @@ mod native {
     }
 
     #[derive(Default)]
-    pub(super) struct PublicationLineage {
+    pub(crate) struct PublicationLineage {
         outstanding: AtomicUsize,
         pending_terminal: bool,
+    }
+
+    impl PublicationLineage {
+        fn in_flight(&self) -> bool {
+            self.outstanding.load(Ordering::Acquire) > 0
+        }
     }
 
     pub(super) struct PublicationPermit(Arc<PublicationLineage>);
@@ -238,6 +244,16 @@ mod native {
         pub(super) fn new(lineage: Arc<PublicationLineage>) -> Self {
             lineage.outstanding.fetch_add(1, Ordering::AcqRel);
             Self(lineage)
+        }
+
+        fn join(lineage: Arc<PublicationLineage>) -> Option<Self> {
+            lineage
+                .outstanding
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |outstanding| {
+                    (outstanding > 0).then_some(outstanding + 1)
+                })
+                .ok()
+                .map(|_| Self(lineage))
         }
 
         fn lineage(&self) -> Arc<PublicationLineage> {
@@ -339,15 +355,18 @@ mod native {
         static PREPARED_FORK_STATE: Cell<*mut ProcessState> = const { Cell::new(std::ptr::null_mut()) };
         static THREAD_PUBLICATION_BUFFER: RefCell<Option<PublicationBuffer>> = const { RefCell::new(None) };
         static THREAD_PUBLICATION_LINEAGE: RefCell<Option<Arc<PublicationLineage>>> = const { RefCell::new(None) };
+        static THREAD_CONTINUED_LINEAGE: RefCell<Option<Arc<PublicationLineage>>> = const { RefCell::new(None) };
     }
     tokio::task_local! {
         static ASYNC_PUBLICATION_BUFFER: PublicationBuffer;
         static TASK_PUBLICATION_LINEAGE: Arc<PublicationLineage>;
+        static TASK_CONTINUED_LINEAGE: Arc<PublicationLineage>;
     }
 
     struct DispatchGuard;
     struct ThreadPublicationBufferGuard(Option<PublicationBuffer>);
     struct ThreadPublicationLineageGuard(Option<Arc<PublicationLineage>>);
+    pub(crate) struct ThreadContinuedLineageGuard(Option<Arc<PublicationLineage>>);
 
     /// A dispatcher reservation retained by an asynchronous operation.
     pub struct AsyncPublication {
@@ -419,7 +438,33 @@ mod native {
         }
     }
 
-    fn current_publication_lineage() -> Option<Arc<PublicationLineage>> {
+    impl Drop for ThreadContinuedLineageGuard {
+        fn drop(&mut self) {
+            THREAD_CONTINUED_LINEAGE.with(|current| {
+                current.replace(self.0.take());
+            });
+        }
+    }
+
+    pub(crate) fn current_publication_lineage() -> Option<Arc<PublicationLineage>> {
+        direct_publication_lineage().or_else(continued_publication_lineage)
+    }
+
+    fn current_publication_permit() -> Option<PublicationPermit> {
+        direct_publication_lineage()
+            .map(PublicationPermit::new)
+            .or_else(|| continued_publication_lineage().and_then(PublicationPermit::join))
+    }
+
+    fn continued_publication_lineage() -> Option<Arc<PublicationLineage>> {
+        TASK_CONTINUED_LINEAGE
+            .try_with(Arc::clone)
+            .ok()
+            .or_else(|| THREAD_CONTINUED_LINEAGE.with(|lineage| lineage.borrow().clone()))
+            .filter(|lineage| lineage.in_flight())
+    }
+
+    fn direct_publication_lineage() -> Option<Arc<PublicationLineage>> {
         ASYNC_PUBLICATION_BUFFER
             .try_with(|buffer| buffer.lineage.clone())
             .ok()
@@ -446,23 +491,23 @@ mod native {
         message: &mut DispatcherMessage,
         inherited: Option<&Arc<PublicationLineage>>,
     ) -> Arc<PublicationLineage> {
-        let current = inherited
-            .cloned()
-            .or_else(current_publication_lineage)
-            .unwrap_or_default();
         match message {
             DispatcherMessage::Deliver { lineage, .. }
-            | DispatcherMessage::Barrier { lineage, .. } => {
-                if let Some(permit) = lineage {
-                    permit.lineage()
-                } else {
-                    *lineage = Some(PublicationPermit::new(Arc::clone(&current)));
-                    current
-                }
-            }
+            | DispatcherMessage::Barrier { lineage, .. } => lineage
+                .get_or_insert_with(|| {
+                    inherited
+                        .cloned()
+                        .map(PublicationPermit::new)
+                        .or_else(current_publication_permit)
+                        .unwrap_or_else(|| PublicationPermit::new(Arc::default()))
+                })
+                .lineage(),
             DispatcherMessage::Flush { .. }
             | DispatcherMessage::RegisterPending { .. }
-            | DispatcherMessage::CompletePending { .. } => current,
+            | DispatcherMessage::CompletePending { .. } => inherited
+                .cloned()
+                .or_else(current_publication_lineage)
+                .unwrap_or_default(),
         }
     }
 
@@ -818,10 +863,10 @@ mod native {
     }
 
     pub(super) fn retain_current_publication() -> Option<PendingPublication> {
-        let lineage = current_publication_lineage()?;
+        let permit = current_publication_permit()?;
         Some(PendingPublication {
             sender: dispatcher_sender().ok()?,
-            permit: Some(PublicationPermit::new(lineage)),
+            permit: Some(permit),
         })
     }
 
@@ -949,6 +994,30 @@ mod native {
         }
     }
 
+    pub(crate) fn enter_thread_continued_lineage(
+        lineage: Option<Arc<PublicationLineage>>,
+    ) -> ThreadContinuedLineageGuard {
+        ThreadContinuedLineageGuard(
+            THREAD_CONTINUED_LINEAGE.with(|current| current.replace(lineage)),
+        )
+    }
+
+    pub(crate) fn sync_thread_continued_lineage(lineage: Option<Arc<PublicationLineage>>) {
+        THREAD_CONTINUED_LINEAGE.with(|current| {
+            current.replace(lineage);
+        });
+    }
+
+    pub(crate) async fn with_task_continued_lineage<F: Future>(
+        lineage: Option<Arc<PublicationLineage>>,
+        future: F,
+    ) -> F::Output {
+        match lineage {
+            Some(lineage) => TASK_CONTINUED_LINEAGE.scope(lineage, future).await,
+            None => future.await,
+        }
+    }
+
     pub(super) async fn with_async_publication_context<F: Future>(
         publication: Option<AsyncPublication>,
         future: F,
@@ -1070,7 +1139,7 @@ mod native {
                 .iter()
                 .filter_map(Weak::upgrade)
                 .filter(|lineage| include_pending || !lineage.pending_terminal)
-                .filter(|lineage| lineage.outstanding.load(Ordering::Acquire) > 0)
+                .filter(|lineage| lineage.in_flight())
                 .collect::<Vec<_>>();
             if lineages.is_empty() {
                 let _ = done.send(());
@@ -1080,20 +1149,12 @@ mod native {
         }
 
         pub(super) fn complete_ready_flushes(&mut self) {
-            self.active_lineages.retain(|lineage| {
-                lineage
-                    .upgrade()
-                    .is_some_and(|lineage| lineage.outstanding.load(Ordering::Acquire) > 0)
-            });
+            self.active_lineages
+                .retain(|lineage| lineage.upgrade().is_some_and(|lineage| lineage.in_flight()));
             let ready = self
                 .pending_flushes
                 .iter()
-                .take_while(|flush| {
-                    flush
-                        .lineages
-                        .iter()
-                        .all(|lineage| lineage.outstanding.load(Ordering::Acquire) == 0)
-                })
+                .take_while(|flush| !flush.lineages.iter().any(|lineage| lineage.in_flight()))
                 .count();
             for flush in self.pending_flushes.drain(..ready) {
                 let _ = flush.done.send(());
@@ -1583,6 +1644,10 @@ pub fn register_async_publication() -> Option<native::AsyncPublication> {
 
 pub use native::AsyncPublication;
 pub(crate) use native::PendingPublication;
+pub(crate) use native::{
+    PublicationLineage, ThreadContinuedLineageGuard, current_publication_lineage,
+    enter_thread_continued_lineage, sync_thread_continued_lineage, with_task_continued_lineage,
+};
 
 /// Register pending asynchronous work that must finish before a later
 /// subscriber flush can complete.
