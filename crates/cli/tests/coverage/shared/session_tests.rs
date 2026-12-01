@@ -5165,6 +5165,41 @@ async fn ambiguous_llm_response_hints_need_every_candidate_subagent() {
             "candidate_ended={candidate_ended}"
         );
         manager
+            .apply_events(
+                &HeaderMap::new(),
+                vec![NormalizedEvent::ToolStarted(ToolEvent {
+                    session_id: session_identifier.clone(),
+                    agent_kind: AgentKind::ClaudeCode,
+                    event_name: "PreToolUse".into(),
+                    tool_call_id: "toolu_1".into(),
+                    tool_name: "Read".into(),
+                    subagent_id: None,
+                    arguments: Value::Null,
+                    result: Value::Null,
+                    status: None,
+                    payload: json!({}),
+                    metadata: json!({}),
+                })],
+            )
+            .await
+            .unwrap();
+        {
+            let sessions = manager.inner.lock().await;
+            let session = &sessions[&session_identifier];
+            let tool = &session.tools["toolu_1"];
+            assert_eq!(tool.owner_subagent_id, None);
+            assert_eq!(
+                tool.metadata.as_ref().unwrap()["tool_correlation_status"],
+                if candidate_ended {
+                    "agent_fallback"
+                } else {
+                    "ambiguous_fallback"
+                },
+                "candidate_ended={candidate_ended}"
+            );
+            assert!(session.correlation.pending_tool_hints.is_empty());
+        }
+        manager
             .finish_gateway_call(&call.context, call.session_finish)
             .await;
         manager.close_all("test_shutdown").await.unwrap();
@@ -10770,6 +10805,7 @@ fn session_refactor_correlation_cleanup_preserves_exact_ttl_boundary() {
                 tool_call_id: Some("boundary-tool".into()),
                 tool_name: Some("Read".into()),
                 subagent_id: Some("worker".into()),
+                owner_ambiguous: false,
                 arguments: json!({}),
                 source: "test".into(),
             },

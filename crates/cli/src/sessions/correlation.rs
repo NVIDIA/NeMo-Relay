@@ -112,6 +112,7 @@ pub(super) fn collect_openai_response_tool_hints(
                     tool_call_id: json_string_at(item, &[&["call_id"][..]]),
                     tool_name: Some(name),
                     subagent_id: owner_subagent_id.map(ToOwned::to_owned),
+                    owner_ambiguous: false,
                     arguments: Value::String(input.to_string()),
                     source: "openai_response_custom_tool_call".into(),
                 });
@@ -178,6 +179,7 @@ pub(super) fn push_tool_hint(
         tool_call_id,
         tool_name,
         subagent_id: owner_subagent_id.map(ToOwned::to_owned),
+        owner_ambiguous: false,
         arguments,
         source: source.to_string(),
     });

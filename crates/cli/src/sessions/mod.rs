@@ -785,14 +785,18 @@ impl PreparedGatewayResponse {
     fn new(
         response: Cow<'_, Value>,
         owner_subagent_id: Option<&str>,
+        owner_ambiguous: bool,
         retain_turn_output: bool,
         collect_hints: bool,
     ) -> Self {
-        let hints = if collect_hints {
+        let mut hints = if collect_hints {
             tool_hints_from_llm_response(&response, owner_subagent_id)
         } else {
             Vec::new()
         };
+        for hint in &mut hints {
+            hint.owner_ambiguous = owner_ambiguous;
+        }
         Self {
             hints,
             turn_output: retain_turn_output.then(|| response.into_owned()),
@@ -806,6 +810,7 @@ struct ToolHint {
     tool_call_id: Option<String>,
     tool_name: Option<String>,
     subagent_id: Option<String>,
+    owner_ambiguous: bool,
     arguments: Value,
     source: String,
 }
@@ -1618,8 +1623,13 @@ impl SessionManager {
         if !retain_output && !collect_hints {
             return;
         }
-        let prepared =
-            PreparedGatewayResponse::new(response, owner_subagent_id, retain_output, collect_hints);
+        let prepared = PreparedGatewayResponse::new(
+            response,
+            owner_subagent_id,
+            !context.candidate_workers.is_empty(),
+            retain_output,
+            collect_hints,
+        );
         let previous_output = {
             let mut sessions = self.inner.lock().await;
             sessions.get_mut(session_id).and_then(|session| {
@@ -1677,6 +1687,7 @@ impl SessionManager {
         let prepared = PreparedGatewayResponse::new(
             Cow::Borrowed(response),
             owner_subagent_id,
+            !context.candidate_workers.is_empty(),
             retain_output,
             collect_hints,
         );
@@ -4289,10 +4300,14 @@ impl Session {
             },
             None => (self.root_work_scope(), None),
         };
-        let evidence = OwnershipEvidence::hint(
-            selection,
-            hint.subagent_id.is_some() && subagent_id.is_none(),
-        );
+        let evidence = if hint.owner_ambiguous {
+            OwnershipEvidence::AmbiguousFallback
+        } else {
+            OwnershipEvidence::hint(
+                selection,
+                hint.subagent_id.is_some() && subagent_id.is_none(),
+            )
+        };
         ToolOwnerResolution {
             parent,
             decision: OwnershipDecision::new(subagent_id, evidence),
