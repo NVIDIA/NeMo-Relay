@@ -18,6 +18,8 @@ use pyo3::types::{
 use pyo3::{intern, prelude::*};
 use serde_json::Value as Json;
 
+const MAX_TOOL_ARGUMENT_JSON_DEPTH: usize = 128;
+
 /// Convert a [`FlowError`] into Python exception the caller sees.
 ///
 /// A callback exception is re-raised as the original object, all others as `RuntimeError`.
@@ -108,10 +110,12 @@ fn validate_acyclic(
     }
 
     let depth = parent_depth + 1;
-    if depth_limit.is_some_and(|limit| depth > limit) {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "tool execution context exceeds 64 container levels",
-        ));
+    if let Some(limit) = depth_limit
+        && depth > limit
+    {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "tool arguments exceed maximum JSON nesting depth of {limit} containers"
+        )));
     }
     if is_container {
         validate_context_container_length(value, *remaining_context_units)?;
@@ -197,7 +201,18 @@ fn validate_acyclic(
 
 /// Convert a Python object to serde_json::Value via pythonize.
 pub fn py_to_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
-    validate_acyclic(obj, &mut HashSet::new(), 0, None, &mut None)?;
+    py_to_json_with_depth_limit(obj, None)
+}
+
+pub(crate) fn py_tool_arguments_to_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
+    py_to_json_with_depth_limit(obj, Some(MAX_TOOL_ARGUMENT_JSON_DEPTH))
+}
+
+fn py_to_json_with_depth_limit(
+    obj: &Bound<'_, PyAny>,
+    depth_limit: Option<usize>,
+) -> PyResult<Json> {
+    validate_acyclic(obj, &mut HashSet::new(), 0, depth_limit, &mut None)?;
     pythonize::depythonize(obj).map_err(|e| {
         PyErr::new::<pyo3::exceptions::PyValueError, _>(format!("Failed to convert to JSON: {e}"))
     })

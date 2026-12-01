@@ -126,6 +126,24 @@ class TestToolsAsync:
         result = await tools.execute("double", {"x": 5}, my_func)
         assert result.result == {"result": 10}
 
+    async def test_execute_enforces_argument_depth_limit(self) -> None:
+        at_limit: Json = {"value": "retained"}
+        for _ in range(127):
+            at_limit = {"n": at_limit}
+        received: list[Json] = []
+
+        def record_args(args: Json) -> ToolExecutionResult[Json]:
+            received.append(args)
+            return ToolExecutionResult("ok")
+
+        with pytest.raises(ValueError, match="maximum JSON nesting depth of 128 containers"):
+            await tools.execute("over_depth_limit", {"n": at_limit}, record_args)
+        assert not received
+
+        result = await tools.execute("at_depth_limit", at_limit, record_args)
+        assert result.result == "ok"
+        assert received == [at_limit]
+
     @pytest.mark.parametrize("callback_kind", ["sync", "async", "returned-awaitable"])
     async def test_execute_isolates_concurrent_callback_contexts(self, callback_kind: str) -> None:
         caller_context = contextvars.ContextVar("tool_execution_owner", default="outside")
