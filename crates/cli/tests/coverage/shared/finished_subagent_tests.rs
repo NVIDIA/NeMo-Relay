@@ -1130,34 +1130,37 @@ fn count_tool_guardrail_runs(name: &'static str) -> (Arc<AtomicUsize>, ToolGuard
 }
 
 #[tokio::test]
-async fn finished_subagent_tool_start_runs_guardrails_once_per_call() {
+async fn finished_subagent_tool_start_is_checked_against_current_guardrails() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
-    let (runs, _cleanup) = count_tool_guardrail_runs("cli-session-finished-subagent-repeat");
+    const GUARDRAIL: &str = "cli-session-finished-subagent-current";
 
     for (announced, stopped) in FINISHED_WORKER_STATES {
-        let session_id = format!("finished-repeat-{announced}-{stopped}");
+        let session_id = format!("finished-current-{announced}-{stopped}");
         let manager = SessionManager::new(session_test_config());
         finish_claude_worker(&manager, &session_id, announced, stopped).await;
-        let before = runs.load(Ordering::SeqCst);
-
-        for _ in 0..2 {
-            apply_claude_hook(
-                &manager,
-                late_worker_hook(&session_id, "PreToolUse", "Bash"),
-            )
-            .await
-            .unwrap();
-        }
-        let repeated = runs.load(Ordering::SeqCst) - before;
         apply_claude_hook(
             &manager,
-            late_worker_hook(&session_id, "PreToolUse", "Write"),
+            late_worker_hook(&session_id, "PreToolUse", "Bash"),
         )
         .await
         .unwrap();
+        let _ = deregister_tool_conditional_execution_guardrail(GUARDRAIL);
+        register_tool_conditional_execution_guardrail(
+            GUARDRAIL,
+            1,
+            Arc::new(|_, _| Box::pin(async { Ok(Some("denied".to_string())) })),
+        )
+        .unwrap();
+        let _guardrail_cleanup = ToolGuardrailCleanup(GUARDRAIL);
 
-        assert_eq!(repeated, 1, "{session_id}");
-        assert_eq!(runs.load(Ordering::SeqCst) - before, 2, "{session_id}");
+        let repeated = apply_claude_hook(
+            &manager,
+            late_worker_hook(&session_id, "PreToolUse", "Bash"),
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(repeated.log_kind(), "guardrail_rejected", "{session_id}");
         manager.close_all("test_shutdown").await.unwrap();
     }
 }
@@ -1226,14 +1229,13 @@ async fn finished_subagent_tool_start_for_a_recovered_call_skips_guardrails() {
 }
 
 #[tokio::test]
-async fn finished_subagent_tool_start_runs_guardrails_once_its_recovery_record_is_gone() {
+async fn finished_subagent_tool_start_runs_guardrails_after_its_recovery_record_is_gone() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let (runs, _cleanup) = count_tool_guardrail_runs("cli-session-finished-subagent-unrecovered");
     let manager = SessionManager::new(session_test_config());
     let root = "finished-unrecovered-root";
     let tool_start =
         recover_finished_codex_tool_call(&manager, root, "finished-unrecovered-child").await;
-    apply_owned_codex_hook(&manager, tool_start.clone()).await;
     apply_owned_codex_hook(
         &manager,
         json!({"session_id": root, "hook_event_name": "Stop"}),
@@ -1242,9 +1244,7 @@ async fn finished_subagent_tool_start_runs_guardrails_once_its_recovery_record_i
     let session_removed = !manager.inner.lock().await.contains_key(root);
     let before = runs.load(Ordering::SeqCst);
 
-    for _ in 0..2 {
-        apply_owned_codex_hook(&manager, tool_start.clone()).await;
-    }
+    apply_owned_codex_hook(&manager, tool_start).await;
 
     assert!(session_removed);
     assert_eq!(runs.load(Ordering::SeqCst) - before, 1);

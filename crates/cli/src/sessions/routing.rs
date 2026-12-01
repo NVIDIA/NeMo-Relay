@@ -19,8 +19,8 @@ use crate::events::{AgentKind, NormalizedEvent, SessionEvent};
 
 use super::completion::{ChildCompletion, CompletionCache};
 use super::{
-    AuthenticatedOwners, AuthenticatedReservations, FinishedChildHook, LlmGatewayStart, Session,
-    SessionActivity, SessionActivityGuard, ToolArgumentTransform,
+    AuthenticatedOwners, AuthenticatedReservations, LlmGatewayStart, Session, SessionActivity,
+    SessionActivityGuard, ToolArgumentTransform,
 };
 
 // Event application temporarily removes a session from the shared directory so unrelated sessions
@@ -318,7 +318,6 @@ impl<'a> SessionEventApplier<'a> {
     }
 
     async fn dispatch(
-        &self,
         session: &mut Session,
         event: NormalizedEvent,
         child: Option<&str>,
@@ -337,17 +336,7 @@ impl<'a> SessionEventApplier<'a> {
         if !finished {
             return (session.apply(event).await, false);
         }
-        let approval = super::completion::approved_tool_start_key(&event, self.owner);
-        if let Some(key) = &approval
-            && self.completions.lock().await.contains(key)
-        {
-            return (Ok(None), true);
-        }
-        let result = session.apply_finished_child(event).await;
-        if let (Ok(FinishedChildHook::ToolApproved), Some(key)) = (&result, approval) {
-            self.completions.lock().await.record(key);
-        }
-        (result.map(|_| None), true)
+        (session.apply_finished_child(event).await, true)
     }
 
     /// Apply one routed hook while preserving cancellation guards and reporting closed child aliases.
@@ -416,15 +405,14 @@ impl<'a> SessionEventApplier<'a> {
             .await;
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());
-        let (result, diverted) = self
-            .dispatch(
-                in_flight.session_mut(),
-                event,
-                child.as_deref(),
-                child_completion,
-                finished_child,
-            )
-            .await;
+        let (result, diverted) = Self::dispatch(
+            in_flight.session_mut(),
+            event,
+            child.as_deref(),
+            child_completion,
+            finished_child,
+        )
+        .await;
         let closed_subagents = in_flight
             .remember_closed_subagents(ended_child.as_deref().filter(|_| result.is_ok()))
             .await

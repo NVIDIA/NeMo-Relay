@@ -762,11 +762,6 @@ impl std::ops::Deref for ActiveTool {
     }
 }
 
-enum FinishedChildHook {
-    Dropped,
-    ToolApproved,
-}
-
 #[derive(Debug, Clone)]
 struct PendingLlmHint {
     hint: LlmHintEvent,
@@ -2275,9 +2270,9 @@ impl Session {
     async fn apply_finished_child(
         &mut self,
         event: NormalizedEvent,
-    ) -> Result<FinishedChildHook, CliError> {
+    ) -> Result<Option<SubscriberDelivery>, CliError> {
         let NormalizedEvent::ToolStarted(event) = event else {
-            return Ok(FinishedChildHook::Dropped);
+            return Ok(None);
         };
         if self
             .recovered_tool_completions
@@ -2286,7 +2281,7 @@ impl Session {
                 &event.tool_call_id,
             ))
         {
-            return Ok(FinishedChildHook::Dropped);
+            return Ok(None);
         }
         let (_, rewrite) = TASK_SCOPE_STACK
             .scope(
@@ -2300,7 +2295,7 @@ impl Session {
             )
             .await?;
         self.tool_argument_transform = rewrite;
-        Ok(FinishedChildHook::ToolApproved)
+        Ok(None)
     }
 
     // Legacy manual-lifecycle gateway start used by tests. Production code uses

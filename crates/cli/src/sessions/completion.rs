@@ -3,8 +3,6 @@
 
 //! Bounded tombstones for completion retries and late starts, using source identities only.
 use crate::events::{AgentKind, NormalizedEvent};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -190,22 +188,6 @@ pub(super) fn completion_key(
         agent_kind,
         invocation,
     })
-}
-
-pub(super) fn approved_tool_start_key(
-    event: &NormalizedEvent,
-    owner: Option<&str>,
-) -> Option<CompletionKey> {
-    let NormalizedEvent::ToolStarted(tool) = event else {
-        return None;
-    };
-    let mut key = completion_key(event, owner)?;
-    let call = serde_json::json!([tool.tool_name, tool.subagent_id, tool.arguments]).to_string();
-    key.kind = "approved_tool_start";
-    key.invocation.push(':');
-    key.invocation
-        .push_str(&URL_SAFE_NO_PAD.encode(Sha256::digest(call)));
-    Some(key)
 }
 
 pub(super) fn hook_child(event: &NormalizedEvent) -> Option<String> {
