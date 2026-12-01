@@ -7,11 +7,14 @@ use super::native::{
     register_pending_publication, resume_after_fork_parent, sanitize_event_snapshot,
     set_sanitizer_runtime_failure_for_test, spawn_background_publication, with_pending_publication,
 };
-use super::{EventSubscriberFn, SubscriberDelivery, publication_context, with_publication_context};
+use super::{
+    EventSubscriberFn, SubscriberDelivery, publication_context, with_publication_context,
+    with_task_publication_context,
+};
 use crate::api::event::{BaseEvent, Event, EventCategory, MarkEvent, ScopeCategory, ScopeEvent};
 use crate::api::registry::RegistryRecord;
 use crate::api::runtime::MiddlewareContinuationContext;
-use crate::api::runtime::scope_stack::current_scope_stack;
+use crate::api::runtime::scope_stack::{create_scope_stack, current_scope_stack};
 use crate::api::runtime::{EventMetadataInjectorFn, EventSanitizeFn};
 use crate::api::scope::ScopeType;
 use crate::error::FlowError;
@@ -817,7 +820,7 @@ fn flush_waits_for_publications_continued_on_another_thread() {
             completion: None,
         }
     }
-    let continuations: [Continue; 3] = [
+    let continuations: [Continue; 4] = [
         |context, publish| context.run_sync(publish),
         |context, publish| {
             context.sync_thread_binding(false);
@@ -828,6 +831,12 @@ fn flush_waits_for_publications_continued_on_another_thread() {
                 .build()
                 .expect("current-thread runtime")
                 .block_on(context.run(async { publish() }));
+        },
+        |context, publish| {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("current-thread runtime")
+                .block_on(context.run(with_task_publication_context(None, async { publish() })));
         },
     ];
     let _lock = crate::shared_runtime::runtime_owner_test_mutex()
@@ -946,8 +955,49 @@ fn continued_flush_excludes_its_pending_publication_only_while_in_flight() {
         .expect("a continued flush must not wait on its own pending publication");
     thread.join().unwrap();
 
+    type FlushUnbound = fn(&MiddlewareContinuationContext);
+    let unbound_flushes: [FlushUnbound; 2] = [
+        |unbound| unbound.run_sync(|| flush_subscribers().expect("flush without a publication")),
+        |unbound| {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("current-thread runtime")
+                .block_on(unbound.run(async {
+                    flush_subscribers().expect("flush without a publication");
+                }));
+        },
+    ];
+    let unbound_flushes = unbound_flushes.map(|flush_unbound| {
+        let context = context.clone();
+        let (flushed_tx, flushed_rx) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            context.run_sync(|| {
+                flush_unbound(&MiddlewareContinuationContext::from_scope_stack(
+                    create_scope_stack(),
+                ));
+            });
+            flushed_tx.send(()).unwrap();
+        });
+        (thread, flushed_rx)
+    });
+    for (_, flushed_rx) in &unbound_flushes {
+        assert!(
+            matches!(
+                flushed_rx.recv_timeout(std::time::Duration::from_millis(50)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ),
+            "a continuation without a publication must not inherit the outer one"
+        );
+    }
+
     release_tx.send(()).unwrap();
     owner.join().unwrap();
+    for (thread, flushed_rx) in unbound_flushes {
+        flushed_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .expect("the flush must complete after the pending publication");
+        thread.join().unwrap();
+    }
     flush_subscribers().unwrap();
     let later = register_pending_publication().expect("later pending publication");
     let (thread, flushed_rx) = flush_in_continuation(context);

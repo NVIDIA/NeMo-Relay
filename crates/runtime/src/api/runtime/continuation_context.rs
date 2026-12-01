@@ -21,8 +21,8 @@ use crate::api::runtime::scope_stack::{
 use crate::api::runtime::subscriber_dispatcher::{
     PublicationBuffer, PublicationContext, PublicationLineage, ThreadContinuedLineageGuard,
     capture_nested_publication_buffer, capture_publication_context, current_publication_lineage,
-    enter_thread_continued_lineage, sync_thread_continued_lineage, with_task_continued_lineage,
-    with_task_nested_publication_buffer, with_task_publication_context,
+    enter_thread_continued_lineage, sync_thread_continued_lineage,
+    with_task_nested_publication_buffer, with_task_publication,
 };
 use crate::error::{FlowError, Result};
 
@@ -210,10 +210,13 @@ impl MiddlewareContinuationContext {
     #[doc(hidden)]
     pub async fn run<F: Future>(&self, future: F) -> F::Output {
         let scoped = TASK_SCOPE_STACK.scope(self.scope_stack.clone(), future);
-        let published = with_task_publication_context(self.publication_context.clone(), scoped);
+        let published = with_task_publication(
+            self.publication_context.clone(),
+            self.publication_lineage.clone(),
+            scoped,
+        );
         let published =
             with_task_nested_publication_buffer(self.publication_buffer.clone(), published);
-        let published = with_task_continued_lineage(self.publication_lineage.clone(), published);
         let active = async {
             match self.active_event.clone() {
                 Some(active_event) => {

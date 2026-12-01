@@ -23,11 +23,16 @@ use std::sync::Arc;
 /// task-local state from synchronous emission into queued middleware.
 pub type PublicationContext = Arc<dyn Any + Send + Sync>;
 
+struct TaskPublication {
+    context: Option<PublicationContext>,
+    lineage: Option<Arc<native::PublicationLineage>>,
+}
+
 thread_local! {
     static THREAD_PUBLICATION_CONTEXT: RefCell<Option<PublicationContext>> = const { RefCell::new(None) };
 }
 tokio::task_local! {
-    static TASK_PUBLICATION_CONTEXT: Option<PublicationContext>;
+    static TASK_PUBLICATION: TaskPublication;
 }
 
 /// Identifies one policy's clean projections across the two sanitizer stages of
@@ -79,8 +84,8 @@ impl Drop for ThreadPublicationContextGuard {
 }
 
 fn current_publication_context() -> Option<PublicationContext> {
-    TASK_PUBLICATION_CONTEXT
-        .try_with(Clone::clone)
+    TASK_PUBLICATION
+        .try_with(|publication| publication.context.clone())
         .ok()
         .flatten()
         .or_else(|| THREAD_PUBLICATION_CONTEXT.with(|current| current.borrow().clone()))
@@ -114,7 +119,15 @@ pub async fn with_task_publication_context<F: Future>(
     context: Option<PublicationContext>,
     future: F,
 ) -> F::Output {
-    TASK_PUBLICATION_CONTEXT.scope(context, future).await
+    with_task_publication(context, native::continued_publication_lineage(), future).await
+}
+
+pub(crate) fn with_task_publication<F: Future>(
+    context: Option<PublicationContext>,
+    lineage: Option<Arc<native::PublicationLineage>>,
+    future: F,
+) -> impl Future<Output = F::Output> {
+    TASK_PUBLICATION.scope(TaskPublication { context, lineage }, future)
 }
 
 /// Return a typed binding context while queued middleware is running.
@@ -246,16 +259,6 @@ mod native {
             Self(lineage)
         }
 
-        fn join(lineage: Arc<PublicationLineage>) -> Option<Self> {
-            lineage
-                .outstanding
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |outstanding| {
-                    (outstanding > 0).then_some(outstanding + 1)
-                })
-                .ok()
-                .map(|_| Self(lineage))
-        }
-
         fn lineage(&self) -> Arc<PublicationLineage> {
             Arc::clone(&self.0)
         }
@@ -360,7 +363,6 @@ mod native {
     tokio::task_local! {
         static ASYNC_PUBLICATION_BUFFER: PublicationBuffer;
         static TASK_PUBLICATION_LINEAGE: Arc<PublicationLineage>;
-        static TASK_CONTINUED_LINEAGE: Arc<PublicationLineage>;
     }
 
     struct DispatchGuard;
@@ -447,21 +449,14 @@ mod native {
     }
 
     pub(crate) fn current_publication_lineage() -> Option<Arc<PublicationLineage>> {
-        direct_publication_lineage().or_else(continued_publication_lineage)
-    }
-
-    fn current_publication_permit() -> Option<PublicationPermit> {
         direct_publication_lineage()
-            .map(PublicationPermit::new)
-            .or_else(|| continued_publication_lineage().and_then(PublicationPermit::join))
+            .or_else(|| continued_publication_lineage().filter(|lineage| lineage.in_flight()))
     }
 
-    fn continued_publication_lineage() -> Option<Arc<PublicationLineage>> {
-        TASK_CONTINUED_LINEAGE
-            .try_with(Arc::clone)
-            .ok()
-            .or_else(|| THREAD_CONTINUED_LINEAGE.with(|lineage| lineage.borrow().clone()))
-            .filter(|lineage| lineage.in_flight())
+    pub(super) fn continued_publication_lineage() -> Option<Arc<PublicationLineage>> {
+        TASK_PUBLICATION
+            .try_with(|publication| publication.lineage.clone())
+            .unwrap_or_else(|_| THREAD_CONTINUED_LINEAGE.with(|lineage| lineage.borrow().clone()))
     }
 
     fn direct_publication_lineage() -> Option<Arc<PublicationLineage>> {
@@ -491,23 +486,23 @@ mod native {
         message: &mut DispatcherMessage,
         inherited: Option<&Arc<PublicationLineage>>,
     ) -> Arc<PublicationLineage> {
+        let current = inherited
+            .cloned()
+            .or_else(current_publication_lineage)
+            .unwrap_or_default();
         match message {
             DispatcherMessage::Deliver { lineage, .. }
-            | DispatcherMessage::Barrier { lineage, .. } => lineage
-                .get_or_insert_with(|| {
-                    inherited
-                        .cloned()
-                        .map(PublicationPermit::new)
-                        .or_else(current_publication_permit)
-                        .unwrap_or_else(|| PublicationPermit::new(Arc::default()))
-                })
-                .lineage(),
+            | DispatcherMessage::Barrier { lineage, .. } => {
+                if let Some(permit) = lineage {
+                    permit.lineage()
+                } else {
+                    *lineage = Some(PublicationPermit::new(Arc::clone(&current)));
+                    current
+                }
+            }
             DispatcherMessage::Flush { .. }
             | DispatcherMessage::RegisterPending { .. }
-            | DispatcherMessage::CompletePending { .. } => inherited
-                .cloned()
-                .or_else(current_publication_lineage)
-                .unwrap_or_default(),
+            | DispatcherMessage::CompletePending { .. } => current,
         }
     }
 
@@ -863,10 +858,10 @@ mod native {
     }
 
     pub(super) fn retain_current_publication() -> Option<PendingPublication> {
-        let permit = current_publication_permit()?;
+        let lineage = current_publication_lineage()?;
         Some(PendingPublication {
             sender: dispatcher_sender().ok()?,
-            permit: Some(permit),
+            permit: Some(PublicationPermit::new(lineage)),
         })
     }
 
@@ -1006,16 +1001,6 @@ mod native {
         THREAD_CONTINUED_LINEAGE.with(|current| {
             current.replace(lineage);
         });
-    }
-
-    pub(crate) async fn with_task_continued_lineage<F: Future>(
-        lineage: Option<Arc<PublicationLineage>>,
-        future: F,
-    ) -> F::Output {
-        match lineage {
-            Some(lineage) => TASK_CONTINUED_LINEAGE.scope(lineage, future).await,
-            None => future.await,
-        }
     }
 
     pub(super) async fn with_async_publication_context<F: Future>(
@@ -1301,7 +1286,7 @@ mod native {
                 with_publication_context(publication_context.clone(), || {
                     runtime.block_on(ASYNC_PUBLICATION_BUFFER.scope(
                         buffer.clone(),
-                        TASK_PUBLICATION_CONTEXT.scope(publication_context, future),
+                        with_task_publication(publication_context, None, future),
                     ))
                 })
             })
@@ -1646,7 +1631,7 @@ pub use native::AsyncPublication;
 pub(crate) use native::PendingPublication;
 pub(crate) use native::{
     PublicationLineage, ThreadContinuedLineageGuard, current_publication_lineage,
-    enter_thread_continued_lineage, sync_thread_continued_lineage, with_task_continued_lineage,
+    enter_thread_continued_lineage, sync_thread_continued_lineage,
 };
 
 /// Register pending asynchronous work that must finish before a later
