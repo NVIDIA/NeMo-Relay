@@ -1654,8 +1654,13 @@ pub(super) fn targeted_request(
                 return Some(request);
             };
             let codec = context.resolve_codec().or_else(|| {
-                rule.selected_surface(context.codec())
-                    .map(build_request_codec)
+                let surface = rule.selected_surface(context.codec())?;
+                if matches!(context.codec(), LlmCodecIdentity::None)
+                    && !surface.matches_detected_request(&request.content)
+                {
+                    return None;
+                }
+                Some(build_request_codec(surface))
             })?;
             let capability = codec.redaction()?;
             if !capability.covers_normalized_input(&request) {

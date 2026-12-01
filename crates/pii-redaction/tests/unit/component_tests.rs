@@ -4449,6 +4449,41 @@ fn local_backend_reports_missing_and_failed_provider_initialization() {
 }
 
 #[test]
+fn targeted_request_prefers_active_codec_when_provider_fields_overlap() {
+    let rule = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            pattern: Some("private-fixture-text".into()),
+            target_paths: vec!["/messages/0/content".into()],
+            ..Default::default()
+        },
+        Some("openai_chat".into()),
+    )
+    .unwrap();
+    let sanitize = crate::builtin::targeted_request(Some(rule), None).unwrap();
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: json!({
+            "model": "fixture",
+            "messages": [{"role": "user", "content": "private-fixture-text"}],
+            "system": "OpenAI-compatible provider extension",
+        }),
+    };
+    let active = LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec)));
+    let edited = futures::executor::block_on(sanitize(request.clone(), active))
+        .unwrap()
+        .expect("the active OpenAI codec owns this shape");
+    assert_eq!(edited.content["messages"][0]["content"], "[REDACTED]");
+    assert_eq!(edited.content["system"], request.content["system"]);
+    assert!(
+        futures::executor::block_on(sanitize(request, LlmSanitizeRequestContext::default()))
+            .unwrap()
+            .is_none(),
+        "an overlapping shape must not acquire coverage through the fallback"
+    );
+}
+
+#[test]
 fn targeted_request_omits_only_the_gateway_turn_prompt_projection() {
     use nemo_relay_runtime::api::scope::gateway::push_scope_with_request_prompt;
 

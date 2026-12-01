@@ -167,13 +167,24 @@ fn descriptor_for(surface: ProviderSurface) -> &'static ProviderSurfaceDescripto
 }
 
 impl ProviderSurface {
-    pub(crate) fn matches_request(self, body: &Json) -> bool {
-        let hint = match self {
+    fn request_detection_hint(self) -> Option<&'static str> {
+        match self {
             Self::AnthropicMessages => Some("anthropic"),
             Self::OCIGenAI => Some("oci"),
             _ => None,
-        };
-        detect_request_surface_with_hint(body, hint) == Some(self)
+        }
+    }
+
+    pub(crate) fn matches_request(self, body: &Json) -> bool {
+        body.as_object().is_some_and(|body| {
+            (descriptor_for(self).detect_request)(body, self.request_detection_hint())
+        })
+    }
+
+    /// Whether shape detection agrees with this configured fallback codec.
+    #[must_use]
+    pub fn matches_detected_request(self, body: &Json) -> bool {
+        detect_request_surface_with_hint(body, self.request_detection_hint()) == Some(self)
     }
 
     pub(crate) fn matches_response(self, response: &Json) -> bool {
