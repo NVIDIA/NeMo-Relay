@@ -3,9 +3,10 @@
 use super::native::{
     DispatcherLoopState, DispatcherMessage, PendingFlush, PublicationLineage, PublicationPermit,
     dispatch_sanitized_event_with_delivery, dispatcher_sender, enqueue_dispatch_message,
-    flush_queued_subscribers, flush_subscribers, prepare_for_fork, register_async_publication,
-    register_pending_publication, resume_after_fork_parent, sanitize_event_snapshot,
-    set_sanitizer_runtime_failure_for_test, spawn_background_publication, with_pending_publication,
+    flush_queued_subscribers, flush_subscribers, flush_subscribers_with_started_signal,
+    prepare_for_fork, register_async_publication, register_pending_publication,
+    resume_after_fork_parent, sanitize_event_snapshot, set_sanitizer_runtime_failure_for_test,
+    spawn_background_publication, with_pending_publication,
 };
 use super::{
     EventSubscriberFn, SubscriberDelivery, publication_context, with_publication_context,
@@ -918,12 +919,61 @@ fn flush_waits_for_publications_continued_on_another_thread() {
 }
 
 #[test]
-fn continued_flush_excludes_its_pending_publication_only_while_in_flight() {
+fn continued_flush_skips_pending_publications_only_while_its_own_is_in_flight() {
+    type QueueFlush = fn(&MiddlewareContinuationContext, mpsc::Sender<()>);
+    fn spawn_flush(
+        context: MiddlewareContinuationContext,
+        queue_flush: QueueFlush,
+    ) -> (std::thread::JoinHandle<()>, mpsc::Receiver<()>) {
+        let (started_tx, started_rx) = mpsc::channel();
+        let (flushed_tx, flushed_rx) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            queue_flush(&context, started_tx);
+            flushed_tx.send(()).unwrap();
+        });
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .expect("flush was not queued within 1 second");
+        (thread, flushed_rx)
+    }
+    let continued: QueueFlush = |context, started| {
+        context.run_sync(|| {
+            flush_subscribers_with_started_signal(started).expect("continued flush");
+        });
+    };
+    let unbound: [QueueFlush; 2] = [
+        |context, started| {
+            context.run_sync(|| {
+                MiddlewareContinuationContext::from_scope_stack(create_scope_stack()).run_sync(
+                    || {
+                        flush_subscribers_with_started_signal(started)
+                            .expect("flush without a publication");
+                    },
+                );
+            });
+        },
+        |context, started| {
+            context.run_sync(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .build()
+                    .expect("current-thread runtime")
+                    .block_on(
+                        MiddlewareContinuationContext::from_scope_stack(create_scope_stack()).run(
+                            async {
+                                flush_subscribers_with_started_signal(started)
+                                    .expect("flush without a publication");
+                            },
+                        ),
+                    );
+            });
+        },
+    ];
     let _lock = crate::shared_runtime::runtime_owner_test_mutex()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     flush_subscribers().unwrap();
     let pending = register_pending_publication().expect("pending publication");
+    let independent = register_pending_publication().expect("independent pending publication");
     let (context_tx, context_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let owner = std::thread::spawn(move || {
@@ -940,47 +990,15 @@ fn continued_flush_excludes_its_pending_publication_only_while_in_flight() {
     let context = context_rx
         .recv_timeout(std::time::Duration::from_secs(1))
         .expect("pending publication did not capture its continuation");
-    let flush_in_continuation = |context: MiddlewareContinuationContext| {
-        let (flushed_tx, flushed_rx) = mpsc::channel();
-        let thread = std::thread::spawn(move || {
-            context.run_sync(|| flush_subscribers().expect("flush in the continuation"));
-            flushed_tx.send(()).unwrap();
-        });
-        (thread, flushed_rx)
-    };
 
-    let (thread, flushed_rx) = flush_in_continuation(context.clone());
+    let (thread, flushed_rx) = spawn_flush(context.clone(), continued);
     flushed_rx
         .recv_timeout(std::time::Duration::from_secs(1))
-        .expect("a continued flush must not wait on its own pending publication");
+        .expect("a continued flush must not wait on pending publications");
     thread.join().unwrap();
 
-    type FlushUnbound = fn(&MiddlewareContinuationContext);
-    let unbound_flushes: [FlushUnbound; 2] = [
-        |unbound| unbound.run_sync(|| flush_subscribers().expect("flush without a publication")),
-        |unbound| {
-            tokio::runtime::Builder::new_current_thread()
-                .build()
-                .expect("current-thread runtime")
-                .block_on(unbound.run(async {
-                    flush_subscribers().expect("flush without a publication");
-                }));
-        },
-    ];
-    let unbound_flushes = unbound_flushes.map(|flush_unbound| {
-        let context = context.clone();
-        let (flushed_tx, flushed_rx) = mpsc::channel();
-        let thread = std::thread::spawn(move || {
-            context.run_sync(|| {
-                flush_unbound(&MiddlewareContinuationContext::from_scope_stack(
-                    create_scope_stack(),
-                ));
-            });
-            flushed_tx.send(()).unwrap();
-        });
-        (thread, flushed_rx)
-    });
-    for (_, flushed_rx) in &unbound_flushes {
+    let unbound = unbound.map(|queue_flush| spawn_flush(context.clone(), queue_flush));
+    for (_, flushed_rx) in &unbound {
         assert!(
             matches!(
                 flushed_rx.recv_timeout(std::time::Duration::from_millis(50)),
@@ -992,15 +1010,16 @@ fn continued_flush_excludes_its_pending_publication_only_while_in_flight() {
 
     release_tx.send(()).unwrap();
     owner.join().unwrap();
-    for (thread, flushed_rx) in unbound_flushes {
+    drop(independent);
+    for (thread, flushed_rx) in unbound {
         flushed_rx
             .recv_timeout(std::time::Duration::from_secs(1))
-            .expect("the flush must complete after the pending publication");
+            .expect("the flush must complete after the pending publications");
         thread.join().unwrap();
     }
     flush_subscribers().unwrap();
     let later = register_pending_publication().expect("later pending publication");
-    let (thread, flushed_rx) = flush_in_continuation(context);
+    let (thread, flushed_rx) = spawn_flush(context, continued);
     assert!(
         matches!(
             flushed_rx.recv_timeout(std::time::Duration::from_millis(50)),
