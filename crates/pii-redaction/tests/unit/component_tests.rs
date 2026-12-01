@@ -1421,6 +1421,96 @@ async fn normalized_llm_paths_use_the_active_codec_and_fail_closed_for_unknown_c
 }
 
 #[tokio::test]
+async fn openai_chat_request_content_glob_redacts_messages_with_extra_fields() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".to_owned(),
+            detector: Some("email".to_owned()),
+            target_path_globs: vec!["/messages/*/content".to_owned()],
+            ..BuiltinBackendConfig::default()
+        },
+        None,
+    )
+    .unwrap();
+    let sanitize_request = crate::builtin::llm_sanitize_request_callback(backend);
+    let sanitized = sanitize_request(
+        LlmRequest {
+            headers: Default::default(),
+            content: json!({
+                "model": "gpt-4.1-mini",
+                "messages": [
+                    {"role": "user", "content": "Email plain@example.com"},
+                    {"role": "user", "content": "Email extra@example.com", "meta": {"x": 1}}
+                ]
+            }),
+        },
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("the sanitizer should retain both messages");
+
+    assert_eq!(
+        sanitized.content,
+        json!({
+            "model": "gpt-4.1-mini",
+            "messages": [
+                {"role": "user", "content": "Email [REDACTED]"},
+                {"role": "user", "content": "Email [REDACTED]", "meta": {"x": 1}}
+            ]
+        })
+    );
+}
+
+#[tokio::test]
+async fn openai_chat_request_content_exact_path_only_edits_the_selected_message_once() {
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: json!({
+            "messages": [
+                {"role": "user", "content": "marker", "meta": {"x": 0}},
+                {"role": "user", "content": "marker", "meta": {"x": 1}}
+            ]
+        }),
+    };
+    let expected = json!({
+        "messages": [
+            {"role": "user", "content": "marker", "meta": {"x": 0}},
+            {"role": "user", "content": "marker-redacted", "meta": {"x": 1}}
+        ]
+    });
+    for target_paths in [
+        vec!["/messages/1/content".to_owned()],
+        vec![
+            "/messages/1/content".to_owned(),
+            "/messages/1/value/content".to_owned(),
+        ],
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "regex_replace".to_owned(),
+                pattern: Some("marker".to_owned()),
+                replacement: Some("marker-redacted".to_owned()),
+                target_paths: target_paths.clone(),
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap();
+        let sanitize_request = crate::builtin::llm_sanitize_request_callback(backend);
+        let sanitized = sanitize_request(
+            request.clone(),
+            LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+        )
+        .await
+        .unwrap()
+        .expect("the sanitizer should retain both messages");
+
+        assert_eq!(sanitized.content, expected, "selectors: {target_paths:?}");
+    }
+}
+
+#[tokio::test]
 async fn normalized_llm_target_path_globs_sanitize_variable_message_and_response_paths() {
     let request_backend = crate::builtin::CompiledBuiltinBackend::new(
         BuiltinBackendConfig {
