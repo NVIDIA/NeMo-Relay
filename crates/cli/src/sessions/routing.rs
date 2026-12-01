@@ -176,6 +176,7 @@ impl Drop for InFlightSession {
         };
         if let Some(call) = self.gateway_call.take() {
             session.touch_subagent_activity(call.owner.as_deref());
+            session.touch_candidate_workers(&call.candidate_workers);
             session.finish_gateway_call(call.owner.as_deref(), &call.candidate_workers);
         }
         let preparing = self.gateway_preparing.take();

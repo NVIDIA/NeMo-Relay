@@ -1451,6 +1451,7 @@ impl SessionManager {
         if session.gateway_worker_is_current(context) {
             session.touch_subagent_activity(context.owner_subagent_identifier.as_deref());
         }
+        session.touch_candidate_workers(&context.candidate_workers);
         // A retired worker still owns its request reservation in this session.
         session.finish_gateway_call(
             context.owner_subagent_identifier.as_deref(),
@@ -1977,6 +1978,17 @@ impl Session {
     fn touch_subagent_activity(&mut self, id: Option<&str>) {
         if let Some(subagent) = id.and_then(|id| self.subagents.get_mut(id)) {
             subagent.last_activity = session_now();
+        }
+    }
+
+    fn touch_candidate_workers(&mut self, candidate_workers: &[CandidateWorker]) {
+        let now = session_now();
+        for candidate in candidate_workers {
+            if let Some(worker) = self.subagents.get_mut(&candidate.identifier)
+                && worker.scope_handle.uuid == candidate.scope_identifier
+            {
+                worker.last_activity = now;
+            }
         }
     }
 

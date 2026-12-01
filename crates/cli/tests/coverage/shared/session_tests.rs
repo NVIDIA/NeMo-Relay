@@ -5172,6 +5172,74 @@ async fn ambiguous_llm_response_hints_need_every_candidate_subagent() {
 }
 
 #[tokio::test]
+async fn finished_ambiguous_llm_call_refreshes_current_candidate_subagents() {
+    SESSION_CLOCK_OVERRIDE
+        .scope(std::cell::Cell::new(Instant::now()), async {
+            let session_identifier = "ambiguous-refresh";
+            let manager = SessionManager::new(session_test_config());
+            let headers = HeaderMap::new();
+            start_codex_prompt_turn(&manager, &headers, session_identifier).await;
+            manager
+                .apply_events(
+                    &headers,
+                    ["worker", "replaced"]
+                        .map(|subagent_id| {
+                            NormalizedEvent::SubagentStarted(SubagentEvent {
+                                session_id: session_identifier.into(),
+                                agent_kind: AgentKind::Codex,
+                                event_name: "SubagentStart".into(),
+                                subagent_id: subagent_id.into(),
+                                payload: json!({}),
+                                metadata: json!({}),
+                            })
+                        })
+                        .into(),
+                )
+                .await
+                .unwrap();
+            manager
+                .inner
+                .lock()
+                .await
+                .get_mut(session_identifier)
+                .unwrap()
+                .correlation
+                .pending_llm_hints
+                .clear();
+            let mut call = manager
+                .prepare_gateway_call(
+                    &headers,
+                    LlmGatewayStart {
+                        session_id: Some(session_identifier.into()),
+                        ..llm_start()
+                    },
+                )
+                .await
+                .unwrap();
+            for candidate in &mut call.context.candidate_workers {
+                if candidate.identifier == "replaced" {
+                    candidate.scope_identifier = uuid::Uuid::nil();
+                }
+            }
+            SESSION_CLOCK_OVERRIDE.with(|clock| {
+                clock.set(session_now() + AGENT_IDLE_TIMEOUT + Duration::from_secs(1));
+            });
+
+            manager
+                .finish_gateway_call(&call.context, call.session_finish)
+                .await;
+
+            assert_eq!(
+                manager.inner.lock().await[session_identifier]
+                    .stale_subagent_ids(session_now(), AGENT_IDLE_TIMEOUT),
+                ["replaced"]
+            );
+            manager.close_all("test_shutdown").await.unwrap();
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn main_request_class_keeps_the_llm_on_the_turn_while_a_subagent_runs() {
     let manager = SessionManager::new(session_test_config());
     manager
