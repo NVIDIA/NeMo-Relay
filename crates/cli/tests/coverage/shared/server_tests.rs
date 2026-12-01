@@ -1985,12 +1985,13 @@ async fn serve_listener_activates_plugin_config_and_clears_on_shutdown() {
     wait_for_gateway(&url).await;
 
     let client = test_http_client();
-    for hook_event_name in ["SessionStart", "Stop"] {
+    for hook_event_name in ["SessionStart", "UserPromptSubmit", "Stop"] {
         let response = client
             .post(format!("{url}/hooks/codex"))
             .json(&json!({
                 "session_id": "plugin-bridge-session",
-                "hook_event_name": hook_event_name
+                "hook_event_name": hook_event_name,
+                "prompt": "Export this turn when it ends."
             }))
             .send()
             .await

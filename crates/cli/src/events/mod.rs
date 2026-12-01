@@ -73,7 +73,7 @@ pub(crate) enum NormalizedEvent {
     /// wherever traffic happens to arrive rather than where the harness says the turn begins.
     TurnStarted(SessionEvent),
     /// Conversation-turn boundary that the gateway uses to snapshot ATIF without closing the
-    /// agent scope. Emitted alongside `LlmHint` for `Stop` hooks (Claude/Codex).
+    /// agent scope. Emitted for `Stop` hooks (Claude/Codex).
     /// Codex also sends `Interrupt` instead of `Stop` for an interrupted turn, which closes as an
     /// error; each turn end leaves an up-to-date ATIF on disk. Multi-turn
     /// sessions write progressively complete trajectories; the underlying `AtifExporter::export()`
