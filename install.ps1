@@ -23,7 +23,10 @@ Usage:
 
 Environment:
   NEMO_RELAY_VERSION   Release to install, for example 0.5.0 or v0.5.0.
-                       Defaults to the latest stable release.
+                       Defaults to the latest stable release. Set it to skip
+                       the GitHub API request and avoid its rate limit.
+  GH_TOKEN            GitHub token to use when finding the latest release.
+                       Set it to use a higher API rate limit on shared networks.
 
 Options:
   -InstallDir DIR      Destination directory (default: %LOCALAPPDATA%\nemo-relay\bin).

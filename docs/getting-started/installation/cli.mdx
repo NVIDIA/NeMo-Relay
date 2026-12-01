@@ -29,6 +29,12 @@ irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 | iex
 For Git Bash, MSYS, Cygwin, or MINGW, use the
 [Windows POSIX shell instructions](/nemo-relay-cli/install-details#windows-posix-shells).
 
+The installer uses the GitHub API to find the latest release. On a shared
+network, this request can reach GitHub's rate limit. Set `GH_TOKEN` to send the
+request with a GitHub token. You can also set `NEMO_RELAY_VERSION` to skip the
+request. For shell and PowerShell examples, refer to
+[GitHub API Rate Limits](/nemo-relay-cli/install-details#github-api-rate-limits).
+
 Check that the executable is available:
 
 ```bash

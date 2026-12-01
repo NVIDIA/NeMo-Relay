@@ -83,6 +83,24 @@ Codex accepts overrides before or after `exec`, but treats overrides after
 overrides, which can conflict with `--config` settings that Relay provides.
 </Warning>
 
+### OpenAI-Compatible Endpoints Without Hosted Tools
+
+Disable Codex's hosted web search if your OpenAI-compatible endpoint supports
+only function tools. For example, the NVIDIA endpoint at
+`https://integrate.api.nvidia.com/v1` rejects the hosted `web_search` tool that
+Codex 0.172.0 sends by default. The first model request can fail with
+`400 Unsupported Responses tools type 'web_search'`.
+
+Set up your provider credentials and choose a model that the endpoint supports.
+Then pass `-c 'web_search="disabled"'` to Codex before `exec`:
+
+```bash
+nemo-relay codex --openai-base-url https://integrate.api.nvidia.com/v1 -- -c 'web_search="disabled"' exec "Summarize this repository."
+```
+
+The option after `--` applies to this run. To keep web search disabled for future
+runs, set `web_search = "disabled"` at the top level of `~/.codex/config.toml`.
+
 ## Persistent Plugin Install
 
 Install the persistent plugin for Codex. It should start normally and load
