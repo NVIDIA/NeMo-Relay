@@ -2356,6 +2356,10 @@ impl Session {
                 Ok(GatewayCallPrep {
                     context: self.gateway_call_context(
                         owner.decision.owner.subagent_id(),
+                        matches!(
+                            owner.decision.evidence,
+                            OwnershipEvidence::AmbiguousFallback
+                        ),
                         owner.parent.as_ref().map(|parent| parent.uuid),
                     ),
                     scope_stack: stack.clone(),
@@ -4079,12 +4083,14 @@ impl Session {
     fn gateway_call_context(
         &self,
         owner_subagent_identifier: Option<&str>,
+        owner_ambiguous: bool,
         original_parent_identifier: Option<uuid::Uuid>,
     ) -> GatewayCallContext {
         GatewayCallContext {
             session_identifier: self.session_id.clone(),
             session_instance_identifier: self.session_instance_identifier,
             owner_subagent_identifier: owner_subagent_identifier.map(str::to_owned),
+            owner_ambiguous,
             worker_scope_identifier: owner_subagent_identifier
                 .and_then(|identifier| self.subagents.get(identifier))
                 .map(|worker| worker.scope_handle.uuid),
@@ -4117,7 +4123,8 @@ impl Session {
         {
             return (false, false);
         }
-        let retain_output = owner_subagent_id.is_none() && self.root_turn.is_open();
+        let retain_output =
+            owner_subagent_id.is_none() && !context.owner_ambiguous && self.root_turn.is_open();
         let collect_hints = !(self.agent_kind == AgentKind::Codex
             && owner_subagent_id.is_some_and(|id| self.completed_subagents.contains(id)));
         (retain_output, collect_hints)

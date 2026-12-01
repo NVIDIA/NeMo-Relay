@@ -84,6 +84,7 @@ impl SessionManager {
         if let Some(session) = sessions.get(&session_identifier) {
             return session.gateway_call_context(
                 owner_subagent_identifier.as_deref(),
+                false,
                 original_parent_identifier,
             );
         }
@@ -91,6 +92,7 @@ impl SessionManager {
             session_identifier,
             session_instance_identifier: uuid::Uuid::nil(),
             owner_subagent_identifier,
+            owner_ambiguous: false,
             worker_scope_identifier: None,
             original_parent_identifier,
         }
@@ -4863,6 +4865,92 @@ async fn unhinted_llm_stays_on_turn_when_subagent_starts_beside_sibling() {
         .end_llm(second, json!({ "output_text": "worker-2" }), json!({}))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn ambiguous_llm_response_does_not_replace_turn_output() {
+    for method in ["immediate", "deferred"] {
+        let manager = SessionManager::new(session_test_config());
+        let session_identifier = format!("ambiguous-output-{method}");
+        manager
+            .apply_events(
+                &HeaderMap::new(),
+                vec![NormalizedEvent::AgentStarted(session_event(
+                    &session_identifier,
+                    "SessionStart",
+                ))],
+            )
+            .await
+            .unwrap();
+        let start = || LlmGatewayStart {
+            session_id: Some(session_identifier.clone()),
+            provider: "anthropic.messages".into(),
+            ..llm_start()
+        };
+        let record = async |context: &GatewayCallContext, response: &Value| {
+            if method == "immediate" {
+                assert!(manager.try_record_gateway_response_hints(context, response));
+            } else {
+                manager
+                    .record_gateway_response_hints(context, Cow::Borrowed(response))
+                    .await;
+            }
+        };
+        let parent_call = manager
+            .prepare_gateway_call(&HeaderMap::new(), start())
+            .await
+            .unwrap();
+        let parent_response = json!({ "output_text": "parent answer" });
+        record(&parent_call.context, &parent_response).await;
+        manager
+            .finish_gateway_call(&parent_call.context, parent_call.session_finish)
+            .await;
+        manager
+            .apply_events(
+                &HeaderMap::new(),
+                ["worker-1", "worker-2"]
+                    .map(|subagent_id| {
+                        NormalizedEvent::SubagentStarted(SubagentEvent {
+                            session_id: session_identifier.clone(),
+                            agent_kind: AgentKind::ClaudeCode,
+                            event_name: "SubagentStart".into(),
+                            subagent_id: subagent_id.into(),
+                            payload: json!({}),
+                            metadata: json!({}),
+                        })
+                    })
+                    .into(),
+            )
+            .await
+            .unwrap();
+
+        let worker_call = manager
+            .prepare_gateway_call(&HeaderMap::new(), start())
+            .await
+            .unwrap();
+        record(
+            &worker_call.context,
+            &json!({ "output_text": "worker answer" }),
+        )
+        .await;
+
+        assert_eq!(
+            worker_call.metadata["llm_correlation_status"],
+            json!("ambiguous_fallback"),
+            "{method}"
+        );
+        assert_eq!(
+            manager.inner.lock().await[&session_identifier]
+                .root_turn
+                .model_output(),
+            Some(&parent_response),
+            "{method}"
+        );
+        manager
+            .finish_gateway_call(&worker_call.context, worker_call.session_finish)
+            .await;
+        manager.close_all("test_shutdown").await.unwrap();
+    }
 }
 
 #[tokio::test]

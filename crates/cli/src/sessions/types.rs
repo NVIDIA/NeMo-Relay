@@ -57,6 +57,7 @@ pub(crate) struct GatewayCallContext {
     pub(crate) session_identifier: String,
     pub(crate) session_instance_identifier: uuid::Uuid,
     pub(crate) owner_subagent_identifier: Option<String>,
+    pub(crate) owner_ambiguous: bool,
     pub(crate) worker_scope_identifier: Option<uuid::Uuid>,
     pub(crate) original_parent_identifier: Option<uuid::Uuid>,
 }
