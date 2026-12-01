@@ -1215,6 +1215,81 @@ async fn finished_subagent_tool_start_is_checked_against_current_guardrails() {
     }
 }
 
+#[tokio::test]
+async fn finished_subagent_tool_start_without_arguments_is_checked_with_its_hinted_arguments() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const GUARDRAIL: &str = "cli-session-finished-subagent-hinted";
+    const TOOL: &str = "finished-subagent-hinted-tool";
+    let checked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&checked);
+    let _ = deregister_tool_conditional_execution_guardrail(GUARDRAIL);
+    register_tool_conditional_execution_guardrail(
+        GUARDRAIL,
+        1,
+        Arc::new(move |name, arguments| {
+            if name == TOOL {
+                recorded.lock().unwrap().push(arguments.clone());
+            }
+            Box::pin(async { Ok(None) })
+        }),
+    )
+    .unwrap();
+    let _guardrail_cleanup = ToolGuardrailCleanup(GUARDRAIL);
+    let manager = SessionManager::new(session_test_config());
+    let session_id = "finished-hinted-arguments";
+    for mut hook in [
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
+    ] {
+        hook["session_id"] = json!(session_id);
+        apply_claude_hook(&manager, hook).await.unwrap();
+    }
+    let turn = manager.inner.lock().await[session_id]
+        .root_turn
+        .handle()
+        .map(|turn| turn.uuid);
+    manager
+        .record_gateway_response_hints(
+            &manager
+                .test_gateway_call_context(session_id, None, turn)
+                .await,
+            Cow::Owned(json!({"output": [{
+                "type": "function_call", "call_id": "late-tool", "name": TOOL,
+                "arguments": "{\"command\":\"ls\"}"
+            }]})),
+        )
+        .await;
+    apply_claude_hook(
+        &manager,
+        json!({
+            "session_id": session_id, "hook_event_name": "SubagentStop",
+            "agent_id": WORKER, "agent_type": "Explore",
+        }),
+    )
+    .await
+    .unwrap();
+
+    apply_claude_hook(
+        &manager,
+        json!({
+            "session_id": session_id, "hook_event_name": "PreToolUse",
+            "agent_id": WORKER, "agent_type": "Explore",
+            "tool_name": TOOL, "tool_use_id": "late-tool",
+        }),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(*checked.lock().unwrap(), [json!({"command": "ls"})]);
+    assert!(
+        manager.inner.lock().await[session_id]
+            .correlation
+            .pending_tool_hints
+            .is_empty()
+    );
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
 async fn recover_finished_codex_tool_call(
     manager: &SessionManager,
     root: &str,

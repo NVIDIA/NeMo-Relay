@@ -2285,6 +2285,14 @@ impl Session {
         {
             return Ok(None);
         }
+        self.cleanup_correlation_state();
+        let hint = self
+            .matching_tool_hint_index(&event)
+            .map(|index| self.correlation.pending_tool_hints.remove(index).hint);
+        let arguments = match hint {
+            Some(hint) if event.arguments.is_null() => hint.arguments,
+            _ => event.arguments,
+        };
         let (_, rewrite) = TASK_SCOPE_STACK
             .scope(
                 self.scope_stack.clone(),
@@ -2292,7 +2300,7 @@ impl Session {
                     self.agent_kind,
                     &event.tool_name,
                     &event.tool_call_id,
-                    event.arguments,
+                    arguments,
                 ),
             )
             .await?;
