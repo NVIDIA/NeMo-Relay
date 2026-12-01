@@ -1144,12 +1144,7 @@ fn cancelled_async_publication_publishes_what_it_buffered() {
             include_pending: true,
         })
         .unwrap();
-    let (delivered_tx, delivered_rx) = mpsc::channel();
-    let child_subscriber: EventSubscriberFn = Arc::new(move |event| {
-        delivered_tx
-            .send(event.name().to_owned())
-            .expect("delivery receiver was dropped");
-    });
+    let (child_subscriber, child_started_rx, release_child_tx) = gated_subscriber();
 
     let retained = std::thread::spawn(move || {
         let (retained_tx, retained_rx) = mpsc::channel();
@@ -1183,18 +1178,23 @@ fn cancelled_async_publication_publishes_what_it_buffered() {
         .send(())
         .expect("outer subscriber release receiver was dropped");
 
+    let child_started = child_started_rx.recv_timeout(std::time::Duration::from_secs(1));
+    let flush_before_child = flush_rx.recv_timeout(std::time::Duration::from_millis(50));
+    let _ = release_child_tx.send(());
     let flush_result = flush_rx.recv_timeout(std::time::Duration::from_secs(1));
-    let delivered = delivered_rx.try_recv();
     drop(retained);
     flush_subscribers().unwrap();
     assert!(
+        child_started.is_ok(),
+        "a cancelled publication must still publish what it buffered"
+    );
+    assert!(
+        matches!(flush_before_child, Err(mpsc::RecvTimeoutError::Timeout)),
+        "flush must wait for the buffered publication"
+    );
+    assert!(
         flush_result.is_ok(),
         "a continuation retained from a cancelled publication must not keep a flush waiting"
-    );
-    assert_eq!(
-        delivered,
-        Ok("child".to_owned()),
-        "a cancelled publication must still publish what it buffered"
     );
 }
 
