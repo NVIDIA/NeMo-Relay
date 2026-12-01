@@ -27,7 +27,8 @@ Before you start, make sure you have:
 - Inference access: an [NVIDIA API key](https://build.nvidia.com/settings/api-keys) for this example, or credentials for your own endpoint
 
 <Warning>
-This guide pins Switchyard plugin `0.3.2` and NeMo Relay `1.0.0` separately.
+Use Switchyard plugin `0.4.1` with NeMo Relay `1.0.0` for this guide.
+Plugin `0.3.2` uses an older native API and cannot run on Relay `1.0.0`.
 Relay selects the bundle for your operating system, CPU, and CLI libc target.
 The plugin is a native library loaded into the Relay process; install it only
 from a source you trust.
@@ -73,14 +74,14 @@ Install the published bundle for your user account. Keep it disabled until you
 have configured routing and trust:
 
 ```bash
-nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.3.2 --no-enable
+nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
 nemo-relay plugins list --user
 ```
 
 Relay downloads and verifies the platform bundle, registers `nvidia.switchyard`,
 and retains it across runs. The list includes its scope, enabled state,
 validation and policy status, and release source. Before configuration, the
-plugin is disabled and may report configuration or policy errors.
+plugin is disabled and can report configuration or policy errors.
 
 For a system-wide deployment, use `--global` instead of `--user` for installation,
 listing, and uninstallation, and configure the system `plugins.toml` below.
@@ -313,5 +314,5 @@ trust settings in `plugins.toml` before reusing the configuration.
 
 For more details, refer to:
 
-- [Switchyard Plugin Setup](https://github.com/NVIDIA/NeMo-Relay-Plugins/tree/switchyard-plugin-0.3.2/plugins/switchyard-plugin)
+- [Switchyard Plugin Setup](https://github.com/NVIDIA/NeMo-Relay-Plugins/tree/main/plugins/switchyard-plugin)
 - [NeMo Relay discoverable plugins](/configure-plugins/discoverable-plugins)

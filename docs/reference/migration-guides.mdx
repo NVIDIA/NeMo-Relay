@@ -11,6 +11,17 @@ packages and then follow the sections for the features you use. If you
 are upgrading from 0.10, first review the
 [0.11.0 upgrade steps](#upgrade-to-nemo-relay-0110).
 
+## Prepare for the Upgrade
+
+Downgrading from NeMo Relay 1.0 to 0.11 is unsupported. Test the upgrade
+before you deploy 1.0. Do not plan to downgrade if the upgrade fails. Refer to
+[Downgrades to 0.11 Are Unsupported](#downgrades-to-011-are-unsupported).
+
+Save copies of your current configuration and pricing catalogs. Use them as
+references during the upgrade. Follow the
+[response-cache migration steps](#move-the-response-cache-to-its-plugin-for-nemo-relay-100)
+before upgrading a deployment that requires caching.
+
 ## Update Packages and Rust Imports
 
 **What changed.** The `nemo-relay` crate now exposes the public Rust SDK
@@ -29,6 +40,21 @@ module moved to `nemo_relay_observability`. For runtime composition, use
 the public initialization and plugin APIs. Node.js apps also need the package
 updates described in the next section. Refer to the
 [Installation guide](/getting-started/installation).
+
+Replace common 0.11 imports with the paths in this table:
+
+| 0.11 Path | 1.0 Path |
+| --- | --- |
+| `nemo_relay::api::llm::LlmCallParams` | `nemo_relay::llm::LlmCallParams` |
+| `nemo_relay::api::registry::register_conditional_middleware_guardrail` | `nemo_relay::registry::register_conditional_middleware_guardrail` |
+| `nemo_relay::api::scope::PushScopeParams` | `nemo_relay::scope::PushScopeParams` |
+| `nemo_relay::observability::OtlpAttributeMapping` | `nemo_relay_observability::OtlpAttributeMapping` |
+| `nemo_relay::plugins` | `nemo_relay::plugin` |
+
+The public SDK no longer includes `nemo_relay::shared_runtime`. It has no
+public replacement. Remove code that depends on this module. Use
+`nemo_relay::initialize_runtime` to set up built-in services. Use the public
+`nemo_relay::plugin` APIs to configure plugins.
 
 **Validate.** Run `cargo check --all-targets` for each affected Rust project.
 Start the app with its normal configuration and confirm that the built-in
@@ -205,7 +231,11 @@ changes for each agent you deploy.
   is disabled.
 
 **How to migrate.** Upgrade Codex and Pi before upgrading Relay. To update
-personal Relay-managed integrations, run `nemo-relay integrations refresh`.
+personal Relay-managed Claude Code and Codex integrations, run
+`nemo-relay integrations refresh`. This command skips Pi. To update a personal
+Relay-managed Pi extension, run `nemo-relay install pi`. Then restart Pi.
+Save any local edits before using `--force`. Refer to
+[Update the Extension](/nemo-relay-cli/pi#update-the-extension).
 For a managed deployment, generate a bundle in a new directory using the
 same daemon address, dispatcher, platform, and agents. Deploy it and
 provision the new SHA-256 digest separately. Update the launch paths,
@@ -304,6 +334,11 @@ constructs pricing rates or tiers. Rust pricing rates and tiers now need
 an explicit clone where you keep a second owned value. Refer to
 [Model Pricing](/configure-plugins/model-pricing).
 
+NeMo Relay 0.11.2 cannot load the updated catalog. It rejects
+`cache_write_rates` even though both formats use `version = 1`. Downgrading
+from 1.0 to 0.11 is unsupported. Refer to
+[Downgrades to 0.11 Are Unsupported](#downgrades-to-011-are-unsupported).
+
 **Validate.** Load the catalog and price a short write, a one-hour write,
 and a write with no duration. Check that each uses the expected rate and
 that a write with no matching rate or fallback leaves its cost unset.
@@ -376,8 +411,14 @@ deployment before you switch traffic to the upgraded host.
 
 **What changed.** The built-in `adaptive` plugin has moved its opt-in LLM
 response cache and tool-result cache to the `nvidia.response_cache` native
-plugin, released from the
+plugin, distributed through the
 [NeMo Relay Plugins repository](https://github.com/NVIDIA/NeMo-Relay-Plugins).
+
+Install the published `response-cache-plugin-1.0.0` release to keep caching
+on Relay 1.0. Follow the steps below to move your cache settings to the plugin.
+If you remove the old settings without enabling the plugin, Relay stops caching
+LLM responses and tool results.
+Downgrading to 0.11 to restore caching is unsupported.
 
 Validation rejects an `adaptive` component that still contains a
 `response_cache` section. It reports an error diagnostic with code
@@ -388,11 +429,11 @@ enabled is not silently turned off.
 bundle before you enable it. Follow these steps to migrate a user
 installation.
 
-1. Install the plugin from its exact NeMo Relay Plugins release tag without
-   enabling it. Release tags use the `response-cache-plugin-<version>` form.
+1. Run this command to install the response-cache plugin 1.0.0 bundle.
+   The `--no-enable` flag keeps the plugin disabled while you configure it.
 
    ```bash
-   nemo-relay plugins install "github:NVIDIA/NeMo-Relay-Plugins@response-cache-plugin-<version>" --user --no-enable
+   nemo-relay plugins install "github:NVIDIA/NeMo-Relay-Plugins@response-cache-plugin-1.0.0" --user --no-enable
    ```
 
    The install adds a `[[plugins.dynamic]]` entry that points to the bundle's
@@ -465,6 +506,24 @@ listed above.
 Confirm that the second request reports a cache hit. If policy checks run
 before the cache, confirm that they still run on the second request.
 
+## Downgrades to 0.11 Are Unsupported
+
+Downgrading from NeMo Relay 1.0 to 0.11 is unsupported. Do not replace a 1.0
+binary with a 0.11 binary. Do not downgrade if an upgrade fails. Test your
+1.0 configuration, plugins, and managed coding-agent bundles before you
+switch traffic to the upgraded deployment.
+
+NeMo Relay 0.11.2 cannot use these 1.0 files:
+
+- Pricing catalogs that contain `cache_write_rates`. NeMo Relay 0.11.2 reports
+  an unknown-field error. Both catalog formats use `version = 1`, but their
+  fields differ.
+- Managed coding-agent bundles that NeMo Relay 1.0 generates.
+
+Changing the catalog's `version` or a trusted bundle digest does not make
+these files work with 0.11. Running `nemo-relay integrations refresh` does not
+make them work with 0.11 either. Backups do not make this downgrade supported.
+
 ## Upgrade to NeMo Relay 0.11.0
 
 ### Update Packages and Plugin SDKs
@@ -480,7 +539,12 @@ Update the runtime before installing the new binding or OpenClaw plugin.
 For package names and installation commands, refer to
 [Installation](/getting-started/installation). For a managed daemon deployment,
 follow [Upgrade and Roll Back](/daemon/operations#upgrade-and-roll-back).
-Keep the daemon's identity state and existing managed bundle during the upgrade.
+Keep the daemon's identity state. Save the existing managed bundle and its
+separately trusted SHA-256 digest for rollback. Reuse the bundle only if it passes
+validation with the replacement binary. If the generated bundle files changed,
+create a replacement in a new directory. Distribute its new SHA-256 digest
+separately from the bundle. Refer to
+[Replace Managed Coding Agent Bundles](#replace-managed-coding-agent-bundles).
 
 ### Integrations and Coding Agents
 
@@ -559,8 +623,9 @@ nemo-relay integrations refresh
 
 To refresh one Codex or Claude Code integration, use
 `nemo-relay install <agent> --force`. For a personal Relay-managed Pi extension,
-run `nemo-relay install pi --force`. Replace manually installed Pi extensions
-with the updated source. For managed daemon bundles, follow
+run `nemo-relay install pi`. Save any local edits before using `--force`.
+Refer to [Update the Extension](/nemo-relay-cli/pi#update-the-extension).
+Replace manually installed Pi extensions with the updated source. For managed daemon bundles, follow
 [Upgrade and Roll Back](/daemon/operations#upgrade-and-roll-back) instead. Do not
 regenerate those bundles with personal install commands.
 

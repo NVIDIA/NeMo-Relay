@@ -30,6 +30,7 @@ use {
 };
 
 use super::*;
+use crate::agents::shared::adapters::AdapterOutcome;
 use crate::events::{LlmHintEvent, SessionEvent, ToolEvent};
 use crate::test_support::PLUGIN_CONFIG_TEST_LOCK;
 
@@ -4072,6 +4073,135 @@ async fn codex_root_turn_interruption_closes_once_and_accepts_recovery() {
         })
         .unwrap();
     assert!(call_end_position < turn_end_position);
+}
+
+#[tokio::test]
+async fn claude_turn_close_reason_survives_recorded_model_output() {
+    let subscriber_name = "claude-turn-close-reason";
+    let session_id = "claude-close-reason";
+    let headers = HeaderMap::new();
+    for reason in [
+        "superseded_by_next_turn",
+        "idle_timeout",
+        "closed_by_agent_end",
+        "gateway_shutdown",
+        "closed_by_turn_end",
+    ] {
+        for record_response in [true, false] {
+            let temp = tempfile::tempdir().unwrap();
+            let exporter = make_atof_test_exporter(temp.path(), "turn.jsonl");
+            register_filtered_session_subscriber(
+                subscriber_name,
+                tracked_sessions(&[session_id]),
+                exporter.subscriber(),
+            );
+            let _cleanup = SessionSubscriberCleanup(subscriber_name);
+            let manager = SessionManager::new(session_test_config());
+            manager
+                .apply_events(
+                    &headers,
+                    vec![
+                        NormalizedEvent::AgentStarted(session_event(session_id, "SessionStart")),
+                        NormalizedEvent::PromptSubmitted(session_event(
+                            session_id,
+                            "UserPromptSubmit",
+                        )),
+                    ],
+                )
+                .await
+                .unwrap();
+            let response = json!({
+                "id": "msg-close-reason", "type": "message", "role": "assistant",
+                "model": "claude-test", "content": [{"type": "text", "text": "partial answer"}],
+                "stop_reason": "end_turn", "usage": {"input_tokens": 2, "output_tokens": 1}
+            });
+            if record_response {
+                let prep = manager
+                    .prepare_gateway_call(
+                        &headers,
+                        llm_start_with_content(
+                            session_id,
+                            "anthropic.messages",
+                            "claude-test",
+                            json!({
+                                "model": "claude-test", "max_tokens": 16,
+                                "messages": [{"role": "user", "content": "keep working"}]
+                            }),
+                        ),
+                    )
+                    .await
+                    .unwrap();
+                assert!(prep.record_task_response);
+                let context = prep.context.clone();
+                execute_prepared_llm(&manager, prep, response.clone()).await;
+                manager
+                    .record_gateway_response_hints(&context, Cow::Borrowed(&response))
+                    .await;
+            }
+            let hook = match reason {
+                "superseded_by_next_turn" => Some(NormalizedEvent::PromptSubmitted(session_event(
+                    session_id,
+                    "UserPromptSubmit",
+                ))),
+                "closed_by_agent_end" => Some(NormalizedEvent::AgentEnded(session_event(
+                    session_id,
+                    "SessionEnd",
+                ))),
+                "closed_by_turn_end" => Some(NormalizedEvent::TurnEnded(session_event(
+                    session_id, "Stop",
+                ))),
+                "idle_timeout" => {
+                    assert_eq!(
+                        manager
+                            .close_idle_sessions_at(
+                                Instant::now() + AGENT_IDLE_TIMEOUT + Duration::from_secs(1),
+                                AGENT_IDLE_TIMEOUT,
+                                reason,
+                            )
+                            .await
+                            .unwrap(),
+                        1
+                    );
+                    None
+                }
+                "gateway_shutdown" => {
+                    manager.close_all(reason).await.unwrap();
+                    None
+                }
+                _ => unreachable!(),
+            };
+            if let Some(hook) = hook {
+                manager.apply_events(&headers, vec![hook]).await.unwrap();
+            }
+            manager.close_all("test_cleanup").await.unwrap();
+            exporter.force_flush().unwrap();
+            let events = read_atof_events(exporter.path().unwrap());
+            let end = events
+                .iter()
+                .find(|event| {
+                    event["name"] == "claude-code-turn" && event["scope_category"] == "end"
+                })
+                .expect("the first turn must be exported");
+            let expected_output = if record_response {
+                response
+            } else if reason == "closed_by_turn_end" {
+                json!({"event": "Stop"})
+            } else {
+                json!({"status": reason})
+            };
+            assert_eq!(end["data"], expected_output);
+            assert_eq!(end["metadata"]["session_id"], session_id);
+            assert_eq!(end["metadata"]["turn_prompt_observed"], true);
+            if reason == "closed_by_turn_end" {
+                assert!(end["metadata"].get("turn_close_reason").is_none());
+            } else {
+                assert_eq!(
+                    end["metadata"]["turn_close_reason"], reason,
+                    "close reason must survive: {reason}, record_response={record_response}"
+                );
+            }
+        }
+    }
 }
 
 #[tokio::test]
@@ -11521,6 +11651,179 @@ fn session_test_config() -> GatewayConfig {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+    }
+}
+
+#[tokio::test]
+async fn late_stop_hooks_do_not_create_phantom_turns() {
+    for kind in [AgentKind::ClaudeCode, AgentKind::Codex] {
+        for boundary in ["Stop", "SessionEnd", "idle_timeout", "Interrupt"] {
+            if boundary == "Interrupt" && kind != AgentKind::Codex {
+                continue;
+            }
+            assert_late_stop_does_not_start_work(kind, boundary).await;
+        }
+    }
+}
+
+async fn assert_late_stop_does_not_start_work(kind: AgentKind, boundary: &str) {
+    let session_id = format!("late-stop-{}-{boundary}", kind.as_str());
+    let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
+    let capture = Arc::clone(&captured);
+    let subscriber = "cli-late-stop-replay";
+    register_filtered_session_subscriber(
+        subscriber,
+        tracked_sessions(&[&session_id]),
+        Arc::new(move |event| capture.lock().unwrap().push(event.clone())),
+    );
+    let _cleanup = SessionSubscriberCleanup(subscriber);
+    let manager = SessionManager::new(session_test_config());
+    let headers = HeaderMap::new();
+    let (adapt, start) = if kind == AgentKind::ClaudeCode {
+        (
+            crate::agents::shared::adapters::claude_code::adapt
+                as fn(Value, &HeaderMap) -> AdapterOutcome,
+            llm_start_with_messages_task(&session_id, "hello"),
+        )
+    } else {
+        (
+            crate::agents::shared::adapters::codex::adapt
+                as fn(Value, &HeaderMap) -> AdapterOutcome,
+            llm_start_with_responses_task(&session_id, "hello"),
+        )
+    };
+    for hook in ["SessionStart", "UserPromptSubmit"] {
+        manager
+            .apply_events(
+                &headers,
+                adapt(
+                    json!({"session_id": session_id, "hook_event_name": hook, "prompt": "hello"}),
+                    &headers,
+                )
+                .events,
+            )
+            .await
+            .unwrap();
+    }
+    let call = manager.start_llm(&headers, start).await.unwrap();
+    manager
+        .end_llm(call, json!({"message": "done"}), json!({}))
+        .await
+        .unwrap();
+    close_turn_before_late_stop(&manager, &session_id, boundary, adapt).await;
+    flush_subscribers().unwrap();
+    let starts_before = captured
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|event| event.scope_category() == Some(ScopeCategory::Start))
+        .count();
+    let index_before = manager.inner.lock().await.get(&session_id).map(|session| {
+        assert!(
+            !session.root_turn.is_open(),
+            "{kind:?} {boundary} must close the turn"
+        );
+        session.turn_index
+    });
+    manager
+        .apply_events(
+            &headers,
+            adapt(
+                json!({"session_id": session_id, "hook_event_name": "Stop", "model": "late-model"}),
+                &headers,
+            )
+            .events,
+        )
+        .await
+        .unwrap();
+    flush_subscribers().unwrap();
+    assert_late_stop_events(&captured.lock().unwrap(), kind, boundary, starts_before);
+    if let Some(index) = index_before {
+        assert_eq!(
+            manager
+                .inner
+                .lock()
+                .await
+                .get(&session_id)
+                .unwrap()
+                .turn_index,
+            index
+        );
+    }
+    manager
+        .apply_events(&headers, adapt(json!({"session_id": session_id, "hook_event_name": "UserPromptSubmit", "prompt": "next"}), &headers).events)
+        .await
+        .unwrap();
+    assert!(
+        manager
+            .inner
+            .lock()
+            .await
+            .get(&session_id)
+            .unwrap()
+            .root_turn
+            .is_open()
+    );
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+fn assert_late_stop_events(
+    events: &[Event],
+    kind: AgentKind,
+    boundary: &str,
+    starts_before: usize,
+) {
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event.scope_category() == Some(ScopeCategory::Start))
+            .count(),
+        starts_before,
+        "{kind:?} Stop after {boundary} must not start a scope"
+    );
+    if kind == AgentKind::ClaudeCode {
+        assert!(
+            events
+                .iter()
+                .any(|event| event.name() == "turn_end_without_start")
+        );
+    }
+}
+
+async fn close_turn_before_late_stop(
+    manager: &SessionManager,
+    session_id: &str,
+    boundary: &str,
+    adapt: fn(Value, &HeaderMap) -> AdapterOutcome,
+) {
+    let headers = HeaderMap::new();
+    if boundary == "idle_timeout" {
+        manager
+            .close_idle_sessions_at(
+                session_now() + AGENT_IDLE_TIMEOUT + Duration::from_secs(1),
+                AGENT_IDLE_TIMEOUT,
+                "idle_timeout",
+            )
+            .await
+            .unwrap();
+    } else {
+        for hook in if boundary == "SessionEnd" {
+            vec!["Stop", "SessionEnd"]
+        } else {
+            vec![boundary]
+        } {
+            manager
+                .apply_events(
+                    &headers,
+                    adapt(
+                        json!({"session_id": session_id, "hook_event_name": hook}),
+                        &headers,
+                    )
+                    .events,
+                )
+                .await
+                .unwrap();
+        }
     }
 }
 

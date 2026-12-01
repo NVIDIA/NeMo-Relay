@@ -81,7 +81,10 @@ An exporter sends existing events; it does not add instrumentation. The
 Place the following `plugins.toml` in the configuration loaded by that worker
 or application. This minimal example sends OpenInference traces to local Phoenix
 and records Agent Trajectory Observability Format (ATOF) events locally for
-capture verification. It omits full prompt and tool payloads from exported traces:
+capture verification. `enable_full_payloads = false` stops repeating earlier
+conversation history on each LLM start event. Prompts, model responses, tool
+arguments, and tool results can still appear in exported traces and local records.
+Use this configuration to send traces to Phoenix:
 
 ```toml
 version = 1
@@ -117,8 +120,13 @@ service_name = "relay-support-triage"
 ```
 
 Choose a writable log directory private to the exporting user or application.
-Local ATOF records can contain sensitive data even when full payload export is
-disabled; apply your retention and access policy to `logs/events.jsonl`.
+Both exported traces and local ATOF records can contain sensitive data with this
+configuration. Apply your data retention and access rules to the trace platform
+and `logs/events.jsonl`. Set up
+[PII redaction](/configure-plugins/pii-redaction/configuration) before running tasks
+that use sensitive data. To remove conversation content, use the
+[`trajectory_context` preset](/configure-plugins/pii-redaction/redaction-behavior#trajectory-context-preset).
+This preset keeps data for analysis and the links between parent and child spans.
 
 | Capture path | Where to configure plugins |
 | --- | --- |
@@ -173,7 +181,7 @@ Run work with a clear expected outcome. Keep the service name, run time, and
 local event-log path so you can find the same activity in the destination. Include
 an agent or turn scope (the parent work unit), a model call, and a tool call.
 For a concrete workload, use the [Brev example below](#run-the-brev-example).
-Approve payload fields and redaction policy before enabling payload capture.
+Before you run the workload, approve which data Relay can record and which data it must redact.
 
 ## 4. Verify capture and destination delivery
 
