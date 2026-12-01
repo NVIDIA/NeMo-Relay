@@ -1124,6 +1124,81 @@ fn publication_context_scope_does_not_carry_a_thread_binding_to_another_thread()
 }
 
 #[test]
+fn cancelled_async_publication_publishes_what_it_buffered() {
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let sender = dispatcher_sender().expect("dispatcher sender");
+    let (outer_subscriber, context_rx, release_outer_tx) = capturing_subscriber();
+    sender
+        .send(mark_delivery("outer", outer_subscriber))
+        .unwrap();
+    let context = context_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("outer subscriber did not capture its continuation within 2 seconds");
+    let (flush_tx, flush_rx) = mpsc::channel();
+    sender
+        .send(DispatcherMessage::Flush {
+            done: flush_tx,
+            include_pending: true,
+        })
+        .unwrap();
+    let (delivered_tx, delivered_rx) = mpsc::channel();
+    let child_subscriber: EventSubscriberFn = Arc::new(move |event| {
+        delivered_tx
+            .send(event.name().to_owned())
+            .expect("delivery receiver was dropped");
+    });
+
+    let retained = std::thread::spawn(move || {
+        let (retained_tx, retained_rx) = mpsc::channel();
+        let mut publication = Box::pin(context.run(with_async_publication_context(
+            register_async_publication(),
+            async move {
+                assert!(enqueue_dispatch_message(mark_delivery(
+                    "child",
+                    child_subscriber
+                )));
+                retained_tx
+                    .send(MiddlewareContinuationContext::capture())
+                    .expect("retained continuation receiver was dropped");
+                std::future::pending::<()>().await;
+            },
+        )));
+        assert!(
+            publication
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        drop(publication);
+        retained_rx
+            .recv()
+            .expect("publication did not capture its continuation")
+    })
+    .join()
+    .expect("publication thread panicked");
+    release_outer_tx
+        .send(())
+        .expect("outer subscriber release receiver was dropped");
+
+    let flush_result = flush_rx.recv_timeout(std::time::Duration::from_secs(1));
+    let delivered = delivered_rx.try_recv();
+    drop(retained);
+    flush_subscribers().unwrap();
+    assert!(
+        flush_result.is_ok(),
+        "a continuation retained from a cancelled publication must not keep a flush waiting"
+    );
+    assert_eq!(
+        delivered,
+        Ok("child".to_owned()),
+        "a cancelled publication must still publish what it buffered"
+    );
+}
+
+#[test]
 fn continued_flush_skips_pending_publications_only_while_its_own_is_in_flight() {
     type QueueFlush = fn(&MiddlewareContinuationContext, mpsc::Sender<()>);
     fn spawn_flush(

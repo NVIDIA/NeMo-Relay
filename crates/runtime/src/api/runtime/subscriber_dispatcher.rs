@@ -1065,6 +1065,19 @@ mod native {
         });
     }
 
+    struct BufferedAsyncPublication {
+        buffer: PublicationBuffer,
+        publication: Option<AsyncPublication>,
+    }
+
+    impl Drop for BufferedAsyncPublication {
+        fn drop(&mut self) {
+            if let Some(publication) = &self.publication {
+                let _ = publication.sender.send(self.buffer.take());
+            }
+        }
+    }
+
     pub(super) async fn with_async_publication_context<F: Future>(
         publication: Option<AsyncPublication>,
         future: F,
@@ -1072,12 +1085,13 @@ mod native {
         if ASYNC_PUBLICATION_BUFFER.try_with(|_| ()).is_ok() {
             future.await
         } else {
-            let buffer = PublicationBuffer::new(publication.as_ref().map(|_| Vec::new()));
-            let output = ASYNC_PUBLICATION_BUFFER.scope(buffer.clone(), future).await;
-            if let Some(publication) = publication {
-                let _ = publication.sender.send(buffer.take());
-            }
-            output
+            let buffered = BufferedAsyncPublication {
+                buffer: PublicationBuffer::new(publication.as_ref().map(|_| Vec::new())),
+                publication,
+            };
+            ASYNC_PUBLICATION_BUFFER
+                .scope(buffered.buffer.clone(), future)
+                .await
         }
     }
 
