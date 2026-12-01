@@ -1,14 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use std::time::{Duration, Instant};
-
 use crate::configuration::{GATEWAY_URL_ENV, TRANSPARENT_RUN_ENV};
 use crate::error::CliError;
 
 use super::HookForwardRequest;
-
-pub(super) const HOOK_GATEWAY_RETRY_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub(crate) struct HookDestination {
     pub(crate) gateway_url: String,
@@ -76,30 +72,9 @@ pub(crate) fn resolve_hook_destination(
     }
 }
 
-pub(super) fn wait_for_existing_gateway(
-    gateway: &crate::bootstrap::GatewaySpec,
-    gateway_url: &str,
-    deadline: Instant,
-) -> Result<(), CliError> {
-    loop {
-        match gateway.existing_healthy_instance(gateway_url) {
-            Ok(Some(_instance_id)) => return Ok(()),
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Ok(None) => {
-                return Err(CliError::Launch(format!(
-                    "no compatible Relay gateway became ready at {gateway_url}; ensure the host started `nemo-relay mcp`"
-                )));
-            }
-            Err(error) => return Err(CliError::Launch(error)),
-        }
-    }
-}
-
 pub(super) fn recovery_plan(
     gateway_url: &str,
-) -> Result<crate::bootstrap::PluginGatewaySpec, CliError> {
+) -> Result<crate::bootstrap::HookGatewaySettings, CliError> {
     let bind = crate::gateway::client::loopback_bind(gateway_url).map_err(CliError::Install)?;
     crate::bootstrap::resolve_hook_gateway(bind)
 }
