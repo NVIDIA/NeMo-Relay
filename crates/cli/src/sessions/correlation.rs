@@ -386,7 +386,6 @@ pub(super) struct SessionCorrelation {
     pub(super) pending_tool_hints: Vec<PendingToolHint>,
     // Conflicting owners make an affinity key ambiguous; affinity has no time-to-live.
     pub(super) llm_request_affinity: HashMap<String, Option<String>>,
-    pub(super) last_llm_owner: Option<LastLlmOwner>,
 }
 
 impl SessionCorrelation {
@@ -395,13 +394,6 @@ impl SessionCorrelation {
             .retain(|hint| now.duration_since(hint.inserted_at) <= LLM_HINT_TTL);
         self.pending_tool_hints
             .retain(|hint| now.duration_since(hint.inserted_at) <= TOOL_HINT_TTL);
-        if self
-            .last_llm_owner
-            .as_ref()
-            .is_some_and(|owner| now.duration_since(owner.updated_at) > LAST_OWNER_TTL)
-        {
-            self.last_llm_owner = None;
-        }
     }
 
     pub(super) fn matching_hint_index(&self, start: &LlmGatewayStart) -> Option<usize> {
@@ -468,34 +460,6 @@ impl SessionCorrelation {
         }
     }
 
-    pub(super) fn set_last_llm_owner(&mut self, subagent_id: Option<String>) {
-        self.last_llm_owner = subagent_id.map(|subagent_id| LastLlmOwner {
-            subagent_id,
-            updated_at: session_now(),
-            source: LastLlmOwnerSource::Llm,
-        });
-    }
-
-    pub(super) fn set_last_tool_owner(&mut self, subagent_id: Option<String>) {
-        if let Some(subagent_id) = subagent_id {
-            self.last_llm_owner = Some(LastLlmOwner {
-                subagent_id,
-                updated_at: session_now(),
-                source: LastLlmOwnerSource::Tool,
-            });
-        }
-    }
-
-    pub(super) fn set_last_subagent_start_owner(&mut self, subagent_id: Option<String>) {
-        if let Some(subagent_id) = subagent_id {
-            self.last_llm_owner = Some(LastLlmOwner {
-                subagent_id,
-                updated_at: session_now(),
-                source: LastLlmOwnerSource::SubagentStart,
-            });
-        }
-    }
-
     pub(super) fn record_request_affinity(
         &mut self,
         provider: &str,
@@ -542,7 +506,6 @@ impl SessionCorrelation {
         });
         self.llm_request_affinity
             .retain(|_, owner| owner.as_ref().is_some_and(|id| subagents.contains_key(id)));
-        self.last_llm_owner = None;
     }
 
     pub(super) fn remove_subagent(&mut self, subagent_id: &str) {
@@ -559,13 +522,6 @@ impl SessionCorrelation {
             .retain(|pending| pending.hint.subagent_id.as_deref() != Some(subagent_id));
         self.llm_request_affinity
             .retain(|_, owner| owner.as_deref() != Some(subagent_id));
-        if self
-            .last_llm_owner
-            .as_ref()
-            .is_some_and(|owner| owner.subagent_id == subagent_id)
-        {
-            self.last_llm_owner = None;
-        }
     }
 }
 
@@ -620,7 +576,6 @@ pub(super) enum OwnershipEvidence {
     SingleHintUnavailableOwner,
     MatchedHintUnavailableOwner,
     RequestAffinity,
-    Sticky(LastLlmOwnerSource),
     SoleActiveSubagent,
     AgentFallback,
     AmbiguousFallback,
@@ -657,7 +612,6 @@ impl OwnershipEvidence {
             Self::SingleHint | Self::SingleHintUnavailableOwner => "single_hint",
             Self::MatchedHint | Self::MatchedHintUnavailableOwner => "matched_hint",
             Self::RequestAffinity => "request_affinity",
-            Self::Sticky(source) => source.status(),
             Self::SoleActiveSubagent => "active_subagent",
             Self::AgentFallback => "agent_fallback",
             Self::AmbiguousFallback => "ambiguous_fallback",
@@ -670,7 +624,6 @@ impl OwnershipEvidence {
             Self::GatewayHeader => Some("gateway_header"),
             Self::HookPayload => Some("hook_payload"),
             Self::RootRequestPayload | Self::RequestAffinity => Some("request_payload"),
-            Self::Sticky(source) => source.metadata_source(),
             Self::HarnessInternal | Self::MainRequestClass => Some("claude_code_request_class"),
             _ => None,
         }

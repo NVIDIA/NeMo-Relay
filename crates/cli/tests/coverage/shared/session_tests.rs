@@ -4783,7 +4783,7 @@ async fn close_all_waits_for_an_in_flight_session_application() {
 }
 
 #[tokio::test]
-async fn new_subagent_claims_first_unhinted_llm_when_siblings_active() {
+async fn unhinted_llm_stays_on_turn_when_subagent_starts_beside_sibling() {
     let manager = SessionManager::new(session_test_config());
     manager
         .apply_events(
@@ -4833,15 +4833,13 @@ async fn new_subagent_claims_first_unhinted_llm_when_siblings_active() {
         .await
         .unwrap();
 
-    let worker_2_uuid = {
+    let turn_uuid = {
         let sessions = manager.inner.lock().await;
         sessions
             .get("new-subagent-owner")
             .unwrap()
-            .subagents
-            .get("worker-2")
+            .root_work_scope()
             .unwrap()
-            .scope_handle
             .uuid
     };
     let second = manager
@@ -4855,14 +4853,11 @@ async fn new_subagent_claims_first_unhinted_llm_when_siblings_active() {
         .await
         .unwrap();
 
-    assert_eq!(second.handle.parent_uuid, Some(worker_2_uuid));
+    assert_eq!(second.handle.parent_uuid, Some(turn_uuid));
+    assert_eq!(second.owner_subagent_id, None);
     assert_eq!(
         second.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        json!("subagent_start")
-    );
-    assert_eq!(
-        second.handle.metadata.as_ref().unwrap()["llm_correlation_source"],
-        json!("subagent_start")
+        json!("agent_fallback")
     );
     manager
         .end_llm(second, json!({ "output_text": "worker-2" }), json!({}))
@@ -4958,7 +4953,7 @@ async fn main_request_class_keeps_the_llm_on_the_turn_while_a_subagent_runs() {
     );
     assert_eq!(
         unlabeled_call.metadata["llm_correlation_status"],
-        json!("sticky_last_owner")
+        json!("active_subagent")
     );
     manager
         .finish_gateway_call(&unlabeled_call.context, unlabeled_call.session_finish)
@@ -5061,7 +5056,7 @@ async fn main_request_class_consumes_root_owned_hints_and_leaves_subagent_hints(
     );
     assert_eq!(
         unlabeled_call.metadata["llm_correlation_status"],
-        json!("sticky_last_owner")
+        json!("active_subagent")
     );
     manager
         .finish_gateway_call(&unlabeled_call.context, unlabeled_call.session_finish)
@@ -5569,7 +5564,7 @@ async fn codex_subagent_gateway_llm_routes_to_parent_subagent() {
         .await
         .unwrap();
 
-    let sticky = manager
+    let unhinted = manager
         .start_llm(
             &HeaderMap::new(),
             LlmGatewayStart {
@@ -5580,32 +5575,32 @@ async fn codex_subagent_gateway_llm_routes_to_parent_subagent() {
         .await
         .unwrap();
 
-    assert_eq!(sticky.session_id, "parent-thread");
-    assert_eq!(sticky.owner_subagent_id.as_deref(), Some("child-thread"));
-    assert_eq!(sticky.handle.parent_uuid, Some(subagent_uuid));
+    assert_eq!(unhinted.session_id, "parent-thread");
+    assert_eq!(unhinted.owner_subagent_id.as_deref(), Some("child-thread"));
+    assert_eq!(unhinted.handle.parent_uuid, Some(subagent_uuid));
     assert_eq!(
-        sticky.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        json!("sticky_last_owner")
+        unhinted.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
+        json!("active_subagent")
     );
     assert_eq!(
-        sticky.handle.metadata.as_ref().unwrap()["llm_correlation_subagent_id"],
+        unhinted.handle.metadata.as_ref().unwrap()["llm_correlation_subagent_id"],
         json!("child-thread")
     );
     assert_eq!(
-        sticky.handle.metadata.as_ref().unwrap()["codex_parent_thread_id"],
+        unhinted.handle.metadata.as_ref().unwrap()["codex_parent_thread_id"],
         json!("parent-thread")
     );
     assert_eq!(
-        sticky.handle.metadata.as_ref().unwrap()["codex_subagent_session_id"],
+        unhinted.handle.metadata.as_ref().unwrap()["codex_subagent_session_id"],
         json!("child-thread")
     );
     assert_eq!(
-        sticky.handle.metadata.as_ref().unwrap()["agent_nickname"],
+        unhinted.handle.metadata.as_ref().unwrap()["agent_nickname"],
         json!("Bohr")
     );
 
     manager
-        .end_llm(sticky, json!({ "output_text": "child-again" }), json!({}))
+        .end_llm(unhinted, json!({ "output_text": "child-again" }), json!({}))
         .await
         .unwrap();
 
@@ -5658,7 +5653,7 @@ async fn codex_subagent_gateway_llm_routes_to_parent_subagent() {
     assert_eq!(tool_owned.handle.parent_uuid, Some(subagent_uuid));
     assert_eq!(
         tool_owned.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        json!("recent_tool_owner")
+        json!("active_subagent")
     );
     assert_eq!(
         tool_owned.handle.metadata.as_ref().unwrap()["codex_parent_thread_id"],
@@ -9021,7 +9016,7 @@ async fn ambiguous_llm_hints_fall_back_to_agent_scope() {
 }
 
 #[tokio::test]
-async fn no_active_hint_reuses_last_llm_owner() {
+async fn unhinted_llm_after_consumed_hint_uses_sole_subagent() {
     let config = GatewayConfig {
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
@@ -9051,14 +9046,14 @@ async fn no_active_hint_reuses_last_llm_owner() {
             &HeaderMap::new(),
             vec![
                 NormalizedEvent::AgentStarted(SessionEvent {
-                    session_id: "sticky-session".into(),
+                    session_id: "sole-after-hint".into(),
                     agent_kind: AgentKind::ClaudeCode,
                     event_name: "SessionStart".into(),
                     payload: json!({}),
                     metadata: json!({}),
                 }),
                 NormalizedEvent::SubagentStarted(SubagentEvent {
-                    session_id: "sticky-session".into(),
+                    session_id: "sole-after-hint".into(),
                     agent_kind: AgentKind::ClaudeCode,
                     event_name: "SubagentStart".into(),
                     subagent_id: "worker-1".into(),
@@ -9066,7 +9061,7 @@ async fn no_active_hint_reuses_last_llm_owner() {
                     metadata: json!({}),
                 }),
                 NormalizedEvent::LlmHint(LlmHintEvent {
-                    session_id: "sticky-session".into(),
+                    session_id: "sole-after-hint".into(),
                     agent_kind: AgentKind::ClaudeCode,
                     event_name: "UserPromptSubmit".into(),
                     subagent_id: Some("worker-1".into()),
@@ -9088,7 +9083,7 @@ async fn no_active_hint_reuses_last_llm_owner() {
         .start_llm(
             &HeaderMap::new(),
             LlmGatewayStart {
-                session_id: Some("sticky-session".into()),
+                session_id: Some("sole-after-hint".into()),
                 provider: "openai.responses".into(),
                 model_name: Some("gpt-test".into()),
                 subagent_id: None,
@@ -9115,7 +9110,7 @@ async fn no_active_hint_reuses_last_llm_owner() {
         .start_llm(
             &HeaderMap::new(),
             LlmGatewayStart {
-                session_id: Some("sticky-session".into()),
+                session_id: Some("sole-after-hint".into()),
                 provider: "openai.responses".into(),
                 model_name: Some("gpt-test".into()),
                 subagent_id: None,
@@ -9136,7 +9131,7 @@ async fn no_active_hint_reuses_last_llm_owner() {
     assert_eq!(second.handle.parent_uuid, worker_uuid);
     assert_eq!(
         second.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        json!("sticky_last_owner")
+        json!("active_subagent")
     );
     manager
         .end_llm(second, json!({ "output_text": "again" }), json!({}))
@@ -9145,15 +9140,15 @@ async fn no_active_hint_reuses_last_llm_owner() {
 }
 
 #[tokio::test]
-async fn root_llm_hint_does_not_stick_over_later_subagent() {
+async fn root_llm_hint_does_not_claim_calls_after_subagent_starts() {
     let manager = SessionManager::new(session_test_config());
     manager
         .apply_events(
             &HeaderMap::new(),
             vec![
-                NormalizedEvent::AgentStarted(session_event("root-sticky", "SessionStart")),
+                NormalizedEvent::AgentStarted(session_event("root-hint", "SessionStart")),
                 NormalizedEvent::LlmHint(LlmHintEvent {
-                    session_id: "root-sticky".into(),
+                    session_id: "root-hint".into(),
                     agent_kind: AgentKind::ClaudeCode,
                     event_name: "UserPromptSubmit".into(),
                     subagent_id: None,
@@ -9175,7 +9170,7 @@ async fn root_llm_hint_does_not_stick_over_later_subagent() {
         .start_llm(
             &HeaderMap::new(),
             LlmGatewayStart {
-                session_id: Some("root-sticky".into()),
+                session_id: Some("root-hint".into()),
                 ..llm_start()
             },
         )
@@ -9194,7 +9189,7 @@ async fn root_llm_hint_does_not_stick_over_later_subagent() {
         .apply_events(
             &HeaderMap::new(),
             vec![NormalizedEvent::SubagentStarted(SubagentEvent {
-                session_id: "root-sticky".into(),
+                session_id: "root-hint".into(),
                 agent_kind: AgentKind::ClaudeCode,
                 event_name: "SubagentStart".into(),
                 subagent_id: "worker".into(),
@@ -9208,7 +9203,7 @@ async fn root_llm_hint_does_not_stick_over_later_subagent() {
     let worker_uuid = {
         let sessions = manager.inner.lock().await;
         sessions
-            .get("root-sticky")
+            .get("root-hint")
             .unwrap()
             .subagents
             .get("worker")
@@ -9220,7 +9215,7 @@ async fn root_llm_hint_does_not_stick_over_later_subagent() {
         .start_llm(
             &HeaderMap::new(),
             LlmGatewayStart {
-                session_id: Some("root-sticky".into()),
+                session_id: Some("root-hint".into()),
                 ..llm_start()
             },
         )
@@ -9239,7 +9234,7 @@ async fn root_llm_hint_does_not_stick_over_later_subagent() {
 }
 
 #[tokio::test]
-async fn explicit_subagent_tool_owner_claims_next_unhinted_llm() {
+async fn unhinted_llm_stays_on_turn_after_sibling_tool_call() {
     let manager = SessionManager::new(session_test_config());
     manager
         .apply_events(
@@ -9293,15 +9288,13 @@ async fn explicit_subagent_tool_owner_claims_next_unhinted_llm() {
         .await
         .unwrap();
 
-    let worker_uuid = {
+    let turn_uuid = {
         let sessions = manager.inner.lock().await;
         sessions
             .get("tool-owner")
             .unwrap()
-            .subagents
-            .get("worker-1")
+            .root_work_scope()
             .unwrap()
-            .scope_handle
             .uuid
     };
     let active = manager
@@ -9315,14 +9308,11 @@ async fn explicit_subagent_tool_owner_claims_next_unhinted_llm() {
         .await
         .unwrap();
 
-    assert_eq!(active.handle.parent_uuid, Some(worker_uuid));
+    assert_eq!(active.handle.parent_uuid, Some(turn_uuid));
+    assert_eq!(active.owner_subagent_id, None);
     assert_eq!(
         active.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        json!("recent_tool_owner")
-    );
-    assert_eq!(
-        active.handle.metadata.as_ref().unwrap()["llm_correlation_source"],
-        json!("tool_owner")
+        json!("agent_fallback")
     );
     manager
         .end_llm(active, json!({ "output_text": "again" }), json!({}))
@@ -10392,11 +10382,7 @@ async fn explicit_gateway_subagent_header_sets_llm_parent() {
 
 #[test]
 fn session_refactor_correlation_cleanup_preserves_exact_ttl_boundary() {
-    for (evidence, lifetime) in [
-        ("llm_hint", LLM_HINT_TTL),
-        ("tool_hint", TOOL_HINT_TTL),
-        ("sticky_owner", LAST_OWNER_TTL),
-    ] {
+    for (evidence, lifetime) in [("llm_hint", LLM_HINT_TTL), ("tool_hint", TOOL_HINT_TTL)] {
         let inserted_at = Instant::now();
         let mut correlation = SessionCorrelation::default();
         correlation.pending_llm_hints.push(PendingLlmHint {
@@ -10426,8 +10412,6 @@ fn session_refactor_correlation_cleanup_preserves_exact_ttl_boundary() {
             },
             inserted_at,
         });
-        correlation.set_last_llm_owner(Some("worker".into()));
-        correlation.last_llm_owner.as_mut().unwrap().updated_at = inserted_at;
         for expired in [false, true] {
             correlation.cleanup(
                 inserted_at
@@ -10440,8 +10424,7 @@ fn session_refactor_correlation_cleanup_preserves_exact_ttl_boundary() {
             );
             let retained = match evidence {
                 "llm_hint" => !correlation.pending_llm_hints.is_empty(),
-                "tool_hint" => !correlation.pending_tool_hints.is_empty(),
-                _ => correlation.last_llm_owner.is_some(),
+                _ => !correlation.pending_tool_hints.is_empty(),
             };
             assert_eq!(retained, !expired, "{evidence}: expired={expired}");
         }
@@ -10452,7 +10435,7 @@ fn session_refactor_correlation_cleanup_preserves_exact_ttl_boundary() {
 async fn session_refactor_expired_correlation_does_not_claim_work() {
     SESSION_CLOCK_OVERRIDE.scope(std::cell::Cell::new(Instant::now()), async {
 
-    for evidence in ["llm_hint", "tool_hint", "sticky_owner"] {
+    for evidence in ["llm_hint", "tool_hint"] {
         for expired in [false, true] {
             let session_identifier = format!("correlation-expiry-{evidence}-{expired}");
             let manager = SessionManager::new(session_test_config());
@@ -10482,7 +10465,6 @@ async fn session_refactor_expired_correlation_does_not_claim_work() {
                 let mut sessions = manager.inner.lock().await;
                 let session = sessions.get_mut(&session_identifier).unwrap();
                 session.correlation.pending_llm_hints.clear();
-                session.correlation.last_llm_owner = None;
                 session.record_llm_request_affinity(
                     &affinity_request.provider,
                     &affinity_request.request,
@@ -10511,13 +10493,11 @@ async fn session_refactor_expired_correlation_does_not_claim_work() {
                             "name": "Read", "arguments": "{}"}]}),
                         Some("worker".into()),
                     ),
-                    "sticky_owner" => session.set_last_llm_owner(Some("worker".into())),
                     _ => unreachable!(),
                 }
                 let lifetime = match evidence {
                     "llm_hint" => LLM_HINT_TTL,
-                    "tool_hint" => TOOL_HINT_TTL,
-                    _ => LAST_OWNER_TTL,
+                    _ => TOOL_HINT_TTL,
                 };
                 let inserted_at = session_now();
                 if expired {
@@ -10529,9 +10509,6 @@ async fn session_refactor_expired_correlation_does_not_claim_work() {
                 }
                 for hint in &mut session.correlation.pending_tool_hints {
                     hint.inserted_at = inserted_at;
-                }
-                if let Some(owner) = &mut session.correlation.last_llm_owner {
-                    owner.updated_at = inserted_at;
                 }
                 (
                     session.root_work_scope().unwrap().uuid,
@@ -10594,10 +10571,8 @@ async fn session_refactor_expired_correlation_does_not_claim_work() {
                     call.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
                     if expired {
                         "agent_fallback"
-                    } else if evidence == "llm_hint" {
-                        "single_hint"
                     } else {
-                        "sticky_last_owner"
+                        "single_hint"
                     }
                 );
                 manager.end_llm(call, json!({}), json!({})).await.unwrap();
@@ -10671,7 +10646,6 @@ async fn session_refactor_root_boundary_preserves_only_live_child_evidence() {
                 owner.map(str::to_string),
             );
         }
-        session.set_last_llm_owner(Some("sibling".into()));
         session.child_work_scope("worker").unwrap().uuid
     };
     manager
@@ -10685,12 +10659,6 @@ async fn session_refactor_root_boundary_preserves_only_live_child_evidence() {
         )
         .await
         .unwrap();
-    assert!(
-        manager.inner.lock().await[session_identifier]
-            .correlation
-            .last_llm_owner
-            .is_none()
-    );
     let call = manager
         .start_llm(
             &headers,
@@ -10717,10 +10685,10 @@ async fn session_refactor_root_boundary_preserves_only_live_child_evidence() {
         )
         .await
         .unwrap();
-    assert_eq!(fallback.owner_subagent_id.as_deref(), Some("worker"));
+    assert_eq!(fallback.owner_subagent_id, None);
     assert_eq!(
         fallback.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        "sticky_last_owner"
+        "agent_fallback"
     );
     manager
         .end_llm(fallback, json!({}), json!({}))
@@ -10989,7 +10957,6 @@ async fn session_refactor_subagent_pop_error_preserves_unsuccessful_cleanup_stat
                 Some("worker"),
                 "explicit",
             );
-            session.set_last_llm_owner(Some("worker".into()));
             let child = &session.subagents["worker"];
             (child.scope_stack.clone(), child.scope_handle.clone())
         };
@@ -11064,15 +11031,6 @@ async fn session_refactor_subagent_pop_error_preserves_unsuccessful_cleanup_stat
                     session.correlation.llm_request_affinity.get(&affinity_key),
                     Some(&Some("worker".into()))
                 );
-                assert_eq!(
-                    session
-                        .correlation
-                        .last_llm_owner
-                        .as_ref()
-                        .unwrap()
-                        .subagent_id,
-                    "worker"
-                );
             } else {
                 assert_eq!(session.subagent_stack, ["sibling"]);
                 assert!(session.correlation.pending_llm_hints.is_empty());
@@ -11083,7 +11041,6 @@ async fn session_refactor_subagent_pop_error_preserves_unsuccessful_cleanup_stat
                         .llm_request_affinity
                         .contains_key(&affinity_key)
                 );
-                assert!(session.correlation.last_llm_owner.is_none());
             }
         }
         manager.close_all("test_shutdown").await.unwrap();
@@ -13180,7 +13137,7 @@ async fn codex_native_delegation_exports_bounded_owned_task_traces() {
             assert_eq!(wait.owner_subagent_id, None);
             assert_eq!(wait.handle.parent_uuid, Some(active_turn_uuid(root)));
         }
-        // Native root identity wins over a sticky child owner while the children are still live.
+        // Native root identity keeps the call on the root while the children are still live.
         let mut synthesis = llm_start();
         synthesis.session_id = Some("native-root".into());
         synthesis.request.content = json!({ "client_metadata": {
@@ -14676,13 +14633,7 @@ async fn codex_long_child_tool_survives_idle_sweeps_and_parent_boundaries() {
 // Correlated child work must not consume the parent's reservation for a synthesis prompt.
 #[tokio::test]
 async fn codex_inferred_child_work_after_parent_stop_preserves_synthesis() {
-    for mode in [
-        "tool_hint",
-        "llm_hint",
-        "request_affinity",
-        "sticky",
-        "sole_child",
-    ] {
+    for mode in ["tool_hint", "llm_hint", "request_affinity", "sole_child"] {
         for managed in [false, true] {
             if mode == "tool_hint" && !managed {
                 continue;
@@ -14723,8 +14674,6 @@ async fn codex_inferred_child_work_after_parent_stop_preserves_synthesis() {
                         Some(child_id),
                         "explicit",
                     );
-                } else if mode == "sticky" {
-                    root.set_last_llm_owner(Some(child_id.into()));
                 }
                 (
                     root.task_scope.as_ref().unwrap().uuid,

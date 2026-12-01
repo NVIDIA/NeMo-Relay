@@ -55,7 +55,6 @@ use crate::events::{
 
 const LLM_HINT_TTL: Duration = Duration::from_secs(300);
 const TOOL_HINT_TTL: Duration = Duration::from_secs(300);
-const LAST_OWNER_TTL: Duration = Duration::from_secs(300);
 const ROUTING_IDENTITY_HEADERS: &[&str] = &[
     "x-nemo-relay-session-id",
     "x-nemo-relay-agent-kind",
@@ -809,40 +808,6 @@ struct ToolHint {
     subagent_id: Option<String>,
     arguments: Value,
     source: String,
-}
-
-#[derive(Debug, Clone)]
-struct LastLlmOwner {
-    subagent_id: String,
-    updated_at: Instant,
-    // The source is exported in correlation metadata, which makes sticky ownership easier to audit
-    // in Phoenix when explicit gateway headers are absent.
-    source: LastLlmOwnerSource,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum LastLlmOwnerSource {
-    Llm,
-    Tool,
-    SubagentStart,
-}
-
-impl LastLlmOwnerSource {
-    const fn status(self) -> &'static str {
-        match self {
-            Self::Llm => "sticky_last_owner",
-            Self::Tool => "recent_tool_owner",
-            Self::SubagentStart => "subagent_start",
-        }
-    }
-
-    const fn metadata_source(self) -> Option<&'static str> {
-        match self {
-            Self::Llm => None,
-            Self::Tool => Some("tool_owner"),
-            Self::SubagentStart => Some("subagent_start"),
-        }
-    }
 }
 
 struct LlmOwnerResolution {
@@ -3284,7 +3249,6 @@ impl Session {
         if self.subagents.contains_key(&event.subagent_id) {
             return Ok(());
         }
-        let has_parallel_sibling = !self.subagents.is_empty();
         let parent_scope = self
             .task_scope
             .clone()
@@ -3325,9 +3289,6 @@ impl Session {
             })
             .await?;
         self.completed_subagents.remove(&subagent_id);
-        if has_parallel_sibling {
-            self.set_last_subagent_start_owner(Some(subagent_id.clone()));
-        }
         self.subagent_stack.push(subagent_id.clone());
         self.subagents.insert(
             subagent_id,
@@ -3625,7 +3586,6 @@ impl Session {
             owner.decision.owner.subagent_id(),
             owner.parent.as_ref(),
         );
-        self.set_last_tool_owner(owner.decision.owner.subagent_id().map(ToOwned::to_owned));
         let handle = tool_call(
             ToolCallParams::builder()
                 .name(event.tool_name.as_str())
@@ -3729,11 +3689,6 @@ impl Session {
                 .metadata(tool_end_metadata(metadata, event.status.as_deref()))
                 .build(),
         )?;
-        self.set_last_tool_owner(
-            event
-                .subagent_id
-                .filter(|id| self.subagents.contains_key(id)),
-        );
         match completed_agent_subagent_id {
             Some(id) => {
                 self.close_subagent_scope(&id, event.result, Some(event.metadata))
@@ -3852,14 +3807,14 @@ impl Session {
         Ok(())
     }
 
-    // Prunes expired LLM hints and sticky owner state. The TTLs prevent old hook activity from
+    // Prunes expired LLM and tool hints. The TTLs prevent old hook activity from
     // incorrectly capturing later gateway calls when agents reuse a process or session id.
     fn cleanup_correlation_state(&mut self) {
         self.correlation.cleanup(session_now());
     }
 
     // Resolves the parent scope for a gateway LLM call. The precedence is explicit subagent header,
-    // single pending hint, uniquely matched hint, sticky last owner, sole active subagent, then agent
+    // single pending hint, uniquely matched hint, request affinity, sole active subagent, then agent
     // fallback; ambiguous hints intentionally fall back to the agent and are reported in metadata.
     fn resolve_llm_owner(&mut self, start: &LlmGatewayStart) -> LlmOwnerResolution {
         self.cleanup_correlation_state();
@@ -3873,7 +3828,6 @@ impl Session {
             &start.request,
             &self.session_id,
         ) {
-            self.set_last_llm_owner(None);
             return LlmOwnerResolution {
                 parent: self.root_work_scope(),
                 decision: OwnershipDecision::new(None, OwnershipEvidence::RootRequestPayload),
@@ -3890,9 +3844,6 @@ impl Session {
         if let Some(resolution) = self.request_affinity_owner(start) {
             return resolution;
         }
-        if let Some(resolution) = self.sticky_llm_owner() {
-            return resolution;
-        }
         if let Some(resolution) = self.sole_subagent_owner() {
             return resolution;
         }
@@ -3903,11 +3854,10 @@ impl Session {
     // Uses an explicit gateway subagent id when it names an active subagent. Unknown ids do not
     // produce an explicit result because the caller should still have a chance to use hint-based
     // or fallback ownership.
-    fn explicit_llm_owner(&mut self, start: &LlmGatewayStart) -> Option<LlmOwnerResolution> {
+    fn explicit_llm_owner(&self, start: &LlmGatewayStart) -> Option<LlmOwnerResolution> {
         if let Some(subagent_id) = &start.subagent_id
             && let Some(scope) = self.child_work_scope(subagent_id)
         {
-            self.set_last_llm_owner(Some(subagent_id.clone()));
             return Some(LlmOwnerResolution {
                 parent: Some(scope),
                 decision: OwnershipDecision::new(
@@ -3941,7 +3891,7 @@ impl Session {
         None
     }
 
-    // Reuses a learned request affinity before falling back to the session-global sticky owner.
+    // Reuses a learned request affinity before falling back to the sole active subagent.
     // The key is derived from provider request payloads, not a harness-specific field, so it can
     // pair unhinted Anthropic Messages, OpenAI Chat Completions, and OpenAI Responses calls with
     // the subagent that first owned the same coding task.
@@ -3960,7 +3910,6 @@ impl Session {
                 return None;
             }
         };
-        self.set_last_llm_owner(Some(subagent_id.clone()));
         Some(LlmOwnerResolution {
             parent: Some(parent),
             decision: OwnershipDecision::new(
@@ -3972,44 +3921,21 @@ impl Session {
         })
     }
 
-    // Reuses the previous LLM owner while its TTL is valid and its scope can still be resolved.
-    // This covers agents that emit one hint followed by a cluster of related provider calls.
-    fn sticky_llm_owner(&self) -> Option<LlmOwnerResolution> {
-        if let Some(owner) = self.correlation.last_llm_owner.as_ref()
-            && let Some(parent) = self.child_work_scope(&owner.subagent_id)
-        {
-            return Some(LlmOwnerResolution {
-                parent: Some(parent),
-                decision: OwnershipDecision::new(
-                    Some(owner.subagent_id.clone()),
-                    OwnershipEvidence::Sticky(owner.source),
-                ),
-                hint: None,
-                metadata: self.subagent_llm_metadata(&owner.subagent_id),
-            });
-        }
-        None
-    }
-
     // Assigns an unhinted gateway call to the only active subagent. Multiple active subagents are
     // deliberately not guessed here; those cases fall back to the turn scope with ambiguity
     // metadata.
-    fn sole_subagent_owner(&mut self) -> Option<LlmOwnerResolution> {
+    fn sole_subagent_owner(&self) -> Option<LlmOwnerResolution> {
         if self.subagents.len() == 1
             && let Some((subagent_id, subagent)) = self.subagents.iter().next()
         {
-            let subagent_id = subagent_id.clone();
-            let scope = subagent.work_scope().clone();
-            let metadata = self.subagent_llm_metadata(&subagent_id);
-            self.set_last_llm_owner(Some(subagent_id.clone()));
             return Some(LlmOwnerResolution {
-                parent: Some(scope),
+                parent: Some(subagent.work_scope().clone()),
                 decision: OwnershipDecision::new(
-                    Some(subagent_id),
+                    Some(subagent_id.clone()),
                     OwnershipEvidence::SoleActiveSubagent,
                 ),
                 hint: None,
-                metadata,
+                metadata: self.subagent_llm_metadata(subagent_id),
             });
         }
         None
@@ -4033,7 +3959,7 @@ impl Session {
         }
     }
 
-    // Side requests must not consume conversation hints or change the sticky owner.
+    // Side requests must not consume conversation hints.
     fn internal_llm_owner(&self, start: &LlmGatewayStart) -> LlmOwnerResolution {
         if let Some(id) = start.subagent_id.as_deref()
             && let Some(parent) = self.child_work_scope(id)
@@ -4073,7 +3999,7 @@ impl Session {
     // currently active, the LLM is attached to the turn scope but the hint metadata is still
     // preserved for correlation diagnostics.
     fn resolution_from_hint(
-        &mut self,
+        &self,
         hint: LlmHintEvent,
         selection: HintSelection,
     ) -> LlmOwnerResolution {
@@ -4089,9 +4015,6 @@ impl Session {
             },
             None => (self.root_work_scope(), None, Value::Null),
         };
-        if parent.is_some() {
-            self.set_last_llm_owner(subagent_id.clone());
-        }
         let evidence = OwnershipEvidence::hint(
             selection,
             hinted_subagent_id.is_some() && subagent_id.is_none(),
@@ -4115,26 +4038,6 @@ impl Session {
     // `None`, causing the caller to use fallback behavior rather than guessing between subagents.
     fn matching_hint_index(&self, start: &LlmGatewayStart) -> Option<usize> {
         self.correlation.matching_hint_index(start)
-    }
-
-    // Records the most recent LLM owner with a timestamp so nearby gateway calls can inherit the
-    // same parent scope when explicit IDs and hints are absent.
-    fn set_last_llm_owner(&mut self, subagent_id: Option<String>) {
-        self.correlation.set_last_llm_owner(subagent_id);
-    }
-
-    // Records explicit or hint-resolved tool ownership as a short-lived cue for the next unhinted
-    // LLM call. Coding-agent hooks often identify tool ownership more reliably than provider
-    // requests, especially for subagents that do not propagate gateway headers.
-    fn set_last_tool_owner(&mut self, subagent_id: Option<String>) {
-        self.correlation.set_last_tool_owner(subagent_id);
-    }
-
-    // Parallel subagent starts are a weak but useful ownership signal: if a new worker starts while
-    // siblings are active and the next LLM lacks headers/hints, prefer the newest worker over the
-    // root agent. Single-subagent ownership is handled by `sole_subagent_owner`.
-    fn set_last_subagent_start_owner(&mut self, subagent_id: Option<String>) {
-        self.correlation.set_last_subagent_start_owner(subagent_id);
     }
 
     // Learns a subagent owner from high-confidence LLM resolutions only. Tool-owned and sticky
