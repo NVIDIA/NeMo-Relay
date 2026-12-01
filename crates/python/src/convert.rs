@@ -18,7 +18,6 @@ use pyo3::types::{
     PySet, PyString,
 };
 use pyo3::{intern, prelude::*};
-use pythonize::PythonizeError;
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
 
@@ -64,91 +63,20 @@ fn validate_context_container_length(
     Ok(())
 }
 
-fn validate_json_shape(
-    value: &Bound<'_, PyAny>,
-    active_containers: &mut HashSet<usize>,
-) -> PyResult<()> {
-    if value.is_instance_of::<PyString>()
-        || value.is_instance_of::<PyBytes>()
-        || value.is_instance_of::<PyByteArray>()
-    {
-        return Ok(());
-    }
-
-    let dataclass_fields = value
-        .getattr_opt(intern!(value.py(), "__dataclass_fields__"))
-        .ok()
-        .flatten();
-    let is_container = value.cast::<PySet>().is_ok()
-        || value.cast::<PyFrozenSet>().is_ok()
-        || value.cast::<PySequence>().is_ok()
-        || value.cast::<PyMapping>().is_ok();
-    if !is_container && dataclass_fields.is_none() {
-        return Ok(());
-    }
-
-    let identity = value.as_ptr() as usize;
-    if !active_containers.insert(identity) {
-        return Err(PyValueError::new_err(
-            "Failed to convert to JSON: circular reference detected",
-        ));
-    }
-    if active_containers.len() > MAX_JSON_DEPTH {
-        return Err(PyValueError::new_err(format!(
-            "Failed to convert to JSON: {JSON_DEPTH_EXCEEDED}"
-        )));
-    }
-
-    let result = if let Ok(set) = value.cast::<PySet>() {
-        set.iter()
-            .try_for_each(|child| validate_json_shape(&child, active_containers))
-    } else if let Ok(set) = value.cast::<PyFrozenSet>() {
-        set.iter()
-            .try_for_each(|child| validate_json_shape(&child, active_containers))
-    } else if let Ok(sequence) = value.cast::<PySequence>() {
-        (0..sequence.len()?).try_for_each(|index| {
-            validate_json_shape(&sequence.get_item(index)?, active_containers)
-        })
-    } else if let Ok(mapping) = value.cast::<PyMapping>() {
-        let keys = mapping.keys()?;
-        let values = mapping.values()?;
-        keys.iter()
-            .chain(values.iter())
-            .try_for_each(|child| validate_json_shape(&child, active_containers))
-    } else if let Some(fields) = dataclass_fields {
-        let fields = fields.cast::<PyDict>()?.keys();
-        let attributes = value
-            .getattr(intern!(value.py(), "__dict__"))?
-            .cast_into::<PyDict>()?;
-        fields
-            .iter()
-            .try_for_each(|field| match attributes.get_item(&field)? {
-                Some(child) => validate_json_shape(&child, active_containers),
-                None => Ok(()),
-            })
-    } else {
-        Ok(())
-    };
-
-    active_containers.remove(&identity);
-    result
-}
-
 pub(crate) fn depythonize<T: DeserializeOwned>(
     obj: &Bound<'_, PyAny>,
-    describe: impl FnOnce(PythonizeError) -> String,
+    describe: impl FnOnce(serde_json::Error) -> String,
 ) -> PyResult<T> {
-    validate_json_shape(obj, &mut HashSet::new())?;
-    pythonize::depythonize(obj).map_err(|error| PyValueError::new_err(describe(error)))
+    serde_json::from_value(py_to_json(obj)?).map_err(|error| PyValueError::new_err(describe(error)))
 }
 
 /// Convert a Python object to serde_json::Value via pythonize.
 pub fn py_to_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
-    depythonize(obj, |error| format!("Failed to convert to JSON: {error}"))
+    JsonSnapshot::new(JsonSource::Value).capture(obj, 0)
 }
 
 pub(crate) fn py_tool_arguments_to_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
-    ToolArgumentSnapshot::default().capture(obj, 0)
+    JsonSnapshot::new(JsonSource::ToolArguments).capture(obj, 0)
 }
 
 fn depythonize_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
@@ -159,12 +87,43 @@ fn json_conversion_error(error: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(format!("Failed to convert to JSON: {error}"))
 }
 
-#[derive(Default)]
-struct ToolArgumentSnapshot {
+#[derive(Clone, Copy)]
+enum JsonSource {
+    ToolArguments,
+    Value,
+}
+
+impl JsonSource {
+    fn depth_exceeded(self) -> PyErr {
+        match self {
+            Self::ToolArguments => PyValueError::new_err(format!(
+                "tool arguments exceed maximum JSON nesting depth of {MAX_JSON_DEPTH} containers"
+            )),
+            Self::Value => json_conversion_error(JSON_DEPTH_EXCEEDED),
+        }
+    }
+
+    fn reserved_key(self) -> PyErr {
+        json_conversion_error(match self {
+            Self::ToolArguments => "reserved RawValue key in tool arguments",
+            Self::Value => "reserved RawValue key",
+        })
+    }
+}
+
+struct JsonSnapshot {
+    source: JsonSource,
     active: HashSet<usize>,
 }
 
-impl ToolArgumentSnapshot {
+impl JsonSnapshot {
+    fn new(source: JsonSource) -> Self {
+        Self {
+            source,
+            active: HashSet::new(),
+        }
+    }
+
     fn capture(&mut self, value: &Bound<'_, PyAny>, parent_depth: usize) -> PyResult<Json> {
         if value.is_none()
             || value.is_instance_of::<PyBool>()
@@ -177,7 +136,10 @@ impl ToolArgumentSnapshot {
             return depythonize_json(value);
         }
 
-        let depth = next_tool_argument_depth(parent_depth)?;
+        if parent_depth == MAX_JSON_DEPTH {
+            return Err(self.source.depth_exceeded());
+        }
+        let depth = parent_depth + 1;
         let identity = value.as_ptr() as usize;
         if !self.active.insert(identity) {
             return Err(PyValueError::new_err(
@@ -251,23 +213,12 @@ impl ToolArgumentSnapshot {
             let key = key.cast::<PyString>().map_err(json_conversion_error)?;
             let key = key.to_cow().map_err(json_conversion_error)?;
             if key == SERDE_JSON_RAW_VALUE_KEY {
-                return Err(json_conversion_error(
-                    "reserved RawValue key in tool arguments",
-                ));
+                return Err(self.source.reserved_key());
             }
             fields.insert(key.into_owned(), self.capture(&child, depth)?);
         }
         Ok(Json::Object(fields))
     }
-}
-
-fn next_tool_argument_depth(parent_depth: usize) -> PyResult<usize> {
-    if parent_depth == MAX_JSON_DEPTH {
-        return Err(PyValueError::new_err(format!(
-            "tool arguments exceed maximum JSON nesting depth of {MAX_JSON_DEPTH} containers"
-        )));
-    }
-    Ok(parent_depth + 1)
 }
 
 /// Convert bounded execution context before recursive JSON conversion can overflow.

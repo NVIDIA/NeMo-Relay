@@ -10,7 +10,7 @@ import json
 import traceback
 import warnings
 from collections import UserDict, UserList
-from collections.abc import Awaitable, ValuesView
+from collections.abc import Awaitable, Iterator, Mapping, ValuesView
 from dataclasses import InitVar, dataclass
 from typing import Never, cast
 from uuid import uuid4
@@ -71,6 +71,24 @@ def _nested(levels: int) -> Json:
     for level in range(1, levels):
         value = {"n": value} if level % 2 else [value]
     return value
+
+
+class _ShiftingMapping(Mapping[str, Json]):
+    def __init__(self) -> None:
+        self.value_reads = 0
+
+    def __getitem__(self, key: str) -> Json:
+        return 1
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(["value"])
+
+    def __len__(self) -> int:
+        return 1
+
+    def values(self) -> ValuesView[Json]:
+        self.value_reads += 1
+        return {"value": 1 if self.value_reads == 1 else _nested(100_000)}.values()
 
 
 async def _execute_nested(args: Json, result: Json) -> None:
@@ -412,6 +430,14 @@ class TestToolsAsync:
 
         result = await tools.execute("post_nested_result", {}, lambda _args: ToolExecutionResult({"status": "ok"}))
         assert result.result == {"status": "ok"}
+
+    async def test_execute_reads_mapping_result_once(self) -> None:
+        mapping = _ShiftingMapping()
+
+        result = await tools.execute("shifting_result", {}, lambda _args: ToolExecutionResult(mapping))
+
+        assert result.result == {"value": 1}
+        assert mapping.value_reads == 1
 
     @pytest.mark.parametrize("position", ["args", "result"])
     async def test_execute_rejects_deeply_nested_json_from_thread(self, position: str) -> None:
