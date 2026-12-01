@@ -794,65 +794,38 @@ async fn codex_child_session_hooks_after_its_alias_cleared_open_no_session() {
 
 #[tokio::test]
 async fn codex_child_session_model_call_after_its_alias_cleared_opens_no_turn() {
-    for parent_reassigned in [false, true] {
-        let manager = SessionManager::new(session_test_config());
-        let parent = format!("alias-call-parent-{parent_reassigned}");
-        let child = format!("alias-call-child-{parent_reassigned}");
-        finish_codex_child_session(&manager, &parent, &child).await;
-        if parent_reassigned {
-            apply_owned_codex_hook(
-                &manager,
-                json!({"session_id": parent, "hook_event_name": "SessionEnd"}),
-            )
-            .await;
-            let outcome = crate::agents::shared::adapters::codex::adapt(
-                json!({"session_id": parent, "hook_event_name": "SessionStart"}),
-                &HeaderMap::new(),
-            );
-            manager
-                .apply_authenticated_events(&HeaderMap::new(), outcome.events, "another-client")
-                .await
-                .unwrap();
-        }
-        let (turn_index, last_activity) = {
-            let sessions = manager.inner.lock().await;
-            (
-                sessions[&parent].turn_index,
-                sessions[&parent].last_activity,
-            )
-        };
-
-        let prep = manager
-            .prepare_gateway_call(
-                &HeaderMap::new(),
-                llm_start_with_responses_task(&child, "inspect the finished child task"),
-            )
-            .await
-            .unwrap();
-        manager
-            .finish_gateway_call(&prep.context, prep.session_finish)
-            .await;
-
+    let manager = SessionManager::new(session_test_config());
+    let parent = "alias-call-parent";
+    let child = "alias-call-child";
+    finish_codex_child_session(&manager, parent, child).await;
+    let (turn_index, last_activity) = {
         let sessions = manager.inner.lock().await;
-        assert_eq!(sessions[&parent].turn_index, turn_index, "{parent}");
-        assert_eq!(sessions[&parent].last_activity, last_activity, "{parent}");
-        if parent_reassigned {
-            assert_eq!(prep.session_id, child, "{parent}");
-            assert!(prep.owner_subagent_id.is_none(), "{parent}");
-            assert!(prep.record_task_response, "{parent}");
-        } else {
-            assert_eq!(prep.session_id, parent, "{parent}");
-            assert_eq!(
-                prep.owner_subagent_id.as_deref(),
-                Some(child.as_str()),
-                "{parent}"
-            );
-            assert!(!prep.record_task_response, "{parent}");
-            assert!(!sessions.contains_key(&child), "{parent}");
-        }
-        drop(sessions);
-        manager.close_all("test_shutdown").await.unwrap();
-    }
+        (sessions[parent].turn_index, sessions[parent].last_activity)
+    };
+
+    let prep = manager
+        .prepare_gateway_call(
+            &HeaderMap::new(),
+            llm_start_with_responses_task(child, "inspect the finished child task"),
+        )
+        .await
+        .unwrap();
+    let opened_turn = manager.inner.lock().await[child].root_turn.is_open();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert_eq!(prep.session_id, child);
+    assert_eq!(prep.owner_subagent_id.as_deref(), Some(child));
+    assert!(prep.parent.is_none());
+    assert!(!prep.record_task_response);
+    assert!(!opened_turn);
+    let sessions = manager.inner.lock().await;
+    assert!(!sessions.contains_key(child));
+    assert_eq!(sessions[parent].turn_index, turn_index);
+    assert_eq!(sessions[parent].last_activity, last_activity);
+    drop(sessions);
+    manager.close_all("test_shutdown").await.unwrap();
 }
 
 #[tokio::test]
@@ -895,4 +868,42 @@ async fn codex_child_session_starts_again_after_its_alias_cleared() {
         drop(sessions);
         manager.close_all("test_shutdown").await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn live_session_with_a_finished_child_id_keeps_its_model_calls() {
+    let manager = SessionManager::new(session_test_config());
+    let parent = "alias-live-parent";
+    let child = "alias-live-child";
+    finish_codex_child_session(&manager, parent, child).await;
+    manager
+        .apply_authenticated_events(
+            &HeaderMap::new(),
+            late_child_session_hook(child, "UserPromptSubmit", "Bash"),
+            "another-client",
+        )
+        .await
+        .unwrap();
+    let turn = manager.inner.lock().await[child]
+        .root_turn
+        .handle()
+        .unwrap()
+        .uuid;
+
+    let prep = manager
+        .prepare_gateway_call(
+            &HeaderMap::new(),
+            llm_start_with_responses_task(child, "work in the live session"),
+        )
+        .await
+        .unwrap();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert_eq!(prep.session_id, child);
+    assert!(prep.owner_subagent_id.is_none());
+    assert!(prep.record_task_response);
+    assert_eq!(prep.parent.as_ref().unwrap().uuid, turn);
+    manager.close_all("test_shutdown").await.unwrap();
 }

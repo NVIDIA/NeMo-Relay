@@ -921,36 +921,35 @@ fn event_metadata(event: &NormalizedEvent) -> &Value {
 }
 
 #[test]
-fn finished_aliases_expire_stay_bounded_and_yield_to_new_routes() {
-    let alias = SessionAlias::new("parent".into(), "child".into(), json!({}));
+fn finished_children_expire_stay_bounded_and_yield_to_new_routes() {
+    let mut alias = SessionAlias::new("parent".into(), "child".into(), json!({}));
+    alias.set_authenticated_owner(Some("owner".into()));
     let mut alignment = SessionAlignmentState::default();
     alignment.insert_alias("child".into(), alias.clone());
     alignment.clear_for_ended_subagent("parent", "child");
 
     assert!(alignment.alias_for_session("child").is_none());
-    assert_eq!(
-        alignment.finished_alias_for_session("child"),
-        Some(alias.clone())
-    );
-    assert!(
-        alignment
-            .finished_alias_at("child", Instant::now() + FINISHED_ALIAS_RETENTION)
-            .is_none()
-    );
+    assert!(alignment.is_finished_child("child", Some("owner")));
+    assert!(alignment.is_finished_child("child", None));
+    assert!(!alignment.is_finished_child("child", Some("another-owner")));
+    assert!(!alignment.is_finished_child_at(
+        "child",
+        Some("owner"),
+        Instant::now() + FINISHED_CHILD_RETENTION
+    ));
 
-    alignment.insert_alias("child".into(), alias.clone());
-    assert!(alignment.finished_alias_for_session("child").is_none());
+    alignment.insert_alias("child".into(), alias);
+    assert!(!alignment.is_finished_child("child", None));
 
-    for index in 0..=FINISHED_ALIAS_CAPACITY {
-        alignment.finish_alias(format!("child-{index}"), alias.clone());
+    let newest = format!("child-{FINISHED_CHILD_CAPACITY}");
+    for index in 0..=FINISHED_CHILD_CAPACITY {
+        alignment.finish_child(format!("child-{index}"), None);
     }
-    assert_eq!(alignment.finished_aliases.len(), FINISHED_ALIAS_CAPACITY);
-    assert!(
-        alignment
-            .finished_alias_for_session(&format!("child-{FINISHED_ALIAS_CAPACITY}"))
-            .is_some()
-    );
+    assert_eq!(alignment.finished_children.len(), FINISHED_CHILD_CAPACITY);
+    assert!(alignment.is_finished_child(&newest, None));
 
+    alignment.forget_finished_child(&newest);
+    assert!(!alignment.is_finished_child(&newest, None));
     alignment.clear();
-    assert!(alignment.finished_aliases.is_empty());
+    assert!(alignment.finished_children.is_empty());
 }

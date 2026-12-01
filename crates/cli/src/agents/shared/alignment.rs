@@ -27,8 +27,8 @@ pub(crate) mod codex;
 
 const REQUEST_AFFINITY_KEY_MIN_CHARS: usize = 24;
 const REQUEST_AFFINITY_KEY_MAX_CHARS: usize = 4096;
-const FINISHED_ALIAS_CAPACITY: usize = 4_096;
-const FINISHED_ALIAS_RETENTION: Duration = Duration::from_secs(300);
+const FINISHED_CHILD_CAPACITY: usize = 4_096;
+const FINISHED_CHILD_RETENTION: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone)]
 pub(crate) enum SubagentSessionContext {
@@ -252,13 +252,6 @@ impl SessionAlias {
     pub(crate) fn authenticated_owner(&self) -> Option<&str> {
         self.authenticated_owner.as_deref()
     }
-
-    pub(crate) fn admits_owner(&self, owner: Option<&str>) -> bool {
-        !matches!(
-            (owner, self.authenticated_owner()),
-            (Some(owner), Some(alias_owner)) if owner != alias_owner
-        )
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -313,7 +306,13 @@ impl PendingSubagentStart {
 pub(crate) struct SessionAlignmentState {
     aliases: HashMap<String, SessionAlias>,
     pending_subagents: HashMap<String, PendingSubagentRoute>,
-    finished_aliases: HashMap<String, (SessionAlias, Instant)>,
+    finished_children: HashMap<String, FinishedChild>,
+}
+
+#[derive(Debug)]
+struct FinishedChild {
+    owner: Option<String>,
+    finished_at: Instant,
 }
 
 pub(crate) struct SessionRouteCleanup {
@@ -326,48 +325,54 @@ impl SessionAlignmentState {
     pub(crate) fn clear(&mut self) {
         self.aliases.clear();
         self.pending_subagents.clear();
-        self.finished_aliases.clear();
+        self.finished_children.clear();
     }
 
     pub(crate) fn alias_for_session(&self, session_id: &str) -> Option<SessionAlias> {
         self.aliases.get(session_id).cloned()
     }
 
-    pub(crate) fn finished_alias_for_session(&self, session_id: &str) -> Option<SessionAlias> {
-        self.finished_alias_at(session_id, Instant::now())
+    pub(crate) fn is_finished_child(&self, session_id: &str, owner: Option<&str>) -> bool {
+        self.is_finished_child_at(session_id, owner, Instant::now())
     }
 
-    fn finished_alias_at(&self, session_id: &str, now: Instant) -> Option<SessionAlias> {
-        self.finished_aliases
-            .get(session_id)
-            .filter(|(_, finished_at)| {
-                now.saturating_duration_since(*finished_at) < FINISHED_ALIAS_RETENTION
-            })
-            .map(|(alias, _)| alias.clone())
+    fn is_finished_child_at(&self, session_id: &str, owner: Option<&str>, now: Instant) -> bool {
+        self.finished_children.get(session_id).is_some_and(|child| {
+            now.saturating_duration_since(child.finished_at) < FINISHED_CHILD_RETENTION
+                && !matches!(
+                    (owner, child.owner.as_deref()),
+                    (Some(owner), Some(child_owner)) if owner != child_owner
+                )
+        })
     }
 
-    pub(crate) fn forget_finished_alias(&mut self, session_id: &str) {
-        self.finished_aliases.remove(session_id);
+    pub(crate) fn forget_finished_child(&mut self, session_id: &str) {
+        self.finished_children.remove(session_id);
     }
 
-    fn finish_alias(&mut self, child_session_id: String, alias: SessionAlias) {
-        if !self.finished_aliases.contains_key(&child_session_id)
-            && self.finished_aliases.len() >= FINISHED_ALIAS_CAPACITY
+    fn finish_child(&mut self, child_session_id: String, owner: Option<String>) {
+        if !self.finished_children.contains_key(&child_session_id)
+            && self.finished_children.len() >= FINISHED_CHILD_CAPACITY
             && let Some(oldest) = self
-                .finished_aliases
+                .finished_children
                 .iter()
-                .min_by_key(|(_, (_, finished_at))| *finished_at)
+                .min_by_key(|(_, child)| child.finished_at)
                 .map(|(child_session_id, _)| child_session_id.clone())
         {
-            self.finished_aliases.remove(&oldest);
+            self.finished_children.remove(&oldest);
         }
-        self.finished_aliases
-            .insert(child_session_id, (alias, Instant::now()));
+        self.finished_children.insert(
+            child_session_id,
+            FinishedChild {
+                owner,
+                finished_at: Instant::now(),
+            },
+        );
     }
 
     fn retire_alias(&mut self, child_session_id: &str) {
         if let Some(alias) = self.aliases.remove(child_session_id) {
-            self.finish_alias(child_session_id.to_owned(), alias);
+            self.finish_child(child_session_id.to_owned(), alias.authenticated_owner);
         }
     }
 
@@ -401,7 +406,7 @@ impl SessionAlignmentState {
         child_session_id: String,
         pending: PendingSubagentStart,
     ) {
-        self.finished_aliases.remove(&child_session_id);
+        self.finished_children.remove(&child_session_id);
         self.pending_subagents.insert(
             child_session_id,
             PendingSubagentRoute {
@@ -426,7 +431,7 @@ impl SessionAlignmentState {
     }
 
     pub(crate) fn insert_alias(&mut self, child_session_id: String, alias: SessionAlias) {
-        self.finished_aliases.remove(&child_session_id);
+        self.finished_children.remove(&child_session_id);
         self.aliases.insert(child_session_id, alias);
     }
 
@@ -520,7 +525,7 @@ impl SessionAlignmentState {
             })
             .collect();
         for (child_session_id, alias) in finished {
-            self.finish_alias(child_session_id, alias);
+            self.finish_child(child_session_id, alias.authenticated_owner);
         }
         self.pending_subagents.retain(|_, route| {
             !(route.pending.parent_session_id() == parent_session_id
