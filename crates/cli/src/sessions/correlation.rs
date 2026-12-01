@@ -215,13 +215,6 @@ pub(super) fn same_optional(left: Option<&str>, right: Option<&str>) -> bool {
     matches!((left, right), (Some(left), Some(right)) if left == right)
 }
 
-pub(super) fn owner_status_teaches_request_affinity(status: &str) -> bool {
-    matches!(
-        status,
-        "explicit" | "single_hint" | "matched_hint" | "active_subagent" | "request_affinity"
-    )
-}
-
 // Parses stringified tool arguments when providers encode them as JSON text. Non-JSON strings are
 // preserved as strings so metadata still reflects what the provider actually returned.
 pub(super) fn normalize_tool_arguments(arguments: Value) -> Value {
@@ -465,11 +458,7 @@ impl SessionCorrelation {
         provider: &str,
         request: &LlmRequest,
         subagent_id: Option<&str>,
-        status: &str,
     ) {
-        if !owner_status_teaches_request_affinity(status) {
-            return;
-        }
         let Some(subagent_id) = subagent_id else {
             return;
         };

@@ -2231,7 +2231,6 @@ impl Session {
                     &start.provider,
                     &start.request,
                     owner.decision.owner.subagent_id(),
-                    owner.decision.evidence.status(),
                 );
                 let metadata = self.merge_llm_identity_metadata(
                     merge_metadata(
@@ -2311,7 +2310,6 @@ impl Session {
                         &start.provider,
                         &start.request,
                         owner.decision.owner.subagent_id(),
-                        owner.decision.evidence.status(),
                     );
                 }
                 self.touch_subagent_activity(owner.decision.owner.subagent_id());
@@ -4040,18 +4038,15 @@ impl Session {
         self.correlation.matching_hint_index(start)
     }
 
-    // Learns a subagent owner from high-confidence LLM resolutions only. Tool-owned and sticky
-    // resolutions are intentionally excluded because they are the ambiguous path this affinity map
-    // is meant to correct when multiple coding-agent workers share a root session.
+    // Learns a subagent owner from LLM calls resolved to a subagent.
     fn record_llm_request_affinity(
         &mut self,
         provider: &str,
         request: &LlmRequest,
         subagent_id: Option<&str>,
-        status: &str,
     ) {
         self.correlation
-            .record_request_affinity(provider, request, subagent_id, status);
+            .record_request_affinity(provider, request, subagent_id);
     }
 
     // Records tool-call suggestions from LLM responses as private correlation hints. These hints

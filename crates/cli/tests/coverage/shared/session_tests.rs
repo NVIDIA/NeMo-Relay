@@ -8854,12 +8854,7 @@ async fn multiple_llm_hints_resolve_by_generation_id() {
         .await
         .get_mut("multi-session")
         .unwrap()
-        .record_llm_request_affinity(
-            &request.provider,
-            &request.request,
-            Some("worker-1"),
-            "explicit",
-        );
+        .record_llm_request_affinity(&request.provider, &request.request, Some("worker-1"));
     let active = manager
         .start_llm(
             &HeaderMap::new(),
@@ -10207,12 +10202,6 @@ async fn a_single_stale_retained_session_is_not_used_for_headerless_calls() {
     assert_eq!(single_active_session_id(&sessions), None);
 }
 
-#[test]
-fn weak_subagent_start_status_does_not_teach_request_affinity() {
-    assert!(!owner_status_teaches_request_affinity("subagent_start"));
-    assert!(owner_status_teaches_request_affinity("active_subagent"));
-}
-
 #[tokio::test]
 async fn gateway_shutdown_attempts_remaining_sessions_after_close_error() {
     crate::test_support::enable_operational_logs();
@@ -10469,7 +10458,6 @@ async fn session_refactor_expired_correlation_does_not_claim_work() {
                     &affinity_request.provider,
                     &affinity_request.request,
                     Some("worker"),
-                    "explicit",
                 );
                 match evidence {
                     "llm_hint" => session
@@ -10955,7 +10943,6 @@ async fn session_refactor_subagent_pop_error_preserves_unsuccessful_cleanup_stat
                 &request.provider,
                 &request.request,
                 Some("worker"),
-                "explicit",
             );
             let child = &session.subagents["worker"];
             (child.scope_stack.clone(), child.scope_handle.clone())
@@ -14672,7 +14659,6 @@ async fn codex_inferred_child_work_after_parent_stop_preserves_synthesis() {
                         &request.provider,
                         &request.request,
                         Some(child_id),
-                        "explicit",
                     );
                 }
                 (
