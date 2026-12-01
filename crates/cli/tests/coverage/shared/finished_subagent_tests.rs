@@ -1008,3 +1008,32 @@ async fn explicitly_ended_subagent_keeps_one_completion_record() {
     assert_eq!(manager.completions.lock().await.len(), 1);
     manager.close_all("test_shutdown").await.unwrap();
 }
+
+#[tokio::test]
+async fn claude_late_work_after_a_stop_without_a_start_opens_no_turn() {
+    let session_id = "finished-without-start";
+    let manager = SessionManager::new(session_test_config());
+    for mut hook in [
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+        json!({"hook_event_name": "SubagentStop", "agent_id": WORKER, "agent_type": "Explore"}),
+        json!({"hook_event_name": "Stop"}),
+    ] {
+        hook["session_id"] = json!(session_id);
+        apply_claude_hook(&manager, hook).await.unwrap();
+    }
+
+    apply_claude_hook(&manager, late_worker_hook(session_id, "PreToolUse", "Bash"))
+        .await
+        .unwrap();
+    assert!(!manager.inner.lock().await.contains_key(session_id));
+    let (headers, start) = finished_worker_request(session_id, None);
+    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+    let opened_turn = manager.inner.lock().await[session_id].root_turn.is_open();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert_eq!(prep.owner_subagent_id.as_deref(), Some(WORKER));
+    assert!(!opened_turn);
+    manager.close_all("test_shutdown").await.unwrap();
+}
