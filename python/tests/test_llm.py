@@ -68,6 +68,13 @@ def _llm_event(events: list[Event], name: str, scope_category: str) -> ScopeEven
     )
 
 
+def _nested(levels: int) -> Json:
+    value: Json = {"leaf": 1}
+    for level in range(1, levels):
+        value = {"n": value} if level % 2 else [value]
+    return value
+
+
 class TestLLM:
     @pytest.mark.parametrize("custom_codec", [False, True])
     @pytest.mark.parametrize("sanitize", [False, True])
@@ -223,6 +230,24 @@ class TestLLMAsync:
             await llm.execute("provider_exception", make_request(), provider)
         assert error.value is original
         assert error.value.__cause__ is cause
+
+    async def test_execute_rejects_json_past_nesting_limit(self) -> None:
+        at_limit = _nested(128)
+        past_limit = _nested(129)
+
+        accepted = await llm.execute("nested_at_limit", LLMRequest({}, at_limit), lambda _request: at_limit)
+        assert accepted == at_limit
+
+        with pytest.raises(ValueError, match="exceeded maximum JSON nesting depth"):
+            LLMRequest({}, past_limit)
+        with pytest.raises(ValueError, match="exceeded maximum JSON nesting depth"):
+            LLMRequest({"x-nested": past_limit}, {})
+        with pytest.raises(ValueError, match="exceeded maximum JSON nesting depth"):
+            AnnotatedLLMRequest([], extra={"nested": _nested(100_000)})
+        with pytest.raises(RuntimeError, match="exceeded maximum JSON nesting depth"):
+            await llm.execute("nested_response", make_request(), lambda _request: past_limit)
+
+        assert await llm.execute("post_nested_response", make_request(), lambda _request: {"ok": True}) == {"ok": True}
 
     @pytest.mark.parametrize("async_provider", [False, True])
     @pytest.mark.parametrize("output", [None, ["text", 42, True, {"content": "ok"}]])

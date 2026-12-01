@@ -57,6 +57,17 @@ def _tool_event(events, name: str, scope_category: str) -> ScopeEvent:
     )
 
 
+def _nested(levels: int) -> Json:
+    value: Json = {"leaf": 1}
+    for level in range(1, levels):
+        value = {"n": value} if level % 2 else [value]
+    return value
+
+
+async def _execute_nested(args: Json, result: Json) -> None:
+    await tools.execute("nested_from_thread", args, lambda _args: ToolExecutionResult(result))
+
+
 class TestTools:
     def test_call_and_call_end(self) -> None:
         handle = tools.call("my_tool", {"input": "data"})
@@ -257,6 +268,40 @@ class TestToolsAsync:
             "first": {"value": True},
             "second": {"value": True},
         }
+
+    async def test_execute_rejects_json_past_nesting_limit(self) -> None:
+        at_limit = _nested(128)
+        past_limit = _nested(129)
+
+        accepted = await tools.execute("nested_at_limit", at_limit, lambda _args: ToolExecutionResult(at_limit))
+        assert accepted.result == at_limit
+
+        with pytest.raises(ValueError, match="exceeded maximum JSON nesting depth"):
+            await tools.execute("nested_args", past_limit, lambda _args: ToolExecutionResult({}))
+        with pytest.raises(RuntimeError, match="exceeded maximum JSON nesting depth"):
+            await tools.execute("nested_result", {}, lambda _args: ToolExecutionResult(past_limit))
+        with pytest.raises(ValueError, match="exceeded maximum JSON nesting depth"):
+            await tools.execute("nested_metadata", {}, lambda _args: ToolExecutionResult({}), metadata=past_limit)
+
+        result = await tools.execute("post_nested_result", {}, lambda _args: ToolExecutionResult({"status": "ok"}))
+        assert result.result == {"status": "ok"}
+
+    @pytest.mark.parametrize("position", ["args", "result"])
+    async def test_execute_rejects_deeply_nested_json_from_thread(self, position: str) -> None:
+        deep = _nested(100_000)
+
+        def execute() -> BaseException | None:
+            args, result = (deep, {}) if position == "args" else ({}, deep)
+            try:
+                asyncio.run(_execute_nested(args, result))
+            except (ValueError, RuntimeError) as error:
+                return error
+            return None
+
+        error = await asyncio.to_thread(execute)
+
+        assert error is not None
+        assert "exceeded maximum JSON nesting depth" in str(error)
 
     async def test_execute_returns_string(self) -> None:
         def func(_args: Json) -> ToolExecutionResult[str]:
