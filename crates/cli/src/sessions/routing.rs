@@ -308,13 +308,13 @@ impl<'a> SessionEventApplier<'a> {
         }
     }
 
-    async fn is_finished_child_session(&self, session: &Session) -> bool {
+    async fn is_finished_child_session(&self, session: &Session, agent_kind: AgentKind) -> bool {
         session.is_empty()
-            && self
-                .alignment
-                .lock()
-                .await
-                .is_finished_child(&session.session_id, self.owner)
+            && self.alignment.lock().await.is_finished_child(
+                &session.session_id,
+                self.owner,
+                agent_kind,
+            )
     }
 
     async fn dispatch(
@@ -401,7 +401,7 @@ impl<'a> SessionEventApplier<'a> {
             in_flight.session_mut().agent_kind = event_kind;
         }
         let finished_child = self
-            .is_finished_child_session(in_flight.session_mut())
+            .is_finished_child_session(in_flight.session_mut(), event_kind)
             .await;
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());

@@ -362,6 +362,7 @@ fn retirement_alias_cleanup_preserves_another_parents_replacement_route() {
         SessionAlias::new(
             "replacement-parent".into(),
             "child-thread".into(),
+            AgentKind::Codex,
             json!({}),
         ),
     );

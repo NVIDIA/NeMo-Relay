@@ -2823,6 +2823,7 @@ fn apply_start_alias_overrides_conflicting_subagent_id() {
     let alias = SessionAlias::new(
         "parent-session".into(),
         "child-session".into(),
+        AgentKind::Codex,
         json!({ "alias": "metadata" }),
     );
 
@@ -2940,7 +2941,7 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
         }
         manager.alignment.lock().await.insert_alias(
             "child-session".into(),
-            SessionAlias::new(root_id.into(), "worker".into(), json!({})),
+            SessionAlias::new(root_id.into(), "worker".into(), AgentKind::Codex, json!({})),
         );
         let mut aliased_response = child_response.clone();
         aliased_response["output"][0]["call_id"] = json!("aliased-tool");

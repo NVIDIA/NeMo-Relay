@@ -221,6 +221,7 @@ impl ProviderRequestExtractor for AnthropicCountTokensRequestExtractor {
 pub(crate) struct SessionAlias {
     pub(crate) parent_session_id: String,
     pub(crate) subagent_id: String,
+    agent_kind: AgentKind,
     authenticated_owner: Option<String>,
     // Metadata explains why this alias exists and is stamped on rewritten events. Phoenix traces
     // then stay filterable/debuggable even after the event has been moved under its parent scope.
@@ -230,10 +231,16 @@ pub(crate) struct SessionAlias {
 impl SessionAlias {
     // Builds the explicit child-session-to-parent-subagent mapping after an adapter has proven the
     // child session is not an independent root agent.
-    pub(crate) fn new(parent_session_id: String, subagent_id: String, metadata: Value) -> Self {
+    pub(crate) fn new(
+        parent_session_id: String,
+        subagent_id: String,
+        agent_kind: AgentKind,
+        metadata: Value,
+    ) -> Self {
         Self {
             parent_session_id,
             subagent_id,
+            agent_kind,
             authenticated_owner: None,
             metadata,
         }
@@ -312,6 +319,7 @@ pub(crate) struct SessionAlignmentState {
 #[derive(Debug)]
 struct FinishedChild {
     owner: Option<String>,
+    agent_kind: AgentKind,
     finished_at: Instant,
 }
 
@@ -332,13 +340,25 @@ impl SessionAlignmentState {
         self.aliases.get(session_id).cloned()
     }
 
-    pub(crate) fn is_finished_child(&self, session_id: &str, owner: Option<&str>) -> bool {
-        self.is_finished_child_at(session_id, owner, Instant::now())
+    pub(crate) fn is_finished_child(
+        &self,
+        session_id: &str,
+        owner: Option<&str>,
+        agent_kind: AgentKind,
+    ) -> bool {
+        self.is_finished_child_at(session_id, owner, agent_kind, Instant::now())
     }
 
-    fn is_finished_child_at(&self, session_id: &str, owner: Option<&str>, now: Instant) -> bool {
+    fn is_finished_child_at(
+        &self,
+        session_id: &str,
+        owner: Option<&str>,
+        agent_kind: AgentKind,
+        now: Instant,
+    ) -> bool {
         self.finished_children.get(session_id).is_some_and(|child| {
-            now.saturating_duration_since(child.finished_at) < FINISHED_CHILD_RETENTION
+            child.agent_kind == agent_kind
+                && now.saturating_duration_since(child.finished_at) < FINISHED_CHILD_RETENTION
                 && !matches!(
                     (owner, child.owner.as_deref()),
                     (Some(owner), Some(child_owner)) if owner != child_owner
@@ -350,7 +370,7 @@ impl SessionAlignmentState {
         self.finished_children.remove(session_id);
     }
 
-    fn finish_child(&mut self, child_session_id: String, owner: Option<String>) {
+    fn finish_child(&mut self, child_session_id: String, alias: SessionAlias) {
         if !self.finished_children.contains_key(&child_session_id)
             && self.finished_children.len() >= FINISHED_CHILD_CAPACITY
             && let Some(oldest) = self
@@ -364,7 +384,8 @@ impl SessionAlignmentState {
         self.finished_children.insert(
             child_session_id,
             FinishedChild {
-                owner,
+                owner: alias.authenticated_owner,
+                agent_kind: alias.agent_kind,
                 finished_at: Instant::now(),
             },
         );
@@ -372,7 +393,7 @@ impl SessionAlignmentState {
 
     fn retire_alias(&mut self, child_session_id: &str) {
         if let Some(alias) = self.aliases.remove(child_session_id) {
-            self.finish_child(child_session_id.to_owned(), alias.authenticated_owner);
+            self.finish_child(child_session_id.to_owned(), alias);
         }
     }
 
@@ -525,7 +546,7 @@ impl SessionAlignmentState {
             })
             .collect();
         for (child_session_id, alias) in finished {
-            self.finish_child(child_session_id, alias.authenticated_owner);
+            self.finish_child(child_session_id, alias);
         }
         self.pending_subagents.retain(|_, route| {
             !(route.pending.parent_session_id() == parent_session_id

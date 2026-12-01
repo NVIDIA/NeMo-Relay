@@ -966,6 +966,47 @@ async fn late_work_overlapping_a_finished_child_session_call_opens_no_turn() {
     }
 }
 
+#[tokio::test]
+async fn finished_child_session_recall_requires_the_same_harness() {
+    for via_hook in [false, true] {
+        let manager = SessionManager::new(session_test_config());
+        let parent = format!("alias-other-harness-parent-{via_hook}");
+        let child = format!("alias-other-harness-child-{via_hook}");
+        finish_codex_child_session(&manager, &parent, &child).await;
+
+        if via_hook {
+            apply_claude_hook_as(
+                &manager,
+                "lineage-owner",
+                json!({
+                    "session_id": child, "hook_event_name": "UserPromptSubmit",
+                    "prompt": "start unrelated work"
+                }),
+            )
+            .await
+            .unwrap();
+            assert!(
+                manager.inner.lock().await[&child].root_turn.is_open(),
+                "{child}"
+            );
+        } else {
+            let prep = manager
+                .prepare_gateway_call(
+                    &HeaderMap::new(),
+                    llm_start_with_messages_task(&child, "start unrelated work"),
+                )
+                .await
+                .unwrap();
+            manager
+                .finish_gateway_call(&prep.context, prep.session_finish)
+                .await;
+            assert!(prep.owner_subagent_id.is_none(), "{child}");
+            assert!(prep.record_task_response, "{child}");
+        }
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
 fn count_tool_guardrail_runs(name: &'static str) -> (Arc<AtomicUsize>, ToolGuardrailCleanup) {
     let runs = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&runs);

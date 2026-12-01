@@ -1465,11 +1465,11 @@ impl SessionManager {
 
     async fn recall_finished_child(&self, session: &mut Session, start: &mut LlmGatewayStart) {
         if session.is_empty()
-            && self
-                .alignment
-                .lock()
-                .await
-                .is_finished_child(&session.session_id, None)
+            && self.alignment.lock().await.is_finished_child(
+                &session.session_id,
+                None,
+                session.agent_kind,
+            )
         {
             let child = start
                 .subagent_id
