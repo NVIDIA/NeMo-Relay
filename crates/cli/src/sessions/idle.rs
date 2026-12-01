@@ -272,7 +272,7 @@ impl IdleSessionCleanup<'_> {
                 }
             }
             let empty = session.is_empty();
-            let closed_subagent_ids = in_flight.remember_closed_subagents().await;
+            let closed_subagent_ids = in_flight.remember_closed_subagents(None).await;
             let (session_gate, activity) = if empty {
                 released_owner_ids.insert(session_id.clone());
                 in_flight.discard()

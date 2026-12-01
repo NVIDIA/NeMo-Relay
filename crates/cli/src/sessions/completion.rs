@@ -54,6 +54,10 @@ impl CompletionCache {
             }
         }
     }
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.entries.len()
+    }
     pub(super) fn contains(&mut self, key: &CompletionKey) -> bool {
         self.expire(Instant::now());
         self.entries.contains_key(key)

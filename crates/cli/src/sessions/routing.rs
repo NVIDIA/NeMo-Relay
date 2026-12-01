@@ -46,9 +46,12 @@ struct SubagentClosures {
 }
 
 impl SubagentClosures {
-    async fn remember(&self, session_id: &str, closed: &[String]) {
+    async fn remember(&self, session_id: &str, closed: &[String], ended: Option<&str>) {
         let mut completions = self.completions.lock().await;
-        for identifier in closed {
+        for identifier in closed
+            .iter()
+            .filter(|identifier| ended != Some(identifier.as_str()))
+        {
             completions.record_closed_child(
                 self.owner.as_deref(),
                 session_id,
@@ -133,12 +136,12 @@ impl InFlightSession {
             .collect()
     }
 
-    pub(super) async fn remember_closed_subagents(&mut self) -> Vec<String> {
+    pub(super) async fn remember_closed_subagents(&mut self, ended: Option<&str>) -> Vec<String> {
         let closed = self.closed_subagent_identifiers();
         if let Some(closures) = &self.subagent_closures
             && !closed.is_empty()
         {
-            closures.remember(&self.session_id, &closed).await;
+            closures.remember(&self.session_id, &closed, ended).await;
         }
         closed
     }
@@ -231,7 +234,7 @@ impl Drop for InFlightSession {
                 && !closed_subagent_identifiers.is_empty()
             {
                 closures
-                    .remember(&session_id, &closed_subagent_identifiers)
+                    .remember(&session_id, &closed_subagent_identifiers, None)
                     .await;
                 let mut alignment = closures.alignment.lock().await;
                 for identifier in closed_subagent_identifiers {
@@ -399,6 +402,7 @@ impl<'a> SessionEventApplier<'a> {
         }
         let finished_child = self.is_finished_child_session(session_id, created).await;
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
+        let ended_child = ended_subagent(&event, completion_key.is_some());
         let (result, gated_tool_start) = Self::dispatch(
             in_flight.session_mut(),
             event,
@@ -408,7 +412,7 @@ impl<'a> SessionEventApplier<'a> {
         )
         .await;
         let closed_subagents = in_flight
-            .remember_closed_subagents()
+            .remember_closed_subagents(ended_child.as_deref().filter(|_| result.is_ok()))
             .await
             .into_iter()
             .map(|identifier| (session_id.to_string(), identifier))
@@ -448,6 +452,13 @@ impl<'a> SessionEventApplier<'a> {
             session_gate,
             activity,
         })
+    }
+}
+
+fn ended_subagent(event: &NormalizedEvent, recorded: bool) -> Option<String> {
+    match event {
+        NormalizedEvent::SubagentEnded(ended) if recorded => Some(ended.subagent_id.clone()),
+        _ => None,
     }
 }
 

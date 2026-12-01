@@ -999,3 +999,12 @@ async fn finished_subagent_tool_start_for_a_recovered_call_skips_guardrails() {
     assert_eq!(runs.load(Ordering::SeqCst), before);
     manager.close_all("test_shutdown").await.unwrap();
 }
+
+#[tokio::test]
+async fn explicitly_ended_subagent_keeps_one_completion_record() {
+    let manager = SessionManager::new(session_test_config());
+    finish_claude_worker(&manager, "finished-one-record", true, true).await;
+
+    assert_eq!(manager.completions.lock().await.len(), 1);
+    manager.close_all("test_shutdown").await.unwrap();
+}
