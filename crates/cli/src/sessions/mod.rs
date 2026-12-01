@@ -1478,8 +1478,7 @@ impl SessionManager {
         {
             let child = start
                 .subagent_id
-                .get_or_insert_with(|| session.session_id.clone())
-                .clone();
+                .get_or_insert_with(|| session.session_id.clone());
             session.recall_finished_subagent(child);
             return;
         }
@@ -1510,7 +1509,7 @@ impl SessionManager {
             session.agent_kind,
             child,
         ) {
-            session.recall_finished_subagent(child.to_owned());
+            session.recall_finished_subagent(child);
         }
     }
 
@@ -2170,10 +2169,15 @@ impl Session {
         ))
     }
 
-    fn recall_finished_subagent(&mut self, id: String) {
-        if !self.subagents.contains_key(&id) && !self.retiring_subagents.contains_key(&id) {
-            self.completed_subagents.insert(id);
+    fn recall_finished_subagent(&mut self, id: &str) {
+        if !self.subagents.contains_key(id) && !self.retiring_subagents.contains_key(id) {
+            self.completed_subagents.insert(id.to_owned());
         }
+    }
+
+    fn has_finished_child(&self, event: &NormalizedEvent, child: Option<&str>) -> bool {
+        !matches!(event, NormalizedEvent::SubagentStarted(_))
+            && child.is_some_and(|id| self.completed_subagents.contains(id))
     }
 
     fn begin_gateway_call(&mut self) {
@@ -2224,15 +2228,6 @@ impl Session {
         event: NormalizedEvent,
     ) -> Result<Option<SubscriberDelivery>, CliError> {
         let child = completion::hook_child(&event);
-        // Finished children may deliver delayed hooks, including the hint preceding Stop.
-        // Divert the entire event before it can revive a parent turn or refresh the idle clock.
-        if !matches!(&event, NormalizedEvent::SubagentStarted(_))
-            && child
-                .as_ref()
-                .is_some_and(|id| self.completed_subagents.contains(id))
-        {
-            return self.apply_finished_child(event).await;
-        }
         self.touch_activity();
         self.touch_subagent_activity(child.as_deref());
         let stack = self.scope_stack.clone();
@@ -2284,6 +2279,15 @@ impl Session {
         let NormalizedEvent::ToolStarted(event) = event else {
             return Ok(None);
         };
+        if self
+            .recovered_tool_completions
+            .contains(&completion::recovered_tool_key(
+                &self.session_id,
+                &event.tool_call_id,
+            ))
+        {
+            return Ok(None);
+        }
         let (_, rewrite) = TASK_SCOPE_STACK
             .scope(
                 self.scope_stack.clone(),

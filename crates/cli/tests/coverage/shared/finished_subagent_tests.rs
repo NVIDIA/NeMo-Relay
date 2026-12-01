@@ -907,3 +907,95 @@ async fn live_session_with_a_finished_child_id_keeps_its_model_calls() {
     assert_eq!(prep.parent.as_ref().unwrap().uuid, turn);
     manager.close_all("test_shutdown").await.unwrap();
 }
+
+fn count_tool_guardrail_runs(name: &'static str) -> (Arc<AtomicUsize>, ToolGuardrailCleanup) {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&runs);
+    let _ = deregister_tool_conditional_execution_guardrail(name);
+    register_tool_conditional_execution_guardrail(
+        name,
+        1,
+        Arc::new(move |_, _| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Ok(None) })
+        }),
+    )
+    .unwrap();
+    (runs, ToolGuardrailCleanup(name))
+}
+
+#[tokio::test]
+async fn repeated_finished_subagent_tool_start_runs_guardrails_once() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (runs, _cleanup) = count_tool_guardrail_runs("cli-session-finished-subagent-repeat");
+
+    for (announced, stopped) in FINISHED_WORKER_STATES {
+        let session_id = format!("finished-repeat-{announced}-{stopped}");
+        let manager = SessionManager::new(session_test_config());
+        finish_claude_worker(&manager, &session_id, announced, stopped).await;
+        let before = runs.load(Ordering::SeqCst);
+
+        for _ in 0..2 {
+            apply_claude_hook(
+                &manager,
+                late_worker_hook(&session_id, "PreToolUse", "Bash"),
+            )
+            .await
+            .unwrap();
+        }
+
+        assert_eq!(runs.load(Ordering::SeqCst) - before, 1, "{session_id}");
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn finished_subagent_tool_start_for_a_recovered_call_skips_guardrails() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (runs, _cleanup) = count_tool_guardrail_runs("cli-session-finished-subagent-recovered");
+    let manager = SessionManager::new(session_test_config());
+    let root = "finished-recovered-root";
+    let child = "finished-recovered-child";
+    let tool_start = json!({
+        "session_id": root, "hook_event_name": "PreToolUse", "agent_id": child,
+        "tool_use_id": "recovered-call", "tool_name": "mcp__fixture__tool", "tool_input": {},
+    });
+    for payload in [
+        json!({"session_id": root, "hook_event_name": "UserPromptSubmit"}),
+        json!({"session_id": root, "hook_event_name": "SubagentStart", "agent_id": child}),
+        tool_start.clone(),
+    ] {
+        apply_owned_codex_hook(&manager, payload).await;
+    }
+    let mut start = llm_start_with_content(
+        root,
+        "openai.responses",
+        "gpt-test",
+        json!({
+            "client_metadata": {"thread_id": root, "x-codex-installation-id": "fixture"},
+            "input": [{
+                "type": "function_call_output", "call_id": "recovered-call",
+                "output": "error: fixture failed"
+            }],
+        }),
+    );
+    start.subagent_id = Some(child.into());
+    let prep = manager
+        .prepare_gateway_call(&HeaderMap::new(), start)
+        .await
+        .unwrap();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+    apply_owned_codex_hook(
+        &manager,
+        json!({"session_id": root, "hook_event_name": "SubagentStop", "agent_id": child}),
+    )
+    .await;
+    let before = runs.load(Ordering::SeqCst);
+
+    apply_owned_codex_hook(&manager, tool_start).await;
+
+    assert_eq!(runs.load(Ordering::SeqCst), before);
+    manager.close_all("test_shutdown").await.unwrap();
+}
