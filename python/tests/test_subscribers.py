@@ -148,6 +148,61 @@ class TestSubscribers:
         )
         assert completed.returncode == 0, completed.stderr
 
+    @pytest.mark.skipif(not hasattr(os, "fork"), reason="requires os.fork")
+    def test_fork_does_not_wait_for_continued_parent_publication(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import os
+            import threading
+
+            import nemo_relay
+            from nemo_relay import scope, subscribers
+
+            captured = threading.Event()
+            delivered = threading.Event()
+            release = threading.Event()
+            forks = []
+
+            def sink(event):
+                if event.name == "fork-continued-parent":
+                    forks.append(nemo_relay.fork_scope_stack())
+                    captured.set()
+                    release.wait(5)
+                elif event.name == "fork-continued-child":
+                    delivered.set()
+
+            subscribers.register("fork-continued-sink", sink)
+            scope.event("fork-continued-parent")
+            assert captured.wait(2)
+            with nemo_relay.use_scope_stack(forks[0]):
+                child = os.fork()
+                if child == 0:
+                    scope.event("fork-continued-child")
+
+                    async def flush():
+                        await asyncio.wait_for(subscribers.flush_async(), timeout=1)
+
+                    try:
+                        asyncio.run(flush())
+                    except BaseException:
+                        os._exit(42)
+                    os._exit(0 if delivered.is_set() else 43)
+
+            _, status = os.waitpid(child, 0)
+            release.set()
+            os._exit(os.waitstatus_to_exitcode(status))
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert completed.returncode == 0, completed.stderr
+
     def test_concurrent_cancelled_async_flushes_share_one_bridge_thread(self) -> None:
         script = textwrap.dedent(
             """
