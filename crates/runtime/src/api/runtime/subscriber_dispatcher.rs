@@ -179,6 +179,8 @@ pub(crate) type EventTransformFn = Box<
     dyn FnOnce(Event) -> Pin<Box<dyn Future<Output = Event> + Send + 'static>> + Send + 'static,
 >;
 
+pub(crate) type EventObserverFn = Box<dyn FnOnce(&Event) + Send>;
+
 /// Completion receipt for one queued subscriber delivery.
 ///
 /// Unlike [`flush_subscribers`], this receipt waits only for sanitizer and
@@ -228,6 +230,11 @@ mod native {
     };
     use crate::error::FlowError;
 
+    pub(super) enum DeliveryCompletion {
+        Acknowledge(tokio::sync::oneshot::Sender<()>),
+        Observe(EventObserverFn),
+    }
+
     pub(super) enum DispatcherMessage {
         Deliver {
             event: Box<Event>,
@@ -238,7 +245,7 @@ mod native {
             scope_stack: ScopeStackHandle,
             publication_context: Option<PublicationContext>,
             lineage: Option<PublicationPermit>,
-            completion: Option<tokio::sync::oneshot::Sender<()>>,
+            completion: Option<DeliveryCompletion>,
         },
         Flush {
             done: Sender<()>,
@@ -763,6 +770,7 @@ mod native {
 
     pub(super) fn dispatch_sanitized_event_with_delivery(
         mut event: Event,
+        transform: Option<EventTransformFn>,
         sanitizers: Vec<Guardrail<EventSanitizeFn>>,
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
@@ -792,14 +800,14 @@ mod native {
         let (completion_tx, completion) = tokio::sync::oneshot::channel();
         let message = DispatcherMessage::Deliver {
             event: Box::new(event),
-            transform: None,
+            transform,
             injectors,
             sanitizers,
             subscribers: subscribers.to_vec(),
             scope_stack,
             publication_context: current_publication_context(),
             lineage: None,
-            completion: Some(completion_tx),
+            completion: Some(DeliveryCompletion::Acknowledge(completion_tx)),
         };
         if !enqueue_dispatch_message(message) {
             return Err(FlowError::Internal(
@@ -814,8 +822,9 @@ mod native {
         sanitizers: Vec<Guardrail<EventSanitizeFn>>,
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
+        observer: Option<EventObserverFn>,
     ) -> bool {
-        if subscribers.is_empty() {
+        if subscribers.is_empty() && observer.is_none() {
             return true;
         }
         let Some(scope_stack) = immutable_scope_stack(&scope_stack) else {
@@ -844,7 +853,7 @@ mod native {
             scope_stack,
             publication_context: current_publication_context(),
             lineage: None,
-            completion: None,
+            completion: observer.map(DeliveryCompletion::Observe),
         };
         enqueue_dispatch_message(message)
     }
@@ -855,6 +864,7 @@ mod native {
         sanitizers: Vec<Guardrail<EventSanitizeFn>>,
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
+        observer: Option<EventObserverFn>,
     ) -> bool {
         let Some(scope_stack) = immutable_scope_stack(&scope_stack) else {
             return false;
@@ -882,7 +892,7 @@ mod native {
             scope_stack,
             publication_context: current_publication_context(),
             lineage: None,
-            completion: None,
+            completion: observer.map(DeliveryCompletion::Observe),
         };
         enqueue_dispatch_message(message)
     }
@@ -1270,22 +1280,33 @@ mod native {
                 lineage: permit,
                 completion,
             } => {
-                let nested_publications = with_publication_lineage(Arc::clone(&lineage), || {
-                    deliver_event(
-                        event,
-                        transform,
-                        injectors,
-                        sanitizers,
-                        subscribers,
-                        scope_stack,
-                        publication_context,
-                    )
-                });
+                let (sanitized, nested_publications) =
+                    with_publication_lineage(Arc::clone(&lineage), || {
+                        deliver_event(
+                            event,
+                            transform,
+                            injectors,
+                            sanitizers,
+                            subscribers,
+                            scope_stack,
+                            publication_context,
+                        )
+                    });
+                let acknowledge = match completion {
+                    Some(DeliveryCompletion::Acknowledge(sender)) => Some(sender),
+                    Some(DeliveryCompletion::Observe(observer)) => {
+                        if let Some(event) = sanitized.as_ref() {
+                            observer(event);
+                        }
+                        None
+                    }
+                    None => None,
+                };
                 drop(permit);
                 for publication in nested_publications {
                     handle_message(publication, state, Some(&lineage));
                 }
-                if let Some(completion) = completion {
+                if let Some(completion) = acknowledge {
                     let _ = completion.send(());
                 }
             }
@@ -1315,7 +1336,7 @@ mod native {
         subscribers: Vec<EventSubscriberFn>,
         scope_stack: ScopeStackHandle,
         publication_context: Option<PublicationContext>,
-    ) -> Vec<DispatcherMessage> {
+    ) -> (Option<Event>, Vec<DispatcherMessage>) {
         let previous_scope_stack = capture_thread_scope_stack();
         set_thread_scope_stack(scope_stack);
         let _dispatch_guard = DispatchGuard::enter();
@@ -1326,10 +1347,10 @@ mod native {
             sanitizers,
             publication_context,
         );
-        if let Some(event) = event {
+        if let Some(event) = event.as_ref() {
             let deliver = || {
                 for subscriber in subscribers {
-                    if catch_unwind(AssertUnwindSafe(|| subscriber(&event))).is_err() {
+                    if catch_unwind(AssertUnwindSafe(|| subscriber(event))).is_err() {
                         log::error!(
                             target: "nemo_relay.runtime",
                             event = "subscriber_callback_panicked";
@@ -1350,7 +1371,7 @@ mod native {
             }
         }
         restore_thread_scope_stack(previous_scope_stack);
-        nested_publications
+        (event, nested_publications)
     }
 
     fn run_with_nested_publication_buffer<F: Future>(
@@ -1669,11 +1690,18 @@ pub fn dispatch_sanitized_event(
 
 pub(crate) fn dispatch_sanitized_event_with_delivery(
     event: Event,
+    transform: Option<EventTransformFn>,
     sanitizers: Vec<Guardrail<EventSanitizeFn>>,
     subscribers: &[EventSubscriberFn],
     scope_stack: ScopeStackHandle,
 ) -> Result<SubscriberDelivery> {
-    native::dispatch_sanitized_event_with_delivery(event, sanitizers, subscribers, scope_stack)
+    native::dispatch_sanitized_event_with_delivery(
+        event,
+        transform,
+        sanitizers,
+        subscribers,
+        scope_stack,
+    )
 }
 
 /// Publish a stream-finalization event at its reserved FIFO position.
@@ -1682,8 +1710,9 @@ pub(crate) fn dispatch_reserved_sanitized_event(
     sanitizers: Vec<Guardrail<EventSanitizeFn>>,
     subscribers: &[EventSubscriberFn],
     scope_stack: ScopeStackHandle,
+    observer: Option<EventObserverFn>,
 ) -> bool {
-    native::dispatch_reserved_sanitized_event(event, sanitizers, subscribers, scope_stack)
+    native::dispatch_reserved_sanitized_event(event, sanitizers, subscribers, scope_stack, observer)
 }
 
 /// Queue a snapshot for a middleware-specific asynchronous transformation,
@@ -1695,7 +1724,33 @@ pub(crate) fn dispatch_transformed_event(
     subscribers: &[EventSubscriberFn],
     scope_stack: ScopeStackHandle,
 ) -> bool {
-    native::dispatch_transformed_event(event, transform, sanitizers, subscribers, scope_stack)
+    dispatch_observed_transformed_event(
+        event,
+        transform,
+        sanitizers,
+        subscribers,
+        scope_stack,
+        None,
+    )
+}
+
+/// Queue a transform with an optional internal observer of the final sanitized event.
+pub(crate) fn dispatch_observed_transformed_event(
+    event: Event,
+    transform: EventTransformFn,
+    sanitizers: Vec<Guardrail<EventSanitizeFn>>,
+    subscribers: &[EventSubscriberFn],
+    scope_stack: ScopeStackHandle,
+    observer: Option<EventObserverFn>,
+) -> bool {
+    native::dispatch_transformed_event(
+        event,
+        transform,
+        sanitizers,
+        subscribers,
+        scope_stack,
+        observer,
+    )
 }
 
 /// Register a FIFO barrier for async work that will queue a subscriber event.

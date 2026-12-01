@@ -337,7 +337,7 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
             ]
         });
         manager
-            .record_gateway_response_hints(&parent.context, Cow::Borrowed(&parent_response))
+            .record_gateway_response_hints(&parent.context, Cow::Borrowed(&parent_response), None)
             .await;
         manager
             .finish_gateway_call(&parent.context, parent.session_finish)
@@ -369,6 +369,7 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
                         {"type": "tool_use", "id": "late-worker-tool", "name": "Bash", "input": {}}
                     ]
                 })),
+                None,
             )
             .await;
         manager
@@ -1457,6 +1458,7 @@ async fn finished_subagent_tool_start_without_arguments_is_checked_with_its_hint
                 "type": "function_call", "call_id": "late-tool", "name": TOOL,
                 "arguments": "{\"command\":\"ls\"}"
             }]})),
+            None,
         )
         .await;
     apply_claude_hook(

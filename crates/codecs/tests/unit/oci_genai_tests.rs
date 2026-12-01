@@ -921,9 +921,11 @@ fn test_unmodeled_response_fields_preserved_in_extra() {
         "modelId": DEDICATED_ENDPOINT,
         "modelVersion": "1.0",
         "futureEnvelopeField": {"nested": true},
+        "reasoning_parts": "envelope extension",
         "chatResponse": {
             "apiFormat": "GENERIC",
             "timeCreated": "2026-07-27T17:27:25.871Z",
+            "reasoning_parts": "response extension",
             "choices": [{
                 "index": 0,
                 "message": {
@@ -950,6 +952,11 @@ fn test_unmodeled_response_fields_preserved_in_extra() {
     assert_eq!(
         annotated.extra.get("futureEnvelopeField"),
         Some(&json!({"nested": true}))
+    );
+    assert!(!annotated.extra.contains_key("reasoning_parts"));
+    assert_eq!(
+        serde_json::to_value(&annotated).unwrap()["reasoning_parts"],
+        json!([{"type": "text", "text": "chain of thought"}])
     );
     // Choice- and message-level unmodeled fields are namespaced by origin.
     assert_eq!(

@@ -42,8 +42,16 @@ type PiiRedactionLocalModelConfig struct {
 	MaxLatencyMS    *int32 `json:"max_latency_ms,omitempty"`
 }
 
+// PiiRedactionDocumentTarget selects values in one managed LLM telemetry document.
+type PiiRedactionDocumentTarget struct {
+	Document string   `json:"document"`
+	Paths    []string `json:"paths,omitempty"`
+	Globs    []string `json:"globs,omitempty"`
+}
+
 // PiiRedactionConfig is the canonical Go shape for the PII redaction plugin config document.
 type PiiRedactionConfig struct {
+	Targets    []PiiRedactionDocumentTarget  `json:"targets,omitempty"`
 	Version    uint32                        `json:"version,omitempty"`
 	Mode       string                        `json:"mode,omitempty"`
 	Input      bool                          `json:"input"`

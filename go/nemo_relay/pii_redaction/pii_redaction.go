@@ -17,6 +17,9 @@ type LocalModelConfig = nemo_relay.PiiRedactionLocalModelConfig
 // ComponentSpec wraps PII redaction config as a top-level plugin component.
 type ComponentSpec = nemo_relay.PiiRedactionComponentSpec
 
+// DocumentTarget selects from one managed LLM telemetry document.
+type DocumentTarget = nemo_relay.PiiRedactionDocumentTarget
+
 // ConfigPolicy controls how PII redaction validation handles unsupported input.
 type ConfigPolicy = nemo_relay.ConfigPolicy
 

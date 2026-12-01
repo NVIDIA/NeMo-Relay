@@ -34,6 +34,11 @@ pub struct NormalizedEdits<'a> {
 /// layout, edit provenance, and validation. Each operation may independently
 /// return `Ok(None)` when unsupported; callers must omit the payload on failure.
 pub trait LlmRequestRedaction: Send + Sync {
+    /// Whether this codec can safely map explicit normalized targets for this request.
+    fn covers_normalized_input(&self, _original: &LlmRequest) -> bool {
+        false
+    }
+
     /// Apply source-anchored edits, preserving unaffected provider fields.
     ///
     /// Return a payload only when all edits can be represented without moving
@@ -63,6 +68,13 @@ pub trait LlmRequestRedaction: Send + Sync {
 /// example, additional choices), or reject edits that could leave it unsanitized.
 /// Unsupported operations default to omission, independently of codec identity.
 pub trait LlmResponseRedaction: Send + Sync {
+    /// Whether normalized output edits can account for every modeled output
+    /// in this particular response, including explicit reasoning sources.
+    /// Explicit normalized policies omit the event payload without this assurance.
+    fn covers_normalized_output(&self, _original: &Json) -> bool {
+        false
+    }
+
     /// Apply anchored edits to the original response, validating the result.
     fn edit_response(&self, _original: &Json, _edits: NormalizedEdits<'_>) -> Result<Option<Json>> {
         Ok(None)

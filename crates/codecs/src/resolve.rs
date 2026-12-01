@@ -167,6 +167,46 @@ fn descriptor_for(surface: ProviderSurface) -> &'static ProviderSurfaceDescripto
 }
 
 impl ProviderSurface {
+    fn request_detection_hint(self) -> Option<&'static str> {
+        match self {
+            Self::AnthropicMessages => Some("anthropic"),
+            Self::OCIGenAI => Some("oci"),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn matches_request(self, body: &Json) -> bool {
+        body.as_object().is_some_and(|body| {
+            (descriptor_for(self).detect_request)(body, self.request_detection_hint())
+        })
+    }
+
+    /// Whether shape detection agrees with this configured fallback codec.
+    #[must_use]
+    pub fn matches_detected_request(self, body: &Json) -> bool {
+        detect_request_surface_with_hint(body, self.request_detection_hint()) == Some(self)
+    }
+
+    pub(crate) fn matches_response(self, response: &Json) -> bool {
+        let Some(body) = response.as_object() else {
+            return false;
+        };
+        // A bare OCI GENERIC response has both its own apiFormat and Chat's
+        // choices array. The active OCI codec accounts for those same choices.
+        (descriptor_for(self).detect_response)(body)
+            && BUILTIN_PROVIDER_SURFACES.iter().all(|other| {
+                other.surface == self
+                    || !(other.detect_response)(body)
+                    || (self == Self::OCIGenAI
+                        && other.surface == Self::OpenAIChat
+                        && !body.contains_key("chatResponse")
+                        && body
+                            .get("apiFormat")
+                            .and_then(Json::as_str)
+                            .is_some_and(|format| format.eq_ignore_ascii_case("generic")))
+            })
+    }
+
     /// The canonical codec name for this surface (e.g. `"openai_chat"`).
     #[must_use]
     pub fn codec_name(self) -> &'static str {

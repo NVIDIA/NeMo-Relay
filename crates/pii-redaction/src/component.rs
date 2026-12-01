@@ -68,13 +68,46 @@ impl From<ComponentSpec> for PluginComponentSpec {
     }
 }
 
+/// A document against which an explicit managed LLM selector is evaluated.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub enum TargetDocument {
+    /// Serialized request annotation.
+    #[serde(rename = "llm.request.normalized")]
+    RequestNormalized,
+    /// Provider request body (without headers).
+    #[serde(rename = "llm.request.provider")]
+    RequestProvider,
+    /// Serialized response annotation.
+    #[serde(rename = "llm.response.normalized")]
+    ResponseNormalized,
+    /// Provider response body, or finalized aggregate for streams.
+    #[serde(rename = "llm.response.provider")]
+    ResponseProvider,
+}
+
+/// Exact and recursive selectors for one recording document.
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentTarget {
+    /// Document root used to resolve all selectors in this group.
+    pub document: TargetDocument,
+    /// Exact RFC 6901 pointers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    /// Pointer globs with whole-segment wildcards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub globs: Vec<String>,
+}
+
 /// Canonical config document for the PII redaction component.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct PiiRedactionConfig {
     /// PII redaction config schema version.
     #[serde(default = "default_pii_redaction_config_version")]
     pub version: u32,
-    /// Backend mode: `builtin` or `local_model`.
+    /// Backend mode: `builtin`, `targeted`, or `local_model`.
     #[serde(default = "default_mode", skip_serializing_if = "is_default_mode")]
     #[schemars(schema_with = "mode_schema")]
     pub mode: String,
@@ -105,10 +138,12 @@ pub struct PiiRedactionConfig {
     #[schemars(schema_with = "codec_schema")]
     pub codec: Option<String>,
     /// Ordered redaction profiles. When present, legacy backend and surface
-    /// fields must be omitted and every enabled profile covers all supported
-    /// sanitization surfaces.
+    /// fields must be omitted. Targeted profiles apply to their named documents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profiles: Vec<PiiRedactionProfile>,
+    /// Document-scoped selectors for `mode = "targeted"`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<DocumentTarget>,
     /// Built-in backend settings used when `mode = "builtin"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtin: Option<BuiltinBackendConfig>,
@@ -133,6 +168,7 @@ impl Default for PiiRedactionConfig {
             priority: default_priority(),
             codec: None,
             profiles: Vec::new(),
+            targets: Vec::new(),
             builtin: None,
             local: None,
             policy: ConfigPolicy::default(),
@@ -146,13 +182,16 @@ pub struct PiiRedactionProfile {
     /// Whether this profile registers runtime sanitizers.
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// Backend mode: `builtin` or `local_model`.
+    /// Backend mode: `builtin`, `targeted`, or `local_model`.
     #[serde(default = "default_mode")]
     #[schemars(schema_with = "mode_schema")]
     pub mode: String,
     /// Guardrail priority. Lower values run earlier; array order breaks ties.
     #[serde(default = "default_priority")]
     pub priority: i32,
+    /// Document-scoped selectors for `mode = "targeted"`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<DocumentTarget>,
     /// Built-in backend settings used when `mode = "builtin"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtin: Option<BuiltinBackendConfig>,
@@ -167,6 +206,7 @@ impl Default for PiiRedactionProfile {
             enabled: true,
             mode: default_mode(),
             priority: default_priority(),
+            targets: Vec::new(),
             builtin: None,
             local: None,
         }
@@ -270,7 +310,7 @@ nemo_relay_runtime::editor_config! {
         mode => {
             label: "mode",
             kind: Enum,
-            values: ["builtin", "local_model"],
+            values: ["builtin", "targeted", "local_model"],
         },
         input => { label: "input", kind: Boolean },
         output => { label: "output", kind: Boolean },
@@ -285,6 +325,7 @@ nemo_relay_runtime::editor_config! {
             optional: true,
         },
         profiles => { label: "profiles", kind: List, list: &PII_REDACTION_PROFILE_LIST_ITEM },
+        targets => { label: "targets", kind: List, list: &DOCUMENT_TARGET_ITEM },
         builtin => {
             label: "builtin",
             kind: Section,
@@ -314,9 +355,10 @@ nemo_relay_runtime::editor_config! {
         mode => {
             label: "mode",
             kind: Enum,
-            values: ["builtin", "local_model"],
+            values: ["builtin", "targeted", "local_model"],
         },
         priority => { label: "priority", kind: Integer },
+        targets => { label: "targets", kind: List, list: &DOCUMENT_TARGET_ITEM },
         builtin => {
             label: "builtin",
             kind: Section,
@@ -333,6 +375,27 @@ nemo_relay_runtime::editor_config! {
         },
     }
 }
+
+nemo_relay_runtime::editor_config! {
+    impl DocumentTarget {
+        document => { label: "document", kind: Enum, values: ["llm.request.normalized", "llm.request.provider", "llm.response.normalized", "llm.response.provider"] },
+        paths => { label: "paths", kind: List, list: &nemo_relay_runtime::config_editor::STRING_LIST_ITEM },
+        globs => { label: "globs", kind: List, list: &nemo_relay_runtime::config_editor::STRING_LIST_ITEM },
+    }
+}
+
+static DOCUMENT_TARGET_ITEM: nemo_relay_runtime::config_editor::EditorListItemSpec =
+    nemo_relay_runtime::config_editor::EditorListItemSpec {
+        kind: nemo_relay_runtime::config_editor::EditorFieldKind::Section,
+        schema: Some(
+            <DocumentTarget as nemo_relay_runtime::config_editor::EditorConfig>::editor_schema,
+        ),
+        default: Some(
+            || serde_json::json!({"document": "llm.response.normalized", "globs": ["/reasoning_parts/*/text"]}),
+        ),
+        tagged_union: None,
+        list_item: None,
+    };
 
 fn pii_redaction_profile_editor_schema() -> &'static nemo_relay_runtime::config_editor::EditorSchema
 {
@@ -445,8 +508,12 @@ impl Plugin for PiiRedactionPlugin {
         ctx: &'a mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     ) -> Pin<Box<dyn Future<Output = PluginResult<()>> + Send + 'a>> {
         let parsed = parse_pii_redaction_config(plugin_config);
+        let has_profiles = plugin_config.contains_key("profiles");
         Box::pin(async move {
             let config = parsed?;
+            if has_profiles {
+                validate_profile_targets(&config).map_err(PluginError::InvalidConfig)?;
+            }
             register_pii_redaction_backend(config, ctx)
         })
     }
@@ -469,7 +536,11 @@ pub fn pii_redaction_config_schema() -> serde_json::Value {
 }
 
 fn mode_schema(generator: &mut schemars::r#gen::SchemaGenerator) -> schemars::schema::Schema {
-    string_enum_schema(generator, &["builtin", "local_model"], Some("builtin"))
+    string_enum_schema(
+        generator,
+        &["builtin", "targeted", "local_model"],
+        Some("builtin"),
+    )
 }
 
 fn builtin_action_schema(
@@ -547,7 +618,9 @@ fn register_single_pii_redaction_backend(
     ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     profile_name: Option<&str>,
 ) -> PluginResult<()> {
+    validate_targets(&config).map_err(PluginError::InvalidConfig)?;
     match config.mode.as_str() {
+        "targeted" => register_targeted_backend(config, ctx, profile_name),
         "builtin" => register_builtin_backend(config, ctx, profile_name),
         "local_model" => register_local_backend(config, ctx, profile_name),
         other => Err(PluginError::InvalidConfig(format!(
@@ -571,6 +644,7 @@ fn profile_as_legacy_config(
         priority: profile.priority,
         codec: component.codec.clone(),
         profiles: Vec::new(),
+        targets: profile.targets,
         builtin: profile.builtin,
         local: profile.local,
         policy: component.policy,
@@ -629,6 +703,7 @@ fn validate_pii_redaction_plugin_config_with_policy(
             "priority",
             "codec",
             "profiles",
+            "targets",
             "builtin",
             "local",
             "policy",
@@ -691,11 +766,21 @@ fn validate_profile_configuration(
     plugin_config: &Map<String, Json>,
     config: &PiiRedactionConfig,
 ) {
+    if let Err(message) = validate_profile_targets(config) {
+        diagnostics.push(ConfigDiagnostic {
+            level: DiagnosticLevel::Error,
+            code: "pii_redaction.invalid_targets".into(),
+            component: Some(PII_REDACTION_PLUGIN_KIND.into()),
+            field: Some("targets".into()),
+            message,
+        });
+    }
     const LEGACY_FIELDS: &[&str] = &[
         "mode",
         "input",
         "output",
         "mark",
+        "targets",
         "tool_input",
         "tool_output",
         "priority",
@@ -703,7 +788,8 @@ fn validate_profile_configuration(
         "local",
     ];
     for field in LEGACY_FIELDS {
-        if plugin_config.contains_key(*field) {
+        if plugin_config.contains_key(*field) && (*field != "targets" || config.targets.is_empty())
+        {
             push_policy_diag(
                 diagnostics,
                 config.policy.unsupported_value,
@@ -744,7 +830,7 @@ fn validate_profile_configuration(
             &config.policy,
             Some(PII_REDACTION_PLUGIN_KIND.to_string()),
             raw_profile,
-            &["enabled", "mode", "priority", "builtin", "local"],
+            &["enabled", "mode", "priority", "targets", "builtin", "local"],
         );
         validate_section_fields(
             &mut profile_diagnostics,
@@ -813,6 +899,17 @@ fn validate_profile_configuration(
     }
 }
 
+fn validate_profile_targets(config: &PiiRedactionConfig) -> std::result::Result<(), String> {
+    if config.targets.is_empty() {
+        Ok(())
+    } else {
+        Err(
+            "top-level targets cannot be combined with profiles; move them into a targeted profile"
+                .into(),
+        )
+    }
+}
+
 fn prefix_profile_diagnostics(diagnostics: &mut [ConfigDiagnostic], index: usize) {
     let prefix = format!("profiles[{index}]");
     for diagnostic in diagnostics {
@@ -828,7 +925,16 @@ fn validate_mode(
     policy: &ConfigPolicy,
     config: &PiiRedactionConfig,
 ) {
-    if matches!(config.mode.as_str(), "builtin" | "local_model") {
+    if let Err(message) = validate_targets(config) {
+        diagnostics.push(ConfigDiagnostic {
+            level: DiagnosticLevel::Error,
+            code: "pii_redaction.invalid_targets".into(),
+            component: Some(PII_REDACTION_PLUGIN_KIND.into()),
+            field: Some("targets".into()),
+            message,
+        });
+    }
+    if matches!(config.mode.as_str(), "builtin" | "targeted" | "local_model") {
         return;
     }
 
@@ -838,7 +944,7 @@ fn validate_mode(
         "pii_redaction.unsupported_value",
         Some(PII_REDACTION_PLUGIN_KIND.to_string()),
         Some("mode".to_string()),
-        "mode must be 'builtin' or 'local_model'".to_string(),
+        "mode must be 'builtin', 'targeted', or 'local_model'".to_string(),
     );
 }
 
@@ -890,7 +996,7 @@ fn validate_builtin_mode_requirements(
     plugin_config: &Map<String, Json>,
     config: &PiiRedactionConfig,
 ) {
-    if config.mode == "builtin" {
+    if matches!(config.mode.as_str(), "builtin" | "targeted") {
         if plugin_config.contains_key("builtin") {
             return;
         }
@@ -960,6 +1066,7 @@ fn validate_builtin_action_requirements(
     }
 
     if builtin.action == "remove"
+        && config.targets.is_empty()
         && builtin.target_paths.is_empty()
         && builtin.target_path_globs.is_empty()
     {
@@ -1231,6 +1338,122 @@ fn validate_codec_requirements(
             format!("codec must be one of: {}", supported.join(", ")),
         );
     }
+}
+
+fn validate_targets(config: &PiiRedactionConfig) -> std::result::Result<(), String> {
+    if config.mode != "targeted" {
+        return if config.targets.is_empty() {
+            Ok(())
+        } else {
+            Err("targets require mode = 'targeted'".into())
+        };
+    }
+    let builtin = config
+        .builtin
+        .as_ref()
+        .ok_or("targeted mode requires builtin action settings")?;
+    if config.targets.is_empty()
+        || builtin.preset.is_some()
+        || !builtin.target_paths.is_empty()
+        || !builtin.target_path_globs.is_empty()
+    {
+        return Err("targeted mode requires explicit targets and cannot combine them with legacy selectors or presets".into());
+    }
+    for target in &config.targets {
+        if target.paths.is_empty() && target.globs.is_empty() {
+            return Err("each target requires at least one path or glob".into());
+        }
+        if !target
+            .paths
+            .iter()
+            .chain(&target.globs)
+            .all(|s| is_valid_json_pointer(s))
+        {
+            return Err("target paths and globs must be valid JSON pointers".into());
+        }
+        let enabled = match target.document {
+            TargetDocument::RequestProvider | TargetDocument::RequestNormalized => config.input,
+            TargetDocument::ResponseProvider | TargetDocument::ResponseNormalized => config.output,
+        };
+        if !enabled {
+            return Err("a target cannot address a disabled LLM surface".into());
+        }
+    }
+    Ok(())
+}
+
+fn register_targeted_backend(
+    config: PiiRedactionConfig,
+    ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
+    profile_name: Option<&str>,
+) -> PluginResult<()> {
+    use TargetDocument::*;
+    let settings = config
+        .builtin
+        .as_ref()
+        .ok_or_else(|| PluginError::InvalidConfig("missing action".into()))?;
+    let mut groups = BTreeMap::new();
+    for target in config.targets {
+        let group = groups
+            .entry(target.document)
+            .or_insert_with(|| settings.clone());
+        group.target_paths.extend(target.paths);
+        group.target_path_globs.extend(target.globs);
+    }
+    let mut compiled = BTreeMap::new();
+    for (document, settings) in groups {
+        let label = match document {
+            RequestNormalized => "request.normalized",
+            RequestProvider => "request.provider",
+            ResponseNormalized => "response.normalized",
+            ResponseProvider => "response.provider",
+        };
+        let key = format!("{}.{label}", profile_name.unwrap_or("targeted"));
+        compiled.insert(
+            document,
+            with_selector_diagnostics(
+                CompiledBuiltinBackend::new(settings, config.codec.clone())?,
+                ctx,
+                Some(&key),
+            ),
+        );
+    }
+    if let Some(sanitize) = super::builtin::targeted_request(
+        compiled.remove(&RequestNormalized),
+        compiled.remove(&RequestProvider),
+    ) {
+        ctx.register_llm_sanitize_request_guardrail(
+            &registration_name(profile_name, "input"),
+            config.priority,
+            sanitize,
+        )?;
+        ctx.register_scope_sanitize_start_guardrail(
+            &registration_name(profile_name, "gateway_request_prompt"),
+            config.priority,
+            Arc::new(|_, mut fields| {
+                Box::pin(async move {
+                    if nemo_relay_runtime::api::scope::gateway::has_projected_gateway_request_prompt()
+                    {
+                        // This generated scope input consists only of a prompt copied from
+                        // the provider request. The sanitized LLM start records that request.
+                        fields.data = None;
+                    }
+                    Ok(fields)
+                })
+            }),
+        )?;
+    }
+    if let Some(sanitize) = super::builtin::targeted_response(
+        compiled.remove(&ResponseNormalized),
+        compiled.remove(&ResponseProvider),
+    ) {
+        ctx.register_llm_sanitize_response_guardrail(
+            &registration_name(profile_name, "output"),
+            config.priority,
+            sanitize,
+        )?;
+    }
+    Ok(())
 }
 
 fn register_builtin_backend(

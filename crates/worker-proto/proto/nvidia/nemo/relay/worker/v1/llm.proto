@@ -391,6 +391,21 @@ message AnnotatedLlmResponse {
   JsonValue api_specific = 8;
   // Catch-all for unmodeled top-level fields, ensuring lossless round-trip.
   map<string, JsonValue> extra = 9;
+  // Explicit reasoning and summaries in provider order.
+  repeated ReasoningPart reasoning_parts = 10;
+}
+
+// One provider-disclosed reasoning part.
+message ReasoningPart {
+  // Kind of disclosed reasoning content.
+  oneof kind {
+    option (buf.validate.oneof).required = true;
+
+    // Provider-disclosed reasoning text.
+    string text = 1;
+    // Provider-supplied summary of reasoning.
+    string summary = 2;
+  }
 }
 
 // Presence-bearing completed-response tool calls.

@@ -390,6 +390,7 @@ fn subscriber_delivery_receipt_waits_for_its_event() {
     .expect("valid event");
     let delivery = dispatch_sanitized_event_with_delivery(
         event,
+        None,
         Vec::new(),
         &[subscriber],
         current_scope_stack(),
@@ -440,6 +441,7 @@ fn subscriber_delivery_receipt_does_not_capture_later_events() {
     };
     let delivery = dispatch_sanitized_event_with_delivery(
         event("019c1df6-4a57-7000-8000-000000000018", "tracked"),
+        None,
         Vec::new(),
         &[Arc::new(|_event| {})],
         current_scope_stack(),

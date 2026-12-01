@@ -1086,6 +1086,7 @@ class AnnotatedLLMResponse:
         usage: Optional[Mapping[str, _JsonValue]] = None,
         api_specific: Optional[Mapping[str, _JsonValue]] = None,
         extra: Optional[Mapping[str, _JsonValue]] = None,
+        reasoning_parts: Optional[Sequence[Mapping[str, str]]] = None,
     ) -> None:
         """Create a normalized LLM response view.
 
@@ -1107,6 +1108,8 @@ class AnnotatedLLMResponse:
             to the native normalized representation.
         """
         ...
+    @property
+    def reasoning_parts(self) -> list[dict[str, str]]: ...
     @property
     def id(self) -> Optional[str]:
         """Return the provider response identifier, if present."""

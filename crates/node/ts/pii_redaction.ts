@@ -32,9 +32,16 @@ export interface LocalModelConfig {
   max_latency_ms?: number;
 }
 
+export interface DocumentTarget {
+  document: 'llm.request.normalized' | 'llm.request.provider' | 'llm.response.normalized' | 'llm.response.provider';
+  paths?: string[];
+  globs?: string[];
+}
+
 export interface Config {
+  targets?: DocumentTarget[];
   version?: number;
-  mode?: 'builtin' | 'local_model' | (string & {});
+  mode?: 'builtin' | 'targeted' | 'local_model' | (string & {});
   input?: boolean;
   output?: boolean;
   tool_input?: boolean;
