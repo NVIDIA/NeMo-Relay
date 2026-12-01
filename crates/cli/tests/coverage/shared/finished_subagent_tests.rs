@@ -725,7 +725,7 @@ async fn model_call_finishing_after_its_subagent_closed_keeps_activity() {
     manager.close_all("test_shutdown").await.unwrap();
 }
 
-async fn finish_codex_child_session(manager: &SessionManager, parent: &str, child: &str) {
+async fn start_codex_child_session(manager: &SessionManager, parent: &str, child: &str) {
     for payload in [
         json!({"session_id": parent, "hook_event_name": "SessionStart"}),
         json!({"session_id": parent, "hook_event_name": "UserPromptSubmit", "prompt": "delegate"}),
@@ -733,10 +733,18 @@ async fn finish_codex_child_session(manager: &SessionManager, parent: &str, chil
             "session_id": child, "hook_event_name": "SessionStart",
             "source": {"subagent": {"thread_spawn": {"parent_thread_id": parent}}}
         }),
-        json!({"session_id": child, "hook_event_name": "SessionEnd"}),
     ] {
         apply_owned_codex_hook(manager, payload).await;
     }
+}
+
+async fn finish_codex_child_session(manager: &SessionManager, parent: &str, child: &str) {
+    start_codex_child_session(manager, parent, child).await;
+    apply_owned_codex_hook(
+        manager,
+        json!({"session_id": child, "hook_event_name": "SessionEnd"}),
+    )
+    .await;
     assert!(!has_alignment_alias(manager, child).await);
 }
 
@@ -826,6 +834,37 @@ async fn codex_child_session_model_call_after_its_alias_cleared_opens_no_turn() 
     assert_eq!(sessions[parent].last_activity, last_activity);
     drop(sessions);
     manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn child_session_model_call_is_owned_by_the_child_session_whatever_child_it_names() {
+    for finished in [false, true] {
+        let manager = SessionManager::new(session_test_config());
+        let parent = format!("alias-identity-parent-{finished}");
+        let child = format!("alias-identity-child-{finished}");
+        if finished {
+            finish_codex_child_session(&manager, &parent, &child).await;
+        } else {
+            start_codex_child_session(&manager, &parent, &child).await;
+        }
+        let mut start = llm_start_with_responses_task(&child, "work in the child session");
+        start.subagent_id = Some("stranger".into());
+
+        let prep = manager
+            .prepare_gateway_call(&HeaderMap::new(), start)
+            .await
+            .unwrap();
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            Some(child.as_str()),
+            "{child}"
+        );
+        manager.close_all("test_shutdown").await.unwrap();
+    }
 }
 
 #[tokio::test]

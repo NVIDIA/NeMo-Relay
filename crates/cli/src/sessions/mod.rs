@@ -1483,10 +1483,9 @@ impl SessionManager {
                 alignment::agent_kind_for_gateway_provider(&start.provider),
             )
         {
-            let child = start
-                .subagent_id
-                .get_or_insert_with(|| session.session_id.clone());
-            session.recall_finished_subagent(child);
+            let child = session.session_id.clone();
+            session.recall_finished_subagent(&child);
+            start.subagent_id = Some(child);
             return;
         }
         let Some(child) = start.subagent_id.as_deref() else {
