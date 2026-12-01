@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Bounded tombstones for completion retries and late starts, using source identities only.
+use crate::agents::shared::adapters::HOOK_SUBAGENT_ID_KEY;
 use crate::events::{AgentKind, NormalizedEvent};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -199,11 +200,15 @@ pub(super) fn hook_child(event: &NormalizedEvent) -> Option<String> {
         | Compaction(event)
         | Notification(event)
         | HookMark(event) => super::alignment::aliased_turn_subagent_id(event).or_else(|| {
-            event
-                .metadata
-                .get("agent_id")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
+            [HOOK_SUBAGENT_ID_KEY, "agent_id"]
+                .into_iter()
+                .find_map(|key| {
+                    event
+                        .metadata
+                        .get(key)
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                })
         }),
         LlmHint(event) => event.subagent_id.clone().or_else(|| event.agent_id.clone()),
         ToolStarted(event) | ToolEnded(event) => event.subagent_id.clone(),

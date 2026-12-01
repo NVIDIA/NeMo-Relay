@@ -137,6 +137,50 @@ async fn claude_finished_subagent_hooks_open_no_turn() {
 }
 
 #[tokio::test]
+async fn finished_subagent_session_hooks_are_recognized_by_any_child_id_key() {
+    for key in ["agent_id", "subagent_id"] {
+        let session_id = format!("finished-session-hook-{key}");
+        let manager = SessionManager::new(session_test_config());
+        finish_claude_worker(&manager, &session_id, false, true).await;
+
+        apply_claude_hook(
+            &manager,
+            json!({"session_id": session_id, "hook_event_name": "CustomHook", key: WORKER}),
+        )
+        .await
+        .unwrap();
+        let opened_session = manager.inner.lock().await.contains_key(&session_id);
+        apply_claude_hook(
+            &manager,
+            json!({
+                "session_id": session_id, "hook_event_name": "UserPromptSubmit",
+                "prompt": "next task"
+            }),
+        )
+        .await
+        .unwrap();
+        apply_claude_hook(
+            &manager,
+            json!({"session_id": session_id, "hook_event_name": "Stop", key: WORKER}),
+        )
+        .await
+        .unwrap();
+
+        assert!(!opened_session, "{key}");
+        assert!(
+            manager
+                .inner
+                .lock()
+                .await
+                .get(&session_id)
+                .is_some_and(|session| session.root_turn.is_open()),
+            "{key}"
+        );
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn finished_subagent_tool_start_still_passes_guardrails() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     const GUARDRAIL: &str = "cli-session-finished-subagent-tool";
