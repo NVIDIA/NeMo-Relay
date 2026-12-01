@@ -3037,6 +3037,37 @@ async fn failed_finalizer_is_returned_by_close_after_the_stream_ends() {
 }
 
 #[tokio::test]
+async fn failed_finalizer_is_returned_by_close_after_a_dropped_close() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let release = Arc::new(tokio::sync::Notify::new());
+    let gate = Arc::clone(&release);
+    let finalizer = LlmFinalizer::new_async(move || async move {
+        gate.notified().await;
+        Err(FlowError::Internal("async finalizer failed".into()))
+    });
+    let mut stream = LlmJsonStream::from_closeable(LlmStreamWrapper::new(
+        make_stream(vec![Ok(json!({"token": "first"}))]),
+        make_llm_handle("dropped-close-finalizer-failed"),
+        Box::new(|_| Ok(())),
+        finalizer,
+        None,
+        None,
+        None,
+    ));
+
+    {
+        let mut close = std::pin::pin!(stream.close());
+        assert!(futures_util::poll!(close.as_mut()).is_pending());
+    }
+    release.notify_one();
+
+    let error = stream.close().await.unwrap_err();
+    assert_eq!(error.to_string(), "internal error: async finalizer failed");
+}
+
+#[tokio::test]
 async fn cleanup_failure_is_returned_before_a_finalizer_failure() {
     let _lock = TEST_MUTEX.lock().unwrap();
     reset_global();

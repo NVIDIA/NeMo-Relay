@@ -723,8 +723,9 @@ impl LlmStreamInner for LlmStreamWrapper {
                 this.undelivered_error = Some(error);
             }
             this.finish();
-            if let Some(pending_end) = this.pending_end.take() {
+            if let Some(pending_end) = this.pending_end.as_mut() {
                 this.finalizer_error = pending_end.await.ok().flatten();
+                this.pending_end = None;
             }
             let cleanup = match (this.undelivered_error.take(), cleanup) {
                 (Some(error), cleanup) => {
