@@ -66,9 +66,11 @@ pub(crate) enum Command {
     /// Sign in to the upstream OpenID Connect provider configured in `[upstream.*_oidc]`.
     #[command(
         long_about = "Sign in to the OpenID Connect provider named by `[upstream.openai_oidc]` or \
-                      `[upstream.anthropic_oidc]` with the device authorization flow. The sign-in \
-                      is kept in the per-user NeMo Relay config directory, and the gateway reads \
-                      it for each upstream request, refreshing the access token near expiry.",
+                      `[upstream.anthropic_oidc]` in a browser by default. Use \
+                      `nemo-relay auth login --device` for the device authorization flow. The \
+                      sign-in is kept in the per-user NeMo Relay config directory, and the \
+                      gateway reads it for each upstream request, refreshing the access token \
+                      near expiry.",
         after_help = "Examples:\n  \
                       nemo-relay auth login\n  \
                       nemo-relay --config team.toml auth login --provider anthropic\n  \
