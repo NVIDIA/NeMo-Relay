@@ -34,10 +34,10 @@ use crate::api::runtime::ScopeStackHandle;
 use crate::api::runtime::callbacks::{
     EventSanitizeFn, EventSubscriberFn, LlmConditionalFn, LlmExecutionNextFn, LlmJsonStream,
     LlmRequestInterceptFn, LlmSanitizeRequestContext, LlmSanitizeRequestFn,
-    LlmSanitizeResponseContext, LlmSanitizeResponseFn, LlmStreamExecutionNextFn,
-    LlmStreamExecutionRegistryRefs, LlmStreamInner, ToolConditionalFn, ToolExecutionContext,
-    ToolExecutionFn, ToolExecutionNextFn, ToolExecutionOutcomeNextFn, ToolInterceptFn,
-    ToolSanitizeFn,
+    LlmSanitizeResponseContext, LlmSanitizeResponseFn, LlmStreamCloseOutcome,
+    LlmStreamExecutionNextFn, LlmStreamExecutionRegistryRefs, LlmStreamInner, ToolConditionalFn,
+    ToolExecutionContext, ToolExecutionFn, ToolExecutionNextFn, ToolExecutionOutcomeNextFn,
+    ToolInterceptFn, ToolSanitizeFn,
 };
 use crate::api::runtime::continuation_context::{
     MiddlewareContinuationContext, MiddlewareContinuationGuard, MiddlewareContinuationLease,
@@ -102,10 +102,16 @@ impl LlmStreamInner for ContextualizedLlmStream {
     fn close(
         self: Pin<&mut Self>,
     ) -> Pin<Box<dyn Future<Output = crate::error::Result<()>> + Send + '_>> {
+        Box::pin(async move { self.close_outcome().await.into_result() })
+    }
+
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> {
         Box::pin(async move {
             let this = self.get_mut();
             let context = this.context.clone();
-            context.run(this.inner.close()).await
+            context.run(this.inner.close_outcome()).await
         })
     }
 }
@@ -149,13 +155,19 @@ impl LlmStreamInner for ExecutionGuardedLlmStream {
     fn close(
         self: Pin<&mut Self>,
     ) -> Pin<Box<dyn Future<Output = crate::error::Result<()>> + Send + '_>> {
+        Box::pin(async move { self.close_outcome().await.into_result() })
+    }
+
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> {
         Box::pin(async move {
             let this = self.get_mut();
             let continuation_guard = this.continuation_guard.take();
-            let result = this.inner.close().await;
+            let outcome = this.inner.close_outcome().await;
             drop(continuation_guard);
             this.codec_guard.take();
-            result
+            outcome
         })
     }
 }

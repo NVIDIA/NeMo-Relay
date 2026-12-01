@@ -35,8 +35,8 @@ use nemo_relay_runtime::api::registry::{
 use nemo_relay_runtime::api::runtime::global_context;
 use nemo_relay_runtime::api::runtime::subscriber_dispatcher::flush_subscribers_with_started_signal;
 use nemo_relay_runtime::api::runtime::{
-    LlmBorrowedCollectorFn, LlmCollector, LlmFinalizer, LlmJsonStream, LlmStreamInner,
-    NemoRelayContextState,
+    LlmBorrowedCollectorFn, LlmCollector, LlmFinalizer, LlmJsonStream, LlmStreamCloseOutcome,
+    LlmStreamInner, NemoRelayContextState,
 };
 use nemo_relay_runtime::api::scope::{
     PopScopeParams, PushScopeParams, ScopeType, pop_scope, push_scope,
@@ -137,6 +137,37 @@ impl LlmStreamInner for CloseTrackingStream {
         self.close_calls.fetch_add(1, Ordering::SeqCst);
         let close_error = self.close_error.clone();
         Box::pin(async move { close_error.map_or(Ok(()), Err) })
+    }
+}
+
+struct SplitCloseStream;
+
+impl SplitCloseStream {
+    fn outcome() -> LlmStreamCloseOutcome {
+        LlmStreamCloseOutcome {
+            cleanup: Err(FlowError::Internal("cleanup failed".into())),
+            finalizer: Err(FlowError::Internal("finalizer failed".into())),
+        }
+    }
+}
+
+impl Stream for SplitCloseStream {
+    type Item = Result<Json>;
+
+    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Poll::Ready(None)
+    }
+}
+
+impl LlmStreamInner for SplitCloseStream {
+    fn close(self: Pin<&mut Self>) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
+        Box::pin(async { Self::outcome().into_result() })
+    }
+
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> {
+        Box::pin(async { Self::outcome() })
     }
 }
 
@@ -3065,6 +3096,65 @@ async fn failed_finalizer_is_returned_by_close_after_a_dropped_close() {
 
     let error = stream.close().await.unwrap_err();
     assert_eq!(error.to_string(), "internal error: async finalizer failed");
+}
+
+#[tokio::test]
+async fn intercepted_streams_keep_cleanup_and_finalizer_failures_apart() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let outcomes = Arc::new(Mutex::new(Vec::<LlmStreamCloseOutcome>::new()));
+    for (name, priority) in [("split-close-outer", 1), ("split-close-inner", 2)] {
+        let outcomes = Arc::clone(&outcomes);
+        register_llm_stream_execution_intercept(
+            name,
+            priority,
+            Arc::new(move |_name, request, _context, next| {
+                let outcomes = Arc::clone(&outcomes);
+                Box::pin(async move {
+                    let mut source = next(request).await?;
+                    let outcome = source.close_outcome().await;
+                    outcomes.lock().unwrap().push(outcome);
+                    Ok(LlmJsonStream::from_closeable(SplitCloseStream))
+                })
+            }),
+        )
+        .unwrap();
+    }
+
+    let stream = llm_stream_call_execute(
+        LlmStreamCallExecuteParams::builder()
+            .name("split-close")
+            .request(LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .func(Arc::new(|_| {
+                Box::pin(async { Ok(LlmJsonStream::from_closeable(SplitCloseStream)) })
+            }))
+            .collector(Box::new(|_| Ok(())))
+            .finalizer(Box::new(|| Json::Null))
+            .attributes(LlmAttributes::STREAMING)
+            .build(),
+    )
+    .await
+    .unwrap();
+    drop(stream);
+
+    let outcomes = outcomes.lock().unwrap().clone();
+    assert_eq!(outcomes.len(), 2);
+    for outcome in outcomes {
+        assert_eq!(
+            outcome.cleanup.unwrap_err().to_string(),
+            "internal error: cleanup failed"
+        );
+        assert_eq!(
+            outcome.finalizer.unwrap_err().to_string(),
+            "internal error: finalizer failed"
+        );
+    }
+    assert!(deregister_llm_stream_execution_intercept("split-close-outer").unwrap());
+    assert!(deregister_llm_stream_execution_intercept("split-close-inner").unwrap());
 }
 
 #[tokio::test]
