@@ -846,6 +846,14 @@ async fn codex_child_session_starts_again_after_its_alias_cleared() {
             json!({"session_id": child, "hook_event_name": "UserPromptSubmit", "prompt": "resume"}),
         )
         .await;
+        manager
+            .apply_authenticated_events(
+                &HeaderMap::new(),
+                late_child_session_hook(&child, "PreToolUse", "Bash"),
+                "lineage-owner",
+            )
+            .await
+            .unwrap();
 
         assert_eq!(
             has_alignment_alias(&manager, &child).await,
@@ -863,6 +871,16 @@ async fn codex_child_session_starts_again_after_its_alias_cleared() {
                 .get(&child)
                 .is_some_and(|session| session.root_turn.is_open()),
             !as_child,
+            "{child}"
+        );
+        let owner = if as_child { &parent } else { &child };
+        assert_eq!(
+            sessions[owner]
+                .tools
+                .values()
+                .map(|tool| tool.owner_subagent_id.clone())
+                .collect::<Vec<_>>(),
+            [as_child.then(|| child.clone())],
             "{child}"
         );
         drop(sessions);

@@ -329,8 +329,9 @@ impl<'a> SessionEventApplier<'a> {
         }
         // Finished children may deliver delayed hooks, including the hint preceding Stop.
         // Divert the entire event before it can revive a parent turn or refresh the idle clock.
+        let live = child.is_some_and(|id| session.subagents.contains_key(id));
         let finished = finished_child
-            || matches!(child_completion, Some(ChildCompletion::Ended))
+            || (matches!(child_completion, Some(ChildCompletion::Ended)) && !live)
             || session.has_finished_child(&event, child);
         if !finished {
             return (session.apply(event).await, false);
