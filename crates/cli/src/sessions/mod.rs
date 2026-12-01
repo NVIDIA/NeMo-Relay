@@ -1420,6 +1420,8 @@ impl SessionManager {
             self.gateway_preparing.clone(),
         );
         let request_class = alignment::claude_code::request_class(headers);
+        self.recall_finished_child(in_flight.session_mut(), &start)
+            .await;
         let result = in_flight
             .session_mut()
             .prepare_gateway_call(start, request_class)
@@ -1445,6 +1447,37 @@ impl SessionManager {
                 }
                 Err(error)
             }
+        }
+    }
+
+    async fn recall_finished_child(&self, session: &mut Session, start: &LlmGatewayStart) {
+        let Some(child) = start.subagent_id.as_deref() else {
+            return;
+        };
+        if session.subagents.contains_key(child)
+            || session.retiring_subagents.contains_key(child)
+            || session.completed_subagents.contains(child)
+        {
+            return;
+        }
+        let owner = {
+            let owners = self.authenticated_owners.lock().await;
+            match owners.get(&session.session_id) {
+                Some(owner) => Some(owner.clone()),
+                None => self
+                    .authenticated_reservations
+                    .lock()
+                    .await
+                    .get(&session.session_id)
+                    .map(|(owner, _)| owner.clone()),
+            }
+        };
+        if self.completions.lock().await.contains_child(
+            owner.as_deref(),
+            &session.session_id,
+            child,
+        ) {
+            session.completed_subagents.insert(child.to_owned());
         }
     }
 

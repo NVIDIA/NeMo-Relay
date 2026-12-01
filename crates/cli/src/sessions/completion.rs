@@ -53,6 +53,20 @@ impl CompletionCache {
         self.expire(Instant::now());
         self.entries.contains_key(key)
     }
+    pub(super) fn contains_child(
+        &mut self,
+        owner: Option<&str>,
+        session: &str,
+        child: &str,
+    ) -> bool {
+        self.expire(Instant::now());
+        self.entries.keys().any(|key| {
+            key.kind == "subagent"
+                && key.invocation == child
+                && key.session == session
+                && owner.is_none_or(|owner| key.owner == owner)
+        })
+    }
     /// Record a completion once so retries do not extend its retention period.
     pub(super) fn record(&mut self, key: CompletionKey) {
         let now = Instant::now();

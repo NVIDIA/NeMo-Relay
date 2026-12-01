@@ -4,17 +4,22 @@
 use super::*;
 
 const WORKER: &str = "worker";
+const CLIENT: &str = "finished-subagent-client";
 const FINISHED_WORKER_STATES: [(bool, bool); 3] = [(true, true), (true, false), (false, true)];
 
-async fn apply_claude_hook(manager: &SessionManager, payload: Value) -> Result<(), CliError> {
+async fn apply_claude_hook_as(
+    manager: &SessionManager,
+    client: &str,
+    payload: Value,
+) -> Result<(), CliError> {
     let outcome = crate::agents::shared::adapters::claude_code::adapt(payload, &HeaderMap::new());
     manager
-        .apply_authenticated_events(
-            &HeaderMap::new(),
-            outcome.events,
-            "finished-subagent-client",
-        )
+        .apply_authenticated_events(&HeaderMap::new(), outcome.events, client)
         .await
+}
+
+async fn apply_claude_hook(manager: &SessionManager, payload: Value) -> Result<(), CliError> {
+    apply_claude_hook_as(manager, CLIENT, payload).await
 }
 
 async fn finish_claude_worker(
@@ -358,4 +363,127 @@ async fn codex_finished_child_model_calls_open_no_turn() {
     let events = captured.lock().unwrap();
     assert_eq!(turn_starts(&events, "codex-turn"), 1);
     assert_eq!(turn_starts(&events, "codex-task"), 1);
+}
+
+#[tokio::test]
+async fn claude_finished_subagent_model_call_after_session_removal_opens_no_turn() {
+    let session_id = "finished-model-call-removed";
+    let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
+    let capture = Arc::clone(&captured);
+    register_filtered_session_subscriber(
+        session_id,
+        tracked_sessions(&[session_id]),
+        Arc::new(move |event| capture.lock().unwrap().push(event.clone())),
+    );
+    let manager = SessionManager::new(session_test_config());
+    finish_claude_worker(&manager, session_id, false, true).await;
+    assert!(!manager.inner.lock().await.contains_key(session_id));
+
+    let (headers, start) = finished_worker_request(session_id, None);
+    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+    let opened_turn = manager.inner.lock().await[session_id].root_turn.is_open();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert_eq!(prep.owner_subagent_id.as_deref(), Some(WORKER));
+    assert!(prep.parent.is_none());
+    assert!(!prep.record_task_response);
+    assert!(!opened_turn);
+    assert!(!manager.inner.lock().await.contains_key(session_id));
+    manager.close_all("test_shutdown").await.unwrap();
+    flush_subscribers().unwrap();
+    deregister_subscriber(session_id).unwrap();
+    let events = captured.lock().unwrap();
+    assert_eq!(turn_starts(&events, "claude-code-turn"), 1);
+}
+
+#[tokio::test]
+async fn codex_finished_child_model_call_after_session_removal_opens_no_turn() {
+    let root_id = "finished-model-call-removed-root";
+    let child_id = "finished-model-call-removed-child";
+    let manager = SessionManager::new(session_test_config());
+    for (event, agent) in [
+        ("UserPromptSubmit", root_id),
+        ("SubagentStart", child_id),
+        ("SubagentStop", child_id),
+        ("Stop", root_id),
+    ] {
+        apply_owned_codex_hook(
+            &manager,
+            json!({"session_id": root_id, "hook_event_name": event, "agent_id": agent}),
+        )
+        .await;
+    }
+    assert!(!manager.inner.lock().await.contains_key(root_id));
+
+    let mut start = llm_start_with_responses_task(root_id, "inspect the finished child task");
+    start.subagent_id = Some(child_id.into());
+    let prep = manager
+        .prepare_gateway_call(&HeaderMap::new(), start)
+        .await
+        .unwrap();
+    let (opened_turn, opened_task) = {
+        let sessions = manager.inner.lock().await;
+        let root = &sessions[root_id];
+        (root.root_turn.is_open(), root.task_scope.is_some())
+    };
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert_eq!(prep.owner_subagent_id.as_deref(), Some(child_id));
+    assert!(!prep.record_task_response);
+    assert!(!opened_turn);
+    assert!(!opened_task);
+    assert!(!manager.inner.lock().await.contains_key(root_id));
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn finished_subagent_recall_is_scoped_to_session_owner_and_known_ids() {
+    let manager = SessionManager::new(session_test_config());
+    for (session_id, client, subagent_id, finished) in [
+        ("finished-recall-same-client", CLIENT, WORKER, true),
+        (
+            "finished-recall-other-client",
+            "other-client",
+            WORKER,
+            false,
+        ),
+        ("finished-recall-unknown-worker", CLIENT, "stranger", false),
+    ] {
+        finish_claude_worker(&manager, session_id, false, true).await;
+        apply_claude_hook_as(
+            &manager,
+            client,
+            json!({
+                "session_id": session_id, "hook_event_name": "UserPromptSubmit",
+                "prompt": "continue without the worker"
+            }),
+        )
+        .await
+        .unwrap();
+        let turn = manager.inner.lock().await[session_id]
+            .root_turn
+            .handle()
+            .unwrap()
+            .uuid;
+
+        let (headers, mut start) = finished_worker_request(session_id, None);
+        start.subagent_id = Some(subagent_id.into());
+        let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            finished.then_some(subagent_id),
+            "{session_id}"
+        );
+        assert_eq!(prep.record_task_response, !finished, "{session_id}");
+        assert_eq!(prep.parent.as_ref().unwrap().uuid, turn, "{session_id}");
+    }
+    manager.close_all("test_shutdown").await.unwrap();
 }
