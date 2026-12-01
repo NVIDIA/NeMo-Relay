@@ -920,10 +920,10 @@ mod native {
     }
 
     pub(super) fn retain_current_publication() -> Option<PendingPublication> {
-        let permit = current_publication_permit()?;
+        let lineage = direct_publication_lineage()?;
         Some(PendingPublication {
             sender: dispatcher_sender().ok()?,
-            permit: Some(permit),
+            permit: Some(PublicationPermit::new(lineage)),
         })
     }
 

@@ -9,8 +9,8 @@ use super::native::{
     spawn_background_publication, with_async_publication_context, with_pending_publication,
 };
 use super::{
-    EventSubscriberFn, SubscriberDelivery, publication_context, with_publication_context,
-    with_task_publication_context,
+    EventSubscriberFn, SubscriberDelivery, publication_context, retain_current_publication,
+    with_publication_context, with_task_publication_context,
 };
 use crate::api::event::{BaseEvent, Event, EventCategory, MarkEvent, ScopeCategory, ScopeEvent};
 use crate::api::registry::RegistryRecord;
@@ -1195,6 +1195,55 @@ fn cancelled_async_publication_publishes_what_it_buffered() {
         delivered,
         Ok("child".to_owned()),
         "a cancelled publication must still publish what it buffered"
+    );
+}
+
+#[test]
+fn continuation_does_not_retain_the_publication_it_continues() {
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let (callback_tx, callback_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let release_rx = Mutex::new(release_rx);
+    let subscriber: EventSubscriberFn = Arc::new(move |_event| {
+        callback_tx
+            .send((
+                MiddlewareContinuationContext::capture(),
+                retain_current_publication().is_some(),
+            ))
+            .expect("callback receiver was dropped");
+        release_rx
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("subscriber was not released within 2 seconds");
+    });
+    dispatcher_sender()
+        .expect("dispatcher sender")
+        .send(mark_delivery("outer", subscriber))
+        .unwrap();
+    let (context, retained_by_callback) = callback_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("subscriber did not run within 2 seconds");
+
+    let retained_by_continuation =
+        std::thread::spawn(move || context.run_sync(|| retain_current_publication().is_some()))
+            .join()
+            .expect("continuation thread panicked");
+
+    release_tx
+        .send(())
+        .expect("subscriber release receiver was dropped");
+    flush_subscribers().unwrap();
+    assert!(
+        retained_by_callback,
+        "a dispatcher callback must be able to retain its publication"
+    );
+    assert!(
+        !retained_by_continuation,
+        "a continuation on another thread must not retain the publication"
     );
 }
 
