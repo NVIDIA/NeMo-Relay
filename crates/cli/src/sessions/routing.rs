@@ -18,13 +18,13 @@ use crate::error::CliError;
 use crate::events::{AgentKind, NormalizedEvent, SessionEvent};
 
 use super::{
-    AuthenticatedOwners, AuthenticatedReservations, LlmGatewayStart, Session, SessionActivity,
-    SessionActivityGuard, ToolArgumentTransform,
+    AuthenticatedOwners, AuthenticatedReservations, CandidateWorker, LlmGatewayStart, Session,
+    SessionActivity, SessionActivityGuard, ToolArgumentTransform,
 };
 
 struct PreparedGatewayCall {
     owner: Option<String>,
-    owner_ambiguous: bool,
+    candidate_workers: Vec<CandidateWorker>,
 }
 
 // Event application temporarily removes a session from the shared directory so unrelated sessions
@@ -108,10 +108,14 @@ impl InFlightSession {
             .collect()
     }
 
-    pub(super) fn gateway_call_prepared(&mut self, owner: Option<String>, owner_ambiguous: bool) {
+    pub(super) fn gateway_call_prepared(
+        &mut self,
+        owner: Option<String>,
+        candidate_workers: Vec<CandidateWorker>,
+    ) {
         self.gateway_call = Some(PreparedGatewayCall {
             owner,
-            owner_ambiguous,
+            candidate_workers,
         });
     }
 
@@ -172,7 +176,7 @@ impl Drop for InFlightSession {
         };
         if let Some(call) = self.gateway_call.take() {
             session.touch_subagent_activity(call.owner.as_deref());
-            session.finish_gateway_call(call.owner.as_deref(), call.owner_ambiguous);
+            session.finish_gateway_call(call.owner.as_deref(), &call.candidate_workers);
         }
         let preparing = self.gateway_preparing.take();
         let sessions = Arc::clone(&self.sessions);

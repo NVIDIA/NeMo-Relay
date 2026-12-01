@@ -84,7 +84,7 @@ impl SessionManager {
         if let Some(session) = sessions.get(&session_identifier) {
             return session.gateway_call_context(
                 owner_subagent_identifier.as_deref(),
-                false,
+                Vec::new(),
                 original_parent_identifier,
             );
         }
@@ -92,8 +92,8 @@ impl SessionManager {
             session_identifier,
             session_instance_identifier: uuid::Uuid::nil(),
             owner_subagent_identifier,
-            owner_ambiguous: false,
             worker_scope_identifier: None,
+            candidate_workers: Vec::new(),
             original_parent_identifier,
         }
     }
@@ -4954,7 +4954,7 @@ async fn ambiguous_llm_response_does_not_replace_turn_output() {
 }
 
 #[tokio::test]
-async fn ambiguous_llm_call_in_flight_keeps_idle_subagents() {
+async fn ambiguous_llm_call_in_flight_keeps_its_candidate_subagents() {
     let session_identifier = "ambiguous-in-flight";
     let manager = SessionManager::new(session_test_config());
     let headers = HeaderMap::new();
@@ -4986,13 +4986,13 @@ async fn ambiguous_llm_call_in_flight_keeps_idle_subagents() {
         .correlation
         .pending_llm_hints
         .clear();
-    let stale_count = async || {
-        manager.inner.lock().await[session_identifier]
-            .stale_subagent_ids(
-                session_now() + AGENT_IDLE_TIMEOUT + Duration::from_secs(1),
-                AGENT_IDLE_TIMEOUT,
-            )
-            .len()
+    let stale = async || {
+        let mut stale = manager.inner.lock().await[session_identifier].stale_subagent_ids(
+            session_now() + AGENT_IDLE_TIMEOUT + Duration::from_secs(1),
+            AGENT_IDLE_TIMEOUT,
+        );
+        stale.sort();
+        stale
     };
 
     let call = manager
@@ -5005,7 +5005,21 @@ async fn ambiguous_llm_call_in_flight_keeps_idle_subagents() {
         )
         .await
         .unwrap();
-    let stale_in_flight = stale_count().await;
+    manager
+        .apply_events(
+            &headers,
+            vec![NormalizedEvent::SubagentStarted(SubagentEvent {
+                session_id: session_identifier.into(),
+                agent_kind: AgentKind::Codex,
+                event_name: "SubagentStart".into(),
+                subagent_id: "later".into(),
+                payload: json!({}),
+                metadata: json!({}),
+            })],
+        )
+        .await
+        .unwrap();
+    let stale_in_flight = stale().await;
     manager
         .finish_gateway_call(&call.context, call.session_finish)
         .await;
@@ -5014,9 +5028,147 @@ async fn ambiguous_llm_call_in_flight_keeps_idle_subagents() {
         call.metadata["llm_correlation_status"],
         json!("ambiguous_fallback")
     );
-    assert_eq!(stale_in_flight, 0);
-    assert_eq!(stale_count().await, 2);
+    assert_eq!(stale_in_flight, ["later"]);
+    assert_eq!(stale().await, ["later", "sibling", "worker"]);
     manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn ambiguous_root_hints_keep_the_response_as_turn_output() {
+    let session_identifier = "ambiguous-root-hints";
+    let manager = SessionManager::new(session_test_config());
+    let hint = |event_name: &str| {
+        NormalizedEvent::LlmHint(LlmHintEvent {
+            session_id: session_identifier.into(),
+            agent_kind: AgentKind::ClaudeCode,
+            event_name: event_name.into(),
+            subagent_id: None,
+            agent_id: None,
+            agent_type: None,
+            conversation_id: None,
+            generation_id: None,
+            request_id: None,
+            model: Some("gpt-test".into()),
+            payload: json!({}),
+            metadata: json!({}),
+        })
+    };
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![
+                NormalizedEvent::AgentStarted(session_event(session_identifier, "SessionStart")),
+                hint("afterAgentThought"),
+                hint("afterAgentResponse"),
+            ],
+        )
+        .await
+        .unwrap();
+    let call = manager
+        .prepare_gateway_call(
+            &HeaderMap::new(),
+            LlmGatewayStart {
+                session_id: Some(session_identifier.into()),
+                ..llm_start()
+            },
+        )
+        .await
+        .unwrap();
+    let response = json!({ "output_text": "root answer" });
+
+    manager
+        .record_gateway_response_hints(&call.context, Cow::Borrowed(&response))
+        .await;
+
+    assert_eq!(
+        call.metadata["llm_correlation_status"],
+        json!("ambiguous_fallback")
+    );
+    assert_eq!(
+        manager.inner.lock().await[session_identifier]
+            .root_turn
+            .model_output(),
+        Some(&response)
+    );
+    manager
+        .finish_gateway_call(&call.context, call.session_finish)
+        .await;
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn ambiguous_llm_response_hints_need_every_candidate_subagent() {
+    for candidate_ended in [false, true] {
+        let session_identifier = format!("ambiguous-hints-{candidate_ended}");
+        let manager = SessionManager::new(session_test_config());
+        let subagent = |event_name: &str, subagent_id: &str| SubagentEvent {
+            session_id: session_identifier.clone(),
+            agent_kind: AgentKind::ClaudeCode,
+            event_name: event_name.into(),
+            subagent_id: subagent_id.into(),
+            payload: json!({}),
+            metadata: json!({}),
+        };
+        manager
+            .apply_events(
+                &HeaderMap::new(),
+                vec![
+                    NormalizedEvent::AgentStarted(session_event(
+                        &session_identifier,
+                        "SessionStart",
+                    )),
+                    NormalizedEvent::SubagentStarted(subagent("SubagentStart", "worker-1")),
+                    NormalizedEvent::SubagentStarted(subagent("SubagentStart", "worker-2")),
+                ],
+            )
+            .await
+            .unwrap();
+        let call = manager
+            .prepare_gateway_call(
+                &HeaderMap::new(),
+                LlmGatewayStart {
+                    session_id: Some(session_identifier.clone()),
+                    provider: "anthropic.messages".into(),
+                    ..llm_start()
+                },
+            )
+            .await
+            .unwrap();
+        if candidate_ended {
+            manager
+                .apply_events(
+                    &HeaderMap::new(),
+                    vec![NormalizedEvent::SubagentEnded(subagent(
+                        "SubagentStop",
+                        "worker-1",
+                    ))],
+                )
+                .await
+                .unwrap();
+        }
+
+        manager
+            .record_gateway_response_hints(
+                &call.context,
+                Cow::Owned(json!({ "content": [{
+                    "type": "tool_use", "id": "toolu_1", "name": "Read", "input": {}
+                }]})),
+            )
+            .await;
+
+        assert_eq!(
+            manager.inner.lock().await[&session_identifier]
+                .correlation
+                .pending_tool_hints
+                .len(),
+            usize::from(!candidate_ended),
+            "candidate_ended={candidate_ended}"
+        );
+        manager
+            .finish_gateway_call(&call.context, call.session_finish)
+            .await;
+        manager.close_all("test_shutdown").await.unwrap();
+    }
 }
 
 #[tokio::test]

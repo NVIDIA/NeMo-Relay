@@ -57,9 +57,15 @@ pub(crate) struct GatewayCallContext {
     pub(crate) session_identifier: String,
     pub(crate) session_instance_identifier: uuid::Uuid,
     pub(crate) owner_subagent_identifier: Option<String>,
-    pub(crate) owner_ambiguous: bool,
     pub(crate) worker_scope_identifier: Option<uuid::Uuid>,
+    pub(crate) candidate_workers: Vec<CandidateWorker>,
     pub(crate) original_parent_identifier: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct CandidateWorker {
+    pub(crate) identifier: String,
+    pub(crate) scope_identifier: uuid::Uuid,
 }
 
 /// Cleanup policy for the session selected by one gateway request.

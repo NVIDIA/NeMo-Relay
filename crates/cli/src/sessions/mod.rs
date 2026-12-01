@@ -638,7 +638,6 @@ pub(super) struct Session {
     last_activity: Instant,
     active_gateway_calls: usize,
     active_subagent_gateway_calls: HashMap<String, usize>,
-    active_ambiguous_gateway_calls: usize,
     config: SessionConfig,
 }
 
@@ -1405,7 +1404,7 @@ impl SessionManager {
             Ok(mut prep) => {
                 in_flight.gateway_call_prepared(
                     prep.owner_subagent_id.clone(),
-                    prep.context.owner_ambiguous,
+                    prep.context.candidate_workers.clone(),
                 );
                 prep.session_finish = if session_finish != GatewaySessionFinish::Close
                     && in_flight.session_mut().is_empty()
@@ -1455,7 +1454,7 @@ impl SessionManager {
         // A retired worker still owns its request reservation in this session.
         session.finish_gateway_call(
             context.owner_subagent_identifier.as_deref(),
-            context.owner_ambiguous,
+            &context.candidate_workers,
         );
         let completed = sessions.get(session_id).is_some_and(|session| {
             session.active_gateway_calls == 0
@@ -1933,7 +1932,6 @@ impl Session {
             last_activity: session_now(),
             active_gateway_calls: 0,
             active_subagent_gateway_calls: HashMap::new(),
-            active_ambiguous_gateway_calls: 0,
             config,
         }
     }
@@ -1986,7 +1984,7 @@ impl Session {
     /// Open tools get a longer inactivity allowance because they have no progress hooks.
     /// Managed requests and manually tracked LLM calls protect their containing scopes.
     fn stale_subagent_ids(&self, now: Instant, timeout: Duration) -> Vec<String> {
-        if self.agent_kind != AgentKind::Codex || self.active_ambiguous_gateway_calls > 0 {
+        if self.agent_kind != AgentKind::Codex {
             return Vec::new();
         }
         self.subagents
@@ -2103,18 +2101,21 @@ impl Session {
         self.active_gateway_calls += 1;
     }
 
-    fn finish_gateway_call(&mut self, owner_subagent_id: Option<&str>, owner_ambiguous: bool) {
+    fn finish_gateway_call(
+        &mut self,
+        owner_subagent_id: Option<&str>,
+        candidate_workers: &[CandidateWorker],
+    ) {
         self.touch_activity();
-        if owner_ambiguous {
-            self.active_ambiguous_gateway_calls =
-                self.active_ambiguous_gateway_calls.saturating_sub(1);
-        }
-        if let Some(id) = owner_subagent_id
-            && let Some(count) = self.active_subagent_gateway_calls.get_mut(id)
-        {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                self.active_subagent_gateway_calls.remove(id);
+        let candidates = candidate_workers
+            .iter()
+            .map(|worker| worker.identifier.as_str());
+        for id in owner_subagent_id.into_iter().chain(candidates) {
+            if let Some(count) = self.active_subagent_gateway_calls.get_mut(id) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    self.active_subagent_gateway_calls.remove(id);
+                }
             }
         }
         self.active_gateway_calls = self.active_gateway_calls.saturating_sub(1);
@@ -2359,23 +2360,26 @@ impl Session {
                         metadata: &metadata,
                     },
                 );
-                if let Some(id) = owner.decision.owner.subagent_id() {
+                let candidate_workers = self.candidate_workers(owner.decision.evidence);
+                let candidates = candidate_workers
+                    .iter()
+                    .map(|worker| worker.identifier.as_str());
+                for id in owner
+                    .decision
+                    .owner
+                    .subagent_id()
+                    .into_iter()
+                    .chain(candidates)
+                {
                     *self
                         .active_subagent_gateway_calls
                         .entry(id.to_owned())
                         .or_default() += 1;
                 }
-                let owner_ambiguous = matches!(
-                    owner.decision.evidence,
-                    OwnershipEvidence::AmbiguousFallback
-                );
-                if owner_ambiguous {
-                    self.active_ambiguous_gateway_calls += 1;
-                }
                 Ok(GatewayCallPrep {
                     context: self.gateway_call_context(
                         owner.decision.owner.subagent_id(),
-                        owner_ambiguous,
+                        candidate_workers,
                         owner.parent.as_ref().map(|parent| parent.uuid),
                     ),
                     scope_stack: stack.clone(),
@@ -2393,7 +2397,7 @@ impl Session {
             })
             .await;
         if result.is_err() {
-            self.finish_gateway_call(None, false);
+            self.finish_gateway_call(None, &[]);
         }
         result
     }
@@ -4099,29 +4103,49 @@ impl Session {
     fn gateway_call_context(
         &self,
         owner_subagent_identifier: Option<&str>,
-        owner_ambiguous: bool,
+        candidate_workers: Vec<CandidateWorker>,
         original_parent_identifier: Option<uuid::Uuid>,
     ) -> GatewayCallContext {
         GatewayCallContext {
             session_identifier: self.session_id.clone(),
             session_instance_identifier: self.session_instance_identifier,
             owner_subagent_identifier: owner_subagent_identifier.map(str::to_owned),
-            owner_ambiguous,
             worker_scope_identifier: owner_subagent_identifier
                 .and_then(|identifier| self.subagents.get(identifier))
                 .map(|worker| worker.scope_handle.uuid),
+            candidate_workers,
             original_parent_identifier,
         }
     }
 
+    fn candidate_workers(&self, evidence: OwnershipEvidence) -> Vec<CandidateWorker> {
+        if !matches!(evidence, OwnershipEvidence::AmbiguousFallback) {
+            return Vec::new();
+        }
+        self.subagents
+            .iter()
+            .map(|(identifier, worker)| CandidateWorker {
+                identifier: identifier.clone(),
+                scope_identifier: worker.scope_handle.uuid,
+            })
+            .collect()
+    }
+
     fn gateway_worker_is_current(&self, context: &GatewayCallContext) -> bool {
+        let worker_scope = |identifier: &str| {
+            self.subagents
+                .get(identifier)
+                .map(|worker| worker.scope_handle.uuid)
+        };
         context
             .owner_subagent_identifier
             .as_deref()
             .is_none_or(|identifier| {
-                self.subagents.get(identifier).is_some_and(|worker| {
-                    Some(worker.scope_handle.uuid) == context.worker_scope_identifier
-                })
+                worker_scope(identifier).is_some()
+                    && worker_scope(identifier) == context.worker_scope_identifier
+            })
+            && context.candidate_workers.iter().all(|candidate| {
+                worker_scope(&candidate.identifier) == Some(candidate.scope_identifier)
             })
     }
 
@@ -4139,8 +4163,9 @@ impl Session {
         {
             return (false, false);
         }
-        let retain_output =
-            owner_subagent_id.is_none() && !context.owner_ambiguous && self.root_turn.is_open();
+        let retain_output = owner_subagent_id.is_none()
+            && context.candidate_workers.is_empty()
+            && self.root_turn.is_open();
         let collect_hints = !(self.agent_kind == AgentKind::Codex
             && owner_subagent_id.is_some_and(|id| self.completed_subagents.contains(id)));
         (retain_output, collect_hints)
