@@ -6841,6 +6841,116 @@ async fn test_conditional_middleware_guardrail_callback_runs_without_scope_stack
 }
 
 #[tokio::test]
+async fn subscriber_gates_run_without_scope_read_locks() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    setup_isolated_thread();
+
+    let checks = Arc::new(Mutex::new(Vec::new()));
+    let captured = checks.clone();
+    register_subscriber("lock_probe_target", Arc::new(|_| {})).unwrap();
+    register_conditional_middleware_guardrail(
+        "subscriber_lock_probe",
+        BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+        "lock_probe_target",
+        Arc::new(move |_, _| {
+            // Worker gates snapshot this stack. A nested read can deadlock when
+            // a writer is queued, so probe exclusive access without blocking.
+            let stack = current_scope_stack();
+            captured.lock().unwrap().push(stack.try_write().is_ok());
+            None
+        }),
+    )
+    .unwrap();
+
+    let scope = push_scope(
+        nemo_relay_runtime::api::scope::PushScopeParams::builder()
+            .name("subscriber-lock-probe")
+            .scope_type(ScopeType::Agent)
+            .build(),
+    )
+    .unwrap();
+    llm_call_execute(
+        LlmCallExecuteParams::builder()
+            .name("subscriber-lock-probe-llm")
+            .request(LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .func(Arc::new(|request| {
+                Box::pin(async move { Ok(request.content) })
+            }))
+            .build(),
+    )
+    .await
+    .unwrap();
+    let mut stream = llm_stream_call_execute(
+        LlmStreamCallExecuteParams::builder()
+            .name("subscriber-lock-probe-stream")
+            .request(LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .func(Arc::new(|_| {
+                Box::pin(async {
+                    Ok(LlmJsonStream::new(tokio_stream::iter(vec![Ok(
+                        json!({"chunk": true}),
+                    )])))
+                })
+            }))
+            .collector(Box::new(|_| Ok(())))
+            .finalizer(Box::new(|| json!({})))
+            .build(),
+    )
+    .await
+    .unwrap();
+    while let Some(chunk) = stream.next().await {
+        chunk.unwrap();
+    }
+    stream.close().await.unwrap();
+    let handle = nemo_relay_runtime::api::llm::llm_call(
+        nemo_relay_runtime::api::llm::LlmCallParams::builder()
+            .name("subscriber-lock-probe-wrapper")
+            .request(&LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .build(),
+    )
+    .unwrap();
+    let mut wrapper = nemo_relay_runtime::stream::LlmStreamWrapper::new(
+        LlmJsonStream::new(tokio_stream::empty()),
+        handle,
+        |_| Ok(()),
+        || json!({}),
+        None,
+        None,
+        None,
+    );
+    assert!(wrapper.next().await.is_none());
+    event(EmitMarkEventParams::builder().name("compaction").build()).unwrap();
+    pop_scope(
+        nemo_relay_runtime::api::scope::PopScopeParams::builder()
+            .handle_uuid(&scope.uuid)
+            .build(),
+    )
+    .unwrap();
+    flush_subscribers().unwrap();
+
+    deregister_conditional_middleware_guardrail("subscriber_lock_probe").unwrap();
+    deregister_subscriber("lock_probe_target").unwrap();
+    let checks = checks.lock().unwrap();
+    assert!(
+        checks.len() >= 7,
+        "push, LLM, stream, manual LLM/wrapper, compaction, and pop gates"
+    );
+    assert!(
+        checks.iter().all(|unlocked| *unlocked),
+        "subscriber gate retained a scope lock: {checks:?}"
+    );
+}
+
+#[tokio::test]
 async fn test_conditional_middleware_guardrails_are_ordered_and_fail_open() {
     let _lock = TEST_MUTEX.lock().unwrap();
     reset_global();
