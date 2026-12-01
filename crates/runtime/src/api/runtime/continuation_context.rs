@@ -4,6 +4,7 @@
 //! Internal task context captured for middleware continuations.
 
 use std::future::Future;
+use std::sync::Arc;
 
 use crate::api::optimization::{
     LlmOptimizationRecorder, current_llm_optimization_recorder, scope_llm_optimization_recorder,
@@ -18,9 +19,10 @@ use crate::api::runtime::scope_stack::{
     install_thread_continuation_context, restore_thread_scope_stack,
 };
 use crate::api::runtime::subscriber_dispatcher::{
-    PublicationBuffer, PublicationContext, capture_nested_publication_buffer,
-    capture_publication_context, with_task_nested_publication_buffer,
-    with_task_publication_context,
+    PublicationBuffer, PublicationContext, PublicationLineage, ThreadContinuedLineageGuard,
+    capture_nested_publication_buffer, capture_publication_context, current_publication_lineage,
+    enter_thread_continued_lineage, sync_thread_continued_lineage,
+    with_task_nested_publication_buffer, with_task_publication,
 };
 use crate::error::{FlowError, Result};
 
@@ -36,6 +38,7 @@ pub struct MiddlewareContinuationContext {
     active_event_trace_context: Option<W3cTraceContext>,
     publication_context: Option<PublicationContext>,
     publication_buffer: Option<PublicationBuffer>,
+    publication_lineage: Option<Arc<PublicationLineage>>,
     optimization_recorder: Option<LlmOptimizationRecorder>,
 }
 
@@ -50,6 +53,7 @@ impl MiddlewareContinuationContext {
             active_event_trace_context: active_event_trace_context(),
             publication_context: capture_publication_context(),
             publication_buffer: capture_nested_publication_buffer(),
+            publication_lineage: current_publication_lineage(),
             optimization_recorder: current_llm_optimization_recorder(),
         }
     }
@@ -64,6 +68,7 @@ impl MiddlewareContinuationContext {
             active_event_trace_context: None,
             publication_context: None,
             publication_buffer: None,
+            publication_lineage: None,
             optimization_recorder: None,
         }
     }
@@ -94,6 +99,7 @@ impl MiddlewareContinuationContext {
             active_event_trace_context: self.active_event_trace_context.clone(),
             publication_context: self.publication_context.clone(),
             publication_buffer: self.publication_buffer.clone(),
+            publication_lineage: self.publication_lineage.clone(),
             optimization_recorder: self.optimization_recorder.clone(),
         })
     }
@@ -122,6 +128,7 @@ impl MiddlewareContinuationContext {
         crate::api::runtime::subscriber_dispatcher::sync_thread_publication_buffer(
             self.publication_buffer.clone(),
         );
+        sync_thread_continued_lineage(self.publication_lineage.clone());
     }
 
     /// Install this context on a foreign executor thread until the lease drops.
@@ -139,6 +146,7 @@ impl MiddlewareContinuationContext {
             previous_override: Option<ScopeStackHandle>,
             _publication: crate::api::runtime::subscriber_dispatcher::ThreadPublicationContextGuard,
             _buffer: Box<dyn std::any::Any>,
+            _lineage: ThreadContinuedLineageGuard,
             _thread: std::marker::PhantomData<std::rc::Rc<()>>,
         }
         impl Drop for Lease {
@@ -175,6 +183,7 @@ impl MiddlewareContinuationContext {
                     self.publication_buffer.clone(),
                 ),
             ),
+            _lineage: enter_thread_continued_lineage(self.publication_lineage.clone()),
             _thread: std::marker::PhantomData,
         }
     }
@@ -201,7 +210,11 @@ impl MiddlewareContinuationContext {
     #[doc(hidden)]
     pub async fn run<F: Future>(&self, future: F) -> F::Output {
         let scoped = TASK_SCOPE_STACK.scope(self.scope_stack.clone(), future);
-        let published = with_task_publication_context(self.publication_context.clone(), scoped);
+        let published = with_task_publication(
+            self.publication_context.clone(),
+            self.publication_lineage.clone(),
+            scoped,
+        );
         let published =
             with_task_nested_publication_buffer(self.publication_buffer.clone(), published);
         let active = async {
