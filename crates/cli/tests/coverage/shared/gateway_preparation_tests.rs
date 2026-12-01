@@ -189,7 +189,7 @@ async fn cancelled_gateway_preparation_restores_session_and_releases_call_reserv
         .prepare_gateway_call(llm_start(), &HeaderMap::new())
         .await
         .unwrap();
-    in_flight.gateway_call_prepared(prep.owner_subagent_id);
+    in_flight.gateway_call_prepared(prep.owner_subagent_id, prep.context.owner_ambiguous);
     let directory = manager.inner.lock().await;
     let mut restore = Box::pin(in_flight.restore());
     assert!(futures_util::poll!(&mut restore).is_pending());

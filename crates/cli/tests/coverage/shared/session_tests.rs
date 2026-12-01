@@ -4954,6 +4954,72 @@ async fn ambiguous_llm_response_does_not_replace_turn_output() {
 }
 
 #[tokio::test]
+async fn ambiguous_llm_call_in_flight_keeps_idle_subagents() {
+    let session_identifier = "ambiguous-in-flight";
+    let manager = SessionManager::new(session_test_config());
+    let headers = HeaderMap::new();
+    start_codex_prompt_turn(&manager, &headers, session_identifier).await;
+    manager
+        .apply_events(
+            &headers,
+            ["worker", "sibling"]
+                .map(|subagent_id| {
+                    NormalizedEvent::SubagentStarted(SubagentEvent {
+                        session_id: session_identifier.into(),
+                        agent_kind: AgentKind::Codex,
+                        event_name: "SubagentStart".into(),
+                        subagent_id: subagent_id.into(),
+                        payload: json!({}),
+                        metadata: json!({}),
+                    })
+                })
+                .into(),
+        )
+        .await
+        .unwrap();
+    manager
+        .inner
+        .lock()
+        .await
+        .get_mut(session_identifier)
+        .unwrap()
+        .correlation
+        .pending_llm_hints
+        .clear();
+    let stale_count = async || {
+        manager.inner.lock().await[session_identifier]
+            .stale_subagent_ids(
+                session_now() + AGENT_IDLE_TIMEOUT + Duration::from_secs(1),
+                AGENT_IDLE_TIMEOUT,
+            )
+            .len()
+    };
+
+    let call = manager
+        .prepare_gateway_call(
+            &headers,
+            LlmGatewayStart {
+                session_id: Some(session_identifier.into()),
+                ..llm_start()
+            },
+        )
+        .await
+        .unwrap();
+    let stale_in_flight = stale_count().await;
+    manager
+        .finish_gateway_call(&call.context, call.session_finish)
+        .await;
+
+    assert_eq!(
+        call.metadata["llm_correlation_status"],
+        json!("ambiguous_fallback")
+    );
+    assert_eq!(stale_in_flight, 0);
+    assert_eq!(stale_count().await, 2);
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
 async fn main_request_class_keeps_the_llm_on_the_turn_while_a_subagent_runs() {
     let manager = SessionManager::new(session_test_config());
     manager

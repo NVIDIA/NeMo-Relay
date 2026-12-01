@@ -638,6 +638,7 @@ pub(super) struct Session {
     last_activity: Instant,
     active_gateway_calls: usize,
     active_subagent_gateway_calls: HashMap<String, usize>,
+    active_ambiguous_gateway_calls: usize,
     config: SessionConfig,
 }
 
@@ -1402,7 +1403,10 @@ impl SessionManager {
             .await;
         match result {
             Ok(mut prep) => {
-                in_flight.gateway_call_prepared(prep.owner_subagent_id.clone());
+                in_flight.gateway_call_prepared(
+                    prep.owner_subagent_id.clone(),
+                    prep.context.owner_ambiguous,
+                );
                 prep.session_finish = if session_finish != GatewaySessionFinish::Close
                     && in_flight.session_mut().is_empty()
                 {
@@ -1449,7 +1453,10 @@ impl SessionManager {
             session.touch_subagent_activity(context.owner_subagent_identifier.as_deref());
         }
         // A retired worker still owns its request reservation in this session.
-        session.finish_gateway_call(context.owner_subagent_identifier.as_deref());
+        session.finish_gateway_call(
+            context.owner_subagent_identifier.as_deref(),
+            context.owner_ambiguous,
+        );
         let completed = sessions.get(session_id).is_some_and(|session| {
             session.active_gateway_calls == 0
                 && match finish {
@@ -1926,6 +1933,7 @@ impl Session {
             last_activity: session_now(),
             active_gateway_calls: 0,
             active_subagent_gateway_calls: HashMap::new(),
+            active_ambiguous_gateway_calls: 0,
             config,
         }
     }
@@ -1978,7 +1986,7 @@ impl Session {
     /// Open tools get a longer inactivity allowance because they have no progress hooks.
     /// Managed requests and manually tracked LLM calls protect their containing scopes.
     fn stale_subagent_ids(&self, now: Instant, timeout: Duration) -> Vec<String> {
-        if self.agent_kind != AgentKind::Codex {
+        if self.agent_kind != AgentKind::Codex || self.active_ambiguous_gateway_calls > 0 {
             return Vec::new();
         }
         self.subagents
@@ -2095,8 +2103,12 @@ impl Session {
         self.active_gateway_calls += 1;
     }
 
-    fn finish_gateway_call(&mut self, owner_subagent_id: Option<&str>) {
+    fn finish_gateway_call(&mut self, owner_subagent_id: Option<&str>, owner_ambiguous: bool) {
         self.touch_activity();
+        if owner_ambiguous {
+            self.active_ambiguous_gateway_calls =
+                self.active_ambiguous_gateway_calls.saturating_sub(1);
+        }
         if let Some(id) = owner_subagent_id
             && let Some(count) = self.active_subagent_gateway_calls.get_mut(id)
         {
@@ -2353,13 +2365,17 @@ impl Session {
                         .entry(id.to_owned())
                         .or_default() += 1;
                 }
+                let owner_ambiguous = matches!(
+                    owner.decision.evidence,
+                    OwnershipEvidence::AmbiguousFallback
+                );
+                if owner_ambiguous {
+                    self.active_ambiguous_gateway_calls += 1;
+                }
                 Ok(GatewayCallPrep {
                     context: self.gateway_call_context(
                         owner.decision.owner.subagent_id(),
-                        matches!(
-                            owner.decision.evidence,
-                            OwnershipEvidence::AmbiguousFallback
-                        ),
+                        owner_ambiguous,
                         owner.parent.as_ref().map(|parent| parent.uuid),
                     ),
                     scope_stack: stack.clone(),
@@ -2377,7 +2393,7 @@ impl Session {
             })
             .await;
         if result.is_err() {
-            self.finish_gateway_call(None);
+            self.finish_gateway_call(None, false);
         }
         result
     }
