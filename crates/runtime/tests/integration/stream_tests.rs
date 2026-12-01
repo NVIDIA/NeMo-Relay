@@ -3089,8 +3089,19 @@ async fn cleanup_failure_is_returned_before_a_finalizer_failure() {
         None,
     );
 
-    let error = Pin::new(&mut wrapper).close().await.unwrap_err();
-    assert_eq!(error.to_string(), "internal error: cleanup failed");
+    let outcome = Pin::new(&mut wrapper).close_outcome().await;
+    assert_eq!(
+        outcome.cleanup.as_ref().unwrap_err().to_string(),
+        "internal error: cleanup failed"
+    );
+    assert_eq!(
+        outcome.finalizer.as_ref().unwrap_err().to_string(),
+        "internal error: finalizer failed"
+    );
+    assert_eq!(
+        outcome.into_result().unwrap_err().to_string(),
+        "internal error: cleanup failed"
+    );
 }
 
 #[tokio::test]
