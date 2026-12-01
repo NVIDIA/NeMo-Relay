@@ -3675,6 +3675,13 @@ async fn anthropic_stream_validation_reports_error_events_before_polling_the_sou
 async fn stream_wrapper_rejects_json_past_the_nesting_limit() {
     let _lock = TEST_MUTEX.lock().unwrap();
     reset_global();
+    let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+    let captured = Arc::clone(&events);
+    register_subscriber(
+        "nested_stream_events",
+        Arc::new(move |event: &Event| captured.lock().unwrap().push(event.clone())),
+    )
+    .unwrap();
     let past_limit =
         (0..nemo_relay_types::MAX_JSON_DEPTH).fold(json!([]), |value, _| json!([value]));
 
@@ -3710,4 +3717,23 @@ async fn stream_wrapper_rejects_json_past_the_nesting_limit() {
         json!({"token": "hello"})
     );
     assert!(rejected_aggregate.next().await.is_none());
+
+    let events = captured_snapshot(&events);
+    for name in ["nested_metadata", "nested_aggregate"] {
+        let end = events
+            .iter()
+            .find(|event| is_llm_end(event) && event.name() == name)
+            .unwrap_or_else(|| panic!("expected END event for {name}"));
+        let metadata = end.metadata().unwrap();
+        assert_eq!(metadata["otel.status_code"], json!("ERROR"), "{name}");
+        assert!(
+            metadata["otel.status_description"]
+                .as_str()
+                .unwrap()
+                .contains(nemo_relay_types::JSON_DEPTH_EXCEEDED),
+            "{name}"
+        );
+        assert_eq!(end.output().is_none(), name == "nested_aggregate", "{name}");
+    }
+    deregister_subscriber("nested_stream_events").unwrap();
 }

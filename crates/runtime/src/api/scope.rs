@@ -18,7 +18,7 @@ use crate::api::shared::{
     snapshot_event_subscribers,
 };
 use crate::error::{FlowError, Result};
-use crate::json::{Json, validate_json_depth};
+use crate::json::{Json, enforce_json_depth};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use typed_builder::TypedBuilder;
@@ -277,13 +277,13 @@ pub fn get_handle() -> Result<ScopeHandle> {
 /// # Notes
 /// The start event is queued with subscriber and sanitizer snapshots captured
 /// while the new scope is active.
-pub fn push_scope(params: PushScopeParams<'_>) -> Result<ScopeHandle> {
-    validate_json_depth(
+pub fn push_scope(mut params: PushScopeParams<'_>) -> Result<ScopeHandle> {
+    enforce_json_depth(
         params
             .data
-            .iter()
-            .chain(&params.metadata)
-            .chain(&params.input),
+            .iter_mut()
+            .chain(&mut params.metadata)
+            .chain(&mut params.input),
     )?;
     ensure_runtime_owner()?;
     let parent_uuid = resolve_parent_uuid(params.parent);
@@ -371,10 +371,10 @@ pub fn pop_scope_with_subscriber_delivery(
 }
 
 fn pop_scope_inner(
-    params: PopScopeParams<'_>,
+    mut params: PopScopeParams<'_>,
     track_delivery: bool,
 ) -> Result<Option<SubscriberDelivery>> {
-    validate_json_depth(params.output.iter().chain(&params.metadata))?;
+    enforce_json_depth(params.output.iter_mut().chain(&mut params.metadata))?;
     ensure_runtime_owner()?;
     let scope_stack = current_scope_stack();
     let (scope, event, subscribers, emission_scope_stack) = {
@@ -468,8 +468,8 @@ fn pop_scope_inner(
 /// # Notes
 /// The mark event is queued with subscriber and sanitizer snapshots captured
 /// from the active scope stack.
-pub fn event(params: EmitMarkEventParams<'_>) -> Result<()> {
-    validate_json_depth(params.data.iter().chain(&params.metadata))?;
+pub fn event(mut params: EmitMarkEventParams<'_>) -> Result<()> {
+    enforce_json_depth(params.data.iter_mut().chain(&mut params.metadata))?;
     ensure_runtime_owner()?;
     let metadata = metadata_with_log_severity(params.metadata, params.severity)?;
     let scope_stack = current_scope_stack();

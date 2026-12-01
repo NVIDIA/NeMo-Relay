@@ -57,7 +57,7 @@ use crate::api::shared::{
     metadata_with_otel_error, metadata_with_otel_status, snapshot_event_sanitizers,
 };
 use crate::error::{FlowError, Result};
-use crate::json::{Json, merge_json, validate_json_depth};
+use crate::json::{Json, enforce_json_depth, merge_json};
 use crate::pricing::attach_estimated_cost_for_provider;
 use nemo_relay_types::codec::response::{AnnotatedLlmResponse, FinishReason};
 use nemo_relay_types::codec::traits::LlmResponseCodec;
@@ -190,7 +190,7 @@ impl LlmStreamWrapper {
         collector: impl Into<LlmCollector>,
         finalizer: impl Into<LlmFinalizer>,
         _data: Option<Json>,
-        metadata: Option<Json>,
+        mut metadata: Option<Json>,
         response_codec: Option<Arc<dyn LlmResponseCodec>>,
     ) -> Self {
         let subscribers = {
@@ -205,7 +205,7 @@ impl LlmStreamWrapper {
                 .map(|state| state.collect_event_subscribers(&scope_subscribers))
                 .unwrap_or_default()
         };
-        let rejected = validate_json_depth(&metadata).err();
+        let rejected = enforce_json_depth(&mut metadata).err();
         let mut wrapper = Self::new_managed(
             inner,
             handle,
@@ -372,8 +372,9 @@ impl LlmStreamWrapper {
             .map(|elapsed| elapsed.as_secs_f64());
         let response_completion = self.response_completion.take();
         let publish = move |finalizer_result: Result<Json>| async move {
-            let finalizer_result = finalizer_result
-                .and_then(|aggregated| validate_json_depth([&aggregated]).map(|()| aggregated));
+            let finalizer_result = finalizer_result.and_then(|mut aggregated| {
+                enforce_json_depth([&mut aggregated]).map(|()| aggregated)
+            });
             let (aggregated, finalizer_failure) = match finalizer_result {
                 Ok(aggregated) => (aggregated, None),
                 Err(error) => {
@@ -651,7 +652,9 @@ impl Stream for LlmStreamWrapper {
 
         // Poll the inner stream
         let polled = Pin::new(&mut this.inner).poll_next(cx).map(|item| {
-            item.map(|chunk| chunk.and_then(|chunk| validate_json_depth([&chunk]).map(|()| chunk)))
+            item.map(|chunk| {
+                chunk.and_then(|mut chunk| enforce_json_depth([&mut chunk]).map(|()| chunk))
+            })
         });
         match polled {
             Poll::Ready(Some(Ok(raw_chunk))) => {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use std::slice;
+use std::{mem, slice};
 
 use serde_json::map;
 
@@ -22,37 +22,62 @@ pub fn validate_json_depth<'a>(values: impl IntoIterator<Item = &'a Json>) -> Re
     validate_depth(values, 0)
 }
 
+#[doc(hidden)]
+pub fn enforce_json_depth<'a>(values: impl IntoIterator<Item = &'a mut Json>) -> Result<()> {
+    let mut roots = values.into_iter().collect::<Vec<_>>();
+    validate_json_depth(roots.iter().map(|root| &**root))
+        .inspect_err(|_| discard(roots.iter_mut().map(|root| &mut **root)))
+}
+
 impl LlmRequest {
     #[doc(hidden)]
     pub fn validate_json_depth(&self) -> Result<()> {
         validate_depth([&self.content], 0)?;
         validate_depth(self.headers.values(), 1)
     }
+
+    #[doc(hidden)]
+    pub fn enforce_json_depth(&mut self) -> Result<()> {
+        self.validate_json_depth().inspect_err(|_| self.discard())
+    }
+
+    fn discard(&mut self) {
+        discard(
+            [&mut self.content]
+                .into_iter()
+                .chain(self.headers.values_mut()),
+        );
+    }
 }
 
 impl LlmRequestInterceptOutcome {
     #[doc(hidden)]
-    pub fn validate_json_depth(&self) -> Result<()> {
-        self.request.validate_json_depth()?;
-        validate_json_depth(pending_mark_values(&self.pending_marks))
+    pub fn enforce_json_depth(&mut self) -> Result<()> {
+        self.request
+            .validate_json_depth()
+            .and_then(|()| validate_json_depth(pending_mark_values(&self.pending_marks)))
+            .inspect_err(|_| {
+                self.request.discard();
+                discard(pending_mark_values_mut(&mut self.pending_marks));
+            })
     }
 }
 
 impl ToolExecutionResult {
     #[doc(hidden)]
-    pub fn validate_json_depth(&self) -> Result<()> {
-        validate_json_depth([&self.result].into_iter().chain(&self.annotation))
+    pub fn enforce_json_depth(&mut self) -> Result<()> {
+        enforce_json_depth([&mut self.result].into_iter().chain(&mut self.annotation))
     }
 }
 
 impl ToolExecutionInterceptOutcome {
     #[doc(hidden)]
-    pub fn validate_json_depth(&self) -> Result<()> {
-        validate_json_depth(
-            [&self.result]
+    pub fn enforce_json_depth(&mut self) -> Result<()> {
+        enforce_json_depth(
+            [&mut self.result]
                 .into_iter()
-                .chain(&self.annotation)
-                .chain(pending_mark_values(&self.pending_marks)),
+                .chain(&mut self.annotation)
+                .chain(pending_mark_values_mut(&mut self.pending_marks)),
         )
     }
 }
@@ -61,6 +86,29 @@ fn pending_mark_values(marks: &[PendingMarkSpec]) -> impl Iterator<Item = &Json>
     marks
         .iter()
         .flat_map(|mark| mark.data.iter().chain(&mark.metadata))
+}
+
+fn pending_mark_values_mut(marks: &mut [PendingMarkSpec]) -> impl Iterator<Item = &mut Json> {
+    marks
+        .iter_mut()
+        .flat_map(|mark| mark.data.iter_mut().chain(&mut mark.metadata))
+}
+
+fn discard<'a>(values: impl IntoIterator<Item = &'a mut Json>) {
+    values
+        .into_iter()
+        .for_each(|value| drop_json_iteratively(mem::take(value)));
+}
+
+pub(crate) fn drop_json_iteratively(value: Json) {
+    let mut pending = vec![value];
+    while let Some(value) = pending.pop() {
+        match value {
+            Json::Array(items) => pending.extend(items),
+            Json::Object(fields) => pending.extend(fields.into_values()),
+            _ => {}
+        }
+    }
 }
 
 enum Children<'a> {

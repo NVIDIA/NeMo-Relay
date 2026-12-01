@@ -46,7 +46,7 @@ use crate::api::shared::{
     snapshot_event_subscribers,
 };
 use crate::error::{FlowError, Result};
-use crate::json::{Json, validate_json_depth};
+use crate::json::{Json, enforce_json_depth};
 use crate::pricing::attach_estimated_cost_for_provider;
 use crate::stream::{LlmStreamWrapper, ManagedLlmStreamTelemetry};
 use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message};
@@ -933,9 +933,9 @@ fn emit_optimization_marks_with<F>(
 /// request copy saved in the event. Both managed and manual calls use this rule.
 /// The provider request stays unchanged. Set the observability plugin's
 /// `enable_full_payloads` option to keep the full request history in events.
-pub fn llm_call(params: LlmCallParams<'_>) -> Result<LlmHandle> {
+pub fn llm_call(mut params: LlmCallParams<'_>) -> Result<LlmHandle> {
+    enforce_json_depth(params.data.iter_mut().chain(&mut params.metadata))?;
     params.request.validate_json_depth()?;
-    validate_json_depth(params.data.iter().chain(&params.metadata))?;
     let handle_params = CreateLlmHandleParams::builder()
         .name(params.name)
         .parent_uuid_opt(resolve_parent_uuid(params.parent))
@@ -1163,12 +1163,12 @@ async fn build_llm_end_payload(
 /// such as a client cancelling a response, pass `otel.status_code: "UNSET"`.
 /// Relay keeps that status and removes any status description. If you do not set
 /// `"ERROR"` or `"UNSET"`, the end event defaults to `OK`.
-pub fn llm_call_end(params: LlmCallEndParams<'_>) -> Result<()> {
-    validate_json_depth(
-        [&params.response]
+pub fn llm_call_end(mut params: LlmCallEndParams<'_>) -> Result<()> {
+    enforce_json_depth(
+        [&mut params.response]
             .into_iter()
-            .chain(&params.data)
-            .chain(&params.metadata),
+            .chain(&mut params.data)
+            .chain(&mut params.metadata),
     )?;
     ensure_runtime_owner()?;
     let scope_stack = params.handle.captured_scope_stack().clone();
@@ -1732,19 +1732,19 @@ async fn llm_call_execute_with_cancellation(
     let LlmCallExecuteParams {
         execution_context: application_context,
         name,
-        request,
+        mut request,
         func,
         parent,
         attributes,
-        data,
-        metadata,
+        mut data,
+        mut metadata,
         model_name,
         codec,
         response_codec,
         execution_options,
     } = params;
-    request.validate_json_depth()?;
-    validate_json_depth(data.iter().chain(&metadata))?;
+    let request_depth = request.enforce_json_depth();
+    enforce_json_depth(data.iter_mut().chain(&mut metadata)).and(request_depth)?;
     if let Some(context) = &application_context {
         context
             .validate()
@@ -1900,7 +1900,7 @@ async fn llm_call_execute_with_cancellation(
         }),
     )
     .await
-    .and_then(|response| validate_json_depth([&response]).map(|()| response));
+    .and_then(|mut response| enforce_json_depth([&mut response]).map(|()| response));
 
     match execution {
         Ok(response) => {
@@ -2016,22 +2016,22 @@ async fn llm_stream_call_execute_inner(
     let LlmStreamCallExecuteParams {
         execution_context: application_context,
         name,
-        request,
+        mut request,
         func,
         collector,
         borrowed_collector,
         finalizer,
         parent,
         attributes,
-        data,
-        metadata,
+        mut data,
+        mut metadata,
         model_name,
         codec,
         response_codec,
         execution_options,
     } = params;
-    request.validate_json_depth()?;
-    validate_json_depth(data.iter().chain(&metadata))?;
+    let request_depth = request.enforce_json_depth();
+    enforce_json_depth(data.iter_mut().chain(&mut metadata)).and(request_depth)?;
     if let Some(context) = &application_context {
         context
             .validate()
@@ -2273,10 +2273,10 @@ pub async fn llm_request_intercepts_with_source(
 
 async fn llm_request_intercepts_inner(
     name: &str,
-    request: LlmRequest,
+    mut request: LlmRequest,
     retain_source: bool,
 ) -> Result<(LlmRequestInterceptOutcome, Option<Json>)> {
-    request.validate_json_depth()?;
+    request.enforce_json_depth()?;
     ensure_runtime_owner()?;
     let entries = {
         let scope_stack = current_scope_stack();
