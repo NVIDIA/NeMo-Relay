@@ -92,10 +92,11 @@ Codex 0.172.0 sends by default. The first model request can fail with
 `400 Unsupported Responses tools type 'web_search'`.
 
 Set up your provider credentials and choose a model that the endpoint supports.
-Then pass `-c 'web_search="disabled"'` to Codex before `exec`:
+Place Relay's `--openai-base-url` option before `codex`. Pass
+`-c 'web_search="disabled"'` to Codex before `exec`:
 
 ```bash
-nemo-relay codex --openai-base-url https://integrate.api.nvidia.com/v1 -- -c 'web_search="disabled"' exec "Summarize this repository."
+nemo-relay --openai-base-url https://integrate.api.nvidia.com/v1 codex -- -c 'web_search="disabled"' exec "Summarize this repository."
 ```
 
 The option after `--` applies to this run. To keep web search disabled for future
