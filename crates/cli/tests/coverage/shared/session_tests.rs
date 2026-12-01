@@ -85,7 +85,7 @@ impl SessionManager {
         let sessions = self.inner.lock().await;
         if let Some(session) = sessions.get(&session_identifier) {
             return session.gateway_call_context(
-                &owner_subagent_identifier.map_or(OwnershipTarget::Root, OwnershipTarget::Subagent),
+                owner_subagent_identifier.as_deref(),
                 original_parent_identifier,
             );
         }
@@ -93,7 +93,6 @@ impl SessionManager {
             session_identifier,
             session_instance_identifier: uuid::Uuid::nil(),
             owner_subagent_identifier,
-            owner_finished: false,
             worker_scope_identifier: None,
             original_parent_identifier,
         }
@@ -3435,7 +3434,6 @@ async fn delayed_worker_cleanup_preserves_reused_worker() {
             finish_delayed_completion_request(&manager, &original).await;
             let after_original = delayed_completion_snapshot(&manager, "worker-reuse").await;
             // The old request still releases its reservation in the original session.
-            expected.last_activity = session_now();
             expected.active_gateway_calls -= 1;
             *expected.active_worker_calls.get_mut("worker").unwrap() -= 1;
             SESSION_CLOCK_OVERRIDE.with(|clock| clock.set(clock.get() + Duration::from_secs(1)));

@@ -1438,10 +1438,7 @@ impl SessionManager {
             .await;
         match result {
             Ok(mut prep) => {
-                in_flight.gateway_call_prepared(
-                    prep.owner_subagent_id.clone(),
-                    prep.context.owner_finished,
-                );
+                in_flight.gateway_call_prepared(prep.owner_subagent_id.clone());
                 prep.session_finish = if session_finish != GatewaySessionFinish::Close
                     && in_flight.session_mut().is_empty()
                 {
@@ -1518,8 +1515,6 @@ impl SessionManager {
         }
         if session.gateway_worker_is_current(context) {
             session.touch_subagent_activity(context.owner_subagent_identifier.as_deref());
-        }
-        if !context.owner_finished {
             session.touch_activity();
         }
         // A retired worker still owns its request reservation in this session.
@@ -2428,7 +2423,7 @@ impl Session {
                 }
                 Ok(GatewayCallPrep {
                     context: self.gateway_call_context(
-                        &owner.decision.owner,
+                        owner.decision.owner.subagent_id(),
                         owner.parent.as_ref().map(|parent| parent.uuid),
                     ),
                     scope_stack: stack.clone(),
@@ -4230,15 +4225,13 @@ impl Session {
 
     fn gateway_call_context(
         &self,
-        owner: &OwnershipTarget,
+        owner_subagent_identifier: Option<&str>,
         original_parent_identifier: Option<uuid::Uuid>,
     ) -> GatewayCallContext {
-        let owner_subagent_identifier = owner.subagent_id();
         GatewayCallContext {
             session_identifier: self.session_id.clone(),
             session_instance_identifier: self.session_instance_identifier,
             owner_subagent_identifier: owner_subagent_identifier.map(str::to_owned),
-            owner_finished: owner.is_finished(),
             worker_scope_identifier: owner_subagent_identifier
                 .and_then(|identifier| self.subagents.get(identifier))
                 .map(|worker| worker.scope_handle.uuid),

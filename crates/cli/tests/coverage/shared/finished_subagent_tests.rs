@@ -670,3 +670,42 @@ async fn idle_sweep_remembers_closed_subagent_after_session_removal() {
         manager.close_all("test_shutdown").await.unwrap();
     }
 }
+
+#[tokio::test]
+async fn model_call_finishing_after_its_subagent_closed_keeps_activity() {
+    let session_id = "closed-mid-call";
+    let manager = SessionManager::new(session_test_config());
+    for mut hook in [
+        json!({"hook_event_name": "SessionStart"}),
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
+    ] {
+        hook["session_id"] = json!(session_id);
+        apply_claude_hook(&manager, hook).await.unwrap();
+    }
+    let (headers, start) = finished_worker_request(session_id, None);
+    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+    apply_claude_hook(
+        &manager,
+        json!({
+            "session_id": session_id, "hook_event_name": "SubagentStop",
+            "agent_id": WORKER, "agent_type": "Explore"
+        }),
+    )
+    .await
+    .unwrap();
+    let last_activity = manager.inner.lock().await[session_id].last_activity;
+
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    {
+        let sessions = manager.inner.lock().await;
+        let session = &sessions[session_id];
+        assert_eq!(session.last_activity, last_activity);
+        assert_eq!(session.active_gateway_calls, 0);
+        assert!(session.active_subagent_gateway_calls.is_empty());
+    }
+    manager.close_all("test_shutdown").await.unwrap();
+}

@@ -33,13 +33,8 @@ pub(super) struct InFlightSession {
     gate: Option<OwnedMutexGuard<()>>,
     activity: Option<SessionActivityGuard>,
     gateway_preparing: Option<Arc<std::sync::Mutex<std::collections::HashSet<String>>>>,
-    gateway_call: Option<PreparedGatewayCall>,
+    gateway_call_owner: Option<Option<String>>,
     subagent_closures: Option<SubagentClosures>,
-}
-
-struct PreparedGatewayCall {
-    owner: Option<String>,
-    owner_finished: bool,
 }
 
 struct SubagentClosures {
@@ -79,7 +74,7 @@ impl InFlightSession {
             gate: Some(gate),
             activity: Some(activity),
             gateway_preparing: None,
-            gateway_call: None,
+            gateway_call_owner: None,
             subagent_closures: None,
         }
     }
@@ -148,11 +143,8 @@ impl InFlightSession {
         closed
     }
 
-    pub(super) fn gateway_call_prepared(&mut self, owner: Option<String>, owner_finished: bool) {
-        self.gateway_call = Some(PreparedGatewayCall {
-            owner,
-            owner_finished,
-        });
+    pub(super) fn gateway_call_prepared(&mut self, owner: Option<String>) {
+        self.gateway_call_owner = Some(owner);
     }
 
     fn clear_gateway_preparing(&mut self) {
@@ -179,7 +171,7 @@ impl InFlightSession {
                 .take()
                 .expect("in-flight session should own its session"),
         );
-        self.gateway_call = None;
+        self.gateway_call_owner = None;
         self.clear_gateway_preparing();
         drop(sessions);
         self.take_guards()
@@ -210,12 +202,15 @@ impl Drop for InFlightSession {
         let Some(mut session) = self.session.take() else {
             return;
         };
-        if let Some(call) = self.gateway_call.take() {
-            session.touch_subagent_activity(call.owner.as_deref());
-            if !call.owner_finished {
+        if let Some(owner) = self.gateway_call_owner.take() {
+            session.touch_subagent_activity(owner.as_deref());
+            if owner
+                .as_deref()
+                .is_none_or(|id| session.subagents.contains_key(id))
+            {
                 session.touch_activity();
             }
-            session.finish_gateway_call(call.owner.as_deref());
+            session.finish_gateway_call(owner.as_deref());
         }
         let preparing = self.gateway_preparing.take();
         let sessions = Arc::clone(&self.sessions);
