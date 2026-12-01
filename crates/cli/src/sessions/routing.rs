@@ -421,6 +421,7 @@ impl<'a> SessionEventApplier<'a> {
             .await;
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());
+        let held = in_flight.session_mut().holds_only_gateway_calls();
         let Dispatch {
             result,
             leaves_record,
@@ -450,7 +451,7 @@ impl<'a> SessionEventApplier<'a> {
                 let session = in_flight.session_mut();
                 (
                     Some((
-                        session.discard_after_hook(ends_session),
+                        session.discard_after_hook(ends_session && !held),
                         subscriber_delivery,
                         session.take_tool_argument_transform(),
                     )),

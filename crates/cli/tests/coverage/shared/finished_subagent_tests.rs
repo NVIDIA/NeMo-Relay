@@ -1220,6 +1220,7 @@ async fn hooks_that_add_no_work_keep_a_finished_subagent_model_call_counted() {
         late_worker_hook("", "PreToolUse", "Bash"),
         json!({"hook_event_name": "Notification", "message": "waiting for input"}),
         json!({"hook_event_name": "Stop"}),
+        json!({"hook_event_name": "SessionEnd"}),
     ]
     .into_iter()
     .enumerate()
