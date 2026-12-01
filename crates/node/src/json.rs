@@ -9,9 +9,9 @@ use napi::{Env, Status, ValueType, sys};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
 
-use crate::convert::JAVASCRIPT_MAX_SAFE_INTEGER;
+use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
 
-const MAX_JSON_DEPTH: u32 = 128;
+use crate::convert::JAVASCRIPT_MAX_SAFE_INTEGER;
 
 const MAX_JSON_NODES: usize = 1_000_000;
 
@@ -75,7 +75,7 @@ fn invalid_argument(reason: &str) -> napi::Error {
 fn json_from_js(
     env: &Env,
     value: Unknown<'_>,
-    remaining_depth: u32,
+    remaining_depth: usize,
     remaining_nodes: &mut usize,
 ) -> napi::Result<Value> {
     *remaining_nodes = remaining_nodes
@@ -93,7 +93,7 @@ fn json_from_js(
         ValueType::Object => {
             let remaining_depth = remaining_depth
                 .checked_sub(1)
-                .ok_or_else(|| invalid_argument("exceeded maximum JSON nesting depth"))?;
+                .ok_or_else(|| invalid_argument(JSON_DEPTH_EXCEEDED))?;
             json_from_object(
                 env,
                 Object::from_unknown(value)?,
@@ -123,7 +123,7 @@ fn json_from_js(
 fn json_from_object(
     env: &Env,
     object: Object<'_>,
-    remaining_depth: u32,
+    remaining_depth: usize,
     remaining_nodes: &mut usize,
 ) -> napi::Result<Value> {
     if object.is_array()? {
