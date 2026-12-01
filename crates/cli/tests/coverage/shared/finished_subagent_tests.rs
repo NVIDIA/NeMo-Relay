@@ -1027,6 +1027,39 @@ async fn finished_child_session_recall_requires_the_same_harness() {
 }
 
 #[tokio::test]
+async fn overlapping_call_from_another_harness_resolves_normally() {
+    let manager = SessionManager::new(session_test_config());
+    let child = "alias-other-harness-overlap-child";
+    finish_codex_child_session(&manager, "alias-other-harness-overlap-parent", child).await;
+    let late = manager
+        .prepare_gateway_call(
+            &HeaderMap::new(),
+            llm_start_with_responses_task(child, "inspect the finished child task"),
+        )
+        .await
+        .unwrap();
+
+    let other = manager
+        .prepare_gateway_call(
+            &HeaderMap::new(),
+            llm_start_with_messages_task(child, "start unrelated work"),
+        )
+        .await
+        .unwrap();
+    manager
+        .finish_gateway_call(&other.context, other.session_finish)
+        .await;
+    manager
+        .finish_gateway_call(&late.context, late.session_finish)
+        .await;
+
+    assert_eq!(late.owner_subagent_id.as_deref(), Some(child));
+    assert!(other.owner_subagent_id.is_none());
+    assert!(other.record_task_response);
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
 async fn late_hook_keeps_a_finished_subagent_model_call_counted() {
     let session_id = "finished-call-kept";
     let manager = SessionManager::new(session_test_config());

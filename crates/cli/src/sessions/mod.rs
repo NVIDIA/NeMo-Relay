@@ -1468,7 +1468,7 @@ impl SessionManager {
             && self.alignment.lock().await.is_finished_child(
                 &session.session_id,
                 None,
-                session.agent_kind,
+                alignment::agent_kind_for_gateway_provider(&start.provider),
             )
         {
             let child = start
