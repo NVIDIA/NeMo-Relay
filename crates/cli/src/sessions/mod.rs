@@ -1431,10 +1431,9 @@ impl SessionManager {
             activity,
             self.gateway_preparing.clone(),
         );
-        let request_class = alignment::claude_code::request_class(headers);
         let result = in_flight
             .session_mut()
-            .prepare_gateway_call(start, request_class)
+            .prepare_gateway_call(start, headers)
             .await;
         match result {
             Ok(mut prep) => {
@@ -2311,7 +2310,7 @@ impl Session {
     async fn prepare_gateway_call(
         &mut self,
         start: LlmGatewayStart,
-        reported_class: RequestClass,
+        headers: &HeaderMap,
     ) -> Result<GatewayCallPrep, CliError> {
         self.begin_gateway_call();
         let stack = self.scope_stack.clone();
@@ -2320,16 +2319,20 @@ impl Session {
                 let claude_request = self.agent_kind == AgentKind::ClaudeCode
                     && start.provider == "anthropic.messages";
                 let request_class = if claude_request {
-                    reported_class
+                    alignment::claude_code::request_class(headers)
                 } else {
                     RequestClass::Unknown
                 };
-                let record_task_response = !request_class.is_internal();
+                let codex_title_request = self.agent_kind == AgentKind::Codex
+                    && start.provider == "openai.responses"
+                    && alignment::codex::is_thread_title_request(headers);
+                let internal_request = request_class.is_internal() || codex_title_request;
+                let record_task_response = !internal_request;
                 let mut attributes = LlmAttributes::empty();
                 if start.streaming {
                     attributes |= LlmAttributes::STREAMING;
                 }
-                let mut owner = if request_class.is_internal() {
+                let mut owner = if internal_request {
                     self.internal_llm_owner(&start)
                 } else if request_class == RequestClass::Main {
                     self.main_llm_owner(&start)
