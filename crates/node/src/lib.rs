@@ -22,6 +22,7 @@ mod convert;
 mod diagnostics;
 mod environment;
 mod error;
+mod execution_options;
 mod json;
 mod llm_application_context;
 mod promise_call;
