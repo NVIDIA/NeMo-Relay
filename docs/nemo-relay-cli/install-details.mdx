@@ -84,7 +84,7 @@ already present.
 | Interface | Purpose |
 | --- | --- |
 | `NEMO_RELAY_VERSION` | Release tag, with an optional leading `v`, to skip the GitHub API request. Default: latest stable release. |
-| `GH_TOKEN` | GitHub token to use when requesting the latest release from the API |
+| `GH_TOKEN` | Optional GitHub token to use when requesting the latest release from the API |
 | `--install-dir DIR` | Installer destination; defaults to `$HOME/.local/bin` or `%LOCALAPPDATA%\nemo-relay\bin` in Windows POSIX shells |
 | `-h`, `--help` | Display installer usage |
 </Tab>
@@ -108,12 +108,15 @@ iwr https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 -OutFil
 | Interface | Purpose |
 | --- | --- |
 | `NEMO_RELAY_VERSION` | Release tag, with an optional leading `v`, to skip the GitHub API request. Default: latest stable release. |
-| `GH_TOKEN` | GitHub token to use when requesting the latest release from the API |
+| `GH_TOKEN` | Optional GitHub token to use when requesting the latest release from the API |
 | `-InstallDir DIR` | Installer destination; defaults to `%LOCALAPPDATA%\nemo-relay\bin` |
 | `-Help` | Display installer usage |
 </Tab>
 
 </Tabs>
+
+If the installer reports a GitHub API rate limit, set `NEMO_RELAY_VERSION` to a
+release tag to skip the API lookup, or set `GH_TOKEN` to authenticate the lookup.
 
 Rerun the installer to upgrade or replace the existing binary. It verifies the
 new download before replacing the binary in the selected installation directory.
