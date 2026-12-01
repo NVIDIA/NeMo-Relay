@@ -112,7 +112,7 @@ pub(crate) enum CliError {
     /// The upstream needs an OpenID Connect sign-in that is missing or no longer valid.
     #[error("sign-in required: {0}")]
     SignInRequired(String),
-    /// A browser sign-in did not complete.
+    /// An OpenID Connect sign-in did not complete.
     #[error(transparent)]
     SignIn(#[from] crate::oidc::SignInError),
     /// The daemon definitively rejected the route credential; retrying cannot succeed.
@@ -275,6 +275,16 @@ fn response_status(error: &CliError) -> StatusCode {
         | CliError::SignInRequired(_) => StatusCode::UNAUTHORIZED,
         CliError::InvalidPayload(_) => StatusCode::BAD_REQUEST,
         CliError::HookHttpFailure { status, .. } => *status,
+        CliError::SignIn(crate::oidc::SignInError::DiscoveryFailed { .. }) => {
+            StatusCode::BAD_GATEWAY
+        }
+        CliError::SignIn(crate::oidc::SignInError::TemporarilyUnavailable(_)) => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+        CliError::SignIn(
+            crate::oidc::SignInError::DeviceRequestFailed { .. }
+            | crate::oidc::SignInError::RefreshRejected { .. },
+        ) => StatusCode::BAD_GATEWAY,
         CliError::Upstream(_) | CliError::UpstreamTransport(_) => StatusCode::BAD_GATEWAY,
         CliError::ProviderFailure(failure) | CliError::Flow(FlowError::Upstream(failure)) => {
             failure

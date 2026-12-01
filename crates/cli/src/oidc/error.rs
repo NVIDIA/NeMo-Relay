@@ -1,12 +1,30 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Why a browser sign-in did not complete. No variant holds a token.
+//! Why an OpenID Connect sign-in did not complete. No variant holds a token.
 
 use super::browser::APPROVAL_TIMEOUT;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SignInError {
+    #[error("could not discover sign-in provider {issuer}: {source}")]
+    DiscoveryFailed {
+        issuer: String,
+        #[source]
+        source: reqwest::Error,
+    },
+    #[error("could not start device sign-in with {issuer}: {source}")]
+    DeviceRequestFailed {
+        issuer: String,
+        #[source]
+        source: reqwest::Error,
+    },
+    #[error("the sign-in code expired; run the login again")]
+    DeviceCodeExpired,
+    #[error("{issuer} refused the sign-in refresh: {detail}")]
+    RefreshRejected { issuer: String, detail: String },
+    #[error("sign-in temporarily unavailable: {0}")]
+    TemporarilyUnavailable(String),
     #[error("the system random number generator failed")]
     NoRandomness,
     #[error("cannot listen on 127.0.0.1:{port} for the sign-in redirect: {source}")]
