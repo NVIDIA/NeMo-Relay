@@ -43,6 +43,9 @@ pub fn resolve_parent_uuid(parent: Option<&ScopeHandle>) -> Option<Uuid> {
     )
 }
 
+// Subscriber selection evaluates conditional gates, including worker callbacks
+// that snapshot the active stack. Callers must release scope-stack guards first:
+// a recursive read can block behind a queued writer while retaining its read lock.
 pub(crate) fn snapshot_event_subscribers(
     scope_local_subscribers: Vec<EventSubscriberFn>,
 ) -> Result<Vec<EventSubscriberFn>> {

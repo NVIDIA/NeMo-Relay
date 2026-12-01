@@ -666,11 +666,12 @@ fn emit_llm_start(
     annotated_request: Option<Arc<AnnotatedLlmRequest>>,
     request_codec: Option<Arc<dyn LlmCodec>>,
 ) -> Result<()> {
-    let subscribers = {
+    let scope_subscribers = {
         let scope_stack = handle.captured_scope_stack();
         let scope_guard = scope_stack.read().expect("scope stack lock poisoned");
-        snapshot_event_subscribers(scope_guard.collect_scope_local_subscribers())?
+        scope_guard.collect_scope_local_subscribers()
     };
+    let subscribers = snapshot_event_subscribers(scope_subscribers)?;
     crate::api::runtime::subscriber_dispatcher::block_on_sanitizer_future(
         emit_llm_start_with_subscribers(
             handle,
@@ -1824,11 +1825,12 @@ async fn llm_call_execute_with_cancellation(
             .build(),
     )?;
     handle.optimization_recorder = optimization_recorder;
-    let lifecycle_subscribers = {
+    let scope_subscribers = {
         let scope_stack = handle.captured_scope_stack();
         let scope_guard = scope_stack.read().expect("scope stack lock poisoned");
-        snapshot_event_subscribers(scope_guard.collect_scope_local_subscribers())?
+        scope_guard.collect_scope_local_subscribers()
     };
+    let lifecycle_subscribers = snapshot_event_subscribers(scope_subscribers)?;
     let observability_request = intercepted_request.clone();
     let active_trace_context =
         inject_traceparent(&mut intercepted_request, handle.uuid, handle.parent_uuid)?;
@@ -2107,11 +2109,12 @@ async fn llm_stream_call_execute_inner(
             .build(),
     )?;
     handle.optimization_recorder = optimization_recorder;
-    let lifecycle_subscribers = {
+    let scope_subscribers = {
         let scope_stack = handle.captured_scope_stack();
         let scope_guard = scope_stack.read().expect("scope stack lock poisoned");
-        snapshot_event_subscribers(scope_guard.collect_scope_local_subscribers())?
+        scope_guard.collect_scope_local_subscribers()
     };
+    let lifecycle_subscribers = snapshot_event_subscribers(scope_subscribers)?;
     let observability_request = intercepted_request.clone();
     let active_trace_context =
         inject_traceparent(&mut intercepted_request, handle.uuid, handle.parent_uuid)?;
