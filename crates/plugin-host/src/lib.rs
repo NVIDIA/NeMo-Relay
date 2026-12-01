@@ -2322,7 +2322,7 @@ pub fn user_config_dir() -> Option<PathBuf> {
     }
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(|home| PathBuf::from(home).join(".config/nemo-relay"))
+        .map(|home| PathBuf::from(home).join(".config").join("nemo-relay"))
 }
 
 pub(crate) fn clear_plugin_configuration_for_host(owner_id: u64) -> PluginHostClearOutcome {

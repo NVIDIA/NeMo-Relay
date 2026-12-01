@@ -7771,7 +7771,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## cross-spawn - 7.0.6
+## cross-spawn - 7.1.2
 **Repository URL**: https://github.com/moxystudio/node-cross-spawn
 **License Type(s)**: MIT
 ### License: https://spdx.org/licenses/MIT.html

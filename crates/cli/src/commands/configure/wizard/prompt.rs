@@ -232,25 +232,43 @@ fn print_codex_api_key_guide() {
     println!("  ℹ Codex sends Responses-API requests through the gateway.");
     println!("    Authentication (pick one):");
     println!("      • ChatGPT-Plus login:  codex --login  (uses ~/.codex/auth.json)");
-    println!("      • OpenAI API key:      export OPENAI_API_KEY=sk-...");
+    println!(
+        "      • OpenAI API key:      {}",
+        crate::shell_advice::openai_api_key_example(cfg!(windows))
+    );
     println!("    When OPENAI_API_KEY is set the gateway uses it; otherwise the");
     println!("    ChatGPT-Plus OAuth token is forwarded to the ChatGPT backend.");
     println!();
 }
 
 fn ensure_tty() -> Result<(), CliError> {
-    if !std::io::stdin().is_terminal() {
-        return Err(CliError::Config(
+    ensure_tty_with(std::io::stdin().is_terminal())
+}
+
+pub(super) fn ensure_tty_with(stdin_is_terminal: bool) -> Result<(), CliError> {
+    if !stdin_is_terminal {
+        let path = crate::configuration::user_config_dir()
+            .map(|dir| dir.join("config.toml").display().to_string())
+            .unwrap_or_else(|| {
+                if cfg!(windows) {
+                    r"%USERPROFILE%\.config\nemo-relay\config.toml".into()
+                } else {
+                    "~/.config/nemo-relay/config.toml".into()
+                }
+            });
+        return Err(CliError::Config(format!(
             "interactive setup requires a TTY; pass `--config <path>` or set up \
-             `$XDG_CONFIG_HOME/nemo-relay/config.toml` manually"
-                .into(),
-        ));
+             `{path}` manually"
+        )));
     }
     Ok(())
 }
 
 fn print_detected_agents(detected: &[CodingAgent]) {
-    println!("  Detected agents on $PATH:");
+    println!(
+        "  Detected agents on {}:",
+        crate::shell_advice::path_variable(cfg!(windows))
+    );
     for agent in detected {
         let name = agent.as_arg();
         println!("    ✓ {name}");

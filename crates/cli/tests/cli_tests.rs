@@ -4379,23 +4379,32 @@ fn cli_easy_path_invokes_setup_when_no_config_found() {
     let cwd = temp.path().join("workdir");
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
-        .current_dir(&cwd)
-        .env("XDG_CONFIG_HOME", &xdg)
-        .env("HOME", temp.path())
-        .arg("claude")
-        .output()
-        .unwrap();
+    for agent in ["claude", "codex", "pi"] {
+        let output = Command::new(gateway_bin())
+            .current_dir(&cwd)
+            .env("XDG_CONFIG_HOME", &xdg)
+            .env("HOME", temp.path())
+            .arg(agent)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
 
-    assert!(
-        !output.status.success(),
-        "easy path should exit non-zero when no config + no TTY for setup"
-    );
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("setup requires a TTY"),
-        "expected non-TTY setup error in stderr, got:\n{stderr}"
-    );
+        assert!(
+            !output.status.success(),
+            "{agent}: easy path should exit non-zero when no config + no TTY for setup"
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("setup requires a TTY"),
+            "{agent}: expected non-TTY setup error in stderr, got:\n{stderr}"
+        );
+        let expected = xdg.join("nemo-relay").join("config.toml");
+        assert!(
+            stderr.contains(&expected.display().to_string()),
+            "{agent}: {stderr}"
+        );
+        assert!(!stderr.contains("$XDG_CONFIG_HOME"), "{agent}: {stderr}");
+    }
 }
 
 #[test]

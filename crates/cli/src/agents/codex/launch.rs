@@ -21,9 +21,10 @@ pub(crate) fn prepare(launch: &mut PreparedAgentLaunch, gateway_url: &str) -> Re
         .unwrap_or(false);
     if !has_openai_key && !has_codex_auth {
         eprintln!(
-            "warning: No OpenAI credentials found. Either export OPENAI_API_KEY \
-             (e.g. `export OPENAI_API_KEY=sk-...`), log in to codex (`codex --login`), \
-             or pass `--openai-base-url` to an upstream that needs no key."
+            "warning: No OpenAI credentials found. Either set OPENAI_API_KEY \
+             (e.g. {}), log in to codex (`codex --login`), \
+             or pass `--openai-base-url` to an upstream that needs no key.",
+            crate::shell_advice::openai_api_key_example(cfg!(windows))
         );
     }
     let hook_root = temp_dir("nemo-relay-codex-hooks")?;

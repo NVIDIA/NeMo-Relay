@@ -292,8 +292,12 @@ pub(super) fn format_human_agents(out: &mut String, report: &DoctorReport) {
             }
             None => {
                 out.push_str(&format!(
-                    "    {}  {:<8} not on $PATH\n          command  {}\n          {}\n",
-                    status, agent.name, agent.command, agent.annotation
+                    "    {}  {:<8} not on {}\n          command  {}\n          {}\n",
+                    status,
+                    agent.name,
+                    crate::shell_advice::path_variable(cfg!(windows)),
+                    agent.command,
+                    agent.annotation
                 ));
             }
         }
