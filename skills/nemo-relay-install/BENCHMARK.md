@@ -10,7 +10,7 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 - Skill: `nemo-relay-install`
 - Validation status: `passed`
-- Evaluation date: 2026-11-23
+- Evaluation date: 2026-12-01
 - Evaluator version: `1.6.10`
 - Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`), Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 15 evaluation tasks (14 positive, 1 negative)
@@ -19,6 +19,9 @@ Recommended for publication based on the completed evaluation evidence in this r
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
+- Tier 3 run ID: `20261201_205724_1156_6a61d195b899`
+- Source digest: `sha256:3f1b8bdad6eb810550b368174b97db1462f128300ee3e4f7b080109fc1e5b66b` (skill-evaluator-source-tree/2)
+- To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
 
@@ -28,11 +31,11 @@ SkillSpector provider, model, analyzer revision, and determinism evidence retain
 
 | Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
 | --- | --- | --- | --- | --- | --- | --- |
-| nemo-relay-install | nv_inference | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| nemo-relay-install | nv_inference | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| nemo-relay-install | nv_inference | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| nemo-relay-install | nv_inference | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
-| nemo-relay-install | nv_inference | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
+| nemo-relay-install | not recorded | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
+| nemo-relay-install | not recorded | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
+| nemo-relay-install | not recorded | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
+| nemo-relay-install | not recorded | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
+| nemo-relay-install | not recorded | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.5` | nondeterministic / provider_defaults |
 
 - Controls for `nemo-relay-install`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
@@ -50,12 +53,12 @@ The three-tier evaluation checks whether the skill:
 
 | Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
 |---|---:|---:|
-| Overall | 87.0% — baseline ran, but no comparable score was available; uplift unavailable | 78.2% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 93.3% → 90.0% (-3.3 points) | 83.3% → 73.3% (-10.0 points) |
-| Correctness | 41.3% → 96.0% (+54.7 points) | 46.7% → 85.3% (+38.6 points) |
-| Discoverability | 97.9% — baseline ran, but no comparable score was available; uplift unavailable | 83.6% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 31.7% → 76.0% (+44.3 points) | 32.8% → 70.6% (+37.8 points) |
-| Efficiency | 74.9% — baseline ran, but no comparable score was available; uplift unavailable | 78.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Overall | 82.6% — baseline ran, but no comparable score was available; uplift unavailable | 80.3% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 93.3% → 76.7% (-16.6 points) | 93.3% → 76.7% (-16.6 points) |
+| Correctness | 37.3% → 92.0% (+54.7 points) | 29.3% → 88.0% (+58.7 points) |
+| Discoverability | 94.9% — baseline ran, but no comparable score was available; uplift unavailable | 91.4% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 31.6% → 73.2% (+41.6 points) | 29.6% → 68.2% (+38.6 points) |
+| Efficiency | 76.2% — baseline ran, but no comparable score was available; uplift unavailable | 77.4% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -70,9 +73,9 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
 | claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 98.1% → 95.4% (-2.7 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| claude-code | Efficiency | Token-only comparison | 98.0% → 94.0% (-4.0 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 88.3% → 86.9% (-1.4 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 89.9% → 88.5% (-1.4 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -80,39 +83,39 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 3,378,471 | 2,140,861 | +1,237,610 | +57.81% | skill 15/15; base 15/15 |
-| claude-code | nemo-relay-install-001 | 234,256 | 256,040 | -21,784 | -8.51% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-002 | 232,412 | 106,927 | +125,485 | +117.36% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-003 | 194,035 | 106,915 | +87,120 | +81.49% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-004 | 508,798 | 143,774 | +365,024 | +253.89% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-005 | 145,887 | 107,288 | +38,599 | +35.98% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-006 | 147,646 | 305,442 | -157,796 | -51.66% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-007 | 109,794 | 107,269 | +2,525 | +2.35% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-008 | 186,684 | 35,515 | +151,169 | +425.65% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-009 | 198,527 | 180,336 | +18,191 | +10.09% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-010 | 154,621 | 145,785 | +8,836 | +6.06% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-011 | 355,406 | 106,658 | +248,748 | +233.22% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-012 | 242,026 | 107,436 | +134,590 | +125.27% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-013 | 149,996 | 142,811 | +7,185 | +5.03% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-014 | 235,901 | 144,635 | +91,266 | +63.10% | skill 1/1; base 1/1 |
-| claude-code | nemo-relay-install-015 | 282,482 | 144,030 | +138,452 | +96.13% | skill 1/1; base 1/1 |
-| codex | All cases | 1,776,699 | 1,619,259 | +157,440 | +9.72% | skill 15/15; base 15/15 |
-| codex | nemo-relay-install-001 | 103,566 | 21,679 | +81,887 | +377.72% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-002 | 43,382 | 40,540 | +2,842 | +7.01% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-003 | 135,274 | 62,970 | +72,304 | +114.82% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-004 | 450,898 | 54,693 | +396,205 | +724.42% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-005 | 100,926 | 66,540 | +34,386 | +51.68% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-006 | 27,731 | 322,621 | -294,890 | -91.40% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-007 | 27,743 | 62,918 | -35,175 | -55.91% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-008 | 13,382 | 13,267 | +115 | +0.87% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-009 | 102,036 | 83,759 | +18,277 | +21.82% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-010 | 64,229 | 64,221 | +8 | +0.01% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-011 | 58,261 | 58,794 | -533 | -0.91% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-012 | 262,407 | 385,163 | -122,756 | -31.87% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-013 | 47,469 | 54,428 | -6,959 | -12.79% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-014 | 117,846 | 286,877 | -169,031 | -58.92% | skill 1/1; base 1/1 |
-| codex | nemo-relay-install-015 | 221,549 | 40,789 | +180,760 | +443.16% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 5,155,170 | 3,760,120 | +1,395,050 | +37.10% | skill 30/30; base 30/30 |
+| claude-code | All cases | 4,171,962 | 2,183,005 | +1,988,957 | +91.11% | skill 15/15; base 15/15 |
+| claude-code | nemo-relay-install-001 | 235,978 | 337,488 | -101,510 | -30.08% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-002 | 190,361 | 143,158 | +47,203 | +32.97% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-003 | 233,819 | 106,659 | +127,160 | +119.22% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-004 | 477,937 | 143,493 | +334,444 | +233.07% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-005 | 452,291 | 107,337 | +344,954 | +321.37% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-006 | 147,643 | 303,839 | -156,196 | -51.41% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-007 | 109,710 | 106,528 | +3,182 | +2.99% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-008 | 187,934 | 35,665 | +152,269 | +426.94% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-009 | 195,762 | 108,432 | +87,330 | +80.54% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-010 | 155,255 | 146,173 | +9,082 | +6.21% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-011 | 317,659 | 106,922 | +210,737 | +197.09% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-012 | 581,633 | 107,449 | +474,184 | +441.31% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-013 | 187,212 | 142,802 | +44,410 | +31.10% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-014 | 320,607 | 143,481 | +177,126 | +123.45% | skill 1/1; base 1/1 |
+| claude-code | nemo-relay-install-015 | 378,161 | 143,579 | +234,582 | +163.38% | skill 1/1; base 1/1 |
+| codex | All cases | 1,709,856 | 1,233,210 | +476,646 | +38.65% | skill 15/15; base 15/15 |
+| codex | nemo-relay-install-001 | 101,818 | 21,783 | +80,035 | +367.42% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-002 | 59,467 | 54,837 | +4,630 | +8.44% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-003 | 69,111 | 59,073 | +10,038 | +16.99% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-004 | 493,634 | 55,442 | +438,192 | +790.36% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-005 | 68,278 | 59,054 | +9,224 | +15.62% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-006 | 27,737 | 261,503 | -233,766 | -89.39% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-007 | 27,761 | 58,569 | -30,808 | -52.60% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-008 | 27,815 | 13,286 | +14,529 | +109.36% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-009 | 109,451 | 81,934 | +27,517 | +33.58% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-010 | 89,570 | 104,668 | -15,098 | -14.42% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-011 | 60,707 | 54,730 | +5,977 | +10.92% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-012 | 196,730 | 222,399 | -25,669 | -11.54% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-013 | 43,682 | 55,233 | -11,551 | -20.91% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-014 | 127,847 | 89,900 | +37,947 | +42.21% | skill 1/1; base 1/1 |
+| codex | nemo-relay-install-015 | 206,248 | 40,799 | +165,449 | +405.52% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 5,881,818 | 3,416,215 | +2,465,603 | +72.17% | skill 30/30; base 30/30 |
 
 Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 

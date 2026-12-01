@@ -1,5 +1,5 @@
 ## Description: <br>
-Use this skill when choosing or running NeMo Relay installation for an agent runtime, application language, framework integration, or plugin bundle, or checking a runtime's native Relay readiness. Do not use it for first-run instrumentation or export configuration. <br>
+Use this skill when choosing or running NeMo Relay installation for an agent runtime, application language, framework integration, or plugin bundle, or checking a runtime's native Relay readiness. <br>
 
 This skill is ready for commercial/non-commercial use. <br>
 
@@ -9,7 +9,7 @@ NVIDIA <br>
 ### License/Terms of Use: <br>
 Apache 2.0 <br>
 ## Use Case: <br>
-Developers and engineers use this skill to select the right NeMo Relay installation path (CLI or coding-agent host integration, maintained framework integration or plugin bundle, or application language binding), install the current stable release, and verify availability before handing off to first-run setup. <br>
+Developers and engineers use this skill to select the right NeMo Relay installation target (CLI or coding-agent host integration, maintained framework integration or plugin bundle, or application language binding), install the current stable release with the project's existing package manager, and verify availability before handing off to first-run setup. <br>
 
 ### Deployment Geography for Use: <br>
 Global <br>
@@ -29,13 +29,10 @@ Mitigation: Review and scan skill before deployment. <br>
 - [Maintained Integration Installation](references/maintained-integrations.md) <br>
 - [Language Package Installation](references/language-packages.md) <br>
 - [NeMo Relay Codex Desktop Recovery](assets/codex-desktop-recovery.md) <br>
-- [NeMo Relay installation guide](https://docs.nvidia.com/nemo/relay/getting-started/installation) <br>
-- [NeMo Relay support matrix](https://docs.nvidia.com/nemo/relay/about-nemo-relay/support-matrix) <br>
-- [NeMo Relay latest release](https://github.com/NVIDIA/NeMo-Relay/releases/latest) <br>
-- [NeMo Relay CLI basic usage](https://docs.nvidia.com/nemo/relay/latest/nemo-relay-cli/basic-usage) <br>
-- [NeMo Relay persistent host installation](https://docs.nvidia.com/nemo/relay/latest/nemo-relay-cli/plugin-installation) <br>
-- [NeMo Relay Codex integration guide](https://docs.nvidia.com/nemo/relay/latest/nemo-relay-cli/codex) <br>
-- [NeMo Relay supported integrations](https://docs.nvidia.com/nemo/relay/latest/supported-integrations/about) <br>
+- [NeMo Relay Installation Guide](https://docs.nvidia.com/nemo/relay/getting-started/installation) <br>
+- [NeMo Relay Support Matrix](https://docs.nvidia.com/nemo/relay/about-nemo-relay/support-matrix) <br>
+- [NeMo Relay Releases](https://github.com/NVIDIA/NeMo-Relay/releases/latest) <br>
+- [NeMo Relay CLI Codex Integration](https://docs.nvidia.com/nemo/relay/latest/nemo-relay-cli/codex) <br>
 
 
 ## Skill Output: <br>
@@ -51,7 +48,7 @@ Mitigation: Review and scan skill before deployment. <br>
 
 
 ## Evaluation Tasks: <br>
-15 evaluation tasks (14 positive, 1 negative), 1 attempt per task, each attempt run in its own isolated sandbox pod (`k8s-sandbox` environment), with and without the skill (baseline). <br>
+15 evaluation tasks (14 positive, 1 negative), 1 attempt per task, each run in an isolated sandbox pod (`k8s-sandbox`); evaluator version `1.6.10`, evaluation date 2026-12-01. Baseline is the same task attempted without the target skill. <br>
 
 ## Evaluation Metrics Used: <br>
 Reported benchmark dimensions: <br>
@@ -83,12 +80,12 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 | Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
 |---|---:|---:|
-| Overall | 87.0% — baseline ran, but no comparable score was available; uplift unavailable | 78.2% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 93.3% → 90.0% (-3.3 points) | 83.3% → 73.3% (-10.0 points) |
-| Correctness | 41.3% → 96.0% (+54.7 points) | 46.7% → 85.3% (+38.6 points) |
-| Discoverability | 97.9% — baseline ran, but no comparable score was available; uplift unavailable | 83.6% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 31.7% → 76.0% (+44.3 points) | 32.8% → 70.6% (+37.8 points) |
-| Efficiency | 74.9% — baseline ran, but no comparable score was available; uplift unavailable | 78.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Overall | 82.6% — baseline ran, but no comparable score was available; uplift unavailable | 80.3% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 93.3% → 76.7% (-16.6 points) | 93.3% → 76.7% (-16.6 points) |
+| Correctness | 37.3% → 92.0% (+54.7 points) | 29.3% → 88.0% (+58.7 points) |
+| Discoverability | 94.9% — baseline ran, but no comparable score was available; uplift unavailable | 91.4% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 31.6% → 73.2% (+41.6 points) | 29.6% → 68.2% (+38.6 points) |
+| Efficiency | 76.2% — baseline ran, but no comparable score was available; uplift unavailable | 77.4% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -103,9 +100,9 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
 | claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 98.1% → 95.4% (-2.7 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| claude-code | Efficiency | Token-only comparison | 98.0% → 94.0% (-4.0 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 88.3% → 86.9% (-1.4 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 89.9% → 88.5% (-1.4 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ### Tier Status
 
@@ -116,7 +113,7 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 | Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 15 task(s) |
 
 ## Skill Version(s): <br>
-c2527d57 (source: git SHA, committed 2026-11-23) <br>
+cc45b3e6 (source: git SHA, committed 2026-12-01) <br>
 
 ## Ethical Considerations: <br>
 NVIDIA believes Trustworthy AI is a shared responsibility and we have established policies and practices to enable development for a wide array of AI applications. When downloaded or used in accordance with our terms of service, developers should work with their internal team to ensure this skill meets requirements for the relevant industry and use case and addresses unforeseen product misuse. <br>
