@@ -208,7 +208,8 @@ def execute(
         execution intercept.
 
     Raises:
-        ValueError: If ``args`` exceed the nesting limit.
+        ValueError: If ``args`` exceed the nesting limit or contain the reserved
+            object key ``$serde_json::private::RawValue`` at any depth.
         RuntimeError: If a guardrail rejects the call or the runtime fails.
         Exception: An exception raised by ``func`` or an execution intercept
             propagates to caller unchanged.
