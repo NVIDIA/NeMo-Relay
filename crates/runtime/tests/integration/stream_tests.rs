@@ -3670,3 +3670,44 @@ async fn anthropic_stream_validation_reports_error_events_before_polling_the_sou
     stream.close().await.unwrap();
     assert_eq!(close_calls.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn stream_wrapper_rejects_json_past_the_nesting_limit() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let past_limit =
+        (0..nemo_relay_types::MAX_JSON_DEPTH).fold(json!([]), |value, _| json!([value]));
+
+    let (collector, finalizer, _collected) = make_collector_finalizer();
+    let mut rejected_metadata = LlmStreamWrapper::new(
+        make_stream(vec![Ok(json!({"token": "unread"}))]),
+        make_llm_handle("nested_metadata"),
+        collector,
+        finalizer,
+        None,
+        Some(past_limit.clone()),
+        None,
+    );
+    assert!(matches!(
+        rejected_metadata.next().await,
+        Some(Err(FlowError::InvalidArgument(message))) if message == nemo_relay_types::JSON_DEPTH_EXCEEDED
+    ));
+    assert!(rejected_metadata.next().await.is_none());
+
+    let (collector, _finalizer, _collected) = make_collector_finalizer();
+    let finalizer: Box<dyn FnOnce() -> Json + Send> = Box::new(move || past_limit);
+    let mut rejected_aggregate = LlmStreamWrapper::new(
+        make_stream(vec![Ok(json!({"token": "hello"}))]),
+        make_llm_handle("nested_aggregate"),
+        collector,
+        finalizer,
+        None,
+        None,
+        None,
+    );
+    assert_eq!(
+        rejected_aggregate.next().await.unwrap().unwrap(),
+        json!({"token": "hello"})
+    );
+    assert!(rejected_aggregate.next().await.is_none());
+}

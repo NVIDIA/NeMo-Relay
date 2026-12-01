@@ -1803,7 +1803,7 @@ impl NemoRelayContextState {
             {
                 Ok(result) => {
                     let outcome = result?;
-                    outcome.request.validate_json_depth()?;
+                    outcome.validate_json_depth()?;
                     outcome
                 }
                 Err(_) => {

@@ -414,6 +414,7 @@ async fn run_request_intercepts_with_codec_inner(
                 request,
                 baseline.as_ref().unwrap_or(&annotated),
             )?;
+            encoded.validate_json_depth()?;
             Ok((
                 encoded,
                 Some(Arc::new(annotated)),

@@ -58,3 +58,40 @@ fn tool_results_check_result_and_annotation() {
         ToolExecutionResult::annotated(json!(1), nested(MAX_JSON_DEPTH + 1)).validate_json_depth(),
     );
 }
+
+#[test]
+fn intercept_outcomes_check_pending_mark_values() {
+    let mark = |data, metadata| {
+        PendingMarkSpec::builder()
+            .name("nested-mark")
+            .data(data)
+            .metadata(metadata)
+            .build()
+    };
+    let mut tool = ToolExecutionInterceptOutcome::new(json!(1));
+    tool.pending_marks = vec![mark(nested(MAX_JSON_DEPTH), nested(MAX_JSON_DEPTH))];
+    tool.validate_json_depth().unwrap();
+    tool.pending_marks = vec![mark(nested(MAX_JSON_DEPTH + 1), json!({}))];
+    assert_rejected(tool.validate_json_depth());
+
+    let mut llm = LlmRequestInterceptOutcome::new(
+        LlmRequest {
+            headers: serde_json::Map::new(),
+            content: json!({}),
+        },
+        None,
+    );
+    llm.validate_json_depth().unwrap();
+    llm.pending_marks = vec![mark(json!({}), nested(MAX_JSON_DEPTH + 1))];
+    assert_rejected(llm.validate_json_depth());
+}
+
+#[test]
+fn wide_values_count_levels_not_siblings() {
+    let wide = Json::Array(vec![nested(MAX_JSON_DEPTH - 1); 64]);
+    validate_json_depth([&wide]).unwrap();
+    assert_rejected(validate_json_depth([&Json::Array(vec![
+        json!(1),
+        nested(MAX_JSON_DEPTH),
+    ])]));
+}
