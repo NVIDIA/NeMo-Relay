@@ -1388,6 +1388,32 @@ async fn chat_tool_argument_redaction_masks_nested_fields_in_multiple_calls() {
 }
 
 #[tokio::test]
+async fn chat_tool_argument_redaction_omits_duplicate_object_keys() {
+    let sanitize = chat_tool_argument_sanitizer(&["/**/secret"]);
+    for arguments in [
+        r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+        r#"{"secret":"PUBLIC","secret":"SECRET"}"#,
+        r#"{"secret":"PUBLIC","secret":"PUBLIC"}"#,
+        r#"{"secret":"SECRET","secr\u0065t":"PUBLIC"}"#,
+        r#"{"nested":{"secret":"SECRET","secret":"PUBLIC"}}"#,
+        r#"{"items":[{"secret":"SECRET","secret":"PUBLIC"}]}"#,
+        r#"{"nested":{"secret":"SECRET"},"nested":{"secret":"PUBLIC"}}"#,
+        r#"{"secret":"PUBLIC","other":{"value":1,"value":2}}"#,
+    ] {
+        let sanitized = sanitize(
+            chat_tool_argument_request(&[arguments]),
+            LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+        )
+        .await
+        .unwrap();
+        assert!(
+            sanitized.is_none(),
+            "selected arguments with duplicate object keys must omit telemetry: {arguments}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn chat_tool_argument_redaction_omits_malformed_telemetry_but_runs_provider() {
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();
@@ -1462,6 +1488,24 @@ async fn chat_tool_argument_redaction_preserves_unaffected_and_string_level_valu
             format!("{prefix}/secret"),
             r#" { "secret": "PUBLIC", "keep": "\u0041" } "#,
             r#" { "secret": "PUBLIC", "keep": "\u0041" } "#,
+            "SECRET prompt",
+        ),
+        (
+            format!("{prefix}/secret"),
+            r#" { "secret": "PUBLIC", "values": [null, true, false, -2, 3, 1.5, "text", {}, []], "left": {"same": 1}, "right": {"same": 2} } "#,
+            r#" { "secret": "PUBLIC", "values": [null, true, false, -2, 3, 1.5, "text", {}, []], "left": {"same": 1}, "right": {"same": 2} } "#,
+            "SECRET prompt",
+        ),
+        (
+            "/messages/*/content".to_owned(),
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            "[REDACTED] prompt",
+        ),
+        (
+            prefix.to_owned(),
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            r#"{"secret":"[REDACTED]","secret":"PUBLIC"}"#,
             "SECRET prompt",
         ),
         (

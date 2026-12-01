@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use regex::Regex;
 use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value as Json};
 use sha2::{Digest, Sha256};
 
@@ -906,6 +906,10 @@ impl CompiledBuiltinBackend {
                     continue;
                 }
                 let original_text = call.function.arguments.clone();
+                let mut deserializer = serde_json::Deserializer::from_str(&original_text);
+                RejectDuplicateObjectKeys
+                    .deserialize(&mut deserializer)
+                    .ok()?;
                 let parsed: Json = serde_json::from_str(&original_text).ok()?;
                 *normalized.pointer_mut(&pointer)? = parsed.clone();
                 expanded_arguments.push((pointer, original_text, parsed));
@@ -1017,6 +1021,66 @@ impl CompiledBuiltinBackend {
                 },
             )
             .ok()?
+    }
+}
+
+/// Validate keys before `Json` deserialization can overwrite duplicate members.
+/// Scalar values are left to the existing parser so their handling stays unchanged.
+struct RejectDuplicateObjectKeys;
+
+impl<'de> DeserializeSeed<'de> for RejectDuplicateObjectKeys {
+    type Value = ();
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for RejectDuplicateObjectKeys {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("JSON without duplicate object keys")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<(), A::Error> {
+        while sequence.next_element_seed(Self)?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut object: A) -> Result<(), A::Error> {
+        let mut keys = BTreeSet::new();
+        while let Some(key) = object.next_key::<String>()? {
+            if !keys.insert(key) {
+                return Err(serde::de::Error::custom("duplicate object key"));
+            }
+            object.next_value_seed(Self)?;
+        }
+        Ok(())
     }
 }
 
