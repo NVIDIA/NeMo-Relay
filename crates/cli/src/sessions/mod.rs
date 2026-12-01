@@ -2906,10 +2906,9 @@ impl Session {
         }
     }
 
-    /// Preserve trusted launched-agent identity on hook-provided scope-end metadata.
+    /// Preserve trusted launched-agent identity on scope-end metadata.
     ///
-    /// Synthetic closes have no hook boundary, so they retain `None` and the
-    /// scope's opening metadata instead.
+    /// Synthetic closes can include diagnostics without inventing a closing hook.
     fn trusted_boundary_metadata(&self, metadata: Option<Value>) -> Option<Value> {
         metadata.map(|mut metadata| {
             if self.agent_kind == AgentKind::ClaudeCode
@@ -3018,7 +3017,9 @@ impl Session {
         &mut self,
         reason: &str,
     ) -> Result<(Vec<String>, Option<SubscriberDelivery>), CliError> {
-        self.close_turn(json!({ "status": reason }), None, reason)
+        let metadata = (self.agent_kind == AgentKind::ClaudeCode)
+            .then(|| json!({ "turn_close_reason": reason }));
+        self.close_turn(json!({ "status": reason }), metadata, reason)
             .await
     }
 

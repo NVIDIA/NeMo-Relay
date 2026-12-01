@@ -4073,6 +4073,135 @@ async fn codex_root_turn_interruption_closes_once_and_accepts_recovery() {
 }
 
 #[tokio::test]
+async fn claude_turn_close_reason_survives_recorded_model_output() {
+    let subscriber_name = "claude-turn-close-reason";
+    let session_id = "claude-close-reason";
+    let headers = HeaderMap::new();
+    for reason in [
+        "superseded_by_next_turn",
+        "idle_timeout",
+        "closed_by_agent_end",
+        "gateway_shutdown",
+        "closed_by_turn_end",
+    ] {
+        for record_response in [true, false] {
+            let temp = tempfile::tempdir().unwrap();
+            let exporter = make_atof_test_exporter(temp.path(), "turn.jsonl");
+            register_filtered_session_subscriber(
+                subscriber_name,
+                tracked_sessions(&[session_id]),
+                exporter.subscriber(),
+            );
+            let _cleanup = SessionSubscriberCleanup(subscriber_name);
+            let manager = SessionManager::new(session_test_config());
+            manager
+                .apply_events(
+                    &headers,
+                    vec![
+                        NormalizedEvent::AgentStarted(session_event(session_id, "SessionStart")),
+                        NormalizedEvent::PromptSubmitted(session_event(
+                            session_id,
+                            "UserPromptSubmit",
+                        )),
+                    ],
+                )
+                .await
+                .unwrap();
+            let response = json!({
+                "id": "msg-close-reason", "type": "message", "role": "assistant",
+                "model": "claude-test", "content": [{"type": "text", "text": "partial answer"}],
+                "stop_reason": "end_turn", "usage": {"input_tokens": 2, "output_tokens": 1}
+            });
+            if record_response {
+                let prep = manager
+                    .prepare_gateway_call(
+                        &headers,
+                        llm_start_with_content(
+                            session_id,
+                            "anthropic.messages",
+                            "claude-test",
+                            json!({
+                                "model": "claude-test", "max_tokens": 16,
+                                "messages": [{"role": "user", "content": "keep working"}]
+                            }),
+                        ),
+                    )
+                    .await
+                    .unwrap();
+                assert!(prep.record_task_response);
+                let context = prep.context.clone();
+                execute_prepared_llm(&manager, prep, response.clone()).await;
+                manager
+                    .record_gateway_response_hints(&context, Cow::Borrowed(&response))
+                    .await;
+            }
+            let hook = match reason {
+                "superseded_by_next_turn" => Some(NormalizedEvent::PromptSubmitted(session_event(
+                    session_id,
+                    "UserPromptSubmit",
+                ))),
+                "closed_by_agent_end" => Some(NormalizedEvent::AgentEnded(session_event(
+                    session_id,
+                    "SessionEnd",
+                ))),
+                "closed_by_turn_end" => Some(NormalizedEvent::TurnEnded(session_event(
+                    session_id, "Stop",
+                ))),
+                "idle_timeout" => {
+                    assert_eq!(
+                        manager
+                            .close_idle_sessions_at(
+                                Instant::now() + AGENT_IDLE_TIMEOUT + Duration::from_secs(1),
+                                AGENT_IDLE_TIMEOUT,
+                                reason,
+                            )
+                            .await
+                            .unwrap(),
+                        1
+                    );
+                    None
+                }
+                "gateway_shutdown" => {
+                    manager.close_all(reason).await.unwrap();
+                    None
+                }
+                _ => unreachable!(),
+            };
+            if let Some(hook) = hook {
+                manager.apply_events(&headers, vec![hook]).await.unwrap();
+            }
+            manager.close_all("test_cleanup").await.unwrap();
+            exporter.force_flush().unwrap();
+            let events = read_atof_events(exporter.path().unwrap());
+            let end = events
+                .iter()
+                .find(|event| {
+                    event["name"] == "claude-code-turn" && event["scope_category"] == "end"
+                })
+                .expect("the first turn must be exported");
+            let expected_output = if record_response {
+                response
+            } else if reason == "closed_by_turn_end" {
+                json!({"event": "Stop"})
+            } else {
+                json!({"status": reason})
+            };
+            assert_eq!(end["data"], expected_output);
+            assert_eq!(end["metadata"]["session_id"], session_id);
+            assert_eq!(end["metadata"]["turn_prompt_observed"], true);
+            if reason == "closed_by_turn_end" {
+                assert!(end["metadata"].get("turn_close_reason").is_none());
+            } else {
+                assert_eq!(
+                    end["metadata"]["turn_close_reason"], reason,
+                    "close reason must survive: {reason}, record_response={record_response}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn turn_end_metadata_comes_only_from_the_real_turn_boundary() {
     let subscriber_name = "cli-turn-boundary-metadata-test";
     let _ = deregister_subscriber(subscriber_name);
