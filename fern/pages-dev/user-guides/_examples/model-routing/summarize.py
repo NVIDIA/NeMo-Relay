@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Summarize task results and Switchyard 0.3.2 ATOF marks without applying prices."""
+"""Summarize task results and Switchyard ATOF marks without applying prices."""
 
 import argparse
 import json
