@@ -1004,18 +1004,27 @@ impl SessionManager {
         let session_gates = Arc::downgrade(&self.session_gates);
         let authenticated_owners = Arc::downgrade(&self.authenticated_owners);
         let alignment = Arc::downgrade(&self.alignment);
+        let completions = Arc::downgrade(&self.completions);
         let activity = self.session_activity.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(AGENT_IDLE_SWEEP_INTERVAL);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 interval.tick().await;
-                let (Some(inner), Some(session_gates), Some(authenticated_owners), Some(alignment)) = (
+                let (
+                    Some(inner),
+                    Some(session_gates),
+                    Some(authenticated_owners),
+                    Some(alignment),
+                    Some(completions),
+                ) = (
                     inner.upgrade(),
                     session_gates.upgrade(),
                     authenticated_owners.upgrade(),
                     alignment.upgrade(),
-                ) else {
+                    completions.upgrade(),
+                )
+                else {
                     break;
                 };
                 if activity.is_closing() {
@@ -1026,6 +1035,7 @@ impl SessionManager {
                     &session_gates,
                     &authenticated_owners,
                     &alignment,
+                    &completions,
                     &activity,
                 )
                 .close(session_now(), AGENT_IDLE_TIMEOUT, "idle_timeout")
@@ -1481,7 +1491,7 @@ impl SessionManager {
             session.agent_kind,
             child,
         ) {
-            session.completed_subagents.insert(child.to_owned());
+            session.recall_finished_subagent(child.to_owned());
         }
     }
 
@@ -1770,6 +1780,7 @@ impl SessionManager {
             &self.session_gates,
             &self.authenticated_owners,
             &self.alignment,
+            &self.completions,
             &self.session_activity,
         )
         .close(now, timeout, reason)
@@ -2140,6 +2151,12 @@ impl Session {
                 .collect(),
             delivery,
         ))
+    }
+
+    fn recall_finished_subagent(&mut self, id: String) {
+        if !self.subagents.contains_key(&id) && !self.retiring_subagents.contains_key(&id) {
+            self.completed_subagents.insert(id);
+        }
     }
 
     fn begin_gateway_call(&mut self) {

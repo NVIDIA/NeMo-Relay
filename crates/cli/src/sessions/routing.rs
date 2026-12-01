@@ -17,6 +17,7 @@ use crate::configuration::SessionConfig;
 use crate::error::CliError;
 use crate::events::{AgentKind, NormalizedEvent, SessionEvent};
 
+use super::completion::{ChildCompletion, CompletionCache};
 use super::{
     AuthenticatedOwners, AuthenticatedReservations, LlmGatewayStart, Session, SessionActivity,
     SessionActivityGuard, ToolArgumentTransform,
@@ -33,7 +34,7 @@ pub(super) struct InFlightSession {
     activity: Option<SessionActivityGuard>,
     gateway_preparing: Option<Arc<std::sync::Mutex<std::collections::HashSet<String>>>>,
     gateway_call: Option<PreparedGatewayCall>,
-    alias_recovery: Option<SubagentAliasRecovery>,
+    subagent_closures: Option<SubagentClosures>,
 }
 
 struct PreparedGatewayCall {
@@ -41,9 +42,26 @@ struct PreparedGatewayCall {
     owner_finished: bool,
 }
 
-struct SubagentAliasRecovery {
+struct SubagentClosures {
     alignment: Arc<Mutex<SessionAlignmentState>>,
+    completions: Arc<Mutex<CompletionCache>>,
+    owner: Option<String>,
+    agent_kind: AgentKind,
     tracked_identifiers: Vec<String>,
+}
+
+impl SubagentClosures {
+    async fn remember(&self, session_id: &str, closed: &[String]) {
+        let mut completions = self.completions.lock().await;
+        for identifier in closed {
+            completions.record_closed_child(
+                self.owner.as_deref(),
+                session_id,
+                self.agent_kind,
+                identifier,
+            );
+        }
+    }
 }
 
 impl InFlightSession {
@@ -62,7 +80,7 @@ impl InFlightSession {
             activity: Some(activity),
             gateway_preparing: None,
             gateway_call: None,
-            alias_recovery: None,
+            subagent_closures: None,
         }
     }
 
@@ -79,25 +97,37 @@ impl InFlightSession {
         in_flight
     }
 
-    pub(super) fn track_subagent_aliases(&mut self, alignment: &Arc<Mutex<SessionAlignmentState>>) {
+    pub(super) fn track_subagent_closures(
+        &mut self,
+        alignment: &Arc<Mutex<SessionAlignmentState>>,
+        completions: &Arc<Mutex<CompletionCache>>,
+        owner: Option<&str>,
+        agent_kind: AgentKind,
+    ) {
         let session = self.session_mut();
-        let tracked_identifiers = session
+        let tracked_identifiers: Vec<String> = session
             .subagents
             .keys()
             .chain(session.retiring_subagents.keys())
             .cloned()
             .collect();
-        self.alias_recovery = Some(SubagentAliasRecovery {
+        if tracked_identifiers.is_empty() {
+            return;
+        }
+        self.subagent_closures = Some(SubagentClosures {
             alignment: Arc::clone(alignment),
+            completions: Arc::clone(completions),
+            owner: owner.map(str::to_owned),
+            agent_kind,
             tracked_identifiers,
         });
     }
 
-    pub(super) fn closed_subagent_identifiers(&self) -> Vec<String> {
-        let (Some(session), Some(recovery)) = (&self.session, &self.alias_recovery) else {
+    fn closed_subagent_identifiers(&self) -> Vec<String> {
+        let (Some(session), Some(closures)) = (&self.session, &self.subagent_closures) else {
             return Vec::new();
         };
-        recovery
+        closures
             .tracked_identifiers
             .iter()
             .filter(|identifier| {
@@ -106,6 +136,16 @@ impl InFlightSession {
             })
             .cloned()
             .collect()
+    }
+
+    pub(super) async fn remember_closed_subagents(&mut self) -> Vec<String> {
+        let closed = self.closed_subagent_identifiers();
+        if let Some(closures) = &self.subagent_closures
+            && !closed.is_empty()
+        {
+            closures.remember(&self.session_id, &closed).await;
+        }
+        closed
     }
 
     pub(super) fn gateway_call_prepared(&mut self, owner: Option<String>, owner_finished: bool) {
@@ -166,7 +206,7 @@ impl InFlightSession {
 impl Drop for InFlightSession {
     fn drop(&mut self) {
         let closed_subagent_identifiers = self.closed_subagent_identifiers();
-        let alias_recovery = self.alias_recovery.take();
+        let subagent_closures = self.subagent_closures.take();
         let Some(mut session) = self.session.take() else {
             return;
         };
@@ -192,10 +232,13 @@ impl Drop for InFlightSession {
                     .remove(&session_id);
             }
             drop(directory);
-            if let Some(recovery) = alias_recovery
+            if let Some(closures) = subagent_closures
                 && !closed_subagent_identifiers.is_empty()
             {
-                let mut alignment = recovery.alignment.lock().await;
+                closures
+                    .remember(&session_id, &closed_subagent_identifiers)
+                    .await;
+                let mut alignment = closures.alignment.lock().await;
                 for identifier in closed_subagent_identifiers {
                     alignment.clear_for_ended_subagent(&session_id, &identifier);
                 }
@@ -232,7 +275,7 @@ pub(super) struct SessionEventApplier<'a> {
     alignment: &'a Arc<Mutex<SessionAlignmentState>>,
     activity: &'a SessionActivity,
     config: SessionConfig,
-    completions: &'a Arc<Mutex<super::completion::CompletionCache>>,
+    completions: &'a Arc<Mutex<CompletionCache>>,
     owner: Option<&'a str>,
 }
 
@@ -253,7 +296,7 @@ impl<'a> SessionEventApplier<'a> {
         sessions: &'a Arc<Mutex<HashMap<String, Session>>>,
         alignment: &'a Arc<Mutex<SessionAlignmentState>>,
         activity: &'a SessionActivity,
-        completions: &'a Arc<Mutex<super::completion::CompletionCache>>,
+        completions: &'a Arc<Mutex<CompletionCache>>,
         owner: Option<&'a str>,
         config: SessionConfig,
     ) -> Self {
@@ -287,9 +330,9 @@ impl<'a> SessionEventApplier<'a> {
             });
         }
         let completion_key = super::completion::completion_key(&event, self.owner);
-        let child_completion_key = super::completion::completed_child_key(&event, self.owner);
+        let child = super::completion::hook_child(&event);
         let is_completion = super::completion::is_completion(&event);
-        let child_finished = {
+        let child_completion = {
             let mut completions = self.completions.lock().await;
             if completion_key
                 .as_ref()
@@ -303,9 +346,11 @@ impl<'a> SessionEventApplier<'a> {
                     activity,
                 });
             }
-            child_completion_key
-                .as_ref()
-                .is_some_and(|key| completions.contains(key))
+            child.and_then(|child| {
+                completions
+                    .child_completion(self.owner, session_id, event_kind, &child)
+                    .map(|completion| (completion, child))
+            })
         };
         let session = {
             let mut sessions = self.sessions.lock().await;
@@ -328,14 +373,21 @@ impl<'a> SessionEventApplier<'a> {
         {
             in_flight.session_mut().agent_kind = event_kind;
         }
-        in_flight.track_subagent_aliases(self.alignment);
-        let result = if child_finished {
-            in_flight.session_mut().apply_finished_child(event).await
-        } else {
-            in_flight.session_mut().apply(event).await
+        in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
+        let result = match child_completion {
+            Some((ChildCompletion::Ended, _)) => {
+                in_flight.session_mut().apply_finished_child(event).await
+            }
+            Some((ChildCompletion::Closed, child)) => {
+                let session = in_flight.session_mut();
+                session.recall_finished_subagent(child);
+                session.apply(event).await
+            }
+            None => in_flight.session_mut().apply(event).await,
         };
         let closed_subagents = in_flight
-            .closed_subagent_identifiers()
+            .remember_closed_subagents()
+            .await
             .into_iter()
             .map(|identifier| (session_id.to_string(), identifier))
             .collect();

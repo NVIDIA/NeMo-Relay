@@ -30,6 +30,11 @@ pub(super) struct CompletionKey {
     invocation: String,
 }
 
+pub(super) enum ChildCompletion {
+    Ended,
+    Closed,
+}
+
 #[derive(Default)]
 pub(super) struct CompletionCache {
     entries: HashMap<CompletionKey, Instant>,
@@ -53,6 +58,25 @@ impl CompletionCache {
         self.expire(Instant::now());
         self.entries.contains_key(key)
     }
+    // Child hooks can trail task completion, after the owning Session has been discarded.
+    // Reuse the bounded subagent completion identity to recognize the whole late hook stream.
+    pub(super) fn child_completion(
+        &mut self,
+        owner: Option<&str>,
+        session: &str,
+        agent_kind: AgentKind,
+        child: &str,
+    ) -> Option<ChildCompletion> {
+        self.expire(Instant::now());
+        let mut key = child_key("subagent", owner, session, agent_kind, child);
+        if self.entries.contains_key(&key) {
+            return Some(ChildCompletion::Ended);
+        }
+        key.kind = "closed_subagent";
+        self.entries
+            .contains_key(&key)
+            .then_some(ChildCompletion::Closed)
+    }
     pub(super) fn contains_child(
         &mut self,
         owner: Option<&str>,
@@ -62,7 +86,7 @@ impl CompletionCache {
     ) -> bool {
         self.expire(Instant::now());
         self.entries.keys().any(|key| {
-            key.kind == "subagent"
+            matches!(key.kind, "subagent" | "closed_subagent")
                 && key.agent_kind == agent_kind
                 && key.invocation == child
                 && key.session == session
@@ -73,14 +97,32 @@ impl CompletionCache {
     pub(super) fn record(&mut self, key: CompletionKey) {
         let now = Instant::now();
         self.expire(now);
-        if self.entries.contains_key(&key) {
-            return;
+        if !self.entries.contains_key(&key) {
+            self.insert(key, now);
         }
-        while self.entries.len() >= CAPACITY {
-            if let Some((old, at)) = self.order.pop_front()
-                && self.entries.get(&old) == Some(&at)
-            {
-                self.entries.remove(&old);
+    }
+    pub(super) fn record_closed_child(
+        &mut self,
+        owner: Option<&str>,
+        session: &str,
+        agent_kind: AgentKind,
+        child: &str,
+    ) {
+        let now = Instant::now();
+        self.expire(now);
+        self.insert(
+            child_key("closed_subagent", owner, session, agent_kind, child),
+            now,
+        );
+    }
+    fn insert(&mut self, key: CompletionKey, now: Instant) {
+        if !self.entries.contains_key(&key) {
+            while self.entries.len() >= CAPACITY {
+                if let Some((old, at)) = self.order.pop_front()
+                    && self.entries.get(&old) == Some(&at)
+                {
+                    self.entries.remove(&old);
+                }
             }
         }
         self.entries.insert(key.clone(), now);
@@ -169,19 +211,20 @@ pub(super) fn hook_child(event: &NormalizedEvent) -> Option<String> {
     (id != event.session_id() && !id.is_empty()).then_some(id)
 }
 
-// Child hooks can trail task completion, after the owning Session has been discarded.
-// Reuse the bounded subagent completion identity to recognize the whole late hook stream.
-pub(super) fn completed_child_key(
-    event: &NormalizedEvent,
+fn child_key(
+    kind: &'static str,
     owner: Option<&str>,
-) -> Option<CompletionKey> {
-    Some(CompletionKey {
+    session: &str,
+    agent_kind: AgentKind,
+    child: &str,
+) -> CompletionKey {
+    CompletionKey {
         owner: owner.unwrap_or("").to_owned(),
-        session: event.session_id().to_owned(),
-        kind: "subagent",
-        agent_kind: super::event_agent_kind(event),
-        invocation: hook_child(event)?,
-    })
+        session: session.to_owned(),
+        kind,
+        agent_kind,
+        invocation: child.to_owned(),
+    }
 }
 
 fn source_id(payload: &serde_json::Value, names: &[&str]) -> Option<String> {

@@ -5,7 +5,8 @@ use super::*;
 
 const WORKER: &str = "worker";
 const CLIENT: &str = "finished-subagent-client";
-const FINISHED_WORKER_STATES: [(bool, bool); 3] = [(true, true), (true, false), (false, true)];
+const FINISHED_WORKER_STATES: [(bool, bool); 4] =
+    [(true, true), (true, false), (false, true), (false, false)];
 
 async fn apply_claude_hook_as(
     manager: &SessionManager,
@@ -376,35 +377,47 @@ async fn codex_finished_child_model_calls_open_no_turn() {
 
 #[tokio::test]
 async fn claude_finished_subagent_model_call_after_session_removal_opens_no_turn() {
-    let session_id = "finished-model-call-removed";
-    let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
-    let capture = Arc::clone(&captured);
-    register_filtered_session_subscriber(
-        session_id,
-        tracked_sessions(&[session_id]),
-        Arc::new(move |event| capture.lock().unwrap().push(event.clone())),
-    );
-    let manager = SessionManager::new(session_test_config());
-    finish_claude_worker(&manager, session_id, false, true).await;
-    assert!(!manager.inner.lock().await.contains_key(session_id));
+    for stopped in [true, false] {
+        let session_id = format!("finished-model-call-removed-{stopped}");
+        let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
+        let capture = Arc::clone(&captured);
+        register_filtered_session_subscriber(
+            &session_id,
+            tracked_sessions(&[&session_id]),
+            Arc::new(move |event| capture.lock().unwrap().push(event.clone())),
+        );
+        let manager = SessionManager::new(session_test_config());
+        finish_claude_worker(&manager, &session_id, false, stopped).await;
+        assert!(
+            !manager.inner.lock().await.contains_key(&session_id),
+            "{session_id}"
+        );
 
-    let (headers, start) = finished_worker_request(session_id, None);
-    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
-    let opened_turn = manager.inner.lock().await[session_id].root_turn.is_open();
-    manager
-        .finish_gateway_call(&prep.context, prep.session_finish)
-        .await;
+        let (headers, start) = finished_worker_request(&session_id, None);
+        let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+        let opened_turn = manager.inner.lock().await[&session_id].root_turn.is_open();
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
 
-    assert_eq!(prep.owner_subagent_id.as_deref(), Some(WORKER));
-    assert!(prep.parent.is_none());
-    assert!(!prep.record_task_response);
-    assert!(!opened_turn);
-    assert!(!manager.inner.lock().await.contains_key(session_id));
-    manager.close_all("test_shutdown").await.unwrap();
-    flush_subscribers().unwrap();
-    deregister_subscriber(session_id).unwrap();
-    let events = captured.lock().unwrap();
-    assert_eq!(turn_starts(&events, "claude-code-turn"), 1);
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            Some(WORKER),
+            "{session_id}"
+        );
+        assert!(prep.parent.is_none(), "{session_id}");
+        assert!(!prep.record_task_response, "{session_id}");
+        assert!(!opened_turn, "{session_id}");
+        assert!(
+            !manager.inner.lock().await.contains_key(&session_id),
+            "{session_id}"
+        );
+        manager.close_all("test_shutdown").await.unwrap();
+        flush_subscribers().unwrap();
+        deregister_subscriber(&session_id).unwrap();
+        let events = captured.lock().unwrap();
+        assert_eq!(turn_starts(&events, "claude-code-turn"), 1, "{session_id}");
+    }
 }
 
 #[tokio::test]
@@ -541,4 +554,119 @@ async fn finished_subagent_recall_requires_the_same_harness() {
     assert!(prep.owner_subagent_id.is_none());
     assert!(prep.record_task_response);
     manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn claude_subagent_closed_by_turn_end_restarts_on_a_new_start() {
+    for announced in [true, false] {
+        let session_id = format!("restarted-worker-{announced}");
+        let manager = SessionManager::new(session_test_config());
+        finish_claude_worker(&manager, &session_id, announced, false).await;
+
+        for mut hook in [
+            json!({"hook_event_name": "UserPromptSubmit", "prompt": "resume the worker"}),
+            json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
+        ] {
+            hook["session_id"] = json!(session_id);
+            apply_claude_hook(&manager, hook).await.unwrap();
+        }
+        apply_claude_hook(
+            &manager,
+            late_worker_hook(&session_id, "PreToolUse", "Bash"),
+        )
+        .await
+        .unwrap();
+        let tool_owners = {
+            let sessions = manager.inner.lock().await;
+            let session = &sessions[&session_id];
+            assert!(session.subagents.contains_key(WORKER), "{session_id}");
+            session
+                .tools
+                .values()
+                .map(|tool| tool.owner_subagent_id.clone())
+                .collect::<Vec<_>>()
+        };
+        for event in ["PostToolUse", "SubagentStop"] {
+            apply_claude_hook(&manager, late_worker_hook(&session_id, event, "Bash"))
+                .await
+                .unwrap();
+        }
+
+        assert_eq!(tool_owners, [Some(WORKER.to_owned())], "{session_id}");
+        {
+            let sessions = manager.inner.lock().await;
+            let session = &sessions[&session_id];
+            assert!(session.tools.is_empty(), "{session_id}");
+            assert!(session.subagents.is_empty(), "{session_id}");
+            assert!(session.completed_subagents.contains(WORKER), "{session_id}");
+        }
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn idle_sweep_remembers_closed_subagent_after_session_removal() {
+    for cancelled in [false, true] {
+        let session_id = format!("idle-closed-worker-{cancelled}");
+        let manager = SessionManager::new(session_test_config());
+        for mut hook in [
+            json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+            json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
+        ] {
+            hook["session_id"] = json!(session_id);
+            apply_claude_hook(&manager, hook).await.unwrap();
+        }
+        let sweep_at = Instant::now() + AGENT_IDLE_TIMEOUT + Duration::from_secs(1);
+        if cancelled {
+            let completions = manager.completions.lock().await;
+            let mut sweep = Box::pin(manager.close_idle_sessions_at(
+                sweep_at,
+                AGENT_IDLE_TIMEOUT,
+                "idle_timeout",
+            ));
+            assert!(futures_util::poll!(&mut sweep).is_pending(), "{session_id}");
+            drop(sweep);
+            drop(completions);
+            manager.session_activity.wait_for_idle().await;
+        } else {
+            manager
+                .close_idle_sessions_at(sweep_at, AGENT_IDLE_TIMEOUT, "idle_timeout")
+                .await
+                .unwrap();
+        }
+        assert!(
+            manager.completions.lock().await.contains_child(
+                Some(CLIENT),
+                &session_id,
+                AgentKind::ClaudeCode,
+                WORKER
+            ),
+            "{session_id}"
+        );
+
+        apply_claude_hook(
+            &manager,
+            late_worker_hook(&session_id, "PreToolUse", "Bash"),
+        )
+        .await
+        .unwrap();
+        assert!(
+            !manager.inner.lock().await.contains_key(&session_id),
+            "{session_id}"
+        );
+        let (headers, start) = finished_worker_request(&session_id, None);
+        let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+        let opened_turn = manager.inner.lock().await[&session_id].root_turn.is_open();
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            Some(WORKER),
+            "{session_id}"
+        );
+        assert!(!opened_turn, "{session_id}");
+        manager.close_all("test_shutdown").await.unwrap();
+    }
 }
