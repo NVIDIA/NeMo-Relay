@@ -185,6 +185,21 @@ async fn finished_subagent_tool_start_still_passes_guardrails() {
         drop(sessions);
         manager.close_all("test_shutdown").await.unwrap();
     }
+
+    let manager = SessionManager::new(session_test_config());
+    let child = "finished-guardrail-child-session";
+    finish_codex_child_session(&manager, "finished-guardrail-parent-session", child).await;
+    let error = manager
+        .apply_authenticated_events(
+            &HeaderMap::new(),
+            late_child_session_hook(child, "PreToolUse", DENIED_TOOL),
+            "lineage-owner",
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.log_kind(), "guardrail_rejected");
+    assert!(!manager.inner.lock().await.contains_key(child));
+    manager.close_all("test_shutdown").await.unwrap();
 }
 
 fn finished_worker_request(
@@ -708,4 +723,176 @@ async fn model_call_finishing_after_its_subagent_closed_keeps_activity() {
         assert!(session.active_subagent_gateway_calls.is_empty());
     }
     manager.close_all("test_shutdown").await.unwrap();
+}
+
+async fn finish_codex_child_session(manager: &SessionManager, parent: &str, child: &str) {
+    for payload in [
+        json!({"session_id": parent, "hook_event_name": "SessionStart"}),
+        json!({"session_id": parent, "hook_event_name": "UserPromptSubmit", "prompt": "delegate"}),
+        json!({
+            "session_id": child, "hook_event_name": "SessionStart",
+            "source": {"subagent": {"thread_spawn": {"parent_thread_id": parent}}}
+        }),
+        json!({"session_id": child, "hook_event_name": "SessionEnd"}),
+    ] {
+        apply_owned_codex_hook(manager, payload).await;
+    }
+    assert!(!has_alignment_alias(manager, child).await);
+}
+
+fn late_child_session_hook(child: &str, event: &str, tool_name: &str) -> Vec<NormalizedEvent> {
+    crate::agents::shared::adapters::codex::adapt(
+        json!({
+            "session_id": child, "hook_event_name": event,
+            "tool_name": tool_name, "tool_call_id": "late-child-tool", "tool_input": {}
+        }),
+        &HeaderMap::new(),
+    )
+    .events
+}
+
+#[tokio::test]
+async fn codex_child_session_hooks_after_its_alias_cleared_open_no_session() {
+    let manager = SessionManager::new(session_test_config());
+    let parent = "alias-parent-thread";
+    let child = "alias-child-thread";
+    finish_codex_child_session(&manager, parent, child).await;
+    let last_activity = manager.inner.lock().await[parent].last_activity;
+
+    for event in [
+        "PreToolUse",
+        "PostToolUse",
+        "UserPromptSubmit",
+        "Stop",
+        "SessionEnd",
+    ] {
+        manager
+            .apply_authenticated_events(
+                &HeaderMap::new(),
+                late_child_session_hook(child, event, "Bash"),
+                "lineage-owner",
+            )
+            .await
+            .unwrap();
+        let sessions = manager.inner.lock().await;
+        assert!(!sessions.contains_key(child), "{event}");
+        assert!(sessions[parent].tools.is_empty(), "{event}");
+        assert_eq!(sessions[parent].last_activity, last_activity, "{event}");
+    }
+
+    manager
+        .apply_authenticated_events(
+            &HeaderMap::new(),
+            late_child_session_hook(child, "UserPromptSubmit", "Bash"),
+            "another-client",
+        )
+        .await
+        .unwrap();
+    assert!(manager.inner.lock().await[child].root_turn.is_open());
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn codex_child_session_model_call_after_its_alias_cleared_opens_no_turn() {
+    for parent_reassigned in [false, true] {
+        let manager = SessionManager::new(session_test_config());
+        let parent = format!("alias-call-parent-{parent_reassigned}");
+        let child = format!("alias-call-child-{parent_reassigned}");
+        finish_codex_child_session(&manager, &parent, &child).await;
+        if parent_reassigned {
+            apply_owned_codex_hook(
+                &manager,
+                json!({"session_id": parent, "hook_event_name": "SessionEnd"}),
+            )
+            .await;
+            let outcome = crate::agents::shared::adapters::codex::adapt(
+                json!({"session_id": parent, "hook_event_name": "SessionStart"}),
+                &HeaderMap::new(),
+            );
+            manager
+                .apply_authenticated_events(&HeaderMap::new(), outcome.events, "another-client")
+                .await
+                .unwrap();
+        }
+        let (turn_index, last_activity) = {
+            let sessions = manager.inner.lock().await;
+            (
+                sessions[&parent].turn_index,
+                sessions[&parent].last_activity,
+            )
+        };
+
+        let prep = manager
+            .prepare_gateway_call(
+                &HeaderMap::new(),
+                llm_start_with_responses_task(&child, "inspect the finished child task"),
+            )
+            .await
+            .unwrap();
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+
+        let sessions = manager.inner.lock().await;
+        assert_eq!(sessions[&parent].turn_index, turn_index, "{parent}");
+        assert_eq!(sessions[&parent].last_activity, last_activity, "{parent}");
+        if parent_reassigned {
+            assert_eq!(prep.session_id, child, "{parent}");
+            assert!(prep.owner_subagent_id.is_none(), "{parent}");
+            assert!(prep.record_task_response, "{parent}");
+        } else {
+            assert_eq!(prep.session_id, parent, "{parent}");
+            assert_eq!(
+                prep.owner_subagent_id.as_deref(),
+                Some(child.as_str()),
+                "{parent}"
+            );
+            assert!(!prep.record_task_response, "{parent}");
+            assert!(!sessions.contains_key(&child), "{parent}");
+        }
+        drop(sessions);
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn codex_child_session_starts_again_after_its_alias_cleared() {
+    for as_child in [true, false] {
+        let manager = SessionManager::new(session_test_config());
+        let parent = format!("alias-restart-parent-{as_child}");
+        let child = format!("alias-restart-child-{as_child}");
+        finish_codex_child_session(&manager, &parent, &child).await;
+
+        let mut start = json!({"session_id": child, "hook_event_name": "SessionStart"});
+        if as_child {
+            start["source"] = json!({"subagent": {"thread_spawn": {"parent_thread_id": parent}}});
+        }
+        apply_owned_codex_hook(&manager, start).await;
+        apply_owned_codex_hook(
+            &manager,
+            json!({"session_id": child, "hook_event_name": "UserPromptSubmit", "prompt": "resume"}),
+        )
+        .await;
+
+        assert_eq!(
+            has_alignment_alias(&manager, &child).await,
+            as_child,
+            "{child}"
+        );
+        let sessions = manager.inner.lock().await;
+        assert_eq!(
+            sessions[&parent].subagents.contains_key(&child),
+            as_child,
+            "{child}"
+        );
+        assert_eq!(
+            sessions
+                .get(&child)
+                .is_some_and(|session| session.root_turn.is_open()),
+            !as_child,
+            "{child}"
+        );
+        drop(sessions);
+        manager.close_all("test_shutdown").await.unwrap();
+    }
 }

@@ -111,6 +111,7 @@ struct HookEventApplication {
 struct RoutedHookEvent {
     event: NormalizedEvent,
     cleanup: alignment::SessionRouteCleanup,
+    finished_child: bool,
     session_gate: OwnedMutexGuard<()>,
 }
 
@@ -1149,6 +1150,7 @@ impl SessionManager {
         let RoutedHookEvent {
             event,
             cleanup,
+            finished_child,
             session_gate,
         } = routed;
         let session_id = event.session_id().to_string();
@@ -1168,6 +1170,7 @@ impl SessionManager {
             &self.completions,
             authenticated.owner,
             config.clone(),
+            finished_child,
         )
         .apply(
             &session_id,
@@ -1264,14 +1267,22 @@ impl SessionManager {
             drop(alignment_state);
             self.authorize_alias_owner(current_alias.as_ref(), authenticated)
                 .await?;
-            let alignment_state = self.alignment.lock().await;
+            let mut alignment_state = self.alignment.lock().await;
             if alignment_state.alias_for_session(original_session_id) != current_alias {
                 continue;
             }
+            if matches!(&event, NormalizedEvent::AgentStarted(_)) {
+                alignment_state.forget_finished_alias(original_session_id);
+            }
+            let finished_child = current_alias.is_none()
+                && alignment_state
+                    .finished_alias_for_session(original_session_id)
+                    .is_some_and(|alias| alias.admits_owner(authenticated.owner));
             let (event, cleanup) = prepare_event_for_session(event, &alignment_state);
             return Ok(Some(RoutedHookEvent {
                 event,
                 cleanup,
+                finished_child,
                 session_gate,
             }));
         }
@@ -1393,7 +1404,10 @@ impl SessionManager {
         }
         let mut start = start;
         let config = self.default_config.session_config_from_headers(headers);
-        self.resolve_start_alias(&mut start, config.clone()).await?;
+        let finished_child = self.route_finished_child_start(&mut start).await;
+        if finished_child.is_none() {
+            self.resolve_start_alias(&mut start, config.clone()).await?;
+        }
         let (session_id, session_finish) = {
             let sessions = self.inner.lock().await;
             let preparing = self
@@ -1430,6 +1444,9 @@ impl SessionManager {
             self.gateway_preparing.clone(),
         );
         let request_class = alignment::claude_code::request_class(headers);
+        if let Some(child) = finished_child {
+            in_flight.session_mut().recall_finished_subagent(child);
+        }
         self.recall_finished_child(in_flight.session_mut(), &start)
             .await;
         let result = in_flight
@@ -1458,6 +1475,27 @@ impl SessionManager {
                 Err(error)
             }
         }
+    }
+
+    async fn route_finished_child_start(&self, start: &mut LlmGatewayStart) -> Option<String> {
+        let session_id = start.session_id.as_deref()?;
+        let alias = self
+            .alignment
+            .lock()
+            .await
+            .finished_alias_for_session(session_id)?;
+        if let Some(alias_owner) = alias.authenticated_owner()
+            && self
+                .authenticated_owners
+                .lock()
+                .await
+                .get(&alias.parent_session_id)
+                .is_some_and(|owner| owner != alias_owner)
+        {
+            return None;
+        }
+        apply_start_alias(start, &alias);
+        Some(alias.subagent_id)
     }
 
     async fn recall_finished_child(&self, session: &mut Session, start: &LlmGatewayStart) {

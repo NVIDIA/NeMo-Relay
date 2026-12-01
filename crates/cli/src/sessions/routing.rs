@@ -272,6 +272,7 @@ pub(super) struct SessionEventApplier<'a> {
     config: SessionConfig,
     completions: &'a Arc<Mutex<CompletionCache>>,
     owner: Option<&'a str>,
+    finished_child: bool,
 }
 
 pub(super) struct AppliedSessionEvent {
@@ -294,6 +295,7 @@ impl<'a> SessionEventApplier<'a> {
         completions: &'a Arc<Mutex<CompletionCache>>,
         owner: Option<&'a str>,
         config: SessionConfig,
+        finished_child: bool,
     ) -> Self {
         Self {
             sessions,
@@ -302,6 +304,7 @@ impl<'a> SessionEventApplier<'a> {
             config,
             completions,
             owner,
+            finished_child,
         }
     }
 
@@ -370,6 +373,7 @@ impl<'a> SessionEventApplier<'a> {
         }
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let result = match child_completion {
+            _ if self.finished_child => in_flight.session_mut().apply_finished_child(event).await,
             Some((ChildCompletion::Ended, _)) => {
                 in_flight.session_mut().apply_finished_child(event).await
             }
