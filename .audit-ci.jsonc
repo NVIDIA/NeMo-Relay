@@ -9,12 +9,19 @@
   // package (BlueOak-1.0.0). Remove these records and the version override when
   // an acceptable patch is available. These are exact paths emitted by audit-ci
   // for this workspace, without package-wide or wildcard exceptions.
+  // Approved exception for the development-only tar@7.5.22 that openclaw pins
+  // exactly. The only patched line is tar 8, a new API without callbacks, Node
+  // streams, or the sync option, which openclaw cannot load. Remove this record
+  // when openclaw moves to tar 8.
   "allowlist": [
     "GHSA-g3hv-75wg-m249|c8>test-exclude>minimatch",
     "GHSA-g3hv-75wg-m249|c8>test-exclude>glob>minimatch",
     "GHSA-g3hv-75wg-m249|minimatch>",
     "GHSA-g3hv-75wg-m249|openclaw>minimatch",
     "GHSA-c859-jr93-m5j4|c8>test-exclude>minimatch",
-    "GHSA-c859-jr93-m5j4|openclaw>minimatch"
+    "GHSA-c859-jr93-m5j4|c8>test-exclude>glob>minimatch",
+    "GHSA-c859-jr93-m5j4|minimatch>",
+    "GHSA-c859-jr93-m5j4|openclaw>minimatch",
+    "GHSA-25mm-r35j-6hgm|openclaw>tar"
   ]
 }

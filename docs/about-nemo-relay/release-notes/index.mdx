@@ -3,7 +3,7 @@ title: "Release Notes for NVIDIA NeMo Relay"
 sidebar-title: "Release Notes"
 description: "Review changes in NVIDIA NeMo Relay 1.0.0 and fixes from the 0.11 patch releases."
 template-library-version: "1.0.0"
-position: 7
+position: 10
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -42,7 +42,7 @@ and the [0.11.2 release](https://github.com/NVIDIA/NeMo-Relay/releases/tag/0.11.
 Upgrade the SDKs you use and rebuild native plugins, workers, and C or
 Go consumers for the target host. Replace older managed coding-agent
 bundles before deploying the upgrade. Follow the
-[Migration Guides](/reference/migration-guides) for steps and checks.
+[Migration Guides](/about-nemo-relay/migration-guides) for steps and checks.
 
 </Warning>
 
@@ -77,7 +77,7 @@ Review these changes for the features you use.
   requests, tool arguments, and automatic telemetry. Nested calls start
   without inherited app context. Relay rejects invalid context before
   execution. Context is limited to 16 KiB of JSON and 64 object and array levels. Refer to
-  [Configure Execution Stages per Call](/instrument-applications/advanced-guide#configure-execution-stages-per-call),
+  [Configure Execution Stages per Call](/instrument-applications/middleware#configure-execution-stages-per-call),
   [tool context](https://github.com/NVIDIA/NeMo-Relay/pull/1826), and
   [model context](https://github.com/NVIDIA/NeMo-Relay/pull/1831).
 - Apps can fork a scope stack while preserving the scope IDs and trace
@@ -161,7 +161,7 @@ Review these changes for the features you use.
 - **Shipped in 0.11.1.** The Claude Code `StopFailure` hook closes a failed
   turn and leaves the session open for the next prompt. Managed Claude
   bundles need replacement. Refer to
-  [Replace Managed Coding Agent Bundles](/reference/migration-guides#replace-managed-coding-agent-bundles).
+  [Replace Managed Coding Agent Bundles](/about-nemo-relay/migration-guides#replace-managed-coding-agent-bundles).
 - Relay closes interrupted Codex turns with the new lifecycle hooks.
 - Pi routes chat requests by the actual provider and keeps nested MCP
   tool calls linked to their parent. A managed deployment can opt in to
@@ -209,7 +209,7 @@ Review these limits when you plan an upgrade.
 
 - Runtime diagnostics keeps recent evidence in memory. Records can include
   private data. A daemon worker's cached results can be stale or partial.
-  Refer to [Diagnostics](/reference/diagnostics).
+  Refer to [Diagnostics](/operate-and-troubleshoot/diagnostics).
 - Go and the raw C interface remain experimental and build from source.
   Native plugins run in the host process. Worker processes run separately
   and share the security limits of their deployment environment.
@@ -236,7 +236,7 @@ Review these limits when you plan an upgrade.
   and OpenClaw have provider or execution limits. Refer to
   [Pi Limitations](/nemo-relay-cli/pi#limitations),
   [Google ADK Limitations](/supported-integrations/google-adk#limitations),
-  and the [Support Matrix](/reference/support-matrix).
+  and the [Support Matrix](/about-nemo-relay/support-matrix).
 - OpenTelemetry can drop spans when its queue fills. ATIF and the GenAI
   projection omit point-in-time marks. Use ATOF if you need those marks.
   Refer to [OpenTelemetry](/configure-plugins/observability/opentelemetry)
@@ -259,8 +259,8 @@ For the baseline release and its artifacts, refer to the
 
 For more information, refer to the following pages:
 
-- [Support Matrix](/reference/support-matrix)
-- [Migration Guides](/reference/migration-guides)
+- [Support Matrix](/about-nemo-relay/support-matrix)
+- [Migration Guides](/about-nemo-relay/migration-guides)
 - [Installation](/getting-started/installation)
 - [NVIDIA NeMo Relay CLI](/nemo-relay-cli/about)
 - [Known Issues and Troubleshooting](/resources/support-and-faqs)

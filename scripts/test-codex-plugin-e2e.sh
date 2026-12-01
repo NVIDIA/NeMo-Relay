@@ -11,7 +11,16 @@ if ! command -v codex >/dev/null 2>&1; then
     exit 0
 fi
 
-cargo build -p nemo-relay-cli --bin nemo-relay --features __test-cli-port-override
+gateway_port=47632
+python3 "$repo_root/scripts/test-support/codex_e2e_preflight.py" "$gateway_port"
+
+if [[ -z "${RELAY_E2E_BIN_DIR:-}" ]]; then
+    cargo build -p nemo-relay-cli --bin nemo-relay --features __test-cli-port-override
+    relay_bin_dir="$repo_root/target/debug"
+else
+    relay_bin_dir="$(cd "$RELAY_E2E_BIN_DIR" && pwd)"
+    [[ -x "$relay_bin_dir/nemo-relay" ]] || { echo "Missing executable $relay_bin_dir/nemo-relay" >&2; exit 1; }
+fi
 
 work="$(mktemp -d)"
 provider_pid=""
@@ -109,10 +118,9 @@ export CODEX_HOME="$work/codex-home"
 export XDG_CONFIG_HOME="$work/xdg"
 export XDG_DATA_HOME="$work/data"
 export TMPDIR="$work/tmp"
-export PATH="$repo_root/target/debug:$PATH"
+export PATH="$relay_bin_dir:$PATH"
 export OPENAI_API_KEY="relay-e2e-key"
 export NEMO_RELAY_PLUGIN_IDLE_TIMEOUT_SECS=1
-gateway_port=47632
 mkdir -p "$HOME" "$CODEX_HOME" "$XDG_CONFIG_HOME/nemo-relay" "$XDG_DATA_HOME" "$TMPDIR" "$work/atof"
 
 provider_ready="$work/provider-ready.json"
@@ -338,7 +346,7 @@ PY
         return 1
     fi
     grep -qi "pong" "$stdout"
-    if ! python3 - "$stderr" <<'PY'
+    if ! python3 - "$stderr" "$gateway_port" <<'PY'
 import re
 import sys
 from collections import Counter
@@ -357,6 +365,12 @@ for line in lines:
     if "/models" in line.lower() and models_retry.search(line):
         continue
     lowered = line.lower()
+    # Relay answers the Responses WebSocket probe with 426 to select HTTP/SSE.
+    if line.endswith(
+        "codex_api::endpoint::responses_websocket: failed to connect to websocket: "
+        f"HTTP error: 426 Upgrade Required, url: ws://127.0.0.1:{sys.argv[2]}/v1/responses"
+    ):
+        continue
     if (
         "failed to warm featured plugin ids cache" in lowered
         and "chatgpt.com/backend-api/plugins/featured" in lowered
@@ -504,16 +518,16 @@ before = load(sys.argv[1])
 after = load(sys.argv[2])
 project = str(Path(sys.argv[3]).resolve())
 
-# Codex records trust for a workspace the first time it executes a tool there. Relay must preserve
-# every other user setting, including the provider and plugin configuration.
-expected_projects = dict(before.get("projects", {}))
+# Some Codex versions record trust on the first tool call. Either outcome must preserve user settings.
+original_projects = before.get("projects", {})
+expected_projects = dict(original_projects)
 expected_projects[project] = {"trust_level": "trusted"}
-assert after.get("projects", {}) == expected_projects, (before, after)
+assert after.get("projects", {}) in (original_projects, expected_projects), "unexpected project trust change"
 if "projects" in before:
     after["projects"] = before["projects"]
 else:
     after.pop("projects", None)
-assert after == before, (before, after)
+assert after == before, "transparent run changed persistent Codex settings"
 PY
 cmp "$CODEX_HOME/relay-user-profile.config.toml" "$work/codex-profile-before-transparent.toml"
 [[ -z "$(find_sidecar_file 'sidecar-*.owner.json')" ]]

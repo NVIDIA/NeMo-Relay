@@ -363,13 +363,13 @@ fn expected_token_rejects_a_stale_launcher_after_same_path_rotation() {
     let stale_token = write_new_generation_with_token(&path).unwrap();
     let current_token = write_new_generation_with_token(&path).unwrap();
 
-    let error = InstallGeneration::capture_guarded_expected(path.clone(), &stale_token)
+    let error = InstallGeneration::capture_guarded_expected(path.clone(), &stale_token, None)
         .err()
         .expect("stale launcher adopted the replacement generation");
 
     assert!(error.contains("has been retired"), "{error}");
     let (generation, guard) =
-        InstallGeneration::capture_guarded_expected(path.clone(), &current_token).unwrap();
+        InstallGeneration::capture_guarded_expected(path.clone(), &current_token, None).unwrap();
     assert_eq!(generation.token(), current_token);
     assert_eq!(
         InstallGeneration::capture(path).unwrap().token(),
@@ -477,6 +477,7 @@ fn guarded_capture_rejects_a_marker_and_lock_replaced_after_open() {
         old_marker,
         old_lock,
         observed,
+        Instant::now() + DEFAULT_GENERATION_LOCK_TIMEOUT,
     )
     .err()
     .expect("capture adopted a new marker through the old generation lock");
@@ -717,6 +718,7 @@ fn guarded_capture_rejects_a_rolled_back_marker_with_the_replacement_lock() {
         old_marker,
         replacement_lock,
         observed,
+        Instant::now() + DEFAULT_GENERATION_LOCK_TIMEOUT,
     )
     .err()
     .expect("capture adopted the rolled-back marker through the replacement lock");

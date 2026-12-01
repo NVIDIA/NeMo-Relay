@@ -96,9 +96,9 @@ For authentication, heartbeats, recovery, and idle shutdown, refer to
 
 The generated entry sets `alwaysLoad: true`, so Claude Code 2.1.121 or newer
 waits for the MCP connection before session startup. The installed command hook
-carries the same install-generation fence, waits for the MCP-owned gateway, and
-forwards the canonical payload once. MCP owns the session-long gateway
-lifecycle.
+carries the same install-generation fence and forwards the canonical payload
+once. It waits for an unavailable gateway only during active gateway startup.
+MCP owns the session-long gateway lifecycle.
 
 Persistent plugin mode loads system and user Relay configuration only.
 For project-specific configuration, use
