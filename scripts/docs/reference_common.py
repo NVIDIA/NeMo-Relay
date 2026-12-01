@@ -46,6 +46,7 @@ def frontmatter(
     *,
     sidebar_title: str | None = None,
     slug: str | None = None,
+    noindex: bool = False,
     normalize: TextNormalizer = identity,
 ) -> str:
     lines = ["---", f"title: {quote_yaml_string(title, normalize=normalize)}"]
@@ -53,6 +54,8 @@ def frontmatter(
         lines.append(f"sidebar-title: {quote_yaml_string(sidebar_title, normalize=normalize)}")
     if slug is not None:
         lines.append(f"slug: {quote_yaml_string(slug, normalize=normalize)}")
+    if noindex:
+        lines.append("noindex: true")
     lines.extend(
         [
             f"description: {quote_yaml_string(description, normalize=normalize)}",
