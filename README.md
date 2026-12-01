@@ -28,12 +28,20 @@ agent stack you already have.
   Run Hermes Agent examples, inspect model and tool traces in Arize Phoenix,
   and use trace evidence to evaluate harness changes.
 
-## Quick Start
+## Quickstart
 
 > [!TIP]
 > Browse the [full Quick Starts](https://docs.nvidia.com/nemo/relay/getting-started/quick-start)
 > for coding agents, frameworks, and application APIs. The walkthrough below
 > records a local coding-agent session with Relay's observability plugin.
+
+### Prerequisites
+
+- A [supported operating system and agent version](https://docs.nvidia.com/nemo/relay/dev/about-nemo-relay/support-matrix).
+- Codex or Claude Code installed and working with its configured provider login
+  or API credentials.
+- An interactive terminal for the setup wizard and plugin editor.
+- A trusted Git repository where the agent can inspect files or make changes.
 
 ### Set Up With Your Coding Agent
 
@@ -45,10 +53,7 @@ which is included with Node.js.
 <summary>Codex</summary>
 
 ```bash
-npx skills add nvidia/skills \
-  --skill nemo-relay-install \
-  --skill nemo-relay-get-started \
-  --agent codex
+npx skills add nvidia/skills --skill nemo-relay-install --skill nemo-relay-get-started --agent codex
 ```
 
 </details>
@@ -57,10 +62,7 @@ npx skills add nvidia/skills \
 <summary>Claude Code</summary>
 
 ```bash
-npx skills add nvidia/skills \
-  --skill nemo-relay-install \
-  --skill nemo-relay-get-started \
-  --agent claude-code
+npx skills add nvidia/skills --skill nemo-relay-install --skill nemo-relay-get-started --agent claude-code
 ```
 
 </details>
@@ -69,17 +71,11 @@ Then ask your agent to install NeMo Relay and capture a local session. Refer to
 the [full skill list](skills/README.md) for instrumentation, plugins, and
 troubleshooting. The manual setup follows below.
 
-### Prerequisites
-
-- A [supported operating system and agent version](https://docs.nvidia.com/nemo/relay/dev/about-nemo-relay/support-matrix).
-- Codex or Claude Code installed and working with its configured provider login
-  or API credentials.
-- An interactive terminal for the setup wizard and plugin editor.
-- A trusted Git repository where the agent can inspect files or make changes.
+### Record a Local Session
 
 Follow these steps to record a local session:
 
-> ### Install the CLI
+> #### Install the CLI
 >
 > <details>
 > <summary>Linux or macOS</summary>
@@ -115,7 +111,7 @@ Follow these steps to record a local session:
 > [CLI installer reference](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/install-details#installer-reference).
 > To work from `main`, follow [source development](CONTRIBUTING.md#source-development).
 >
-> ### Enable Local Observability
+> #### Enable Local Observability
 >
 > Run setup, select your coding agent, and accept **Configure Relay plugins now?**
 > to open the plugin editor:
@@ -131,7 +127,7 @@ Follow these steps to record a local session:
 > later sessions add events to it. Between sessions, archive or remove it for a
 > fresh log.
 >
-> ### Run and Inspect a Session
+> #### Run and Inspect a Session
 >
 > From your trusted repository, launch your coding agent through Relay:
 >
