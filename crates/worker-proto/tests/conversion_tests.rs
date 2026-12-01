@@ -145,6 +145,8 @@ fn annotated_response_preserves_distinct_nested_cache_write_usage() {
     use nemo_relay_types::codec::response::AnnotatedLlmResponse;
 
     let value: AnnotatedLlmResponse = serde_json::from_value(json!({
+        "reasoning_parts": [{"type":"text","text":"work"}, {"type":"summary","text":"summary"}],
+        "reasoning": {"legacy":"provider extra"},
         "usage": {"cache_write_tokens": [{"count": 0, "duration": 0}, {"count": 7}]},
         "optimization_summary": {
             "schema_version": "1.0.0", "calculation_version": "1.0.0", "status": "partial",

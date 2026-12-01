@@ -217,6 +217,10 @@ def _shape(cls: Any, value: Any) -> dict[str, Any]:
             raise ValueError(f"{name}.{_TAGS[name]} must be a string")
         tag = body.pop(_TAGS[name])
         return {tag: body}
+    if name == "ReasoningPart":
+        if value.get("type") not in {"text", "summary"} or set(value) != {"type", "text"}:
+            raise ValueError("ReasoningPart requires a text or summary type and text value")
+        return {value["type"]: value["text"]}
     if name == "FinishReason":
         return {value: {}} if isinstance(value, str) else dict(value)
     if name == "ToolChoice":
@@ -473,6 +477,13 @@ def unpack(value: Any, *, _field_names: dict[str, str] | None = None) -> Any:
         if tag in inner:
             raise ValueError("extension fields shadow modeled fields")
         return {tag: selected, **inner}
+    if name == "ReasoningPart":
+        kind = value.WhichOneof("kind")
+        if kind is None:
+            raise ValueError("missing ReasoningPart alternative")
+        return {"type": kind, "text": body[kind]}
+    if name == "AnnotatedLlmResponse" and not body.get("reasoning_parts"):
+        body.pop("reasoning_parts", None)
     if name == "MessageContent":
         selected = value.WhichOneof("content")
         if selected is None:

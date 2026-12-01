@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::http::HeaderMap;
+use nemo_relay_runtime::api::llm::gateway::ResponseTelemetry;
 use nemo_relay_runtime::api::llm::{
     LlmAttributes, LlmCallEndParams, LlmHandle, LlmRequest, llm_call_end,
 };
@@ -16,6 +17,9 @@ use nemo_relay_runtime::api::llm::{LlmCallParams, llm_call};
 use nemo_relay_runtime::api::runtime::{
     PropagationContext, ScopeStackHandle, SubscriberDelivery, TASK_SCOPE_STACK, create_scope_stack,
     create_scope_stack_from_propagation, task_scope_push,
+};
+use nemo_relay_runtime::api::scope::gateway::{
+    pop_scope_with_response_delivery, push_scope_with_request_prompt,
 };
 use nemo_relay_runtime::api::scope::{
     EmitMarkEventParams, PopScopeParams, PushScopeParams, ScopeHandle, ScopeType,
@@ -26,7 +30,7 @@ use nemo_relay_runtime::api::tool::{
     tool_conditional_execution, tool_request_intercepts,
 };
 use serde_json::{Map, Value, json};
-use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
+use tokio::sync::{Mutex, Notify, OwnedMutexGuard, oneshot};
 
 use crate::agents::shared::adapters::{SKILL_LOAD_SOURCE_KEY, SKILL_LOAD_SOURCE_PROMPT_EXPANSION};
 use crate::agents::shared::alignment::claude_code::RequestClass;
@@ -509,7 +513,12 @@ enum RootTurnState {
 struct OpenRootTurn {
     scope_handle: ScopeHandle,
     prompt_state: RootTurnPromptState,
-    last_model_output: Option<Value>,
+    last_model_output: Option<TurnModelOutput>,
+}
+
+struct TurnModelOutput {
+    legacy_output: Value,
+    telemetry: Option<oneshot::Receiver<ResponseTelemetry>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -550,24 +559,26 @@ impl RootTurnState {
         true
     }
 
-    fn replace_model_output(&mut self, output: Value) -> Option<Value> {
+    fn replace_model_output(&mut self, output: TurnModelOutput) -> Option<TurnModelOutput> {
         match self {
             Self::Open(turn) => turn.last_model_output.replace(output),
             Self::Closed => None,
         }
     }
 
-    fn take_model_output(&mut self) -> Option<Value> {
-        match self {
-            Self::Open(turn) => turn.last_model_output.take(),
-            Self::Closed => None,
+    fn discard_model_output(&mut self) {
+        if let Self::Open(turn) = self {
+            turn.last_model_output = None;
         }
     }
 
     #[cfg(test)]
     fn model_output(&self) -> Option<&Value> {
         match self {
-            Self::Open(turn) => turn.last_model_output.as_ref(),
+            Self::Open(turn) => turn
+                .last_model_output
+                .as_ref()
+                .map(|output| &output.legacy_output),
             Self::Closed => None,
         }
     }
@@ -593,13 +604,24 @@ impl RootTurnState {
                 json!(turn.prompt_state == RootTurnPromptState::Observed);
             boundary_metadata = Some(metadata);
         }
-        let subscriber_delivery = pop_scope_with_subscriber_delivery(
+        let params = |output| {
             PopScopeParams::builder()
                 .handle_uuid(&turn.scope_handle.uuid)
                 .output(output)
                 .metadata_opt(boundary_metadata)
-                .build(),
-        )?;
+                .build()
+        };
+        let subscriber_delivery = match turn.last_model_output {
+            Some(TurnModelOutput {
+                legacy_output,
+                telemetry: Some(telemetry),
+            }) => pop_scope_with_response_delivery(params(output), legacy_output, telemetry)?,
+            Some(TurnModelOutput {
+                legacy_output,
+                telemetry: None,
+            }) => pop_scope_with_subscriber_delivery(params(legacy_output))?,
+            None => pop_scope_with_subscriber_delivery(params(output))?,
+        };
         Ok(Some(subscriber_delivery))
     }
 }
@@ -1619,6 +1641,7 @@ impl SessionManager {
         &self,
         context: &GatewayCallContext,
         response: Cow<'_, Value>,
+        telemetry: Option<oneshot::Receiver<ResponseTelemetry>>,
     ) {
         // A prepared canonical session must never follow a newly assigned child alias.
         if self
@@ -1651,7 +1674,7 @@ impl SessionManager {
         let previous_output = {
             let mut sessions = self.inner.lock().await;
             sessions.get_mut(session_id).and_then(|session| {
-                session.record_prepared_gateway_response(prepared, owner_subagent_id)
+                session.record_prepared_gateway_response(prepared, owner_subagent_id, telemetry)
             })
         };
         // Releasing a large previous response can also be costly. Drop it after
@@ -1665,6 +1688,7 @@ impl SessionManager {
         &self,
         context: &GatewayCallContext,
         response: &Value,
+        telemetry: &mut Option<oneshot::Receiver<ResponseTelemetry>>,
     ) -> bool {
         let Ok(alignment) = self.alignment.try_lock() else {
             return false;
@@ -1714,7 +1738,7 @@ impl SessionManager {
             return false;
         };
         let previous_output = sessions.get_mut(session_id).and_then(|session| {
-            session.record_prepared_gateway_response(prepared, owner_subagent_id)
+            session.record_prepared_gateway_response(prepared, owner_subagent_id, telemetry.take())
         });
         drop(sessions);
         drop(previous_output);
@@ -2598,15 +2622,18 @@ impl Session {
             metadata["gen_ai.agent.name"] = json!(agent_name);
         }
         let turn_name = self.turn_scope_name();
-        let scope = push_scope(
-            PushScopeParams::builder()
-                .name(turn_name.as_str())
-                .scope_type(ScopeType::Custom)
-                .parent_opt(self.task_scope.as_ref().or(self.agent_scope.as_ref()))
-                .metadata(metadata)
-                .input(input)
-                .build(),
-        )?;
+        let params = PushScopeParams::builder()
+            .name(turn_name.as_str())
+            .scope_type(ScopeType::Custom)
+            .parent_opt(self.task_scope.as_ref().or(self.agent_scope.as_ref()))
+            .metadata(metadata)
+            .input(input)
+            .build();
+        let scope = if turn_source == "gateway_request" {
+            push_scope_with_request_prompt(params)?
+        } else {
+            push_scope(params)?
+        };
         let prompt_state = match turn_source {
             "gateway_request" => RootTurnPromptState::GatewayAwaitingPrompt,
             "user_prompt" => RootTurnPromptState::Observed,
@@ -3003,7 +3030,7 @@ impl Session {
         }
         // A failed boundary is authoritative even if an earlier model call succeeded.
         if event.metadata["otel.status_code"] == "ERROR" {
-            drop(self.root_turn.take_model_output());
+            self.root_turn.discard_model_output();
         }
         let (_, subscriber_delivery) = self
             .close_turn(event.payload, Some(event.metadata), "closed_by_turn_end")
@@ -3068,7 +3095,6 @@ impl Session {
             self.clear_correlation_state();
             return Ok((closed_subagents, child_delivery));
         }
-        let output = self.root_turn.take_model_output().unwrap_or(output);
         self.clear_correlation_state();
         let subscriber_delivery = self.close_turn_scope(output, boundary_metadata)?;
         Ok((closed_subagents, subscriber_delivery))
@@ -4229,7 +4255,8 @@ impl Session {
         &mut self,
         prepared: PreparedGatewayResponse,
         owner_subagent_id: Option<&str>,
-    ) -> Option<Value> {
+        telemetry: Option<oneshot::Receiver<ResponseTelemetry>>,
+    ) -> Option<TurnModelOutput> {
         self.touch_subagent_activity(owner_subagent_id);
         if prepared.collect_hints {
             self.cleanup_correlation_state();
@@ -4241,9 +4268,12 @@ impl Session {
                     .map(|hint| PendingToolHint { hint, inserted_at }),
             );
         }
-        prepared
-            .turn_output
-            .and_then(|output| self.root_turn.replace_model_output(output))
+        prepared.turn_output.and_then(|legacy_output| {
+            self.root_turn.replace_model_output(TurnModelOutput {
+                legacy_output,
+                telemetry,
+            })
+        })
     }
 
     // Remembers the latest completed LLM response owned by the turn or root Agent scope so the
@@ -4260,7 +4290,10 @@ impl Session {
         let retain_turn_output = owner_subagent_id.is_none() && self.root_turn.is_open();
         self.add_tool_hints_from_llm_response(&response, owner_subagent_id);
         if retain_turn_output {
-            drop(self.root_turn.replace_model_output(response.into_owned()));
+            drop(self.root_turn.replace_model_output(TurnModelOutput {
+                legacy_output: response.into_owned(),
+                telemetry: None,
+            }));
         }
     }
 

@@ -156,6 +156,7 @@ impl TrajectorySanitizer {
             tool_calls,
             finish_reason,
             usage,
+            reasoning_parts: _,
             optimization_summary,
             api_specific,
             extra: _,
@@ -171,6 +172,7 @@ impl TrajectorySanitizer {
                 known => known,
             },
             usage: usage.map(|usage| sanitize_usage(usage, &self.replacement)),
+            reasoning_parts: Vec::new(),
             optimization_summary: optimization_summary
                 .map(|summary| sanitize_optimization_summary(summary, &self.replacement)),
             api_specific: api_specific

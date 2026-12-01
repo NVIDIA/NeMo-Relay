@@ -839,6 +839,7 @@ fn test_event_wrappers_cover_remaining_methods() {
                     api_name: "custom".into(),
                     data: json!({"ok": true}),
                 }),
+                reasoning_parts: Vec::new(),
                 optimization_summary: None,
                 extra: serde_json::Map::from_iter([("extra".into(), json!(true))]),
             };
@@ -1845,6 +1846,7 @@ fn test_annotated_llm_types_and_builtin_codecs_cover_mutators_and_codecs() {
                         api_name: "custom".into(),
                         data: json!({"debug": true}),
                     }),
+                    reasoning_parts: Vec::new(),
                     optimization_summary: Some(
                         serde_json::from_value(json!({
                             "schema_version": "1",
@@ -1908,6 +1910,7 @@ fn test_annotated_llm_types_and_builtin_codecs_cover_mutators_and_codecs() {
                     finish_reason: None,
                     usage: None,
                     api_specific: None,
+                    reasoning_parts: Vec::new(),
                     optimization_summary: None,
                     extra: serde_json::Map::new(),
                 },
@@ -2154,6 +2157,7 @@ fn test_forced_serialization_error_hooks_cover_unreachable_wrappers() {
                     api_name: "custom".into(),
                     data: json!({"debug": true}),
                 }),
+                reasoning_parts: Vec::new(),
                 optimization_summary: Some(
                     serde_json::from_value(json!({
                         "schema_version": "1",

@@ -897,3 +897,10 @@ def test_response_codecs_preserve_structured_refusals(
         {"type": "refusal", "refusal": "cannot help"},
     ]
     assert response.response_text() == "prefix\ncannot help"
+
+
+def test_reasoning_parts_distinguish_response_text_and_summaries() -> None:
+    response = OpenAIResponsesCodec().decode_response(
+        {"output": [{"type": "reasoning", "content": [{"text": "work"}], "summary": [{"text": "overview"}]}]}
+    )
+    assert response.reasoning_parts == [{"type": "text", "text": "work"}, {"type": "summary", "text": "overview"}]

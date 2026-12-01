@@ -1036,26 +1036,79 @@ impl CompiledBuiltinBackend {
         Some(self.sanitize_json_preorder_dfs(annotated))
     }
 
+    /// Flatten provider extensions only when a selected path has one meaning.
+    /// For example, OCI can carry message metadata under the modeled message key.
+    fn target_document(
+        &self,
+        annotation: impl Serialize,
+        extras: Map<String, Json>,
+    ) -> Option<Json> {
+        let mut document = serde_json::to_value(annotation).ok()?;
+        let object = document.as_object_mut()?;
+        for (key, value) in extras {
+            let path = std::slice::from_ref(&key);
+            if object.contains_key(&key)
+                && (self.target_path_matcher.matches(path)
+                    || self.target_path_matcher.may_match_descendant(path)
+                    || self.target_path_matcher.matches(&[]))
+            {
+                return None;
+            }
+            object.insert(key, value);
+        }
+        Some(document)
+    }
+
     fn sanitize_response_with_codec(
         &self,
         codec: &dyn LlmResponseCodec,
         payload: Json,
+        provider: Option<&Self>,
+        explicit: bool,
     ) -> Option<Json> {
         let capability = codec.redaction()?;
-        let baseline = serde_json::to_value(codec.decode_response(&payload).ok()?).ok()?;
-        let sanitized =
-            self.sanitize_response_annotation(codec.codec_identity(), baseline.clone())?;
+        if explicit && !capability.covers_normalized_output(&payload) {
+            return None;
+        }
+        let decode = |payload: &Json| {
+            let mut annotation = codec.decode_response(payload).ok()?;
+            if explicit {
+                let extras = std::mem::take(&mut annotation.extra);
+                self.target_document(annotation, extras)
+            } else {
+                serde_json::to_value(annotation).ok()
+            }
+        };
+        let baseline = decode(&payload)?;
+        let sanitized = if explicit {
+            self.sanitize_json_preorder_dfs(baseline.clone())
+        } else {
+            // Legacy selectors predate the derived field. Regenerate it after
+            // editing the original documents, including their provider aliases.
+            let mut document = baseline.clone();
+            let derived = document.as_object_mut()?.remove("reasoning_parts");
+            let mut sanitized =
+                self.sanitize_response_annotation(codec.codec_identity(), document)?;
+            if let (Some(value), Some(object)) = (derived, sanitized.as_object_mut()) {
+                object.insert("reasoning_parts".into(), value);
+            }
+            sanitized
+        };
         // Both representations see the original value, including for non-idempotent
         // actions such as hashing. Pass any remaining normalized edits to the codec.
-        let (wire, changed) = self.sanitize_json_with_change(payload);
+        let original = (explicit && provider.is_some()).then(|| payload.clone());
+        let (wire, changed) = match provider {
+            Some(rule) => rule.sanitize_json_with_change(payload),
+            None => (payload, false),
+        };
         let (baseline, sanitized) = if !changed {
             (baseline, sanitized)
         } else {
-            let decoded = serde_json::to_value(codec.decode_response(&wire).ok()?).ok()?;
+            let decoded = decode(&wire)?;
             let merged = merge_annotation_edits(&baseline, &sanitized, &decoded)?;
             (decoded, merged)
         };
-        capability
+        let projected = capability
             .edit_response(
                 &wire,
                 NormalizedEdits {
@@ -1066,7 +1119,11 @@ impl CompiledBuiltinBackend {
                         .may_select_single_projected_response(),
                 },
             )
-            .ok()?
+            .ok()??;
+        if let Some(before) = original.filter(|_| changed) {
+            verify_provider_edits(&before, &wire, &projected)?;
+        }
+        Some(projected)
     }
 }
 
@@ -1128,6 +1185,13 @@ impl<'de> Visitor<'de> for RejectDuplicateObjectKeys {
         }
         Ok(())
     }
+}
+
+/// If the normalized projection restored a provider-targeted value, omit
+/// the payload. Compare edits against the same source to permit independent
+/// changes elsewhere without reapplying non-idempotent actions.
+fn verify_provider_edits(source: &Json, wire: &Json, projected: &Json) -> Option<()> {
+    (merge_annotation_edits(source, wire, projected)? == *projected).then_some(())
 }
 
 /// Reconcile independent wire and normalized edits against their common source.
@@ -1281,9 +1345,18 @@ fn event_sanitize_callback_with_scope_categories(
                     });
                 }
             } else {
-                fields.data = fields
-                    .data
-                    .map(|data| backend.sanitize_json_preorder_dfs(data));
+                // A targeted turn can reuse the LLM document after this profile's
+                // response sanitizer ran. Preserve its edits, including hashes.
+                let derived_response = scope_categories
+                    .is_some_and(|(sanitize_llm, _)| sanitize_llm)
+                    && fields.data.as_ref().is_some_and(
+                        nemo_relay_runtime::api::scope::gateway::response_telemetry_derived,
+                    );
+                if !derived_response {
+                    fields.data = fields
+                        .data
+                        .map(|data| backend.sanitize_json_preorder_dfs(data));
+                }
                 fields.category_profile = fields
                     .category_profile
                     .and_then(|profile| sanitize_category_profile_with_backend(&backend, profile));
@@ -1439,7 +1512,7 @@ pub(super) fn llm_sanitize_response_callback(
                 return Ok(None);
             };
             let sanitized = sanitize_response_logprobs(payload, |p| {
-                backend.sanitize_response_with_codec(codec, p)
+                backend.sanitize_response_with_codec(codec, p, Some(&backend), false)
             });
             if sanitized.is_none() {
                 log_llm_payload_omitted(
@@ -1451,6 +1524,188 @@ pub(super) fn llm_sanitize_response_callback(
             Ok(sanitized)
         })
     })
+}
+
+/// Snapshot the output fields behind each provider token-probability record.
+/// Index by provider path so removed or shifted blocks cannot retain stale tokens.
+fn token_evidence(payload: &Json) -> std::collections::BTreeMap<(String, &'static str), Vec<Json>> {
+    let mut records = std::collections::BTreeMap::new();
+    let mut record = |path: String, owner: &Json, key: &'static str, fields: &[&str]| {
+        if owner.get(key).is_some_and(|value| !value.is_null()) {
+            records.insert(
+                (path, key),
+                fields.iter().map(|field| owner[*field].clone()).collect(),
+            );
+        }
+    };
+    for (prefix, choices) in [
+        ("", &payload["choices"]),
+        ("/chatResponse", &payload["chatResponse"]["choices"]),
+    ] {
+        let Some(choices) = choices.as_array() else {
+            continue;
+        };
+        for (i, choice) in choices.iter().enumerate() {
+            record(
+                format!("{prefix}/choices/{i}"),
+                choice,
+                "logprobs",
+                &["message"],
+            );
+        }
+    }
+    if let Some(items) = payload["output"].as_array() {
+        for (i, item) in items.iter().enumerate() {
+            record(
+                format!("/output/{i}"),
+                item,
+                "logprobs",
+                &["type", "text", "refusal"],
+            );
+            if let Some(parts) = item["content"].as_array() {
+                for (j, part) in parts.iter().enumerate() {
+                    record(
+                        format!("/output/{i}/content/{j}"),
+                        part,
+                        "logprobs",
+                        &["type", "text", "refusal"],
+                    );
+                }
+            }
+        }
+    }
+    if let Some(candidates) = payload["candidates"].as_array() {
+        for (i, candidate) in candidates.iter().enumerate() {
+            record(
+                format!("/candidates/{i}"),
+                candidate,
+                "logprobsResult",
+                &["content"],
+            );
+        }
+    }
+    records
+}
+
+/// Explicit document selectors. A wire-only policy works even for an opaque
+/// codec. Combined targets derive both edits from the original recording copy.
+pub(super) fn targeted_response(
+    normalized: Option<CompiledBuiltinBackend>,
+    provider: Option<CompiledBuiltinBackend>,
+) -> Option<LlmSanitizeResponseFn> {
+    if normalized.is_none() && provider.is_none() {
+        return None;
+    }
+    Some(Arc::new(move |payload, context| {
+        context.annotation_refresh.require_for_telemetry_reuse();
+        let original_tokens = token_evidence(&payload);
+        let result = (|| {
+            let Some(rule) = &normalized else {
+                return Some(provider.as_ref()?.sanitize_json_preorder_dfs(payload));
+            };
+            let codec = context.resolve_codec().or_else(|| {
+                if matches!(context.codec(), LlmCodecIdentity::None)
+                    && !rule.uses_compatible_legacy_response_codec(&payload)
+                {
+                    return None;
+                }
+                rule.selected_surface(context.codec())
+                    .map(build_response_codec)
+            })?;
+            rule.sanitize_response_with_codec(codec.as_ref(), payload, provider.as_ref(), true)
+        })()
+        .map(|mut edited| {
+            if !original_tokens.is_empty() {
+                for ((path, key), output) in token_evidence(&edited) {
+                    if original_tokens.get(&(path.clone(), key)) != Some(&output)
+                        && let Some(owner) = edited.pointer_mut(&path).and_then(Json::as_object_mut)
+                    {
+                        owner.remove(key);
+                    }
+                }
+            }
+            edited
+        });
+        if result.is_none() {
+            log_llm_payload_omitted(
+                "response",
+                context.codec(),
+                "cannot establish document target coverage",
+            );
+        }
+        Box::pin(async move { Ok(result) })
+    }))
+}
+
+pub(super) fn targeted_request(
+    normalized: Option<CompiledBuiltinBackend>,
+    provider: Option<CompiledBuiltinBackend>,
+) -> Option<LlmSanitizeRequestFn> {
+    if normalized.is_none() && provider.is_none() {
+        return None;
+    }
+    Some(Arc::new(move |mut request, context| {
+        context.annotation_refresh.require();
+        let result = (|| {
+            let Some(rule) = &normalized else {
+                request.content = provider
+                    .as_ref()?
+                    .sanitize_json_preorder_dfs(request.content);
+                return Some(request);
+            };
+            let codec = context.resolve_codec().or_else(|| {
+                let surface = rule.selected_surface(context.codec())?;
+                if matches!(context.codec(), LlmCodecIdentity::None)
+                    && !surface.matches_detected_request(&request.content)
+                {
+                    return None;
+                }
+                Some(build_request_codec(surface))
+            })?;
+            let capability = codec.redaction()?;
+            if !capability.covers_normalized_input(&request) {
+                return None;
+            }
+            let decode = |request: &LlmRequest| {
+                let mut annotation = codec.decode(request).ok()?;
+                let extras = std::mem::take(&mut annotation.extra);
+                rule.target_document(annotation, extras)
+            };
+            let baseline = decode(&request)?;
+            let edited = rule.sanitize_json_preorder_dfs(baseline.clone());
+            let original = provider.as_ref().map(|_| request.content.clone());
+            let (decoded, sanitized) = if let Some(wire) = &provider {
+                request.content = wire.sanitize_json_preorder_dfs(request.content);
+                let decoded = decode(&request)?;
+                let merged = merge_annotation_edits(&baseline, &edited, &decoded)?;
+                (decoded, merged)
+            } else {
+                (baseline, edited)
+            };
+            let projected = capability
+                .edit_request(
+                    &request,
+                    NormalizedEdits {
+                        baseline: &decoded,
+                        sanitized: &sanitized,
+                        require_complete_output: false,
+                    },
+                )
+                .ok()??;
+            if let Some(before) = original {
+                verify_provider_edits(&before, &request.content, &projected.content)?;
+            }
+            Some(projected)
+        })();
+        if result.is_none() {
+            log_llm_payload_omitted(
+                "request",
+                context.codec(),
+                "cannot establish document target coverage",
+            );
+        }
+        Box::pin(async move { Ok(result) })
+    }))
 }
 
 pub(super) fn trajectory_llm_response_projection_callback(

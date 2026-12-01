@@ -40,6 +40,7 @@ use tokio_stream::Stream;
 
 use crate::api::event::{BaseEvent, MarkEvent};
 use crate::api::llm::emit_reserved_optimization_marks;
+use crate::api::llm::gateway::{ResponseTelemetrySender, observe_response_telemetry};
 use crate::api::llm::{EndLlmHandleParams, LlmHandle};
 use crate::api::optimization::finalize_optimization_summary;
 use crate::api::registry::{Guardrail, RuntimeRegistrationKind};
@@ -85,6 +86,7 @@ pub struct LlmStreamWrapper {
     collector: LlmChunkCollector,
     finalizer: Option<LlmFinalizer>,
     response_completion: Option<LlmStreamResponseCompletionFn>,
+    response_telemetry: Option<ResponseTelemetrySender>,
     pending_collector: Option<(Json, LlmCollectorFuture)>,
     pending_end: Option<oneshot::Receiver<()>>,
     response_codec: Option<Arc<dyn LlmResponseCodec>>,
@@ -106,6 +108,7 @@ pub(crate) enum LlmChunkCollector {
 
 pub(crate) struct ManagedLlmStreamTelemetry {
     response_completion: Option<LlmStreamResponseCompletionFn>,
+    response_telemetry: Option<ResponseTelemetrySender>,
     subscribers: Vec<EventSubscriberFn>,
     stream_started_at: Instant,
 }
@@ -116,14 +119,17 @@ impl ManagedLlmStreamTelemetry {
             subscribers,
             stream_started_at,
             response_completion: None,
+            response_telemetry: None,
         }
     }
 
     pub(crate) fn with_response_completion(
         mut self,
         completion: Option<LlmStreamResponseCompletionFn>,
+        telemetry: Option<ResponseTelemetrySender>,
     ) -> Self {
         self.response_completion = completion;
+        self.response_telemetry = telemetry;
         self
     }
 }
@@ -229,6 +235,7 @@ impl LlmStreamWrapper {
             subscribers,
             stream_started_at,
             response_completion,
+            response_telemetry,
         } = telemetry;
         let scope_stack = handle.captured_scope_stack().clone();
         let sanitize_context =
@@ -247,6 +254,7 @@ impl LlmStreamWrapper {
             subscribers,
             stream_started_at,
             response_completion,
+            response_telemetry,
             first_chunk_elapsed: None,
             chunk_index: 0,
             ended: false,
@@ -360,11 +368,16 @@ impl LlmStreamWrapper {
         let finalization_scope_stack = scope_stack.clone();
         let subscribers = self.subscribers.clone();
         let response_codec = self.response_codec.clone();
-        let sanitize_context = self.sanitize_context.clone();
+        let mut sanitize_context = self.sanitize_context.clone();
         let time_to_first_chunk = self
             .first_chunk_elapsed
             .map(|elapsed| elapsed.as_secs_f64());
         let response_completion = self.response_completion.take();
+        let (telemetry_policy, observer) =
+            observe_response_telemetry(self.response_telemetry.take());
+        if let Some(policy) = telemetry_policy.as_ref() {
+            sanitize_context.annotation_refresh = policy.annotation_refresh.clone();
+        }
         let publish = move |finalizer_result: Result<Json>| async move {
             let (aggregated, finalizer_failure) = match finalizer_result {
                 Ok(aggregated) => (aggregated, None),
@@ -421,6 +434,9 @@ impl LlmStreamWrapper {
                 Some(sanitized) => sanitized.await,
                 None => None,
             };
+            if let Some(policy) = telemetry_policy {
+                policy.record_response_acceptance(sanitized.is_some());
+            }
             let data = match sanitized {
                 Some(response) if response_was_null_without_fallback && response.is_null() => None,
                 response => response,
@@ -509,6 +525,7 @@ impl LlmStreamWrapper {
                     sanitizers,
                     &subscribers,
                     scope_stack.clone(),
+                    observer,
                 );
             }
         };

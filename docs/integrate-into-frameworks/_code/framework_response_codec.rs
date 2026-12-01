@@ -45,6 +45,7 @@ impl LlmResponseCodec for FrameworkResponseCodec {
                 uncached_input_tokens: None,
                 cost: None,
             }),
+            reasoning_parts: Vec::new(),
             optimization_summary: None,
             api_specific: None,
             extra: Map::new(),

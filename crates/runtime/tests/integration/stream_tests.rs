@@ -275,6 +275,145 @@ async fn response_completion_borrows_raw_aggregate_before_sanitization_and_publi
 }
 
 #[tokio::test]
+async fn targeted_turn_output_follows_stream_end_without_blocking_caller() {
+    use nemo_relay_runtime::api::llm::gateway::execute_with_telemetry;
+    use nemo_relay_runtime::api::registry::register_scope_sanitize_end_guardrail;
+    use nemo_relay_runtime::api::scope::gateway::{
+        pop_scope_with_response_delivery, response_telemetry_derived,
+    };
+
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let release = Arc::new(tokio::sync::Notify::new());
+    let private_completions = Arc::new(AtomicUsize::new(0));
+    let sanitizer_calls = Arc::new(AtomicUsize::new(0));
+    let output = Arc::new(Mutex::new(Vec::new()));
+    register_llm_sanitize_response_guardrail("turn-output-targeted", 1, {
+        let release = release.clone();
+        let sanitizer_calls = sanitizer_calls.clone();
+        Arc::new(move |response, context| {
+            let release = release.clone();
+            sanitizer_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                context.annotation_refresh.require_for_telemetry_reuse();
+                assert_eq!(response, json!({"text":"raw answer"}));
+                tokio::time::timeout(Duration::from_secs(5), release.notified())
+                    .await
+                    .unwrap();
+                Ok(Some(
+                    json!({"text":"clean answer","event_only":"private details"}),
+                ))
+            })
+        })
+    })
+    .unwrap();
+    register_scope_sanitize_end_guardrail(
+        "turn-output-policy",
+        1,
+        Arc::new(|event, mut fields| {
+            Box::pin(async move {
+                if event.name() == "targeted-llm" {
+                    fields
+                        .data
+                        .as_mut()
+                        .unwrap()
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("event_only");
+                } else if event.name() == "targeted-turn" {
+                    let data = fields.data.as_mut().unwrap();
+                    assert_eq!(data, &json!({"text":"clean answer"}));
+                    assert!(response_telemetry_derived(data));
+                    data["turn_policy"] = json!("applied");
+                    assert!(!response_telemetry_derived(data));
+                }
+                Ok(fields)
+            })
+        }),
+    )
+    .unwrap();
+    register_subscriber("turn-output-capture", {
+        let output = output.clone();
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End) {
+                output
+                    .lock()
+                    .unwrap()
+                    .push((event.name().to_owned(), event.data().cloned()));
+            }
+        })
+    })
+    .unwrap();
+    let turn = push_scope(
+        PushScopeParams::builder()
+            .name("targeted-turn")
+            .scope_type(ScopeType::Custom)
+            .build(),
+    )
+    .unwrap();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let mut stream = execute_with_telemetry(
+        LlmStreamCallExecuteParams::builder()
+            .name("targeted-llm")
+            .request(LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .func(Arc::new(|_| {
+                Box::pin(async { Ok(make_stream(vec![Ok(json!({"text":"raw answer"}))])) })
+            }))
+            .collector(Box::new(|_| Ok(())))
+            .finalizer(Box::new(|| json!({"text":"raw answer"})))
+            .build(),
+        Box::new({
+            let private_completions = private_completions.clone();
+            move |response| {
+                assert_eq!(response, &json!({"text":"raw answer"}));
+                private_completions.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { Ok(()) })
+            }
+        }),
+        Some(sender),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        stream.next().await.unwrap().unwrap(),
+        json!({"text":"raw answer"})
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), stream.next())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let delivered = pop_scope_with_response_delivery(
+        PopScopeParams::builder()
+            .handle_uuid(&turn.uuid)
+            .output(json!({"status":"completed"}))
+            .build(),
+        json!({"text":"raw answer"}),
+        receiver,
+    )
+    .unwrap();
+    assert!(output.lock().unwrap().is_empty());
+    release.notify_one();
+    delivered.wait().await.unwrap();
+    assert_eq!(private_completions.load(Ordering::SeqCst), 1);
+    assert_eq!(sanitizer_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *output.lock().unwrap(),
+        [
+            ("targeted-llm".into(), Some(json!({"text":"clean answer"}))),
+            (
+                "targeted-turn".into(),
+                Some(json!({"text":"clean answer","turn_policy":"applied"}))
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn response_completion_termination_and_failures_preserve_single_end_publication() {
     let _lock = TEST_MUTEX.lock().unwrap();
     for termination in ["complete", "error", "close", "drop"] {
