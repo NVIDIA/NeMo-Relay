@@ -480,7 +480,12 @@ Update the runtime before installing the new binding or OpenClaw plugin.
 For package names and installation commands, refer to
 [Installation](/getting-started/installation). For a managed daemon deployment,
 follow [Upgrade and Roll Back](/daemon/operations#upgrade-and-roll-back).
-Keep the daemon's identity state and existing managed bundle during the upgrade.
+Keep the daemon's identity state. Save the existing managed bundle and its
+separately trusted SHA-256 digest for rollback. Reuse the bundle only if it passes
+validation with the replacement binary. If the generated bundle files changed,
+create a replacement in a new directory. Distribute its new SHA-256 digest
+separately from the bundle. Refer to
+[Replace Managed Coding Agent Bundles](#replace-managed-coding-agent-bundles).
 
 ### Integrations and Coding Agents
 
