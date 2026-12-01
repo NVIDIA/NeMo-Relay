@@ -638,6 +638,7 @@ pub(super) struct Session {
     correlation: SessionCorrelation,
     last_activity: Instant,
     active_gateway_calls: usize,
+    discard_deferred: bool,
     active_subagent_gateway_calls: HashMap<String, usize>,
     config: SessionConfig,
 }
@@ -1536,7 +1537,7 @@ impl SessionManager {
         let completed = sessions.get(session_id).is_some_and(|session| {
             session.active_gateway_calls == 0
                 && match finish {
-                    GatewaySessionFinish::Retain => false,
+                    GatewaySessionFinish::Retain => session.discard_deferred && session.is_empty(),
                     GatewaySessionFinish::PruneIfEmpty => session.is_empty(),
                     GatewaySessionFinish::Close => true,
                 }
@@ -1997,6 +1998,7 @@ impl Session {
             correlation: SessionCorrelation::default(),
             last_activity: session_now(),
             active_gateway_calls: 0,
+            discard_deferred: false,
             active_subagent_gateway_calls: HashMap::new(),
             config,
         }
@@ -2023,6 +2025,11 @@ impl Session {
 
     fn holds_only_gateway_calls(&self) -> bool {
         self.is_empty() && self.active_gateway_calls > 0
+    }
+
+    fn discard_after_hook(&mut self, session_ended: bool) -> bool {
+        self.discard_deferred = !session_ended && self.holds_only_gateway_calls();
+        self.is_empty() && !self.discard_deferred
     }
 
     fn blocks_plugin_idle_shutdown(&self) -> bool {

@@ -268,6 +268,12 @@ impl<'a> AuthenticatedRouting<'a> {
     }
 }
 
+struct Dispatch {
+    result: Result<Option<SubscriberDelivery>, CliError>,
+    leaves_record: bool,
+    ends_session: bool,
+}
+
 pub(super) struct SessionEventApplier<'a> {
     sessions: &'a Arc<Mutex<HashMap<String, Session>>>,
     alignment: &'a Arc<Mutex<SessionAlignmentState>>,
@@ -323,7 +329,7 @@ impl<'a> SessionEventApplier<'a> {
         child: Option<&str>,
         child_completion: Option<ChildCompletion>,
         finished_child: bool,
-    ) -> (Result<Option<SubscriberDelivery>, CliError>, bool) {
+    ) -> Dispatch {
         if let (Some(ChildCompletion::Closed), Some(child)) = (&child_completion, child) {
             session.recall_finished_subagent(child);
         }
@@ -334,10 +340,19 @@ impl<'a> SessionEventApplier<'a> {
             || (matches!(child_completion, Some(ChildCompletion::Ended)) && !live)
             || session.has_finished_child(&event, child);
         if !finished {
-            return (session.apply(event).await, true);
+            let ends_session = matches!(event, NormalizedEvent::AgentEnded(_));
+            return Dispatch {
+                result: session.apply(event).await,
+                leaves_record: true,
+                ends_session,
+            };
         }
         let leaves_record = !matches!(event, NormalizedEvent::ToolEnded(_));
-        (session.apply_finished_child(event).await, leaves_record)
+        Dispatch {
+            result: session.apply_finished_child(event).await,
+            leaves_record,
+            ends_session: false,
+        }
     }
 
     /// Apply one routed hook while preserving cancellation guards and reporting closed child aliases.
@@ -406,8 +421,11 @@ impl<'a> SessionEventApplier<'a> {
             .await;
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());
-        let holds_calls = in_flight.session_mut().holds_only_gateway_calls();
-        let (result, leaves_record) = Self::dispatch(
+        let Dispatch {
+            result,
+            leaves_record,
+            ends_session,
+        } = Self::dispatch(
             in_flight.session_mut(),
             event,
             child.as_deref(),
@@ -432,7 +450,7 @@ impl<'a> SessionEventApplier<'a> {
                 let session = in_flight.session_mut();
                 (
                     Some((
-                        session.is_empty() && !holds_calls,
+                        session.discard_after_hook(ends_session),
                         subscriber_delivery,
                         session.take_tool_argument_transform(),
                     )),

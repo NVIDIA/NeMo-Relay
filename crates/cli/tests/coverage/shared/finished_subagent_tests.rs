@@ -1201,6 +1201,46 @@ async fn hooks_that_add_no_work_keep_a_finished_subagent_model_call_counted() {
     }
 }
 
+#[tokio::test]
+async fn pending_model_call_stays_counted_after_the_root_turn_closes() {
+    for late_worker_call in [true, false] {
+        let session_id = format!("pending-call-after-turn-{late_worker_call}");
+        let manager = SessionManager::new(session_test_config());
+        let prompt = json!({
+            "session_id": session_id, "hook_event_name": "UserPromptSubmit", "prompt": "next task"
+        });
+        let (headers, mut start) = finished_worker_request(&session_id, None);
+        let prep = if late_worker_call {
+            finish_claude_worker(&manager, &session_id, false, true).await;
+            let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+            apply_claude_hook(&manager, prompt).await.unwrap();
+            prep
+        } else {
+            apply_claude_hook(&manager, prompt).await.unwrap();
+            start.subagent_id = None;
+            manager.prepare_gateway_call(&headers, start).await.unwrap()
+        };
+
+        apply_claude_hook(
+            &manager,
+            json!({"session_id": session_id, "hook_event_name": "Stop"}),
+        )
+        .await
+        .unwrap();
+
+        let counted = manager.has_open_sessions().await;
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+        assert!(counted, "{session_id}");
+        assert!(
+            !manager.inner.lock().await.contains_key(&session_id),
+            "{session_id}"
+        );
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
 fn count_tool_guardrail_runs(
     name: &'static str,
     tool: &'static str,
