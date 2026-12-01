@@ -1475,6 +1475,7 @@ impl SessionManager {
         if self.completions.lock().await.contains_child(
             owner.as_deref(),
             &session.session_id,
+            session.agent_kind,
             child,
         ) {
             session.completed_subagents.insert(child.to_owned());

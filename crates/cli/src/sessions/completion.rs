@@ -57,11 +57,13 @@ impl CompletionCache {
         &mut self,
         owner: Option<&str>,
         session: &str,
+        agent_kind: AgentKind,
         child: &str,
     ) -> bool {
         self.expire(Instant::now());
         self.entries.keys().any(|key| {
             key.kind == "subagent"
+                && key.agent_kind == agent_kind
                 && key.invocation == child
                 && key.session == session
                 && owner.is_none_or(|owner| key.owner == owner)

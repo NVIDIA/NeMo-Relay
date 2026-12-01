@@ -512,3 +512,24 @@ async fn claude_internal_model_call_for_unknown_subagent_stays_on_root() {
     );
     manager.close_all("test_shutdown").await.unwrap();
 }
+
+#[tokio::test]
+async fn finished_subagent_recall_requires_the_same_harness() {
+    let session_id = "finished-recall-other-harness";
+    let manager = SessionManager::new(session_test_config());
+    finish_claude_worker(&manager, session_id, false, true).await;
+
+    let mut start = llm_start_with_responses_task(session_id, "inspect the finished worker task");
+    start.subagent_id = Some(WORKER.into());
+    let prep = manager
+        .prepare_gateway_call(&HeaderMap::new(), start)
+        .await
+        .unwrap();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert!(prep.owner_subagent_id.is_none());
+    assert!(prep.record_task_response);
+    manager.close_all("test_shutdown").await.unwrap();
+}
