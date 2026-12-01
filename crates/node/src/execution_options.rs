@@ -30,31 +30,48 @@ impl TryFrom<Unknown<'_>> for ExecutionOptions {
             ));
         }
         let object = Object::from_unknown(value)?;
-        let mut options = CoreExecutionOptions::default();
         for key in Object::keys(&object)? {
-            let stage = match key.as_str() {
-                "conditionalExecution" => &mut options.conditional_execution,
-                "requestIntercepts" => &mut options.request_intercepts,
-                "executionIntercepts" => &mut options.execution_intercepts,
-                _ => {
-                    return Err(invalid_argument(format!(
-                        "unknown execution option `{key}`"
-                    )));
-                }
-            };
-            let value: Unknown = object.get_named_property(&key)?;
-            match value.get_type()? {
-                ValueType::Boolean => *stage = bool::from_unknown(value)?,
-                ValueType::Undefined => {}
-                other => {
-                    return Err(invalid_argument(format!(
-                        "execution option `{key}` must be a boolean, received {other}"
-                    )));
-                }
+            if !matches!(
+                key.as_str(),
+                "conditionalExecution" | "requestIntercepts" | "executionIntercepts"
+            ) {
+                return Err(invalid_argument(format!(
+                    "unknown execution option `{key}`"
+                )));
             }
         }
+        let mut options = CoreExecutionOptions::default();
+        read_stage(
+            &object,
+            "conditionalExecution",
+            &mut options.conditional_execution,
+        )?;
+        read_stage(
+            &object,
+            "requestIntercepts",
+            &mut options.request_intercepts,
+        )?;
+        read_stage(
+            &object,
+            "executionIntercepts",
+            &mut options.execution_intercepts,
+        )?;
         Ok(Self(options))
     }
+}
+
+fn read_stage(object: &Object<'_>, name: &str, stage: &mut bool) -> napi::Result<()> {
+    let value: Unknown = object.get_named_property(name)?;
+    match value.get_type()? {
+        ValueType::Boolean => *stage = bool::from_unknown(value)?,
+        ValueType::Undefined => {}
+        other => {
+            return Err(invalid_argument(format!(
+                "execution option `{name}` must be a boolean, received {other}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 impl FromNapiValue for ExecutionOptions {

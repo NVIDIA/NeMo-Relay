@@ -204,6 +204,25 @@ it('inherited enumerable execution options are checked like own fields', async (
   }
 });
 
+it('execution options are read through getters and non-enumerable fields', async () => {
+  const calls = [];
+  const deregister = registerStages('tool', calls);
+  try {
+    class Options {
+      get requestIntercepts() {
+        return false;
+      }
+    }
+    await execute('tool', new Options(), toolCallback(calls));
+    assert.deepEqual(calls, ['conditional', 'execution', 'callback']);
+    calls.length = 0;
+    await execute('tool', Object.defineProperty({}, 'requestIntercepts', { value: false }), toolCallback(calls));
+    assert.deepEqual(calls, ['conditional', 'execution', 'callback']);
+  } finally {
+    deregister();
+  }
+});
+
 it('binding declarations keep the ExecutionOptions interface', () => {
   const declarations = readFileSync(new URL('../binding.d.ts', import.meta.url), 'utf8');
   assert.match(
