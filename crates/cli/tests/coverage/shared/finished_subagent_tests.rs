@@ -215,6 +215,7 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
         );
         let manager = SessionManager::new(session_test_config());
         finish_claude_worker(&manager, &session_id, true, stopped).await;
+        let last_activity = manager.inner.lock().await[&session_id].last_activity;
 
         for request_class in [None, Some("subagent"), Some("main"), Some("auxiliary")] {
             let (headers, start) = finished_worker_request(&session_id, request_class);
@@ -248,6 +249,10 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
                 session.correlation.last_llm_owner.is_none(),
                 "{session_id}: {request_class:?}"
             );
+            assert_eq!(
+                session.last_activity, last_activity,
+                "{session_id}: {request_class:?}"
+            );
         }
 
         apply_claude_hook(
@@ -259,11 +264,14 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
         )
         .await
         .unwrap();
-        let turn = manager.inner.lock().await[&session_id]
-            .root_turn
-            .handle()
-            .unwrap()
-            .uuid;
+        let (turn, last_activity) = {
+            let sessions = manager.inner.lock().await;
+            let session = &sessions[&session_id];
+            (
+                session.root_turn.handle().unwrap().uuid,
+                session.last_activity,
+            )
+        };
         let (headers, start) = finished_worker_request(&session_id, None);
         let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
         manager
@@ -301,6 +309,7 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
                 session.correlation.pending_tool_hints.is_empty(),
                 "{session_id}"
             );
+            assert_eq!(session.last_activity, last_activity, "{session_id}");
         }
 
         manager.close_all("test_shutdown").await.unwrap();

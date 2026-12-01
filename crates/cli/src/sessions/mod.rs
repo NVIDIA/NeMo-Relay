@@ -1428,7 +1428,10 @@ impl SessionManager {
             .await;
         match result {
             Ok(mut prep) => {
-                in_flight.gateway_call_prepared(prep.owner_subagent_id.clone());
+                in_flight.gateway_call_prepared(
+                    prep.owner_subagent_id.clone(),
+                    prep.context.owner_finished,
+                );
                 prep.session_finish = if session_finish != GatewaySessionFinish::Close
                     && in_flight.session_mut().is_empty()
                 {
@@ -1505,6 +1508,9 @@ impl SessionManager {
         }
         if session.gateway_worker_is_current(context) {
             session.touch_subagent_activity(context.owner_subagent_identifier.as_deref());
+        }
+        if !context.owner_finished {
+            session.touch_activity();
         }
         // A retired worker still owns its request reservation in this session.
         session.finish_gateway_call(context.owner_subagent_identifier.as_deref());
@@ -2137,12 +2143,10 @@ impl Session {
     }
 
     fn begin_gateway_call(&mut self) {
-        self.touch_activity();
         self.active_gateway_calls += 1;
     }
 
     fn finish_gateway_call(&mut self, owner_subagent_id: Option<&str>) {
-        self.touch_activity();
         if let Some(id) = owner_subagent_id
             && let Some(count) = self.active_subagent_gateway_calls.get_mut(id)
         {
@@ -2349,8 +2353,11 @@ impl Session {
                 } else {
                     self.resolve_llm_owner(&start)
                 };
-                let record_task_response =
-                    !request_class.is_internal() && !owner.decision.owner.is_finished();
+                let owner_finished = owner.decision.owner.is_finished();
+                if !owner_finished {
+                    self.touch_activity();
+                }
+                let record_task_response = !request_class.is_internal() && !owner_finished;
                 if record_task_response {
                     self.close_codex_mcp_results(&start, owner.decision.owner.subagent_id())?;
                     self.ensure_turn_started_for_gateway(&start, &mut owner)?;
@@ -2404,7 +2411,7 @@ impl Session {
                 }
                 Ok(GatewayCallPrep {
                     context: self.gateway_call_context(
-                        owner.decision.owner.subagent_id(),
+                        &owner.decision.owner,
                         owner.parent.as_ref().map(|parent| parent.uuid),
                     ),
                     scope_stack: stack.clone(),
@@ -4206,13 +4213,15 @@ impl Session {
 
     fn gateway_call_context(
         &self,
-        owner_subagent_identifier: Option<&str>,
+        owner: &OwnershipTarget,
         original_parent_identifier: Option<uuid::Uuid>,
     ) -> GatewayCallContext {
+        let owner_subagent_identifier = owner.subagent_id();
         GatewayCallContext {
             session_identifier: self.session_id.clone(),
             session_instance_identifier: self.session_instance_identifier,
             owner_subagent_identifier: owner_subagent_identifier.map(str::to_owned),
+            owner_finished: owner.is_finished(),
             worker_scope_identifier: owner_subagent_identifier
                 .and_then(|identifier| self.subagents.get(identifier))
                 .map(|worker| worker.scope_handle.uuid),

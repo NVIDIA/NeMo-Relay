@@ -85,7 +85,7 @@ impl SessionManager {
         let sessions = self.inner.lock().await;
         if let Some(session) = sessions.get(&session_identifier) {
             return session.gateway_call_context(
-                owner_subagent_identifier.as_deref(),
+                &owner_subagent_identifier.map_or(OwnershipTarget::Root, OwnershipTarget::Subagent),
                 original_parent_identifier,
             );
         }
@@ -93,6 +93,7 @@ impl SessionManager {
             session_identifier,
             session_instance_identifier: uuid::Uuid::nil(),
             owner_subagent_identifier,
+            owner_finished: false,
             worker_scope_identifier: None,
             original_parent_identifier,
         }
