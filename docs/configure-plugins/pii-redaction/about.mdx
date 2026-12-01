@@ -54,12 +54,12 @@ state, or external lookups.
 
 | Surface | Data Covered |
 | --- | --- |
-| LLM scope start and end | Request data at start, response data at end, and scope metadata. LLM selectors use the active codec's representation. |
+| LLM scope start and end | Request data at start, response data at end, and scope metadata. Targeted profiles select a normalized or provider document. |
 | Tool scope start and end | Arguments at start; result values and result annotations at end; scope metadata on both. Results and annotations are sanitized as separate JSON documents. |
 | Marks within the active scope | `data`, `category_profile`, and `metadata`, each sanitized independently when the mark is published. |
 | Other scope starts and ends | `data`, `category_profile`, and `metadata`. With a single policy, starts require `input` or `tool_input`; ends require `output` or `tool_output`. |
 
-With `profiles`, each enabled profile applies to all supported surfaces. To
+With `profiles`, targeted policies apply to their named LLM documents. Other enabled profiles apply to all supported surfaces. To
 control which surfaces are sanitized, configure a single policy directly under
 `[components.config]`, without `profiles`. In that form, `input`, `output`,
 `mark`, `tool_input`, and `tool_output` control the sanitizer surfaces and default
@@ -76,6 +76,7 @@ for payload boundaries and normalized selector examples.
 | Backend | Availability and Coverage |
 | --- | --- |
 | `builtin` | Shipped deterministic actions and detectors for managed LLM calls, tools, marks, and scope events. Available in runtimes that include the `nemo-relay-pii-redaction` crate. |
+| `targeted` | Built-in actions scoped to explicitly named LLM documents. See [Managed LLM Document Targets](/configure-plugins/pii-redaction/redaction-behavior#managed-llm-document-targets). |
 | `local_model` | Configuration and validation extension point for runtimes that install a local backend provider. The shipped local backend does not implement LLM, tool, mark, or generic scope sanitization. |
 
 Without a local backend provider, runtimes report `local_model` as unavailable

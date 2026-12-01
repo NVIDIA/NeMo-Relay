@@ -1178,6 +1178,7 @@ async fn sdk_cdylib_assert_behavior() {
                 tool_calls: None,
                 finish_reason: None,
                 usage: None,
+                reasoning_parts: Vec::new(),
                 optimization_summary: None,
                 api_specific: None,
                 extra,

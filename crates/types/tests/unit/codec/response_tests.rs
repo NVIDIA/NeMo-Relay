@@ -360,6 +360,7 @@ fn full_response() -> AnnotatedLlmResponse {
             uncached_input_tokens: None,
             cost: None,
         }),
+        reasoning_parts: Vec::new(),
         optimization_summary: None,
         api_specific: Some(ApiSpecificResponse::OpenAIChat {
             logprobs: None,
@@ -378,6 +379,7 @@ fn minimal_response() -> AnnotatedLlmResponse {
         tool_calls: None,
         finish_reason: None,
         usage: None,
+        reasoning_parts: Vec::new(),
         optimization_summary: None,
         api_specific: None,
         extra: serde_json::Map::new(),

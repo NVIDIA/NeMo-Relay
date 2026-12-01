@@ -311,6 +311,7 @@ fn gemini_annotated(
         tool_calls,
         finish_reason: None,
         usage: None,
+        reasoning_parts: Vec::new(),
         optimization_summary: None,
         api_specific: None,
         extra: Default::default(),

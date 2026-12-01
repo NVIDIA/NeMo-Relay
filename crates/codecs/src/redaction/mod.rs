@@ -22,6 +22,10 @@ use nemo_relay_types::{
 macro_rules! redaction {
     ($codec:path, $surface:ident) => {
         impl LlmRequestRedaction for $codec {
+            fn covers_normalized_input(&self, original: &LlmRequest) -> bool {
+                ProviderSurface::$surface.matches_request(&original.content)
+            }
+
             fn edit_request(
                 &self,
                 original: &LlmRequest,
@@ -40,6 +44,13 @@ macro_rules! redaction {
             }
         }
         impl LlmResponseRedaction for $codec {
+            fn covers_normalized_output(&self, original: &Json) -> bool {
+                ProviderSurface::$surface.matches_response(original)
+                    && original.get("reasoning_parts").is_none()
+                    && crate::reasoning::sources(ProviderSurface::$surface, original).is_some()
+                    && !has_additional_outputs(original)
+            }
+
             fn edit_response(
                 &self,
                 original: &Json,
@@ -117,6 +128,17 @@ pub fn edit_normalized_request(
     .then_some(encoded)
 }
 
+fn has_additional_outputs(response: &Json) -> bool {
+    ["/choices", "/candidates", "/chatResponse/choices"]
+        .iter()
+        .any(|path| {
+            response
+                .pointer(path)
+                .and_then(Json::as_array)
+                .is_some_and(|items| items.len() > 1)
+        })
+}
+
 fn edit_response(
     codec: &dyn LlmResponseCodec,
     surface: ProviderSurface,
@@ -127,15 +149,30 @@ fn edit_response(
     (serde_json::to_value(&baseline).ok()?.eq(edits.baseline)).then_some(())?;
     // These decoders expose only the first choice/candidate. Conservatively
     // reject normalized edits when further output has no sanitized counterpart.
-    for pointer in ["/choices", "/candidates", "/chatResponse/choices"] {
-        if edits.require_complete_output
-            && original
-                .pointer(pointer)
-                .and_then(Json::as_array)
-                .is_some_and(|items| items.len() > 1)
-        {
-            return None;
-        }
+    if edits.require_complete_output && has_additional_outputs(original) {
+        return None;
+    }
+    // Reasoning has stable provider coordinates even when the normalized
+    // message and API-specific view contain additional copies of its text.
+    if edits.baseline.get("reasoning_parts") != edits.sanitized.get("reasoning_parts") {
+        let mut other = edits.sanitized.clone();
+        let before = edits.baseline.get("reasoning_parts")?;
+        other["reasoning_parts"] = before.clone();
+        let payload = edit_response(
+            codec,
+            surface,
+            original,
+            NormalizedEdits {
+                sanitized: &other,
+                ..edits
+            },
+        )?;
+        return crate::reasoning::edit(
+            surface,
+            original,
+            payload,
+            edits.sanitized.get("reasoning_parts"),
+        );
     }
     if edits.baseline == edits.sanitized {
         return Some(original.clone());

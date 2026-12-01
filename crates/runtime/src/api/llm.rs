@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use nemo_relay_types::api::runtime::callbacks::AnnotationRefresh;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
@@ -482,15 +483,19 @@ async fn sanitize_observable_llm_request(
     if entries.is_empty() {
         return (Some(request), false);
     }
+    let mut context = LlmSanitizeRequestContext::for_request_codec(request_codec.clone());
+    let refresh = AnnotationRefresh::tracked();
+    context.annotation_refresh = refresh.clone();
     let sanitized = NemoRelayContextState::llm_sanitize_request_snapshot_chain(
         request.clone(),
-        LlmSanitizeRequestContext::for_request_codec(request_codec.clone()),
+        context,
         entries,
     )
     .await;
-    let changed = sanitized
-        .as_ref()
-        .is_some_and(|sanitized| sanitized != &request);
+    let changed = refresh.is_required()
+        || sanitized
+            .as_ref()
+            .is_some_and(|sanitized| sanitized != &request);
     (sanitized, changed)
 }
 
@@ -523,13 +528,13 @@ async fn emit_llm_start_with_subscribers(
         )
     };
     let observable_request = remove_observability_credential_headers(request.clone());
-    let (mut sanitized_request, request_changed) =
+    let (mut sanitized_request, refresh_annotation) =
         sanitize_observable_llm_request(observable_request, &request_codec, &entries).await;
     let mut annotated_request = match (sanitized_request.as_ref(), request_codec.as_deref()) {
-        (Some(sanitized_request), Some(codec)) if request_changed => {
+        (Some(sanitized_request), Some(codec)) if refresh_annotation => {
             codec.decode(sanitized_request).ok().map(Arc::new)
         }
-        (Some(_), _) if !request_changed => annotated_request,
+        (Some(_), _) if !refresh_annotation => annotated_request,
         (None, _) => None,
         (Some(_), _) => None,
     };
@@ -605,14 +610,14 @@ fn queue_llm_start_with_subscribers(
         event,
         Box::new(move |event| {
             Box::pin(async move {
-                let (mut sanitized_request, request_changed) =
+                let (mut sanitized_request, refresh_annotation) =
                     sanitize_observable_llm_request(observable_request, &request_codec, &entries)
                         .await;
                 let mut annotation = match (sanitized_request.as_ref(), request_codec.as_deref()) {
-                    (Some(sanitized), Some(codec)) if request_changed => {
+                    (Some(sanitized), Some(codec)) if refresh_annotation => {
                         codec.decode(sanitized).ok().map(Arc::new)
                     }
-                    (Some(_), _) if !request_changed => annotated_request,
+                    (Some(_), _) if !refresh_annotation => annotated_request,
                     _ => None,
                 };
                 if !full_payloads_enabled
@@ -989,15 +994,15 @@ pub fn llm_call(params: LlmCallParams<'_>) -> Result<LlmHandle> {
         event,
         Box::new(move |event| {
             Box::pin(async move {
-                let (mut sanitized_request, request_changed) =
+                let (mut sanitized_request, refresh_annotation) =
                     sanitize_observable_llm_request(request, &request_codec, &entries).await;
                 let mut annotation = match (sanitized_request.as_ref(), request_codec.as_deref()) {
                     (Some(sanitized), Some(codec))
-                        if request_changed || annotated_request.is_none() =>
+                        if refresh_annotation || annotated_request.is_none() =>
                     {
                         codec.decode(sanitized).ok().map(Arc::new)
                     }
-                    (Some(_), _) if !request_changed => annotated_request,
+                    (Some(_), _) if !refresh_annotation => annotated_request,
                     _ => None,
                 };
                 if !full_payloads_enabled
@@ -1066,20 +1071,24 @@ async fn build_llm_end_payload(
     // Comparing payloads matters only when a sanitizer can invalidate a supplied annotation.
     let original_response =
         (!entries.is_empty() && annotated_response.is_some()).then(|| response.clone());
+    let refresh = if original_response.is_some() {
+        AnnotationRefresh::tracked()
+    } else {
+        Default::default()
+    };
     let sanitized_response = if entries.is_empty() {
         Some(response)
     } else {
-        NemoRelayContextState::llm_sanitize_response_snapshot_chain(
-            response,
-            LlmSanitizeResponseContext::for_response_codec(response_codec.clone()),
-            entries,
-        )
-        .await
+        let mut context = LlmSanitizeResponseContext::for_response_codec(response_codec.clone());
+        context.annotation_refresh = refresh.clone();
+        NemoRelayContextState::llm_sanitize_response_snapshot_chain(response, context, entries)
+            .await
     };
-    let response_changed = original_response
-        .as_ref()
-        .zip(sanitized_response.as_ref())
-        .is_some_and(|(original, sanitized)| original != sanitized);
+    let refresh_annotation = refresh.is_required()
+        || original_response
+            .as_ref()
+            .zip(sanitized_response.as_ref())
+            .is_some_and(|(original, sanitized)| original != sanitized);
     let data = match sanitized_response {
         Some(response) if response_was_null_without_fallback && response.is_null() => None,
         response => response,
@@ -1089,7 +1098,9 @@ async fn build_llm_end_payload(
         (None, None)
     } else {
         resolve_llm_end_annotation(
-            (!response_changed).then_some(annotated_response).flatten(),
+            (!refresh_annotation)
+                .then_some(annotated_response)
+                .flatten(),
             response_codec,
             data.as_ref(),
             &behavior,

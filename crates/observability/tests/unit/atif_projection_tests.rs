@@ -6098,6 +6098,7 @@ fn annotated_response_with_usage(model: &str, usage: Usage) -> AnnotatedLlmRespo
         tool_calls: None,
         finish_reason: None,
         usage: Some(usage),
+        reasoning_parts: Vec::new(),
         optimization_summary: None,
         api_specific: None,
         extra: serde_json::Map::new(),

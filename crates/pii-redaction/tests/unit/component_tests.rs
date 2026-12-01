@@ -59,6 +59,9 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[path = "document_target_tests.rs"]
+mod document_target_tests;
+
 #[path = "recursive_export_tests.rs"]
 mod recursive_export_tests;
 

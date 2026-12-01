@@ -16,6 +16,7 @@ from nemo_relay.pii_redaction import (
     BuiltinConfig,
     ComponentSpec,
     ConfigPolicy,
+    DocumentTarget,
     LocalModelConfig,
     PiiRedactionConfig,
     validate_config,
@@ -23,6 +24,14 @@ from nemo_relay.pii_redaction import (
 
 
 class TestPiiRedactionConfigHelpers:
+    def test_targeted_profile_validates(self) -> None:
+        config = PiiRedactionConfig(
+            mode="targeted",
+            targets=[DocumentTarget("llm.response.normalized", globs=["/reasoning_parts/*/text"])],
+            builtin=BuiltinConfig(action="redact", detector="email"),
+        )
+        assert not validate_config(config)["diagnostics"]
+
     def test_defaults_and_component_wrapper(self) -> None:
         assert BuiltinConfig().to_dict() == {
             "action": "remove",

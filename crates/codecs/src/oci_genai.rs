@@ -1286,6 +1286,10 @@ impl LlmResponseCodec for OCIGenAIChatCodec {
             tool_calls,
             finish_reason: finish_reason.as_deref().map(map_oci_finish_reason),
             usage,
+            reasoning_parts: crate::reasoning::parts(
+                crate::resolve::ProviderSurface::OCIGenAI,
+                response,
+            ),
             optimization_summary: None,
             api_specific: Some(ApiSpecificResponse::OCIGenAI {
                 api_format: Some(api_format),

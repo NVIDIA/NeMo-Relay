@@ -232,6 +232,7 @@ impl LlmResponseCodec for MockResponseCodec {
             tool_calls: None,
             finish_reason: Some(FinishReason::Complete),
             usage: None,
+            reasoning_parts: Vec::new(),
             optimization_summary: None,
             api_specific: None,
             extra: serde_json::Map::new(),
