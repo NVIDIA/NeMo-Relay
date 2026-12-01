@@ -1479,6 +1479,7 @@ fn uninstall_codex_config_inner(
 
     remove_empty_table(&mut doc, "model_providers");
     remove_empty_table(&mut doc, "features");
+    remove_empty_codex_hook_tables(&mut doc, backup_doc.as_ref().unwrap_or(&empty_backup));
     if let Some(target) = original_symlink_target.as_deref() {
         ensure_symlink_path(path, target)?;
     }
@@ -1498,6 +1499,30 @@ fn uninstall_codex_config_inner(
         atomic_write_preserving_symlink(path, doc.to_string().as_bytes())?;
     }
     remove_backup(path)
+}
+
+// Codex clears trust entries without pruning their containers. Preserve empty tables
+// from the uninstall baseline while removing containers left by Relay's trust entries.
+fn remove_empty_codex_hook_tables(doc: &mut DocumentMut, backup: &DocumentMut) {
+    let backup_hooks = backup.get("hooks").and_then(Item::as_table_like);
+    let preserve_state = backup_hooks
+        .and_then(|hooks| hooks.get("state"))
+        .and_then(Item::as_table_like)
+        .is_some_and(TableLike::is_empty);
+    let Some(hooks) = doc.get_mut("hooks").and_then(Item::as_table_like_mut) else {
+        return;
+    };
+    if !preserve_state
+        && hooks
+            .get("state")
+            .and_then(Item::as_table_like)
+            .is_some_and(TableLike::is_empty)
+    {
+        hooks.remove("state");
+    }
+    if hooks.is_empty() && !backup_hooks.is_some_and(TableLike::is_empty) {
+        doc.remove("hooks");
+    }
 }
 
 fn read_codex_backup_doc(path: &Path) -> Result<Option<DocumentMut>, String> {
