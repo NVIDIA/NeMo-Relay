@@ -487,3 +487,28 @@ async fn finished_subagent_recall_is_scoped_to_session_owner_and_known_ids() {
     }
     manager.close_all("test_shutdown").await.unwrap();
 }
+
+#[tokio::test]
+async fn claude_internal_model_call_for_unknown_subagent_stays_on_root() {
+    let session_id = "finished-internal-unknown-worker";
+    let manager = SessionManager::new(session_test_config());
+    finish_claude_worker(&manager, session_id, true, true).await;
+
+    let (headers, mut start) = finished_worker_request(session_id, Some("auxiliary"));
+    start.subagent_id = Some("stranger".into());
+    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert!(prep.owner_subagent_id.is_none());
+    assert_eq!(prep.metadata["llm_correlation_status"], "harness_internal");
+    assert!(!prep.record_task_response);
+    assert!(
+        manager.inner.lock().await[session_id]
+            .root_turn
+            .handle()
+            .is_none()
+    );
+    manager.close_all("test_shutdown").await.unwrap();
+}
