@@ -3948,7 +3948,7 @@ impl Session {
             parent: self.root_work_scope(),
             decision: OwnershipDecision::new(
                 None,
-                if self.correlation.pending_llm_hints.is_empty() {
+                if self.correlation.pending_llm_hints.is_empty() && self.subagents.len() < 2 {
                     OwnershipEvidence::AgentFallback
                 } else {
                     OwnershipEvidence::AmbiguousFallback

@@ -4857,7 +4857,7 @@ async fn unhinted_llm_stays_on_turn_when_subagent_starts_beside_sibling() {
     assert_eq!(second.owner_subagent_id, None);
     assert_eq!(
         second.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        json!("agent_fallback")
+        json!("ambiguous_fallback")
     );
     manager
         .end_llm(second, json!({ "output_text": "worker-2" }), json!({}))
@@ -9312,7 +9312,7 @@ async fn unhinted_llm_stays_on_turn_after_sibling_tool_call() {
     assert_eq!(active.owner_subagent_id, None);
     assert_eq!(
         active.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        json!("agent_fallback")
+        json!("ambiguous_fallback")
     );
     manager
         .end_llm(active, json!({ "output_text": "again" }), json!({}))
@@ -10570,7 +10570,7 @@ async fn session_refactor_expired_correlation_does_not_claim_work() {
                 assert_eq!(
                     call.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
                     if expired {
-                        "agent_fallback"
+                        "ambiguous_fallback"
                     } else {
                         "single_hint"
                     }
@@ -10688,7 +10688,7 @@ async fn session_refactor_root_boundary_preserves_only_live_child_evidence() {
     assert_eq!(fallback.owner_subagent_id, None);
     assert_eq!(
         fallback.handle.metadata.as_ref().unwrap()["llm_correlation_status"],
-        "agent_fallback"
+        "ambiguous_fallback"
     );
     manager
         .end_llm(fallback, json!({}), json!({}))
