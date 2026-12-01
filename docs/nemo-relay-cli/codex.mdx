@@ -190,8 +190,10 @@ Codex configuration uses an owner-only mode on Unix and a protected
 owner/System DACL on Windows.
 
 Installer-owned hook commands pin `http://127.0.0.1:47632` and the
-install-generation fence. Hooks wait for the MCP-owned gateway and forward each
-canonical payload once. They never launch or recover Relay. An
+install-generation fence. Hooks forward each canonical payload once. If the
+gateway is unavailable, hooks wait only during active gateway startup and
+respect the event timeout, including the three-second limit for `SessionEnd`
+and `Interrupt`. They never launch or recover Relay. An
 ambient `NEMO_RELAY_GATEWAY_URL` cannot split hook traffic from the required
 MCP-managed gateway.
 

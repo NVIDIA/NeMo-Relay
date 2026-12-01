@@ -23,6 +23,15 @@ fn gateway_bin() -> &'static str {
     env!("CARGO_BIN_EXE_nemo-relay")
 }
 
+// Exclude first-load overhead of the newly linked test binary from hook timing assertions.
+fn warm_gateway_binary() {
+    let output = Command::new(gateway_bin())
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+}
+
 const ACTIVE_GENERATION_TOKEN: &str = "active-generation";
 const BOOTSTRAP_PROTOCOL_VERSION: u64 = 4;
 const CHILD_PROCESS_TIMEOUT_SECONDS: u64 = 5;
@@ -1203,25 +1212,26 @@ fn write_test_tls_identity(bootstrap_dir: &Path) -> Arc<rustls::ServerConfig> {
 }
 
 fn run_fake_bootstrap_listener(proof: FakeBootstrapProof) -> (Output, Vec<String>) {
-    run_fake_bootstrap_listener_with_options(proof, None, false, false)
+    run_fake_bootstrap_listener_with_options(proof, None, false, None, "SessionStart")
 }
 
 fn run_fake_bootstrap_listener_with_hook_delay(
     proof: FakeBootstrapProof,
     hook_delay: Option<Duration>,
 ) -> (Output, Vec<String>) {
-    run_fake_bootstrap_listener_with_options(proof, hook_delay, false, false)
+    run_fake_bootstrap_listener_with_options(proof, hook_delay, false, None, "SessionStart")
 }
 
 fn run_forward_only_fake_bootstrap_listener(proof: FakeBootstrapProof) -> (Output, Vec<String>) {
-    run_fake_bootstrap_listener_with_options(proof, None, true, false)
+    run_fake_bootstrap_listener_with_options(proof, None, true, None, "SessionStart")
 }
 
 fn run_fake_bootstrap_listener_with_options(
     proof: FakeBootstrapProof,
     hook_delay: Option<Duration>,
     forward_only: bool,
-    refuse_first_tunnel: bool,
+    startup_delay: Option<Duration>,
+    event: &str,
 ) -> (Output, Vec<String>) {
     let temp = tempfile::tempdir().unwrap();
     let generation = write_active_generation(temp.path());
@@ -1239,8 +1249,17 @@ fn run_fake_bootstrap_listener_with_options(
         .join("bootstrap")
         .join("fingerprint-hmac.key");
     let tls = write_test_tls_identity(key_path.parent().unwrap());
+    let startup_lock = startup_delay.map(|_| {
+        let path = key_path
+            .parent()
+            .unwrap()
+            .join(format!("gateway-127.0.0.1-{}.starting", address.port()));
+        let file = std::fs::File::create(path).unwrap();
+        fs2::FileExt::lock_exclusive(&file).unwrap();
+        file
+    });
     let server = thread::spawn(move || {
-        let mut refuse_tunnel = refuse_first_tunnel;
+        let mut startup_lock = startup_lock;
         while !server_stopped.load(Ordering::Relaxed) {
             let (mut stream, _) = match listener.accept() {
                 Ok(connection) => connection,
@@ -1256,9 +1275,16 @@ fn run_fake_bootstrap_listener_with_options(
                 .unwrap();
             let request = read_http_request(&mut stream);
             server_requests.lock().unwrap().push(request.clone());
-            if refuse_tunnel && request.starts_with("GET /bootstrap/tunnel ") {
-                refuse_tunnel = false;
+            if request.starts_with("GET /bootstrap/tunnel ")
+                && let Some(lock) = startup_lock.take()
+            {
+                // With zero delay, finish startup before the client receives the refusal.
+                let delay = startup_delay.unwrap();
+                let hold = (!delay.is_zero()).then_some(lock);
                 stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                drop(stream);
+                thread::sleep(delay);
+                drop(hold);
                 continue;
             }
             if request.starts_with("GET /healthz ") {
@@ -1297,6 +1323,12 @@ fn run_fake_bootstrap_listener_with_options(
             .arg("--generation-token")
             .arg(ACTIVE_GENERATION_TOKEN);
     }
+    let teardown = matches!(event, "SessionEnd" | "Interrupt");
+    if teardown {
+        warm_gateway_binary();
+        command.arg("--fail-open");
+    }
+    let start = Instant::now();
     let mut child = command
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -1312,11 +1344,23 @@ fn run_fake_bootstrap_listener_with_options(
         .stdin
         .take()
         .unwrap()
-        .write_all(b"{\"session_id\":\"challenge\",\"hook_event_name\":\"SessionStart\"}")
+        .write_all(
+            serde_json::json!({"session_id":"challenge", "hook_event_name":event})
+                .to_string()
+                .as_bytes(),
+        )
         .unwrap();
     let timeout =
         hook_delay.unwrap_or_default() + Duration::from_secs(CHILD_PROCESS_TIMEOUT_SECONDS);
     let output = wait_child_with_output_timeout(child, timeout);
+    if teardown {
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "hook exceeded Codex teardown timeout ({:?}): {}",
+            start.elapsed(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
     stopped.store(true, Ordering::Relaxed);
     server.join().unwrap();
     let requests = Arc::try_unwrap(requests).unwrap().into_inner().unwrap();
@@ -1456,6 +1500,131 @@ fn write_fake_hook_response(stream: &mut impl Write, hook_delay: Option<Duration
         )
         .as_bytes(),
     );
+}
+
+#[test]
+fn cli_codex_hook_teardown_shares_deadline_with_startup_and_response() {
+    let (output, requests) = run_fake_bootstrap_listener_with_options(
+        FakeBootstrapProof::Valid,
+        Some(Duration::from_secs(2)),
+        false,
+        Some(Duration::from_millis(1500)),
+        "SessionEnd",
+    );
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("failed"));
+    assert_eq!(
+        requests.iter().filter(|r| r.starts_with("POST ")).count(),
+        1
+    );
+}
+
+#[test]
+fn cli_codex_teardown_bounds_bootstrap_credential_contention() {
+    warm_gateway_binary();
+    let temp = tempfile::tempdir().unwrap();
+    let bootstrap = temp.path().join("xdg/nemo-relay/bootstrap");
+    std::fs::create_dir_all(&bootstrap).unwrap();
+    let key = bootstrap.join("fingerprint-hmac.key");
+    std::fs::write(&key, [1u8; 32]).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&bootstrap, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(key)
+        .unwrap();
+    fs2::FileExt::lock_exclusive(&lock).unwrap();
+    // A populated key takes the shared read lock. An empty key requires exclusive initialization.
+    for (event, policy, code, key_len) in [
+        ("SessionEnd", "--fail-open", 0, 32),
+        ("Interrupt", "--fail-closed", 2, 0),
+    ] {
+        lock.set_len(key_len).unwrap();
+        let mut child = Command::new(gateway_bin())
+            .args([
+                "hook-forward",
+                "codex",
+                "--forward-only",
+                "--gateway-url",
+                "http://127.0.0.1:1",
+                policy,
+            ])
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        write!(
+            child.stdin.take().unwrap(),
+            "{{\"hook_event_name\":\"{event}\"}}"
+        )
+        .unwrap();
+        let output = wait_child_with_output_timeout(child, Duration::from_secs(3));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(code), "{stderr}");
+        assert!(
+            stderr.contains("timed out waiting for bootstrap HMAC key lock"),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn cli_codex_hook_returns_promptly_with_an_absent_or_stale_startup_lock() {
+    warm_gateway_binary();
+    let temp = tempfile::tempdir().unwrap();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let bootstrap = temp.path().join("xdg/nemo-relay/bootstrap");
+    write_test_tls_identity(&bootstrap);
+    for (event, policy, code) in [
+        ("Interrupt", "--fail-open", 0),
+        ("PreToolUse", "--fail-closed", 2),
+    ] {
+        let start = Instant::now();
+        let mut child = Command::new(gateway_bin())
+            .args([
+                "hook-forward",
+                "codex",
+                "--forward-only",
+                "--gateway-url",
+                &format!("http://127.0.0.1:{port}"),
+                policy,
+            ])
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        write!(
+            child.stdin.take().unwrap(),
+            "{{\"hook_event_name\":\"{event}\"}}"
+        )
+        .unwrap();
+        let output = wait_child_with_output_timeout(child, Duration::from_secs(3));
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stderr).contains("failed to connect"));
+        assert!(start.elapsed() < Duration::from_secs(2));
+        std::fs::File::create(bootstrap.join(format!("gateway-127.0.0.1-{port}.starting")))
+            .unwrap();
+    }
 }
 
 #[test]
@@ -6233,20 +6402,26 @@ fn cli_forward_only_unfenced_hook_posts_to_an_authenticated_gateway_without_reco
 }
 
 #[test]
-fn cli_forward_only_preserves_readiness_fallback_before_authentication() {
-    let (output, requests) =
-        run_fake_bootstrap_listener_with_options(FakeBootstrapProof::Valid, None, true, true);
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(requests.len(), 5);
-    assert!(requests[0].starts_with("GET /bootstrap/tunnel "));
-    assert!(requests[1].starts_with("GET /healthz "));
-    assert!(requests[2].starts_with("GET /bootstrap/tunnel "));
-    assert!(requests[3].starts_with("GET /healthz "));
-    assert!(requests[4].starts_with("POST /hooks/codex "));
+fn cli_forward_only_retries_once_during_startup_and_at_handoff() {
+    for delay in [Duration::from_millis(300), Duration::ZERO] {
+        let (output, requests) = run_fake_bootstrap_listener_with_options(
+            FakeBootstrapProof::Valid,
+            None,
+            true,
+            Some(delay),
+            "SessionStart",
+        );
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(requests.len(), 4);
+        assert!(requests[0].starts_with("GET /bootstrap/tunnel "));
+        assert!(requests[1].starts_with("GET /bootstrap/tunnel "));
+        assert!(requests[2].starts_with("GET /healthz "));
+        assert!(requests[3].starts_with("POST /hooks/codex "));
+    }
 }
 
 #[test]
@@ -7988,6 +8163,7 @@ fn overridden_api_key_helpers_do_not_warn_about_environment_authentication() {
 #[test]
 fn cli_legacy_hook_default_blocks_permission_delivery_failure() {
     let temp = tempfile::tempdir().unwrap();
+    write_test_tls_identity(&temp.path().join("xdg/nemo-relay/bootstrap"));
     let (gateway, requests) = spawn_single_request_server(200, "{}");
     let mut child = Command::new(gateway_bin())
         .args([
@@ -8020,6 +8196,6 @@ fn cli_legacy_hook_default_blocks_permission_delivery_failure() {
     );
     assert!(output.stdout.is_empty());
     let request = requests.recv_timeout(Duration::from_secs(2)).unwrap();
-    assert!(request.starts_with("GET /healthz "));
+    assert!(request.starts_with("GET /bootstrap/tunnel "));
     assert!(!request.to_lowercase().contains("x-nemo-relay-client-token"));
 }

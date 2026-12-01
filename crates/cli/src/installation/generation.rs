@@ -67,7 +67,7 @@ impl InstallGeneration {
                 let expected = expected.into_string().map_err(|_| {
                     format!("{GENERATION_TOKEN_ENV} is not valid Unicode; reinstall the plugin")
                 })?;
-                Self::capture_guarded_expected(PathBuf::from(path), &expected).map(Some)
+                Self::capture_guarded_expected(PathBuf::from(path), &expected, None).map(Some)
             }
             (Some(_), None) => Err(format!(
                 "{GENERATION_TOKEN_ENV} is required with {GENERATION_FILE_ENV}; reinstall the plugin"
@@ -85,18 +85,17 @@ impl InstallGeneration {
     }
 
     pub(crate) fn capture_guarded(path: PathBuf) -> Result<(Self, ActiveGenerationGuard), String> {
-        // Open the marker first. A force install can replace the entire plugin tree while this
-        // process waits on the external lock named by that marker. The retained marker handle
-        // lets us reject an old-marker/new-tree pairing after the wait.
-        let marker = open_generation(&path)?;
-        Self::capture_guarded_open_files(path, marker)
+        Self::capture_guarded_until(path, Instant::now() + DEFAULT_GENERATION_LOCK_TIMEOUT)
     }
 
     pub(crate) fn capture_guarded_expected(
         path: PathBuf,
         expected: &str,
+        deadline: Option<Instant>,
     ) -> Result<(Self, ActiveGenerationGuard), String> {
-        let (generation, guard) = Self::capture_guarded(path)?;
+        let default = Instant::now() + DEFAULT_GENERATION_LOCK_TIMEOUT;
+        let (generation, guard) =
+            Self::capture_guarded_until(path, deadline.unwrap_or(default).min(default))?;
         if generation.token() != expected {
             drop(guard);
             return Err(retired_generation_error(&generation.path));
@@ -108,14 +107,18 @@ impl InstallGeneration {
         self.marker.token()
     }
 
-    fn capture_guarded_open_files(
+    fn capture_guarded_until(
         path: PathBuf,
-        marker: File,
+        deadline: Instant,
     ) -> Result<(Self, ActiveGenerationGuard), String> {
+        // Open the marker first. A force install can replace the entire plugin tree while this
+        // process waits on the external lock named by that marker. The retained marker handle
+        // lets us reject an old-marker/new-tree pairing after the wait.
+        let marker = open_generation(&path)?;
         let observed = read_generation_marker(&marker, &path)?;
         let lock_path = observed.lock_path().to_owned();
         let file = open_marker_generation_lock(&path, &lock_path)?;
-        Self::capture_guarded_open_files_with_lock(path, marker, file, observed)
+        Self::capture_guarded_open_files_with_lock(path, marker, file, observed, deadline)
     }
 
     fn capture_guarded_open_files_with_lock(
@@ -123,11 +126,11 @@ impl InstallGeneration {
         marker: File,
         file: File,
         observed: GenerationMarker,
+        deadline: Instant,
     ) -> Result<(Self, ActiveGenerationGuard), String> {
         let lock_path = observed.lock_path().to_owned();
         let file = Arc::new(file);
-        let lock_id =
-            lock_shared_with_identity(&file, &path, &lock_path, DEFAULT_GENERATION_LOCK_TIMEOUT)?;
+        let lock_id = lock_shared_with_identity(&file, &path, &lock_path, deadline)?;
         let locked_marker = read_generation_marker(&marker, &path)?;
         let visible_marker = read_generation_marker_path(&path)?;
         let visible_lock_matches = visible_generation_lock_matches(&file, &lock_path, &lock_id)?;
@@ -912,7 +915,7 @@ fn replace_generation_marker(
 }
 
 fn lock_shared_with_timeout(file: &File, path: &Path, timeout: Duration) -> Result<(), String> {
-    lock_with_timeout(file, path, timeout, false)
+    lock_until(file, path, Instant::now() + timeout, false)
 }
 
 /// Acquire a shared generation lock whose immutable inode identity is initialized and readable.
@@ -925,9 +928,9 @@ fn lock_shared_with_identity(
     file: &File,
     path: &Path,
     lock_path: &Path,
-    timeout: Duration,
+    deadline: Instant,
 ) -> Result<String, String> {
-    lock_shared_with_timeout(file, path, timeout)?;
+    lock_until(file, path, deadline, false)?;
     match read_generation_lock_identity(file, lock_path) {
         Ok(Some(identity)) => return Ok(identity),
         Ok(None) if !is_legacy_sibling_lock(path, lock_path)? => {
@@ -943,12 +946,12 @@ fn lock_shared_with_identity(
         }
     }
 
-    lock_exclusive_with_timeout(file, path, timeout)?;
+    lock_until(file, path, deadline, true)?;
     let initialized = ensure_generation_lock_identity_locked(file, lock_path);
     let _ = unlock_file(file);
     initialized?;
 
-    lock_shared_with_timeout(file, path, timeout)?;
+    lock_until(file, path, deadline, false)?;
     read_generation_lock_identity(file, lock_path)?.ok_or_else(|| {
         format!(
             "MCP install generation lock {} remained empty after initialization",
@@ -965,16 +968,10 @@ fn empty_generation_lock_error(lock_path: &Path) -> String {
 }
 
 fn lock_exclusive_with_timeout(file: &File, path: &Path, timeout: Duration) -> Result<(), String> {
-    lock_with_timeout(file, path, timeout, true)
+    lock_until(file, path, Instant::now() + timeout, true)
 }
 
-fn lock_with_timeout(
-    file: &File,
-    path: &Path,
-    timeout: Duration,
-    exclusive: bool,
-) -> Result<(), String> {
-    let deadline = Instant::now() + timeout;
+fn lock_until(file: &File, path: &Path, deadline: Instant, exclusive: bool) -> Result<(), String> {
     loop {
         let result = if exclusive {
             try_lock_exclusive(file)
@@ -990,7 +987,10 @@ fn lock_with_timeout(
                         path.display()
                     ));
                 }
-                thread::sleep(GENERATION_LOCK_RETRY_INTERVAL.min(timeout));
+                thread::sleep(
+                    GENERATION_LOCK_RETRY_INTERVAL
+                        .min(deadline.saturating_duration_since(Instant::now())),
+                );
             }
             Err(error) => {
                 return Err(format!(
