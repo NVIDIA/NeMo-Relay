@@ -374,7 +374,7 @@ fn hook_forward_headers_carry_the_launcher_trace_context() {
     let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
 
     let headers =
-        super::delivery::hook_forward_headers(&command, &operational, |name| match name {
+        super::delivery::hook_forward_headers(&command, &operational, None, |name| match name {
             crate::hooks::TRACEPARENT_ENV => Some(traceparent.to_owned()),
             crate::hooks::TRACESTATE_ENV => Some("vendor=value".to_owned()),
             _ => None,
@@ -383,7 +383,8 @@ fn hook_forward_headers_carry_the_launcher_trace_context() {
     assert_eq!(headers["traceparent"], traceparent);
     assert_eq!(headers["tracestate"], "vendor=value");
 
-    let headers = super::delivery::hook_forward_headers(&command, &operational, |_| None).unwrap();
+    let headers =
+        super::delivery::hook_forward_headers(&command, &operational, None, |_| None).unwrap();
     assert!(!headers.contains_key("traceparent"));
     assert!(!headers.contains_key("tracestate"));
 }

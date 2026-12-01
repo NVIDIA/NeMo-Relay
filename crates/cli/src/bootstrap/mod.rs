@@ -50,7 +50,7 @@ pub(super) const BOOTSTRAP_LOCK_TIMEOUT: Duration = Duration::from_secs(20);
 // A managed gateway resolves its complete persistent configuration after it is
 // spawned. Keep this budget aligned with the managed-host startup timeout so
 // slow configuration discovery still leaves time to bind and publish readiness.
-const BOOTSTRAP_START_TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const BOOTSTRAP_START_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GatewayEndpoint {
@@ -216,15 +216,6 @@ impl GatewaySpec {
         gateway_client::compatible_instance_id(url, self.bootstrap_fingerprint.as_deref())
     }
 
-    pub(crate) fn existing_healthy_instance(&self, url: &str) -> Result<Option<String>, String> {
-        match probe_relay_health_with_instance(url, self.bootstrap_fingerprint.as_deref()) {
-            (RelayHealth::Compatible, instance_id) => Ok(instance_id),
-            (RelayHealth::Unavailable, _) => Ok(None),
-            (RelayHealth::Incompatible, _) => Err(incompatible_relay_error(url)),
-            (RelayHealth::Foreign, _) => Err(foreign_listener_error(url)),
-        }
-    }
-
     pub(crate) fn post_verified(
         &self,
         url: &str,
@@ -254,7 +245,7 @@ impl GatewaySpec {
         path: &str,
         headers: &[(String, String)],
         body: &[u8],
-        timeout: Duration,
+        deadline: Instant,
         max_response_bytes: usize,
     ) -> Result<VerifiedHttpResponse, VerifiedHttpError> {
         let Some(fingerprint) = self.bootstrap_fingerprint.as_deref() else {
@@ -266,7 +257,7 @@ impl GatewaySpec {
             path,
             headers,
             body,
-            timeout,
+            deadline,
             max_response_bytes,
         )
     }
@@ -511,6 +502,7 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     detached::configure_detached(&mut command);
+    let _starting = state::mark_starting(state, spec.bind)?;
     let child = detached::spawn_detached(&mut command)
         .map_err(|error| format!("failed to spawn nemo-relay gateway: {error}"))?;
     let mut child = ArmedChild::new(child);
@@ -677,39 +669,41 @@ fn read_ready_file(path: &Path) -> Result<Option<GatewayEndpoint>, String> {
     }))
 }
 
-/// Persistent plugin settings shared by MCP bootstrap and forward-only hooks.
-pub(crate) struct PluginGatewaySpec {
-    pub(crate) gateway: GatewaySpec,
-    pub(crate) max_hook_payload_bytes: usize,
+pub(crate) struct HookGatewaySettings {
+    bind: SocketAddr,
+    config: crate::configuration::ResolvedConfig,
 }
 
-/// Resolves the same persistent identity and limits without constructing server launch arguments.
-pub(crate) fn resolve_hook_gateway(bind: SocketAddr) -> Result<PluginGatewaySpec, CliError> {
-    let resolved = resolve_persistent_server_config(&GatewayOverrides {
+impl HookGatewaySettings {
+    pub(crate) fn payload_limit(&self) -> usize {
+        self.config.gateway.max_hook_payload_bytes
+    }
+
+    pub(crate) fn gateway(&self, deadline: Instant) -> Result<GatewaySpec, CliError> {
+        let fingerprint =
+            crate::configuration::persistent_gateway_fingerprint(&self.config, Some(deadline))?;
+        Ok(GatewaySpec::new(self.bind).with_fingerprint(fingerprint))
+    }
+}
+
+pub(crate) fn resolve_hook_gateway(bind: SocketAddr) -> Result<HookGatewaySettings, CliError> {
+    let config = crate::configuration::persistent_server_settings(&GatewayOverrides {
         bind: Some(bind),
         ..Default::default()
     })?;
-    Ok(PluginGatewaySpec {
-        gateway: GatewaySpec::new(bind).with_fingerprint(
-            resolved
-                .bootstrap_fingerprint
-                .expect("persistent gateway resolution sets a bootstrap fingerprint"),
-        ),
-        max_hook_payload_bytes: resolved.gateway.max_hook_payload_bytes,
-    })
+    Ok(HookGatewaySettings { bind, config })
 }
 
 pub(crate) fn resolve_plugin_gateway(
     server_args: &GatewayOverrides,
     bind: SocketAddr,
-) -> Result<PluginGatewaySpec, CliError> {
+) -> Result<GatewaySpec, CliError> {
     let mut persistent_args = server_args.clone();
     persistent_args.bind = Some(bind);
     let resolved = resolve_persistent_server_config(&persistent_args)?;
     let bootstrap_fingerprint = resolved
         .bootstrap_fingerprint
         .expect("persistent gateway resolution sets a bootstrap fingerprint");
-    let max_hook_payload_bytes = resolved.gateway.max_hook_payload_bytes;
     let launch_args = [
         ("--openai-base-url", resolved.gateway.openai_base_url),
         ("--anthropic-base-url", resolved.gateway.anthropic_base_url),
@@ -725,12 +719,9 @@ pub(crate) fn resolve_plugin_gateway(
     .into_iter()
     .flat_map(|(flag, value)| [OsString::from(flag), OsString::from(value)])
     .collect();
-    Ok(PluginGatewaySpec {
-        gateway: GatewaySpec::new(bind)
-            .with_launch_args(launch_args)
-            .with_fingerprint(bootstrap_fingerprint),
-        max_hook_payload_bytes,
-    })
+    Ok(GatewaySpec::new(bind)
+        .with_launch_args(launch_args)
+        .with_fingerprint(bootstrap_fingerprint))
 }
 
 pub(super) fn relay_binary() -> Result<PathBuf, String> {

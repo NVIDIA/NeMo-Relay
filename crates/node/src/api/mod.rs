@@ -87,6 +87,7 @@ use crate::convert::{
 };
 use crate::environment::spawn_promise;
 use crate::error::{Error, Result};
+use crate::execution_options::ExecutionOptions;
 use crate::json::Json;
 use crate::promise_call::{Invocation, PromiseAwareFn, PublicationContext};
 use crate::stream::LlmStream;
@@ -97,26 +98,6 @@ use crate::types::{
 
 #[cfg(test)]
 mod llm_stack_tests;
-
-/// Choose which middleware stages run for one call. Omitted fields run their stages.
-/// Relay still sanitizes event data, uses codecs, and handles call completion.
-/// Nested calls use their own options.
-#[napi(object)]
-pub struct ExecutionOptions {
-    pub conditional_execution: Option<bool>,
-    pub request_intercepts: Option<bool>,
-    pub execution_intercepts: Option<bool>,
-}
-
-impl From<ExecutionOptions> for nemo_relay_runtime::api::execution::ExecutionOptions {
-    fn from(options: ExecutionOptions) -> Self {
-        Self {
-            conditional_execution: options.conditional_execution.unwrap_or(true),
-            request_intercepts: options.request_intercepts.unwrap_or(true),
-            execution_intercepts: options.execution_intercepts.unwrap_or(true),
-        }
-    }
-}
 
 pub(crate) const LLM_STREAM_BRIDGE_CAPACITY: usize = 32;
 

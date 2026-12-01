@@ -277,7 +277,7 @@ fn http_message_reader_enforces_verified_transport_boundaries() {
         )
         .is_err()
     );
-    assert!(connect_loopback(std::iter::empty(), Duration::from_millis(1)).is_err());
+    assert!(connect_loopback(std::iter::empty(), Duration::from_millis(1), None).is_err());
 }
 
 #[test]
@@ -439,7 +439,7 @@ fn loopback_url_helpers_cover_address_and_port_rejections() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let closed = listener.local_addr().unwrap();
     drop(listener);
-    assert!(connect_loopback([closed], Duration::from_millis(5)).is_err());
+    assert!(connect_loopback([closed], Duration::from_millis(5), None).is_err());
 }
 
 #[test]
@@ -611,8 +611,8 @@ fn verified_transport_reuses_loaded_bootstrap_credentials() {
     crate::configuration::BootstrapChallengeKey::load().unwrap();
     crate::gateway::tls::RelayTlsIdentity::load_or_create().unwrap();
 
-    let first_key = cached_bootstrap_challenge_key().unwrap();
-    let second_key = cached_bootstrap_challenge_key().unwrap();
+    let first_key = cached_bootstrap_challenge_key(None).unwrap();
+    let second_key = cached_bootstrap_challenge_key(None).unwrap();
     assert!(std::sync::Arc::ptr_eq(&first_key, &second_key));
 
     let first_identity = cached_tls_identity().unwrap();
