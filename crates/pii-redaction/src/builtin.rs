@@ -1538,13 +1538,13 @@ fn token_evidence(payload: &Json) -> std::collections::BTreeMap<(String, &'stati
             );
         }
     };
-    let body = payload.get("chatResponse").unwrap_or(payload);
-    let prefix = if payload.get("chatResponse").is_some() {
-        "/chatResponse"
-    } else {
-        ""
-    };
-    if let Some(choices) = body["choices"].as_array() {
+    for (prefix, choices) in [
+        ("", &payload["choices"]),
+        ("/chatResponse", &payload["chatResponse"]["choices"]),
+    ] {
+        let Some(choices) = choices.as_array() else {
+            continue;
+        };
         for (i, choice) in choices.iter().enumerate() {
             record(
                 format!("{prefix}/choices/{i}"),

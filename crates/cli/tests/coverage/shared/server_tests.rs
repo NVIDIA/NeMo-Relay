@@ -3221,6 +3221,113 @@ async fn serve_listener_uses_the_sanitized_llm_response_as_turn_output() {
 }
 
 #[tokio::test]
+async fn claude_stop_omits_hook_output_when_targeted_llm_response_is_omitted() {
+    const SESSION: &str = "claude-targeted-turn-omission";
+    const SECRET: &str = "private fixture answer";
+    const BODY: &str = r#"{
+        "id": "fixture-message", "type": "message", "role": "assistant",
+        "model": "fixture-model", "stop_reason": "end_turn",
+        "content": [{"type": "text", "text": "private fixture answer"}],
+        "usage": {"input_tokens": 5, "output_tokens": 3}
+    }"#;
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    register_subscriber(
+        SESSION,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End)
+                && event
+                    .metadata()
+                    .and_then(|meta| meta["session_id"].as_str())
+                    == Some(SESSION)
+            {
+                events.lock().unwrap().push(event.to_json_value());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(SESSION);
+    let (upstream, _) = spawn_mock_upstream(StatusCode::OK, "application/json", BODY).await;
+    let mut config = test_config();
+    config.anthropic_base_url = upstream;
+    config.plugin_config = Some(json!({
+        "version": 1,
+        "components": [{
+            "kind": "pii_redaction", "enabled": true,
+            "config": {"profiles": [{
+                "mode": "targeted",
+                "builtin": {"action": "remove"},
+                "targets": [{"document": "llm.response.provider", "paths": [""]}]
+            }]}
+        }]
+    }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, stop) = oneshot::channel();
+    let gateway = tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+    wait_for_gateway(&url).await;
+    let client = test_http_client();
+    client
+        .post(format!("{url}/hooks/claude-code"))
+        .json(&json!({"session_id": SESSION, "hook_event_name": "SessionStart"}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let delivered: Value = client
+        .post(format!("{url}/v1/messages"))
+        .header("x-nemo-relay-session-id", SESSION)
+        .header("x-api-key", "fixture-key")
+        .json(&json!({
+            "model": "fixture-model", "max_tokens": 32,
+            "messages": [{"role": "user", "content": "hello"}]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(delivered["content"][0]["text"], SECRET);
+    client
+        .post(format!("{url}/hooks/claude-code"))
+        .json(&json!({
+            "session_id": SESSION, "hook_event_name": "Stop", "last_assistant_message": SECRET
+        }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    shutdown.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+
+    let observed = observed.lock().unwrap();
+    let llm = observed
+        .iter()
+        .find(|event| event["category"] == "llm")
+        .unwrap();
+    assert!(llm["data"].is_null());
+    assert!(llm["category_profile"]["annotated_response"].is_null());
+    let turn = observed
+        .iter()
+        .find(|event| event["name"] == "claude-code-turn")
+        .unwrap();
+    assert_eq!(turn["metadata"]["hook_event_name"], "Stop");
+    assert!(turn["data"].is_null(), "{turn}");
+    assert!(
+        observed
+            .iter()
+            .all(|event| !event.to_string().contains(SECRET))
+    );
+}
+
+#[tokio::test]
 async fn serve_listener_rejects_invalid_plugin_config() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let _ = crate::test_support::plugin_host::test_close_plugin_host();

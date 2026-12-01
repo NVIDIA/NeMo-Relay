@@ -425,8 +425,10 @@ pub mod gateway {
     }
 
     /// Resolve turn output on the publication queue after the LLM end event.
-    /// The ordinary boundary payload is the safe fallback for missing, omitted,
-    /// or out-of-order response telemetry.
+    /// Keep the boundary and its metadata when response telemetry is missing,
+    /// omitted, or out of order. The hook payload can contain a second copy of
+    /// the response, so only a legacy decision can restore response data from
+    /// outside the sanitized LLM event.
     pub fn pop_scope_with_response_delivery(
         params: PopScopeParams<'_>,
         legacy_output: Json,
@@ -438,15 +440,15 @@ pub mod gateway {
                 Box::pin(async move {
                     // Never wait on the serial dispatcher for another event.
                     let data = match response.try_recv() {
-                        Ok(ResponseTelemetry::Legacy) => legacy_output,
+                        Ok(ResponseTelemetry::Legacy) => Some(legacy_output),
                         Ok(ResponseTelemetry::Targeted(Some(data))) => {
                             LLM_RESPONSE_PROJECTION.record(|| data.clone());
-                            data
+                            Some(data)
                         }
-                        _ => return event,
+                        Ok(ResponseTelemetry::Targeted(None)) | Err(_) => None,
                     };
                     if let crate::api::event::Event::Scope(scope) = &mut event {
-                        scope.base.data = Some(data);
+                        scope.base.data = data;
                     }
                     event
                 })

@@ -372,6 +372,52 @@ async fn provider_response_text_edit_invalidates_only_associated_top_level_token
 }
 
 #[tokio::test]
+async fn chat_response_extension_does_not_hide_root_token_evidence() {
+    let body = json!({
+        "choices": [
+            {"message": {"content": ANSWER}, "logprobs": {"content": [{"token": ANSWER}]}},
+            {"message": {"content": "safe"}, "logprobs": {"content": [{"token": "safe"}]}}
+        ],
+        "chatResponse": {
+            "choices": [
+                {"message": {"content": REASON}, "logprobs": {"content": [{"token": REASON}]}}
+            ]
+        }
+    });
+    let callback = crate::builtin::targeted_response(
+        None,
+        Some(rule(
+            "redact",
+            &[
+                "/choices/0/message/content",
+                "/chatResponse/choices/0/message/content",
+            ],
+        )),
+    )
+    .unwrap();
+    let edited = callback(body.clone(), Default::default())
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        edited["choices"][0]["message"]["content"],
+        "answer [REDACTED]"
+    );
+    assert!(edited["choices"][0].get("logprobs").is_none());
+    assert_eq!(edited["choices"][1], body["choices"][1]);
+    assert_ne!(
+        edited["chatResponse"]["choices"][0]["message"]["content"],
+        REASON
+    );
+    assert!(
+        edited["chatResponse"]["choices"][0]
+            .get("logprobs")
+            .is_none()
+    );
+}
+
+#[tokio::test]
 async fn normalized_message_redacts_token_copies_and_rejects_shadowed_fields() {
     use nemo_relay_codecs::resolve::ProviderSurface::*;
     use nemo_relay_runtime::codec::response_codec;
