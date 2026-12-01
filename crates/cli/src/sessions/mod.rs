@@ -2285,13 +2285,18 @@ impl Session {
         {
             return Ok(None);
         }
-        self.cleanup_correlation_state();
-        let hint = self
-            .matching_tool_hint_index(&event)
-            .map(|index| self.correlation.pending_tool_hints.remove(index).hint);
-        let arguments = match hint {
-            Some(hint) if event.arguments.is_null() => hint.arguments,
-            _ => event.arguments,
+        let arguments = if event.arguments.is_null() {
+            self.cleanup_correlation_state();
+            self.matching_tool_hint_index(&event)
+                .map(|index| {
+                    self.correlation.pending_tool_hints[index]
+                        .hint
+                        .arguments
+                        .clone()
+                })
+                .unwrap_or(event.arguments)
+        } else {
+            event.arguments
         };
         let (_, rewrite) = TASK_SCOPE_STACK
             .scope(

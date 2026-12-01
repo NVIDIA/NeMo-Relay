@@ -1305,24 +1305,20 @@ async fn finished_subagent_tool_start_without_arguments_is_checked_with_its_hint
     .await
     .unwrap();
 
-    apply_claude_hook(
-        &manager,
-        json!({
-            "session_id": session_id, "hook_event_name": "PreToolUse",
-            "agent_id": WORKER, "agent_type": "Explore",
-            "tool_name": TOOL, "tool_use_id": "late-tool",
-        }),
-    )
-    .await
-    .unwrap();
+    for _ in 0..2 {
+        apply_claude_hook(
+            &manager,
+            json!({
+                "session_id": session_id, "hook_event_name": "PreToolUse",
+                "agent_id": WORKER, "agent_type": "Explore",
+                "tool_name": TOOL, "tool_use_id": "late-tool",
+            }),
+        )
+        .await
+        .unwrap();
+    }
 
-    assert_eq!(*checked.lock().unwrap(), [json!({"command": "ls"})]);
-    assert!(
-        manager.inner.lock().await[session_id]
-            .correlation
-            .pending_tool_hints
-            .is_empty()
-    );
+    assert_eq!(*checked.lock().unwrap(), vec![json!({"command": "ls"}); 2]);
     manager.close_all("test_shutdown").await.unwrap();
 }
 
