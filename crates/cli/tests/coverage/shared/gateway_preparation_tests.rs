@@ -3,6 +3,119 @@
 
 use super::*;
 
+#[tokio::test]
+async fn codex_thread_title_exports_usage_without_task_or_turn_and_prunes_session() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let subscriber_name = "codex-thread-title-genai";
+    let (subscriber, exporter) = make_gen_ai_test_subscriber(subscriber_name);
+    register_filtered_session_subscriber(
+        subscriber_name,
+        tracked_sessions(&["codex-title-session"]),
+        subscriber.subscriber(),
+    );
+    let _cleanup = SessionSubscriberCleanup(subscriber_name);
+    let manager = SessionManager::new(session_test_config());
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "x-codex-turn-metadata",
+        r#"{"thread_source":"thread_title"}"#.parse().unwrap(),
+    );
+    let prep = manager
+        .prepare_gateway_call(
+            &headers,
+            llm_start_with_responses_task("codex-title-session", "Generate a thread title"),
+        )
+        .await
+        .unwrap();
+    assert!(!prep.record_task_response);
+    assert!(prep.parent.is_none());
+    assert_eq!(prep.session_finish, GatewaySessionFinish::PruneIfEmpty);
+    {
+        let sessions = manager.inner.lock().await;
+        let session = &sessions["codex-title-session"];
+        assert!(session.is_empty());
+        assert_eq!(session.active_gateway_calls, 1);
+    }
+    execute_prepared_llm(
+        &manager,
+        prep,
+        json!({
+            "id": "resp-title", "object": "response", "status": "completed",
+            "model": "gpt-test",
+            "output": [{"type": "message", "role": "assistant", "content": [
+                {"type": "output_text", "text": "A thread title"}
+            ]}],
+            "usage": {"input_tokens": 7, "output_tokens": 3, "total_tokens": 10}
+        }),
+    )
+    .await;
+    assert!(!manager.test_contains_session("codex-title-session").await);
+    assert!(!manager.has_open_sessions().await);
+    flush_subscribers().unwrap();
+    subscriber.force_flush().unwrap();
+    let spans = exporter.get_finished_spans().unwrap();
+    assert_eq!(
+        spans.len(),
+        1,
+        "only the completed title LLM span is exported"
+    );
+    let attributes = attr_map(&spans[0].attributes);
+    assert_eq!(attributes["gen_ai.usage.input_tokens"], "7");
+    assert_eq!(attributes["gen_ai.usage.output_tokens"], "3");
+    subscriber.shutdown().unwrap();
+}
+
+#[tokio::test]
+async fn codex_thread_title_preserves_active_user_work_and_other_provider_behavior() {
+    let manager = SessionManager::new(session_test_config());
+    let user = manager
+        .prepare_gateway_call(&HeaderMap::new(), llm_start())
+        .await
+        .unwrap();
+    assert!(user.record_task_response);
+    let parent_id = user.parent.as_ref().unwrap().uuid;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "x-codex-turn-metadata",
+        r#"{"thread_source":"thread_title"}"#.parse().unwrap(),
+    );
+    // Even if a title request shares a known session, it must not advance or close user work.
+    let title = manager
+        .prepare_gateway_call(&headers, llm_start())
+        .await
+        .unwrap();
+    assert!(!title.record_task_response);
+    assert_eq!(title.parent.as_ref().unwrap().uuid, parent_id);
+    assert_eq!(title.session_finish, GatewaySessionFinish::Retain);
+    manager
+        .finish_gateway_call(&title.context, title.session_finish)
+        .await;
+    {
+        let sessions = manager.inner.lock().await;
+        let session = &sessions[&user.session_id];
+        assert_eq!(session.turn_index, 1);
+        assert_eq!(session.active_gateway_calls, 1);
+        assert_eq!(session.root_work_scope().unwrap().uuid, parent_id);
+    }
+    // The Codex marker must not classify calls to other providers as internal.
+    let other = manager
+        .prepare_gateway_call(
+            &headers,
+            llm_start_with_messages_task("other-provider", "Ordinary user work"),
+        )
+        .await
+        .unwrap();
+    assert!(other.record_task_response);
+    assert!(other.parent.is_some());
+    manager
+        .finish_gateway_call(&other.context, other.session_finish)
+        .await;
+    manager
+        .finish_gateway_call(&user.context, user.session_finish)
+        .await;
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
 // Suspend a preparation after it takes exclusive session ownership, as when it waits to restore.
 async fn detached_gateway_preparation(manager: &SessionManager, id: &str) -> InFlightSession {
     let gate = session_gate(&manager.session_gates, id)
@@ -73,7 +186,7 @@ async fn cancelled_gateway_preparation_restores_session_and_releases_call_reserv
     let mut in_flight = detached_gateway_preparation(&manager, &original.session_id).await;
     let prep = in_flight
         .session_mut()
-        .prepare_gateway_call(llm_start(), RequestClass::Unknown)
+        .prepare_gateway_call(llm_start(), &HeaderMap::new())
         .await
         .unwrap();
     in_flight.gateway_call_prepared(prep.owner_subagent_id);
