@@ -266,6 +266,13 @@ Use request classes to separate internal model operations from conversation
 work, and final prompt-observation metadata to count completed turns with an
 observed prompt.
 
+When Relay closes a Claude Code turn without a turn-end hook, its ATOF end-event
+metadata includes `turn_close_reason`: `superseded_by_next_turn` for the next
+prompt, `idle_timeout` for idle cleanup, `closed_by_agent_end` for session end,
+or `gateway_shutdown` for gateway shutdown. Relay keeps the last recorded model
+response as the turn's output. These reasons identify what closed the turn;
+they do not confirm that the user pressed Esc.
+
 ## Troubleshoot LLM Lifecycle
 
 For configuration, integration, and exporter checks, start with
