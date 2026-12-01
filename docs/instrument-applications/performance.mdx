@@ -31,6 +31,11 @@ Use these practices when applying the concept in application or integration code
 
 ## Latency Benchmark
 
+The latency benchmark measures Relay CLI overhead for gateway requests,
+coding-agent hook forwarding, and cold startup. For direct application SDK
+overhead, measure latency in the application with its own middleware and
+subscribers.
+
 For the benchmark harness, scenarios, and interpretation guidance, refer to
 [Run the Latency Benchmark](/contribute/latency-benchmark).
 
