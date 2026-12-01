@@ -397,7 +397,8 @@ shutdown closes unfinished work. After completion, a new prompt in the same
 Codex session opens a separate task and trace.
 
 Relay maps delivered events to agent, turn, subagent, tool, and mark lifecycle
-events. Prompt and stop payloads also provide LLM correlation context.
+events. Prompt payloads also provide LLM correlation context. A late or repeated
+`Stop` does not open a new task or turn.
 
 Codex can skip `PostToolUse` for failed MCP calls. Relay can still close a call
 if a later OpenAI Responses request includes its result. Both the call ID and
