@@ -261,6 +261,7 @@ fn validate_unknown_fields(
         "break_chain",
     ];
     const EXECUTION: &[&str] = &["enabled", "priority", "emit_pending_marks"];
+    const EXECUTOR: &[&str] = &["worker_threads"];
     const RUNTIME: &[&str] = &["emit_marks", "emit_isolated_scope"];
     const REGISTRATION_CONTROL: &[&str] = &[
         "enabled",
@@ -276,6 +277,7 @@ fn validate_unknown_fields(
         ("requests", REQUESTS),
         ("execution", EXECUTION),
         ("runtime", RUNTIME),
+        ("executor", EXECUTOR),
         ("registration_control", REGISTRATION_CONTROL),
     ] {
         if let Some(object) = plugin_config.get(field).and_then(Json::as_object) {
@@ -298,7 +300,7 @@ fn report_unknown(
             format!("{prefix}.{key}")
         };
         diagnostics.push(diagnostic(
-            DiagnosticLevel::Warning,
+            DiagnosticLevel::Error,
             "examples.rust_native_policy.unknown_field",
             Some(&field),
             format!("unknown config field '{field}' is not supported"),

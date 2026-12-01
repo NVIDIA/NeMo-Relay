@@ -77,16 +77,40 @@ fn unsupported_mode_is_rejected() {
 }
 
 #[test]
-fn unknown_field_produces_diagnostic() {
-    let diagnostics = validate_example_config(&object(json!({
-        "requests": { "mystery": true }
-    })));
-
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code == "examples.rust_native_policy.unknown_field")
-    );
+fn unknown_fields_are_rejected_at_their_paths() {
+    for (config, field) in [
+        (json!({ "nonsense_top": 1 }), "nonsense_top"),
+        (json!({ "observe": { "nonsense": 1 } }), "observe.nonsense"),
+        (json!({ "requests": { "mod": "observe" } }), "requests.mod"),
+        (
+            json!({ "requests": { "nonsense": 1 } }),
+            "requests.nonsense",
+        ),
+        (
+            json!({ "execution": { "nonsense": 1 } }),
+            "execution.nonsense",
+        ),
+        (json!({ "runtime": { "nonsense": 1 } }), "runtime.nonsense"),
+        (
+            json!({ "registration_control": { "nonsense": 1 } }),
+            "registration_control.nonsense",
+        ),
+        (
+            json!({ "executor": { "nonsense": 1 } }),
+            "executor.nonsense",
+        ),
+    ] {
+        let diagnostics = validate_example_config(&object(config));
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "examples.rust_native_policy.unknown_field"
+                    && diagnostic.level == nemo_relay_plugin::DiagnosticLevel::Error
+                    && diagnostic.field.as_deref() == Some(field)
+                    && diagnostic.message.contains(field)
+            }),
+            "{field}: {diagnostics:?}"
+        );
+    }
 }
 
 #[test]
@@ -179,6 +203,9 @@ fn schema_declares_every_feature_group_and_executor() {
         "executor",
     ] {
         assert!(properties.contains_key(field), "schema is missing {field}");
+        if properties[field]["type"] == "object" {
+            assert_eq!(properties[field]["additionalProperties"], Json::Bool(false));
+        }
     }
     assert_eq!(schema["additionalProperties"], Json::Bool(false));
 }
