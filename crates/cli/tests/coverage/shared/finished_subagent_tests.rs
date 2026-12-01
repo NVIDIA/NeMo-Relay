@@ -324,12 +324,38 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
         )
         .await
         .unwrap();
-        let (turn, last_activity) = {
-            let sessions = manager.inner.lock().await;
-            let session = &sessions[&session_id];
+        let (headers, mut parent_start) = finished_worker_request(&session_id, None);
+        parent_start.subagent_id = None;
+        let parent = manager
+            .prepare_gateway_call(&headers, parent_start)
+            .await
+            .unwrap();
+        let parent_response = json!({
+            "content": [
+                {"type": "text", "text": "parent answer"},
+                {"type": "tool_use", "id": "parent-tool", "name": "Read", "input": {}}
+            ]
+        });
+        manager
+            .record_gateway_response_hints(&parent.context, Cow::Borrowed(&parent_response))
+            .await;
+        manager
+            .finish_gateway_call(&parent.context, parent.session_finish)
+            .await;
+        let reviewer = llm_start_with_messages_task(&session_id, "review the parent change");
+        let (turn, last_activity, affinity) = {
+            let mut sessions = manager.inner.lock().await;
+            let session = sessions.get_mut(&session_id).unwrap();
+            session.record_llm_request_affinity(
+                &reviewer.provider,
+                &reviewer.request,
+                Some("reviewer"),
+                "explicit",
+            );
             (
                 session.root_turn.handle().unwrap().uuid,
                 session.last_activity,
+                session.correlation.llm_request_affinity.clone(),
             )
         };
         let (headers, start) = finished_worker_request(&session_id, None);
@@ -364,9 +390,24 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
                 "{session_id}"
             );
             assert_eq!(session.turn_index, 2, "{session_id}");
-            assert!(session.root_turn.model_output().is_none(), "{session_id}");
-            assert!(
-                session.correlation.pending_tool_hints.is_empty(),
+            assert_eq!(
+                session.root_turn.model_output(),
+                Some(&parent_response),
+                "{session_id}"
+            );
+            assert_eq!(
+                session
+                    .correlation
+                    .pending_tool_hints
+                    .iter()
+                    .map(|pending| pending.hint.tool_call_id.as_deref())
+                    .collect::<Vec<_>>(),
+                [Some("parent-tool")],
+                "{session_id}"
+            );
+            assert!(!affinity.is_empty(), "{session_id}");
+            assert_eq!(
+                session.correlation.llm_request_affinity, affinity,
                 "{session_id}"
             );
             assert_eq!(session.last_activity, last_activity, "{session_id}");
