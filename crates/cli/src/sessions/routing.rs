@@ -324,7 +324,7 @@ impl<'a> SessionEventApplier<'a> {
         child: Option<&str>,
         child_completion: Option<ChildCompletion>,
         finished_child: bool,
-    ) -> Result<Option<SubscriberDelivery>, CliError> {
+    ) -> (Result<Option<SubscriberDelivery>, CliError>, bool) {
         if let (Some(ChildCompletion::Closed), Some(child)) = (&child_completion, child) {
             session.recall_finished_subagent(child);
         }
@@ -335,13 +335,13 @@ impl<'a> SessionEventApplier<'a> {
             || (matches!(child_completion, Some(ChildCompletion::Ended)) && !live)
             || session.has_finished_child(&event, child);
         if !finished {
-            return session.apply(event).await;
+            return (session.apply(event).await, false);
         }
         let approval = super::completion::approved_tool_start_key(&event, self.owner);
         if let Some(key) = &approval
             && self.completions.lock().await.contains(key)
         {
-            return Ok(None);
+            return (Ok(None), true);
         }
         let result = session.apply_finished_child(event).await;
         if result.is_ok()
@@ -349,7 +349,7 @@ impl<'a> SessionEventApplier<'a> {
         {
             self.completions.lock().await.record(key);
         }
-        result
+        (result, true)
     }
 
     /// Apply one routed hook while preserving cancellation guards and reporting closed child aliases.
@@ -418,7 +418,7 @@ impl<'a> SessionEventApplier<'a> {
             .await;
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());
-        let result = self
+        let (result, diverted) = self
             .dispatch(
                 in_flight.session_mut(),
                 event,
@@ -441,7 +441,7 @@ impl<'a> SessionEventApplier<'a> {
                 let session = in_flight.session_mut();
                 (
                     Some((
-                        session.is_empty(),
+                        session.is_empty() && !(diverted && session.active_gateway_calls > 0),
                         subscriber_delivery,
                         session.take_tool_argument_transform(),
                     )),

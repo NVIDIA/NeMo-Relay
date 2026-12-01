@@ -950,6 +950,7 @@ async fn late_work_overlapping_a_finished_child_session_call_opens_no_turn() {
                 )
                 .await
                 .unwrap();
+            assert!(manager.inner.lock().await.contains_key(&child), "{child}");
         } else {
             let second = manager
                 .prepare_gateway_call(
@@ -1023,6 +1024,26 @@ async fn finished_child_session_recall_requires_the_same_harness() {
         }
         manager.close_all("test_shutdown").await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn late_hook_keeps_a_finished_subagent_model_call_counted() {
+    let session_id = "finished-call-kept";
+    let manager = SessionManager::new(session_test_config());
+    finish_claude_worker(&manager, session_id, false, true).await;
+    let (headers, start) = finished_worker_request(session_id, None);
+    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+
+    apply_claude_hook(&manager, late_worker_hook(session_id, "PreToolUse", "Bash"))
+        .await
+        .unwrap();
+
+    assert!(manager.has_open_sessions().await);
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+    assert!(!manager.inner.lock().await.contains_key(session_id));
+    manager.close_all("test_shutdown").await.unwrap();
 }
 
 fn count_tool_guardrail_runs(name: &'static str) -> (Arc<AtomicUsize>, ToolGuardrailCleanup) {
