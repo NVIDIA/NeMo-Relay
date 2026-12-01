@@ -6,7 +6,7 @@ use super::native::{
     flush_queued_subscribers, flush_subscribers, flush_subscribers_with_started_signal,
     prepare_for_fork, register_async_publication, register_pending_publication,
     resume_after_fork_parent, sanitize_event_snapshot, set_sanitizer_runtime_failure_for_test,
-    spawn_background_publication, with_pending_publication,
+    spawn_background_publication, with_async_publication_context, with_pending_publication,
 };
 use super::{
     EventSubscriberFn, SubscriberDelivery, publication_context, with_publication_context,
@@ -22,6 +22,7 @@ use crate::error::FlowError;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
+use std::task::{Context, Waker};
 use uuid::Uuid;
 
 #[test]
@@ -819,6 +820,44 @@ fn mark_delivery(name: &str, subscriber: EventSubscriberFn) -> DispatcherMessage
     }
 }
 
+fn gated_subscriber() -> (EventSubscriberFn, mpsc::Receiver<()>, mpsc::Sender<()>) {
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let release_rx = Mutex::new(release_rx);
+    let subscriber: EventSubscriberFn = Arc::new(move |_event| {
+        started_tx
+            .send(())
+            .expect("subscriber start receiver was dropped");
+        release_rx
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("subscriber was not released within 2 seconds");
+    });
+    (subscriber, started_rx, release_tx)
+}
+
+fn capturing_subscriber() -> (
+    EventSubscriberFn,
+    mpsc::Receiver<MiddlewareContinuationContext>,
+    mpsc::Sender<()>,
+) {
+    let (context_tx, context_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let release_rx = Mutex::new(release_rx);
+    let subscriber: EventSubscriberFn = Arc::new(move |_event| {
+        context_tx
+            .send(MiddlewareContinuationContext::capture())
+            .expect("continuation receiver was dropped");
+        release_rx
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("subscriber was not released within 2 seconds");
+    });
+    (subscriber, context_rx, release_tx)
+}
+
 #[test]
 fn flush_waits_for_publications_continued_on_another_thread() {
     type Continue = fn(&MiddlewareContinuationContext, &dyn Fn());
@@ -923,52 +962,138 @@ fn flush_waits_for_publications_continued_on_another_thread() {
 
 #[test]
 fn flush_does_not_wait_for_later_publications_of_a_finished_continuation() {
-    fn gated_subscriber() -> (EventSubscriberFn, mpsc::Receiver<()>, mpsc::Sender<()>) {
-        let (started_tx, started_rx) = mpsc::channel();
-        let (release_tx, release_rx) = mpsc::channel::<()>();
-        let release_rx = Mutex::new(release_rx);
-        let subscriber: EventSubscriberFn = Arc::new(move |_event| {
-            started_tx
-                .send(())
-                .expect("subscriber start receiver was dropped");
-            release_rx
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
+    type Step = Box<dyn FnOnce() + Send>;
+    type Continue = fn(MiddlewareContinuationContext, mpsc::Sender<()>, mpsc::Receiver<Step>);
+    let continuations: [Continue; 2] = [
+        |context, entered, steps| {
+            context.run_sync(|| {
+                entered
+                    .send(())
+                    .expect("continuation entry receiver was dropped");
+                steps.into_iter().for_each(|step| step());
+            });
+        },
+        |context, entered, steps| {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("current-thread runtime")
+                .block_on(
+                    context.run(with_async_publication_context(None, async move {
+                        entered
+                            .send(())
+                            .expect("continuation entry receiver was dropped");
+                        steps.into_iter().for_each(|step| step());
+                    })),
+                );
+        },
+    ];
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    for continue_on_thread in continuations {
+        flush_subscribers().unwrap();
+        let sender = dispatcher_sender().expect("dispatcher sender");
+        let (outer_subscriber, context_rx, release_outer_tx) = capturing_subscriber();
+        sender
+            .send(mark_delivery("outer", outer_subscriber))
+            .unwrap();
+        let context = context_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("outer subscriber did not capture its continuation within 2 seconds");
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (step_tx, step_rx) = mpsc::channel::<Step>();
+        let continuation =
+            std::thread::spawn(move || continue_on_thread(context, entered_tx, step_rx));
+        let publish_in_continuation = |name: &'static str, subscriber: EventSubscriberFn| {
+            let (published_tx, published_rx) = mpsc::channel();
+            step_tx
+                .send(Box::new(move || {
+                    assert!(enqueue_dispatch_message(mark_delivery(name, subscriber)));
+                    published_tx
+                        .send(())
+                        .expect("publication receiver was dropped");
+                }))
+                .expect("continuation thread stopped");
+            published_rx
                 .recv_timeout(std::time::Duration::from_secs(2))
-                .expect("subscriber was not released within 2 seconds");
-        });
-        (subscriber, started_rx, release_tx)
+                .expect("continuation did not publish within 2 seconds");
+        };
+        entered_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("continuation was not entered within 2 seconds");
+        release_outer_tx
+            .send(())
+            .expect("outer subscriber release receiver was dropped");
+        flush_subscribers().unwrap();
+        let (first_subscriber, first_started_rx, release_first_tx) = gated_subscriber();
+        let (second_subscriber, _second_started_rx, release_second_tx) = gated_subscriber();
+
+        publish_in_continuation("first", first_subscriber);
+        first_started_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("first continued publication did not start within 2 seconds");
+        let (flush_tx, flush_rx) = mpsc::channel();
+        sender
+            .send(DispatcherMessage::Flush {
+                done: flush_tx,
+                include_pending: true,
+            })
+            .unwrap();
+        publish_in_continuation("second", second_subscriber);
+        release_first_tx
+            .send(())
+            .expect("first subscriber release receiver was dropped");
+
+        let flush_result = flush_rx.recv_timeout(std::time::Duration::from_secs(1));
+        release_second_tx
+            .send(())
+            .expect("second subscriber release receiver was dropped");
+        drop(step_tx);
+        continuation.join().expect("continuation thread panicked");
+        flush_subscribers().unwrap();
+        assert!(
+            flush_result.is_ok(),
+            "a continuation must not revive a publication that has finished"
+        );
     }
+}
+
+#[test]
+fn publication_context_scope_does_not_carry_a_thread_binding_to_another_thread() {
     let _lock = crate::shared_runtime::runtime_owner_test_mutex()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     flush_subscribers().unwrap();
     let sender = dispatcher_sender().expect("dispatcher sender");
-    let (context_tx, context_rx) = mpsc::channel();
-    let capturing_subscriber: EventSubscriberFn = Arc::new(move |_event| {
-        context_tx
-            .send(MiddlewareContinuationContext::capture())
-            .expect("continuation receiver was dropped");
-    });
+    let (outer_subscriber, context_rx, release_outer_tx) = capturing_subscriber();
     sender
-        .send(mark_delivery("finished", capturing_subscriber))
+        .send(mark_delivery("outer", outer_subscriber))
         .unwrap();
     let context = context_rx
         .recv_timeout(std::time::Duration::from_secs(2))
-        .expect("subscriber did not capture its continuation within 2 seconds");
-    flush_subscribers().unwrap();
-    let (first_subscriber, first_started_rx, release_first_tx) = gated_subscriber();
-    let (second_subscriber, _second_started_rx, release_second_tx) = gated_subscriber();
-
-    context.run_sync(|| {
+        .expect("outer subscriber did not capture its continuation within 2 seconds");
+    let (child_subscriber, _child_started_rx, release_child_tx) = gated_subscriber();
+    let (resume_tx, resume_rx) = tokio::sync::oneshot::channel::<()>();
+    let mut publication = Box::pin(with_task_publication_context(None, async move {
+        resume_rx.await.expect("resume sender was dropped");
         assert!(enqueue_dispatch_message(mark_delivery(
-            "first",
-            first_subscriber
+            "child",
+            child_subscriber
         )));
-    });
-    first_started_rx
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .expect("first continued publication did not start within 2 seconds");
+    }));
+    let publication = std::thread::spawn(move || {
+        context.run_sync(|| {
+            assert!(
+                publication
+                    .as_mut()
+                    .poll(&mut Context::from_waker(Waker::noop()))
+                    .is_pending()
+            );
+        });
+        publication
+    })
+    .join()
+    .expect("continuation thread panicked");
     let (flush_tx, flush_rx) = mpsc::channel();
     sender
         .send(DispatcherMessage::Flush {
@@ -976,24 +1101,25 @@ fn flush_does_not_wait_for_later_publications_of_a_finished_continuation() {
             include_pending: true,
         })
         .unwrap();
-    context.run_sync(|| {
-        assert!(enqueue_dispatch_message(mark_delivery(
-            "second",
-            second_subscriber
-        )));
-    });
-    release_first_tx
+    resume_tx
         .send(())
-        .expect("first subscriber release receiver was dropped");
+        .expect("publication stopped waiting to resume");
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("current-thread runtime")
+        .block_on(publication);
+    release_outer_tx
+        .send(())
+        .expect("outer subscriber release receiver was dropped");
 
     let flush_result = flush_rx.recv_timeout(std::time::Duration::from_secs(1));
-    release_second_tx
+    release_child_tx
         .send(())
-        .expect("second subscriber release receiver was dropped");
+        .expect("child subscriber release receiver was dropped");
     flush_subscribers().unwrap();
     assert!(
         flush_result.is_ok(),
-        "a continuation must not revive a publication that has finished"
+        "a publication context scope must not carry a thread binding to another thread"
     );
 }
 

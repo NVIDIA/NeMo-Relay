@@ -25,7 +25,14 @@ pub type PublicationContext = Arc<dyn Any + Send + Sync>;
 
 struct TaskPublication {
     context: Option<PublicationContext>,
-    lineage: Option<Arc<native::PublicationLineage>>,
+    lineage: TaskLineage,
+}
+
+#[derive(Clone, Default)]
+enum TaskLineage {
+    #[default]
+    Unbound,
+    Bound(Option<Arc<native::PublicationLineage>>),
 }
 
 thread_local! {
@@ -91,6 +98,12 @@ fn current_publication_context() -> Option<PublicationContext> {
         .or_else(|| THREAD_PUBLICATION_CONTEXT.with(|current| current.borrow().clone()))
 }
 
+fn task_lineage() -> TaskLineage {
+    TASK_PUBLICATION
+        .try_with(|publication| publication.lineage.clone())
+        .unwrap_or_default()
+}
+
 /// Capture the current opaque binding publication context for a spawned task.
 #[doc(hidden)]
 pub fn capture_publication_context() -> Option<PublicationContext> {
@@ -119,7 +132,10 @@ pub async fn with_task_publication_context<F: Future>(
     context: Option<PublicationContext>,
     future: F,
 ) -> F::Output {
-    with_task_publication(context, native::continued_publication_lineage(), future).await
+    let lineage = task_lineage();
+    TASK_PUBLICATION
+        .scope(TaskPublication { context, lineage }, future)
+        .await
 }
 
 pub(crate) fn with_task_publication<F: Future>(
@@ -127,6 +143,7 @@ pub(crate) fn with_task_publication<F: Future>(
     lineage: Option<Arc<native::PublicationLineage>>,
     future: F,
 ) -> impl Future<Output = F::Output> {
+    let lineage = TaskLineage::Bound(lineage);
     TASK_PUBLICATION.scope(TaskPublication { context, lineage }, future)
 }
 
@@ -295,7 +312,7 @@ mod native {
         fn new(messages: Option<Vec<DispatcherMessage>>) -> Self {
             Self {
                 messages: Arc::new(Mutex::new(messages)),
-                lineage: current_publication_lineage(),
+                lineage: direct_publication_lineage(),
             }
         }
 
@@ -469,10 +486,13 @@ mod native {
             .or_else(|| continued_publication_lineage().and_then(PublicationPermit::join))
     }
 
-    pub(super) fn continued_publication_lineage() -> Option<Arc<PublicationLineage>> {
-        TASK_PUBLICATION
-            .try_with(|publication| publication.lineage.clone())
-            .unwrap_or_else(|_| THREAD_CONTINUED_LINEAGE.with(|lineage| lineage.borrow().clone()))
+    fn continued_publication_lineage() -> Option<Arc<PublicationLineage>> {
+        match task_lineage() {
+            TaskLineage::Bound(lineage) => lineage,
+            TaskLineage::Unbound => {
+                THREAD_CONTINUED_LINEAGE.with(|lineage| lineage.borrow().clone())
+            }
+        }
     }
 
     fn direct_publication_lineage() -> Option<Arc<PublicationLineage>> {
