@@ -1128,13 +1128,11 @@ async fn finished_subagent_tool_start_runs_guardrails_once_per_call() {
     }
 }
 
-#[tokio::test]
-async fn finished_subagent_tool_start_for_a_recovered_call_skips_guardrails() {
-    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
-    let (runs, _cleanup) = count_tool_guardrail_runs("cli-session-finished-subagent-recovered");
-    let manager = SessionManager::new(session_test_config());
-    let root = "finished-recovered-root";
-    let child = "finished-recovered-child";
+async fn recover_finished_codex_tool_call(
+    manager: &SessionManager,
+    root: &str,
+    child: &str,
+) -> Value {
     let tool_start = json!({
         "session_id": root, "hook_event_name": "PreToolUse", "agent_id": child,
         "tool_use_id": "recovered-call", "tool_name": "mcp__fixture__tool", "tool_input": {},
@@ -1144,7 +1142,7 @@ async fn finished_subagent_tool_start_for_a_recovered_call_skips_guardrails() {
         json!({"session_id": root, "hook_event_name": "SubagentStart", "agent_id": child}),
         tool_start.clone(),
     ] {
-        apply_owned_codex_hook(&manager, payload).await;
+        apply_owned_codex_hook(manager, payload).await;
     }
     let mut start = llm_start_with_content(
         root,
@@ -1167,8 +1165,22 @@ async fn finished_subagent_tool_start_for_a_recovered_call_skips_guardrails() {
         .finish_gateway_call(&prep.context, prep.session_finish)
         .await;
     apply_owned_codex_hook(
-        &manager,
+        manager,
         json!({"session_id": root, "hook_event_name": "SubagentStop", "agent_id": child}),
+    )
+    .await;
+    tool_start
+}
+
+#[tokio::test]
+async fn finished_subagent_tool_start_for_a_recovered_call_skips_guardrails() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (runs, _cleanup) = count_tool_guardrail_runs("cli-session-finished-subagent-recovered");
+    let manager = SessionManager::new(session_test_config());
+    let tool_start = recover_finished_codex_tool_call(
+        &manager,
+        "finished-recovered-root",
+        "finished-recovered-child",
     )
     .await;
     let before = runs.load(Ordering::SeqCst);
@@ -1176,6 +1188,32 @@ async fn finished_subagent_tool_start_for_a_recovered_call_skips_guardrails() {
     apply_owned_codex_hook(&manager, tool_start).await;
 
     assert_eq!(runs.load(Ordering::SeqCst), before);
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn finished_subagent_tool_start_runs_guardrails_once_its_recovery_record_is_gone() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (runs, _cleanup) = count_tool_guardrail_runs("cli-session-finished-subagent-unrecovered");
+    let manager = SessionManager::new(session_test_config());
+    let root = "finished-unrecovered-root";
+    let tool_start =
+        recover_finished_codex_tool_call(&manager, root, "finished-unrecovered-child").await;
+    apply_owned_codex_hook(&manager, tool_start.clone()).await;
+    apply_owned_codex_hook(
+        &manager,
+        json!({"session_id": root, "hook_event_name": "Stop"}),
+    )
+    .await;
+    let session_removed = !manager.inner.lock().await.contains_key(root);
+    let before = runs.load(Ordering::SeqCst);
+
+    for _ in 0..2 {
+        apply_owned_codex_hook(&manager, tool_start.clone()).await;
+    }
+
+    assert!(session_removed);
+    assert_eq!(runs.load(Ordering::SeqCst) - before, 1);
     manager.close_all("test_shutdown").await.unwrap();
 }
 

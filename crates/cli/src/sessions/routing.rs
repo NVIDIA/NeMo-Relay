@@ -19,8 +19,8 @@ use crate::events::{AgentKind, NormalizedEvent, SessionEvent};
 
 use super::completion::{ChildCompletion, CompletionCache};
 use super::{
-    AuthenticatedOwners, AuthenticatedReservations, LlmGatewayStart, Session, SessionActivity,
-    SessionActivityGuard, ToolArgumentTransform,
+    AuthenticatedOwners, AuthenticatedReservations, FinishedChildHook, LlmGatewayStart, Session,
+    SessionActivity, SessionActivityGuard, ToolArgumentTransform,
 };
 
 // Event application temporarily removes a session from the shared directory so unrelated sessions
@@ -344,12 +344,10 @@ impl<'a> SessionEventApplier<'a> {
             return (Ok(None), true);
         }
         let result = session.apply_finished_child(event).await;
-        if result.is_ok()
-            && let Some(key) = approval
-        {
+        if let (Ok(FinishedChildHook::ToolApproved), Some(key)) = (&result, approval) {
             self.completions.lock().await.record(key);
         }
-        (result, true)
+        (result.map(|_| None), true)
     }
 
     /// Apply one routed hook while preserving cancellation guards and reporting closed child aliases.
