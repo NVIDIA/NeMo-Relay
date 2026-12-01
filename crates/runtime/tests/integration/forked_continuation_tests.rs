@@ -16,6 +16,7 @@ use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber
 #[test]
 fn forked_child_flush_does_not_wait_for_a_publication_of_its_parent() {
     let (context_tx, context_rx) = mpsc::channel();
+    let (delivered_tx, delivered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let release_rx = Mutex::new(release_rx);
     register_subscriber(
@@ -29,6 +30,10 @@ fn forked_child_flush_does_not_wait_for_a_publication_of_its_parent() {
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
                     .recv();
+            } else {
+                delivered_tx
+                    .send(event.name().to_owned())
+                    .expect("delivery receiver was dropped");
             }
         }),
     )
@@ -50,11 +55,17 @@ fn forked_child_flush_does_not_wait_for_a_publication_of_its_parent() {
     });
 
     let flushed = flushed_rx.recv_timeout(Duration::from_secs(2));
+    let delivered = delivered_rx.try_recv();
     release_tx
         .send(())
         .expect("parent subscriber release receiver was dropped");
     assert!(
         flushed.is_ok(),
         "a forked child must not wait for a publication of its parent"
+    );
+    assert_eq!(
+        delivered,
+        Ok("child".to_owned()),
+        "a forked child must deliver its own publications"
     );
 }

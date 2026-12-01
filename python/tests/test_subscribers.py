@@ -160,6 +160,7 @@ class TestSubscribers:
             from nemo_relay import scope, subscribers
 
             captured = threading.Event()
+            delivered = threading.Event()
             release = threading.Event()
             forks = []
 
@@ -168,6 +169,8 @@ class TestSubscribers:
                     forks.append(nemo_relay.fork_scope_stack())
                     captured.set()
                     release.wait(5)
+                elif event.name == "fork-continued-child":
+                    delivered.set()
 
             subscribers.register("fork-continued-sink", sink)
             scope.event("fork-continued-parent")
@@ -184,10 +187,10 @@ class TestSubscribers:
                         asyncio.run(flush())
                     except BaseException:
                         os._exit(42)
-                    os._exit(0)
+                    os._exit(0 if delivered.is_set() else 43)
 
-            release.set()
             _, status = os.waitpid(child, 0)
+            release.set()
             os._exit(os.waitstatus_to_exitcode(status))
             """
         )
