@@ -1,5 +1,5 @@
 ---
-title: "Architecture"
+title: "NeMo Relay Architecture"
 description: "Understand how runtime hosts, integrations, scopes, middleware, plugins, and subscribers connect in NeMo Relay."
 position: 5
 ---
@@ -123,7 +123,9 @@ runtime emits an event, it records the active scope UUID as parentage. The scope
 stack changes as work opens and closes; the parent-linked event records remain
 available to subscribers.
 
-## Main Runtime Pieces
+## Components
+
+<span id="main-runtime-pieces"></span>
 
 These components are the primary building blocks that make up the runtime model.
 
@@ -269,7 +271,9 @@ flowchart TB
 Global entries are visible to both calls. Each scope-local entry is visible
 only through its owning stack and is removed when that scope closes.
 
-## Managed Execution Pipeline
+## Managed Execution Data Flow
+
+<span id="managed-execution-pipeline"></span>
 
 Managed tool and LLM execution follows the same high-level order:
 
