@@ -259,6 +259,16 @@ mod native {
             Self(lineage)
         }
 
+        fn join(lineage: Arc<PublicationLineage>) -> Option<Self> {
+            lineage
+                .outstanding
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |outstanding| {
+                    (outstanding > 0).then_some(outstanding + 1)
+                })
+                .ok()
+                .map(|_| Self(lineage))
+        }
+
         fn lineage(&self) -> Arc<PublicationLineage> {
             Arc::clone(&self.0)
         }
@@ -453,6 +463,12 @@ mod native {
             .or_else(|| continued_publication_lineage().filter(|lineage| lineage.in_flight()))
     }
 
+    fn current_publication_permit() -> Option<PublicationPermit> {
+        direct_publication_lineage()
+            .map(PublicationPermit::new)
+            .or_else(|| continued_publication_lineage().and_then(PublicationPermit::join))
+    }
+
     pub(super) fn continued_publication_lineage() -> Option<Arc<PublicationLineage>> {
         TASK_PUBLICATION
             .try_with(|publication| publication.lineage.clone())
@@ -486,19 +502,28 @@ mod native {
         message: &mut DispatcherMessage,
         inherited: Option<&Arc<PublicationLineage>>,
     ) -> Arc<PublicationLineage> {
-        let current = inherited
+        if let DispatcherMessage::Deliver {
+            lineage: Some(permit),
+            ..
+        }
+        | DispatcherMessage::Barrier {
+            lineage: Some(permit),
+            ..
+        } = message
+        {
+            return permit.lineage();
+        }
+        let admitted = inherited
             .cloned()
-            .or_else(current_publication_lineage)
-            .unwrap_or_default();
+            .map(PublicationPermit::new)
+            .or_else(current_publication_permit)
+            .unwrap_or_else(|| PublicationPermit::new(Arc::default()));
+        let current = admitted.lineage();
         match message {
             DispatcherMessage::Deliver { lineage, .. }
             | DispatcherMessage::Barrier { lineage, .. } => {
-                if let Some(permit) = lineage {
-                    permit.lineage()
-                } else {
-                    *lineage = Some(PublicationPermit::new(Arc::clone(&current)));
-                    current
-                }
+                *lineage = Some(admitted);
+                current
             }
             DispatcherMessage::Flush { .. }
             | DispatcherMessage::RegisterPending { .. }
@@ -858,10 +883,10 @@ mod native {
     }
 
     pub(super) fn retain_current_publication() -> Option<PendingPublication> {
-        let lineage = current_publication_lineage()?;
+        let permit = current_publication_permit()?;
         Some(PendingPublication {
             sender: dispatcher_sender().ok()?,
-            permit: Some(PublicationPermit::new(lineage)),
+            permit: Some(permit),
         })
     }
 

@@ -796,31 +796,32 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
     );
 }
 
+fn mark_delivery(name: &str, subscriber: EventSubscriberFn) -> DispatcherMessage {
+    DispatcherMessage::Deliver {
+        event: Box::new(
+            serde_json::from_value(serde_json::json!({
+                "kind": "mark",
+                "atof_version": "0.1",
+                "uuid": Uuid::now_v7(),
+                "timestamp": "2026-07-28T00:00:00Z",
+                "name": name
+            }))
+            .expect("valid event"),
+        ),
+        transform: None,
+        injectors: Vec::new(),
+        sanitizers: Vec::new(),
+        subscribers: vec![subscriber],
+        scope_stack: current_scope_stack(),
+        publication_context: None,
+        lineage: None,
+        completion: None,
+    }
+}
+
 #[test]
 fn flush_waits_for_publications_continued_on_another_thread() {
     type Continue = fn(&MiddlewareContinuationContext, &dyn Fn());
-    fn delivery(name: &str, subscriber: EventSubscriberFn) -> DispatcherMessage {
-        DispatcherMessage::Deliver {
-            event: Box::new(
-                serde_json::from_value(serde_json::json!({
-                    "kind": "mark",
-                    "atof_version": "0.1",
-                    "uuid": Uuid::now_v7(),
-                    "timestamp": "2026-07-28T00:00:00Z",
-                    "name": name
-                }))
-                .expect("valid event"),
-            ),
-            transform: None,
-            injectors: Vec::new(),
-            sanitizers: Vec::new(),
-            subscribers: vec![subscriber],
-            scope_stack: current_scope_stack(),
-            publication_context: None,
-            lineage: None,
-            completion: None,
-        }
-    }
     let continuations: [Continue; 4] = [
         |context, publish| context.run_sync(publish),
         |context, publish| {
@@ -875,7 +876,7 @@ fn flush_waits_for_publications_continued_on_another_thread() {
             let child_subscriber = child_subscriber.clone();
             std::thread::spawn(move || {
                 continue_on_thread(&context, &|| {
-                    assert!(enqueue_dispatch_message(delivery(
+                    assert!(enqueue_dispatch_message(mark_delivery(
                         "child",
                         child_subscriber.clone()
                     )));
@@ -885,7 +886,9 @@ fn flush_waits_for_publications_continued_on_another_thread() {
             .expect("continuation thread panicked");
         });
 
-        sender.send(delivery("outer", outer_subscriber)).unwrap();
+        sender
+            .send(mark_delivery("outer", outer_subscriber))
+            .unwrap();
         outer_started_rx
             .recv_timeout(std::time::Duration::from_secs(2))
             .expect("outer subscriber did not start within 2 seconds");
@@ -916,6 +919,82 @@ fn flush_waits_for_publications_continued_on_another_thread() {
             .recv_timeout(std::time::Duration::from_secs(1))
             .expect("flush must complete after the continued publication");
     }
+}
+
+#[test]
+fn flush_does_not_wait_for_later_publications_of_a_finished_continuation() {
+    fn gated_subscriber() -> (EventSubscriberFn, mpsc::Receiver<()>, mpsc::Sender<()>) {
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let release_rx = Mutex::new(release_rx);
+        let subscriber: EventSubscriberFn = Arc::new(move |_event| {
+            started_tx
+                .send(())
+                .expect("subscriber start receiver was dropped");
+            release_rx
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("subscriber was not released within 2 seconds");
+        });
+        (subscriber, started_rx, release_tx)
+    }
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let sender = dispatcher_sender().expect("dispatcher sender");
+    let (context_tx, context_rx) = mpsc::channel();
+    let capturing_subscriber: EventSubscriberFn = Arc::new(move |_event| {
+        context_tx
+            .send(MiddlewareContinuationContext::capture())
+            .expect("continuation receiver was dropped");
+    });
+    sender
+        .send(mark_delivery("finished", capturing_subscriber))
+        .unwrap();
+    let context = context_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("subscriber did not capture its continuation within 2 seconds");
+    flush_subscribers().unwrap();
+    let (first_subscriber, first_started_rx, release_first_tx) = gated_subscriber();
+    let (second_subscriber, _second_started_rx, release_second_tx) = gated_subscriber();
+
+    context.run_sync(|| {
+        assert!(enqueue_dispatch_message(mark_delivery(
+            "first",
+            first_subscriber
+        )));
+    });
+    first_started_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("first continued publication did not start within 2 seconds");
+    let (flush_tx, flush_rx) = mpsc::channel();
+    sender
+        .send(DispatcherMessage::Flush {
+            done: flush_tx,
+            include_pending: true,
+        })
+        .unwrap();
+    context.run_sync(|| {
+        assert!(enqueue_dispatch_message(mark_delivery(
+            "second",
+            second_subscriber
+        )));
+    });
+    release_first_tx
+        .send(())
+        .expect("first subscriber release receiver was dropped");
+
+    let flush_result = flush_rx.recv_timeout(std::time::Duration::from_secs(1));
+    release_second_tx
+        .send(())
+        .expect("second subscriber release receiver was dropped");
+    flush_subscribers().unwrap();
+    assert!(
+        flush_result.is_ok(),
+        "a continuation must not revive a publication that has finished"
+    );
 }
 
 #[test]
