@@ -927,6 +927,40 @@ async fn live_session_with_a_finished_child_id_keeps_its_model_calls() {
 }
 
 #[tokio::test]
+async fn finished_child_session_recall_requires_a_matching_known_owner() {
+    for (claimant, finished) in [("lineage-owner", true), ("another-client", false)] {
+        let manager = SessionManager::new(session_test_config());
+        let parent = format!("alias-claimed-parent-{finished}");
+        let child = format!("alias-claimed-child-{finished}");
+        finish_codex_child_session(&manager, &parent, &child).await;
+        manager
+            .authenticated_reservations
+            .lock()
+            .await
+            .insert(child.clone(), (claimant.into(), 1));
+
+        let prep = manager
+            .prepare_gateway_call(
+                &HeaderMap::new(),
+                llm_start_with_responses_task(&child, "inspect the finished child task"),
+            )
+            .await
+            .unwrap();
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            finished.then_some(child.as_str()),
+            "{claimant}"
+        );
+        assert_eq!(prep.record_task_response, !finished, "{claimant}");
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn late_work_overlapping_a_finished_child_session_call_opens_no_turn() {
     for late_prompt in [false, true] {
         let manager = SessionManager::new(session_test_config());

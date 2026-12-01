@@ -1469,10 +1469,22 @@ impl SessionManager {
     }
 
     async fn recall_finished_child(&self, session: &mut Session, start: &mut LlmGatewayStart) {
+        let owner = {
+            let owners = self.authenticated_owners.lock().await;
+            match owners.get(&session.session_id) {
+                Some(owner) => Some(owner.clone()),
+                None => self
+                    .authenticated_reservations
+                    .lock()
+                    .await
+                    .get(&session.session_id)
+                    .map(|(owner, _)| owner.clone()),
+            }
+        };
         if session.is_empty()
             && self.alignment.lock().await.is_finished_child(
                 &session.session_id,
-                None,
+                owner.as_deref(),
                 alignment::agent_kind_for_gateway_provider(&start.provider),
             )
         {
@@ -1491,18 +1503,6 @@ impl SessionManager {
         {
             return;
         }
-        let owner = {
-            let owners = self.authenticated_owners.lock().await;
-            match owners.get(&session.session_id) {
-                Some(owner) => Some(owner.clone()),
-                None => self
-                    .authenticated_reservations
-                    .lock()
-                    .await
-                    .get(&session.session_id)
-                    .map(|(owner, _)| owner.clone()),
-            }
-        };
         if self.completions.lock().await.contains_child(
             owner.as_deref(),
             &session.session_id,
