@@ -1216,6 +1216,39 @@ async fn finished_subagent_tool_start_is_checked_against_current_guardrails() {
 }
 
 #[tokio::test]
+async fn finished_subagent_tool_start_after_its_tool_end_is_still_checked() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const GUARDRAIL: &str = "cli-session-finished-subagent-after-end";
+    const TOOL: &str = "finished-subagent-after-end-tool";
+    let _ = deregister_tool_conditional_execution_guardrail(GUARDRAIL);
+    register_tool_conditional_execution_guardrail(
+        GUARDRAIL,
+        1,
+        Arc::new(|name, _| {
+            Box::pin(async move { Ok((name == TOOL).then(|| "denied".to_string())) })
+        }),
+    )
+    .unwrap();
+    let _guardrail_cleanup = ToolGuardrailCleanup(GUARDRAIL);
+
+    for (announced, stopped) in FINISHED_WORKER_STATES {
+        let session_id = format!("finished-after-end-{announced}-{stopped}");
+        let manager = SessionManager::new(session_test_config());
+        finish_claude_worker(&manager, &session_id, announced, stopped).await;
+        apply_claude_hook(&manager, late_worker_hook(&session_id, "PostToolUse", TOOL))
+            .await
+            .unwrap();
+
+        let start = apply_claude_hook(&manager, late_worker_hook(&session_id, "PreToolUse", TOOL))
+            .await
+            .unwrap_err();
+
+        assert_eq!(start.log_kind(), "guardrail_rejected", "{session_id}");
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn finished_subagent_tool_start_without_arguments_is_checked_with_its_hinted_arguments() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     const GUARDRAIL: &str = "cli-session-finished-subagent-hinted";

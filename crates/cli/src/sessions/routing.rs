@@ -323,7 +323,7 @@ impl<'a> SessionEventApplier<'a> {
         child: Option<&str>,
         child_completion: Option<ChildCompletion>,
         finished_child: bool,
-    ) -> Result<Option<SubscriberDelivery>, CliError> {
+    ) -> (Result<Option<SubscriberDelivery>, CliError>, bool) {
         if let (Some(ChildCompletion::Closed), Some(child)) = (&child_completion, child) {
             session.recall_finished_subagent(child);
         }
@@ -333,11 +333,11 @@ impl<'a> SessionEventApplier<'a> {
         let finished = finished_child
             || (matches!(child_completion, Some(ChildCompletion::Ended)) && !live)
             || session.has_finished_child(&event, child);
-        if finished {
-            session.apply_finished_child(event).await
-        } else {
-            session.apply(event).await
+        if !finished {
+            return (session.apply(event).await, true);
         }
+        let leaves_record = !matches!(event, NormalizedEvent::ToolEnded(_));
+        (session.apply_finished_child(event).await, leaves_record)
     }
 
     /// Apply one routed hook while preserving cancellation guards and reporting closed child aliases.
@@ -407,7 +407,7 @@ impl<'a> SessionEventApplier<'a> {
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());
         let holds_calls = in_flight.session_mut().holds_only_gateway_calls();
-        let result = Self::dispatch(
+        let (result, leaves_record) = Self::dispatch(
             in_flight.session_mut(),
             event,
             child.as_deref(),
@@ -423,7 +423,10 @@ impl<'a> SessionEventApplier<'a> {
             .collect();
         let (outcome, error) = match result {
             Ok(subscriber_delivery) => {
-                if is_completion && let Some(key) = completion_key {
+                if is_completion
+                    && leaves_record
+                    && let Some(key) = completion_key
+                {
                     self.completions.lock().await.record(key);
                 }
                 let session = in_flight.session_mut();
