@@ -31,6 +31,13 @@ Execute APIs run execution-control middleware around the actual callback. Manual
 start/end APIs apply event-payload sanitizers but do not automatically run request
 or execution intercepts.
 
+In Python, synchronous tool and LLM execution intercepts run on the calling
+`asyncio` event-loop thread. Blocking work stalls other tasks on that loop.
+Use `async def` and await `asyncio.to_thread(...)` for blocking I/O, keeping
+`await next_call(...)` on the event loop. Refer to
+[Python Callback Execution](/about-nemo-relay/concepts/middleware#python-callback-execution)
+for details and an adapter example.
+
 ## Add One Tool Policy
 
 Start with the working `search` example from

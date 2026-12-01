@@ -32,6 +32,9 @@ System config has the highest file-level priority. CLI flags and environment
 variables override file config. Repository-local `.nemo-relay/config.toml`
 files are ignored unless selected explicitly.
 
+Relay ignores unknown top-level settings and reports them as warnings. Other
+valid settings still apply.
+
 ### Named Presets
 
 A preset is a named group of default settings in `config.toml`. An administrator
@@ -148,11 +151,16 @@ Run `nemo-relay config` to set up Relay interactively:
 2. Review and save the user `config.toml`.
 3. Choose whether to continue to the plugin editor.
 
-The base `config.toml` stores the agent settings. Select **Yes** at the plugin
-prompt to configure optional Relay components and save them separately in
-`plugins.toml`. Setup writes the XDG user configuration. When the top-level
-command receives `--config path/to/config.toml`, the plugin editor instead uses
-the sibling `path/to/plugins.toml`, matching runtime selection.
+The wizard keeps the settings for agents that remain selected, including custom
+commands, and preserves shared preset selectors and definitions. Newly selected
+agents use the command from the resolved configuration or the agent's default
+executable. Deselecting an agent removes its direct configuration from the user
+file. To change a launcher command, use `nemo-relay config edit`.
+
+Select **Yes** at the plugin prompt to configure optional Relay components and
+save them separately in `plugins.toml`. Setup writes the XDG user configuration.
+When the top-level command receives `--config path/to/config.toml`, the plugin
+editor instead uses the sibling `path/to/plugins.toml`, matching runtime selection.
 
 Plugin files use the same file-level precedence order:
 explicit-or-user, then the system file. An

@@ -59,7 +59,7 @@ Pass this to `LlmStreamCallExecuteParams::borrowed_collector` to avoid copying e
 
 <pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate_stream(&amp;self, stream: <a href=\"../../middleware/struct-llmjsonstream\">LlmJsonStream</a>) -&gt; <a href=\"../../middleware/struct-llmjsonstream\">LlmJsonStream</a>"}} /></pre>
 
-Reports an error right after the source forwards an Anthropic `error` event.
+Reports provider errors and rejects EOF before Anthropic's final `message_stop` event.
 
 #### `collector`
 
@@ -76,6 +76,10 @@ Reports an error right after the source forwards an Anthropic `error` event.
 ### `impl StreamingCodec for GeminiGenerateContentStreamingCodec`
 
 <pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../trait-streamingcodec\">StreamingCodec</a> for <a href=\"../../../nemo-relay-codecs/gemini_generate_content/struct-geminigeneratecontentstreamingcodec\">GeminiGenerateContentStreamingCodec</a>"}} /></pre>
+
+#### `validate_stream`
+
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate_stream(&amp;self, stream: <a href=\"../../middleware/struct-llmjsonstream\">LlmJsonStream</a>) -&gt; <a href=\"../../middleware/struct-llmjsonstream\">LlmJsonStream</a>"}} /></pre>
 
 #### `collector`
 
@@ -113,7 +117,7 @@ Reports an error right after the source forwards an Anthropic `error` event.
 
 <pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate_stream(&amp;self, stream: <a href=\"../../middleware/struct-llmjsonstream\">LlmJsonStream</a>) -&gt; <a href=\"../../middleware/struct-llmjsonstream\">LlmJsonStream</a>"}} /></pre>
 
-Forwards a provider error chunk before reporting its error on the next poll.
+Reports provider errors and rejects EOF before every observed choice has finished.
 
 #### `collector`
 

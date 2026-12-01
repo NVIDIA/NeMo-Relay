@@ -238,7 +238,8 @@ The command reads the provider from the effective configuration, including a
 file passed with `--config`. `--config` is a global option, so put it before
 `auth`, for example `nemo-relay --config path/to/config.toml auth login`. When
 both providers have an `oidc` section with different values, add
-`--provider openai` or `--provider anthropic`.
+`--provider openai` or `--provider anthropic`. For issuer, client ID, and
+scope overrides, refer to [Auth Options](/nemo-relay-cli/command-reference#auth-options).
 
 The command signs in through the browser with an OAuth 2.0 authorization code
 and PKCE. It listens on `http://127.0.0.1:<port>/callback`, opens the issuer's
@@ -264,8 +265,10 @@ The issuer must offer the device grant to the client.
 or `~/.config/nemo-relay/oidc/` otherwise. On Windows, Relay falls back to
 `USERPROFILE` when `HOME` is unavailable. There is one file for each issuer,
 client ID, and scope. The gateway reads it for each authenticated managed request.
-When the access token expires within five minutes, the gateway refreshes it with
-the stored refresh token first. Refreshes from several processes run one at a
+The gateway refreshes the access token shortly before expiry using the stored
+refresh token. The refresh window is the smaller of five minutes and half the
+token's issued lifetime. Sign-ins saved by earlier Relay versions adopt the new
+window after their next refresh. Refreshes from several processes run one at a
 time, so a rotated refresh token is never used twice. Because the gateway reads
 the stored sign-in for each request, the token's real expiry applies, and
 `nemo-relay auth logout` takes effect on the next request.
@@ -377,7 +380,7 @@ Sideband attachment routes use `openai_base_url`. Relay never adds
 its own provider credentials to these requests. It keeps the caller's provider
 credential by default. With a custom `openai_base_url`, Relay removes recognized
 ChatGPT tokens and `chatgpt-account-id`. Refer to
-[Known Issues in 0.11.0](/about-nemo-relay/release-notes#known-issues-in-0110)
+[Known Issues in 1.0.0](/about-nemo-relay/release-notes#known-issues-in-100)
 before routing a ChatGPT voice sideband through a custom OpenAI upstream.
 
 ## Passthrough Requests and Redirects

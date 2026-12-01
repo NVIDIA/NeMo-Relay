@@ -194,7 +194,7 @@ Run `nemo_relay.llm.execute` and decode the returned response type.
 ### `llm_stream_execute`
 
 ```python
-async def llm_stream_execute(name: str, request: LLMRequest, func: Callable[[LLMRequest], AsyncIterator[TResponseChunk]], collector: Callable[[TResponseChunk], None], finalizer: Callable[[], TResponse], chunk_json_codec: Codec[TResponseChunk], response_json_codec: Codec[TResponse], *, handle: ScopeHandle | None = None, attributes: LLMAttributes | None = None, data: Json | None = None, metadata: Json | None = None, model_name: str | None = None, codec: LlmCodec | None = None, response_codec: LlmResponseCodec | None = None, execution_options: ExecutionOptions | None = None, execution_context: llm.LlmApplicationExecutionContext | None = None) -> LlmStream
+async def llm_stream_execute(name: str, request: LLMRequest, func: Callable[[LLMRequest], AsyncIterator[TResponseChunk]], collector: Callable[[TResponseChunk], None | Awaitable[None]], finalizer: Callable[[], TResponse | Awaitable[TResponse]], chunk_json_codec: Codec[TResponseChunk], response_json_codec: Codec[TResponse], *, handle: ScopeHandle | None = None, attributes: LLMAttributes | None = None, data: Json | None = None, metadata: Json | None = None, model_name: str | None = None, codec: LlmCodec | None = None, response_codec: LlmResponseCodec | None = None, execution_options: ExecutionOptions | None = None, execution_context: llm.LlmApplicationExecutionContext | None = None) -> LlmStream
 ```
 
 Run `nemo_relay.llm.stream_execute` with typed chunks and final output.

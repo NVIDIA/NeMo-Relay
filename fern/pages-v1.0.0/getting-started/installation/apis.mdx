@@ -34,10 +34,11 @@ Continue with the [Node.js Quick Start](/getting-started/quick-start/nodejs).
 
 ## Rust
 
-Requires a Cargo project (`cargo init` for a new project); building requires a
-Rust toolchain and Buf 1.75.0 or newer on `PATH`, or selected
-through `BUF`. Cargo supplies `protoc` automatically. The first build needs
-access to the Buf Schema Registry to download the locked validation schema.
+Run `cargo init` if you need to create a Cargo project. Building requires
+Rust 1.95 or later, the Protocol Buffers compiler (`protoc`) 31.1 or later,
+and Buf 1.75.0 or later. Install `protoc` and Buf on `PATH`, or set `PROTOC`
+and `BUF` to their executable paths. The first build needs access to the Buf
+Schema Registry to download the locked validation schema.
 
 ```bash
 cargo add nemo-relay
@@ -59,6 +60,8 @@ supported Python version and
 
 On supported x64 and ARM64 Linux systems, npm automatically installs the native
 package for the host C library, including the musl package on Alpine Linux.
+The GNU native package targets glibc 2.17 or newer. The installed Node.js
+runtime has its own platform requirements.
 
 ## Python Installation Alternatives
 

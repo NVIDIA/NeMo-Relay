@@ -16,11 +16,11 @@ options accepted by your installed version.
 | --- | --- | --- |
 | `claude`, `codex`, `pi` | Launch the selected coding agent through Relay. | [Claude Code](/nemo-relay-cli/claude-code), [Codex](/nemo-relay-cli/codex), [pi](/nemo-relay-cli/pi) |
 | `run` | Launch an explicitly selected agent or command. | [Run Syntax](#run-syntax) |
-| `config` | Run setup or edit CLI configuration. | [Configuration](/nemo-relay-cli/configuration) |
+| `config` | Run setup, edit, or reset CLI configuration. | [Configuration](/nemo-relay-cli/configuration), [Reset User Configuration](#reset-user-configuration) |
 | `plugins` | Edit configuration and manage discoverable plugins. | [Configure](/configure-plugins/plugin-configuration-files), [Manage](/configure-plugins/discoverable-plugins) |
 | `install`, `uninstall` | Manage persistent coding-agent integrations. | [Manage Persistent Integrations](/nemo-relay-cli/plugin-installation) |
 | `integrations refresh` | Refresh Relay-managed integrations after upgrading. | [Refresh Installed Integrations](/nemo-relay-cli/plugin-installation#refresh-installed-integrations) |
-| `auth` | Sign in, obtain a token, or remove an OIDC sign-in. | [Provider Authentication](/nemo-relay-cli/authentication#sign-in-with-openid-connect) |
+| `auth` | Sign in, obtain a token, or remove an OIDC sign-in. | [Provider Authentication](/nemo-relay-cli/authentication#sign-in-with-openid-connect), [Auth Options](#auth-options) |
 | `doctor` | Check configuration, integrations, and configured destinations. | [Troubleshoot the CLI](/nemo-relay-cli/troubleshooting) |
 | `agents` | List supported and detected coding agents. | [Support Matrix](/reference/support-matrix) |
 | `gateway` | Start or stop a standalone gateway. | [Gateway Lifecycle](#gateway-lifecycle) |
@@ -34,7 +34,42 @@ With no subcommand or server-specific options, `nemo-relay` opens first-time
 setup when no configuration exists. Once configured, it runs a health check.
 Use `nemo-relay config` to reopen setup.
 
+## Reset User Configuration
+
+`nemo-relay config --reset` deletes the [user `config.toml`](/nemo-relay-cli/configuration#shared-configuration)
+without prompting. To remove only one agent's settings, pass its name, for
+example `nemo-relay config codex --reset`. The accepted names are `claude`
+(also `claude-code`), `codex`, and `pi`.
+
+The reset always targets the user file, even if you pass `--config PATH`.
+Run `nemo-relay config` to open setup again.
+
+## Auth Options
+
+`nemo-relay auth login`, `nemo-relay auth token`, and `nemo-relay auth logout`
+accept the same OIDC source options.
+
+- `--provider openai` or `--provider anthropic` selects an OIDC provider from
+  the effective configuration.
+- `--issuer URL` and `--client-id ID` select an explicit OIDC issuer and OAuth
+  client. Pass both together to use them in place of the configured provider.
+- `--scope "SCOPES"` overrides the space-separated scope string. It defaults
+  to the selected provider's configured scope, or `openid offline_access`
+  when you pass an explicit issuer and client ID.
+
+Relay stores sign-ins by issuer, client ID, and scope string. Use the same
+values with `auth token` or `auth logout` to select the sign-in created by
+`auth login`. For the gateway to use that sign-in, configure the provider
+with the same values. Refer to
+[Sign In With OpenID Connect](/nemo-relay-cli/authentication#sign-in-with-openid-connect)
+for setup and login-specific options.
+
 ## Run Syntax
+
+After the agent exits, Relay preserves its exit code even if gateway shutdown
+reports an exporter delivery failure. Relay logs shutdown failures separately.
+The wrapper waits up to three seconds for gateway shutdown. If exporter cleanup
+exceeds that limit, Relay stops waiting and exits; pending telemetry can be lost.
 
 Use an explicit executable after `--`:
 
@@ -112,7 +147,10 @@ tree, so a gateway failure cannot leave an agent running without its private
 gateway and hook configuration. Interactive Unix launches transfer foreground
 terminal ownership and preserve Ctrl-C and Ctrl-Z job control. Non-interactive
 Unix launches forward termination signals to the complete agent process tree
-before Relay removes the injected configuration.
+before Relay removes the injected configuration. A separate Unix watchdog detects
+when Relay exits, including after SIGKILL or a crash, and terminates the agent's
+process group and removes its temporary hook and plugin directories. Descendants
+that deliberately leave the owned process group are outside this cleanup boundary.
 
 For Claude Code and Codex, transparent mode leaves the caller's source settings,
 selected profile, and installed plugin state unchanged. A process marker makes
@@ -160,3 +198,7 @@ Use `nemo-relay completions --install` to install completions for the shell
 identified by `SHELL`, or specify the shell explicitly with
 `nemo-relay completions zsh --install`. The command prints the installed file
 path.
+
+Fish completions use `$XDG_CONFIG_HOME/fish/completions` when `XDG_CONFIG_HOME`
+is nonempty, or `$HOME/.config/fish/completions` otherwise. `nemo-relay doctor`
+checks the same directory.

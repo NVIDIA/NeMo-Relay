@@ -149,6 +149,14 @@ enabled plugins when the gateway starts. Use `plugins list`, `plugins inspect`,
 and `plugins validate` to review current state and diagnostics. Use `disable`
 or `remove` to stop loading a registered plugin.
 
+After enabling a native plugin with an unsupported API, Relay warns that it
+cannot load. `plugins validate` reports unsupported native APIs and worker
+protocols for both registered IDs and manifest paths and exits with status 1.
+A completed JSON validation report lists compatibility errors in `data.errors`.
+If a registered plugin has both a compatibility error and a configuration
+schema error, the JSON response omits `data` and puts both reasons in
+`error.message`.
+
 `plugins list` and `plugins inspect` calculate current validation and policy
 status in memory and do not write `.dynamic-plugins.json`. `plugins validate`
 persists its result for a registered plugin; `add`, `enable`, `disable`, and
@@ -219,7 +227,9 @@ trusted_public_keys = ["ed25519:<base64-public-key>"]
 ```
 
 `startup = "required"` makes lifecycle preflight failures for an enabled plugin
-fatal. When a policy field is omitted, the host defaults to `startup =
+fatal. If an enabled optional plugin uses an unsupported native API or worker
+protocol, the gateway logs an error at the default log level and continues
+without the plugin. When a policy field is omitted, the host defaults to `startup =
 "required"` and `attestation = "signature_required"`. An unsigned dynamic
 plugin is therefore refused unless you sign its artifact and configure a
 trusted public key, or explicitly select `integrity_only` or

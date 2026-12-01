@@ -154,6 +154,13 @@ Claude Code installation with:
 nemo-relay integrations refresh
 ```
 
+This command skips Pi extensions. To update a personal Relay-managed Pi
+extension, run `nemo-relay install pi`. Then restart Pi. For help with edited
+files or manual installations, refer to
+[Update the Extension](/nemo-relay-cli/pi#update-the-extension).
+For managed daemon bundles, follow
+[Upgrade and Roll Back](/daemon/operations#upgrade-and-roll-back).
+
 Refresh retires each old MCP generation, stops the authenticated Relay-owned
 sidecar, and republishes the integration from the current binary. Restart the
 affected host clients afterward. To bring a legacy custom-directory installation
@@ -496,9 +503,14 @@ integration's `host_registration` object. In that state,
 the plugin is registered.
 
 For Claude Code, doctor also validates version 2.1.121 or newer, the generated
-`alwaysLoad` MCP server, and its generation marker. A stopped sidecar remains
-informational because the next MCP process starts it. Persistent hooks wait for
-that MCP-owned gateway instead of starting it themselves.
+`alwaysLoad` MCP server, and its generation marker. Persistent hooks wait for
+the MCP process to start the shared gateway.
+
+For both hosts, the `Sidecar health` check passes when doctor verifies a running
+Relay gateway or the port is free for the next MCP process. If another service is
+listening on that port, doctor fails and reports the endpoint and, when available,
+the owning PID. Stop that service or configure another port, then rerun doctor.
+Use `--offline` to skip the live sidecar check.
 
 Use the focused plugin doctor when diagnosing one host or an installation that
 uses a custom directory:

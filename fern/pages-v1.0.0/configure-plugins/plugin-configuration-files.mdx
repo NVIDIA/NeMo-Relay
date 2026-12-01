@@ -192,7 +192,7 @@ The top-level fields are:
 |---|---|---|
 | `version` | `1` | Plugin configuration format version. Non-`1` versions fail validation by default. |
 | `components` | `[]` | Ordered plugin components to validate and activate. |
-| `policy` | warn unknown components and fields, error on unsupported values | Global host validation policy. Non-default field/value settings override the matching policy for built-in components. |
+| `policy` | `unknown_component = "warn"`, `unknown_field = "warn"`, `unsupported_value = "error"` | Global host validation policy. Non-default field/value settings override the matching policy for built-in components. |
 
 Each built-in component has:
 
@@ -201,6 +201,11 @@ Each built-in component has:
 | `kind` | Required | Registered plugin kind, such as `observability` or `adaptive`. |
 | `enabled` | `true` | Relay validates disabled components but does not initialize them. |
 | `config` | `{}` | Component-local configuration object. The shape depends on `kind`. |
+
+Enabled components must have a registered plugin kind. An unknown enabled
+kind fails validation and startup even when `policy.unknown_component` is
+`warn` or `ignore`. Disabled entries with unknown kinds are skipped; Relay
+still validates disabled components whose kinds are registered.
 
 ## Gateway Discoverable Plugin Records
 
@@ -311,7 +316,7 @@ The following table lists the available settings and defaults:
 |---|---|---|
 | `load.callback_timeouts.default_ms` | `30000` | Time limit in milliseconds for short callbacks. Use a positive integer. |
 | `load.callback_timeouts.by_name` | `{}` | Time limits for specific callback names. These replace `default_ms` for those callbacks. |
-| `load.max_message_bytes.default_bytes` | `4194304` (4 MiB) | Size limit in bytes for each sent or received message. Control RPCs also use this limit. |
+| `load.max_message_bytes.default_bytes` | `4194304` (4 MiB) | Size limit in bytes for worker RPC messages. Control RPCs also use this limit. |
 | `load.max_message_bytes.by_name` | `{}` | Size limits for specific callback names. These replace `default_bytes` for those callbacks. |
 
 Timeouts must be positive whole numbers in milliseconds. Message limits must
@@ -334,10 +339,14 @@ Tool and LLM execution intercepts, including streams, ignore
 keep their separate 30-second timeout. Refer to
 [Callback Deadlines](/build-plugins/package-discoverable-plugins#callback-deadlines).
 
-Payload limits apply to each message, including stream chunks and calls to
-continuations. They do not limit the total stream size or change model context
-limits. Relay uses the following settings in order, from highest to lowest
-priority:
+Payload limits apply to each protobuf message, including stream chunks and calls
+to continuations. LLM request intercepts and codec encoding can carry both the
+provider request and its normalized annotation. Each representation, including
+the shared RPC fields, must fit the limit. Allow room for protobuf framing and
+metadata when sizing the limit for an HTTP request body. The gateway returns
+HTTP `500` when a worker message-size failure stops the request.
+
+Relay uses the following settings in order, from highest to lowest priority:
 
 1. `NEMO_RELAY_WORKER_MAX_MESSAGE_BYTES_BY_NAME`: a JSON object, such as
    `{"input_guardrail":16777216}`.
@@ -348,7 +357,8 @@ priority:
 
 Relay sends the final limits to the worker. It rejects invalid limits. Zero
 does not mean unlimited. After changing the manifest or host environment,
-reactivate the plugin to apply the changes. For protocol details, refer to the
+reactivate the plugin to apply the changes. Limits apply per stream chunk and
+model context limits apply independently. For protocol details, refer to the
 [worker message-size contract](/build-plugins/workers/grpc-v1-protocol#configure-execution-message-size)
 in the worker protocol guide.
 
