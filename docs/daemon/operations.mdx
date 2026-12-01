@@ -300,6 +300,11 @@ re-registers after a restart, that user's requests use pass-through.
 
 ## Upgrade and Roll Back
 
+Downgrading from NeMo Relay 1.0 to 0.11 is unsupported. Use the rollback steps
+below only if both releases support the same configuration and bundle formats.
+Test your 1.0 configuration and bundles before you switch traffic. Refer to
+[Downgrades to 0.11 Are Unsupported](/reference/migration-guides#downgrades-to-011-are-unsupported).
+
 Follow these steps to upgrade the daemon and clients:
 
 <Steps>
@@ -343,10 +348,10 @@ verification with one client before reopening the deployment.
 
 </Steps>
 
-For rollback, stop affected processes and restore the previous verified binary
-and compatible service/configuration files. Keep the same persistent identities
-and validate the same bundle. Restore a compatible set of daemon and client
-binaries together.
+To roll back to a compatible release, stop the affected processes. Restore
+the previous verified binary and its service and configuration files. Keep the
+same persistent identities. Use the restored binary to validate the restored
+bundle. Restore compatible daemon and client binaries together.
 
 Use a separately named artifact for an incompatible managed-settings change.
 When a plugin configuration changes, restart affected harness sessions so a fresh
