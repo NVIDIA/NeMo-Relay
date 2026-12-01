@@ -56,7 +56,7 @@ use uuid::Uuid;
 
 use crate::convert::{
     flow_error_to_py_err, json_to_py, opt_py_to_json, opt_py_to_timestamp,
-    py_application_execution_context, py_to_json,
+    py_application_execution_context, py_to_json, py_tool_arguments_to_json,
 };
 use crate::py_callable;
 use crate::py_types::{
@@ -1141,7 +1141,7 @@ fn tool_call_execute<'py>(
     execution_options: Option<PyExecutionOptions>,
     execution_context: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args_json = py_to_json(args)?;
+    let args_json = py_tool_arguments_to_json(args)?;
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = attributes
         .map(|a| a.inner)

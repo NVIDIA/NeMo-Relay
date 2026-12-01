@@ -1410,6 +1410,12 @@ fn copy_snapshot_entry(
         return Ok(());
     }
     let destination_path = destination.join(entry.file_name());
+    // Rust can copy extended-length paths that Python cannot import with the default
+    // Windows long-path policy. Fail before launch rather than timing out in the worker.
+    #[cfg(windows)]
+    if skip_python_cache && !windows_long_paths_enabled() {
+        validate_windows_python_snapshot_path(&destination_path)?;
+    }
     let metadata =
         fs::symlink_metadata(&source_path).map_err(|error| CliError::Config(error.to_string()))?;
     let resolved = resolve_snapshot_entry(&source_path, &metadata)?;
@@ -1454,6 +1460,59 @@ fn copy_snapshot_entry(
         budget,
         "runtime file",
     )
+}
+
+#[cfg(windows)]
+fn windows_long_paths_enabled() -> bool {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW,
+    };
+    use windows_sys::core::w;
+
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let mut enabled = 0_u32;
+        let mut size = std::mem::size_of_val(&enabled) as u32;
+        // SAFETY: The key/value strings are NUL-terminated and the writable buffer
+        // and its size describe a DWORD. The predefined key does not need closing.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                w!("SYSTEM\\CurrentControlSet\\Control\\FileSystem"),
+                w!("LongPathsEnabled"),
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                (&mut enabled as *mut u32).cast(),
+                &mut size,
+            )
+        };
+        status == ERROR_SUCCESS && enabled == 1
+    })
+}
+
+#[cfg(windows)]
+fn validate_windows_python_snapshot_path(path: &Path) -> Result<(), CliError> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let mut length = path.as_os_str().encode_wide().count();
+    // canonicalize adds a verbatim prefix. Python's import machinery also uses
+    // ordinary DOS/UNC paths, so measure the path without that prefix.
+    if let Some(std::path::Component::Prefix(prefix)) = path.components().next() {
+        match prefix.kind() {
+            std::path::Prefix::VerbatimDisk(_) => length -= 4,
+            std::path::Prefix::VerbatimUNC(_, _) => length -= 6,
+            _ => {}
+        }
+    }
+    if length >= 260 {
+        return Err(CliError::Config(format!(
+            "Python worker activation snapshot path too long ({length} UTF-16 code units; Windows MAX_PATH is 260 including the terminator): {}. Set {ACTIVATION_SNAPSHOT_DIR_ENV} to a shorter directory (for example C:\\rt), or enable Windows long paths (LongPathsEnabled) and restart Relay",
+            path.display()
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(unix)]

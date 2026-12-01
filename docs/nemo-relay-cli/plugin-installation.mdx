@@ -374,6 +374,22 @@ snapshot budget error, remove unrelated files from the manifest or load-target
 directory, flatten deeply nested directories, or reduce the managed Python
 environment before retrying.
 
+On Windows with long paths disabled (`LongPathsEnabled = 0`), copied Python
+environments must use paths within the Windows `MAX_PATH` limit. This limit is
+260 UTF-16 code units, including the null character at the end of the path.
+If a path exceeds this limit, Relay reports it before it starts the worker.
+
+To fix this error, set `NEMO_RELAY_PLUGIN_SNAPSHOT_DIR` to a short, writable
+directory. Choose a directory outside the plugin and its managed environment.
+For example, run this command in PowerShell before you start Relay:
+
+```powershell
+$env:NEMO_RELAY_PLUGIN_SNAPSHOT_DIR = 'C:\rt'
+```
+
+Relay stores activation snapshots in this directory. You can also enable Windows
+long paths. Restart Relay after you change either setting.
+
 To explicitly stop the managed shared gateway, first close active MCP clients,
 then run:
 

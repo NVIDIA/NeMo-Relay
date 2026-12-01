@@ -158,11 +158,14 @@ defaults before it validates and registers behavior. Keeping one checked default
 beside each typed configuration structure prevents the schema, validator, and runtime
 from silently interpreting omitted fields differently.
 
-The Rust worker intentionally uses a permissive schema with
-`additionalProperties: true`, then reports unknown keys from its validation hook as
-warnings. This demonstrates a warning-based migration policy. Do not copy the strict
-schema into that worker unless unknown keys should become activation errors; the schema
-and validator must express the same operator contract.
+The native Rust, Rust worker, and Python worker examples reject unknown keys at the
+top level and inside each feature group. Their schemas use
+`additionalProperties: false`. Their validation hooks return errors that name the
+unknown field, such as `requests.mod`. This stops a misspelled setting from silently
+using its default value.
+
+Custom plugins can return warnings for unknown keys. Their schemas and validation
+hooks must describe the same behavior.
 
 ## Write Diagnostics for the Operator
 

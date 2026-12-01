@@ -17895,7 +17895,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-## ws - 8.21.3
+## ws - 8.23.1
 **Repository URL**: https://github.com/websockets/ws
 **License Type(s)**: MIT
 ### License: https://spdx.org/licenses/MIT.html
