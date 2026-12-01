@@ -42,6 +42,23 @@ pub(crate) fn owns_gateway_provider(provider: &str) -> bool {
     provider == "openai.responses"
 }
 
+// Title generation has its own session id but sends no lifecycle hooks. Only the explicit
+// Codex operation marker identifies this side request; prompt/schema heuristics are ambiguous.
+pub(crate) fn is_thread_title_request(headers: &HeaderMap) -> bool {
+    let mut values = headers.get_all("x-codex-turn-metadata").iter();
+    let Some(value) = values.next() else {
+        return false;
+    };
+    if values.next().is_some() {
+        return false;
+    }
+    value
+        .to_str()
+        .ok()
+        .and_then(|value| serde_json::from_str::<Value>(value).ok())
+        .is_some_and(|metadata| metadata["thread_source"] == "thread_title")
+}
+
 // Codex sends the hook-compatible root session id in Responses client metadata while retaining
 // the rollout/thread id as `prompt_cache_key`. Prefer the shared session id so root and subagent
 // provider traffic joins the hook session, then keep the prompt-cache fallback for older clients.

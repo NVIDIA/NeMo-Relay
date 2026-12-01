@@ -3,6 +3,31 @@
 
 use super::*;
 
+#[test]
+fn thread_title_request_requires_one_explicit_operation_marker() {
+    let mut headers = HeaderMap::new();
+    assert!(!is_thread_title_request(&headers));
+    for metadata in [
+        "not-json",
+        "null",
+        "[]",
+        r#"{"thread_source":null}"#,
+        r#"{"thread_source":"cli"}"#,
+        r#"{"thread_source":"subagent"}"#,
+        r#"{"thread_source":"future_operation"}"#,
+        r#"{"thread_source":"thread_title "}"#,
+        r#"{"nested":{"thread_source":"thread_title"}}"#,
+    ] {
+        headers.insert("x-codex-turn-metadata", metadata.parse().unwrap());
+        assert!(!is_thread_title_request(&headers), "{metadata}");
+    }
+    let title = r#"{"thread_source":"thread_title","turn_id":"title-turn"}"#;
+    headers.insert("x-codex-turn-metadata", title.parse().unwrap());
+    assert!(is_thread_title_request(&headers));
+    headers.append("x-codex-turn-metadata", title.parse().unwrap());
+    assert!(!is_thread_title_request(&headers));
+}
+
 fn codex_session_event(session_id: &str, payload: Value, metadata: Value) -> SessionEvent {
     SessionEvent {
         session_id: session_id.into(),

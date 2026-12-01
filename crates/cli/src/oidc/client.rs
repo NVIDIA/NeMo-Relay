@@ -84,18 +84,26 @@ impl OidcClient {
     pub(crate) async fn discover(source: &OidcSource) -> Result<Self, CliError> {
         let issuer = source.issuer();
         let origin = secure_origin(issuer)?;
+        let discovery_failure = |source| SignInError::DiscoveryFailed {
+            issuer: issuer.to_owned(),
+            source,
+        };
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(HTTP_TIMEOUT)
-            .build()?;
-        let discovery: Discovery = http
-            .get(format!("{issuer}/.well-known/openid-configuration"))
-            .header(ACCEPT, "application/json")
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+            .build()
+            .map_err(discovery_failure)?;
+        let discovery = async {
+            http.get(format!("{issuer}/.well-known/openid-configuration"))
+                .header(ACCEPT, "application/json")
+                .send()
+                .await?
+                .error_for_status()?
+                .json::<Discovery>()
+                .await
+        }
+        .await
+        .map_err(discovery_failure)?;
         if discovery.issuer.trim_end_matches('/') != issuer {
             return Err(auth_error(format!(
                 "{issuer} published discovery for a different issuer"
@@ -189,30 +197,41 @@ impl OidcClient {
         scope: &str,
         mut show: impl FnMut(String),
     ) -> Result<Session, CliError> {
-        let endpoint = self.device_endpoint.as_deref().ok_or_else(|| {
-            auth_error(format!(
-                "{} does not offer device sign-in (no device_authorization_endpoint)",
-                self.issuer
-            ))
-        })?;
+        let endpoint =
+            self.device_endpoint
+                .as_deref()
+                .ok_or_else(|| SignInError::NotCompleted {
+                    detail: format!(
+                        "{} does not offer device sign-in (no device_authorization_endpoint)",
+                        self.issuer
+                    ),
+                })?;
+        let device_request_failure = |source| SignInError::DeviceRequestFailed {
+            issuer: self.issuer.clone(),
+            source,
+        };
         let response = self
             .post(
                 endpoint,
                 &[("client_id", &self.client_id), ("scope", scope)],
             )
-            .await?;
+            .await
+            .map_err(device_request_failure)?;
         let status = response.status();
         if !status.is_success() {
             let detail = response.json::<OAuthError>().await.map_or_else(
                 |_| format!("HTTP {status}"),
                 |error| describe(&error.error, error.error_description.as_deref()),
             );
-            return Err(auth_error(format!(
-                "{} refused the device sign-in: {detail}",
-                self.issuer
-            )));
+            let detail = format!("{} refused the device sign-in: {detail}", self.issuer);
+            return Err(if status.is_server_error() {
+                SignInError::TemporarilyUnavailable(detail)
+            } else {
+                SignInError::NotCompleted { detail }
+            }
+            .into());
         }
-        let start: DeviceStart = response.json().await?;
+        let start: DeviceStart = response.json().await.map_err(device_request_failure)?;
         show(format!(
             "To sign in, open {} and enter the code {}.",
             start
@@ -240,10 +259,11 @@ impl OidcClient {
                 tokio::time::Instant::now() + unit.saturating_mul(saturating_u32(interval));
             if next_poll >= deadline {
                 return Err(match last_unavailable {
-                    Some(detail) => auth_error(format!(
+                    Some(detail) => SignInError::TemporarilyUnavailable(format!(
                         "could not complete device sign-in with {} ({detail}); try again later",
                         self.issuer
-                    )),
+                    ))
+                    .into(),
                     None => device_failure("expired_token", "expired_token"),
                 });
             }
@@ -290,12 +310,16 @@ impl OidcClient {
             {
                 Err(login_required(&self.issuer))
             }
-            Grant::Refused { detail: error, .. } | Grant::Unavailable(error) => {
-                Err(auth_error(format!(
-                    "{} could not refresh the sign-in ({error}); try again later",
-                    self.issuer
-                )))
+            Grant::Refused { detail, .. } => Err(SignInError::RefreshRejected {
+                issuer: self.issuer.clone(),
+                detail,
             }
+            .into()),
+            Grant::Unavailable(error) => Err(SignInError::TemporarilyUnavailable(format!(
+                "{} could not refresh the sign-in ({error}); try again later",
+                self.issuer
+            ))
+            .into()),
         }
     }
 
@@ -373,15 +397,18 @@ impl OidcClient {
         }
     }
 
-    async fn post(&self, url: &str, form: &[(&str, &str)]) -> Result<reqwest::Response, CliError> {
-        Ok(self
-            .http
+    async fn post(
+        &self,
+        url: &str,
+        form: &[(&str, &str)],
+    ) -> Result<reqwest::Response, reqwest::Error> {
+        self.http
             .post(url)
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
             .header(ACCEPT, "application/json")
             .body(encode_form(form))
             .send()
-            .await?)
+            .await
     }
 
     /// A refresh reply may omit `refresh_token`; the earlier one then stays valid.
@@ -393,9 +420,11 @@ impl OidcClient {
     ) -> Result<Session, CliError> {
         let access_token = reply
             .access_token
-            .ok_or_else(|| auth_error("the issuer returned no access token".into()))?;
-        let expires_in = reply.expires_in.ok_or_else(|| {
-            auth_error("the issuer returned an access token without expires_in".into())
+            .ok_or_else(|| SignInError::NotCompleted {
+                detail: "the issuer returned no access token".into(),
+            })?;
+        let expires_in = reply.expires_in.ok_or_else(|| SignInError::NotCompleted {
+            detail: "the issuer returned an access token without expires_in".into(),
         })?;
         Ok(Session {
             issuer: self.issuer.clone(),
@@ -443,11 +472,14 @@ fn saturating_u32(value: u64) -> u32 {
 }
 
 fn device_failure(code: &str, detail: &str) -> CliError {
-    auth_error(match code {
-        "expired_token" => "the sign-in code expired; run the login again".into(),
-        "access_denied" => "the sign-in was declined".into(),
-        _ => format!("the sign-in was not completed: {detail}"),
-    })
+    match code {
+        "expired_token" => SignInError::DeviceCodeExpired,
+        "access_denied" => SignInError::Declined,
+        _ => SignInError::NotCompleted {
+            detail: detail.into(),
+        },
+    }
+    .into()
 }
 
 /// The error codes that RFC 6749 and RFC 7009 define for a revocation request.

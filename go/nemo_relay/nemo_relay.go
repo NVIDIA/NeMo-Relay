@@ -30,6 +30,7 @@ package nemo_relay
 /*
 #cgo LDFLAGS: -L${SRCDIR}/../../target/release -L${SRCDIR}/../../target/debug -lnemo_relay_ffi
 #cgo windows LDFLAGS: -luserenv -lntdll -lws2_32 -ladvapi32 -lbcrypt
+#cgo linux LDFLAGS: -lgcc_s -lutil -lrt -lpthread -lm -ldl
 #include <stdint.h>
 extern const uint64_t* nemo_relay_last_error_cause_ids(uintptr_t*);
 #include <stdbool.h>
