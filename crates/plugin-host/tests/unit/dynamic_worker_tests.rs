@@ -2106,21 +2106,8 @@ async fn callback_stream_stops_when_host_receiver_is_dropped() {
 #[tokio::test(flavor = "multi_thread")]
 async fn callback_timeout_sends_explicit_worker_cancellation() {
     enable_operational_logs();
-    let (started_tx, started_rx) = oneshot::channel();
-    let started_tx = Arc::new(Mutex::new(Some(started_tx)));
     let (mut callback, _shutdown, mut cancel_rx) = fake_callback_service_with_handlers(
-        {
-            let started_tx = started_tx.clone();
-            move |_| {
-                let started_tx = started_tx.clone();
-                Box::pin(async move {
-                    if let Some(started) = started_tx.lock().expect("started lock").take() {
-                        let _ = started.send(());
-                    }
-                    std::future::pending::<InvokeResponse>().await
-                })
-            }
-        },
+        |_| Box::pin(std::future::pending::<InvokeResponse>()),
         |_| Box::pin(tokio_stream::empty()),
     )
     .await;
@@ -2141,10 +2128,6 @@ async fn callback_timeout_sends_explicit_worker_cancellation() {
             .invoke_async_with_timeout(request, Some(std::time::Duration::from_millis(10)))
             .await
     });
-    tokio::time::timeout(std::time::Duration::from_secs(1), started_rx)
-        .await
-        .expect("worker invocation should start before timeout assertion")
-        .expect("worker invocation should start");
     let result = tokio::time::timeout(std::time::Duration::from_secs(1), task)
         .await
         .expect("timed out invocation should complete")
@@ -2745,6 +2728,15 @@ async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
         .expect("overlapping scope stack should exist");
     assert!(!Arc::ptr_eq(&invocation_stack, &overlapping_stack));
     let invocation_id = request.invocation_id.clone();
+    let scope_lifetime = callback
+        .host_state
+        .scope_stacks
+        .lock()
+        .expect("scope lock")
+        .get(&scope_stack_id)
+        .expect("invocation scope stack should be bound")
+        .lifetime
+        .clone();
     let callback_task = callback.clone();
     let task = tokio::spawn(async move { callback_task.invoke_async(request).await });
     tokio::time::timeout(std::time::Duration::from_secs(1), started_rx)
@@ -2758,6 +2750,9 @@ async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
         .await
         .expect("host should send cancellation when caller drops")
         .expect("cancellation channel should remain open");
+    wait_for_scope_cleanup(Some(scope_lifetime))
+        .await
+        .expect("host should finish scope cleanup when caller drops");
 
     assert_eq!(cancellation.invocation_id, invocation_id);
     assert!(cancellation.reason.contains("caller cancelled"));

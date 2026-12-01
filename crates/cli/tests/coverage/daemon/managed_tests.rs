@@ -448,6 +448,85 @@ fn write_is_create_only_and_existing_exact_bundle_is_not_rewritten() {
 }
 
 #[test]
+fn older_bundle_reports_replacement_steps_without_rewriting_it() {
+    let directory = tempdir().unwrap();
+    let root = directory.path().join("old-bundle");
+    let spec = spec([
+        ManagedAgent::Codex,
+        ManagedAgent::ClaudeCode,
+        ManagedAgent::Pi,
+    ]);
+    let mut old = render_bundle(&spec).unwrap();
+    // Model an internally consistent v1 bundle from before Claude gateway hints.
+    let settings = old
+        .artifacts
+        .iter_mut()
+        .find(|artifact| artifact.path == "claude-code/settings-v1/managed-settings.json")
+        .unwrap();
+    let mut value: Value = serde_json::from_slice(&settings.bytes).unwrap();
+    assert!(
+        value["env"]
+            .as_object_mut()
+            .unwrap()
+            .remove("CLAUDE_CODE_GATEWAY_HINT_HEADERS")
+            .is_some()
+    );
+    settings.bytes = json_bytes(&value).unwrap();
+    let mut manifest: ManagedManifest = serde_json::from_slice(&old.manifest).unwrap();
+    let entry = manifest
+        .artifacts
+        .iter_mut()
+        .find(|artifact| artifact.path == settings.path)
+        .unwrap();
+    entry.byte_length = settings.bytes.len() as u64;
+    entry.sha256 = sha256_hex(&settings.bytes);
+    old.manifest = json_bytes(&manifest).unwrap();
+    let old_digest = rendered_bundle_digest(&old);
+    let before = old
+        .artifacts
+        .iter()
+        .map(|artifact| (artifact.path, artifact.bytes.clone()))
+        .chain(std::iter::once((MANIFEST_FILE, old.manifest.clone())))
+        .collect::<Vec<_>>();
+    std::fs::create_dir(&root).unwrap();
+    write_rendered_bundle(&root, old).unwrap();
+
+    let refresh_error = refresh_bundle(&root, &old_digest).unwrap_err().to_string();
+    let reuse_error = write_new_bundle(&root, &spec).unwrap_err().to_string();
+    assert_eq!(refresh_error, reuse_error);
+    for guidance in [
+        "different Relay release or modified",
+        "nemo-relay daemon managed-bundle --output <new-directory>",
+        "same daemon address, dispatcher command, platform, and agents",
+        "update agent launch paths",
+        "provision its new SHA-256 separately",
+        "cannot be regenerated in place",
+    ] {
+        assert!(refresh_error.contains(guidance), "{refresh_error}");
+    }
+    let report = crate::doctor::collect_managed_bundle_report(&root, &old_digest);
+    assert_eq!(report.managed_bundle.status, crate::doctor::Status::Fail);
+    assert_eq!(report.managed_bundle.details, refresh_error);
+    for json in [false, true] {
+        assert_eq!(
+            crate::doctor::run_managed_bundle_doctor(&root, &old_digest, json).unwrap(),
+            std::process::ExitCode::FAILURE
+        );
+    }
+    for (path, bytes) in before {
+        assert_eq!(std::fs::read(root.join(path)).unwrap(), bytes, "{path}");
+    }
+
+    let replacement = directory.path().join("replacement-bundle");
+    let new_digest = write_new_bundle(&replacement, &spec).unwrap();
+    assert_ne!(old_digest, new_digest);
+    let token = credential();
+    let _environment = managed_environment(&token);
+    refresh_bundle(&replacement, &new_digest).unwrap();
+    assert!(refresh_bundle(&replacement, &old_digest).is_err());
+}
+
+#[test]
 fn managed_refresh_is_validation_only() {
     let directory = tempdir().unwrap();
     let root = directory.path().join("bundle");

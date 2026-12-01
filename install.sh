@@ -18,7 +18,10 @@ Usage:
 
 Environment:
   NEMO_RELAY_VERSION   Release to install, for example 0.5.0 or v0.5.0.
-                       Defaults to the latest stable release.
+                       Defaults to the latest stable release. Set it to skip
+                       the GitHub API request and avoid its rate limit.
+  GH_TOKEN            GitHub token to use when finding the latest release.
+                       Set it to use a higher API rate limit on shared networks.
 
 Options:
   --install-dir DIR    Destination directory (default: $HOME/.local/bin on Unix,
@@ -46,19 +49,39 @@ curl_with_timeouts() {
 }
 
 github_api_curl() {
+    # Keep error bodies so rate-limit responses can be distinguished from other failures.
     if [ -n "${GH_TOKEN:-}" ]; then
-        curl_with_timeouts \
+        curl -sSL --connect-timeout 10 --max-time 300 \
             -H 'Accept: application/vnd.github+json' \
             -H 'User-Agent: nemo-relay-install-script' \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             "$@"
     else
-        curl_with_timeouts \
+        curl -sSL --connect-timeout 10 --max-time 300 \
             -H 'Accept: application/vnd.github+json' \
             -H 'User-Agent: nemo-relay-install-script' \
             "$@"
     fi
 }
+
+get_latest_release() (
+    release_tmp=$(mktemp -d) || error "could not create a temporary directory for release lookup"
+    trap 'rm -rf "$release_tmp"' EXIT
+    trap 'exit 1' HUP INT TERM
+    status=$(github_api_curl -D "$release_tmp/headers" -o "$release_tmp/body" \
+        -w '%{http_code}' "${GITHUB_API_URL}/releases/latest") || \
+        error "could not resolve the latest stable release"
+    if [ "$status" = 429 ] || { [ "$status" = 403 ] && {
+        grep -Eiq '^x-ratelimit-remaining:[[:space:]]*0[[:space:]]*$|^retry-after:' "$release_tmp/headers" ||
+        grep -iq 'rate limit' "$release_tmp/body"
+    }; }; then
+        error "GitHub API rate limit reached; set NEMO_RELAY_VERSION to a release tag to skip the lookup, or set GH_TOKEN for authenticated requests"
+    fi
+    case "$status" in
+        2??) cat "$release_tmp/body" ;;
+        *) error "could not resolve the latest stable release" ;;
+    esac
+)
 
 has_glibc() {
     if command -v getconf >/dev/null 2>&1 && getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
@@ -133,8 +156,7 @@ fi
 
 if [ -z "$version" ]; then
     printf 'Finding the latest stable NeMo Relay release...\n'
-    release_json=$(github_api_curl \
-        "${GITHUB_API_URL}/releases/latest") || error "could not resolve the latest stable release"
+    release_json=$(get_latest_release) || exit 1
     version=$(printf '%s\n' "$release_json" | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p')
     [ -n "$version" ] || error "latest release response did not contain a tag name"
 fi

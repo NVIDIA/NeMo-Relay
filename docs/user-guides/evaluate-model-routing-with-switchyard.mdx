@@ -279,7 +279,7 @@ requires no ChatGPT or Claude subscription and no OpenAI or Anthropic API key.
 </Note>
 
 <Note title="Example version pins">
-This example was tested with Relay **0.11.1** and Switchyard plugin **0.3.2**.
+Use Relay `1.0.0` and Switchyard plugin `0.4.1` for this example.
 For current version requirements, refer to
 [Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard).
 </Note>
@@ -287,8 +287,8 @@ For current version requirements, refer to
 Install the pinned Relay version and obtain the example files:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/0.11.1/install.sh -o /tmp/install-relay.sh
-NEMO_RELAY_VERSION=0.11.1 sh /tmp/install-relay.sh
+curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0/install.sh -o /tmp/install-relay.sh
+NEMO_RELAY_VERSION=1.0.0 sh /tmp/install-relay.sh
 export PATH="$HOME/.local/bin:$PATH"
 git clone --depth 1 https://github.com/NVIDIA/NeMo-Relay.git relay-routing
 cd relay-routing/docs/user-guides/_examples/model-routing
@@ -303,7 +303,7 @@ normal user policy:
 SWITCHYARD_INSTALL_ROOT=$(mktemp -d /tmp/relay-switchyard-install.XXXXXX)
 GH_CONFIG_DIR="${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}" \
 XDG_CONFIG_HOME="$SWITCHYARD_INSTALL_ROOT" nemo-relay plugins install --user \
-  github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.3.2 --no-enable
+  github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
 SWITCHYARD_MANIFEST=$(python3.12 -c '
 import sys, tomllib
 with open(sys.argv[1], "rb") as source:
@@ -314,7 +314,7 @@ export SWITCHYARD_MANIFEST
 
 The [Relay plugin installer](/configure-plugins/discoverable-plugins#install-a-github-release-bundle)
 selects and verifies the platform bundle from
-[plugin release 0.3.2](https://github.com/NVIDIA/NeMo-Relay-Plugins/releases/tag/switchyard-plugin-0.3.2).
+[NeMo Relay Plugins releases](https://github.com/NVIDIA/NeMo-Relay-Plugins/releases).
 Keep it disabled in the installation directory; the runner enables it only in
 each comparison's configuration.
 

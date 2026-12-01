@@ -843,10 +843,9 @@ fn event_detail_result(payload: &Value, normalized_event: &str) -> Option<Value>
 /// Classify a raw hook event into one or more normalized events.
 ///
 /// Most hook events produce a single normalized event from `classify_primary`.
-/// The exception is a turn-end hook -- `Stop` for Claude Code and Codex,
-/// `turn_end` for pi -- which emits both the primary event and a `TurnEnded` so
-/// the session manager can close the turn and snapshot ATIF without closing the
-/// agent scope.
+/// Pi's `turn_end` also emits a `TurnEnded` so the session manager can close the
+/// turn and snapshot ATIF without closing the agent scope. Claude Code and Codex
+/// `Stop` hooks emit only `TurnEnded`: a closing hook must not start another turn.
 ///
 /// If the primary event is already terminal, the snapshot is skipped to avoid
 /// double-writing and accidentally recreating an empty session.
@@ -890,13 +889,23 @@ fn classify(
     {
         return vec![NormalizedEvent::HookMark(event)];
     }
-    let primary = classify_primary(payload, headers, extractor, rules, &fallback_session_id);
-    if rules
+    let is_turn_end = rules
         .turn_end
         .iter()
-        .any(|name| normalize_name(name) == normalized)
-        && !primary.is_terminal()
-    {
+        .any(|name| normalize_name(name) == normalized);
+    if is_turn_end && normalized == "stop" {
+        return vec![NormalizedEvent::TurnEnded(
+            common_session_event_with_fallback(
+                payload,
+                headers,
+                rules.kind,
+                extractor,
+                &fallback_session_id,
+            ),
+        )];
+    }
+    let primary = classify_primary(payload, headers, extractor, rules, &fallback_session_id);
+    if is_turn_end && !primary.is_terminal() {
         return vec![
             primary,
             NormalizedEvent::TurnEnded(common_session_event_with_fallback(
