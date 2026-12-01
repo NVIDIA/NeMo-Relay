@@ -7,6 +7,7 @@ import asyncio
 import base64
 import dataclasses
 import inspect
+import json
 import os
 import pickle
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
@@ -1098,6 +1099,50 @@ class BEPoint:
     y: int
 
 
+class ToListValue:
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    def tolist(self) -> object:
+        return self.value
+
+
+class EqualToListValue(ToListValue):
+    def __eq__(self, other: object) -> bool:
+        return self.value == other
+
+
+class OpaqueValue:
+    def __str__(self) -> str:
+        return "opaque"
+
+
+class RaisingToListValue:
+    def tolist(self) -> Never:
+        raise RuntimeError("broken tolist")
+
+    def __str__(self) -> str:
+        return "raising-tolist"
+
+
+class CircularToListValue:
+    def tolist(self) -> object:
+        return self
+
+
+class RaisingStrValue:
+    def __str__(self) -> Never:
+        raise RuntimeError("broken str")
+
+
+@dataclasses.dataclass
+class RaisingStrDataclass:
+    value: object
+
+    def __str__(self) -> Never:
+        raise RuntimeError("broken str")
+
+
 class TestBestEffortAnyCodec:
     """Tests for BestEffortAnyCodec round-trip and from_json edge cases."""
 
@@ -1126,6 +1171,89 @@ class TestBestEffortAnyCodec:
         restored = codec.from_json(codec.to_json(DefaultedNullableArguments(None)))
 
         assert restored == DefaultedNullableArguments("fallback")
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            pytest.param(NestedResult(ToListValue([1, 2])), {"value": [1, 2]}, id="tolist-list"),
+            pytest.param(NestedResult(ToListValue(True)), {"value": True}, id="tolist-scalar"),
+            pytest.param(NestedResult({"b", "a"}), {"value": ["a", "b"]}, id="set"),
+            pytest.param(NestedResult(frozenset({"b", "a"})), {"value": ["a", "b"]}, id="frozenset"),
+            pytest.param(NestedResult(OpaqueValue()), {"value": "opaque"}, id="object"),
+            pytest.param(
+                NestedResult({"items": [ToListValue([1, 2]), OpaqueValue()]}),
+                {"value": {"items": [[1, 2], "opaque"]}},
+                id="nested",
+            ),
+        ],
+    )
+    def test_dataclass_non_json_leaves_are_coerced(self, value: object, expected: Json) -> None:
+        encoded = cast(JsonObject, self.codec.to_json(value))
+
+        json.dumps(encoded)
+        assert encoded == {
+            "__nv_dataclass__": f"{NestedResult.__module__}.{NestedResult.__qualname__}",
+            "data": expected,
+        }
+
+    def test_dataclass_json_fast_path_preserves_tuple(self) -> None:
+        encoded = cast(JsonObject, self.codec.to_json(NestedResult((0, 1))))
+
+        assert encoded["data"] == {"value": (0, 1)}
+        assert isinstance(cast(JsonObject, encoded["data"])["value"], tuple)
+
+    def test_dataclass_raising_tolist_uses_string(self) -> None:
+        encoded = cast(JsonObject, self.codec.to_json(NestedResult(RaisingToListValue())))
+
+        json.dumps(encoded)
+        assert encoded["data"] == {"value": "raising-tolist"}
+
+    def test_dataclass_failed_leaf_coercion_uses_tagged_string(self) -> None:
+        encoded = cast(JsonObject, self.codec.to_json(NestedResult(CircularToListValue())))
+
+        assert encoded["__nv_fallback_str__"] == f"{NestedResult.__module__}.{NestedResult.__qualname__}"
+        json.dumps(encoded)
+
+    def test_dataclass_raising_leaf_str_uses_type_name(self) -> None:
+        encoded = cast(JsonObject, self.codec.to_json(NestedResult(RaisingStrValue())))
+
+        assert encoded == {
+            "__nv_dataclass__": f"{NestedResult.__module__}.{NestedResult.__qualname__}",
+            "data": {"value": "<RaisingStrValue>"},
+        }
+        json.dumps(encoded)
+
+    def test_dataclass_failed_normalization_and_str_uses_type_name(self) -> None:
+        encoded = cast(JsonObject, self.codec.to_json(RaisingStrDataclass(CircularToListValue())))
+
+        assert encoded == {
+            "__nv_fallback_str__": f"{RaisingStrDataclass.__module__}.{RaisingStrDataclass.__qualname__}",
+            "data": "<RaisingStrDataclass>",
+        }
+
+    def test_dataclass_mixed_type_set_is_coerced_to_list(self) -> None:
+        encoded = cast(JsonObject, self.codec.to_json(NestedResult({1, "a"})))
+
+        data = cast(JsonObject, encoded["data"])
+        assert isinstance(data["value"], list)
+        assert sorted(data["value"], key=str) == [1, "a"]
+
+    def test_tool_result_with_coerced_dataclass_is_json_and_not_replayable(self) -> None:
+        codec = BestEffortAnyCodec(tool_result=True)
+
+        encoded = cast(JsonObject, codec.to_json(NestedResult(ToListValue(True))))
+
+        json.dumps(encoded)
+        assert cast(JsonObject, encoded["result"])["data"] == {"value": True}
+        assert cast(JsonObject, encoded["cache"])["replayable"] is False
+
+    def test_allowed_coerced_dataclass_is_not_replayable_when_values_compare_equal(self) -> None:
+        codec = BestEffortAnyCodec(tool_result=True, allowed_types=[NestedResult])
+
+        encoded = cast(JsonObject, codec.to_json(NestedResult(EqualToListValue(3))))
+
+        assert cast(JsonObject, encoded["result"])["data"] == {"value": 3}
+        assert cast(JsonObject, encoded["cache"])["replayable"] is False
 
     # -- Round-trip: JSON-native types --
 

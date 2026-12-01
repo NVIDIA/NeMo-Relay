@@ -82,6 +82,49 @@ class _SupportsModelValidate(Protocol[T]):
 _NO_RECONSTRUCTION = object()
 
 
+def _safe_str(value: object) -> str:
+    """Return a string or the value's type name if conversion fails."""
+    try:
+        return str(value)
+    except Exception:
+        return f"<{type(value).__qualname__}>"
+
+
+def _coerce_json_leaf(value: object) -> object:
+    """Convert a non-JSON leaf with a list, ``tolist()``, or ``str()``."""
+    if isinstance(value, (set, frozenset)):
+        try:
+            return sorted(value)
+        except Exception:
+            return list(value)
+    try:
+        tolist = getattr(value, "tolist", None)
+        if callable(tolist):
+            return tolist()
+    except Exception:
+        pass
+    return _safe_str(value)
+
+
+def _is_json(data: object) -> bool:
+    """Return whether ``data`` can be encoded as JSON without coercion."""
+    try:
+        json.dumps(data)
+        return True
+    except (TypeError, ValueError, RecursionError):
+        return False
+
+
+def _json_safe_dataclass_data(data: Json) -> Json | None:
+    """Return dataclass data as JSON, coercing non-JSON leaves, or ``None`` if that fails."""
+    if _is_json(data):
+        return data
+    try:
+        return cast(Json, json.loads(json.dumps(data, default=_coerce_json_leaf)))
+    except Exception:
+        return None
+
+
 class _RestrictedUnpickler(pickle.Unpickler):
     """Unpickle only the builtin containers used by the fallback codec."""
 
@@ -321,6 +364,10 @@ class BestEffortAnyCodec(Codec[object]):
             ``tool_result=True``.
 
         The codec first tries Pydantic ``model_dump()``, then dataclass fields.
+        If dataclass field data is not JSON, the codec normalizes it: sets become
+        lists, and other leaves use ``tolist()`` when available, then ``str()``.
+        Such values are not replayable. If normalization fails, the dataclass
+        uses a tagged string; failed ``str()`` uses the type name.
         For other values, it tries JSON, then pickle, then ``str()``. Dataclass,
         Pydantic, pickle, and string fallback values use ``__nv_*__`` tags.
         Plain JSON values stay untagged.
@@ -355,6 +402,12 @@ class BestEffortAnyCodec(Codec[object]):
         """Require tagged values to round-trip with their original type and value."""
         if not isinstance(encoded, dict) or "data" not in encoded:
             return True
+        if "__nv_dataclass__" in encoded:
+            try:
+                if not _is_json(_serialize_dataclass_instance(cast(DataclassInstance, value))):
+                    return False
+            except Exception:
+                return False
         if any(tag in encoded for tag in ("__nv_pydantic__", "__nv_dataclass__", "__nv_pickle__")):
             try:
                 restored = self.from_json(encoded)
@@ -379,9 +432,15 @@ class BestEffortAnyCodec(Codec[object]):
 
         # Dataclass
         if dataclasses.is_dataclass(value) and not isinstance(value, type):
+            data = _json_safe_dataclass_data(_serialize_dataclass_instance(cast(DataclassInstance, value)))
+            if data is not None:
+                return {
+                    "__nv_dataclass__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                    "data": data,
+                }
             return {
-                "__nv_dataclass__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                "data": _serialize_dataclass_instance(cast(DataclassInstance, value)),
+                "__nv_fallback_str__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                "data": _safe_str(value),
             }
 
         # Try JSON encoding directly
