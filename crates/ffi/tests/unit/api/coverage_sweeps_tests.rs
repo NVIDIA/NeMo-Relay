@@ -4451,7 +4451,7 @@ fn stream_close_reports_undelivered_error_once() {
             .into_owned();
         assert_eq!(
             message,
-            "internal error: undelivered ffi stream failure; stream cleanup also failed: internal error: finalizer failed; stream cleanup also failed: internal error: cleanup failed"
+            "undelivered ffi stream failure; stream cleanup also failed: finalizer failed; stream cleanup also failed: cleanup failed"
         );
         assert_status!(nemo_relay_stream_close(stream), NemoRelayStatus::Internal);
         let mut count = 0;

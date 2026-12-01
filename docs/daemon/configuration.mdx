@@ -639,6 +639,14 @@ plugin configuration and settings must remain byte-for-byte identical across
 users. A deployed bundle is immutable; a new Relay release can change the
 generated artifacts.
 
+The `nemo-relay-managed-v1` family and manifest schema version describe the
+bundle format. They can stay the same across Relay releases, even when the
+generated files change. Doctor checks the bundle against the bytes expected by
+the current Relay binary. A bundle from a different release or changes to its
+files can cause this check to fail. If doctor reports different canonical
+manifest bytes, use the current binary to generate a replacement in a new
+directory. Do not edit the manifest or overwrite the old bundle.
+
 The bundle follows these rules:
 
 - Daemon and provider URLs and hook command text are fixed for the deployment.
@@ -831,7 +839,7 @@ codex plugin list
 
 On Windows, use the same commands with the quoted Windows marketplace path.
 These commands match the Codex `plugin add` interface; confirm the installed
-harness meets the repository's [minimum version](/reference/support-matrix).
+harness meets the repository's [minimum version](/about-nemo-relay/support-matrix).
 
 Load `codex/settings-v1/config.toml` from the bundle into the deployed Codex
 configuration. For a fresh user configuration, copy its contents to

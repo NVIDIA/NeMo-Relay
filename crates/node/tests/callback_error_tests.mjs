@@ -109,3 +109,50 @@ describe('callback error helpers', () => {
     assert.equal(invoked, false);
   });
 });
+
+describe('application error trace parity', () => {
+  for (const asynchronous of [false, true]) {
+    for (const operation of ['tool', 'llm', 'scope']) {
+      for (const message of ['ticket lookup failed', '']) {
+        it(`records a plain ${asynchronous ? 'async' : 'sync'} ${operation} failure (${JSON.stringify(message)}) and preserves its identity`, async () => {
+          const events = [];
+          const name = `application_error_${operation}_${asynchronous}`;
+          const failure = new TypeError(message);
+          failure.code = 'TICKET_LOOKUP';
+          const fail = () => {
+            throw failure;
+          };
+          const callback = asynchronous ? async () => fail() : fail;
+          lib.registerSubscriber(name, (event) => events.push(event));
+          try {
+            await assert.rejects(
+              async () => {
+                if (operation === 'tool') {
+                  const execute = asynchronous ? lib.toolCallExecuteAsync : lib.toolCallExecute;
+                  return execute(name, {}, callback);
+                }
+                if (operation === 'llm') {
+                  const execute = asynchronous ? lib.llmCallExecuteAsync : lib.llmCallExecute;
+                  return execute(name, makeNative(), callback);
+                }
+                return lib.withScope(name, lib.ScopeType.Agent, callback);
+              },
+              (error) => error === failure && error.code === 'TICKET_LOOKUP',
+            );
+            await lib.flushSubscribers();
+            const end = events.find((event) => event.name === name && event.scope_category === 'end');
+            assert.ok(end);
+            assert.equal(end.metadata['otel.status_code'], 'ERROR');
+            assert.equal(end.metadata['otel.status_description'], message);
+            if (operation !== 'scope') {
+              assert.equal(end.metadata['error.type'], 'application_error');
+              assert.equal(end.metadata['exception.type'], 'TypeError');
+            }
+          } finally {
+            lib.deregisterSubscriber(name);
+          }
+        });
+      }
+    }
+  }
+});

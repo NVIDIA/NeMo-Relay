@@ -144,6 +144,31 @@ fn rejects_invalid_attribute_mappings() {
         .is_ok()
     );
     assert!(super::validate_attribute_mappings(&[OtlpAttributeMapping::new("key", ".")]).is_ok());
+    for alias in ["gen_ai.tool.name", "app label"] {
+        assert!(
+            super::validate_attribute_mappings(&[OtlpAttributeMapping::new("key", alias)]).is_ok(),
+            "expected valid alias {alias:?} to be accepted"
+        );
+    }
+    for (alias, message) in [
+        (" gen_ai.tool.name", "surrounding whitespace"),
+        ("gen_ai.tool.name ", "surrounding whitespace"),
+        ("\u{a0}app.alias", "surrounding whitespace"),
+        ("app.alias\t", "surrounding whitespace"),
+        ("app\nx", "control characters"),
+        ("app\rx", "control characters"),
+        ("app\tx", "control characters"),
+        ("app\0x", "control characters"),
+        ("app\u{7f}x", "control characters"),
+        ("app\u{85}x", "control characters"),
+    ] {
+        let Err(error) =
+            super::validate_attribute_mappings(&[OtlpAttributeMapping::new("key", alias)])
+        else {
+            panic!("expected alias {alias:?} to be rejected");
+        };
+        assert!(error.contains(message), "{alias:?}: {error}");
+    }
 }
 
 #[test]

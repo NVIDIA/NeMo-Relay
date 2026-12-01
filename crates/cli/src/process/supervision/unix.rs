@@ -8,16 +8,20 @@ use std::time::Duration;
 
 use super::combine_cleanup_results;
 
+mod watchdog;
+
 const TERMINATION_GRACE_PERIOD: Duration = Duration::from_secs(5);
 
 pub(super) struct ProcessTree {
     process_group: i32,
     terminal: Option<TerminalForeground>,
     signals: TerminationSignals,
+    watchdog: watchdog::Watchdog,
 }
 
 pub(super) async fn spawn(
     command: &mut tokio::process::Command,
+    temp_dirs: &[std::path::PathBuf],
 ) -> std::io::Result<(tokio::process::Child, ProcessTree)> {
     check_process_group_signaling()?;
     // Register before spawning so a signal cannot terminate Relay in the interval between child
@@ -25,6 +29,7 @@ pub(super) async fn spawn(
     // a transparent run exits immediately after this child finishes.
     let signals = TerminationSignals::new()?;
     let terminal_owner = terminal_foreground_owner()?;
+    let watchdog = watchdog::Watchdog::start(command, temp_dirs)?;
     command.process_group(0);
     let mut child = command.spawn()?;
     let process_group = child.id().ok_or_else(|| {
@@ -52,6 +57,7 @@ pub(super) async fn spawn(
             process_group,
             terminal,
             signals,
+            watchdog,
         },
     ))
 }
@@ -142,6 +148,7 @@ impl ProcessTree {
         // SAFETY: The child was spawned with `process_group(0)`, so its PID is the process-group
         // ID. A negative PID targets the complete group and does not dereference memory.
         if unsafe { libc::kill(-self.process_group, libc::SIGKILL) } == 0 {
+            self.watchdog.disarm();
             return Ok(());
         }
         let error = std::io::Error::last_os_error();
@@ -149,6 +156,7 @@ impl ProcessTree {
             // The group can disappear between the wrapper exit and cleanup. If the wrapper moved
             // itself out of the group, retain the direct-child guarantee as a safe fallback.
             let _ = child.start_kill();
+            self.watchdog.disarm();
             Ok(())
         } else {
             Err(error)

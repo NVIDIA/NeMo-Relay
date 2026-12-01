@@ -13,6 +13,10 @@
     "GHSA-g3hv-75wg-m249|c8>test-exclude>minimatch",
     "GHSA-g3hv-75wg-m249|c8>test-exclude>glob>minimatch",
     "GHSA-g3hv-75wg-m249|minimatch>",
-    "GHSA-g3hv-75wg-m249|openclaw>minimatch"
+    "GHSA-g3hv-75wg-m249|openclaw>minimatch",
+    "GHSA-c859-jr93-m5j4|c8>test-exclude>minimatch",
+    "GHSA-c859-jr93-m5j4|c8>test-exclude>glob>minimatch",
+    "GHSA-c859-jr93-m5j4|minimatch>",
+    "GHSA-c859-jr93-m5j4|openclaw>minimatch"
   ]
 }

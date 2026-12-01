@@ -27,6 +27,11 @@ These checks exercise installed coding-agent clients and are intentionally outsi
 - `just test-codex-plugin-e2e`
 - `just test-claude-plugin-e2e`
 
+Run the Codex test on a runner where the harness can select its provider and
+bind `127.0.0.1:47632`. It checks both conditions before building Relay. To
+test a binary built for the runner with `__test-cli-port-override`, set
+`RELAY_E2E_BIN_DIR` to the directory containing that `nemo-relay` executable.
+
 ## Latency Benchmark
 
 Run `just latency-benchmark` to build the release CLI and compare

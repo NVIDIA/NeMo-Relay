@@ -590,6 +590,8 @@ attribute_mappings = [
   active aliases take precedence over promoted metadata, even without a source value.
 - Aliases can use any namespace, including `tool.*` and `llm.*`.
   [Metadata promotion](#event-metadata-promotion) retains its namespace restrictions.
+- Aliases must be nonblank and unique, without surrounding whitespace or control
+  characters.
 - Mappings do not change payload-retention settings or enable GenAI marks.
 
 ## Root Resource Metadata Promotion
@@ -1476,11 +1478,14 @@ For managed LLM, tool, and stream failures, NeMo Relay maps structured
 | Upstream invalid request | `invalid_request` |
 | Other upstream failure | `upstream_error` |
 | `Internal` | `internal_error` |
-| Binding callback exception | `internal_error` |
+| Application or binding callback exception (`CallbackException`) | `application_error` |
 
-External application and callback exceptions that do not have a more specific
-`FlowError` classification emit `internal_error`. Python and JavaScript callback
-boundaries also preserve the exception class separately, and both the `full`
+Application callback failures emit `application_error`, with the plain error
+message in `otel.status_description`. Relay does not add an `internal error:`
+prefix, an exception class, or a binding callback prefix to that message. Python
+and JavaScript preserve the original exception returned to the caller, including
+its type and message. Callback boundaries also preserve the exception class
+separately in `exception.type`, and both the `full`
 and `gen_ai` projections emit an `exception` span event with `exception.type`.
 NeMo Relay does not inspect error messages to recover exception class names.
 When an errored parent span has no useful classification of its own, it
@@ -1489,10 +1494,22 @@ structured `FlowError` is available, such as a cancellation or dropped
 execution, the projection emits `_OTHER`. Caller-provided `error.type` and
 `exception.type` metadata take precedence over values derived from `FlowError`.
 
-`FlowError` is an exhaustive Rust enum. Rust callers upgrading to this release
-must handle the new `CallbackException` variant in exhaustive matches. It maps
-to the same internal status as `Internal`, while retaining `exception_type` for
-observability projection.
+Rust callbacks can return `FlowError::application("ticket lookup failed", "TicketError")`
+to record the same message and exception type as a Python or JavaScript callback.
+This constructor creates `CallbackException` without a source; callers that need
+to retain a source error can construct that variant directly. Reserve `Internal`
+for Relay runtime faults. Existing `Internal` errors retain their `internal_error`
+classification and `internal error:` prefix.
+
+Python's `scope.scope()` and Node.js's `withScope()` record scope status and use
+the plain application message on failure. Rust's `push_scope` and `pop_scope`
+record lifecycle events without deriving status from application control flow.
+To record Rust scope status, pass `otel.status_code` and, on failure,
+`otel.status_description` in the end-event metadata supplied to `pop_scope`.
+
+`FlowError` is an exhaustive Rust enum; exhaustive matches must handle
+`CallbackException`. The C FFI continues to map this variant to its existing
+internal status code, while exported traces use `application_error`.
 
 ## Direct Subscribers
 

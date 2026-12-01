@@ -50,7 +50,7 @@ impl GatewayPlan {
                 error.with_mcp_failure_reason(McpFailureReason::HeartbeatConfigurationFailed)
             })?;
         Ok(Self {
-            spec: launch.gateway,
+            spec: launch,
             heartbeat_interval,
             generation,
             generation_guard,

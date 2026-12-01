@@ -191,6 +191,128 @@ async fn upstream_transport_errors_return_bad_gateway_without_hook_payload_prefi
     );
 }
 
+#[tokio::test]
+async fn discovery_failures_return_bad_gateway_through_error_wrappers() {
+    use http_body_util::BodyExt;
+
+    for wrapper_index in 0..4 {
+        let request_error = reqwest::Client::new()
+            .get("not a valid URL")
+            .build()
+            .expect_err("invalid URL should produce a request error");
+        let discovery_error = CliError::SignIn(crate::oidc::SignInError::DiscoveryFailed {
+            issuer: "https://issuer.example".into(),
+            source: request_error,
+        });
+        let error = match wrapper_index {
+            0 => discovery_error,
+            1 => discovery_error.with_mcp_failure_reason(McpFailureReason::UnknownMcpFailure),
+            2 => CliError::HookDelivery {
+                source: Box::new(discovery_error),
+            },
+            _ => CliError::HookDelivery {
+                source: Box::new(
+                    discovery_error.with_mcp_failure_reason(McpFailureReason::UnknownMcpFailure),
+                ),
+            },
+        };
+        let expected_message = error.to_string();
+        assert_eq!(error.log_kind(), "sign_in");
+        let response = error.into_response();
+
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["error"]["message"], expected_message);
+        assert!(
+            expected_message
+                .contains("could not discover sign-in provider https://issuer.example:")
+        );
+    }
+}
+
+#[tokio::test]
+async fn sign_in_failures_preserve_messages_and_http_statuses_through_delivery_wrappers() {
+    use crate::oidc::SignInError;
+    use http_body_util::BodyExt;
+
+    type ErrorCase = (fn() -> CliError, StatusCode, &'static str);
+
+    let cases: [ErrorCase; 5] = [
+        (
+            || SignInError::TemporarilyUnavailable("issuer is unavailable".into()).into(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "sign-in temporarily unavailable: issuer is unavailable",
+        ),
+        (
+            || {
+                SignInError::RefreshRejected {
+                    issuer: "https://issuer.example".into(),
+                    detail: "invalid_request".into(),
+                }
+                .into()
+            },
+            StatusCode::BAD_GATEWAY,
+            "https://issuer.example refused the sign-in refresh: invalid_request",
+        ),
+        (
+            || {
+                SignInError::DeviceRequestFailed {
+                    issuer: "https://issuer.example".into(),
+                    source: reqwest::Client::new()
+                        .get("not a valid URL")
+                        .build()
+                        .expect_err("invalid URL must fail"),
+                }
+                .into()
+            },
+            StatusCode::BAD_GATEWAY,
+            "could not start device sign-in with https://issuer.example: ",
+        ),
+        (
+            || CliError::SignInRequired("run `nemo-relay auth login`".into()),
+            StatusCode::UNAUTHORIZED,
+            "sign-in required: run `nemo-relay auth login`",
+        ),
+        (
+            || CliError::Config("issuer URL is invalid".into()),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "configuration error: issuer URL is invalid",
+        ),
+    ];
+    for (make_error, expected_status, expected_prefix) in cases {
+        for wrapper_index in 0..4 {
+            let error = make_error();
+            let error = match wrapper_index {
+                0 => error,
+                1 => error.with_mcp_failure_reason(McpFailureReason::UnknownMcpFailure),
+                2 => CliError::HookDelivery {
+                    source: Box::new(error),
+                },
+                _ => CliError::HookDelivery {
+                    source: Box::new(
+                        error.with_mcp_failure_reason(McpFailureReason::UnknownMcpFailure),
+                    ),
+                },
+            };
+            let expected_prefix = if wrapper_index >= 2 {
+                format!("nemo-relay hook forward failed: {expected_prefix}")
+            } else {
+                expected_prefix.to_owned()
+            };
+            let message = error.to_string();
+            assert!(message.starts_with(&expected_prefix), "{message}");
+
+            let response = error.into_response();
+
+            assert_eq!(response.status(), expected_status, "{message}");
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(body["error"]["message"], message);
+        }
+    }
+}
+
 #[test]
 fn a_missing_sign_in_is_an_unauthorized_response_that_names_the_fix() {
     let error = CliError::SignInRequired("run `nemo-relay auth login`".into());

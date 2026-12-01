@@ -1000,6 +1000,346 @@ fn gen_ai_projection_uses_the_propagation_root_as_the_conversation_id_fallback()
 }
 
 #[test]
+fn gen_ai_spans_inherit_the_conversation_id_of_their_parent_span() {
+    for key in [
+        "gen_ai.conversation.id",
+        "conversation_id",
+        "session_id",
+        "thread_id",
+    ] {
+        let (provider, exporter) = make_provider();
+        let mut processor = OtelEventProcessor::builder()
+            .provider(provider)
+            .instrumentation_scope("conversation-inheritance-test")
+            .otel_type(OpenTelemetryType::GenAi)
+            .build();
+        let agent = Uuid::now_v7();
+        let function = Uuid::now_v7();
+        let subagent = Uuid::now_v7();
+        let descendants = [
+            (Uuid::now_v7(), agent, "tool", ScopeType::Tool),
+            (Uuid::now_v7(), agent, "chat", ScopeType::Llm),
+            (function, agent, "function", ScopeType::Function),
+            (Uuid::now_v7(), function, "embed", ScopeType::Embedder),
+            (subagent, function, "subagent", ScopeType::Agent),
+            (Uuid::now_v7(), subagent, "retrieve", ScopeType::Retriever),
+        ];
+        let rooted = |mut event: Event| {
+            event.set_propagation_root_uuid(Some(agent));
+            event
+        };
+
+        processor.process(&crate::test_support::event_view(&rooted(
+            make_start_event_with_metadata(agent, None, "agent", json!({ key: "conversation-1" })),
+        )));
+        for (uuid, parent, name, scope_type) in descendants {
+            processor.process(&crate::test_support::event_view(&rooted(make_start_event(
+                uuid,
+                Some(parent),
+                name,
+                scope_type,
+                None,
+            ))));
+        }
+        for (uuid, parent, name, scope_type) in descendants.into_iter().rev() {
+            processor.process(&crate::test_support::event_view(&make_end_event(
+                uuid,
+                Some(parent),
+                name,
+                scope_type,
+                None,
+            )));
+        }
+        processor.process(&crate::test_support::event_view(&make_end_event(
+            agent,
+            None,
+            "agent",
+            ScopeType::Agent,
+            None,
+        )));
+        processor.force_flush().unwrap();
+
+        let spans = exporter.get_finished_spans().unwrap();
+        assert_eq!(spans.len(), 7, "{key}");
+        for span in &spans {
+            assert_eq!(
+                attr_map(&span.attributes)
+                    .get("gen_ai.conversation.id")
+                    .map(String::as_str),
+                Some("conversation-1"),
+                "{key}: {}",
+                span.name
+            );
+        }
+    }
+}
+
+#[test]
+fn gen_ai_spans_inherit_the_nearest_explicit_conversation_id() {
+    let (provider, exporter) = make_provider();
+    let mut processor = OtelEventProcessor::builder()
+        .provider(provider)
+        .instrumentation_scope("nearest-conversation-test")
+        .otel_type(OpenTelemetryType::GenAi)
+        .build();
+    let outer = Uuid::now_v7();
+    let inner = Uuid::now_v7();
+    let agent = |uuid, parent, conversation_id: &str| {
+        make_start_event_with_metadata(
+            uuid,
+            parent,
+            "agent",
+            json!({ "conversation_id": conversation_id }),
+        )
+    };
+    let chat =
+        |parent| make_start_event(Uuid::now_v7(), Some(parent), "chat", ScopeType::Llm, None);
+    let cases = [
+        (
+            agent(outer, None, "outer-conversation"),
+            "outer-conversation",
+        ),
+        (
+            agent(inner, Some(outer), "inner-conversation"),
+            "inner-conversation",
+        ),
+        (chat(inner), "inner-conversation"),
+        (chat(outer), "outer-conversation"),
+    ];
+
+    for (event, _) in &cases {
+        let mut event = event.clone();
+        event.set_propagation_root_uuid(Some(outer));
+        processor.process(&crate::test_support::event_view(&event));
+    }
+    for (event, _) in cases.iter().rev() {
+        processor.process(&crate::test_support::event_view(&make_end_event(
+            event.uuid(),
+            event.parent_uuid(),
+            event.name(),
+            event.scope_type().unwrap(),
+            None,
+        )));
+    }
+    processor.force_flush().unwrap();
+
+    let spans = exporter.get_finished_spans().unwrap();
+    assert_eq!(spans.len(), cases.len());
+    for (event, expected) in &cases {
+        let span = spans
+            .iter()
+            .find(|span| span.span_context.span_id() == relay_span_id(event.uuid()))
+            .unwrap();
+        assert_eq!(
+            attr_map(&span.attributes)
+                .get("gen_ai.conversation.id")
+                .map(String::as_str),
+            Some(*expected),
+            "{}",
+            span.name
+        );
+    }
+}
+
+#[test]
+fn gen_ai_spans_do_not_inherit_a_root_derived_conversation_id() {
+    let (provider, exporter) = make_provider();
+    let mut processor = OtelEventProcessor::builder()
+        .provider(provider)
+        .instrumentation_scope("root-derived-conversation-test")
+        .otel_type(OpenTelemetryType::GenAi)
+        .build();
+    let agent = Uuid::now_v7();
+    let chat = Uuid::now_v7();
+    let other_root = Uuid::now_v7();
+    let mut agent_start = make_start_event(agent, None, "agent", ScopeType::Agent, None);
+    agent_start.set_propagation_root_uuid(Some(agent));
+    let mut chat_start = make_start_event(chat, Some(agent), "chat", ScopeType::Llm, None);
+    chat_start.set_propagation_root_uuid(Some(other_root));
+
+    processor.process(&crate::test_support::event_view(&agent_start));
+    processor.process(&crate::test_support::event_view(&chat_start));
+    processor.process(&crate::test_support::event_view(&make_end_event(
+        chat,
+        Some(agent),
+        "chat",
+        ScopeType::Llm,
+        None,
+    )));
+    processor.process(&crate::test_support::event_view(&make_end_event(
+        agent,
+        None,
+        "agent",
+        ScopeType::Agent,
+        None,
+    )));
+    processor.force_flush().unwrap();
+
+    let spans = exporter.get_finished_spans().unwrap();
+    let conversation_id = |name| {
+        attr_map(&finished_span_named(&spans, name).attributes)
+            .get("gen_ai.conversation.id")
+            .cloned()
+    };
+    assert_eq!(
+        conversation_id("invoke_agent agent"),
+        Some(agent.to_string())
+    );
+    assert_eq!(conversation_id("chat"), Some(other_root.to_string()));
+}
+
+#[test]
+fn gen_ai_spans_inherit_the_conversation_id_of_a_completed_parent_span() {
+    let (provider, exporter) = make_provider();
+    let mut processor = OtelEventProcessor::builder()
+        .provider(provider)
+        .instrumentation_scope("completed-parent-conversation-test")
+        .otel_type(OpenTelemetryType::GenAi)
+        .build();
+    let agent = Uuid::now_v7();
+    let chat = Uuid::now_v7();
+    let mut late_chat = make_start_event(chat, Some(agent), "chat", ScopeType::Llm, None);
+    late_chat.set_propagation_root_uuid(Some(agent));
+
+    processor.process(&crate::test_support::event_view(
+        &make_start_event_with_metadata(
+            agent,
+            None,
+            "agent",
+            json!({ "conversation_id": "conversation-1" }),
+        ),
+    ));
+    processor.process(&crate::test_support::event_view(&make_end_event(
+        agent,
+        None,
+        "agent",
+        ScopeType::Agent,
+        None,
+    )));
+    processor.process(&crate::test_support::event_view(&late_chat));
+    processor.process(&crate::test_support::event_view(&make_end_event(
+        chat,
+        Some(agent),
+        "chat",
+        ScopeType::Llm,
+        None,
+    )));
+    processor.force_flush().unwrap();
+
+    let spans = exporter.get_finished_spans().unwrap();
+    let chat_span = finished_span_named(&spans, "chat");
+    assert_eq!(
+        attr_map(&chat_span.attributes)
+            .get("gen_ai.conversation.id")
+            .map(String::as_str),
+        Some("conversation-1")
+    );
+}
+
+#[test]
+fn gen_ai_spans_skip_a_blank_conversation_id() {
+    let (provider, exporter) = make_provider();
+    let mut processor = OtelEventProcessor::builder()
+        .provider(provider)
+        .instrumentation_scope("blank-conversation-test")
+        .otel_type(OpenTelemetryType::GenAi)
+        .build();
+    let agent = Uuid::now_v7();
+    let unparented = Uuid::now_v7();
+    let cases = [
+        (
+            agent,
+            None,
+            json!({ "conversation_id": "conversation-1" }),
+            "conversation-1".to_string(),
+        ),
+        (
+            Uuid::now_v7(),
+            Some(agent),
+            json!({ "session_id": "" }),
+            "conversation-1".to_string(),
+        ),
+        (
+            Uuid::now_v7(),
+            Some(agent),
+            json!({ "conversation_id": " ", "thread_id": "thread-1" }),
+            "thread-1".to_string(),
+        ),
+        (
+            unparented,
+            None,
+            json!({ "session_id": "" }),
+            unparented.to_string(),
+        ),
+    ];
+
+    for (uuid, parent, metadata, _) in &cases {
+        let mut event = make_start_event_with_metadata(*uuid, *parent, "agent", metadata.clone());
+        event.set_propagation_root_uuid(Some(parent.unwrap_or(*uuid)));
+        processor.process(&crate::test_support::event_view(&event));
+    }
+    for (uuid, parent, _, _) in cases.iter().rev() {
+        processor.process(&crate::test_support::event_view(&make_end_event(
+            *uuid,
+            *parent,
+            "agent",
+            ScopeType::Agent,
+            None,
+        )));
+    }
+    processor.force_flush().unwrap();
+
+    let spans = exporter.get_finished_spans().unwrap();
+    assert_eq!(spans.len(), cases.len());
+    for (uuid, _, metadata, expected) in &cases {
+        let span = spans
+            .iter()
+            .find(|span| span.span_context.span_id() == relay_span_id(*uuid))
+            .unwrap();
+        assert_eq!(
+            attr_map(&span.attributes).get("gen_ai.conversation.id"),
+            Some(expected),
+            "{metadata}"
+        );
+    }
+}
+
+#[test]
+fn gen_ai_conversation_id_comes_only_from_scalar_values() {
+    let root_uuid = Uuid::now_v7();
+    let cases = [
+        (json!({ "conversation_id": 42 }), "42".to_string()),
+        (json!({ "session_id": true }), "true".to_string()),
+        (
+            json!({ "conversation_id": null, "thread_id": "thread-1" }),
+            "thread-1".to_string(),
+        ),
+        (
+            json!({ "conversation_id": ["conversation-1"] }),
+            root_uuid.to_string(),
+        ),
+        (
+            json!({ "session_id": { "id": "session-1" } }),
+            root_uuid.to_string(),
+        ),
+    ];
+
+    for (metadata, expected) in cases {
+        let mut event =
+            make_start_event_with_metadata(Uuid::now_v7(), None, "agent", metadata.clone());
+        event.set_propagation_root_uuid(Some(root_uuid));
+
+        let attributes = attr_map(&crate::test_support::otel_genai::start_attributes(&event));
+
+        assert_eq!(
+            attributes.get("gen_ai.conversation.id"),
+            Some(&expected),
+            "{metadata}"
+        );
+    }
+}
+
+#[test]
 fn gen_ai_projection_emits_only_span_specific_attributes() {
     let common = json!({
         "provider": "openai",

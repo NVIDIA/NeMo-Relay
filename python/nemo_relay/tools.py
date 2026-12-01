@@ -182,6 +182,8 @@ def execute(
     Args:
         name: Tool name recorded on emitted lifecycle events.
         args: JSON-compatible arguments passed through the middleware pipeline.
+            Supports at most 128 nested containers, counting the root container
+            as level 1.
         func: Tool implementation invoked as ``func(args)`` after guardrails and
             intercepts run. It must return ``ToolExecutionResult``.
         handle: Optional parent scope handle. When omitted, the current scope
@@ -206,6 +208,8 @@ def execute(
         execution intercept.
 
     Raises:
+        ValueError: If ``args`` exceed the nesting limit or contain the reserved
+            object key ``$serde_json::private::RawValue`` at any depth.
         RuntimeError: If a guardrail rejects the call or the runtime fails.
         Exception: An exception raised by ``func`` or an execution intercept
             propagates to caller unchanged.

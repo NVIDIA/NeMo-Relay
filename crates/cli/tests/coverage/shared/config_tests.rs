@@ -3431,11 +3431,10 @@ fn plugin_launch_carries_effective_hook_limit_below_and_above_default() {
             format!("[gateway]\nmax_hook_payload_bytes = {limit}\n"),
         )
         .unwrap();
-        let launch =
-            crate::bootstrap::resolve_plugin_gateway(&GatewayOverrides::default(), bind).unwrap();
+        let launch = resolve_persistent_server_config(&GatewayOverrides::default()).unwrap();
         let hook = crate::bootstrap::resolve_hook_gateway(bind).unwrap();
-        assert_eq!(launch.max_hook_payload_bytes, limit);
-        assert_eq!(hook.max_hook_payload_bytes, limit);
+        assert_eq!(launch.gateway.max_hook_payload_bytes, limit);
+        assert_eq!(hook.payload_limit(), limit);
     }
 }
 
@@ -3574,7 +3573,7 @@ fn bootstrap_hmac_key_lock_wait_is_bounded_under_synchronized_contention() {
         let path = path.clone();
         std::thread::spawn(move || {
             barrier.wait();
-            load_or_create_bootstrap_hmac_key_at_with_timeout(&path, Duration::from_millis(75))
+            initialize_bootstrap_hmac_key_until(&path, Instant::now() + Duration::from_millis(75))
                 .unwrap_err()
         })
     };

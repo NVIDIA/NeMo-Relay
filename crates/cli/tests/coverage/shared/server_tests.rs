@@ -608,6 +608,59 @@ fn startup_status_reports_not_configured_when_no_exporters() {
     assert!(output.contains("Exporters      not configured"));
 }
 
+#[tokio::test]
+async fn gateway_cleanup_preserves_runtime_context_and_errors() {
+    let result = run_gateway_cleanup(|| {
+        assert!(tokio::runtime::Handle::try_current().is_ok());
+        Err::<(), _>(CliError::Config("injected cleanup failure".into()))
+    })
+    .await
+    .unwrap();
+
+    assert!(
+        matches!(result, Err(CliError::Config(message)) if message == "injected cleanup failure")
+    );
+}
+
+#[test]
+fn cancelled_gateway_cleanup_does_not_delay_runtime_shutdown() {
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let (finished_tx, finished_rx) = std::sync::mpsc::channel();
+    let (started_tx, started_rx) = oneshot::channel();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    runtime.block_on(async {
+        let mut task = tokio::spawn(run_gateway_cleanup(move || {
+            let _ = started_tx.send(());
+            let released = release_rx.recv_timeout(Duration::from_secs(5));
+            let _ = finished_tx.send(());
+            released
+        }));
+        started_rx.await.unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), &mut task)
+                .await
+                .is_err(),
+            "cleanup should still be blocked while the async deadline fires"
+        );
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+    });
+
+    let shutdown_started = std::time::Instant::now();
+    drop(runtime);
+    let shutdown_duration = shutdown_started.elapsed();
+    release_tx.send(()).unwrap();
+    finished_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(
+        shutdown_duration < Duration::from_secs(1),
+        "runtime waited for cancelled gateway cleanup: {shutdown_duration:?}"
+    );
+}
+
 fn write_missing_native_plugin_manifest(
     dir: &std::path::Path,
     plugin_id: &str,
@@ -1932,12 +1985,13 @@ async fn serve_listener_activates_plugin_config_and_clears_on_shutdown() {
     wait_for_gateway(&url).await;
 
     let client = test_http_client();
-    for hook_event_name in ["SessionStart", "Stop"] {
+    for hook_event_name in ["SessionStart", "UserPromptSubmit", "Stop"] {
         let response = client
             .post(format!("{url}/hooks/codex"))
             .json(&json!({
                 "session_id": "plugin-bridge-session",
-                "hook_event_name": hook_event_name
+                "hook_event_name": hook_event_name,
+                "prompt": "Export this turn when it ends."
             }))
             .send()
             .await

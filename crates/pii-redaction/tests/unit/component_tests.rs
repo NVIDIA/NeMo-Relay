@@ -1294,6 +1294,312 @@ async fn trajectory_managed_llm_events_trust_the_active_builtin_codec_over_raw_s
     test_close_plugin_host().unwrap();
 }
 
+fn chat_tool_argument_request(arguments: &[&str]) -> LlmRequest {
+    let calls: Vec<_> = arguments
+        .iter()
+        .enumerate()
+        .map(|(index, arguments)| {
+            json!({
+                "id": format!("call_{index}"),
+                "type": "function",
+                "function": {"name": "lookup", "arguments": arguments}
+            })
+        })
+        .collect();
+    LlmRequest {
+        headers: serde_json::Map::new(),
+        content: json!({
+            "model": "test-model",
+            "messages": [{
+                "role": "assistant", "content": "SECRET prompt", "tool_calls": calls
+            }]
+        }),
+    }
+}
+
+fn chat_tool_argument_sanitizer(globs: &[&str]) -> crate::api::runtime::LlmSanitizeRequestFn {
+    let backend = crate::builtin::CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            pattern: Some("SECRET".into()),
+            target_path_globs: globs.iter().map(|path| (*path).to_owned()).collect(),
+            ..BuiltinBackendConfig::default()
+        },
+        None,
+    )
+    .unwrap();
+    crate::builtin::llm_sanitize_request_callback(backend)
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_masks_nested_fields_in_multiple_calls() {
+    let first = json!({
+        "customer": {"ids": {"ssn": "SECRET"}},
+        "billing": [{"api_key": "SECRET"}, {"api_key": "PUBLIC"}],
+        "keep": {"counter": 3}
+    })
+    .to_string();
+    let second = json!({
+        "customer": {"ids": {"ssn": "SECRET"}},
+        "billing": [{"api_key": "SECRET"}, {"api_key": "PUBLIC"}],
+        "keep": {"counter": 4}
+    })
+    .to_string();
+    let request = chat_tool_argument_request(&[&first, &second]);
+    let sanitize = chat_tool_argument_sanitizer(&[
+        "/messages/*/tool_calls/*/function/arguments/customer/ids/ssn",
+        "/messages/*/tool_calls/*/function/arguments/billing/*/api_key",
+    ]);
+
+    let sanitized = sanitize(
+        request.clone(),
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("valid structured arguments must retain the request payload");
+
+    let calls = sanitized.content["messages"][0]["tool_calls"]
+        .as_array()
+        .unwrap();
+    assert_eq!(calls.len(), 2);
+    for (index, call) in calls.iter().enumerate() {
+        let arguments = call["function"]["arguments"].as_str().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Json>(arguments).unwrap(),
+            json!({
+                "customer": {"ids": {"ssn": "[REDACTED]"}},
+                "billing": [{"api_key": "[REDACTED]"}, {"api_key": "PUBLIC"}],
+                "keep": {"counter": index + 3}
+            })
+        );
+        assert_eq!(call["id"], format!("call_{index}"));
+        assert_eq!(call["function"]["name"], "lookup");
+    }
+    assert_eq!(sanitized.content["messages"][0]["content"], "SECRET prompt");
+    assert_eq!(
+        request.content["messages"][0]["tool_calls"][0]["function"]["arguments"],
+        first
+    );
+    assert_eq!(
+        request.content["messages"][0]["tool_calls"][1]["function"]["arguments"],
+        second
+    );
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_omits_duplicate_object_keys() {
+    let sanitize = chat_tool_argument_sanitizer(&["/**/secret"]);
+    for arguments in [
+        r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+        r#"{"secret":"PUBLIC","secret":"SECRET"}"#,
+        r#"{"secret":"PUBLIC","secret":"PUBLIC"}"#,
+        r#"{"secret":"SECRET","secr\u0065t":"PUBLIC"}"#,
+        r#"{"nested":{"secret":"SECRET","secret":"PUBLIC"}}"#,
+        r#"{"items":[{"secret":"SECRET","secret":"PUBLIC"}]}"#,
+        r#"{"nested":{"secret":"SECRET"},"nested":{"secret":"PUBLIC"}}"#,
+        r#"{"secret":"PUBLIC","other":{"value":1,"value":2}}"#,
+    ] {
+        let sanitized = sanitize(
+            chat_tool_argument_request(&[arguments]),
+            LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+        )
+        .await
+        .unwrap();
+        assert!(
+            sanitized.is_none(),
+            "selected arguments with duplicate object keys must omit telemetry: {arguments}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_omits_malformed_telemetry_but_runs_provider() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+    test_initialize_plugin_host_exact(plugin_config(json!({
+        "input": true, "output": false, "tool_input": false, "tool_output": false,
+        "builtin": {
+            "action": "redact", "pattern": "SECRET",
+            "target_path_globs": ["/messages/*/tool_calls/*/function/arguments/secret"]
+        }
+    })))
+    .await
+    .unwrap();
+    let subscriber = "chat-tool-argument-malformed";
+    let events = capture_events(subscriber);
+    let mut request = chat_tool_argument_request(&["{ malformed SECRET"]);
+    request
+        .headers
+        .insert("x-redaction-test".into(), json!("preserved"));
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let provider_received = Arc::clone(&received);
+    let provider: LlmExecutionNextFn = Arc::new(move |request| {
+        provider_received.lock().unwrap().push(request);
+        Box::pin(async { Ok(json!("provider-ok")) })
+    });
+
+    let result = llm_call_execute(
+        LlmCallExecuteParams::builder()
+            .name("chat-tool-argument-malformed")
+            .request(request.clone())
+            .func(provider)
+            .codec(Arc::new(OpenAIChatCodec))
+            .build(),
+    )
+    .await;
+    let captured = captured_events_snapshot(&events);
+    // Restore process-wide registrations before assertions can panic.
+    deregister_subscriber(subscriber).unwrap();
+    test_close_plugin_host().unwrap();
+
+    assert_eq!(result.unwrap(), json!("provider-ok"));
+    let received = received.lock().unwrap();
+    assert_eq!(
+        received.len(),
+        1,
+        "sanitization must not skip or duplicate the provider"
+    );
+    assert_eq!(received[0].content, request.content);
+    // Relay may add tracing headers; the application's own header must survive.
+    assert_eq!(
+        received[0].headers.get("x-redaction-test"),
+        Some(&json!("preserved"))
+    );
+    assert_eq!(captured.len(), 2);
+    let start = captured
+        .iter()
+        .find(|event| event.scope_category() == Some(ScopeCategory::Start))
+        .unwrap();
+    assert!(
+        start.input().is_none(),
+        "unsafe request payload must be omitted"
+    );
+    assert!(start.annotated_request().is_none());
+    assert!(!serde_json::to_string(&captured).unwrap().contains("SECRET"));
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_preserves_unaffected_and_string_level_values() {
+    let prefix = "/messages/*/tool_calls/*/function/arguments";
+    for (selector, arguments, expected_arguments, expected_content) in [
+        (
+            format!("{prefix}/secret"),
+            r#" { "secret": "PUBLIC", "keep": "\u0041" } "#,
+            r#" { "secret": "PUBLIC", "keep": "\u0041" } "#,
+            "SECRET prompt",
+        ),
+        (
+            format!("{prefix}/secret"),
+            r#" { "secret": "PUBLIC", "values": [null, true, false, -2, 3, 1.5, "text", {}, []], "left": {"same": 1}, "right": {"same": 2} } "#,
+            r#" { "secret": "PUBLIC", "values": [null, true, false, -2, 3, 1.5, "text", {}, []], "left": {"same": 1}, "right": {"same": 2} } "#,
+            "SECRET prompt",
+        ),
+        (
+            "/messages/*/content".to_owned(),
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            "[REDACTED] prompt",
+        ),
+        (
+            prefix.to_owned(),
+            r#"{"secret":"SECRET","secret":"PUBLIC"}"#,
+            r#"{"secret":"[REDACTED]","secret":"PUBLIC"}"#,
+            "SECRET prompt",
+        ),
+        (
+            "/messages/*/content".to_owned(),
+            "{ malformed SECRET",
+            "{ malformed SECRET",
+            "[REDACTED] prompt",
+        ),
+        (
+            prefix.to_owned(),
+            "{ malformed SECRET",
+            "{ malformed [REDACTED]",
+            "SECRET prompt",
+        ),
+    ] {
+        let sanitize = chat_tool_argument_sanitizer(&[&selector]);
+        let sanitized = sanitize(
+            chat_tool_argument_request(&[arguments]),
+            LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+        )
+        .await
+        .unwrap()
+        .expect("unaffected or directly selected argument strings must remain usable");
+        assert_eq!(
+            sanitized.content["messages"][0]["tool_calls"][0]["function"]["arguments"],
+            expected_arguments
+        );
+        assert_eq!(
+            sanitized.content["messages"][0]["content"],
+            expected_content
+        );
+    }
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_omits_payload_when_codec_editing_fails() {
+    struct RejectingChatEdit {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+    }
+    impl LlmCodec for RejectingChatEdit {
+        fn redaction(
+            &self,
+        ) -> Option<&dyn nemo_relay_types::codec::redaction::LlmRequestRedaction> {
+            Some(self)
+        }
+        fn codec_identity(&self) -> LlmCodecIdentity {
+            LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
+        }
+        fn decode(
+            &self,
+            request: &LlmRequest,
+        ) -> nemo_relay_types::error::Result<AnnotatedLlmRequest> {
+            OpenAIChatCodec.decode(request)
+        }
+        fn encode(
+            &self,
+            annotated: &AnnotatedLlmRequest,
+            original: &LlmRequest,
+        ) -> nemo_relay_types::error::Result<LlmRequest> {
+            OpenAIChatCodec.encode(annotated, original)
+        }
+    }
+    impl nemo_relay_types::codec::redaction::LlmRequestRedaction for RejectingChatEdit {
+        fn edit_request(
+            &self,
+            _: &LlmRequest,
+            _: nemo_relay_types::codec::redaction::NormalizedEdits<'_>,
+        ) -> nemo_relay_types::error::Result<Option<LlmRequest>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Err(nemo_relay_types::error::FlowError::InvalidArgument(
+                "injected codec editing failure".into(),
+            ))
+        }
+    }
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let codec = Arc::new(RejectingChatEdit {
+        calls: Arc::clone(&calls),
+    });
+    let sanitize =
+        chat_tool_argument_sanitizer(&["/messages/*/tool_calls/*/function/arguments/secret"]);
+    let sanitized = sanitize(
+        chat_tool_argument_request(&[r#"{"secret":"SECRET"}"#]),
+        LlmSanitizeRequestContext::for_request_codec(Some(codec)),
+    )
+    .await
+    .unwrap();
+
+    assert!(
+        sanitized.is_none(),
+        "failed codec editing must omit the payload rather than return the raw request"
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
 #[tokio::test]
 async fn normalized_llm_paths_use_the_active_codec_and_fail_closed_for_unknown_codecs() {
     let backend = crate::builtin::CompiledBuiltinBackend::new(
@@ -1418,6 +1724,96 @@ async fn normalized_llm_paths_use_the_active_codec_and_fail_closed_for_unknown_c
         .is_none(),
         "a normalized-path policy must omit a runtime codec until it has a compatible projection"
     );
+}
+
+#[tokio::test]
+async fn openai_chat_request_content_glob_redacts_messages_with_extra_fields() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".to_owned(),
+            detector: Some("email".to_owned()),
+            target_path_globs: vec!["/messages/*/content".to_owned()],
+            ..BuiltinBackendConfig::default()
+        },
+        None,
+    )
+    .unwrap();
+    let sanitize_request = crate::builtin::llm_sanitize_request_callback(backend);
+    let sanitized = sanitize_request(
+        LlmRequest {
+            headers: Default::default(),
+            content: json!({
+                "model": "gpt-4.1-mini",
+                "messages": [
+                    {"role": "user", "content": "Email plain@example.com"},
+                    {"role": "user", "content": "Email extra@example.com", "meta": {"x": 1}}
+                ]
+            }),
+        },
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("the sanitizer should retain both messages");
+
+    assert_eq!(
+        sanitized.content,
+        json!({
+            "model": "gpt-4.1-mini",
+            "messages": [
+                {"role": "user", "content": "Email [REDACTED]"},
+                {"role": "user", "content": "Email [REDACTED]", "meta": {"x": 1}}
+            ]
+        })
+    );
+}
+
+#[tokio::test]
+async fn openai_chat_request_content_exact_path_only_edits_the_selected_message_once() {
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: json!({
+            "messages": [
+                {"role": "user", "content": "marker", "meta": {"x": 0}},
+                {"role": "user", "content": "marker", "meta": {"x": 1}}
+            ]
+        }),
+    };
+    let expected = json!({
+        "messages": [
+            {"role": "user", "content": "marker", "meta": {"x": 0}},
+            {"role": "user", "content": "marker-redacted", "meta": {"x": 1}}
+        ]
+    });
+    for target_paths in [
+        vec!["/messages/1/content".to_owned()],
+        vec![
+            "/messages/1/content".to_owned(),
+            "/messages/1/value/content".to_owned(),
+        ],
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "regex_replace".to_owned(),
+                pattern: Some("marker".to_owned()),
+                replacement: Some("marker-redacted".to_owned()),
+                target_paths: target_paths.clone(),
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap();
+        let sanitize_request = crate::builtin::llm_sanitize_request_callback(backend);
+        let sanitized = sanitize_request(
+            request.clone(),
+            LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+        )
+        .await
+        .unwrap()
+        .expect("the sanitizer should retain both messages");
+
+        assert_eq!(sanitized.content, expected, "selectors: {target_paths:?}");
+    }
 }
 
 #[tokio::test]
@@ -3119,6 +3515,8 @@ fn generated_registration_names_sort_in_profile_array_order() {
 
 #[test]
 fn typed_profile_config_serializes_without_conflicting_legacy_defaults() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
     let config = PiiRedactionConfig {
         codec: Some("openai_chat".into()),
         profiles: vec![PiiRedactionProfile {

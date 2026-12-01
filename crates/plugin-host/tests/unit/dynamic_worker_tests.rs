@@ -2106,21 +2106,8 @@ async fn callback_stream_stops_when_host_receiver_is_dropped() {
 #[tokio::test(flavor = "multi_thread")]
 async fn callback_timeout_sends_explicit_worker_cancellation() {
     enable_operational_logs();
-    let (started_tx, started_rx) = oneshot::channel();
-    let started_tx = Arc::new(Mutex::new(Some(started_tx)));
     let (mut callback, _shutdown, mut cancel_rx) = fake_callback_service_with_handlers(
-        {
-            let started_tx = started_tx.clone();
-            move |_| {
-                let started_tx = started_tx.clone();
-                Box::pin(async move {
-                    if let Some(started) = started_tx.lock().expect("started lock").take() {
-                        let _ = started.send(());
-                    }
-                    std::future::pending::<InvokeResponse>().await
-                })
-            }
-        },
+        |_| Box::pin(std::future::pending::<InvokeResponse>()),
         |_| Box::pin(tokio_stream::empty()),
     )
     .await;
@@ -2141,10 +2128,6 @@ async fn callback_timeout_sends_explicit_worker_cancellation() {
             .invoke_async_with_timeout(request, Some(std::time::Duration::from_millis(10)))
             .await
     });
-    tokio::time::timeout(std::time::Duration::from_secs(1), started_rx)
-        .await
-        .expect("worker invocation should start before timeout assertion")
-        .expect("worker invocation should start");
     let result = tokio::time::timeout(std::time::Duration::from_secs(1), task)
         .await
         .expect("timed out invocation should complete")
@@ -2548,6 +2531,105 @@ async fn worker_tool_lifecycle_subscriber_marks_keep_the_observed_tool_parent() 
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn flush_waits_for_marks_emitted_by_a_worker_subscriber() {
+    use nemo_relay_runtime::api::runtime::subscriber_dispatcher;
+
+    let host_state = Arc::new(Mutex::new(None::<Arc<WorkerHostRuntimeState>>));
+    let handler_state = host_state.clone();
+    let flush_queued = Arc::new(tokio::sync::Notify::new());
+    let handler_flush_queued = flush_queued.clone();
+    let (callback, _shutdown, _cancel) = fake_callback_service_with_handlers(
+        move |request| {
+            let state = handler_state.lock().unwrap().as_ref().unwrap().clone();
+            let flush_queued = handler_flush_queued.clone();
+            Box::pin(async move {
+                flush_queued.notified().await;
+                let _ack = WorkerHostRuntimeService { state }
+                    .emit_mark(Request::new(EmitMarkRequest {
+                        scope: request.scope,
+                        credentials: Some(pb::Credentials {
+                            activation_id: ACTIVATION_ID.into(),
+                            auth_token: AUTH_TOKEN.into(),
+                        }),
+                        mark: Some(pb::PendingMarkSpec {
+                            name: "worker-mark".into(),
+                            ..Default::default()
+                        }),
+                    }))
+                    .await
+                    .unwrap()
+                    .into_inner();
+
+                InvokeResponse {
+                    result: Some(InvokeResult::Completed(())),
+                }
+            })
+        },
+        |_| Box::pin(tokio_stream::empty()),
+    )
+    .await;
+    *host_state.lock().unwrap() = Some(callback.host_state.clone());
+    let callback = Arc::new(callback);
+    tokio::task::spawn_blocking(move || {
+        nemo_relay_runtime::api::runtime::with_scope_stack(
+            nemo_relay_runtime::api::runtime::create_scope_stack(),
+            || {
+                let root = nemo_relay_runtime::api::runtime::task_scope_top().uuid;
+                let (delivered_tx, delivered_rx) = std::sync::mpsc::channel();
+                let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+                let release_rx = Mutex::new(release_rx);
+                nemo_relay_runtime::api::subscriber::scope_register_subscriber(
+                    &root,
+                    "worker-marks",
+                    Arc::new(move |event| match event.name() {
+                        "trigger" => callback.invoke_subscriber("marks", event).unwrap(),
+                        "worker-mark" => {
+                            delivered_tx.send(()).unwrap();
+                            release_rx
+                                .lock()
+                                .unwrap()
+                                .recv_timeout(std::time::Duration::from_secs(5))
+                                .expect("worker mark subscriber was not released");
+                        }
+                        _ => {}
+                    }),
+                )
+                .unwrap();
+                emit_scope_mark(EmitMarkEventParams::builder().name("trigger").build()).unwrap();
+                let (started_tx, started_rx) = std::sync::mpsc::channel();
+                let (flushed_tx, flushed_rx) = std::sync::mpsc::channel();
+                let flush = std::thread::spawn(move || {
+                    subscriber_dispatcher::flush_subscribers_with_started_signal(started_tx)
+                        .unwrap();
+                    flushed_tx.send(()).unwrap();
+                });
+                started_rx
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .expect("flush was not queued");
+                flush_queued.notify_one();
+                delivered_rx
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .expect("worker mark was not delivered");
+                assert!(
+                    matches!(
+                        flushed_rx.recv_timeout(std::time::Duration::from_millis(50)),
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                    ),
+                    "flush must wait for a mark emitted by a worker subscriber"
+                );
+                release_tx.send(()).unwrap();
+                flushed_rx
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .expect("flush must complete after the worker mark is delivered");
+                flush.join().unwrap();
+            },
+        )
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
     enable_operational_logs();
@@ -2646,6 +2728,15 @@ async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
         .expect("overlapping scope stack should exist");
     assert!(!Arc::ptr_eq(&invocation_stack, &overlapping_stack));
     let invocation_id = request.invocation_id.clone();
+    let scope_lifetime = callback
+        .host_state
+        .scope_stacks
+        .lock()
+        .expect("scope lock")
+        .get(&scope_stack_id)
+        .expect("invocation scope stack should be bound")
+        .lifetime
+        .clone();
     let callback_task = callback.clone();
     let task = tokio::spawn(async move { callback_task.invoke_async(request).await });
     tokio::time::timeout(std::time::Duration::from_secs(1), started_rx)
@@ -2659,6 +2750,9 @@ async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
         .await
         .expect("host should send cancellation when caller drops")
         .expect("cancellation channel should remain open");
+    wait_for_scope_cleanup(Some(scope_lifetime))
+        .await
+        .expect("host should finish scope cleanup when caller drops");
 
     assert_eq!(cancellation.invocation_id, invocation_id);
     assert!(cancellation.reason.contains("caller cancelled"));

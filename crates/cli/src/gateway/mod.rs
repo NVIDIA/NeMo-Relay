@@ -30,10 +30,9 @@ use nemo_relay_codecs::resolve::{
 use nemo_relay_diagnostics::{CliFailureCode, FailureClass, SuccessCode};
 use nemo_relay_runtime::api::llm::gateway::{
     ResponseCompletionFn, execute as execute_gateway_stream,
+    execute_buffered as execute_gateway_buffered,
 };
-use nemo_relay_runtime::api::llm::{
-    LlmCallExecuteParams, LlmRequest, LlmStreamCallExecuteParams, llm_call_execute,
-};
+use nemo_relay_runtime::api::llm::{LlmCallExecuteParams, LlmRequest, LlmStreamCallExecuteParams};
 use nemo_relay_runtime::api::runtime::{
     LlmCodecIdentity, LlmExecutionNextFn, LlmFinalizerFn, LlmJsonStream, LlmStreamExecutionNextFn,
     LlmStreamInner, TASK_SCOPE_STACK,
@@ -263,6 +262,51 @@ pub(crate) async fn daemon_execute(
 
 fn response_head_timeout() -> CliError {
     CliError::Launch("provider response-head timeout".into())
+}
+
+/// Marks a buffered call as cancelled when the client disconnects before it completes.
+///
+/// `marker` is declared before `future`, so it is dropped first: a client disconnect sets the flag
+/// before the call's completion guard runs, while a deadline drop inside `future` leaves it unset.
+struct CancelOnDrop<F> {
+    marker: CancelMarker,
+    future: std::pin::Pin<Box<F>>,
+}
+
+struct CancelMarker {
+    cancelled: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+}
+
+impl Drop for CancelMarker {
+    fn drop(&mut self) {
+        if let Some(cancelled) = self.cancelled.take() {
+            cancelled.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+}
+
+impl<F> CancelOnDrop<F> {
+    fn new(cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>, future: F) -> Self {
+        Self {
+            marker: CancelMarker {
+                cancelled: Some(cancelled),
+            },
+            future: Box::pin(future),
+        }
+    }
+}
+
+impl<F: std::future::Future> std::future::Future for CancelOnDrop<F> {
+    type Output = F::Output;
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let output = std::task::ready!(self.future.as_mut().poll(cx));
+        self.marker.cancelled = None;
+        std::task::Poll::Ready(output)
+    }
 }
 
 async fn before_deadline<F: std::future::Future>(
@@ -673,9 +717,13 @@ async fn run_managed_gateway(
     if prepared.streaming {
         run_managed_streaming(state, prepared, prep, codecs, operational, guard, deadline).await
     } else {
-        let result = before_deadline(
-            deadline,
-            run_managed_buffered(state, prepared, prep, codecs, operational),
+        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let result = CancelOnDrop::new(
+            cancelled.clone(),
+            before_deadline(
+                deadline,
+                run_managed_buffered(state, prepared, prep, codecs, operational, cancelled),
+            ),
         )
         .await?;
         guard.finish().await;
@@ -846,6 +894,7 @@ async fn run_managed_buffered(
     prep: GatewayCallPrep,
     codecs: RouteCodecs,
     operational: OperationalContext,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Response<Body>, CliError> {
     let upstream_failures = Arc::new(CapturedUpstreamFailures::default());
     let upstream_successes = Arc::new(CapturedUpstreamSuccesses::default());
@@ -884,7 +933,9 @@ async fn run_managed_buffered(
         .response_codec_opt(codecs.response)
         .build();
     let result = TASK_SCOPE_STACK
-        .scope(scope_stack, async move { llm_call_execute(params).await })
+        .scope(scope_stack, async move {
+            execute_gateway_buffered(params, cancelled).await
+        })
         .await;
     match result {
         Ok(response_json) => {

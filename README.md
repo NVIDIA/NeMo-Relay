@@ -71,7 +71,7 @@ troubleshooting. The manual setup follows below.
 
 ### Prerequisites
 
-- A [supported operating system and agent version](https://docs.nvidia.com/nemo/relay/reference/support-matrix).
+- A [supported operating system and agent version](https://docs.nvidia.com/nemo/relay/dev/about-nemo-relay/support-matrix).
 - Codex or Claude Code installed and working with its configured provider login
   or API credentials.
 - An interactive terminal for the setup wizard and plugin editor.
@@ -112,7 +112,7 @@ Follow these steps to record a local session:
 > release** by default. This repository's `main` branch tracks Relay development
 > and can be ahead of that release. Use `nemo-relay --version` to check what you
 > installed. For release pinning with `NEMO_RELAY_VERSION`, refer to
-> [Installation](https://docs.nvidia.com/nemo/relay/getting-started/installation).
+> [CLI installer reference](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/install-details#installer-reference).
 > To work from `main`, follow [source development](CONTRIBUTING.md#source-development).
 >
 > ### Enable Local Observability
@@ -181,7 +181,7 @@ Pick the row closest to what you are trying to do.
 | Develop or test this repository | [CONTRIBUTING.md](CONTRIBUTING.md) | Build from source. |
 
 For Rust build prerequisites, refer to
-[API Installation](https://docs.nvidia.com/nemo/relay/getting-started/installation/apis#rust).
+[API Installation](https://docs.nvidia.com/nemo/relay/dev/getting-started/installation/apis#rust).
 
 ## How Relay Fits
 
@@ -209,7 +209,7 @@ frameworks, or instrument your application directly.
   native plugins or separate worker processes.
 - **Capture and route model traffic.** Observe provider requests through Relay's
   gateway and extend model routing with plugins such as NeMo Switchyard.
-  [Provider gateway](https://docs.nvidia.com/nemo/relay/nemo-relay-cli/gateway-reference).
+  [Provider gateway](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/gateway-reference).
 - **Tune cost and latency.** Use adaptive hints, prompt-cache planning, response
   caching, and tool-parallelism analysis to tune runtime behavior.
   [Adaptive optimization](https://docs.nvidia.com/nemo/relay/configure-plugins/adaptive/about).
@@ -283,8 +283,13 @@ for the deeper model.
 
 ## Support Status
 
-Python, Node.js, and Rust are fully supported; Rust is the source of truth for
-runtime behavior. Go and the C FFI are experimental and source-first.
+Python, Node.js, and Rust are supported SDKs; Rust is the source of truth for
+runtime behavior. Go and the C FFI are experimental and source-first. This
+overview tracks `main`; consult the support matrix for your installed release.
+
+✅ indicates an available capability, **Partial** indicates limited coverage,
+and **–** indicates no documented support. Features depend on the integration,
+provider, and enabled plugins.
 
 <table width="100%">
   <thead>
@@ -296,13 +301,23 @@ runtime behavior. Go and the C FFI are experimental and source-first.
     </tr>
   </thead>
   <tbody>
-    <tr><td>Claude Code</td><td align="center">✅</td><td align="center">✅</td><td align="center">Partial</td></tr>
-    <tr><td>Codex</td><td align="center">✅</td><td align="center">✅</td><td align="center">Partial</td></tr>
-    <tr><td>Hermes Agent (built in)</td><td align="center">✅</td><td align="center">✅</td><td align="center">Partial</td></tr>
-    <tr><td>OpenClaw</td><td align="center">✅</td><td align="center">Partial</td><td align="center">–</td></tr>
-    <tr><td>pi (PoC)</td><td align="center">Partial</td><td align="center">✅</td><td align="center">–</td></tr>
+    <tr><td><a href="https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/claude-code">Claude Code (CLI)</a></td><td align="center">✅</td><td align="center">✅</td><td align="center">Partial</td></tr>
+    <tr><td><a href="https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/codex">Codex CLI</a></td><td align="center">✅</td><td align="center">✅</td><td align="center">Partial</td></tr>
+    <tr><td><a href="https://hermes-agent.nousresearch.com/docs/integrations/nemo-relay">Hermes Agent (built in)</a></td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+    <tr><td><a href="https://docs.nvidia.com/nemo/relay/supported-integrations/openclaw-plugin">OpenClaw</a></td><td align="center">✅</td><td align="center">Partial</td><td align="center">–</td></tr>
+    <tr><td><a href="https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/pi">pi (PoC)</a></td><td align="center">Partial</td><td align="center">✅</td><td align="center">Partial</td></tr>
   </tbody>
 </table>
+
+For CLI integrations, model capture and optimization require supported provider
+traffic to pass through the Relay gateway. Cloud or remote Codex tasks that
+bypass it have partial or no LLM capture. pi model capture and optimization
+depend on provider redirection. CLI tool hooks support pre-tool policy checks
+but do not support tool-result rewriting.
+
+Hermes Agent's native integration supports adaptive prompt-cache planning and
+response caching. Its linked guide describes managed-call coverage and current
+limitations.
 
 <table width="100%">
   <thead>
@@ -321,13 +336,15 @@ runtime behavior. Go and the C FFI are experimental and source-first.
   </tbody>
 </table>
 
-Refer to the [Support Matrix](https://docs.nvidia.com/nemo/relay/reference/support-matrix)
+Refer to the [Support Matrix](https://docs.nvidia.com/nemo/relay/dev/about-nemo-relay/support-matrix)
 for minimum versions, platforms, and current limitations.
 
 ## Documentation
 
 Full documentation lives at [docs.nvidia.com/nemo/relay](https://docs.nvidia.com/nemo/relay).
-Browse the major sections below.
+Browse the major sections below. Links containing `/dev/` describe development
+on `main`; use the documentation version selector to match your installed
+release, as reported by `nemo-relay --version`.
 
 | Section | Covers |
 |---|---|
@@ -338,12 +355,13 @@ Browse the major sections below.
 | [NVIDIA NeMo Relay CLI](https://docs.nvidia.com/nemo/relay/nemo-relay-cli/about) | Install and configure the CLI, manage coding-agent integrations, and troubleshoot local runs. |
 | [Daemon](https://docs.nvidia.com/nemo/relay/daemon/about) | Deploy and operate a shared, administrator-managed Relay service. |
 | [Supported Integrations](https://docs.nvidia.com/nemo/relay/supported-integrations/about) | Use maintained integrations for frameworks and agent harnesses. |
-| [Use Plugins](https://docs.nvidia.com/nemo/relay/configure-plugins/about) | Configure, manage, and initialize observability, adaptive, PII redaction, and other plugins. |
+| [Use Plugins](https://docs.nvidia.com/nemo/relay/configure-plugins/about) | Configure, manage, and initialize observability, adaptive, PII redaction, and other plugins; consult the [ATOF event specification](https://docs.nvidia.com/nemo/relay/dev/configure-plugins/observability/atof/spec). |
 | [Integrate into Frameworks](https://docs.nvidia.com/nemo/relay/integrate-into-frameworks/about) | Attach Relay at framework or provider invocation boundaries. |
 | [Build Plugins](https://docs.nvidia.com/nemo/relay/build-plugins/about) | Author and package language-binding, native, and worker plugins. |
 | [Contribute](https://docs.nvidia.com/nemo/relay/contribute/about) | Source development, testing, documentation, and review workflows. |
-| Reference | [APIs](https://docs.nvidia.com/nemo/relay/reference/api), [support matrix](https://docs.nvidia.com/nemo/relay/reference/support-matrix), [event format](https://docs.nvidia.com/nemo/relay/reference/atof-event-format), and [diagnostics](https://docs.nvidia.com/nemo/relay/reference/diagnostics). |
-| Resources | [Troubleshooting](https://docs.nvidia.com/nemo/relay/resources/troubleshooting), [support and FAQs](https://docs.nvidia.com/nemo/relay/resources/support-and-faqs), [glossary](https://docs.nvidia.com/nemo/relay/resources/glossary), and [community](https://docs.nvidia.com/nemo/relay/resources/community). |
+| [Operate and Troubleshoot](https://docs.nvidia.com/nemo/relay/dev/operate-and-troubleshoot) | Inspect [diagnostics](https://docs.nvidia.com/nemo/relay/dev/operate-and-troubleshoot/diagnostics), configure operational logs, and follow [troubleshooting guides](https://docs.nvidia.com/nemo/relay/dev/operate-and-troubleshoot/troubleshooting). |
+| [API Reference](https://docs.nvidia.com/nemo/relay/reference/api) | Look up capability contracts and public Python, Node.js, and Rust symbols. |
+| Resources | [Support and FAQs](https://docs.nvidia.com/nemo/relay/resources/support-and-faqs), [glossary](https://docs.nvidia.com/nemo/relay/resources/glossary), and [community](https://docs.nvidia.com/nemo/relay/resources/community). |
 
 ## Community and Support
 

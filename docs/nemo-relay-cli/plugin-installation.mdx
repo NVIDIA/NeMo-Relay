@@ -154,6 +154,13 @@ Claude Code installation with:
 nemo-relay integrations refresh
 ```
 
+This command skips Pi extensions. To update a personal Relay-managed Pi
+extension, run `nemo-relay install pi`. Then restart Pi. For help with edited
+files or manual installations, refer to
+[Update the Extension](/nemo-relay-cli/pi#update-the-extension).
+For managed daemon bundles, follow
+[Upgrade and Roll Back](/daemon/operations#upgrade-and-roll-back).
+
 Refresh retires each old MCP generation, stops the authenticated Relay-owned
 sidecar, and republishes the integration from the current binary. Restart the
 affected host clients afterward. To bring a legacy custom-directory installation
@@ -352,9 +359,13 @@ session startup until the MCP connection is ready. Installed MCP entries and
 `hook-forward` commands carry both the generation-file
 path and the immutable identity expected at that path. This prevents a host
 process with cached plugin configuration from adopting a replacement
-installation after `--force`. Persistent hooks wait for the MCP-owned gateway,
-verify it on the same connection used for delivery, and send the canonical
-payload once. They never start or recover the gateway, and Relay does not retry
+installation after `--force`. Persistent hooks verify the gateway on the same
+connection used for delivery and send the canonical payload once. If the gateway
+is unavailable, a hook waits only when MCP is starting a gateway for that
+endpoint. If time remains, it makes one final connection attempt, including
+when startup has already finished. Credential acquisition and delivery share
+the event deadline. If delivery fails, the hook applies its configured failure
+policy. Hooks never start or recover the gateway, and Relay does not retry
 after payload transmission begins. The MCP server advertises no tools in any
 host.
 
@@ -366,6 +377,22 @@ maximum directory traversal depth of 128. When startup reports an activation
 snapshot budget error, remove unrelated files from the manifest or load-target
 directory, flatten deeply nested directories, or reduce the managed Python
 environment before retrying.
+
+On Windows with long paths disabled (`LongPathsEnabled = 0`), copied Python
+environments must use paths within the Windows `MAX_PATH` limit. This limit is
+260 UTF-16 code units, including the null character at the end of the path.
+If a path exceeds this limit, Relay reports it before it starts the worker.
+
+To fix this error, set `NEMO_RELAY_PLUGIN_SNAPSHOT_DIR` to a short, writable
+directory. Choose a directory outside the plugin and its managed environment.
+For example, run this command in PowerShell before you start Relay:
+
+```powershell
+$env:NEMO_RELAY_PLUGIN_SNAPSHOT_DIR = 'C:\rt'
+```
+
+Relay stores activation snapshots in this directory. You can also enable Windows
+long paths. Restart Relay after you change either setting.
 
 To explicitly stop the managed shared gateway, first close active MCP clients,
 then run:

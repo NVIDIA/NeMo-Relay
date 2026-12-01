@@ -2407,6 +2407,47 @@ async fn gateway_failure_terminates_the_agent_and_restores_private_state() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn gateway_teardown_failure_keeps_agent_exit_code_and_restores_private_state() {
+    let _cwd = crate::test_support::CwdTestScope::locked();
+    for code in [0, 7] {
+        let temp = tempfile::tempdir().unwrap();
+        let overlay = temp.path().join("private-overlay");
+        std::fs::create_dir_all(&overlay).unwrap();
+        let prepared = PreparedAgentLaunch {
+            argv: vec!["/bin/sh".into(), "-c".into(), format!("exit {code}")],
+            host_index: 0,
+            env: Vec::new(),
+            temp_dirs: vec![overlay.clone()],
+            notes: Vec::new(),
+            non_tty_warnings: Vec::new(),
+            proxy_credential: crate::provider_auth::TransparentProxyCredential::from_static(
+                "test-proxy-token",
+            ),
+            secret_env_names: Vec::new(),
+        };
+        let (shutdown_tx, shutdown_rx) = oneshot::channel();
+        let task = tokio::spawn(async move {
+            shutdown_rx.await.unwrap();
+            Err(CliError::Config(
+                "injected exporter delivery failure".into(),
+            ))
+        });
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            supervise_prepared_run(&prepared, RunningGateway { shutdown_tx, task }, false),
+        )
+        .await
+        .expect("agent supervision did not finish")
+        .unwrap();
+
+        assert_eq!(result, ExitCode::from(code));
+        assert!(!overlay.exists());
+    }
+}
+
 #[tokio::test]
 async fn gateway_stop_aborts_a_task_that_exceeds_the_grace_period() {
     let (shutdown_tx, _shutdown_rx) = oneshot::channel();

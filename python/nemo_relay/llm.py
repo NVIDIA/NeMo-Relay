@@ -259,7 +259,8 @@ def execute(
         execution intercept.
 
     Raises:
-        RuntimeError: If a guardrail rejects the call or the runtime fails.
+        RuntimeError: If ``func`` returns a value that cannot be converted to JSON,
+            a guardrail rejects the call, or the runtime fails.
         Exception: An exception raised by ``func``, a conditional-execution guardrail,
             request intercept, or execution intercept.
 

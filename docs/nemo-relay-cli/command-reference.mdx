@@ -22,10 +22,10 @@ options accepted by your installed version.
 | `integrations refresh` | Refresh Relay-managed integrations after upgrading. | [Refresh Installed Integrations](/nemo-relay-cli/plugin-installation#refresh-installed-integrations) |
 | `auth` | Sign in, obtain a token, or remove an OIDC sign-in. | [Provider Authentication](/nemo-relay-cli/authentication#sign-in-with-openid-connect), [Auth Options](#auth-options) |
 | `doctor` | Check configuration, integrations, and configured destinations. | [Troubleshoot the CLI](/nemo-relay-cli/troubleshooting) |
-| `agents` | List supported and detected coding agents. | [Support Matrix](/reference/support-matrix) |
+| `agents` | List supported and detected coding agents. | [Support Matrix](/about-nemo-relay/support-matrix) |
 | `gateway` | Start or stop a standalone gateway. | [Gateway Lifecycle](#gateway-lifecycle) |
 | `mcp` | Keep the shared gateway available for an MCP connection. | [Shared Gateway Lifecycle](/nemo-relay-cli/plugin-installation#shared-gateway-lifecycle) |
-| `diagnostics` | Inspect diagnostics from an existing gateway or daemon. | [CLI and Daemon Diagnostics](/reference/diagnostics/cli) |
+| `diagnostics` | Inspect diagnostics from an existing gateway or daemon. | [CLI and Daemon Diagnostics](/operate-and-troubleshoot/diagnostics/cli) |
 | `daemon` | Run or connect to the managed daemon. | [Daemon Reference](/daemon/reference) |
 | `model-pricing` | Validate catalogs, manage sources, and resolve prices. | [Model Pricing](/configure-plugins/model-pricing) |
 | `completions` | Generate or install shell completions. | [Shell Completions](#shell-completions) |
@@ -65,6 +65,11 @@ with the same values. Refer to
 for setup and login-specific options.
 
 ## Run Syntax
+
+After the agent exits, Relay preserves its exit code even if gateway shutdown
+reports an exporter delivery failure. Relay logs shutdown failures separately.
+The wrapper waits up to three seconds for gateway shutdown. If exporter cleanup
+exceeds that limit, Relay stops waiting and exits; pending telemetry can be lost.
 
 Use an explicit executable after `--`:
 
@@ -142,7 +147,10 @@ tree, so a gateway failure cannot leave an agent running without its private
 gateway and hook configuration. Interactive Unix launches transfer foreground
 terminal ownership and preserve Ctrl-C and Ctrl-Z job control. Non-interactive
 Unix launches forward termination signals to the complete agent process tree
-before Relay removes the injected configuration.
+before Relay removes the injected configuration. A separate Unix watchdog detects
+when Relay exits, including after SIGKILL or a crash, and terminates the agent's
+process group and removes its temporary hook and plugin directories. Descendants
+that deliberately leave the owned process group are outside this cleanup boundary.
 
 For Claude Code and Codex, transparent mode leaves the caller's source settings,
 selected profile, and installed plugin state unchanged. A process marker makes

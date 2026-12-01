@@ -462,11 +462,16 @@ async fn finish_server_shutdown(
     instance_id: &str,
 ) -> Result<(), CliError> {
     let close_result = sessions.close_all("gateway_shutdown").await;
-    let flush_result =
-        nemo_relay_runtime::api::runtime::flush_subscribers().map_err(CliError::from);
-    let clear_result = plugin_activation
-        .map(ServerPluginActivation::clear)
-        .unwrap_or(Ok(()));
+    let (flush_result, clear_result) = run_gateway_cleanup(move || {
+        let flush_result =
+            nemo_relay_runtime::api::runtime::flush_subscribers().map_err(CliError::from);
+        let clear_result = plugin_activation
+            .map(ServerPluginActivation::clear)
+            .unwrap_or(Ok(()));
+        (flush_result, clear_result)
+    })
+    .await
+    .unwrap_or_else(|error| (Err(error), Ok(())));
     if let Err(serve_error) = serve_result {
         diag::failure(
             Operation::Gateway,
@@ -495,6 +500,27 @@ async fn finish_server_shutdown(
         "Gateway server stopped"
     );
     Ok(())
+}
+
+// Exporter flush and plugin teardown are synchronous completion barriers. Keep them off
+// the async executor so the transparent launcher's shutdown deadline can cancel its wait.
+// A dedicated thread, rather than spawn_blocking, also lets the CLI runtime finish when
+// cleanup exceeds that deadline: Tokio waits for running spawn_blocking tasks on drop.
+// The thread owns the activation until cleanup finishes or the CLI process exits.
+async fn run_gateway_cleanup<T: Send + 'static>(
+    cleanup: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, CliError> {
+    let runtime = tokio::runtime::Handle::current();
+    let (result_tx, result_rx) = oneshot::channel();
+    std::thread::Builder::new()
+        .name("nemo-relay-gateway-cleanup".into())
+        .spawn(move || {
+            let _runtime = runtime.enter();
+            let _ = result_tx.send(cleanup());
+        })?;
+    result_rx
+        .await
+        .map_err(|_| CliError::Launch("gateway cleanup thread stopped before completing".into()))
 }
 
 fn log_server_teardown_results(

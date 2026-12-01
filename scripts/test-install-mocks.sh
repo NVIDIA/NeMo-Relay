@@ -89,9 +89,12 @@ url=""
 connect_timeout=""
 max_time=""
 authorization=""
+headers=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -o) output=$2; shift 2 ;;
+        -D) headers=$2; shift 2 ;;
+        -w) shift 2 ;;
         -H)
             [ "$2" = "Authorization: Bearer ${MOCK_GH_TOKEN:-}" ] && authorization=1
             shift 2
@@ -109,7 +112,10 @@ printf '%s\n' "$url" >>"$MOCK_CURL_LOG"
 case "$url" in
     */releases/latest)
         [ -z "${MOCK_GH_TOKEN:-}" ] || [ "$authorization" = 1 ] || exit 99
-        printf '%s\n' "$MOCK_API_RESPONSE"
+        [ "$MOCK_API_TRANSPORT_ERROR" = 0 ] || exit 28
+        printf '%s\r\n' "$MOCK_API_HEADERS" >"$headers"
+        printf '%s\n' "$MOCK_API_RESPONSE" >"$output"
+        printf '%s' "$MOCK_API_STATUS"
         ;;
     *.sha256)
         [ "${MOCK_CHECKSUM_MISSING:-0}" != 1 ] || exit 22
@@ -168,6 +174,9 @@ new_case() {
     curl_log="${case_root}/curl.log"
     powershell_log="${case_root}/powershell.log"
     mkdir -p "$home_dir"
+    TMPDIR="${case_root}/tmp"
+    mkdir -p "$TMPDIR"
+    export TMPDIR
     : >"$curl_log"
     : >"$powershell_log"
     make_mock_commands "$mock_bin"
@@ -177,6 +186,10 @@ new_case() {
     MOCK_LIBC=musl
     MOCK_GNU_STATUS=200
     MOCK_API_RESPONSE='{"tag_name":"0.5.0"}'
+    MOCK_API_STATUS=200
+    MOCK_API_HEADERS='HTTP/2 200'
+    MOCK_API_TRANSPORT_ERROR=0
+    export MOCK_API_STATUS MOCK_API_HEADERS MOCK_API_TRANSPORT_ERROR
     MOCK_EXPECTED_CHECKSUM=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     MOCK_ACTUAL_CHECKSUM=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     MOCK_CHECKSUM_MISSING=0
@@ -200,6 +213,7 @@ run_installer() {
     else
         run_status=$?
     fi
+    [ -z "$(ls -A "$TMPDIR")" ] || fail 'release lookup left temporary files behind'
     return 0
 }
 
@@ -331,6 +345,56 @@ test_malformed_release_response() {
     return 0
 }
 
+test_release_lookup() {
+    for scenario in success primary secondary retry-after too-many-requests forbidden unauthorized not-found server-error transport; do
+        new_case
+        NEMO_RELAY_VERSION=""
+        GH_TOKEN=""
+        MOCK_GH_TOKEN=""
+        case "$scenario" in
+            primary) MOCK_API_STATUS=403; MOCK_API_HEADERS='x-RaTeLiMiT-ReMaInInG: 0' ;;
+            secondary) MOCK_API_STATUS=403; MOCK_API_RESPONSE='{"message":"You have exceeded a secondary rate limit."}' ;;
+            retry-after) MOCK_API_STATUS=403; MOCK_API_HEADERS='Retry-After: 60' ;;
+            too-many-requests) MOCK_API_STATUS=429 ;;
+            forbidden) MOCK_API_STATUS=403 ;;
+            unauthorized) MOCK_API_STATUS=401 ;;
+            not-found) MOCK_API_STATUS=404 ;;
+            server-error) MOCK_API_STATUS=500 ;;
+            transport) MOCK_API_TRANSPORT_ERROR=1 ;;
+        esac
+        run_installer
+        case "$scenario" in
+            success) assert_success ;;
+            primary|secondary|retry-after|too-many-requests)
+                assert_failure
+                assert_contains "$run_output" 'GitHub API rate limit reached'
+                assert_contains "$run_output" 'NEMO_RELAY_VERSION'
+                assert_contains "$run_output" 'GH_TOKEN'
+                ;;
+            *)
+                assert_failure
+                assert_contains "$run_output" 'could not resolve the latest stable release'
+                ;;
+        esac
+        if [ "$scenario" != success ]; then
+            [ "$(wc -l <"$curl_log" | tr -d ' ')" = 1 ] || fail 'failed lookup attempted a download'
+        fi
+    done
+
+    new_case
+    NEMO_RELAY_VERSION=""
+    run_installer
+    assert_success # The curl mock checks that GH_TOKEN is sent when set.
+
+    new_case
+    MOCK_API_STATUS=429
+    run_installer
+    assert_success
+    if grep -F '/releases/latest' "$curl_log" >/dev/null; then
+        fail 'pinned version attempted an API lookup'
+    fi
+}
+
 test_missing_checksum_fails_closed() {
     new_case
     MOCK_CHECKSUM_MISSING=1
@@ -382,6 +446,7 @@ test_git_bash_windows_x86_64_mapping_and_path_update
 test_git_bash_windows_arm64_mapping
 test_unsupported_platform
 test_malformed_release_response
+test_release_lookup
 test_missing_checksum_fails_closed
 test_checksum_mismatch_preserves_existing_binary
 test_git_bash_windows_uninstall

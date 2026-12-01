@@ -440,8 +440,8 @@ describe('LLM execute', () => {
       assert.ok(errorEnd, 'expected failed llm end event');
       assert.equal(errorEnd.metadata.caller, 'node-llm-error');
       assert.equal(errorEnd.metadata['otel.status_code'], 'ERROR');
-      assert.match(errorEnd.metadata['otel.status_description'], /GetterError/);
-      assert.equal(errorEnd.metadata['error.type'], 'internal_error');
+      assert.equal(errorEnd.metadata['otel.status_description'], 'GetterError');
+      assert.equal(errorEnd.metadata['error.type'], 'application_error');
       assert.equal(errorEnd.metadata['exception.type'], 'GetterError');
     } finally {
       deregisterSubscriber('node_llm_status_metadata_sub');
@@ -510,12 +510,12 @@ describe('LLM codec callback failures', () => {
       () => {
         throw new Error('decode boom');
       },
-      /JS codec decode callback failed: decode boom/,
+      /^decode boom$/,
     ],
     [
       'returns an unsupported value',
       () => ({ messages: [], model: 1n }),
-      /JS codec decode callback failed: .*unsupported bigint value/,
+      /unsupported bigint value/,
     ],
     [
       'returns an invalid annotation',
@@ -630,7 +630,7 @@ describe('LLM codec callback failures', () => {
       );
       assert.deepEqual(result, { ok: true });
       await flushSubscribers();
-      assert.match(getLastCallbackError() ?? '', /JS response codec decode callback failed: response decode boom/);
+      assert.match(getLastCallbackError() ?? '', /^response decode boom$/);
       const end = events.find((event) => event.name === 'exec_response_codec_throw' && event.scope_category === 'end');
       assert.equal(end.category_profile.annotated_response, undefined);
     } finally {
@@ -1223,7 +1223,7 @@ describe('LLM guardrails', () => {
           event.scope_category === 'start',
       );
       assert.equal(start.data, null);
-      assert.equal(getLastCallbackError(), 'internal error: GetterError');
+      assert.equal(getLastCallbackError(), 'GetterError');
 
       deregisterLlmSanitizeRequestGuardrail('node_llm_san_req_throw');
       const result = await llmCallExecute(
@@ -3148,7 +3148,7 @@ describe('LLM intercepts', () => {
       const end = events.find((event) => event.name === 'finalizer_error_stream_llm' && event.scope_category === 'end');
       assert.equal(end.data, null);
       assert.equal(end.metadata['otel.status_code'], 'ERROR');
-      assert.match(getLastCallbackError() ?? '', /JS finalizer callback failed: finalizer boom/);
+      assert.match(getLastCallbackError() ?? '', /^finalizer boom$/);
     } finally {
       clearLastCallbackError();
       deregisterSubscriber('node_finalizer_error');
@@ -3258,7 +3258,7 @@ describe('LLM intercepts', () => {
       );
       assert.equal(end.data, null);
       assert.equal(end.metadata['otel.status_code'], 'ERROR');
-      assert.match(getLastCallbackError() ?? '', /JS finalizer callback failed: async finalizer boom/);
+      assert.match(getLastCallbackError() ?? '', /^async finalizer boom$/);
     } finally {
       clearLastCallbackError();
       deregisterSubscriber('node_async_finalizer_error');

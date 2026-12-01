@@ -2629,7 +2629,7 @@ fn llm_call_execute_adds_otel_status_metadata_to_end_events() {
                 .name("llm-error")
                 .request(request())
                 .func(Arc::new(|_request| {
-                    Box::pin(async { Err(FlowError::Internal("llm boom".to_string())) })
+                    Box::pin(async { Err(FlowError::application("llm boom", "TicketError")) })
                 }))
                 .metadata(json!({"caller": "llm-error"}))
                 .build(),
@@ -2659,13 +2659,9 @@ fn llm_call_execute_adds_otel_status_metadata_to_end_events() {
     let error_metadata = metadata_for("llm-error");
     assert_eq!(error_metadata["caller"], json!("llm-error"));
     assert_eq!(error_metadata["otel.status_code"], json!("ERROR"));
-    assert_eq!(error_metadata["error.type"], json!("internal_error"));
-    assert!(
-        error_metadata["otel.status_description"]
-            .as_str()
-            .unwrap()
-            .contains("llm boom")
-    );
+    assert_eq!(error_metadata["error.type"], json!("application_error"));
+    assert_eq!(error_metadata["exception.type"], json!("TicketError"));
+    assert_eq!(error_metadata["otel.status_description"], json!("llm boom"));
 }
 
 #[test]

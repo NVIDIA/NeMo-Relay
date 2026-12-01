@@ -72,6 +72,76 @@ fn activation_snapshots_use_the_configured_parent_directory() {
     assert!(snapshots.is_dir());
 }
 
+#[cfg(windows)]
+#[test]
+fn python_snapshot_paths_enforce_the_windows_utf16_limit_without_verbatim_prefixes() {
+    for (prefix, ordinary_prefix_length) in [
+        (r"C:\", 3),
+        (r"\\?\C:\", 3),
+        (r"\\server\share\", 15),
+        (r"\\?\UNC\server\share\", 15),
+    ] {
+        let path = format!("{prefix}{}", "a".repeat(259 - ordinary_prefix_length));
+        validate_windows_python_snapshot_path(Path::new(&path)).unwrap();
+        let error = validate_windows_python_snapshot_path(Path::new(&(path + "a")))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("260 UTF-16 code units"), "{error}");
+        assert!(error.contains(ACTIVATION_SNAPSHOT_DIR_ENV), "{error}");
+        assert!(error.contains("LongPathsEnabled"), "{error}");
+    }
+    // Non-BMP characters occupy two UTF-16 code units each.
+    let path = format!("C:\\{}", "\u{1f980}".repeat(128));
+    validate_windows_python_snapshot_path(Path::new(&path)).unwrap();
+    assert!(validate_windows_python_snapshot_path(Path::new(&(path + "a"))).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn python_snapshot_copy_reports_overlong_paths_and_accepts_a_shorter_parent() {
+    if windows_long_paths_enabled() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(source.join("diagnostics_pb2.py"), b"# fixture").unwrap();
+    // Rust's verbatim paths can copy this tree even with LongPathsEnabled=0.
+    let parent = temp.path().canonicalize().unwrap();
+    let long_destination = parent.join("s".repeat(180)).join("t".repeat(80));
+    let error = copy_snapshot_directory(
+        &source,
+        &long_destination,
+        &mut HashMap::new(),
+        &mut SnapshotBudget::default(),
+        true,
+        &mut Vec::new(),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        error.contains("Python worker activation snapshot path too long"),
+        "{error}"
+    );
+    assert!(error.contains("diagnostics_pb2.py"), "{error}");
+    assert!(error.contains(ACTIVATION_SNAPSHOT_DIR_ENV), "{error}");
+
+    let destination = parent.join("short");
+    copy_snapshot_directory(
+        &source,
+        &destination,
+        &mut HashMap::new(),
+        &mut SnapshotBudget::default(),
+        true,
+        &mut Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read(destination.join("diagnostics_pb2.py")).unwrap(),
+        b"# fixture"
+    );
+}
+
 #[test]
 fn hydration_adds_the_effective_plugin_to_its_own_lifecycle_scope() {
     let temp = tempfile::tempdir().unwrap();

@@ -1,5 +1,5 @@
 ---
-title: "Ecosystem"
+title: "NeMo Relay in the NVIDIA Agent Toolkit Ecosystem"
 description: "See how NeMo Relay connects your agent framework, runtime policies, and observability tools, and where it fits in the NVIDIA Agent Toolkit ecosystem."
 position: 3
 ---
@@ -92,7 +92,7 @@ Choose an existing integration or connect your own application through the SDK.
 | [pi (PoC)](/getting-started/quick-start/pi) | Proof-of-concept extension | Turn and tool events; model capture depends on provider redirection. |
 | Arize Phoenix, Langfuse, LangSmith | Compatible OTLP ingestion | [Export traces](/configure-plugins/observability/opentelemetry) to an existing backend; configure its endpoint and supported projection. |
 
-For supported platforms, coding agents, and frameworks, see the [Support Matrix](/reference/support-matrix).
+For supported platforms, coding agents, and frameworks, refer to the [Support Matrix](/about-nemo-relay/support-matrix).
 
 ## Extend Relay With Plugins
 
@@ -110,7 +110,9 @@ when separate packaging is useful. Plugins can subscribe to events or apply
 middleware; their available controls depend on the host integration's execution
 boundary.
 
-## How NeMo Relay Fits in the NVIDIA Agent Toolkit Ecosystem
+## NeMo Relay Within the NVIDIA Agent Toolkit
+
+<span id="how-nemo-relay-fits-in-the-nvidia-agent-toolkit-ecosystem"></span>
 
 [NVIDIA Agent Toolkit](https://blogs.nvidia.com/blog/enterprise-platforms-agent-toolkit/)
 brings together tools for building, running, securing, and improving agents.
@@ -138,5 +140,5 @@ with every product.
 Relay can enforce policy on autonomous agent actions when the integration
 exposes the relevant execution boundary. Lifecycle notifications alone provide
 observability; they do not automatically enable blocking or request rewriting.
-See the [Support Matrix](/reference/support-matrix) for integration coverage.
+Refer to the [Support Matrix](/about-nemo-relay/support-matrix) for integration coverage.
 </Note>

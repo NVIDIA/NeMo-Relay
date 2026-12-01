@@ -366,6 +366,10 @@ fn prepare_startup_inputs(
     }
 }
 
+fn print_auth_warning(warning: &str) {
+    eprintln!("Warning: {warning}");
+}
+
 async fn run_command(
     command: Command,
     server: &ServerArgs,

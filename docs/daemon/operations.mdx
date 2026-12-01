@@ -300,6 +300,11 @@ re-registers after a restart, that user's requests use pass-through.
 
 ## Upgrade and Roll Back
 
+Downgrading from NeMo Relay 1.0 to 0.11 is unsupported. Use the rollback steps
+below only if both releases support the same configuration and bundle formats.
+Test your 1.0 configuration and bundles before you switch traffic. Refer to
+[Downgrades to 0.11 Are Unsupported](/about-nemo-relay/migration-guides#downgrades-to-011-are-unsupported).
+
 Follow these steps to upgrade the daemon and clients:
 
 <Steps>
@@ -329,8 +334,28 @@ or worker process still uses the binary, especially on Windows.
 <Step title="Replace the Binary">
 
 Install the verified replacement binary at the same administrator-owned path.
-Keep identity state and existing immutable bundle bytes. Do not use personal
-`nemo-relay install` or `integrations refresh` to regenerate this bundle.
+Keep the daemon's identity state. Save the existing bundle and its separately
+trusted SHA-256 digest for rollback. Do not use personal `nemo-relay install`
+or `nemo-relay integrations refresh` to generate this bundle.
+
+</Step>
+
+<Step title="Validate or Replace the Managed Bundle">
+
+Use the replacement binary to run `nemo-relay doctor --managed-bundle <installed-bundle-path> --managed-bundle-sha256 <trusted-digest>`
+in the user's prepared environment. Reuse the bundle only if this check passes.
+A release can change the generated bundle files while keeping the same bundle
+family and schema version.
+
+If the release requires new bundle files or doctor reports different canonical
+bytes, generate a replacement bundle. Run `nemo-relay daemon managed-bundle`
+with the replacement binary. Use the same daemon address, dispatcher command,
+platform, and agents. Set `--output` to a new directory.
+
+Deploy the new bundle. Update the agent launch paths and installed plugin copies.
+Distribute the newly printed SHA-256 digest separately from the bundle. Refer to
+[Replace Managed Coding Agent Bundles](/about-nemo-relay/migration-guides#replace-managed-coding-agent-bundles)
+for each agent's steps. Refresh only checks bundles. It does not update them.
 
 </Step>
 
@@ -343,10 +368,12 @@ verification with one client before reopening the deployment.
 
 </Steps>
 
-For rollback, stop affected processes and restore the previous verified binary
-and compatible service/configuration files. Keep the same persistent identities
-and validate the same bundle. Restore a compatible set of daemon and client
-binaries together.
+To roll back, stop the affected processes. Restore the previous verified daemon
+and client binaries as a compatible set. Restore the service definition and
+configuration files for that version. Keep the daemon's identity state.
+Restore the previous bundle, agent launch paths, and installed plugin copies.
+Restore the bundle's separately trusted SHA-256 digest. Use the restored binary
+to validate the bundle.
 
 Use a separately named artifact for an incompatible managed-settings change.
 When a plugin configuration changes, restart affected harness sessions so a fresh

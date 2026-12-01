@@ -55,7 +55,8 @@ pub(super) fn span_kind(event: &Event) -> SpanKind {
 
 #[allow(dead_code)]
 pub(super) fn start_attributes(event: &Event) -> Vec<KeyValue> {
-    implementation::start_attributes(&crate::test_support::event_view(event))
+    let event = crate::test_support::event_view(event);
+    implementation::start_attributes(&event, implementation::explicit_conversation_id(&event))
 }
 
 #[allow(dead_code)]
@@ -96,7 +97,12 @@ fn push_provider_and_server_attributes(attributes: &mut Vec<KeyValue>, event: &E
 
 #[allow(dead_code)]
 fn push_conversation_attribute(attributes: &mut Vec<KeyValue>, event: &Event) {
-    implementation::push_conversation_attribute(attributes, &crate::test_support::event_view(event))
+    let event = crate::test_support::event_view(event);
+    implementation::push_conversation_attribute(
+        attributes,
+        &event,
+        implementation::explicit_conversation_id(&event),
+    )
 }
 
 #[allow(dead_code)]

@@ -293,11 +293,11 @@ fn multi_event_hooks_reuse_synthetic_session_id() {
     assert!(prompt_session_id.starts_with("hook-"));
     assert_eq!(outcome.events[1].session_id(), prompt_session_id);
 
-    let outcome = codex::adapt(json!({ "hook_event_name": "Stop" }), &HeaderMap::new());
+    let outcome = pi::adapt(json!({ "hook_event_name": "turn_end" }), &HeaderMap::new());
     assert_eq!(outcome.events.len(), 2);
-    let hint_session_id = outcome.events[0].session_id();
-    assert!(hint_session_id.starts_with("hook-"));
-    assert_eq!(outcome.events[1].session_id(), hint_session_id);
+    let mark_session_id = outcome.events[0].session_id();
+    assert!(mark_session_id.starts_with("hook-"));
+    assert_eq!(outcome.events[1].session_id(), mark_session_id);
 }
 
 #[test]
@@ -683,11 +683,16 @@ fn stop_responses_preserve_vendor_shapes() {
     let claude = claude_code::adapt(
         json!({
             "session_id": "claude-session",
-            "hook_event_name": "Stop"
+            "hook_event_name": "Stop",
+            "model": "claude-sonnet-4"
         }),
         &headers,
     );
-    assert!(matches!(claude.events[0], NormalizedEvent::LlmHint(_)));
+    let [NormalizedEvent::TurnEnded(claude_end)] = claude.events.as_slice() else {
+        panic!("Stop must only end the turn: {:?}", claude.events);
+    };
+    assert_eq!(claude_end.metadata["model"], "claude-sonnet-4");
+    assert_eq!(claude_end.payload["model"], "claude-sonnet-4");
     assert!(
         claude.response.get("stopReason").is_none(),
         "stopReason must not be present (Claude rejects null per its hook schema)"
@@ -696,11 +701,16 @@ fn stop_responses_preserve_vendor_shapes() {
     let codex = codex::adapt(
         json!({
             "session_id": "codex-session",
-            "hook_event_name": "stop"
+            "hook_event_name": "stop",
+            "model": "gpt-5"
         }),
         &headers,
     );
-    assert!(matches!(codex.events[0], NormalizedEvent::LlmHint(_)));
+    let [NormalizedEvent::TurnEnded(codex_end)] = codex.events.as_slice() else {
+        panic!("Stop must only end the turn: {:?}", codex.events);
+    };
+    assert_eq!(codex_end.metadata["model"], "gpt-5");
+    assert_eq!(codex_end.payload["model"], "gpt-5");
     assert_eq!(codex.response, json!({}));
 }
 
@@ -803,11 +813,11 @@ fn claude_extractor_reads_llm_hint_fields() {
 }
 
 #[test]
-fn claude_stop_with_partial_hint_fields_keeps_missing_fields_none() {
+fn claude_llm_hint_with_partial_fields_keeps_missing_fields_none() {
     let outcome = claude_code::adapt(
         json!({
             "session_id": "claude-session",
-            "hook_event_name": "Stop",
+            "hook_event_name": "PreLlmCall",
             "model": "claude-sonnet-4"
         }),
         &HeaderMap::new(),
@@ -827,7 +837,7 @@ fn claude_stop_with_partial_hint_fields_keeps_missing_fields_none() {
         }
         event => panic!("unexpected event: {event:?}"),
     }
-    assert!(matches!(outcome.events[1], NormalizedEvent::TurnEnded(_)));
+    assert_eq!(outcome.events.len(), 1);
 }
 
 #[test]

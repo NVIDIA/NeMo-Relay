@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Keep rustdoc's generic Deref section headings valid in generated MDX."""
+"""Exercise Rust reference generation and indexing."""
 
 import importlib
 import sys
@@ -32,6 +32,50 @@ class RustReferenceTests(unittest.TestCase):
 
         self.assertIn("## Methods from Deref &lt;Target = Event &gt;", rendered)
         self.assertNotIn("<Target", rendered)
+
+    def test_only_symbol_pages_linked_by_their_parent_are_noindexed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            crate = root / "doc" / "sample"
+            module = crate / "event"
+            module.mkdir(parents=True)
+            (crate / "index.html").write_text(
+                '<main id="main-content"><dl class="item-table">'
+                '<dt><a href="event/index.html">event</a></dt><dd>Event contracts.</dd>'
+                '<dt><a href="event/enum.Source.html">Source</a></dt><dd>Source variants.</dd>'
+                "</dl></main>",
+                encoding="utf-8",
+            )
+            (module / "index.html").write_text(
+                '<main id="main-content"><dl class="item-table">'
+                '<dt><a href="struct.BaseEvent.html">BaseEvent</a></dt><dd>Shared event metadata.</dd>'
+                "<dt>Source</dt><dd>Source variants.</dd>"
+                "</dl></main>",
+                encoding="utf-8",
+            )
+            for filename in ("struct.BaseEvent.html", "enum.Source.html"):
+                (module / filename).write_text('<main id="main-content"><p>Details.</p></main>', encoding="utf-8")
+
+            output = root / "reference"
+            with patch.object(REFERENCE, "CRATES", (("sample", "sample", "Sample API."),)):
+                REFERENCE.generate(root, root / "doc", output, run_cargo_doc=False)
+
+            event = output / "sample" / "event"
+            base_event = (event / "struct-baseevent.mdx").read_text(encoding="utf-8")
+            self.assertIn("\nnoindex: true\n", base_event)
+            self.assertIn("Details.", base_event)
+            module_text = (event / "index.mdx").read_text(encoding="utf-8")
+            self.assertIn(
+                "[BaseEvent](/reference/api/rust-library-reference/sample/event/struct-baseevent)",
+                module_text,
+            )
+            for page in (
+                output / "index.mdx",
+                output / "sample" / "index.mdx",
+                event / "index.mdx",
+                event / "enum-source.mdx",
+            ):
+                self.assertNotIn("noindex:", page.read_text(encoding="utf-8"), page)
 
 
 if __name__ == "__main__":

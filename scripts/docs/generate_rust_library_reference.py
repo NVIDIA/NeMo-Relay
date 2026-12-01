@@ -592,7 +592,7 @@ def _description(soup: BeautifulSoup) -> str:
     return ""
 
 
-def _render_page(page: Page, pages_by_html: dict[Path, Page], position: int) -> str:
+def _render_page(page: Page, pages_by_html: dict[Path, Page], position: int, *, noindex: bool = False) -> str:
     soup = BeautifulSoup(page.html_path.read_text(encoding="utf-8"), "html.parser")
     content = soup.select_one("#main-content")
     if content is None:
@@ -608,6 +608,7 @@ def _render_page(page: Page, pages_by_html: dict[Path, Page], position: int) -> 
             position,
             sidebar_title=_sidebar_title(soup, page),
             slug=page.url if _needs_explicit_slug(page) else None,
+            noindex=noindex,
             normalize=_ascii,
         ),
     ]
@@ -633,8 +634,9 @@ def _item_order(index_html: Path, pages_by_html: dict[Path, Page]) -> dict[Path,
     return positions
 
 
-def _positions(pages_by_html: dict[Path, Page], doc_root: Path) -> dict[Path, int]:
+def _navigation_metadata(pages_by_html: dict[Path, Page], doc_root: Path) -> tuple[dict[Path, int], set[Path]]:
     positions: dict[Path, int] = {}
+    linked_leaves: set[Path] = set()
     for position, (_crate_name, crate_dir_name, _description) in enumerate(CRATES, start=1):
         crate_index = (doc_root / crate_dir_name / "index.html").resolve()
         positions[crate_index] = position
@@ -644,8 +646,11 @@ def _positions(pages_by_html: dict[Path, Page], doc_root: Path) -> dict[Path, in
             continue
         for target, position in _item_order(html_path, pages_by_html).items():
             positions[target] = position
+            # Keep a searchable entry when the immediate module has no item link.
+            if target.parent == html_path.parent and target.name != "index.html":
+                linked_leaves.add(target)
 
-    return positions
+    return positions, linked_leaves
 
 
 def _write_index(output_dir: Path) -> None:
@@ -668,7 +673,7 @@ def generate(repo_root: Path, doc_root: Path, output_dir: Path, *, run_cargo_doc
     if run_cargo_doc:
         _run_cargo_doc(repo_root)
     pages_by_html = _discover_pages(doc_root, output_dir)
-    positions = _positions(pages_by_html, doc_root)
+    positions, linked_leaves = _navigation_metadata(pages_by_html, doc_root)
 
     reset_output_dir(output_dir)
     _write_index(output_dir)
@@ -676,7 +681,8 @@ def generate(repo_root: Path, doc_root: Path, output_dir: Path, *, run_cargo_doc
     for index, page in enumerate(sorted(pages_by_html.values(), key=lambda page: page.output_path.as_posix()), start=1):
         page.output_path.parent.mkdir(parents=True, exist_ok=True)
         position = positions.get(page.html_path, index)
-        page.output_path.write_text(_render_page(page, pages_by_html, position), encoding="utf-8")
+        rendered = _render_page(page, pages_by_html, position, noindex=page.html_path in linked_leaves)
+        page.output_path.write_text(rendered, encoding="utf-8")
 
     return len(pages_by_html)
 

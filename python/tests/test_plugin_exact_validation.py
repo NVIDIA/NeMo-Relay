@@ -26,3 +26,22 @@ def test_exact_validation_accepts_static_plugin_config():
 
 def test_all_builtin_kinds_are_available_without_component_helpers() -> None:
     assert {"observability", "pricing", "resource_metrics", "adaptive", "pii_redaction"} <= set(plugin.list_kinds())
+
+
+@pytest.mark.parametrize("policy", ["ignore", "warn", "error"])
+async def test_removed_guardrails_fails_validation_and_activation(policy):
+    config = {
+        "components": [{"kind": "nemo_guardrails", "enabled": True}],
+        "policy": {"unknown_component": policy},
+    }
+    diagnostics = plugin.validate_exact(config)["config"]["diagnostics"]
+    assert any(d["level"] == "error" and "removed in 1.0" in d["message"] for d in diagnostics)
+    with pytest.raises(ValueError, match="removed in 1.0.*migration-guides"):
+        await plugin.initialize(config)
+
+
+async def test_disabled_removed_guardrails_does_not_block_activation():
+    config = {"components": [{"kind": "nemo_guardrails", "enabled": False}]}
+    assert plugin.validate_exact(config)["config"]["diagnostics"] == []
+    async with plugin.activate(config):
+        pass

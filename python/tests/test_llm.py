@@ -187,6 +187,56 @@ class TestLLMAsync:
         result = await llm.execute("exec_llm", request, func)
         assert result["model"] == "test-model"
 
+    @pytest.mark.parametrize("async_provider", [False, True])
+    @pytest.mark.parametrize("nested", [False, True])
+    async def test_execute_rejects_non_json_provider_output(self, async_provider: bool, nested: bool) -> None:
+        output = {"content": object()} if nested else object()
+
+        def synchronous(_request: LLMRequest) -> Json:
+            return cast(Json, output)
+
+        async def asynchronous(_request: LLMRequest) -> Json:
+            await asyncio.sleep(0)
+            return synchronous(_request)
+
+        provider = asynchronous if async_provider else synchronous
+        with pytest.raises(
+            RuntimeError, match="^invalid argument: LLM provider callback must return a JSON-compatible value"
+        ) as error:
+            await llm.execute("invalid_output", make_request(), provider)
+        assert "unsupported type object" in str(error.value)
+
+    @pytest.mark.parametrize("async_provider", [False, True])
+    async def test_execute_preserves_provider_exception(self, async_provider: bool) -> None:
+        original = ValueError("provider failed")
+        cause = LookupError("upstream lookup failed")
+
+        def synchronous(_request: LLMRequest) -> Never:
+            raise original from cause
+
+        async def asynchronous(_request: LLMRequest) -> Never:
+            await asyncio.sleep(0)
+            synchronous(_request)
+
+        provider = asynchronous if async_provider else synchronous
+        with pytest.raises(ValueError) as error:
+            await llm.execute("provider_exception", make_request(), provider)
+        assert error.value is original
+        assert error.value.__cause__ is cause
+
+    @pytest.mark.parametrize("async_provider", [False, True])
+    @pytest.mark.parametrize("output", [None, ["text", 42, True, {"content": "ok"}]])
+    async def test_execute_accepts_json_provider_output(self, async_provider: bool, output: Json) -> None:
+        def synchronous(_request: LLMRequest) -> Json:
+            return output
+
+        async def asynchronous(_request: LLMRequest) -> Json:
+            await asyncio.sleep(0)
+            return output
+
+        provider = asynchronous if async_provider else synchronous
+        assert await llm.execute("json_output", make_request(), provider) == output
+
     @pytest.mark.parametrize("callback_kind", ["sync", "async", "returned-awaitable"])
     async def test_execute_isolates_concurrent_callback_contexts(self, callback_kind: str) -> None:
         caller_context = contextvars.ContextVar("llm_execution_owner", default="outside")
@@ -2267,6 +2317,7 @@ class TestLLMStreaming:
         metadata = _llm_event(events, "stream_intercept_failure_llm", "end").metadata
         assert isinstance(metadata, dict)
         assert metadata["exception.type"] == "ValueError"
+        assert metadata["error.type"] == "application_error"
 
     @pytest.mark.parametrize("async_callback", [False, True])
     async def test_stream_execute_collector_failure_raises(self, async_callback: bool) -> None:
@@ -2342,9 +2393,12 @@ class TestLLMStreaming:
         metadata = _llm_event(events, "stream_callback_fail_llm", "end").metadata
         assert isinstance(metadata, dict)
         assert metadata["exception.type"] == "ValueError"
+        assert metadata["error.type"] == "application_error"
         metadata = _llm_event(events, "async_stream_callback_fail_llm", "end").metadata
         assert isinstance(metadata, dict)
         assert metadata["exception.type"] == "TypeError"
+        assert metadata["error.type"] == "application_error"
+        assert metadata["otel.status_description"] == "async stream callback boom"
 
     @pytest.mark.parametrize("async_callback", [False, True])
     @pytest.mark.parametrize("close_early", [False, True])
@@ -2715,3 +2769,34 @@ async def test_llm_context_rejects_nonfinite_numbers_before_middleware(streaming
             assert calls == ["intercept", "provider"]
     finally:
         deregister("nonfinite-context")
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("message", ["ticket lookup failed", ""])
+async def test_application_callback_failure_has_plain_trace_message(asynchronous: bool, message: str) -> None:
+    class TicketError(TypeError):
+        pass
+
+    failure = TicketError(message)
+    events: list[Event] = []
+
+    def failing(_request) -> Never:
+        raise failure
+
+    async def async_failing(_request) -> Never:
+        raise failure
+
+    subscribers.register("application_llm_failure", events.append)
+    try:
+        with pytest.raises(TicketError) as raised:
+            await llm.execute("application_llm_failure", make_request(), async_failing if asynchronous else failing)
+        assert raised.value is failure
+        await subscribers.flush_async()
+        metadata = _llm_event(events, "application_llm_failure", "end").metadata
+        assert isinstance(metadata, dict)
+        assert metadata["otel.status_code"] == "ERROR"
+        assert metadata["otel.status_description"] == message
+        assert metadata["error.type"] == "application_error"
+        assert metadata["exception.type"] == "TicketError"
+    finally:
+        subscribers.deregister("application_llm_failure")

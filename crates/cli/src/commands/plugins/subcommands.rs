@@ -104,7 +104,7 @@ pub(crate) struct PluginsAddCommand {
 pub(crate) struct PluginsInstallCommand {
     #[command(flatten)]
     pub(crate) scope: PluginsScopeArgs,
-    /// Release source, for example github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.2.0.
+    /// Release source, for example github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1.
     pub(crate) source: String,
     /// Register the plugin without enabling it.
     #[arg(long)]

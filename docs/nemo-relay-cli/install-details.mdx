@@ -42,7 +42,7 @@ matching asset exists. Intel macOS is not supported because no matching release
 asset is published.
 
 For support across the core library, plugins, worker runtimes, and CLI assets,
-refer to the [Support Matrix](/reference/support-matrix).
+refer to the [Support Matrix](/about-nemo-relay/support-matrix).
 
 ## Installer Behavior
 
@@ -83,7 +83,8 @@ already present.
 
 | Interface | Purpose |
 | --- | --- |
-| `NEMO_RELAY_VERSION` | Optional release tag; accepts a leading `v` and defaults to the latest stable release |
+| `NEMO_RELAY_VERSION` | Release tag, with an optional leading `v`, to skip the GitHub API request. Default: latest stable release. |
+| `GH_TOKEN` | Optional GitHub token to use when requesting the latest release from the API |
 | `--install-dir DIR` | Installer destination; defaults to `$HOME/.local/bin` or `%LOCALAPPDATA%\nemo-relay\bin` in Windows POSIX shells |
 | `-h`, `--help` | Display installer usage |
 </Tab>
@@ -106,15 +107,56 @@ iwr https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 -OutFil
 
 | Interface | Purpose |
 | --- | --- |
-| `NEMO_RELAY_VERSION` | Optional release tag; accepts a leading `v` and defaults to the latest stable release |
+| `NEMO_RELAY_VERSION` | Release tag, with an optional leading `v`, to skip the GitHub API request. Default: latest stable release. |
+| `GH_TOKEN` | Optional GitHub token to use when requesting the latest release from the API |
 | `-InstallDir DIR` | Installer destination; defaults to `%LOCALAPPDATA%\nemo-relay\bin` |
 | `-Help` | Display installer usage |
 </Tab>
 
 </Tabs>
 
+If the installer reports a GitHub API rate limit, set `NEMO_RELAY_VERSION` to a
+release tag to skip the API lookup, or set `GH_TOKEN` to authenticate the lookup.
+
 Rerun the installer to upgrade or replace the existing binary. It verifies the
 new download before replacing the binary in the selected installation directory.
+
+### GitHub API Rate Limits
+
+Both `install.sh` and `install.ps1` use the GitHub API to find the latest stable
+release. They skip this request if you set `NEMO_RELAY_VERSION`.
+
+Without a token, GitHub allows 60 API requests per hour from each source IP
+address. Users on a shared network share this limit. If the installer cannot
+find the latest stable release, the network might have reached the limit.
+
+Set `GH_TOKEN` in your shell to send the API request with a GitHub token. GitHub
+applies a higher rate limit to requests with a valid token. The installers use
+this token only to find the latest release. They download release files and
+checksums without it.
+
+Sign in with [GitHub CLI](https://cli.github.com/manual/gh_auth_login) before
+running these commands:
+
+<Tabs>
+<Tab title="Unix shell">
+```bash
+export GH_TOKEN="$(gh auth token)"
+curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.sh | sh
+```
+</Tab>
+<Tab title="Windows PowerShell">
+```powershell
+$env:GH_TOKEN = gh auth token
+irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 | iex
+```
+</Tab>
+</Tabs>
+
+To skip the API request, set `NEMO_RELAY_VERSION` to a published release tag.
+For commands, refer to [Installer Reference](#installer-reference).
+You can also use a prerelease tag, such as `1.0.0-rc.1`. The installer still needs
+access to GitHub to download the binary and its checksum.
 
 ## Windows POSIX Shells
 

@@ -66,7 +66,8 @@ pub struct RuntimeDiagnostic {
 /// Policy for how unsupported plugin/runtime config is handled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ConfigPolicy {
-    /// Policy applied when a component kind is unknown to the plugin registry.
+    /// Policy available to plugin validators for unknown component kinds.
+    /// The host always rejects enabled unregistered kinds and skips disabled ones.
     #[serde(default = "default_warn")]
     pub unknown_component: UnsupportedBehavior,
     /// Policy applied when a known component contains an unknown field.
