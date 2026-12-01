@@ -1124,7 +1124,7 @@ fn publication_context_scope_does_not_carry_a_thread_binding_to_another_thread()
 }
 
 #[test]
-fn cancelled_async_publication_publishes_what_it_buffered() {
+fn cancelled_async_publication_discards_what_it_buffered() {
     let _lock = crate::shared_runtime::runtime_owner_test_mutex()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -1144,10 +1144,16 @@ fn cancelled_async_publication_publishes_what_it_buffered() {
             include_pending: true,
         })
         .unwrap();
-    let (child_subscriber, child_started_rx, release_child_tx) = gated_subscriber();
+    let (delivered_tx, delivered_rx) = mpsc::channel();
+    let child_subscriber: EventSubscriberFn = Arc::new(move |event| {
+        delivered_tx
+            .send(event.name().to_owned())
+            .expect("delivery receiver was dropped");
+    });
+    let (retained_tx, retained_rx) = mpsc::channel();
+    let (cancel_tx, cancel_rx) = mpsc::channel::<()>();
 
-    let retained = std::thread::spawn(move || {
-        let (retained_tx, retained_rx) = mpsc::channel();
+    let publication = std::thread::spawn(move || {
         let mut publication = Box::pin(context.run(with_async_publication_context(
             register_async_publication(),
             async move {
@@ -1167,34 +1173,39 @@ fn cancelled_async_publication_publishes_what_it_buffered() {
                 .poll(&mut Context::from_waker(Waker::noop()))
                 .is_pending()
         );
+        cancel_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("publication was not cancelled within 2 seconds");
         drop(publication);
-        retained_rx
-            .recv()
-            .expect("publication did not capture its continuation")
-    })
-    .join()
-    .expect("publication thread panicked");
+    });
+    let retained = retained_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("publication did not capture its continuation within 2 seconds");
     release_outer_tx
         .send(())
         .expect("outer subscriber release receiver was dropped");
+    let flush_before_cancel = flush_rx.recv_timeout(std::time::Duration::from_millis(50));
+    cancel_tx
+        .send(())
+        .expect("publication thread stopped before it was cancelled");
+    publication.join().expect("publication thread panicked");
 
-    let child_started = child_started_rx.recv_timeout(std::time::Duration::from_secs(1));
-    let flush_before_child = flush_rx.recv_timeout(std::time::Duration::from_millis(50));
-    let _ = release_child_tx.send(());
     let flush_result = flush_rx.recv_timeout(std::time::Duration::from_secs(1));
+    let delivered = delivered_rx.recv_timeout(std::time::Duration::from_secs(1));
     drop(retained);
     flush_subscribers().unwrap();
     assert!(
-        child_started.is_ok(),
-        "a cancelled publication must still publish what it buffered"
-    );
-    assert!(
-        matches!(flush_before_child, Err(mpsc::RecvTimeoutError::Timeout)),
+        matches!(flush_before_cancel, Err(mpsc::RecvTimeoutError::Timeout)),
         "flush must wait for the buffered publication"
     );
     assert!(
         flush_result.is_ok(),
         "a continuation retained from a cancelled publication must not keep a flush waiting"
+    );
+    assert_eq!(
+        delivered,
+        Err(mpsc::RecvTimeoutError::Disconnected),
+        "a cancelled publication must discard what it buffered"
     );
 }
 

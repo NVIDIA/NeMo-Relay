@@ -1072,9 +1072,7 @@ mod native {
 
     impl Drop for BufferedAsyncPublication {
         fn drop(&mut self) {
-            if let Some(publication) = &self.publication {
-                let _ = publication.sender.send(self.buffer.take());
-            }
+            drop(self.buffer.take());
         }
     }
 
@@ -1089,9 +1087,13 @@ mod native {
                 buffer: PublicationBuffer::new(publication.as_ref().map(|_| Vec::new())),
                 publication,
             };
-            ASYNC_PUBLICATION_BUFFER
+            let output = ASYNC_PUBLICATION_BUFFER
                 .scope(buffered.buffer.clone(), future)
-                .await
+                .await;
+            if let Some(publication) = &buffered.publication {
+                let _ = publication.sender.send(buffered.buffer.take());
+            }
+            output
         }
     }
 
