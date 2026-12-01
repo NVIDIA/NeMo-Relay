@@ -1433,7 +1433,7 @@ impl SessionManager {
             self.gateway_preparing.clone(),
         );
         let request_class = alignment::claude_code::request_class(headers);
-        self.recall_finished_child(in_flight.session_mut(), &mut start, created_session)
+        self.recall_finished_child(in_flight.session_mut(), &mut start)
             .await;
         let result = in_flight
             .session_mut()
@@ -1463,13 +1463,8 @@ impl SessionManager {
         }
     }
 
-    async fn recall_finished_child(
-        &self,
-        session: &mut Session,
-        start: &mut LlmGatewayStart,
-        created: bool,
-    ) {
-        if created
+    async fn recall_finished_child(&self, session: &mut Session, start: &mut LlmGatewayStart) {
+        if session.is_empty()
             && self
                 .alignment
                 .lock()

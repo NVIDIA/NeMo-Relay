@@ -908,6 +908,64 @@ async fn live_session_with_a_finished_child_id_keeps_its_model_calls() {
     manager.close_all("test_shutdown").await.unwrap();
 }
 
+#[tokio::test]
+async fn late_work_overlapping_a_finished_child_session_call_opens_no_turn() {
+    for late_prompt in [false, true] {
+        let manager = SessionManager::new(session_test_config());
+        let parent = format!("alias-overlap-parent-{late_prompt}");
+        let child = format!("alias-overlap-child-{late_prompt}");
+        finish_codex_child_session(&manager, &parent, &child).await;
+        let first = manager
+            .prepare_gateway_call(
+                &HeaderMap::new(),
+                llm_start_with_responses_task(&child, "inspect the finished child task"),
+            )
+            .await
+            .unwrap();
+
+        if late_prompt {
+            manager
+                .apply_authenticated_events(
+                    &HeaderMap::new(),
+                    late_child_session_hook(&child, "UserPromptSubmit", "Bash"),
+                    "lineage-owner",
+                )
+                .await
+                .unwrap();
+        } else {
+            let second = manager
+                .prepare_gateway_call(
+                    &HeaderMap::new(),
+                    llm_start_with_responses_task(&child, "inspect the finished child task again"),
+                )
+                .await
+                .unwrap();
+            let opened_turn = manager.inner.lock().await[&child].root_turn.is_open();
+            manager
+                .finish_gateway_call(&second.context, second.session_finish)
+                .await;
+            assert_eq!(
+                second.owner_subagent_id.as_deref(),
+                Some(child.as_str()),
+                "{child}"
+            );
+            assert!(!second.record_task_response, "{child}");
+            assert!(!opened_turn, "{child}");
+        }
+        manager
+            .finish_gateway_call(&first.context, first.session_finish)
+            .await;
+
+        assert_eq!(
+            first.owner_subagent_id.as_deref(),
+            Some(child.as_str()),
+            "{child}"
+        );
+        assert!(!manager.inner.lock().await.contains_key(&child), "{child}");
+        manager.close_all("test_shutdown").await.unwrap();
+    }
+}
+
 fn count_tool_guardrail_runs(name: &'static str) -> (Arc<AtomicUsize>, ToolGuardrailCleanup) {
     let runs = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&runs);
