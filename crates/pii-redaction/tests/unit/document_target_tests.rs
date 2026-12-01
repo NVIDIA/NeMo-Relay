@@ -540,6 +540,41 @@ fn document_targets_reject_ambiguous_settings_even_under_warn() {
 }
 
 #[tokio::test]
+async fn mixed_profile_targets_are_rejected_before_activation() {
+    let _guard = crate::test_mutex().lock().unwrap();
+    reset_runtime();
+    for policy in ["warn", "ignore"] {
+        let raw = json!({
+            "mode":"targeted",
+            "targets":[{"document":"llm.response.provider","paths":["/private"]}],
+            "builtin":{"action":"remove"},
+            "profiles":[profile(json!([{"document":"llm.request.provider","paths":["/prompt"]}]))],
+            "policy":{"unsupported_value":policy}
+        });
+        let report = test_validate_static_plugin_config(&plugin_config(raw.clone()));
+        assert!(
+            report.diagnostics.iter().any(|diagnostic| {
+                diagnostic.level == DiagnosticLevel::Error
+                    && diagnostic.code == "pii_redaction.invalid_targets"
+                    && diagnostic.field.as_deref() == Some("targets")
+            }),
+            "{policy}: {report:?}"
+        );
+
+        let mut ctx = HostPluginRegistrationContext::with_namespace("mixed-targets::");
+        let error = PiiRedactionPlugin
+            .register(raw.as_object().unwrap(), &mut ctx)
+            .await
+            .expect_err("registration must reject discarded targets");
+        assert!(
+            error
+                .to_string()
+                .contains("top-level targets cannot be combined with profiles")
+        );
+    }
+}
+
+#[tokio::test]
 async fn targeted_telemetry_rebuilds_supplied_annotations_on_a_clean_body() {
     let _guard = crate::test_mutex().lock().unwrap();
     reset_runtime();

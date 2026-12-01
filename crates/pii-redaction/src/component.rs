@@ -508,8 +508,12 @@ impl Plugin for PiiRedactionPlugin {
         ctx: &'a mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     ) -> Pin<Box<dyn Future<Output = PluginResult<()>> + Send + 'a>> {
         let parsed = parse_pii_redaction_config(plugin_config);
+        let has_profiles = plugin_config.contains_key("profiles");
         Box::pin(async move {
             let config = parsed?;
+            if has_profiles {
+                validate_profile_targets(&config).map_err(PluginError::InvalidConfig)?;
+            }
             register_pii_redaction_backend(config, ctx)
         })
     }
@@ -762,6 +766,15 @@ fn validate_profile_configuration(
     plugin_config: &Map<String, Json>,
     config: &PiiRedactionConfig,
 ) {
+    if let Err(message) = validate_profile_targets(config) {
+        diagnostics.push(ConfigDiagnostic {
+            level: DiagnosticLevel::Error,
+            code: "pii_redaction.invalid_targets".into(),
+            component: Some(PII_REDACTION_PLUGIN_KIND.into()),
+            field: Some("targets".into()),
+            message,
+        });
+    }
     const LEGACY_FIELDS: &[&str] = &[
         "mode",
         "input",
@@ -775,7 +788,8 @@ fn validate_profile_configuration(
         "local",
     ];
     for field in LEGACY_FIELDS {
-        if plugin_config.contains_key(*field) {
+        if plugin_config.contains_key(*field) && (*field != "targets" || config.targets.is_empty())
+        {
             push_policy_diag(
                 diagnostics,
                 config.policy.unsupported_value,
@@ -882,6 +896,17 @@ fn validate_profile_configuration(
         }
         prefix_profile_diagnostics(&mut profile_diagnostics, index);
         diagnostics.extend(profile_diagnostics);
+    }
+}
+
+fn validate_profile_targets(config: &PiiRedactionConfig) -> std::result::Result<(), String> {
+    if config.targets.is_empty() {
+        Ok(())
+    } else {
+        Err(
+            "top-level targets cannot be combined with profiles; move them into a targeted profile"
+                .into(),
+        )
     }
 }
 
