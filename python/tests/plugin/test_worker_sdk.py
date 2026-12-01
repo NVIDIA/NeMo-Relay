@@ -3583,6 +3583,13 @@ async def test_serve_plugin_closes_resources_when_startup_fails(
 
 
 async def test_host_liveness_watcher_reports_eof(monkeypatch: pytest.MonkeyPatch) -> None:
+    if sys.platform == "win32":
+
+        def denied_set_blocking(descriptor: int, blocking: bool) -> None:
+            raise PermissionError("host pipe does not grant FILE_WRITE_ATTRIBUTES")
+
+        monkeypatch.setattr(plugin_api.os, "set_blocking", denied_set_blocking, raising=False)
+
     read_fd, write_fd = os.pipe()
     shutdown_event = asyncio.Event()
     forced_exit = plugin_api.threading.Event()
@@ -3618,6 +3625,54 @@ async def test_host_liveness_watcher_reports_eof(monkeypatch: pytest.MonkeyPatch
         os.close(read_fd)
 
 
+async def test_host_liveness_watcher_reads_inherited_stdin() -> None:
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        """
+import asyncio
+import os
+import sys
+import threading
+from nemo_relay_plugin._api import _start_host_liveness_watcher
+
+async def main():
+    descriptor = 0
+    if sys.platform == "win32":
+        import _winapi
+        import msvcrt
+
+        # Match the host's read-only pipe handle, without FILE_WRITE_ATTRIBUTES.
+        process = _winapi.GetCurrentProcess()
+        handle = _winapi.DuplicateHandle(process, msvcrt.get_osfhandle(0), process, 0x80000000, False, 0)
+        descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    shutdown = asyncio.Event()
+    host_lost = threading.Event()
+    _start_host_liveness_watcher(descriptor, asyncio.get_running_loop(), shutdown, host_lost)
+    print("ready", flush=True)
+    await shutdown.wait()
+    assert host_lost.is_set()
+
+asyncio.run(main())
+""",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        assert process.stdout is not None
+        ready = (await asyncio.wait_for(process.stdout.readline(), 10)).rstrip()
+        assert ready == b"ready", (await asyncio.wait_for(process.communicate(), 10))[1].decode()
+        assert process.stdin is not None
+        process.stdin.close()
+        _, stderr = await asyncio.wait_for(process.communicate(), 10)
+        assert process.returncode == 0, stderr.decode()
+    finally:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+
+
 async def test_host_liveness_watcher_defers_to_an_earlier_shutdown_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -3646,7 +3701,7 @@ async def test_host_liveness_watcher_defers_to_an_earlier_shutdown_request(
         os.close(read_fd)
 
 
-@pytest.mark.skipif(not hasattr(os, "set_blocking"), reason="pipes cannot be made non-blocking here")
+@pytest.mark.skipif(sys.platform == "win32", reason="host stdin pipes are blocking on Windows")
 async def test_host_liveness_watcher_reads_a_nonblocking_pipe_in_blocking_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

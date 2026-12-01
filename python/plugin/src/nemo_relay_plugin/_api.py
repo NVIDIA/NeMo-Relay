@@ -2880,7 +2880,9 @@ def _start_host_liveness_watcher(
     host_lost: threading.Event,
 ) -> threading.Thread:
     duplicate = os.dup(descriptor)
-    if hasattr(os, "set_blocking"):
+    # Host stdin pipes are already blocking on Windows. Changing their mode
+    # requires FILE_WRITE_ATTRIBUTES, which the host's read-only handle lacks.
+    if sys.platform != "win32":
         os.set_blocking(duplicate, True)
     pipe = os.fdopen(duplicate, "rb", buffering=0)
 
