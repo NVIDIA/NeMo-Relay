@@ -20,6 +20,10 @@ pub mod plugin;
 /// representation throughout NeMo Relay APIs.
 pub type Json = serde_json::Value;
 
+mod json;
+#[doc(hidden)]
+pub use json::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH, validate_json_depth};
+
 /// Shared errors returned by the runtime and first-party components.
 pub mod error;
 

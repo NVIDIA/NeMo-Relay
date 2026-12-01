@@ -57,7 +57,7 @@ use crate::api::shared::{
     metadata_with_otel_error, metadata_with_otel_status, snapshot_event_sanitizers,
 };
 use crate::error::{FlowError, Result};
-use crate::json::{Json, merge_json};
+use crate::json::{Json, merge_json, validate_json_depth};
 use crate::pricing::attach_estimated_cost_for_provider;
 use nemo_relay_types::codec::response::{AnnotatedLlmResponse, FinishReason};
 use nemo_relay_types::codec::traits::LlmResponseCodec;
@@ -205,15 +205,21 @@ impl LlmStreamWrapper {
                 .map(|state| state.collect_event_subscribers(&scope_subscribers))
                 .unwrap_or_default()
         };
-        Self::new_managed(
+        let rejected = validate_json_depth(&metadata).err();
+        let mut wrapper = Self::new_managed(
             inner,
             handle,
             LlmChunkCollector::Owned(collector.into()),
             finalizer.into(),
-            metadata,
+            metadata.filter(|_| rejected.is_none()),
             response_codec,
             ManagedLlmStreamTelemetry::new(subscribers, Instant::now()),
-        )
+        );
+        if let Some(error) = rejected {
+            wrapper.finish_with_error(&error);
+            wrapper.undelivered_error = Some(error);
+        }
+        wrapper
     }
 
     pub(crate) fn new_managed(
@@ -366,6 +372,8 @@ impl LlmStreamWrapper {
             .map(|elapsed| elapsed.as_secs_f64());
         let response_completion = self.response_completion.take();
         let publish = move |finalizer_result: Result<Json>| async move {
+            let finalizer_result = finalizer_result
+                .and_then(|aggregated| validate_json_depth([&aggregated]).map(|()| aggregated));
             let (aggregated, finalizer_failure) = match finalizer_result {
                 Ok(aggregated) => (aggregated, None),
                 Err(error) => {
@@ -642,7 +650,10 @@ impl Stream for LlmStreamWrapper {
         }
 
         // Poll the inner stream
-        match Pin::new(&mut this.inner).poll_next(cx) {
+        let polled = Pin::new(&mut this.inner).poll_next(cx).map(|item| {
+            item.map(|chunk| chunk.and_then(|chunk| validate_json_depth([&chunk]).map(|()| chunk)))
+        });
+        match polled {
             Poll::Ready(Some(Ok(raw_chunk))) => {
                 this.first_chunk_elapsed
                     .get_or_insert_with(|| this.stream_started_at.elapsed());

@@ -1,0 +1,60 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+use serde_json::json;
+
+use super::*;
+
+fn nested(levels: usize) -> Json {
+    (1..levels).fold(json!({"leaf": 1}), |value, level| {
+        if level % 2 == 0 {
+            json!({"n": value})
+        } else {
+            json!([0, value])
+        }
+    })
+}
+
+fn assert_rejected(result: Result<()>) {
+    match result {
+        Err(FlowError::InvalidArgument(message)) => assert_eq!(message, JSON_DEPTH_EXCEEDED),
+        other => panic!("expected a nesting depth error, got {other:?}"),
+    }
+}
+
+#[test]
+fn accepts_values_at_the_nesting_limit() {
+    validate_json_depth([&nested(MAX_JSON_DEPTH), &json!("scalar")]).unwrap();
+}
+
+#[test]
+fn rejects_values_past_the_nesting_limit() {
+    assert_rejected(validate_json_depth([
+        &json!({"shallow": true}),
+        &nested(MAX_JSON_DEPTH + 1),
+    ]));
+}
+
+#[test]
+fn llm_request_headers_count_as_one_level() {
+    let request = |content, header| LlmRequest {
+        headers: [("x-nested".to_owned(), header)].into_iter().collect(),
+        content,
+    };
+    request(nested(MAX_JSON_DEPTH), nested(MAX_JSON_DEPTH - 1))
+        .validate_json_depth()
+        .unwrap();
+    assert_rejected(request(json!({}), nested(MAX_JSON_DEPTH)).validate_json_depth());
+    assert_rejected(request(nested(MAX_JSON_DEPTH + 1), json!("value")).validate_json_depth());
+}
+
+#[test]
+fn tool_results_check_result_and_annotation() {
+    ToolExecutionResult::annotated(nested(MAX_JSON_DEPTH), nested(MAX_JSON_DEPTH))
+        .validate_json_depth()
+        .unwrap();
+    assert_rejected(ToolExecutionResult::new(nested(MAX_JSON_DEPTH + 1)).validate_json_depth());
+    assert_rejected(
+        ToolExecutionResult::annotated(json!(1), nested(MAX_JSON_DEPTH + 1)).validate_json_depth(),
+    );
+}

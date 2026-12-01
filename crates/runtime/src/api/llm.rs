@@ -46,7 +46,7 @@ use crate::api::shared::{
     snapshot_event_subscribers,
 };
 use crate::error::{FlowError, Result};
-use crate::json::Json;
+use crate::json::{Json, validate_json_depth};
 use crate::pricing::attach_estimated_cost_for_provider;
 use crate::stream::{LlmStreamWrapper, ManagedLlmStreamTelemetry};
 use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message};
@@ -934,6 +934,8 @@ fn emit_optimization_marks_with<F>(
 /// The provider request stays unchanged. Set the observability plugin's
 /// `enable_full_payloads` option to keep the full request history in events.
 pub fn llm_call(params: LlmCallParams<'_>) -> Result<LlmHandle> {
+    params.request.validate_json_depth()?;
+    validate_json_depth(params.data.iter().chain(&params.metadata))?;
     let handle_params = CreateLlmHandleParams::builder()
         .name(params.name)
         .parent_uuid_opt(resolve_parent_uuid(params.parent))
@@ -1162,6 +1164,12 @@ async fn build_llm_end_payload(
 /// Relay keeps that status and removes any status description. If you do not set
 /// `"ERROR"` or `"UNSET"`, the end event defaults to `OK`.
 pub fn llm_call_end(params: LlmCallEndParams<'_>) -> Result<()> {
+    validate_json_depth(
+        [&params.response]
+            .into_iter()
+            .chain(&params.data)
+            .chain(&params.metadata),
+    )?;
     ensure_runtime_owner()?;
     let scope_stack = params.handle.captured_scope_stack().clone();
     let (scope_locals, scope_subscribers) = {
@@ -1735,6 +1743,8 @@ async fn llm_call_execute_with_cancellation(
         response_codec,
         execution_options,
     } = params;
+    request.validate_json_depth()?;
+    validate_json_depth(data.iter().chain(&metadata))?;
     if let Some(context) = &application_context {
         context
             .validate()
@@ -1889,7 +1899,8 @@ async fn llm_call_execute_with_cancellation(
             execution(intercepted_request).await
         }),
     )
-    .await;
+    .await
+    .and_then(|response| validate_json_depth([&response]).map(|()| response));
 
     match execution {
         Ok(response) => {
@@ -2019,6 +2030,8 @@ async fn llm_stream_call_execute_inner(
         response_codec,
         execution_options,
     } = params;
+    request.validate_json_depth()?;
+    validate_json_depth(data.iter().chain(&metadata))?;
     if let Some(context) = &application_context {
         context
             .validate()
@@ -2263,6 +2276,7 @@ async fn llm_request_intercepts_inner(
     request: LlmRequest,
     retain_source: bool,
 ) -> Result<(LlmRequestInterceptOutcome, Option<Json>)> {
+    request.validate_json_depth()?;
     ensure_runtime_owner()?;
     let entries = {
         let scope_stack = current_scope_stack();
@@ -2311,6 +2325,7 @@ async fn llm_request_intercepts_inner(
 /// rejection result without starting an LLM span. Guardrail scopes are still
 /// emitted for the conditional checks themselves.
 pub async fn llm_conditional_execution(request: &LlmRequest) -> Result<()> {
+    request.validate_json_depth()?;
     ensure_runtime_owner()?;
     let (entries, subscribers, parent_uuid) = {
         let scope_stack = current_scope_stack();

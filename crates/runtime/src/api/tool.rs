@@ -29,7 +29,7 @@ use crate::api::shared::{
 };
 use crate::api::skill_load;
 use crate::error::{FlowError, Result};
-use crate::json::Json;
+use crate::json::{Json, validate_json_depth};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use typed_builder::TypedBuilder;
@@ -342,6 +342,12 @@ pub(crate) fn completion_mark_transform(
 /// the caller-owned `args` value. If a sanitizer errors or panics, Relay omits
 /// that observability payload and does not run remaining sanitizers.
 pub fn tool_call(params: ToolCallParams<'_>) -> Result<ToolHandle> {
+    validate_json_depth(
+        [&params.args]
+            .into_iter()
+            .chain(&params.data)
+            .chain(&params.metadata),
+    )?;
     ensure_runtime_owner()?;
     let scope_stack = current_scope_stack();
     let (scope_locals, scope_subscribers) = {
@@ -559,6 +565,8 @@ async fn tool_call_with_subscriber_snapshot(
 /// remove the emitted annotation. If a sanitizer errors or panics, Relay omits
 /// the governed observability fields and does not run remaining sanitizers.
 pub fn tool_call_end(params: ToolCallEndParams<'_>) -> Result<()> {
+    params.execution_result.validate_json_depth()?;
+    validate_json_depth(params.data.iter().chain(&params.metadata))?;
     ensure_runtime_owner()?;
     let scope_stack = current_scope_stack();
     let (scope_locals, scope_subscribers) = {
@@ -887,6 +895,7 @@ pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExec
         execution_options,
         execution_context: host_execution_context,
     } = params;
+    validate_json_depth([&args].into_iter().chain(&data).chain(&metadata))?;
     let host_execution_context = host_execution_context
         .map(ApplicationExecutionContext::into_validated)
         .transpose()
@@ -1044,7 +1053,8 @@ pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExec
                 };
             execution(intercepted_args).await
         })
-        .await;
+        .await
+        .and_then(|outcome| outcome.validate_json_depth().map(|()| outcome));
     match execution {
         Ok(mut outcome) => {
             let pending_marks = std::mem::take(&mut outcome.pending_marks);
@@ -1096,6 +1106,7 @@ pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExec
 /// # Notes
 /// Conditional guardrails and execution intercepts are not run by this helper.
 pub async fn tool_request_intercepts(name: &str, args: Json) -> Result<Json> {
+    validate_json_depth([&args])?;
     ensure_runtime_owner()?;
     let entries = {
         let scope_stack = current_scope_stack();
@@ -1150,6 +1161,7 @@ pub async fn tool_conditional_execution_with_event_context(
     parent_uuid: Option<Uuid>,
     metadata: Option<Json>,
 ) -> Result<()> {
+    validate_json_depth([args].into_iter().chain(&metadata))?;
     ensure_runtime_owner()?;
     let (entries, subscribers, resolved_parent_uuid) = {
         let scope_stack = current_scope_stack();

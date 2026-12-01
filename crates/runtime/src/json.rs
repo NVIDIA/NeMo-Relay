@@ -8,6 +8,7 @@
 //! optional JSON values.
 
 pub use nemo_relay_types::Json;
+pub(crate) use nemo_relay_types::validate_json_depth;
 
 /// Shallow-merge two optional JSON values.
 ///
