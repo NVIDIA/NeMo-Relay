@@ -868,6 +868,44 @@ async fn child_session_model_call_is_owned_by_the_child_session_whatever_child_i
 }
 
 #[tokio::test]
+async fn restarted_child_session_keeps_its_pending_model_call_counted() {
+    let manager = SessionManager::new(session_test_config());
+    let parent = "alias-readopted-parent";
+    let child = "alias-readopted-child";
+    finish_codex_child_session(&manager, parent, child).await;
+    let prep = manager
+        .prepare_gateway_call(
+            &HeaderMap::new(),
+            llm_start_with_responses_task(child, "inspect the finished child task"),
+        )
+        .await
+        .unwrap();
+
+    apply_owned_codex_hook(
+        &manager,
+        json!({
+            "session_id": child, "hook_event_name": "SessionStart",
+            "source": {"subagent": {"thread_spawn": {"parent_thread_id": parent}}}
+        }),
+    )
+    .await;
+
+    let pending_calls = manager
+        .inner
+        .lock()
+        .await
+        .get(child)
+        .map(|session| session.active_gateway_calls);
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+    assert!(has_alignment_alias(&manager, child).await);
+    assert_eq!(pending_calls, Some(1));
+    assert!(!manager.inner.lock().await.contains_key(child));
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
 async fn codex_child_session_starts_again_after_its_alias_cleared() {
     for as_child in [true, false] {
         let manager = SessionManager::new(session_test_config());

@@ -473,6 +473,15 @@ pub(super) fn apply_start_alias(start: &mut LlmGatewayStart, alias: &SessionAlia
     start.metadata = merge_metadata(start.metadata.clone(), alias.metadata());
 }
 
+fn release_adopted_child_session(sessions: &mut HashMap<String, Session>, child_session_id: &str) {
+    if !sessions
+        .get(child_session_id)
+        .is_some_and(Session::holds_only_gateway_calls)
+    {
+        sessions.remove(child_session_id);
+    }
+}
+
 pub(super) async fn queue_or_promote_child_start(
     pending_child: Option<(String, PendingSubagentStart)>,
     sessions: &mut HashMap<String, Session>,
@@ -514,7 +523,7 @@ pub(super) async fn queue_or_promote_child_start(
         )
         .await?;
     } else {
-        sessions.remove(&child_session_id);
+        release_adopted_child_session(sessions, &child_session_id);
         alignment_state.insert_pending(child_session_id, pending);
     }
     Ok(true)
@@ -564,7 +573,7 @@ pub(super) async fn promote_pending_subagent(
     {
         return Ok(None);
     }
-    sessions.remove(&child_session_id);
+    release_adopted_child_session(sessions, &child_session_id);
     let parent_session_id = pending.parent_session_id().to_string();
     if !parent_owner_matches(
         authenticated,
