@@ -2850,13 +2850,15 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
         if method == "immediate" {
             assert!(manager.try_record_gateway_response_hints(
                 &manager.test_gateway_call_context(root_id, None, None).await,
-                &response
+                &response,
+                &mut None
             ));
         } else {
             manager
                 .record_gateway_response_hints(
                     &manager.test_gateway_call_context(root_id, None, None).await,
                     Cow::Borrowed(&response),
+                    None,
                 )
                 .await;
         }
@@ -2912,7 +2914,8 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
                                 original_parent_identifier
                             )
                             .await,
-                        response
+                        response,
+                        &mut None
                     )
                 );
                 continue;
@@ -2932,6 +2935,7 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
                         )
                         .await,
                     response,
+                    None,
                 )
                 .await;
         }
@@ -2947,7 +2951,8 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
                     &manager
                         .test_gateway_call_context("child-session", None, None)
                         .await,
-                    &aliased_response
+                    &aliased_response,
+                    &mut None
                 )
             );
         } else {
@@ -2957,6 +2962,7 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
                         .test_gateway_call_context("child-session", None, None)
                         .await,
                     Cow::Borrowed(&aliased_response),
+                    None,
                 )
                 .await;
         }
@@ -2999,7 +3005,9 @@ async fn record_response_with_context(
     response: &Value,
 ) {
     match method {
-        "immediate" => assert!(manager.try_record_gateway_response_hints(context, response,)),
+        "immediate" => {
+            assert!(manager.try_record_gateway_response_hints(context, response, &mut None))
+        }
         "owned" | "borrowed" => {
             manager
                 .record_gateway_response_hints(
@@ -3009,6 +3017,7 @@ async fn record_response_with_context(
                     } else {
                         Cow::Borrowed(response)
                     },
+                    None,
                 )
                 .await
         }
@@ -3719,22 +3728,23 @@ async fn immediate_gateway_response_bookkeeping_defers_without_partial_updates_w
     }]});
     {
         let _alignment = manager.alignment.lock().await;
-        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response));
+        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response, &mut None));
     }
     {
         let _gates = manager.session_gates.lock().await;
-        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response));
+        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response, &mut None));
     }
     {
         let sessions = manager.inner.lock().await;
-        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response));
+        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response, &mut None));
         assert!(sessions[id].root_turn.model_output().is_none());
         assert!(sessions[id].correlation.pending_tool_hints.is_empty());
     }
     let gate = session_gate(&manager.session_gates, id).await;
     let held = gate.lock().await;
-    assert!(!manager.try_record_gateway_response_hints(&prep.context, &response));
-    let pending = manager.record_gateway_response_hints(&prep.context, Cow::Borrowed(&response));
+    assert!(!manager.try_record_gateway_response_hints(&prep.context, &response, &mut None));
+    let pending =
+        manager.record_gateway_response_hints(&prep.context, Cow::Borrowed(&response), None);
     tokio::pin!(pending);
     assert!(futures_util::poll!(pending.as_mut()).is_pending());
     {
@@ -4133,7 +4143,7 @@ async fn claude_turn_close_reason_survives_recorded_model_output() {
                 let context = prep.context.clone();
                 execute_prepared_llm(&manager, prep, response.clone()).await;
                 manager
-                    .record_gateway_response_hints(&context, Cow::Borrowed(&response))
+                    .record_gateway_response_hints(&context, Cow::Borrowed(&response), None)
                     .await;
             }
             let hook = match reason {
@@ -14156,6 +14166,7 @@ async fn codex_stale_child_cleanup_preserves_live_siblings_and_gateway_calls() {
                     .test_gateway_call_context("activity-root", Some("live"), None)
                     .await,
                 Cow::Owned(json!({})),
+                None,
             )
             .await;
         manager
@@ -15021,6 +15032,7 @@ async fn blocked_gateway_response_does_not_block_another_session_and_can_be_canc
         let blocked = manager.record_gateway_response_hints(
             &original_contexts["blocked-response"],
             Cow::Borrowed(&response),
+            None,
         );
         tokio::pin!(blocked);
         assert!(futures_util::poll!(blocked.as_mut()).is_pending());
@@ -15029,6 +15041,7 @@ async fn blocked_gateway_response_does_not_block_another_session_and_can_be_canc
             manager.record_gateway_response_hints(
                 &original_contexts["parallel-response"],
                 Cow::Borrowed(&response),
+                None,
             ),
         )
         .await
@@ -15060,10 +15073,11 @@ async fn blocked_gateway_response_does_not_block_another_session_and_can_be_canc
         // Dropping the pending future must leave the blocked session untouched.
     }
     drop(held);
-    assert!(
-        manager
-            .try_record_gateway_response_hints(&original_contexts["blocked-response"], &response)
-    );
+    assert!(manager.try_record_gateway_response_hints(
+        &original_contexts["blocked-response"],
+        &response,
+        &mut None
+    ));
     manager.close_all("test_shutdown").await.unwrap();
 }
 
@@ -15265,7 +15279,10 @@ async fn claude_stop_failure_closes_turn_and_allows_next_prompt() {
             .get_mut(session_id)
             .unwrap()
             .root_turn
-            .replace_model_output(json!({"message": "earlier response"})),
+            .replace_model_output(TurnModelOutput {
+                legacy_output: json!({"message": "earlier response"}),
+                telemetry: None,
+            }),
     );
     let outcome = crate::agents::shared::adapters::claude_code::adapt(
         json!({

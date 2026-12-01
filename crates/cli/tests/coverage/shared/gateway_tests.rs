@@ -3325,6 +3325,7 @@ async fn uncontended_stream_completion_finishes_before_observer_poll_without_cop
         prep.context.clone(),
         true,
         Box::new(move || response),
+        None,
     );
     let response = finalizer();
     assert_eq!(response["output_text"].as_str().unwrap().as_ptr(), pointer);
@@ -3332,7 +3333,7 @@ async fn uncontended_stream_completion_finishes_before_observer_poll_without_cop
     assert_eq!(ready.try_recv(), Ok(()));
     let newer_response = json!({"output_text": "a later response"});
     manager
-        .record_gateway_response_hints(&prep.context, Cow::Borrowed(&newer_response))
+        .record_gateway_response_hints(&prep.context, Cow::Borrowed(&newer_response), None)
         .await;
     // A delayed observer for the previous response must not overwrite newer output.
     observer(&response).await.unwrap();
@@ -3395,6 +3396,7 @@ async fn stale_stream_completion_signals_readiness_with_or_without_session_conte
             previous.context.clone(),
             true,
             Box::new(move || response_for_finalizer),
+            None,
         );
         let held = if contended {
             Some(manager.test_lock_session_gate(session_identifier).await)
@@ -3446,8 +3448,13 @@ async fn stream_completion_observer_finishes_when_the_session_is_already_gone() 
     let removed_context = manager
         .test_gateway_call_context("removed-session", None, None)
         .await;
-    let (finalizer, observer, mut ready) =
-        gateway_response_completion(manager, removed_context, true, Box::new(move || response));
+    let (finalizer, observer, mut ready) = gateway_response_completion(
+        manager,
+        removed_context,
+        true,
+        Box::new(move || response),
+        None,
+    );
     let response = finalizer();
     assert!(matches!(
         ready.try_recv(),
@@ -3510,6 +3517,7 @@ async fn internal_stream_completion_skips_task_bookkeeping_with_or_without_sessi
             .record_gateway_response_hints(
                 &prep.context,
                 Cow::Owned(json!({"output_text": "task answer"})),
+                None,
             )
             .await;
         let held = if contended {
@@ -3522,6 +3530,7 @@ async fn internal_stream_completion_skips_task_bookkeeping_with_or_without_sessi
             prep.context.clone(),
             false,
             Box::new(|| json!({"output_text": "internal answer"})),
+            None,
         );
         if contended {
             let response = json!({"output_text": "internal answer"});
@@ -3559,11 +3568,13 @@ async fn managed_final_response_stream(
     response: Value,
     pending: bool,
 ) -> (LlmJsonStream, oneshot::Receiver<()>) {
+    let (telemetry_sender, telemetry_receiver) = oneshot::channel();
     let (finalizer, observer, ready) = gateway_response_completion(
         manager.clone(),
         prep.context.clone(),
         true,
         Box::new(move || response),
+        Some(telemetry_receiver),
     );
     let params = LlmStreamCallExecuteParams::builder()
         .name("openai.responses")
@@ -3586,7 +3597,7 @@ async fn managed_final_response_stream(
     let stream = TASK_SCOPE_STACK
         .scope(
             prep.scope_stack.clone(),
-            execute_gateway_stream(params, observer),
+            execute_with_telemetry(params, observer, Some(telemetry_sender)),
         )
         .await
         .unwrap();

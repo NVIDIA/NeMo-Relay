@@ -1295,7 +1295,7 @@ impl LlmResponseCodec for OCIGenAIChatCodec {
                 api_format: Some(api_format),
                 model_version,
             }),
-            extra,
+            extra: crate::reasoning::response_extras(extra),
         })
     }
 }

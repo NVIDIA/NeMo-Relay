@@ -3136,6 +3136,91 @@ async fn serve_listener_redacts_selected_request_fields_with_pii_plugin() {
 }
 
 #[tokio::test]
+async fn serve_listener_uses_the_sanitized_llm_response_as_turn_output() {
+    const SESSION: &str = "gateway-targeted-turn-output";
+    const SECRET: &str = "private reasoning";
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    register_subscriber(
+        SESSION,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End)
+                && event
+                    .metadata()
+                    .and_then(|meta| meta["session_id"].as_str())
+                    == Some(SESSION)
+                && matches!(event.name(), "gateway-turn" | "openai.chat_completions")
+            {
+                events.lock().unwrap().push(event.to_json_value());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(SESSION);
+    let mut response = completion_body("visible answer");
+    response["choices"][0]["message"]["reasoning_content"] = json!(SECRET);
+    let upstream_response = response.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move || async move { Json(upstream_response) }),
+    );
+    let upstream_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = test_config();
+    config.openai_base_url = format!("http://{}", upstream_listener.local_addr().unwrap());
+    let _upstream = TestServer {
+        url: config.openai_base_url.clone(),
+        handle: tokio::spawn(
+            async move { axum::serve(upstream_listener, upstream).await.unwrap() },
+        ),
+    };
+    config.plugin_config = Some(json!({
+        "version": 1,
+        "components": [{
+            "kind": "pii_redaction", "enabled": true,
+            "config": {"profiles": [{
+                "mode": "targeted",
+                "builtin": {"action": "redact", "pattern": SECRET},
+                "targets": [{"document": "llm.response.normalized", "globs": ["/reasoning_parts/*/text"]}]
+            }]}
+        }]
+    }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, stop) = oneshot::channel();
+    let gateway = tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+    wait_for_gateway(&url).await;
+    let delivered: Value = test_http_client()
+        .post(format!("{url}/v1/chat/completions"))
+        .header("x-nemo-relay-session-id", SESSION)
+        .json(&json!({"model":"test-model", "messages":[{"role":"user","content":"hello"}]}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(delivered, response);
+    shutdown.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+
+    let observed = observed.lock().unwrap();
+    let data = |name| {
+        &observed
+            .iter()
+            .find(|event| event["name"] == name)
+            .unwrap_or_else(|| panic!("missing {name} end event: {observed:?}"))["data"]
+    };
+    let mut expected = response;
+    expected["choices"][0]["message"]["reasoning_content"] = json!("[REDACTED]");
+    assert_eq!(*data("openai.chat_completions"), expected);
+    assert_eq!(*data("gateway-turn"), expected);
+}
+
+#[tokio::test]
 async fn serve_listener_rejects_invalid_plugin_config() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let _ = crate::test_support::plugin_host::test_close_plugin_host();

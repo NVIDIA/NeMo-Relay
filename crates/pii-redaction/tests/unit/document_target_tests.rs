@@ -339,6 +339,39 @@ async fn provider_request_targets_work_without_codec_and_combine_with_normalized
 }
 
 #[tokio::test]
+async fn provider_response_text_edit_invalidates_only_associated_top_level_tokens() {
+    use nemo_relay_codecs::openai_responses::OpenAIResponsesCodec;
+
+    let body = json!({
+        "output_text": ANSWER,
+        "output": [
+            {"type": "output_text", "text": ANSWER, "logprobs": [{"token": ANSWER}]},
+            {"type": "output_text", "text": "another item", "logprobs": [{"token": "another"}]}
+        ]
+    });
+    assert!(
+        OpenAIResponsesCodec
+            .decode_response(&body)
+            .unwrap()
+            .message
+            .is_some()
+    );
+    let ctx = LlmSanitizeResponseContext::for_response_codec(Some(Arc::new(OpenAIResponsesCodec)));
+    for (globs, alias) in [
+        (&["/output/0/text"][..], ANSWER),
+        (&["/output/0/text", "/output_text"][..], "answer [REDACTED]"),
+    ] {
+        let callback =
+            crate::builtin::targeted_response(None, Some(rule("redact", globs))).unwrap();
+        let edited = callback(body.clone(), ctx.clone()).await.unwrap().unwrap();
+        assert_eq!(edited["output"][0]["text"], "answer [REDACTED]");
+        assert!(edited["output"][0].get("logprobs").is_none());
+        assert_eq!(edited["output"][1], body["output"][1]);
+        assert_eq!(edited["output_text"], alias);
+    }
+}
+
+#[tokio::test]
 async fn normalized_message_redacts_token_copies_and_rejects_shadowed_fields() {
     use nemo_relay_codecs::resolve::ProviderSurface::*;
     use nemo_relay_runtime::codec::response_codec;

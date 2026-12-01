@@ -13,7 +13,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicU8, Ordering},
 };
 use std::task::{Context, Poll};
 
@@ -268,28 +268,53 @@ pub type ToolExecutionFn = Arc<
 /// One-way request to derive the published annotation from the sanitized body.
 /// Cloned sanitizer contexts for one publication share the same decision.
 #[derive(Clone, Debug, Default)]
-pub struct AnnotationRefresh(Option<Arc<AtomicBool>>);
+pub struct AnnotationRefresh(Option<Arc<AtomicU8>>);
 
 impl AnnotationRefresh {
+    const REFRESH: u8 = 1;
+    const REUSE_RESPONSE_TELEMETRY: u8 = 2;
+
     /// Track whether a callback invalidates an independently supplied annotation.
     #[doc(hidden)]
     pub fn tracked() -> Self {
-        Self(Some(Arc::new(AtomicBool::new(false))))
+        Self(Some(Arc::new(AtomicU8::new(0))))
     }
 
     /// Discard the supplied annotation even if the selected body is already clean.
     pub fn require(&self) {
         if let Some(flag) = &self.0 {
-            flag.store(true, Ordering::Relaxed);
+            flag.fetch_or(Self::REFRESH, Ordering::Relaxed);
         }
     }
 
     /// Whether a sanitizer requires decoding the accepted body again.
     #[must_use]
     pub fn is_required(&self) -> bool {
+        self.contains(Self::REFRESH)
+    }
+
+    /// Refresh the response annotation and reuse the accepted LLM payload for derived telemetry.
+    #[doc(hidden)]
+    pub fn require_for_telemetry_reuse(&self) {
+        if let Some(flag) = &self.0 {
+            flag.fetch_or(
+                Self::REFRESH | Self::REUSE_RESPONSE_TELEMETRY,
+                Ordering::Relaxed,
+            );
+        }
+    }
+
+    /// Whether sanitized response data must also govern a derived telemetry record.
+    #[must_use]
+    #[doc(hidden)]
+    pub fn requires_telemetry_reuse(&self) -> bool {
+        self.contains(Self::REUSE_RESPONSE_TELEMETRY)
+    }
+
+    fn contains(&self, bit: u8) -> bool {
         self.0
             .as_ref()
-            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+            .is_some_and(|flag| flag.load(Ordering::Relaxed) & bit != 0)
     }
 }
 

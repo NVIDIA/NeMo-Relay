@@ -4449,6 +4449,88 @@ fn local_backend_reports_missing_and_failed_provider_initialization() {
 }
 
 #[test]
+fn targeted_request_omits_only_the_gateway_turn_prompt_projection() {
+    use nemo_relay_runtime::api::scope::gateway::push_scope_with_request_prompt;
+
+    let _guard = crate::test_mutex().lock().unwrap();
+    for (document, expected_generated_prompt) in [
+        ("llm.request.normalized", None),
+        ("llm.request.provider", None),
+        ("llm.response.provider", Some("generated prompt")),
+    ] {
+        reset_runtime();
+        setup_isolated_thread();
+        futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+            "profiles": [{
+                "mode": "targeted",
+                "builtin": {"action": "redact", "pattern": "prompt"},
+                "targets": [{"document": document, "globs": ["/**"]}]
+            }]
+        }))))
+        .unwrap();
+
+        let subscriber = "targeted-gateway-prompt-projection";
+        let events = capture_events(subscriber);
+        let metadata = json!({
+            "nemo_relay_scope_role": "turn",
+            "turn_source": "gateway_request"
+        });
+        let implicit = push_scope_with_request_prompt(
+            PushScopeParams::builder()
+                .name("claude-code-turn")
+                .scope_type(ScopeType::Custom)
+                .input(json!({"prompt": "generated prompt"}))
+                .metadata(metadata.clone())
+                .build(),
+        )
+        .unwrap();
+        pop_scope(
+            PopScopeParams::builder()
+                .handle_uuid(&implicit.uuid)
+                .build(),
+        )
+        .unwrap();
+
+        // Matching metadata alone cannot cause omission of independently sourced scope data.
+        let explicit = push_scope(
+            PushScopeParams::builder()
+                .name("claude-code-turn")
+                .scope_type(ScopeType::Custom)
+                .input(json!({"prompt": "explicit prompt"}))
+                .metadata(metadata.clone())
+                .build(),
+        )
+        .unwrap();
+        pop_scope(
+            PopScopeParams::builder()
+                .handle_uuid(&explicit.uuid)
+                .build(),
+        )
+        .unwrap();
+
+        let captured = captured_events_snapshot(&events);
+        let starts: Vec<_> = captured
+            .iter()
+            .filter(|event| event.scope_category() == Some(ScopeCategory::Start))
+            .collect();
+        assert_eq!(starts.len(), 2);
+        assert_eq!(
+            starts[0].data().and_then(|data| data["prompt"].as_str()),
+            expected_generated_prompt,
+            "{document}"
+        );
+        assert_eq!(
+            starts[0].metadata().unwrap()["turn_source"],
+            "gateway_request"
+        );
+        assert_eq!(starts[1].data().unwrap()["prompt"], "explicit prompt");
+        assert_eq!(captured.len(), 4, "both scope pairs must stay observable");
+        deregister_subscriber(subscriber).unwrap();
+        test_close_plugin_host().unwrap();
+    }
+}
+
+#[test]
 fn builtin_backend_sanitizes_mark_and_generic_scope_observability_fields() {
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();

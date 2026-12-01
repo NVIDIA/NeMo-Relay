@@ -1345,9 +1345,18 @@ fn event_sanitize_callback_with_scope_categories(
                     });
                 }
             } else {
-                fields.data = fields
-                    .data
-                    .map(|data| backend.sanitize_json_preorder_dfs(data));
+                // A targeted turn can reuse the LLM document after this profile's
+                // response sanitizer ran. Preserve its edits, including hashes.
+                let derived_response = scope_categories
+                    .is_some_and(|(sanitize_llm, _)| sanitize_llm)
+                    && fields.data.as_ref().is_some_and(
+                        nemo_relay_runtime::api::scope::gateway::response_telemetry_derived,
+                    );
+                if !derived_response {
+                    fields.data = fields
+                        .data
+                        .map(|data| backend.sanitize_json_preorder_dfs(data));
+                }
                 fields.category_profile = fields
                     .category_profile
                     .and_then(|profile| sanitize_category_profile_with_backend(&backend, profile));
@@ -1547,6 +1556,12 @@ fn token_evidence(payload: &Json) -> std::collections::BTreeMap<(String, &'stati
     }
     if let Some(items) = payload["output"].as_array() {
         for (i, item) in items.iter().enumerate() {
+            record(
+                format!("/output/{i}"),
+                item,
+                "logprobs",
+                &["type", "text", "refusal"],
+            );
             if let Some(parts) = item["content"].as_array() {
                 for (j, part) in parts.iter().enumerate() {
                     record(
@@ -1582,7 +1597,7 @@ pub(super) fn targeted_response(
         return None;
     }
     Some(Arc::new(move |payload, context| {
-        context.annotation_refresh.require();
+        context.annotation_refresh.require_for_telemetry_reuse();
         let original_tokens = token_evidence(&payload);
         let result = (|| {
             let Some(rule) = &normalized else {

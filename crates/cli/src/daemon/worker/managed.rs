@@ -23,6 +23,7 @@ use http_body_util::LengthLimitError;
 use hyper::body::{Body as HttpBody, Frame, Incoming, SizeHint};
 use nemo_relay_codecs::resolve::{ProviderSurface, request_codec, streaming_codec};
 use nemo_relay_codecs::streaming::SseEventDecoder;
+use nemo_relay_runtime::api::llm::gateway::end_with_telemetry;
 use nemo_relay_runtime::api::llm::{
     LlmCallEndParams, LlmCallParams, LlmRequest, llm_call, llm_call_end, llm_conditional_execution,
     llm_request_intercepts_with_source,
@@ -32,7 +33,7 @@ use nemo_relay_runtime::api::runtime::{LlmJsonStream, TASK_SCOPE_STACK, with_act
 use nemo_relay_runtime::codec::response_codec;
 use nemo_relay_types::error::{FlowError, UpstreamFailure, UpstreamFailureClass};
 use serde_json::{Value, json};
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use super::super::common::control::{
     CLIENT_TOKEN_HEADER, WORKER_ROUTE_FAILURE_HEADER, WORKER_TOKEN_HEADER,
@@ -444,7 +445,7 @@ impl ManagedRuntime {
         };
         let sessions = self.sessions.clone();
         tokio::spawn(async move {
-            let mut observed = observation
+            let observed = observation
                 .finish(surface, response_streaming || streaming_hint)
                 .await;
             let mut end_metadata = merge_object(metadata, observed.metadata());
@@ -453,28 +454,16 @@ impl ManagedRuntime {
                 "daemon_worker_request_capture",
                 json!("head_only"),
             );
-            // Finish correlation while borrowing the payload, then move it into LLM publication.
-            if record_task_response && let Some(value) = observed.value.as_ref() {
-                sessions
-                    .record_gateway_response_hints(&context, std::borrow::Cow::Borrowed(value))
-                    .await;
-            }
-            let response_codec = observed.value.as_ref().map(|_| response_codec(surface));
-            if let Err(error) = llm_call_end(
-                LlmCallEndParams::builder()
-                    .handle(&handle)
-                    .response(observed.value.take().unwrap_or(Value::Null))
-                    .metadata(end_metadata)
-                    .response_codec_opt(response_codec)
-                    .build(),
-            ) {
-                log::warn!(
-                    target: "nemo_relay.daemon.worker",
-                    event = "worker_llm_observation_end_failed",
-                    error_kind = "runtime";
-                    "Daemon worker failed to close an observed LLM lifecycle: {error}"
-                );
-            }
+            finish_observed_response(
+                &handle,
+                end_metadata,
+                surface,
+                observed.value,
+                &sessions,
+                &context,
+                record_task_response,
+            )
+            .await;
             cleanup.finish().await;
         });
         Ok(response)
@@ -595,33 +584,63 @@ impl ManagedRuntime {
         };
         let sessions = self.sessions.clone();
         tokio::spawn(async move {
-            let mut observed = observation.finish(surface, streaming).await;
+            let observed = observation.finish(surface, streaming).await;
             let end_metadata = merge_object(metadata, observed.metadata());
-            // Finish correlation while borrowing the payload, then move it into LLM publication.
-            if record_task_response && let Some(value) = observed.value.as_ref() {
-                sessions
-                    .record_gateway_response_hints(&context, std::borrow::Cow::Borrowed(value))
-                    .await;
-            }
-            let response_codec = observed.value.as_ref().map(|_| response_codec(surface));
-            if let Err(error) = llm_call_end(
-                LlmCallEndParams::builder()
-                    .handle(&handle)
-                    .response(observed.value.take().unwrap_or(Value::Null))
-                    .metadata(end_metadata)
-                    .response_codec_opt(response_codec)
-                    .build(),
-            ) {
-                log::warn!(
-                    target: "nemo_relay.daemon.worker",
-                    event = "worker_llm_observation_end_failed",
-                    error_kind = "runtime";
-                    "Daemon worker failed to close an observed LLM lifecycle: {error}"
-                );
-            }
+            finish_observed_response(
+                &handle,
+                end_metadata,
+                surface,
+                observed.value,
+                &sessions,
+                &context,
+                record_task_response,
+            )
+            .await;
             cleanup.finish().await;
         });
         Ok(response)
+    }
+}
+
+async fn finish_observed_response(
+    handle: &nemo_relay_runtime::api::llm::LlmHandle,
+    metadata: Value,
+    surface: ProviderSurface,
+    response: Option<Value>,
+    sessions: &SessionManager,
+    context: &GatewayCallContext,
+    record_task_response: bool,
+) {
+    // Correlate the original response privately, then publish its observation.
+    let telemetry = if record_task_response && let Some(value) = response.as_ref() {
+        let (sender, receiver) = oneshot::channel();
+        sessions
+            .record_gateway_response_hints(
+                context,
+                std::borrow::Cow::Borrowed(value),
+                Some(receiver),
+            )
+            .await;
+        Some(sender)
+    } else {
+        None
+    };
+    let response_codec = response.as_ref().map(|_| response_codec(surface));
+    if let Err(error) = end_with_telemetry(
+        LlmCallEndParams::builder()
+            .handle(handle)
+            .response(response.unwrap_or(Value::Null))
+            .metadata(metadata)
+            .response_codec_opt(response_codec)
+            .build(),
+        telemetry,
+    ) {
+        log::warn!(
+            target: "nemo_relay.daemon.worker",
+            event = "worker_llm_observation_end_failed",
+            error_kind = "runtime";
+            "Daemon worker failed to close an observed LLM lifecycle: {error}"
+        );
     }
 }
 

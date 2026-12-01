@@ -29,8 +29,8 @@ use nemo_relay_codecs::resolve::{
 };
 use nemo_relay_diagnostics::{CliFailureCode, FailureClass, SuccessCode};
 use nemo_relay_runtime::api::llm::gateway::{
-    ResponseCompletionFn, execute as execute_gateway_stream,
-    execute_buffered as execute_gateway_buffered,
+    ResponseCompletionFn, ResponseTelemetry, execute_buffered_with_telemetry,
+    execute_with_telemetry,
 };
 use nemo_relay_runtime::api::llm::{LlmCallExecuteParams, LlmRequest, LlmStreamCallExecuteParams};
 use nemo_relay_runtime::api::runtime::{
@@ -932,9 +932,15 @@ async fn run_managed_buffered(
         .codec_opt(codecs.request)
         .response_codec_opt(codecs.response)
         .build();
+    let (telemetry_sender, telemetry_receiver) = if record_task_response {
+        let (sender, receiver) = oneshot::channel();
+        (Some(sender), Some(receiver))
+    } else {
+        (None, None)
+    };
     let result = TASK_SCOPE_STACK
         .scope(scope_stack, async move {
-            execute_gateway_buffered(params, cancelled).await
+            execute_buffered_with_telemetry(params, cancelled, telemetry_sender).await
         })
         .await;
     match result {
@@ -946,7 +952,11 @@ async fn run_managed_buffered(
             if record_task_response {
                 state
                     .sessions
-                    .record_gateway_response_hints(&context, Cow::Owned(response_json))
+                    .record_gateway_response_hints(
+                        &context,
+                        Cow::Owned(response_json),
+                        telemetry_receiver,
+                    )
                     .await;
             }
             build_response(StatusCode::OK, headers, response_body)
@@ -1144,11 +1154,18 @@ async fn run_managed_streaming(
         record_task_response,
         session_finish: _,
     } = prep;
+    let (telemetry_sender, telemetry_receiver) = if record_task_response {
+        let (sender, receiver) = oneshot::channel();
+        (Some(sender), Some(receiver))
+    } else {
+        (None, None)
+    };
     let (finalizer, response_completion, response_ready) = gateway_response_completion(
         state.sessions.clone(),
         context,
         record_task_response,
         finalizer,
+        telemetry_receiver,
     );
     let params = LlmStreamCallExecuteParams::builder()
         .name(provider_name)
@@ -1167,7 +1184,7 @@ async fn run_managed_streaming(
     let json_stream_result = before_deadline(
         deadline,
         TASK_SCOPE_STACK.scope(scope_stack, async move {
-            execute_gateway_stream(params, response_completion).await
+            execute_with_telemetry(params, response_completion, telemetry_sender).await
         }),
     )
     .await;
@@ -1238,35 +1255,41 @@ fn gateway_response_completion(
     context: GatewayCallContext,
     record_task_response: bool,
     finalizer: LlmFinalizerFn,
+    telemetry: Option<oneshot::Receiver<ResponseTelemetry>>,
 ) -> (LlmFinalizerFn, ResponseCompletionFn, oneshot::Receiver<()>) {
     let (ready, receiver) = oneshot::channel();
-    let ready = Arc::new(Mutex::new(Some(ready)));
-    let finalizer_ready = ready.clone();
+    let pending = Arc::new(Mutex::new(Some((ready, telemetry))));
+    let finalizer_pending = pending.clone();
     let finalizer_sessions = sessions.clone();
     let finalizer_context = context.clone();
     let finalizer: LlmFinalizerFn = Box::new(move || {
         let response = finalizer();
-        if (!record_task_response
-            || finalizer_sessions.try_record_gateway_response_hints(&finalizer_context, &response))
-            && let Some(ready) = finalizer_ready
-                .lock()
-                .expect("stream completion lock poisoned")
-                .take()
+        let mut pending = finalizer_pending
+            .lock()
+            .expect("stream completion lock poisoned");
+        if let Some((_, telemetry)) = pending.as_mut()
+            && (!record_task_response
+                || finalizer_sessions.try_record_gateway_response_hints(
+                    &finalizer_context,
+                    &response,
+                    telemetry,
+                ))
+            && let Some((ready, _)) = pending.take()
         {
             let _ = ready.send(());
         }
         response
     });
     let observer: ResponseCompletionFn = Box::new(move |response| {
-        let ready = ready
+        let pending = pending
             .lock()
             .expect("stream completion lock poisoned")
             .take();
         Box::pin(async move {
-            if let Some(ready) = ready {
+            if let Some((ready, telemetry)) = pending {
                 if record_task_response {
                     sessions
-                        .record_gateway_response_hints(&context, Cow::Borrowed(response))
+                        .record_gateway_response_hints(&context, Cow::Borrowed(response), telemetry)
                         .await;
                 }
                 let _ = ready.send(());
