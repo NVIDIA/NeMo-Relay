@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::io::{BufRead, Read, Write};
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 use reqwest::header::CONTENT_TYPE;
@@ -14,7 +15,7 @@ use crate::operational::{self, OperationalContext};
 
 use super::destination::{
     HookGatewayLifecycle, hook_destination, recovery_plan, transparent_gateway_spec,
-    transparent_run_active, wait_for_existing_gateway,
+    transparent_run_active,
 };
 use super::response::MAX_HOOK_RESPONSE_BYTES;
 use super::response::{HookDeliveryOutcome, handle_verified_hook_forward_response_with_context};
@@ -78,7 +79,7 @@ async fn forward_pi_payload(
         gateway_url,
         input,
         &OperationalContext::new(),
-        false,
+        None,
     )
     .await?
     .map_err(|error| CliError::Launch(error.to_string()))?;
@@ -121,31 +122,42 @@ pub(crate) async fn hook_forward(mut command: HookForwardRequest) -> Result<(), 
         Ok(gateway) => gateway,
         Err(error) => return handle_hook_error(error, fail_closed, &operational),
     };
-    let _generation_guard = match capture_generation_guard(&command, destination.lifecycle) {
-        Ok(guard) => guard,
-        Err(error) => return handle_hook_error(error, fail_closed, &operational),
-    };
     let payload_limit = persistent.as_ref().map_or(
         crate::configuration::DEFAULT_MAX_HOOK_PAYLOAD_BYTES,
-        |launch| launch.max_hook_payload_bytes,
+        |settings| settings.payload_limit(),
     );
     let input = match read_hook_payload(payload_limit, &operational) {
         Ok(input) => input,
         Err(error) => return handle_hook_error(error, fail_closed, &operational),
     };
-    let fail_closed = super::effective_fail_closed(command.failure_policy, Some(input.as_bytes()));
-    let verified_gateway = persistent
-        .as_ref()
-        .map(|launch| &launch.gateway)
-        .or(transparent_gateway.as_ref());
-    if let Some(gateway) = verified_gateway {
+    let event = super::hook_event_name(input.as_bytes());
+    let fail_closed = super::event_fail_closed(command.failure_policy, event.as_deref());
+    let (verified_gateway, deadline) = if let Some(settings) = persistent {
+        // Reserve time for reporting the result and exiting before the host kills the hook.
+        let seconds = command
+            .agent
+            .hook_timeout_secs(event.as_deref().unwrap_or_default());
+        let deadline =
+            *crate::CLI_STARTED + Duration::from_secs(seconds) - Duration::from_millis(500);
+        match settings.gateway(deadline) {
+            Ok(gateway) => (Some(gateway), Some(deadline)),
+            Err(error) => return handle_hook_error(error, fail_closed, &operational),
+        }
+    } else {
+        (transparent_gateway, None)
+    };
+    let _generation_guard = match capture_generation_guard(&command, deadline) {
+        Ok(guard) => guard,
+        Err(error) => return handle_hook_error(error, fail_closed, &operational),
+    };
+    if let Some(gateway) = verified_gateway.as_ref() {
         let response = match send_verified_hook_forward_request_with_context(
             &command,
             gateway,
             &destination.gateway_url,
             input,
             &operational,
-            destination.lifecycle == HookGatewayLifecycle::Existing,
+            deadline,
         )
         .await
         {
@@ -183,7 +195,7 @@ pub(crate) fn transparent_hook_is_inert(command: &HookForwardRequest) -> bool {
 
 fn persistent_gateway(
     destination: &super::destination::HookDestination,
-) -> Result<Option<crate::bootstrap::PluginGatewaySpec>, CliError> {
+) -> Result<Option<crate::bootstrap::HookGatewaySettings>, CliError> {
     (destination.lifecycle != HookGatewayLifecycle::Transparent)
         .then(|| recovery_plan(&destination.gateway_url))
         .transpose()
@@ -191,11 +203,11 @@ fn persistent_gateway(
 
 fn capture_generation_guard(
     command: &HookForwardRequest,
-    lifecycle: HookGatewayLifecycle,
+    deadline: Option<Instant>,
 ) -> Result<Option<ActiveGenerationGuard>, CliError> {
-    if lifecycle != HookGatewayLifecycle::Existing || command.forward_only {
+    let Some(deadline) = deadline.filter(|_| !command.forward_only) else {
         return Ok(None);
-    }
+    };
     let install_host = command.agent.install_arg();
     let generation_file = command.generation_file.clone().ok_or_else(|| {
         CliError::Launch(format!(
@@ -209,7 +221,7 @@ fn capture_generation_guard(
             command.agent.label()
         ))
     })?;
-    InstallGeneration::capture_guarded_expected(generation_file, generation_token)
+    InstallGeneration::capture_guarded_expected(generation_file, generation_token, Some(deadline))
         .map(|(_generation, guard)| Some(guard))
         .map_err(CliError::Launch)
 }
@@ -296,7 +308,7 @@ pub(crate) async fn send_verified_hook_forward_request(
         gateway_url,
         input,
         &operational,
-        false,
+        None,
     )
     .await
 }
@@ -307,12 +319,14 @@ async fn send_verified_hook_forward_request_with_context(
     gateway_url: &str,
     input: String,
     operational: &OperationalContext,
-    wait_for_ready: bool,
+    deadline: Option<Instant>,
 ) -> Result<
     Result<crate::gateway::client::VerifiedHttpResponse, crate::gateway::client::VerifiedHttpError>,
     CliError,
 > {
-    let headers = hook_forward_headers(command, operational, |name| std::env::var(name).ok())?;
+    let headers = hook_forward_headers(command, operational, deadline, |name| {
+        std::env::var(name).ok()
+    })?;
     let headers = headers
         .iter()
         .map(|(name, value)| {
@@ -330,22 +344,35 @@ async fn send_verified_hook_forward_request_with_context(
     let gateway_url = gateway_url.to_string();
     let path = command.agent.hook_path().to_string();
     tokio::task::spawn_blocking(move || {
-        let deadline = std::time::Instant::now() + super::destination::HOOK_GATEWAY_RETRY_TIMEOUT;
-        if wait_for_ready {
-            match gateway.post_verified_preflight(
-                &gateway_url,
-                &path,
-                &headers,
-                input.as_bytes(),
-                HOOK_FORWARD_TIMEOUT,
-                MAX_HOOK_RESPONSE_BYTES,
-            ) {
-                Ok(response) => return Ok(Ok(response)),
-                Err(error) if error.readiness_failed() => {
-                    wait_for_existing_gateway(&gateway, &gateway_url, deadline)?;
-                }
-                Err(error) => return Ok(Err(error)),
+        if let Some(deadline) = deadline {
+            let send = || {
+                gateway.post_verified_preflight(
+                    &gateway_url,
+                    &path,
+                    &headers,
+                    input.as_bytes(),
+                    deadline,
+                    MAX_HOOK_RESPONSE_BYTES,
+                )
+            };
+            let first = send();
+            if !matches!(&first, Err(error) if error.readiness_failed()) {
+                return Ok(first);
             }
+            let wait_until = deadline.min(Instant::now() + crate::bootstrap::BOOTSTRAP_START_TIMEOUT);
+            // An unlocked endpoint may have finished starting during the first preflight.
+            let result = if crate::bootstrap::state::wait_for_active_startup(gateway.bind(), wait_until)
+                .map_err(CliError::Launch)? {
+                send()
+            } else {
+                first
+            };
+            return match result {
+                Err(error) if error.readiness_failed() => Err(CliError::Launch(format!(
+                    "no compatible Relay gateway became ready at {gateway_url}; ensure the host started `nemo-relay mcp`: {error}"
+                ))),
+                result => Ok(result),
+            };
         }
         Ok(gateway.post_verified(
             &gateway_url,
@@ -369,7 +396,8 @@ pub(super) async fn send_hook_forward_request(
     input: String,
     operational: &OperationalContext,
 ) -> Result<Result<reqwest::Response, reqwest::Error>, CliError> {
-    let headers = hook_forward_headers(command, operational, |name| std::env::var(name).ok())?;
+    let headers =
+        hook_forward_headers(command, operational, None, |name| std::env::var(name).ok())?;
     Ok(reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -386,8 +414,9 @@ pub(super) async fn send_hook_forward_request(
 fn attach_internal_hook_credentials(
     command: &HookForwardRequest,
     headers: &mut HeaderMap,
+    deadline: Option<Instant>,
 ) -> Result<(), CliError> {
-    let key = crate::configuration::BootstrapChallengeKey::load()?;
+    let key = crate::configuration::BootstrapChallengeKey::load_until(deadline)?;
     let client_token = key.client_token();
     insert_header(
         headers,
@@ -425,6 +454,7 @@ fn attach_internal_hook_credentials(
 pub(super) fn hook_forward_headers(
     command: &HookForwardRequest,
     operational: &OperationalContext,
+    deadline: Option<Instant>,
     launcher_env: impl Fn(&str) -> Option<String>,
 ) -> Result<HeaderMap, CliError> {
     let mut headers = gateway_headers(
@@ -432,7 +462,7 @@ pub(super) fn hook_forward_headers(
         command.session_metadata.as_deref(),
         command.gateway_mode,
     )?;
-    attach_internal_hook_credentials(command, &mut headers)?;
+    attach_internal_hook_credentials(command, &mut headers, deadline)?;
     for (name, value) in super::trace_context::launcher_trace_headers_from(launcher_env) {
         insert_header(&mut headers, name, Some(&value))?;
     }

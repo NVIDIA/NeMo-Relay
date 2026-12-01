@@ -362,7 +362,16 @@ fn toml_value_at_path<'a>(value: &'a toml::Value, path: &[&str]) -> Option<&'a t
 pub(crate) fn resolve_persistent_server_config(
     args: &GatewayOverrides,
 ) -> Result<ResolvedConfig, CliError> {
-    let result = resolve_persistent_server_config_inner(args);
+    let mut resolved = persistent_server_settings(args)?;
+    resolved.bootstrap_fingerprint = Some(persistent_gateway_fingerprint(&resolved, None)?);
+    Ok(resolved)
+}
+
+/// Resolve configured limits before a hook reads stdin and learns its event deadline.
+pub(crate) fn persistent_server_settings(
+    args: &GatewayOverrides,
+) -> Result<ResolvedConfig, CliError> {
+    let result = persistent_server_settings_inner(args);
     diag::result(
         Operation::Configuration,
         CliFailureCode::Configuration,
@@ -372,9 +381,7 @@ pub(crate) fn resolve_persistent_server_config(
     result
 }
 
-fn resolve_persistent_server_config_inner(
-    args: &GatewayOverrides,
-) -> Result<ResolvedConfig, CliError> {
+fn persistent_server_settings_inner(args: &GatewayOverrides) -> Result<ResolvedConfig, CliError> {
     if args.config.is_some() || args.plugin_config_path.is_some() || args.ready_file.is_some() {
         return Err(CliError::Config(
             "nemo-relay mcp uses system and user configuration only; use `nemo-relay run` for explicit configuration"
@@ -383,13 +390,23 @@ fn resolve_persistent_server_config_inner(
     }
     let mut resolved = load_shared_config_prepared(None, None, args.prepared.as_deref())?;
     apply_server_overrides(&mut resolved.gateway, args)?;
-    let active_dynamic_plugins = active_dynamic_plugin_components_for_identity(None, &resolved)?;
-    resolved.bootstrap_fingerprint = Some(persistent_bootstrap_fingerprint(
-        &resolved,
-        &active_dynamic_plugins,
-    )?);
     crate::upstream_auth::warn_ignored_environment(&resolved.gateway);
     Ok(resolved)
+}
+
+pub(crate) fn persistent_gateway_fingerprint(
+    resolved: &ResolvedConfig,
+    deadline: Option<Instant>,
+) -> Result<String, CliError> {
+    let result = active_dynamic_plugin_components_for_identity(None, resolved)
+        .and_then(|plugins| persistent_bootstrap_fingerprint_until(resolved, &plugins, deadline));
+    diag::result(
+        Operation::Configuration,
+        CliFailureCode::Configuration,
+        None,
+        &result,
+    );
+    result
 }
 
 /// Parent-computed identity and inputs needed to reverify a managed persistent gateway child.
@@ -465,6 +482,14 @@ fn persistent_bootstrap_fingerprint(
     resolved: &ResolvedConfig,
     active_dynamic_plugins: &[ActiveDynamicPluginComponent],
 ) -> Result<String, CliError> {
+    persistent_bootstrap_fingerprint_until(resolved, active_dynamic_plugins, None)
+}
+
+fn persistent_bootstrap_fingerprint_until(
+    resolved: &ResolvedConfig,
+    active_dynamic_plugins: &[ActiveDynamicPluginComponent],
+    deadline: Option<Instant>,
+) -> Result<String, CliError> {
     let dynamic_plugins = active_dynamic_plugins
         .iter()
         .map(dynamic_plugin_bootstrap_identity)
@@ -497,9 +522,8 @@ fn persistent_bootstrap_fingerprint(
         "dynamic_plugins": dynamic_plugins,
         "dynamic_plugin_policy": format!("{:?}", resolved.dynamic_plugin_policy),
     });
-    let key = load_or_create_bootstrap_hmac_key()?;
-    let key = hmac::Key::new(hmac::HMAC_SHA256, &key);
-    let mut digest = hmac::Context::with_key(&key);
+    let key = BootstrapChallengeKey::load_until(deadline)?;
+    let mut digest = hmac::Context::with_key(&key.0);
     digest.update(
         &serde_json::to_vec(&document).expect("persistent gateway fingerprint serializes to JSON"),
     );
@@ -773,9 +797,17 @@ pub(crate) struct BootstrapChallengeKey(hmac::Key);
 
 impl BootstrapChallengeKey {
     pub(crate) fn load() -> Result<Self, CliError> {
+        Self::load_until(None)
+    }
+
+    pub(crate) fn load_until(deadline: Option<Instant>) -> Result<Self, CliError> {
+        let limit = Instant::now() + BOOTSTRAP_HMAC_LOCK_TIMEOUT;
         Ok(Self(hmac::Key::new(
             hmac::HMAC_SHA256,
-            &load_or_create_bootstrap_hmac_key()?,
+            &load_or_create_bootstrap_hmac_key_until(
+                &bootstrap_hmac_key_path()?,
+                deadline.unwrap_or(limit).min(limit),
+            )?,
         )))
     }
 
@@ -1106,6 +1138,7 @@ fn python_environment_attestation_message(
     message
 }
 
+#[cfg(test)]
 fn load_or_create_bootstrap_hmac_key() -> Result<[u8; BOOTSTRAP_HMAC_KEY_BYTES], CliError> {
     load_or_create_bootstrap_hmac_key_at(&bootstrap_hmac_key_path()?)
 }
@@ -1123,11 +1156,12 @@ fn bootstrap_hmac_key_path() -> Result<PathBuf, CliError> {
 
 fn load_existing_bootstrap_hmac_key() -> Result<Option<[u8; BOOTSTRAP_HMAC_KEY_BYTES]>, CliError> {
     let path = bootstrap_hmac_key_path()?;
-    load_existing_bootstrap_hmac_key_at(&path)
+    load_existing_bootstrap_hmac_key_at(&path, Instant::now() + BOOTSTRAP_HMAC_LOCK_TIMEOUT)
 }
 
 fn load_existing_bootstrap_hmac_key_at(
     path: &Path,
+    deadline: Instant,
 ) -> Result<Option<[u8; BOOTSTRAP_HMAC_KEY_BYTES]>, CliError> {
     let mut file = match OpenOptions::new().read(true).open(path) {
         Ok(file) => file,
@@ -1139,12 +1173,14 @@ fn load_existing_bootstrap_hmac_key_at(
             )));
         }
     };
-    let deadline = Instant::now() + BOOTSTRAP_HMAC_LOCK_TIMEOUT;
     loop {
         match try_lock_shared(&file) {
             Ok(LockAttempt::Acquired) => break,
             Ok(LockAttempt::Contended) if Instant::now() < deadline => {
-                thread::sleep(Duration::from_millis(25));
+                thread::sleep(
+                    Duration::from_millis(25)
+                        .min(deadline.saturating_duration_since(Instant::now())),
+                );
             }
             Ok(LockAttempt::Contended) => {
                 return Err(CliError::Config(format!(
@@ -1253,23 +1289,31 @@ fn bootstrap_hmac_key_permissions_are_private(path: &Path) -> Result<bool, CliEr
     Ok(false)
 }
 
+#[cfg(test)]
 fn load_or_create_bootstrap_hmac_key_at(
     path: &Path,
+) -> Result<[u8; BOOTSTRAP_HMAC_KEY_BYTES], CliError> {
+    load_or_create_bootstrap_hmac_key_until(path, Instant::now() + BOOTSTRAP_HMAC_LOCK_TIMEOUT)
+}
+
+fn load_or_create_bootstrap_hmac_key_until(
+    path: &Path,
+    deadline: Instant,
 ) -> Result<[u8; BOOTSTRAP_HMAC_KEY_BYTES], CliError> {
     if bootstrap_hmac_key_permissions_are_private(path)?
         && fs::metadata(path)
             .map(|metadata| metadata.len() == BOOTSTRAP_HMAC_KEY_BYTES as u64)
             .unwrap_or(false)
-        && let Some(key) = load_existing_bootstrap_hmac_key_at(path)?
+        && let Some(key) = load_existing_bootstrap_hmac_key_at(path, deadline)?
     {
         return Ok(key);
     }
-    load_or_create_bootstrap_hmac_key_at_with_timeout(path, BOOTSTRAP_HMAC_LOCK_TIMEOUT)
+    initialize_bootstrap_hmac_key_until(path, deadline)
 }
 
-fn load_or_create_bootstrap_hmac_key_at_with_timeout(
+fn initialize_bootstrap_hmac_key_until(
     path: &Path,
-    lock_timeout: Duration,
+    lock_deadline: Instant,
 ) -> Result<[u8; BOOTSTRAP_HMAC_KEY_BYTES], CliError> {
     let parent = path.parent().ok_or_else(|| {
         CliError::Config(format!(
@@ -1325,7 +1369,6 @@ fn load_or_create_bootstrap_hmac_key_at_with_timeout(
             ))
         })?
     };
-    let lock_deadline = Instant::now() + lock_timeout;
     loop {
         match try_lock_exclusive(&file) {
             Ok(LockAttempt::Acquired) => break,
@@ -1336,7 +1379,10 @@ fn load_or_create_bootstrap_hmac_key_at_with_timeout(
                         path.display()
                     )));
                 }
-                thread::sleep(Duration::from_millis(25));
+                thread::sleep(
+                    Duration::from_millis(25)
+                        .min(lock_deadline.saturating_duration_since(Instant::now())),
+                );
             }
             Err(error) => {
                 return Err(CliError::Config(format!(

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-use crate::filesystem::{LockAttempt, atomic_write, try_lock_exclusive};
+use crate::filesystem::{LockAttempt, atomic_write, try_lock_exclusive, try_lock_shared};
 
 use super::{BOOTSTRAP_LOCK_TIMEOUT, BOOTSTRAP_PROTOCOL_VERSION};
 use crate::gateway::client::{RelayHealth, probe, request_shutdown};
@@ -144,6 +144,42 @@ pub(super) fn write_recovery(
     atomic_write(&path, &bytes)
 }
 
+// Unlike the endpoint lock (also held during shutdown), this lock is held only
+// while a launcher is spawning and verifying a new gateway. Keep its inode stable.
+fn startup_path(state: &Path, bind: SocketAddr) -> PathBuf {
+    state.join(format!(
+        "gateway-{}.starting",
+        lock_name(&format!("http://{bind}"))
+    ))
+}
+
+pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<fs::File, String> {
+    lock_exclusive_for(&startup_path(state, bind), BOOTSTRAP_LOCK_TIMEOUT)
+}
+
+/// Return immediately when no launcher holds the lock. False means the wait budget expired.
+pub(crate) fn wait_for_active_startup(bind: SocketAddr, deadline: Instant) -> Result<bool, String> {
+    let path = startup_path(&state_dir()?, bind);
+    let file = match fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Instant::now() < deadline);
+        }
+        Err(error) => return Err(format!("failed to open {}: {error}", path.display())),
+    };
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        match try_lock_shared(&file)
+            .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
+        {
+            LockAttempt::Acquired => return Ok(true),
+            LockAttempt::Contended => {
+                thread::sleep(remaining.min(Duration::from_millis(50)));
+            }
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn lock_endpoint(state: &Path, url: &str) -> Result<fs::File, String> {
     lock_endpoint_for(state, url, BOOTSTRAP_LOCK_TIMEOUT)
 }
@@ -154,13 +190,16 @@ pub(crate) fn lock_endpoint_for(
     timeout: Duration,
 ) -> Result<fs::File, String> {
     create_private_dir(state)?;
-    let path = lock_path(state, url);
+    lock_exclusive_for(&lock_path(state, url), timeout)
+}
+
+fn lock_exclusive_for(path: &Path, timeout: Duration) -> Result<fs::File, String> {
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
-        .open(&path)
+        .open(path)
         .map_err(|error| format!("failed to open gateway lock {}: {error}", path.display()))?;
     let deadline = Instant::now() + timeout;
     loop {

@@ -204,23 +204,21 @@ fn persistent_gateway_resolution_keeps_server_configuration_in_one_spec() {
     let bind = DEFAULT_BIND.parse().unwrap();
     let resolved = resolve_plugin_gateway(&GatewayOverrides::default(), bind).unwrap();
 
-    assert_eq!(resolved.gateway.bind(), bind);
+    assert_eq!(resolved.bind(), bind);
+    assert!(resolved.bootstrap_fingerprint.is_some());
+    let settings = resolve_hook_gateway(bind).unwrap();
     assert_eq!(
-        resolved.max_hook_payload_bytes,
+        settings.payload_limit(),
         crate::configuration::DEFAULT_MAX_HOOK_PAYLOAD_BYTES
     );
-    assert!(resolved.gateway.bootstrap_fingerprint.is_some());
-    let hook = resolve_hook_gateway(bind).unwrap();
-    assert_eq!(hook.gateway.bind(), resolved.gateway.bind());
-    assert_eq!(
-        hook.gateway.bootstrap_fingerprint,
-        resolved.gateway.bootstrap_fingerprint
-    );
-    assert_eq!(hook.max_hook_payload_bytes, resolved.max_hook_payload_bytes);
-    assert!(hook.gateway.launch_args.is_empty());
+    let hook = settings
+        .gateway(Instant::now() + BOOTSTRAP_START_TIMEOUT)
+        .unwrap();
+    assert_eq!(hook.bind(), resolved.bind());
+    assert_eq!(hook.bootstrap_fingerprint, resolved.bootstrap_fingerprint);
+    assert!(hook.launch_args.is_empty());
     assert!(
         resolved
-            .gateway
             .launch_args
             .iter()
             .any(|arg| arg == "--max-hook-payload-bytes")

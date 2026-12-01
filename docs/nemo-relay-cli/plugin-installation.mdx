@@ -359,9 +359,13 @@ session startup until the MCP connection is ready. Installed MCP entries and
 `hook-forward` commands carry both the generation-file
 path and the immutable identity expected at that path. This prevents a host
 process with cached plugin configuration from adopting a replacement
-installation after `--force`. Persistent hooks wait for the MCP-owned gateway,
-verify it on the same connection used for delivery, and send the canonical
-payload once. They never start or recover the gateway, and Relay does not retry
+installation after `--force`. Persistent hooks verify the gateway on the same
+connection used for delivery and send the canonical payload once. If the gateway
+is unavailable, a hook waits only when MCP is starting a gateway for that
+endpoint. If time remains, it makes one final connection attempt, including
+when startup has already finished. Credential acquisition and delivery share
+the event deadline. If delivery fails, the hook applies its configured failure
+policy. Hooks never start or recover the gateway, and Relay does not retry
 after payload transmission begins. The MCP server advertises no tools in any
 host.
 
