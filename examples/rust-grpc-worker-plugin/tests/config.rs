@@ -47,16 +47,36 @@ fn unsupported_mode_is_rejected() {
 }
 
 #[test]
-fn unknown_field_produces_diagnostic() {
-    let diagnostics = validate_example_config(&json!({
-        "requests": { "mystery": true }
-    }));
-
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code == "examples.rust_grpc_worker.unknown_field")
-    );
+fn unknown_fields_are_rejected_at_their_paths() {
+    for (config, field) in [
+        (json!({ "nonsense_top": 1 }), "nonsense_top"),
+        (json!({ "observe": { "nonsense": 1 } }), "observe.nonsense"),
+        (json!({ "requests": { "mod": "observe" } }), "requests.mod"),
+        (
+            json!({ "requests": { "nonsense": 1 } }),
+            "requests.nonsense",
+        ),
+        (
+            json!({ "execution": { "nonsense": 1 } }),
+            "execution.nonsense",
+        ),
+        (json!({ "runtime": { "nonsense": 1 } }), "runtime.nonsense"),
+        (
+            json!({ "registration_control": { "nonsense": 1 } }),
+            "registration_control.nonsense",
+        ),
+    ] {
+        let diagnostics = validate_example_config(&config);
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "examples.rust_grpc_worker.unknown_field"
+                    && diagnostic.level == nemo_relay_worker::DiagnosticLevel::Error
+                    && diagnostic.field.as_deref() == Some(field)
+                    && diagnostic.message.contains(field)
+            }),
+            "{field}: {diagnostics:?}"
+        );
+    }
 }
 
 #[test]
@@ -154,7 +174,7 @@ fn schema_contains_every_feature_group() {
     let schema: Json = serde_json::from_str(include_str!("../config.schema.json"))
         .expect("schema should be valid JSON");
     let fields = schema["properties"].as_object().expect("properties object");
-    assert_eq!(schema["additionalProperties"], Json::Bool(true));
+    assert_eq!(schema["additionalProperties"], Json::Bool(false));
     assert_eq!(fields.len(), 6);
     for field in [
         "tag",
@@ -165,6 +185,9 @@ fn schema_contains_every_feature_group() {
         "registration_control",
     ] {
         assert!(fields.contains_key(field));
+        if fields[field]["type"] == "object" {
+            assert_eq!(fields[field]["additionalProperties"], Json::Bool(false));
+        }
     }
 }
 
