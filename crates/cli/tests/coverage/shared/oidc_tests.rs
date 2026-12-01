@@ -97,7 +97,14 @@ async fn discovery(State(issuer): State<Shared>) -> Json<serde_json::Value> {
 }
 
 async fn device(body: String) -> Response {
-    if parse_form(&body)["client_id"] == "no-device-grant" {
+    let form = parse_form(&body);
+    if form["client_id"] == "temporarily-unavailable-device-grant" {
+        return (StatusCode::SERVICE_UNAVAILABLE, "upstream down").into_response();
+    }
+    if form["client_id"] == "unreadable-device-response" {
+        return (StatusCode::OK, "not a JSON device response").into_response();
+    }
+    if form["client_id"] == "no-device-grant" {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({
@@ -539,6 +546,10 @@ async fn device_polling_reports_an_unresolved_issuer_outage() {
     assert!(error.contains(&source.issuer), "{error}");
     assert!(error.contains("HTTP 502"), "{error}");
     assert!(error.contains("try again later"), "{error}");
+    assert!(
+        error.starts_with("sign-in temporarily unavailable: "),
+        "{error}"
+    );
     assert!(!error.contains("expired"), "{error}");
     assert!(!error.contains("<html>"), "{error}");
 }
@@ -558,8 +569,10 @@ async fn device_polling_reports_expiry_after_the_issuer_recovers() {
             .await,
         );
 
-        assert!(error.contains("expired"), "{reply}: {error}");
-        assert!(!error.contains("HTTP 502"), "{reply}: {error}");
+        assert_eq!(
+            error, "the sign-in code expired; run the login again",
+            "{reply}"
+        );
     }
 }
 
@@ -588,7 +601,7 @@ async fn device_polling_keeps_the_issuers_long_interval_and_stops_before_an_expi
 
     let error = error_text(poll(&issuer, &source, &["issued"], device_start(120, 100)).await);
 
-    assert!(error.contains("expired"), "{error}");
+    assert_eq!(error, "the sign-in code expired; run the login again");
     assert!(issuer.lock().unwrap().grants.is_empty());
 }
 
@@ -598,7 +611,18 @@ async fn device_polling_stops_when_the_user_declines() {
 
     let error = error_text(poll(&issuer, &source, &["access_denied"], device_start(1, 60)).await);
 
-    assert!(error.contains("declined"), "{error}");
+    assert_eq!(error, "the sign-in was declined");
+}
+
+#[tokio::test]
+async fn device_polling_reports_provider_expiry_as_a_sign_in_error() {
+    let (source, issuer) = start_issuer().await;
+
+    let error =
+        error_text(poll(&issuer, &source, &["expired_token"], device_start(1, 3_600)).await);
+
+    assert_eq!(error, "the sign-in code expired; run the login again");
+    assert_eq!(issuer.lock().unwrap().grants.len(), 1);
 }
 
 #[tokio::test]
@@ -980,20 +1004,70 @@ async fn token_asks_for_login_when_the_issuer_rejects_the_refresh_token() {
 }
 
 #[tokio::test]
+async fn token_refresh_credential_rejections_remain_unauthorized() {
+    for rejection in ["invalid_grant", "invalid_client"] {
+        let (source, issuer) = start_issuer().await;
+        issuer.lock().unwrap().refresh_error = Some(rejection);
+        let directory = tempfile::tempdir().unwrap();
+        store(directory.path(), &source, Some("refresh-1"), 0);
+
+        let error = current_token(directory.path(), &source, &|| 1_000)
+            .await
+            .expect_err("rejected refresh credentials must require a new sign-in");
+
+        assert!(matches!(&error, CliError::SignInRequired(_)), "{error}");
+        assert!(
+            error.to_string().contains("nemo-relay auth login"),
+            "{error}"
+        );
+        assert!(!error.to_string().contains("refresh-1"), "{error}");
+        assert_eq!(error.into_response().status(), StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
 async fn token_keeps_the_sign_in_when_the_issuer_is_unavailable() {
-    let (source, issuer) = start_issuer().await;
-    issuer.lock().unwrap().refresh_status = Some(StatusCode::SERVICE_UNAVAILABLE);
-    let dir = tempfile::tempdir().unwrap();
-    store(dir.path(), &source, Some("refresh-1"), 0);
+    for status in [
+        StatusCode::BAD_GATEWAY,
+        StatusCode::SERVICE_UNAVAILABLE,
+        StatusCode::GATEWAY_TIMEOUT,
+        StatusCode::TOO_MANY_REQUESTS,
+    ] {
+        let (source, issuer) = start_issuer().await;
+        issuer.lock().unwrap().refresh_status = Some(status);
+        let directory = tempfile::tempdir().unwrap();
+        store(directory.path(), &source, Some("refresh-1"), 0);
+        let path = session_path(directory.path(), &source);
+        let original = std::fs::read(&path).unwrap();
 
-    let error = error_text(current_token(dir.path(), &source, &|| 1_000).await);
+        let error = current_token(directory.path(), &source, &|| 1_000)
+            .await
+            .expect_err("an expired sign-in must not succeed during an issuer outage");
 
-    assert!(!error.contains("auth login"), "{error}");
-    assert!(error.contains("try again"), "{error}");
-    assert_eq!(
-        saved(dir.path(), &source).refresh_token.as_deref(),
-        Some("refresh-1")
-    );
+        assert!(
+            matches!(
+                &error,
+                CliError::SignIn(SignInError::TemporarilyUnavailable(_))
+            ),
+            "{error}"
+        );
+        let message = error.to_string();
+        assert!(
+            message.starts_with("sign-in temporarily unavailable: "),
+            "{message}"
+        );
+        assert!(message.contains(&format!("HTTP {status}")), "{message}");
+        assert!(message.contains("try again later"), "{message}");
+        assert!(
+            !message.contains("access-1") && !message.contains("refresh-1"),
+            "{message}"
+        );
+        assert_eq!(
+            error.into_response().status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+    }
 }
 
 #[tokio::test]
@@ -1005,8 +1079,17 @@ async fn token_keeps_the_sign_in_when_the_issuer_refuses_for_another_reason() {
 
     let error = error_text(current_token(dir.path(), &source, &|| 1_000).await);
 
-    assert!(error.contains("temporarily_unavailable"), "{error}");
-    assert!(!error.contains("auth login"), "{error}");
+    assert_eq!(
+        error,
+        format!(
+            "{} refused the sign-in refresh: temporarily_unavailable",
+            source.issuer
+        )
+    );
+    assert_eq!(
+        saved(dir.path(), &source).refresh_token.as_deref(),
+        Some("refresh-1")
+    );
 }
 
 #[tokio::test]
@@ -1046,6 +1129,51 @@ fn sign_in_state_reports_what_doctor_shows() {
 
     store(dir.path(), &source, None, 2_000);
     assert_eq!(state(3_000), SignInState::ExpiredSignInAgain);
+}
+
+#[tokio::test]
+async fn discovery_failures_report_sign_in_context_and_preserve_request_errors() {
+    for (response_status, response_body) in [
+        (StatusCode::SERVICE_UNAVAILABLE, "provider unavailable"),
+        (StatusCode::OK, "not a JSON discovery document"),
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let issuer = format!("http://{}", listener.local_addr().unwrap());
+        let source = OidcSource::new(&issuer, CLIENT_ID, None);
+        let application = Router::new().route(
+            "/.well-known/openid-configuration",
+            get(move || async move { (response_status, response_body) }),
+        );
+        let server_task = tokio::spawn(async move {
+            axum::serve(listener, application).await.unwrap();
+        });
+
+        let result = OidcClient::discover(&source).await;
+        server_task.abort();
+        if let Err(error) = server_task.await {
+            assert!(error.is_cancelled(), "{error}");
+        }
+        let error = result.err().expect("discovery should fail");
+
+        assert!(
+            matches!(
+                &error,
+                CliError::SignIn(SignInError::DiscoveryFailed { .. })
+            ),
+            "{error}"
+        );
+        assert!(
+            error
+                .to_string()
+                .starts_with(&format!("could not discover sign-in provider {issuer}: ")),
+            "{error}"
+        );
+        assert!(
+            std::error::Error::source(&error)
+                .expect("the discovery error should retain its cause")
+                .is::<reqwest::Error>()
+        );
+    }
 }
 
 #[tokio::test]
@@ -1119,6 +1247,43 @@ async fn a_refused_device_sign_in_shows_the_issuers_error() {
 }
 
 #[tokio::test]
+async fn device_request_failures_keep_sign_in_context_and_gateway_status() {
+    for (client_identifier, expected_status, expected_prefix) in [
+        (
+            "temporarily-unavailable-device-grant",
+            StatusCode::SERVICE_UNAVAILABLE,
+            "sign-in temporarily unavailable: ",
+        ),
+        (
+            "unreadable-device-response",
+            StatusCode::BAD_GATEWAY,
+            "could not start device sign-in with ",
+        ),
+    ] {
+        let (source, _issuer) = start_issuer().await;
+        let source = OidcSource::new(&source.issuer, client_identifier, None);
+        let client = OidcClient::discover(&source).await.unwrap();
+
+        let error = client
+            .device_login("openid", |_| {})
+            .await
+            .err()
+            .expect("device startup should fail");
+
+        assert!(error.to_string().starts_with(expected_prefix), "{error}");
+        assert!(error.to_string().contains(&source.issuer), "{error}");
+        if expected_status == StatusCode::BAD_GATEWAY {
+            assert!(
+                std::error::Error::source(&error)
+                    .expect("decode failure must retain its cause")
+                    .is::<reqwest::Error>()
+            );
+        }
+        assert_eq!(error.into_response().status(), expected_status);
+    }
+}
+
+#[tokio::test]
 async fn a_missing_sign_in_is_reported_as_sign_in_required() {
     let dir = tempfile::tempdir().unwrap();
     let source = OidcSource::new("https://issuer.example", CLIENT_ID, None);
@@ -1140,7 +1305,10 @@ async fn a_token_reply_without_expires_in_is_refused_and_keeps_the_old_sign_in()
 
     let error = error_text(current_token(dir.path(), &source, &|| 1_000).await);
 
-    assert!(error.contains("expires_in"), "{error}");
+    assert_eq!(
+        error,
+        "the sign-in was not completed: the issuer returned an access token without expires_in"
+    );
     assert_eq!(saved(dir.path(), &source).access_token, "access-1");
 }
 
@@ -1218,7 +1386,10 @@ async fn a_lock_wait_timeout_does_not_return_an_expired_token() {
 
     let error = error_text(current_token(dir.path(), &source, &|| 1_000).await);
 
-    assert!(error.contains("did not finish in time"), "{error}");
+    assert_eq!(
+        error,
+        "sign-in temporarily unavailable: another sign-in update did not finish in time"
+    );
 }
 
 #[tokio::test]
