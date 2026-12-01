@@ -256,15 +256,33 @@ mod native {
         },
     }
 
-    #[derive(Default)]
     pub(crate) struct PublicationLineage {
         outstanding: AtomicUsize,
         pending_terminal: bool,
+        generation: usize,
     }
 
     impl PublicationLineage {
+        fn new(pending_terminal: bool) -> Self {
+            Self {
+                outstanding: AtomicUsize::new(0),
+                pending_terminal,
+                generation: PROCESS_GENERATION.load(Ordering::Acquire),
+            }
+        }
+
         fn in_flight(&self) -> bool {
             self.outstanding.load(Ordering::Acquire) > 0
+        }
+
+        fn issued_by_this_process(&self) -> bool {
+            self.generation == PROCESS_GENERATION.load(Ordering::Acquire)
+        }
+    }
+
+    impl Default for PublicationLineage {
+        fn default() -> Self {
+            Self::new(false)
         }
     }
 
@@ -379,6 +397,7 @@ mod native {
     // A forked child cannot safely drop the inherited state because another
     // vanished parent thread may have held one of its mutexes at fork time.
     static PROCESS_STATE: AtomicPtr<ProcessState> = AtomicPtr::new(std::ptr::null_mut());
+    static PROCESS_GENERATION: AtomicUsize = AtomicUsize::new(0);
     thread_local! {
         static IN_DISPATCHER: Cell<bool> = const { Cell::new(false) };
         static ON_PUBLICATION_EXECUTOR: Cell<bool> = const { Cell::new(false) };
@@ -493,6 +512,7 @@ mod native {
                 THREAD_CONTINUED_LINEAGE.with(|lineage| lineage.borrow().clone())
             }
         }
+        .filter(|lineage| lineage.issued_by_this_process())
     }
 
     fn direct_publication_lineage() -> Option<Arc<PublicationLineage>> {
@@ -888,10 +908,7 @@ mod native {
     /// publications sent by that work.
     pub(super) fn register_pending_publication() -> Option<PendingPublication> {
         let sender = dispatcher_sender().ok()?;
-        let lineage = Arc::new(PublicationLineage {
-            outstanding: AtomicUsize::new(0),
-            pending_terminal: true,
-        });
+        let lineage = Arc::new(PublicationLineage::new(true));
         let permit = PublicationPermit::new(Arc::clone(&lineage));
         sender
             .send(DispatcherMessage::RegisterPending { lineage })
@@ -1552,6 +1569,7 @@ mod native {
                 "subscriber fork child hook ran without preparation"
             );
             PROCESS_STATE.store(state, Ordering::Release);
+            PROCESS_GENERATION.fetch_add(1, Ordering::AcqRel);
         });
     }
 

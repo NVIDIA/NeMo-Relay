@@ -55,6 +55,10 @@ name = "context_isolation_integration"
 path = "tests/integration/context_isolation_tests.rs"
 
 [[test]]
+name = "forked_continuation_integration"
+path = "tests/integration/forked_continuation_tests.rs"
+
+[[test]]
 name = "pipeline_integration"
 path = "tests/integration/pipeline_tests.rs"
 
