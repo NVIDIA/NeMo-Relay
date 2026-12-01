@@ -318,12 +318,13 @@ impl<'a> SessionEventApplier<'a> {
     }
 
     async fn dispatch(
+        &self,
         session: &mut Session,
         event: NormalizedEvent,
         child: Option<&str>,
         child_completion: Option<ChildCompletion>,
         finished_child: bool,
-    ) -> (Result<Option<SubscriberDelivery>, CliError>, bool) {
+    ) -> Result<Option<SubscriberDelivery>, CliError> {
         if let (Some(ChildCompletion::Closed), Some(child)) = (&child_completion, child) {
             session.recall_finished_subagent(child);
         }
@@ -334,10 +335,21 @@ impl<'a> SessionEventApplier<'a> {
             || (matches!(child_completion, Some(ChildCompletion::Ended)) && !live)
             || session.has_finished_child(&event, child);
         if !finished {
-            return (session.apply(event).await, false);
+            return session.apply(event).await;
         }
-        let gated_tool_start = matches!(&event, NormalizedEvent::ToolStarted(_));
-        (session.apply_finished_child(event).await, gated_tool_start)
+        let approval = super::completion::approved_tool_start_key(&event, self.owner);
+        if let Some(key) = &approval
+            && self.completions.lock().await.contains(key)
+        {
+            return Ok(None);
+        }
+        let result = session.apply_finished_child(event).await;
+        if result.is_ok()
+            && let Some(key) = approval
+        {
+            self.completions.lock().await.record(key);
+        }
+        result
     }
 
     /// Apply one routed hook while preserving cancellation guards and reporting closed child aliases.
@@ -406,14 +418,15 @@ impl<'a> SessionEventApplier<'a> {
             .await;
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());
-        let (result, gated_tool_start) = Self::dispatch(
-            in_flight.session_mut(),
-            event,
-            child.as_deref(),
-            child_completion,
-            finished_child,
-        )
-        .await;
+        let result = self
+            .dispatch(
+                in_flight.session_mut(),
+                event,
+                child.as_deref(),
+                child_completion,
+                finished_child,
+            )
+            .await;
         let closed_subagents = in_flight
             .remember_closed_subagents(ended_child.as_deref().filter(|_| result.is_ok()))
             .await
@@ -422,9 +435,7 @@ impl<'a> SessionEventApplier<'a> {
             .collect();
         let (outcome, error) = match result {
             Ok(subscriber_delivery) => {
-                if (is_completion || gated_tool_start)
-                    && let Some(key) = completion_key
-                {
+                if is_completion && let Some(key) = completion_key {
                     self.completions.lock().await.record(key);
                 }
                 let session = in_flight.session_mut();

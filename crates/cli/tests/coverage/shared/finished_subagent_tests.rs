@@ -1042,7 +1042,7 @@ fn count_tool_guardrail_runs(name: &'static str) -> (Arc<AtomicUsize>, ToolGuard
 }
 
 #[tokio::test]
-async fn repeated_finished_subagent_tool_start_runs_guardrails_once() {
+async fn finished_subagent_tool_start_runs_guardrails_once_per_call() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let (runs, _cleanup) = count_tool_guardrail_runs("cli-session-finished-subagent-repeat");
 
@@ -1060,8 +1060,16 @@ async fn repeated_finished_subagent_tool_start_runs_guardrails_once() {
             .await
             .unwrap();
         }
+        let repeated = runs.load(Ordering::SeqCst) - before;
+        apply_claude_hook(
+            &manager,
+            late_worker_hook(&session_id, "PreToolUse", "Write"),
+        )
+        .await
+        .unwrap();
 
-        assert_eq!(runs.load(Ordering::SeqCst) - before, 1, "{session_id}");
+        assert_eq!(repeated, 1, "{session_id}");
+        assert_eq!(runs.load(Ordering::SeqCst) - before, 2, "{session_id}");
         manager.close_all("test_shutdown").await.unwrap();
     }
 }
