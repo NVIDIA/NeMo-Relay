@@ -542,3 +542,36 @@ fn plugin_prompt_interruption_recognizes_cancel_inputs() {
     let error = dialoguer::Error::IO(std::io::Error::other("boom"));
     assert!(!plugin_prompt_was_interrupted(&error));
 }
+
+#[test]
+fn user_config_paths_use_native_separators() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let expected = home.path().join(".config").join("nemo-relay");
+    let actual = nemo_relay_plugin_host::user_config_dir().unwrap();
+    // Path equality normalizes separators on Windows; compare the actual stored spelling.
+    assert_eq!(actual.as_os_str(), expected.as_os_str());
+    for name in ["config.toml", "plugins.toml"] {
+        assert_eq!(
+            actual.join(name).as_os_str(),
+            expected.join(name).as_os_str()
+        );
+    }
+}
+
+#[test]
+fn non_tty_setup_reports_resolved_config_path() {
+    let xdg = tempfile::tempdir().unwrap();
+    let _env = EnvScope::set(&[("XDG_CONFIG_HOME", Some(xdg.path().as_os_str()))]);
+    let error = super::prompt::ensure_tty_with(false)
+        .unwrap_err()
+        .to_string();
+    let expected = xdg.path().join("nemo-relay").join("config.toml");
+    assert!(error.contains(&expected.display().to_string()), "{error}");
+    assert!(!error.contains("$XDG_CONFIG_HOME"), "{error}");
+    assert!(super::prompt::ensure_tty_with(true).is_ok());
+}

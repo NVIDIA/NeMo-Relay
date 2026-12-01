@@ -32,6 +32,7 @@ mod process;
 mod provider_auth;
 mod server;
 mod sessions;
+mod shell_advice;
 mod upstream_auth;
 
 #[cfg(test)]

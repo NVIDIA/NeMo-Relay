@@ -609,10 +609,13 @@ fn exit_code_fails_when_agent_readiness_fails() {
         command: "codex".into(),
         path: None,
         version: None,
-        annotation: "configured command not found on $PATH".into(),
+        annotation: "configured command not found on PATH".into(),
         checks: Vec::new(),
     });
     assert_eq!(exit_code(&report), 1);
+    let output = format_human(&report);
+    let variable = if cfg!(windows) { "%PATH%" } else { "$PATH" };
+    assert!(output.contains(&format!("not on {variable}")), "{output}");
 }
 
 #[tokio::test]
