@@ -35,6 +35,18 @@ export interface ApplicationExecutionContext {
 }
 ```
 
+### `ExecutionOptions`
+
+Choose which middleware stages run for one call. Omitted fields run their stages. Relay still sanitizes event data, uses codecs, and handles call completion. Nested calls use their own options.
+
+```ts
+export interface ExecutionOptions {
+  conditionalExecution?: boolean;
+  requestIntercepts?: boolean;
+  executionIntercepts?: boolean;
+}
+```
+
 ### `ResourceMetricsPollingConfig`
 
 ```ts
@@ -1747,18 +1759,6 @@ export interface EventSanitizeFields {
   data?: Json
   categoryProfile?: Json
   metadata?: Json
-}
-```
-
-### `ExecutionOptions`
-
-Choose which middleware stages run for one call. Omitted fields run their stages. Relay still sanitizes event data, uses codecs, and handles call completion. Nested calls use their own options.
-
-```ts
-export interface ExecutionOptions {
-  conditionalExecution?: boolean
-  requestIntercepts?: boolean
-  executionIntercepts?: boolean
 }
 ```
 
