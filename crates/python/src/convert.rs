@@ -13,13 +13,14 @@ use chrono::{DateTime, Utc};
 use nemo_relay_types::error::FlowError;
 use pyo3::exceptions::{PyKeyError, PyRuntimeError, PyValueError};
 use pyo3::types::{
-    PyBool, PyByteArray, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyList, PyMapping,
-    PySequence, PySet, PyString,
+    PyBool, PyByteArray, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyMapping, PySequence,
+    PySet, PyString,
 };
 use pyo3::{intern, prelude::*};
 use serde_json::Value as Json;
 
 const MAX_TOOL_ARGUMENT_JSON_DEPTH: usize = 128;
+const SERDE_JSON_RAW_VALUE_KEY: &str = "$serde_json::private::RawValue";
 
 /// Convert a [`FlowError`] into Python exception the caller sees.
 ///
@@ -206,11 +207,7 @@ pub fn py_to_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
 }
 
 pub(crate) fn py_tool_arguments_to_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
-    let snapshot = ToolArgumentSnapshot::default().capture(obj, 0)?;
-    let json = depythonize_json(&snapshot)?;
-    // The serde_json RawValue representation can expand a string into containers.
-    validate_tool_json_depth(&json, 0)?;
-    Ok(json)
+    ToolArgumentSnapshot::default().capture(obj, 0)
 }
 
 fn py_to_json_with_depth_limit(
@@ -235,11 +232,7 @@ struct ToolArgumentSnapshot {
 }
 
 impl ToolArgumentSnapshot {
-    fn capture<'py>(
-        &mut self,
-        value: &Bound<'py, PyAny>,
-        parent_depth: usize,
-    ) -> PyResult<Bound<'py, PyAny>> {
+    fn capture(&mut self, value: &Bound<'_, PyAny>, parent_depth: usize) -> PyResult<Json> {
         if value.is_none()
             || value.is_instance_of::<PyBool>()
             || value.is_instance_of::<PyInt>()
@@ -248,7 +241,7 @@ impl ToolArgumentSnapshot {
             || value.is_instance_of::<PyBytes>()
             || value.is_instance_of::<PyByteArray>()
         {
-            return Ok(value.clone());
+            return depythonize_json(value);
         }
 
         let depth = next_tool_argument_depth(parent_depth)?;
@@ -263,21 +256,17 @@ impl ToolArgumentSnapshot {
         snapshot
     }
 
-    fn capture_container<'py>(
-        &mut self,
-        value: &Bound<'py, PyAny>,
-        depth: usize,
-    ) -> PyResult<Bound<'py, PyAny>> {
+    fn capture_container(&mut self, value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Json> {
         let py = value.py();
         if value.is_instance_of::<PySet>() || value.is_instance_of::<PyFrozenSet>() {
-            return self.capture_items(py, value.try_iter()?, depth);
+            return self.capture_items(value.try_iter()?, depth);
         }
         // Match Pythonize's precedence for dictionaries and generic sequences.
         if !value.is_instance_of::<PyDict>()
             && let Ok(sequence) = value.cast::<PySequence>()
         {
             let items = (0..sequence.len()?).map(|index| sequence.get_item(index));
-            return self.capture_items(py, items, depth);
+            return self.capture_items(items, depth);
         }
         if let Ok(Some(fields)) = value.getattr_opt(intern!(py, "__dataclass_fields__")) {
             let fields = fields.cast::<PyDict>()?.keys();
@@ -290,7 +279,7 @@ impl ToolArgumentSnapshot {
                 })?;
                 Ok((key, child))
             });
-            return self.capture_entries(py, entries, depth);
+            return self.capture_entries(entries, depth);
         }
         if let Ok(mapping) = value.cast::<PyMapping>() {
             // Use the same order and pairing as Pythonize's PyMappingAccess.
@@ -298,7 +287,7 @@ impl ToolArgumentSnapshot {
             let values = mapping.values()?;
             let entries = (0..mapping.len()?)
                 .map(|index| Ok((keys.get_item(index)?, values.get_item(index)?)));
-            return self.capture_entries(py, entries, depth);
+            return self.capture_entries(entries, depth);
         }
         let name = value.get_type().qualname()?;
         Err(PyValueError::new_err(format!(
@@ -308,32 +297,34 @@ impl ToolArgumentSnapshot {
 
     fn capture_items<'py>(
         &mut self,
-        py: Python<'py>,
         items: impl Iterator<Item = PyResult<Bound<'py, PyAny>>>,
         depth: usize,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        let list = PyList::empty(py);
+    ) -> PyResult<Json> {
+        let mut values = Vec::new();
         for item in items {
-            list.append(self.capture(&item?, depth)?)?;
+            values.push(self.capture(&item?, depth)?);
         }
-        Ok(list.into_any())
+        Ok(Json::Array(values))
     }
 
     fn capture_entries<'py>(
         &mut self,
-        py: Python<'py>,
         entries: impl Iterator<Item = PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)>>,
         depth: usize,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        let dict = PyDict::new(py);
+    ) -> PyResult<Json> {
+        let mut fields = serde_json::Map::new();
         for entry in entries {
             let (key, child) = entry?;
             let key = key.cast::<PyString>().map_err(json_conversion_error)?;
-            // Use plain strings so inserting into the snapshot cannot call user code.
-            let key = PyString::new(py, key.to_cow().map_err(json_conversion_error)?.as_ref());
-            dict.set_item(key, self.capture(&child, depth)?)?;
+            let key = key.to_cow().map_err(json_conversion_error)?;
+            if key == SERDE_JSON_RAW_VALUE_KEY {
+                return Err(json_conversion_error(
+                    "reserved RawValue key in tool arguments",
+                ));
+            }
+            fields.insert(key.into_owned(), self.capture(&child, depth)?);
         }
-        Ok(dict.into_any())
+        Ok(Json::Object(fields))
     }
 }
 
@@ -344,24 +335,6 @@ fn next_tool_argument_depth(parent_depth: usize) -> PyResult<usize> {
         )));
     }
     Ok(parent_depth + 1)
-}
-
-fn validate_tool_json_depth(value: &Json, parent_depth: usize) -> PyResult<()> {
-    match value {
-        Json::Array(items) => {
-            let depth = next_tool_argument_depth(parent_depth)?;
-            items
-                .iter()
-                .try_for_each(|item| validate_tool_json_depth(item, depth))
-        }
-        Json::Object(entries) => {
-            let depth = next_tool_argument_depth(parent_depth)?;
-            entries
-                .values()
-                .try_for_each(|item| validate_tool_json_depth(item, depth))
-        }
-        _ => Ok(()),
-    }
 }
 
 /// Convert bounded execution context before recursive JSON conversion can overflow.

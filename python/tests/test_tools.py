@@ -6,6 +6,7 @@
 import asyncio
 import contextvars
 import gc
+import json
 import traceback
 import warnings
 from collections import UserDict, UserList
@@ -40,6 +41,8 @@ from nemo_relay import (
     tools,
     use_scope_stack,
 )
+
+_RAW_VALUE_KEY = "$serde_json::private::RawValue"
 
 
 @dataclass
@@ -133,7 +136,7 @@ class TestToolsAsync:
         assert result.result == {"result": 10}
 
     async def test_execute_enforces_argument_depth_limit(self, subscribed_events: list[Event]) -> None:
-        at_limit: Json = {"value": "retained"}
+        at_limit: Json = {"value": _RAW_VALUE_KEY}
         for _ in range(127):
             at_limit = {"n": at_limit}
         received: list[Json] = []
@@ -224,14 +227,31 @@ class TestToolsAsync:
         with pytest.raises(ValueError, match="circular reference detected"):
             await tools.execute("cyclic_arguments", cyclic, lambda _: pytest.fail("Tool callback ran"))
 
-    async def test_execute_checks_argument_depth_after_raw_json_decoding(self) -> None:
-        # The raw JSON marker occupies one container but decodes into two.
-        args: Json = {"$serde_json::private::RawValue": '{"nested": []}'}
-        for _ in range(127):
-            args = {"n": args}
+    @pytest.mark.parametrize("stages", [pytest.param(20, id="recursive"), pytest.param(0, id="nested")])
+    async def test_execute_rejects_reserved_raw_value_key(self, stages: int, subscribed_events: list[Event]) -> None:
+        raw = "0"
+        for _ in range(stages):
+            # Each document fits the parser's depth limit on its own.
+            raw = "[" * 126 + json.dumps({_RAW_VALUE_KEY: raw}) + "]" * 126
+        args: Json = {_RAW_VALUE_KEY: raw} if stages else {"n": [{_RAW_VALUE_KEY: raw}]}
+        received: list[Json] = []
 
-        with pytest.raises(ValueError, match="maximum JSON nesting depth of 128 containers"):
-            await tools.execute("deep_decoded_arguments", args, lambda _: pytest.fail("Tool callback ran"))
+        def record_args(value: Json) -> ToolExecutionResult[str]:
+            received.append(value)
+            return ToolExecutionResult("ok")
+
+        with pytest.raises(
+            ValueError, match="^Failed to convert to JSON: reserved RawValue key in tool arguments$"
+        ) as error:
+            await tools.execute("reserved_raw_value", args, record_args)
+
+        assert type(error.value) is ValueError
+        assert received == []
+        await subscribers.flush_async()
+        assert not any(
+            isinstance(event, ScopeEvent) and event.category == "tool" and event.name == "reserved_raw_value"
+            for event in subscribed_events
+        )
 
     @pytest.mark.parametrize("callback_kind", ["sync", "async", "returned-awaitable"])
     async def test_execute_isolates_concurrent_callback_contexts(self, callback_kind: str) -> None:
