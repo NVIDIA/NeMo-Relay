@@ -178,7 +178,10 @@ impl SessionLock {
 }
 
 pub(super) fn lock_timeout() -> CliError {
-    auth_error("another sign-in update did not finish in time".into())
+    super::SignInError::TemporarilyUnavailable(
+        "another sign-in update did not finish in time".into(),
+    )
+    .into()
 }
 
 impl Drop for SessionLock {
