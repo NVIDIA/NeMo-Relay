@@ -883,6 +883,52 @@ impl CompiledBuiltinBackend {
             .ok()?
     }
 
+    fn sanitize_chat_request_annotation(&self, annotated: Json) -> Json {
+        let Some(messages) = annotated.get("messages").and_then(Json::as_array) else {
+            return self.sanitize_json_preorder_dfs(annotated);
+        };
+        let mut extended_backend = None;
+        for (index, message) in messages.iter().enumerate() {
+            if message.get("role").and_then(Json::as_str) != Some("provider_native")
+                || message.get("provider").and_then(Json::as_str) != Some("openai_chat")
+                || !matches!(
+                    message.get("kind").and_then(Json::as_str),
+                    Some("system" | "developer" | "user" | "assistant" | "tool" | "function")
+                )
+                || !message
+                    .pointer("/value/content")
+                    .is_some_and(Json::is_string)
+            {
+                continue;
+            }
+            let logical_path = [
+                "messages".to_owned(),
+                index.to_string(),
+                "content".to_owned(),
+            ];
+            if !self.target_path_matcher.matches(&logical_path) {
+                continue;
+            }
+            let [messages, index, content] = logical_path;
+            let stored_path = vec![messages, index, "value".to_owned(), content];
+            if self.target_path_matcher.matches(&stored_path) {
+                continue;
+            }
+            let backend = extended_backend.get_or_insert_with(|| self.clone());
+            let matcher = Arc::make_mut(&mut backend.target_path_matcher);
+            let selector = TargetPathSelector::Exact(stored_path);
+            matcher.may_hide_descendant |= matcher
+                .selectors
+                .iter()
+                .any(|existing| existing.may_hide(&selector));
+            matcher.selectors.push(selector);
+        }
+        extended_backend
+            .as_ref()
+            .unwrap_or(self)
+            .sanitize_json_preorder_dfs(annotated)
+    }
+
     fn sanitize_chat_request(&self, annotated: AnnotatedLlmRequest) -> Option<Json> {
         let mut normalized = serde_json::to_value(&annotated).ok()?;
         let mut expanded_arguments = Vec::new();
@@ -916,7 +962,7 @@ impl CompiledBuiltinBackend {
             }
         }
 
-        let mut sanitized = self.sanitize_json_preorder_dfs(normalized);
+        let mut sanitized = self.sanitize_chat_request_annotation(normalized);
 
         for (pointer, original_text, original_value) in expanded_arguments {
             let Some(value) = sanitized.pointer_mut(&pointer) else {

@@ -267,7 +267,7 @@ fn report_unknown(
             format!("{prefix}.{key}")
         };
         diagnostics.push(diagnostic(
-            DiagnosticLevel::Warning,
+            DiagnosticLevel::Error,
             "unknown_field",
             Some(&field),
             format!("unknown config field '{field}' is not supported"),

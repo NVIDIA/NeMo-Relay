@@ -196,6 +196,10 @@ only on selected string values. For content parts such as
 `/messages/*/content/*/text` to select the `text` string. The same glob also
 matches a `text` key in an object one level below `content`.
 
+With the built-in OpenAI Chat codec, `/messages/*/content` and exact pointers
+such as `/messages/0/content` also select plain-string message content when
+the message includes extra fields.
+
 A single `*` does not cross path segments: `/output/*` selects only direct
 children of `output`, not `/output/0/content/0/text`. Use
 `/output/*/content/*/text` for that specific shape, or `/output/**/text` when
