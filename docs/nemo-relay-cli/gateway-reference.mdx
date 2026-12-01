@@ -371,13 +371,12 @@ When those headers are absent, the gateway also looks for
 `generation_id`/`generationId`/`generation.id`, and
 `request_id`/`requestId`/`request.id` fields in the provider request body.
 Correlation hints expire after five minutes. If the gateway cannot select one
-unambiguous hint, it falls back to the previous LLM owner, then to the only
+unambiguous hint, it falls back to the only
 active subagent, then to the top-level agent scope.
 
 Every gateway LLM event includes `llm_correlation_status` metadata. Managed
 requests can use `explicit`, `single_hint`, `matched_hint`,
-`request_affinity`, `sticky_last_owner`, `recent_tool_owner`,
-`subagent_start`, `active_subagent`, `agent_fallback`, or
+`request_affinity`, `active_subagent`, `agent_fallback`, or
 `ambiguous_fallback`. Known Claude Code internal requests without an explicit
 child use `harness_internal`; their reported class is recorded separately as
 `claude_code_request_class`. Matched hints can also add
