@@ -1238,7 +1238,7 @@ fn flow_error_to_py_err_and_forward_stream_to_channel_cover_private_helpers() {
         let (_cancel, cancel_rx) = tokio::sync::watch::channel(false);
         let (closed, _closed_rx) = tokio::sync::watch::channel(None);
 
-        forward_stream_to_channel(stream, tx, cancel_rx, closed).await;
+        forward_stream_to_channel(stream, tx, cancel_rx, closed, Default::default()).await;
 
         assert_eq!(rx.recv().await.unwrap().unwrap(), json!({"chunk": 1}));
         assert_eq!(rx.recv().await.unwrap().unwrap(), json!({"chunk": 2}));

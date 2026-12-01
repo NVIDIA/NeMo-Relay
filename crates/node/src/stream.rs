@@ -10,12 +10,12 @@ use std::task::{Context, Poll, Wake, Waker};
 use napi::Env;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
-use nemo_relay_runtime::api::runtime::LlmJsonStream;
+use nemo_relay_runtime::api::runtime::{LlmJsonStream, LlmStreamCloseOutcome};
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 use serde_json::Value;
 use tokio_stream::{Stream, StreamExt};
 
-use crate::callable::{DirectStreamCallbacks, FinalizerError};
+use crate::callable::DirectStreamCallbacks;
 use crate::callback_factory::{self, StreamStep};
 use crate::convert::{
     BoxFuture, JsArg, JsBuilder, closure_function, detach, js_value, lock, settled,
@@ -24,7 +24,7 @@ use crate::environment::{Liveness, PendingPromise, create_promise, spawn_promise
 use crate::error::{Error, Result};
 use crate::promise_call::{PublicationContext, StreamCancellation};
 
-type CloseFuture = BoxFuture<FlowResult<()>>;
+type CloseFuture = BoxFuture<LlmStreamCloseOutcome>;
 type CloseOutcome = std::result::Result<(), CloseFailure>;
 type CloseResult = Arc<Mutex<Option<CloseOutcome>>>;
 
@@ -154,7 +154,7 @@ struct Forwarded {
     requests: tokio::sync::mpsc::Sender<()>,
     producers: StreamCancellation,
     cancel: tokio::sync::watch::Sender<bool>,
-    closed: tokio::sync::watch::Receiver<Option<CloseOutcome>>,
+    closed: tokio::sync::watch::Receiver<Option<LlmStreamCloseOutcome>>,
     close_result: tokio::sync::Mutex<Option<CloseOutcome>>,
 }
 
@@ -189,14 +189,14 @@ impl Forwarded {
         receiver.recv().await.transpose()
     }
 
-    async fn close(&self, finalizer_error: &FinalizerError) -> CloseOutcome {
+    async fn close(&self) -> CloseOutcome {
         let mut close_result = self.close_result.lock().await;
         if let Some(result) = close_result.as_ref() {
             return result.clone();
         }
         self.cancel.send_replace(true);
         self.producers.cancel();
-        let result = settled(self.closed.clone()).await.ok_or_else(|| {
+        let closed = settled(self.closed.clone()).await.ok_or_else(|| {
             Error::generic_failure("stream close task ended before releasing the producer")
         })?;
         let mut receiver = self.receiver.lock().await;
@@ -207,7 +207,7 @@ impl Forwarded {
                 undelivered_error.get_or_insert(error);
             }
         }
-        let result = finish_close(undelivered_error, result, finalizer_error);
+        let result = finish_close(undelivered_error, closed);
         *close_result = Some(result.clone());
         result
     }
@@ -218,7 +218,7 @@ async fn forward_stream_to_channel(
     tx: tokio::sync::mpsc::Sender<FlowResult<Value>>,
     mut requests: tokio::sync::mpsc::Receiver<()>,
     mut cancel: tokio::sync::watch::Receiver<bool>,
-    closed: tokio::sync::watch::Sender<Option<CloseOutcome>>,
+    closed: tokio::sync::watch::Sender<Option<LlmStreamCloseOutcome>>,
 ) {
     let mut undelivered_error = None;
     loop {
@@ -252,14 +252,17 @@ async fn forward_stream_to_channel(
         }
         permit.send(item);
     }
-    let result = finish_forwarded_close(undelivered_error, stream.close().await);
-    closed.send_replace(Some(result));
+    let outcome = stream.close_outcome().await;
+    closed.send_replace(Some(LlmStreamCloseOutcome {
+        cleanup: finish_forwarded_close(undelivered_error, outcome.cleanup),
+        finalizer: outcome.finalizer,
+    }));
 }
 
 fn finish_forwarded_close(
     undelivered_error: Option<FlowError>,
     cleanup: FlowResult<()>,
-) -> CloseOutcome {
+) -> FlowResult<()> {
     match undelivered_error {
         Some(error) => {
             if let Err(cleanup) = cleanup {
@@ -269,22 +272,23 @@ fn finish_forwarded_close(
                     "LLM stream cleanup failed after the stream failed: {cleanup}"
                 );
             }
-            Err(CloseFailure::from(error))
+            Err(error)
         }
-        None => cleanup.map_err(CloseFailure::from),
+        None => cleanup,
     }
 }
 
 fn spawn_close(stream: LlmJsonStream, publication: PublicationContext) -> CloseFuture {
     let closed = tokio::spawn(publication.run(async move {
         let mut stream = stream;
-        stream.close().await
+        stream.close_outcome().await
     }));
     Box::pin(async move {
-        closed.await.unwrap_or_else(|error| {
-            Err(FlowError::Internal(format!(
+        closed.await.unwrap_or_else(|error| LlmStreamCloseOutcome {
+            cleanup: Err(FlowError::Internal(format!(
                 "stream close task failed: {error}"
-            )))
+            ))),
+            finalizer: Ok(()),
         })
     })
 }
@@ -321,19 +325,11 @@ struct StreamState {
     publication: PublicationContext,
 }
 
-fn finish_close(
-    stream_error: Option<FlowError>,
-    cleanup: CloseOutcome,
-    finalizer_error: &FinalizerError,
-) -> CloseOutcome {
-    let finalizer_error = lock(finalizer_error).take();
+fn finish_close(stream_error: Option<FlowError>, closed: LlmStreamCloseOutcome) -> CloseOutcome {
     combine_close_errors([
-        ("stream failed", stream_error.map(CloseFailure::from)),
-        ("stream cleanup also failed", cleanup.err()),
-        (
-            "stream finalizer also failed",
-            finalizer_error.map(CloseFailure::from),
-        ),
+        ("stream failed", stream_error),
+        ("stream cleanup also failed", closed.cleanup.err()),
+        ("stream finalizer also failed", closed.finalizer.err()),
     ])
 }
 
@@ -363,7 +359,6 @@ impl StreamState {
     fn poll_close(
         &mut self,
         cx: &mut Context<'_>,
-        finalizer_error: &FinalizerError,
         close_result: &CloseResult,
     ) -> Poll<CloseOutcome> {
         if let Some(result) = lock(close_result).clone() {
@@ -392,8 +387,7 @@ impl StreamState {
             Poll::Pending => Poll::Pending,
             Poll::Ready(outcome) => {
                 *closing = None;
-                let result =
-                    finish_close(None, outcome.map_err(CloseFailure::from), finalizer_error);
+                let result = finish_close(None, outcome);
                 *lock(close_result) = Some(result.clone());
                 Poll::Ready(result)
             }
@@ -408,7 +402,6 @@ enum Path {
 
 struct Shared {
     state: Weak<Mutex<StreamState>>,
-    finalizer_error: FinalizerError,
     close_result: CloseResult,
     publication: PublicationContext,
 }
@@ -427,7 +420,6 @@ pub struct LlmStream {
 impl LlmStream {
     pub(crate) fn new(
         stream: LlmJsonStream,
-        finalizer_error: FinalizerError,
         producers: StreamCancellation,
         publication: PublicationContext,
     ) -> Self {
@@ -441,7 +433,6 @@ impl LlmStream {
         }));
         let shared = Arc::new(Shared {
             state: Arc::downgrade(&state),
-            finalizer_error,
             close_result: Arc::default(),
             publication,
         });
@@ -479,13 +470,7 @@ impl LlmStream {
                 }
             };
             if let Some(outcome) = outcome {
-                lock(&owner.close_result).get_or_insert_with(|| {
-                    finish_close(
-                        None,
-                        outcome.map_err(CloseFailure::from),
-                        &owner.finalizer_error,
-                    )
-                });
+                lock(&owner.close_result).get_or_insert_with(|| finish_close(None, outcome));
             }
             let close_wake = lock(&state).close_wake.take();
             if let Some(wake) = close_wake {
@@ -601,12 +586,11 @@ impl LlmStream {
     /// is logged. Further calls return the same result.
     #[napi(ts_return_type = "Promise<void>", catch_unwind)]
     pub fn close<'env>(&self, env: &'env Env, this: This<'env>) -> Result<Unknown<'env>> {
-        let finalizer_error = self.shared.finalizer_error.clone();
         self.drive(
             env,
             this,
             StreamStep::Close,
-            |forwarded| async move { forwarded.close(&finalizer_error).await },
+            |forwarded| async move { forwarded.close().await },
             |env, ()| js_value(env, ()),
         )
     }
@@ -638,7 +622,7 @@ fn poll_step(env: &Env, shared: &Shared, close: bool) -> Result<JsArg> {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 if close {
                     state
-                        .poll_close(&mut cx, &shared.finalizer_error, &shared.close_result)
+                        .poll_close(&mut cx, &shared.close_result)
                         .map(|result| result.map(|()| None))
                 } else {
                     state
@@ -688,21 +672,11 @@ fn panic_message(panic: &(dyn std::any::Any + Send)) -> &str {
 }
 
 fn combine_close_errors(
-    failures: impl IntoIterator<Item = (&'static str, Option<CloseFailure>)>,
+    failures: impl IntoIterator<Item = (&'static str, Option<FlowError>)>,
 ) -> CloseOutcome {
-    let mut errors = Vec::new();
-    for (label, failure) in failures {
-        let Some(failure) = failure else {
-            continue;
-        };
-        let CloseErrors { first, rest } = &*failure.0;
-        errors.push((label, Arc::clone(first)));
-        errors.extend(
-            rest.iter()
-                .map(|(label, error)| (*label, Arc::clone(error))),
-        );
-    }
-    let mut errors = errors.into_iter();
+    let mut errors = failures.into_iter().filter_map(|(label, failure)| {
+        failure.map(|failure| (label, Arc::new(Error::from(failure))))
+    });
     let Some((_, first)) = errors.next() else {
         return Ok(());
     };

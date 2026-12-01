@@ -168,7 +168,7 @@ pub struct PyLlmStream {
         Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<FlowResult<serde_json::Value>>>>,
     pub cancel: tokio::sync::watch::Sender<bool>,
     pub closed: tokio::sync::watch::Receiver<Option<Result<(), String>>>,
-    pub finalizer_error: Option<Arc<std::sync::Mutex<Option<FlowError>>>>,
+    pub finalizer_error: Arc<std::sync::Mutex<Option<FlowError>>>,
 }
 
 #[pymethods]
@@ -179,7 +179,7 @@ impl PyLlmStream {
 
     pub(crate) fn __anext__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let receiver = Arc::clone(&self.receiver);
-        let finalizer_error = self.finalizer_error.clone();
+        let finalizer_error = Arc::clone(&self.finalizer_error);
 
         crate::py_async::future_into_py(py, async move {
             let mut guard = receiver.lock().await;
@@ -187,7 +187,9 @@ impl PyLlmStream {
             match next_item {
                 None => {
                     if let Some(error) = finalizer_error
-                        .and_then(|error| error.lock().expect("stream finalizer error").take())
+                        .lock()
+                        .expect("stream finalizer error")
+                        .take()
                     {
                         return Err(flow_error_to_py_err(error));
                     }
@@ -196,15 +198,7 @@ impl PyLlmStream {
                     ))
                 }
                 Some(Ok(value)) => Python::attach(|py| json_to_py(py, &value)),
-                Some(Err(error)) => {
-                    if let Some(finalizer_error) = finalizer_error {
-                        finalizer_error
-                            .lock()
-                            .expect("stream finalizer error")
-                            .take();
-                    }
-                    Err(flow_error_to_py_err(error))
-                }
+                Some(Err(error)) => Err(flow_error_to_py_err(error)),
             }
         })
     }
@@ -216,7 +210,7 @@ impl PyLlmStream {
         let cancel = self.cancel.clone();
         let mut closed = self.closed.clone();
         let receiver = Arc::clone(&self.receiver);
-        let finalizer_error = self.finalizer_error.clone();
+        let finalizer_error = Arc::clone(&self.finalizer_error);
         let none = py.None();
 
         crate::py_async::future_into_py(py, async move {
@@ -238,7 +232,9 @@ impl PyLlmStream {
                 }
             }
             let finalizer_error = finalizer_error
-                .and_then(|error| error.lock().expect("stream finalizer error").take());
+                .lock()
+                .expect("stream finalizer error")
+                .take();
             if let Some(error) = buffered_stream_error {
                 return Err(flow_error_to_py_err(error));
             }

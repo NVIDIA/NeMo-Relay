@@ -18,7 +18,7 @@ pub use callbacks::{
     LlmExecutionFn, LlmExecutionNextFn, LlmFallibleFinalizerFn, LlmFinalizer, LlmFinalizerFn,
     LlmFinalizerFuture, LlmJsonStream, LlmRequestContext, LlmRequestInterceptFn,
     LlmResponseContext, LlmSanitizeRequestContext, LlmSanitizeRequestFn,
-    LlmSanitizeResponseContext, LlmSanitizeResponseFn, LlmStreamExecutionFn,
+    LlmSanitizeResponseContext, LlmSanitizeResponseFn, LlmStreamCloseOutcome, LlmStreamExecutionFn,
     LlmStreamExecutionNextFn, LlmStreamInner, ToolConditionalFn, ToolExecutionContext,
     ToolExecutionFn, ToolExecutionNextFn, ToolInterceptFn, ToolSanitizeFn,
 };

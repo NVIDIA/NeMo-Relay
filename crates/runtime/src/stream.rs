@@ -49,8 +49,8 @@ use crate::api::runtime::global_context;
 use crate::api::runtime::subscriber_dispatcher;
 use crate::api::runtime::{
     EventSubscriberFn, LlmBorrowedCollectorFn, LlmCollector, LlmCollectorFuture, LlmFinalizer,
-    LlmFinalizerFuture, LlmJsonStream, LlmStreamInner, ScopeStackHandle, TASK_SCOPE_STACK,
-    current_scope_stack,
+    LlmFinalizerFuture, LlmJsonStream, LlmStreamCloseOutcome, LlmStreamInner, ScopeStackHandle,
+    TASK_SCOPE_STACK, current_scope_stack,
 };
 use crate::api::runtime::{LlmSanitizeResponseContext, LlmSanitizeResponseFn};
 use crate::api::shared::{
@@ -86,7 +86,7 @@ pub struct LlmStreamWrapper {
     finalizer: Option<LlmFinalizer>,
     response_completion: Option<LlmStreamResponseCompletionFn>,
     pending_collector: Option<(Json, LlmCollectorFuture)>,
-    pending_end: Option<oneshot::Receiver<()>>,
+    pending_end: Option<oneshot::Receiver<Option<FlowError>>>,
     response_codec: Option<Arc<dyn LlmResponseCodec>>,
     sanitize_context: LlmSanitizeResponseContext,
     metadata: Option<Json>,
@@ -95,8 +95,9 @@ pub struct LlmStreamWrapper {
     first_chunk_elapsed: Option<Duration>,
     chunk_index: u64,
     ended: bool,
-    close_result: Option<Result<()>>,
+    close_outcome: Option<LlmStreamCloseOutcome>,
     undelivered_error: Option<FlowError>,
+    finalizer_error: Option<FlowError>,
 }
 
 pub(crate) enum LlmChunkCollector {
@@ -149,7 +150,7 @@ enum EndPublication {
     },
     Awaiting {
         finalizer: LlmFinalizerFuture,
-        finalized: oneshot::Sender<()>,
+        finalized: oneshot::Sender<Option<FlowError>>,
     },
 }
 
@@ -250,8 +251,9 @@ impl LlmStreamWrapper {
             first_chunk_elapsed: None,
             chunk_index: 0,
             ended: false,
-            close_result: None,
+            close_outcome: None,
             undelivered_error: None,
+            finalizer_error: None,
         }
     }
 
@@ -349,7 +351,11 @@ impl LlmStreamWrapper {
             }
             // Runs before the END barrier exists, so a flush inside a synchronous finalizer completes.
             Some(LlmFinalizer::Sync(finalizer)) => (EndPublication::reserve(Ok(finalizer())), None),
-            Some(LlmFinalizer::Fallible(finalizer)) => (EndPublication::reserve(finalizer()), None),
+            Some(LlmFinalizer::Fallible(finalizer)) => {
+                let aggregate = finalizer();
+                self.finalizer_error = aggregate.as_ref().err().cloned();
+                (EndPublication::reserve(aggregate), None)
+            }
             None => (EndPublication::reserve(Ok(Json::Null)), None),
         };
 
@@ -522,7 +528,7 @@ impl LlmStreamWrapper {
                     let aggregate = finalizer.await;
                     // Reserve the END position before the consumer observes the end.
                     let barrier = subscriber_dispatcher::register_async_publication();
-                    let _ = finalized.send(());
+                    let _ = finalized.send(aggregate.as_ref().err().cloned());
                     (aggregate, barrier)
                 }
             };
@@ -630,10 +636,11 @@ impl Stream for LlmStreamWrapper {
 
         if this.ended {
             if let Some(pending_end) = this.pending_end.as_mut() {
-                if Pin::new(pending_end).poll(cx).is_pending() {
+                let Poll::Ready(finalized) = Pin::new(pending_end).poll(cx) else {
                     return Poll::Pending;
-                }
+                };
                 this.pending_end = None;
+                this.finalizer_error = finalized.ok().flatten();
             }
             return match this.undelivered_error.take() {
                 Some(error) => Poll::Ready(Some(Err(error))),
@@ -696,10 +703,16 @@ impl LlmStreamInner for LlmStreamWrapper {
     }
 
     fn close(self: Pin<&mut Self>) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
+        Box::pin(async move { self.close_outcome().await.into_result() })
+    }
+
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> {
         let this = self.get_mut();
         Box::pin(async move {
-            if let Some(result) = &this.close_result {
-                return result.clone();
+            if let Some(outcome) = &this.close_outcome {
+                return outcome.clone();
             }
             let cleanup = this.inner.close().await;
             // Close the producer first so a collector waiting on its abort can settle.
@@ -711,9 +724,9 @@ impl LlmStreamInner for LlmStreamWrapper {
             }
             this.finish();
             if let Some(pending_end) = this.pending_end.take() {
-                let _ = pending_end.await;
+                this.finalizer_error = pending_end.await.ok().flatten();
             }
-            let result = match (this.undelivered_error.take(), cleanup) {
+            let cleanup = match (this.undelivered_error.take(), cleanup) {
                 (Some(error), cleanup) => {
                     if let Err(cleanup) = cleanup {
                         log::warn!(
@@ -726,8 +739,12 @@ impl LlmStreamInner for LlmStreamWrapper {
                 }
                 (None, cleanup) => cleanup,
             };
-            this.close_result = Some(result.clone());
-            result
+            let outcome = LlmStreamCloseOutcome {
+                cleanup,
+                finalizer: this.finalizer_error.take().map_or(Ok(()), Err),
+            };
+            this.close_outcome = Some(outcome.clone());
+            outcome
         })
     }
 }

@@ -2975,7 +2975,11 @@ async fn failed_finalizer_on_explicit_close_records_exception_metadata() {
         wrapper.next().await.unwrap().unwrap(),
         json!({"token": "first"})
     );
-    Pin::new(&mut wrapper).close().await.unwrap();
+    let error = Pin::new(&mut wrapper).close().await.unwrap_err();
+    assert!(matches!(
+        error,
+        FlowError::CallbackException { ref exception_type, .. } if exception_type == "ValueError"
+    ));
 
     let events = captured_snapshot(&events);
     assert_eq!(events.iter().filter(|event| is_llm_end(event)).count(), 1);
@@ -2991,6 +2995,71 @@ async fn failed_finalizer_on_explicit_close_records_exception_metadata() {
 
     assert!(end.data().is_none_or(Json::is_null));
     assert!(deregister_subscriber("closed_finalizer_failure").unwrap());
+}
+
+#[tokio::test]
+async fn failed_finalizer_is_returned_by_close_after_the_stream_ends() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let mut stream = llm_stream_call_execute(
+        LlmStreamCallExecuteParams::builder()
+            .name("finalizer-failed-close")
+            .request(LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .func(Arc::new(|_| {
+                Box::pin(async {
+                    Ok(make_stream(vec![
+                        Ok(json!({"delta": "Ticket "})),
+                        Ok(json!({"delta": "is open"})),
+                    ]))
+                })
+            }))
+            .collector(Box::new(|_| Ok(())))
+            .finalizer(LlmFinalizer::Fallible(Box::new(|| {
+                Err(FlowError::Internal("finalizer failed".into()))
+            })))
+            .attributes(LlmAttributes::STREAMING)
+            .build(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(stream.next().await.unwrap().unwrap()["delta"], "Ticket ");
+    assert_eq!(stream.next().await.unwrap().unwrap()["delta"], "is open");
+    assert!(stream.next().await.is_none());
+    let error = stream.close().await.unwrap_err();
+    assert_eq!(error.to_string(), "internal error: finalizer failed");
+    let repeated = stream.close().await.unwrap_err();
+    assert_eq!(repeated.to_string(), "internal error: finalizer failed");
+}
+
+#[tokio::test]
+async fn cleanup_failure_is_returned_before_a_finalizer_failure() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let mut wrapper = LlmStreamWrapper::new(
+        LlmJsonStream::from_closeable(CloseTrackingStream {
+            stream: Box::pin(tokio_stream::iter(vec![Ok(json!({"token": "first"}))])),
+            close_calls: Arc::new(AtomicUsize::new(0)),
+            close_error: Some(FlowError::Internal("cleanup failed".into())),
+            closed: false,
+        }),
+        make_llm_handle("cleanup-and-finalizer-failed"),
+        Box::new(|_| Ok(())),
+        LlmFinalizer::Fallible(Box::new(|| {
+            Err(FlowError::Internal("finalizer failed".into()))
+        })),
+        None,
+        None,
+        None,
+    );
+
+    let error = Pin::new(&mut wrapper).close().await.unwrap_err();
+    assert_eq!(error.to_string(), "internal error: cleanup failed");
 }
 
 #[tokio::test]
@@ -3049,6 +3118,12 @@ async fn failed_async_finalizer_marks_the_end_event_as_an_error() {
     );
     assert_eq!(wrapper.next().await.unwrap().unwrap()["token"], "only");
     assert!(wrapper.next().await.is_none());
+    let outcome = Pin::new(&mut wrapper).close_outcome().await;
+    assert!(outcome.cleanup.is_ok());
+    assert_eq!(
+        outcome.finalizer.unwrap_err().to_string(),
+        "internal error: async finalizer failed"
+    );
 
     let events = captured_snapshot(&events);
     let end = end_event(&events);
@@ -3086,6 +3161,8 @@ async fn failed_finalizer_keeps_the_stream_error_on_a_failed_stream() {
     assert_eq!(wrapper.next().await.unwrap().unwrap()["token"], "first");
     assert!(wrapper.next().await.unwrap().is_err());
     assert!(wrapper.next().await.is_none());
+    let error = Pin::new(&mut wrapper).close().await.unwrap_err();
+    assert_eq!(error.to_string(), "internal error: finalizer failed");
 
     let events = captured_snapshot(&events);
     let metadata = end_event(&events).metadata().unwrap();

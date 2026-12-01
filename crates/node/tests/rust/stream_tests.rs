@@ -68,7 +68,7 @@ fn forwarding_preserves_errors_when_cancel_arrives_during_a_poll() {
                         assert_eq!(delivered.unwrap(), serde_json::json!({"token": "first"}));
                     }
                 }
-                let outcome = closed_rx.borrow().clone().unwrap().unwrap_err();
+                let outcome = closed_rx.borrow().clone().unwrap().cleanup.unwrap_err();
                 let expected = if cancel_during_poll && collector_fails {
                     "collector boom"
                 } else {

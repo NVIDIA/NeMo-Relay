@@ -292,7 +292,7 @@ class RaisingResponseCodec:
         };
         runtime.block_on(collector(json!({"chunk": 1}))).unwrap();
 
-        let (finalizer, finalizer_error) =
+        let finalizer =
             wrap_py_finalizer_fn(module.getattr("finalizer_bad_json").unwrap().unbind());
         let nemo_relay_runtime::api::runtime::LlmFinalizer::Async(finalizer) = finalizer else {
             panic!("expected a fallible Python finalizer");
@@ -300,7 +300,6 @@ class RaisingResponseCodec:
         let error = runtime.block_on(finalizer()).unwrap_err();
         assert!(error.to_string().contains("Failed to convert to JSON"));
         assert!(matches!(error, FlowError::CallbackException { .. }));
-        assert!(finalizer_error.lock().unwrap().is_some());
 
         let llm_response =
             wrap_py_llm_sanitize_response_fn(module.getattr("llm_resp_bad_json").unwrap().unbind())
