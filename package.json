@@ -15,7 +15,7 @@
     "fern-api": "5.168.0",
     "typescript": "^5.9.3"
   },
-  "//": "Patched cross-spawn (GHSA-ghv9-86vm-4v8m), ip-address (GHSA-rxp7-6hxx-x8q5), and glob (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c). Retain minimatch 10.2.6 to avoid the unapproved @isaacs/nonrecursive-glob-match dependency; .audit-ci.jsonc documents the advisory exception.",
+  "//": "Patched cross-spawn (GHSA-ghv9-86vm-4v8m), ip-address (GHSA-rxp7-6hxx-x8q5), glob (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c), and ws (GHSA-37g9-w4hg-h9qr). Retain minimatch 10.2.6 to avoid the unapproved @isaacs/nonrecursive-glob-match dependency; .audit-ci.jsonc documents the advisory exception.",
   "overrides": {
     "@hono/node-server": "2.1.8",
     "cross-spawn": "^7.1.0",
@@ -23,6 +23,7 @@
     "hono": "4.13.18",
     "ip-address": "^10.7.4",
     "minimatch": "10.2.6",
+    "ws": "^8.23.1",
     "openclaw": {
       "@modelcontextprotocol/sdk": "1.32.1",
       "zod": "4.6.6",
