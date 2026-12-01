@@ -1,6 +1,7 @@
 ---
 title: "Function nemo_relay_llm_call_execute"
 sidebar-title: "nemo_relay_llm_call_execute"
+noindex: true
 description: "Execute an LLM call end-to-end: run conditional-execution guardrails (on raw request), then request intercepts, sanitize-request guardrails, execution intercepts, the callback, and sanitize-response guardrails. On rejection, only a standalone Mark event is emitted (no Start/End pair) and `GuardrailRejected` is returned. Blocks the calling thread until completion."
 position: 95
 ---
