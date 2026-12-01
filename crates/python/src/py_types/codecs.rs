@@ -661,7 +661,8 @@ impl PyAnnotatedLLMResponse {
         finish_reason = None,
         usage = None,
         api_specific = None,
-        extra = None
+        extra = None,
+        reasoning_parts = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
@@ -673,6 +674,7 @@ impl PyAnnotatedLLMResponse {
         usage: Option<&Bound<'_, PyAny>>,
         api_specific: Option<&Bound<'_, PyAny>>,
         extra: Option<&Bound<'_, PyAny>>,
+        reasoning_parts: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
         Ok(Self {
             inner: AnnotatedLLMResponse {
@@ -682,6 +684,8 @@ impl PyAnnotatedLLMResponse {
                 tool_calls: optional_py_json(tool_calls, "tool_calls")?,
                 finish_reason: optional_finish_reason(finish_reason)?,
                 usage: optional_py_json(usage, "usage")?,
+                reasoning_parts: optional_py_json(reasoning_parts, "reasoning_parts")?
+                    .unwrap_or_default(),
                 optimization_summary: None,
                 api_specific: optional_py_json(api_specific, "api_specific")?,
                 extra: optional_py_json(extra, "extra")?.unwrap_or_default(),
@@ -713,6 +717,12 @@ impl PyAnnotatedLLMResponse {
             }
             None => Ok(py.None()),
         }
+    }
+
+    /// Ordered provider-disclosed reasoning and summaries.
+    #[getter]
+    pub(crate) fn reasoning_parts(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        json_to_py(py, &serde_json::json!(self.inner.reasoning_parts))
     }
 
     #[getter]

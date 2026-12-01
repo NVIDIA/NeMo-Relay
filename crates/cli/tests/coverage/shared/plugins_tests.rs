@@ -420,7 +420,7 @@ fn assert_pii_root_editor_fields(schema: &EditorSchema) {
     assert!(!schema.fields.iter().any(|field| field.name == "version"));
     assert_eq!(
         schema.field("mode").unwrap().enum_values,
-        &["builtin", "local_model"]
+        &["builtin", "targeted", "local_model"]
     );
     assert_eq!(schema.field("codec").unwrap().kind, EditorFieldKind::Enum);
     assert_eq!(schema.field("mark").unwrap().kind, EditorFieldKind::Boolean);

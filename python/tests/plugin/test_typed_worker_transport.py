@@ -711,3 +711,11 @@ def test_cache_write_usage_nested_response_and_optimization_usage_roundtrip():
     assert returned["usage"] == usage
     assert returned["optimization_summary"]["effective_usage"] == usage
     assert returned["optimization_summary"]["baseline_usage"] == {"cache_write_tokens": []}
+
+
+@pytest.mark.parametrize("parts", [[], [{"type": "text", "text": "thought"}, {"type": "summary", "text": "summary"}]])
+def test_disclosed_reasoning_parts_roundtrip(parts):
+    wire = pack(llm_pb.AnnotatedLlmResponse, {"reasoning_parts": parts})
+    parsed = llm_pb.AnnotatedLlmResponse.FromString(wire.SerializeToString())
+    validate(parsed)
+    assert unpack(parsed).get("reasoning_parts") == (parts or None)

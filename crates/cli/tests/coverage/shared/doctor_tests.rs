@@ -3633,6 +3633,44 @@ async fn doctor_summarizes_enabled_and_disabled_pii_profiles() {
 
 /// Keep disabled file sinks visible without probing their destinations.
 #[tokio::test]
+async fn doctor_summarizes_only_configured_target_documents() {
+    let target = json!({
+        "mode": "targeted",
+        "targets": [{"document": "llm.response.provider", "paths": ["/private-fixture-key"]}],
+        "builtin": {"action": "remove"}
+    });
+    for config in [target.clone(), json!({"profiles": [target]})] {
+        let mut gateway = GatewayConfig {
+            plugin_config: Some(json!({"version": 1, "components": [{
+                "kind": "pii_redaction", "config": config
+            }]})),
+            ..GatewayConfig::default()
+        };
+        for enabled in [true, false] {
+            gateway.plugin_config.as_mut().unwrap()["components"][0]["enabled"] = json!(enabled);
+            let checks = collect_offline_observability(&gateway).await;
+            let pii = checks
+                .iter()
+                .find(|check| check.name == "PII redaction")
+                .unwrap();
+            let output = if enabled { "on" } else { "off" };
+            assert!(
+                pii.details.contains(&format!(
+                    "input=off, output={output}, mark=off, tool_input=off, tool_output=off"
+                )),
+                "{}",
+                pii.details
+            );
+            assert!(
+                pii.details
+                    .contains("targeted documents: llm.response.provider")
+            );
+            assert!(!pii.details.contains("private-fixture-key"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn doctor_lists_otlp_sinks_when_observability_component_is_disabled() {
     let gateway = GatewayConfig {
         plugin_config: Some(json!({"version": 1, "components": [{

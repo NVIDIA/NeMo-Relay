@@ -718,6 +718,7 @@ fn test_annotated_event_accessors_and_codec_handles() {
             }),
         }),
         api_specific: None,
+        reasoning_parts: Vec::new(),
         optimization_summary: None,
         extra: serde_json::Map::from_iter([("trace".into(), json!(true))]),
     };

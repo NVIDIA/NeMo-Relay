@@ -1345,6 +1345,7 @@ impl LlmResponseCodec for MockResponseCodec {
                 uncached_input_tokens: None,
                 cost: None,
             }),
+            reasoning_parts: Vec::new(),
             optimization_summary: None,
             api_specific: None,
             extra: serde_json::Map::new(),

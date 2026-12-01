@@ -11,7 +11,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU8, Ordering},
+};
 use std::task::{Context, Poll};
 
 use tokio_stream::Stream;
@@ -262,12 +265,67 @@ pub type ToolExecutionFn = Arc<
         + Sync,
 >;
 
+/// One-way request to derive the published annotation from the sanitized body.
+/// Cloned sanitizer contexts for one publication share the same decision.
+#[derive(Clone, Debug, Default)]
+pub struct AnnotationRefresh(Option<Arc<AtomicU8>>);
+
+impl AnnotationRefresh {
+    const REFRESH: u8 = 1;
+    const REUSE_RESPONSE_TELEMETRY: u8 = 2;
+
+    /// Track whether a callback invalidates an independently supplied annotation.
+    #[doc(hidden)]
+    pub fn tracked() -> Self {
+        Self(Some(Arc::new(AtomicU8::new(0))))
+    }
+
+    /// Discard the supplied annotation even if the selected body is already clean.
+    pub fn require(&self) {
+        if let Some(flag) = &self.0 {
+            flag.fetch_or(Self::REFRESH, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether a sanitizer requires decoding the accepted body again.
+    #[must_use]
+    pub fn is_required(&self) -> bool {
+        self.contains(Self::REFRESH)
+    }
+
+    /// Refresh the response annotation and reuse the accepted LLM payload for derived telemetry.
+    #[doc(hidden)]
+    pub fn require_for_telemetry_reuse(&self) {
+        if let Some(flag) = &self.0 {
+            flag.fetch_or(
+                Self::REFRESH | Self::REUSE_RESPONSE_TELEMETRY,
+                Ordering::Relaxed,
+            );
+        }
+    }
+
+    /// Whether sanitized response data must also govern a derived telemetry record.
+    #[must_use]
+    #[doc(hidden)]
+    pub fn requires_telemetry_reuse(&self) -> bool {
+        self.contains(Self::REUSE_RESPONSE_TELEMETRY)
+    }
+
+    fn contains(&self, bit: u8) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed) & bit != 0)
+    }
+}
+
 /// Per-call codec identity and capability for an LLM request.
 ///
 /// The context distinguishes no codec, Relay built-ins, runtime-registered
 /// codecs, and active codecs with no stable identity.
 #[derive(Clone, Default)]
 pub struct LlmSanitizeRequestContext {
+    /// Controls reuse of a supplied telemetry annotation for this payload.
+    pub annotation_refresh: AnnotationRefresh,
     /// Identity of the codec active for this payload direction.
     codec: LlmCodecIdentity,
     request_codec: Option<Arc<dyn LlmCodec>>,
@@ -311,6 +369,7 @@ impl LlmSanitizeRequestContext {
         Self {
             codec: identity,
             request_codec: codec,
+            ..Self::default()
         }
     }
 
@@ -335,6 +394,8 @@ impl LlmSanitizeRequestContext {
 /// codecs, and active codecs with no stable identity.
 #[derive(Clone, Default)]
 pub struct LlmSanitizeResponseContext {
+    /// Controls reuse of a supplied telemetry annotation for this payload.
+    pub annotation_refresh: AnnotationRefresh,
     /// Identity of the codec active for this payload direction.
     codec: LlmCodecIdentity,
     response_codec: Option<Arc<dyn LlmResponseCodec>>,
@@ -378,6 +439,7 @@ impl LlmSanitizeResponseContext {
         Self {
             codec: identity,
             response_codec: codec,
+            ..Self::default()
         }
     }
 

@@ -137,3 +137,13 @@ func TestPiiRedactionListKindIsAutomatic(t *testing.T) {
 	}
 	t.Fatalf("expected %q in registered kinds: %#v", PiiRedactionPluginKind, kinds)
 }
+
+func TestPiiDocumentTargetValidation(t *testing.T) {
+	config := NewPiiRedactionConfig()
+	config.Mode = "targeted"
+	config.Targets = []PiiRedactionDocumentTarget{{Document: "llm.response.normalized", Globs: []string{"/reasoning_parts/*/text"}}}
+	report, err := ValidatePiiRedactionConfig(config)
+	if err != nil || len(report.Diagnostics) != 0 {
+		t.Fatalf("targeted config: %#v, %v", report, err)
+	}
+}

@@ -67,6 +67,12 @@ impl PricedResponseCodec {
 }
 
 impl LlmResponseRedaction for PricedResponseCodec {
+    fn covers_normalized_output(&self, original: &Json) -> bool {
+        self.inner
+            .redaction()
+            .is_some_and(|capability| capability.covers_normalized_output(original))
+    }
+
     fn edit_response(&self, original: &Json, edits: NormalizedEdits<'_>) -> Result<Option<Json>> {
         let Some(capability) = self.inner.redaction() else {
             return Ok(None);

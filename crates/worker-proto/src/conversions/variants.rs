@@ -404,6 +404,23 @@ impl WireValue<pb::Event> for nemo_relay_types::api::event::Event {
     }
 }
 
+impl WireValue<pb::ReasoningPart> for nemo_relay_types::codec::response::ReasoningPart {
+    fn to_wire(self) -> Result<pb::ReasoningPart> {
+        Ok(pb::ReasoningPart {
+            kind: Some(match self {
+                Self::Text(text) => pb::reasoning_part::Kind::Text(text),
+                Self::Summary(text) => pb::reasoning_part::Kind::Summary(text),
+            }),
+        })
+    }
+    fn from_wire(value: pb::ReasoningPart) -> Result<Self> {
+        Ok(match required(value.kind, "ReasoningPart.kind")? {
+            pb::reasoning_part::Kind::Text(text) => Self::Text(text),
+            pb::reasoning_part::Kind::Summary(text) => Self::Summary(text),
+        })
+    }
+}
+
 impl WireValue<pb::FinishReason> for nemo_relay_types::codec::response::FinishReason {
     fn to_wire(self) -> Result<pb::FinishReason> {
         Ok(pb::FinishReason {

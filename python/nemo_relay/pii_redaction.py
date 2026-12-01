@@ -139,11 +139,22 @@ class LocalModelConfig:
 
 
 @dataclass(slots=True)
+class DocumentTarget:
+    """JSON pointers and globs evaluated within one telemetry document."""
+
+    document: Literal[
+        "llm.request.normalized", "llm.request.provider", "llm.response.normalized", "llm.response.provider"
+    ]
+    paths: list[str] = field(default_factory=list)
+    globs: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
 class PiiRedactionConfig:
     """Canonical config document for the top-level PII redaction component."""
 
     version: int = 1
-    mode: Literal["builtin", "local_model"] = "builtin"
+    mode: Literal["builtin", "targeted", "local_model"] = "builtin"
     input: bool = True
     output: bool = True
     tool_input: bool = True
@@ -158,6 +169,7 @@ class PiiRedactionConfig:
     builtin: BuiltinConfig | None = None
     local: LocalModelConfig | None = None
     policy: ConfigPolicy = field(default_factory=ConfigPolicy)
+    targets: list[DocumentTarget] = field(default_factory=list)
 
     def to_dict(self) -> JsonObject:
         """Serialize this PII redaction config to the canonical JSON object shape."""
@@ -165,6 +177,7 @@ class PiiRedactionConfig:
             {
                 "version": self.version,
                 "mode": self.mode,
+                "targets": self.targets or None,
                 "input": self.input,
                 "output": self.output,
                 "tool_input": self.tool_input,
@@ -222,6 +235,7 @@ __all__ = [
     "ConfigDiagnostic",
     "ConfigPolicy",
     "ConfigReport",
+    "DocumentTarget",
     "LocalModelConfig",
     "PII_REDACTION_PLUGIN_KIND",
     "PiiRedactionConfig",

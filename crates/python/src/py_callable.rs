@@ -2339,6 +2339,12 @@ unsafe impl Send for PyLlmCodecWrapper {}
 unsafe impl Sync for PyLlmCodecWrapper {}
 
 impl LlmRequestRedaction for PyLlmCodecWrapper {
+    fn covers_normalized_input(&self, _original: &LlmRequest) -> bool {
+        // The wrapper exposes this capability only for codecs that opt in.
+        // edit_request still verifies that the encoder represented the edit.
+        true
+    }
+
     fn edit_request(
         &self,
         original: &LlmRequest,
