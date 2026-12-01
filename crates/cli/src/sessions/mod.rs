@@ -2023,6 +2023,10 @@ impl Session {
             && self.tools.is_empty()
     }
 
+    fn holds_only_gateway_calls(&self) -> bool {
+        self.is_empty() && self.active_gateway_calls > 0
+    }
+
     fn blocks_plugin_idle_shutdown(&self) -> bool {
         self.task_scope.is_some()
             || self.root_turn.is_open()

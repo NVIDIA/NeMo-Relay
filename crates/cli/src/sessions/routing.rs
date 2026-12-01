@@ -323,7 +323,7 @@ impl<'a> SessionEventApplier<'a> {
         child: Option<&str>,
         child_completion: Option<ChildCompletion>,
         finished_child: bool,
-    ) -> (Result<Option<SubscriberDelivery>, CliError>, bool) {
+    ) -> Result<Option<SubscriberDelivery>, CliError> {
         if let (Some(ChildCompletion::Closed), Some(child)) = (&child_completion, child) {
             session.recall_finished_subagent(child);
         }
@@ -333,10 +333,11 @@ impl<'a> SessionEventApplier<'a> {
         let finished = finished_child
             || (matches!(child_completion, Some(ChildCompletion::Ended)) && !live)
             || session.has_finished_child(&event, child);
-        if !finished {
-            return (session.apply(event).await, false);
+        if finished {
+            session.apply_finished_child(event).await
+        } else {
+            session.apply(event).await
         }
-        (session.apply_finished_child(event).await, true)
     }
 
     /// Apply one routed hook while preserving cancellation guards and reporting closed child aliases.
@@ -405,7 +406,8 @@ impl<'a> SessionEventApplier<'a> {
             .await;
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());
-        let (result, diverted) = Self::dispatch(
+        let holds_calls = in_flight.session_mut().holds_only_gateway_calls();
+        let result = Self::dispatch(
             in_flight.session_mut(),
             event,
             child.as_deref(),
@@ -427,7 +429,7 @@ impl<'a> SessionEventApplier<'a> {
                 let session = in_flight.session_mut();
                 (
                     Some((
-                        session.is_empty() && !(diverted && session.active_gateway_calls > 0),
+                        session.is_empty() && !holds_calls,
                         subscriber_delivery,
                         session.take_tool_argument_transform(),
                     )),

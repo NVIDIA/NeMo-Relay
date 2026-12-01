@@ -1094,23 +1094,34 @@ async fn overlapping_call_from_another_harness_resolves_normally() {
 }
 
 #[tokio::test]
-async fn late_hook_keeps_a_finished_subagent_model_call_counted() {
-    let session_id = "finished-call-kept";
-    let manager = SessionManager::new(session_test_config());
-    finish_claude_worker(&manager, session_id, false, true).await;
-    let (headers, start) = finished_worker_request(session_id, None);
-    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+async fn hooks_that_add_no_work_keep_a_finished_subagent_model_call_counted() {
+    for (index, mut hook) in [
+        late_worker_hook("", "PreToolUse", "Bash"),
+        json!({"hook_event_name": "Notification", "message": "waiting for input"}),
+        json!({"hook_event_name": "Stop"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let session_id = format!("finished-call-kept-{index}");
+        hook["session_id"] = json!(session_id);
+        let manager = SessionManager::new(session_test_config());
+        finish_claude_worker(&manager, &session_id, false, true).await;
+        let (headers, start) = finished_worker_request(&session_id, None);
+        let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
 
-    apply_claude_hook(&manager, late_worker_hook(session_id, "PreToolUse", "Bash"))
-        .await
-        .unwrap();
+        apply_claude_hook(&manager, hook).await.unwrap();
 
-    assert!(manager.has_open_sessions().await);
-    manager
-        .finish_gateway_call(&prep.context, prep.session_finish)
-        .await;
-    assert!(!manager.inner.lock().await.contains_key(session_id));
-    manager.close_all("test_shutdown").await.unwrap();
+        assert!(manager.has_open_sessions().await, "{session_id}");
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+        assert!(
+            !manager.inner.lock().await.contains_key(&session_id),
+            "{session_id}"
+        );
+        manager.close_all("test_shutdown").await.unwrap();
+    }
 }
 
 fn count_tool_guardrail_runs(name: &'static str) -> (Arc<AtomicUsize>, ToolGuardrailCleanup) {
