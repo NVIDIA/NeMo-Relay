@@ -47,11 +47,16 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
+// Hook budgets include CLI parsing, runtime initialization, and configuration resolution.
+static CLI_STARTED: std::sync::LazyLock<std::time::Instant> =
+    std::sync::LazyLock::new(std::time::Instant::now);
+
 /// Runs the `nemo-relay` process.
 ///
 /// This is an executable entrypoint, not a supported library API.
 #[doc(hidden)]
 pub fn run_cli() -> ExitCode {
+    std::sync::LazyLock::force(&CLI_STARTED);
     nemo_relay_builtins::initialize_runtime();
     mcp_environment::remove_unresolved_mcp_placeholders();
     let bootstrap_shutdown_token = take_bootstrap_shutdown_token();

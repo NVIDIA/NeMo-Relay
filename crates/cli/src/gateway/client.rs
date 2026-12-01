@@ -8,7 +8,7 @@ use std::io::{BufWriter, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::Url;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -111,19 +111,19 @@ pub(crate) fn post_verified(
     )
 }
 
-/// Uses the health-probe timeout until the listener proves its identity, then the normal delivery
-/// timeout. Only failures before that authentication barrier may fall back to readiness polling.
+/// Caps tunnel setup at the health-probe timeout. The hook's absolute deadline covers
+/// both setup and delivery, including a retry after an observed startup.
 pub(crate) fn post_verified_preflight(
     url: &str,
     bootstrap_fingerprint: &str,
     path: &str,
     headers: &[(String, String)],
     body: &[u8],
-    timeout: Duration,
+    deadline: Instant,
     max_response_bytes: usize,
 ) -> Result<VerifiedHttpResponse, VerifiedHttpError> {
-    // A gateway still starting may not have published its TLS pin yet. Fall back to the
-    // existing readiness check without opening an empty connection to that listener.
+    // A gateway still starting may not have published its TLS pin yet. Let the
+    // caller check for startup without opening an empty connection to that listener.
     cached_tls_identity().map_err(|error| {
         VerifiedHttpError::before_readiness(format!(
             "failed to load pinned Relay TLS identity: {error}"
@@ -135,10 +135,10 @@ pub(crate) fn post_verified_preflight(
         path,
         headers,
         body,
-        timeout,
+        HEALTHZ_TIMEOUT,
         max_response_bytes,
         false,
-        Some(HEALTHZ_TIMEOUT),
+        Some(deadline),
         false,
     )
 }
@@ -209,7 +209,7 @@ fn post_authenticated(
     timeout: Duration,
     max_response_bytes: usize,
     daemon: bool,
-    readiness_timeout: Option<Duration>,
+    hook_deadline: Option<Instant>,
     inspection: bool,
 ) -> Result<VerifiedHttpResponse, VerifiedHttpError> {
     let (host, port) = parse_loopback_url(url).map_err(VerifiedHttpError::after_payload)?;
@@ -218,9 +218,9 @@ fn post_authenticated(
             "failed to resolve verified gateway {url}: {error}"
         ))
     })?;
-    let setup_timeout = readiness_timeout.unwrap_or(timeout);
+    let setup_deadline = hook_deadline.map(|end| end.min(Instant::now() + timeout));
     let service = if daemon { "daemon" } else { "gateway" };
-    let mut stream = connect_loopback(addresses, setup_timeout).map_err(|error| {
+    let stream = connect_loopback(addresses, timeout, setup_deadline).map_err(|error| {
         if inspection && error.kind() == std::io::ErrorKind::ConnectionRefused {
             return VerifiedHttpError::before_readiness(format!(
                 "No NeMo Relay {service} is running at {url}"
@@ -238,27 +238,28 @@ fn post_authenticated(
     let address = stream
         .peer_addr()
         .map_err(|error| VerifiedHttpError::before_payload(error.to_string()))?;
-    stream
-        .set_read_timeout(Some(setup_timeout))
-        .map_err(|error| {
-            VerifiedHttpError::before_payload(format!(
-                "failed to configure verified gateway read timeout: {error}"
-            ))
-        })?;
-    stream
-        .set_write_timeout(Some(setup_timeout))
-        .map_err(|error| {
-            VerifiedHttpError::before_payload(format!(
-                "failed to configure verified gateway write timeout: {error}"
-            ))
-        })?;
+    stream.set_read_timeout(Some(timeout)).map_err(|error| {
+        VerifiedHttpError::before_payload(format!(
+            "failed to configure verified gateway read timeout: {error}"
+        ))
+    })?;
+    stream.set_write_timeout(Some(timeout)).map_err(|error| {
+        VerifiedHttpError::before_payload(format!(
+            "failed to configure verified gateway write timeout: {error}"
+        ))
+    })?;
+
+    let mut stream = DeadlineStream {
+        socket: stream,
+        deadline: setup_deadline,
+    };
 
     // Delivery retains its credential checks before contacting the tunnel. Inspection
     // checks whether the listener speaks the protocol before loading local credentials.
     let key = if daemon || inspection {
         None
     } else {
-        Some(cached_bootstrap_challenge_key().map_err(|_| {
+        Some(cached_bootstrap_challenge_key(hook_deadline).map_err(|_| {
             VerifiedHttpError::before_payload("Relay bootstrap credentials unavailable")
         })?)
     };
@@ -327,18 +328,8 @@ fn post_authenticated(
             "gateway did not establish an authenticated Relay TLS tunnel",
         ));
     }
-    // Readiness fallback is forbidden beyond this point, even if TLS or the health exchange
-    // fails before payload transmission. Keep delivery's existing timeout after authentication.
-    if readiness_timeout.is_some() {
-        stream
-            .set_read_timeout(Some(timeout))
-            .and_then(|()| stream.set_write_timeout(Some(timeout)))
-            .map_err(|error| {
-                VerifiedHttpError::before_payload(format!(
-                    "failed to configure verified gateway delivery timeout: {error}"
-                ))
-            })?;
-    }
+    // From here on, an error must never trigger a replay.
+    stream.deadline = hook_deadline;
     let client_config = client_config.map_or_else(|| verified_client_config(daemon), Ok)?;
     let server_name = rustls::pki_types::ServerName::try_from("localhost").map_err(|error| {
         VerifiedHttpError::before_payload(format!("invalid Relay TLS server name: {error}"))
@@ -482,7 +473,7 @@ fn verified_client_config(daemon: bool) -> Result<Arc<rustls::ClientConfig>, Ver
 }
 
 fn read_inspection_tunnel_headers(
-    stream: &mut TcpStream,
+    stream: &mut impl Read,
     url: &str,
     address: SocketAddr,
     daemon: bool,
@@ -563,7 +554,7 @@ pub(crate) fn probe_with_instance(
     bootstrap_fingerprint: Option<&str>,
 ) -> (RelayHealth, Option<String>) {
     probe_with_challenge(url, bootstrap_fingerprint, || {
-        cached_bootstrap_challenge_key().ok()
+        cached_bootstrap_challenge_key(None).ok()
     })
 }
 
@@ -662,7 +653,7 @@ pub(crate) fn request_shutdown(
     let addresses = (host.as_str(), port)
         .to_socket_addrs()
         .map_err(|error| format!("failed to resolve managed sidecar {url}: {error}"))?;
-    let mut stream = connect_loopback(addresses, HEALTHZ_TIMEOUT)
+    let mut stream = connect_loopback(addresses, HEALTHZ_TIMEOUT, None)
         .map_err(|error| format!("failed to connect to managed sidecar {url}: {error}"))?;
     let address = stream.peer_addr().map_err(|error| error.to_string())?;
     stream
@@ -671,7 +662,7 @@ pub(crate) fn request_shutdown(
     stream
         .set_write_timeout(Some(HEALTHZ_TIMEOUT))
         .map_err(|error| format!("failed to configure sidecar shutdown write timeout: {error}"))?;
-    let key = cached_bootstrap_challenge_key()
+    let key = cached_bootstrap_challenge_key(None)
         .map_err(|error| format!("failed to load the Relay bootstrap challenge key: {error}"))?;
     let mut nonce = [0_u8; 32];
     SystemRandom::new()
@@ -732,7 +723,9 @@ pub(crate) fn request_shutdown(
     }
 }
 
-fn cached_bootstrap_challenge_key() -> Result<Arc<BootstrapChallengeKey>, String> {
+fn cached_bootstrap_challenge_key(
+    deadline: Option<Instant>,
+) -> Result<Arc<BootstrapChallengeKey>, String> {
     let state = crate::bootstrap::state::state_dir()?;
     let cache = CHALLENGE_KEY_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let mut cache = cache
@@ -741,7 +734,8 @@ fn cached_bootstrap_challenge_key() -> Result<Arc<BootstrapChallengeKey>, String
     if let Some(key) = cache.get(&state) {
         return Ok(Arc::clone(key));
     }
-    let key = Arc::new(BootstrapChallengeKey::load().map_err(|error| error.to_string())?);
+    let key =
+        Arc::new(BootstrapChallengeKey::load_until(deadline).map_err(|error| error.to_string())?);
     cache.insert(state, Arc::clone(&key));
     Ok(key)
 }
@@ -837,15 +831,52 @@ fn classify_health_response(
     (RelayHealth::Compatible, Some(instance_id.to_owned()))
 }
 
+/// Enforce a wall-clock budget even when the peer keeps making partial progress.
+struct DeadlineStream {
+    socket: TcpStream,
+    deadline: Option<Instant>,
+}
+
+fn remaining(deadline: Instant) -> std::io::Result<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|d| !d.is_zero())
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::TimedOut, "hook deadline elapsed"))
+}
+
+impl Read for DeadlineStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(deadline) = self.deadline {
+            self.socket.set_read_timeout(Some(remaining(deadline)?))?;
+        }
+        self.socket.read(buf)
+    }
+}
+
+impl Write for DeadlineStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if let Some(deadline) = self.deadline {
+            self.socket.set_write_timeout(Some(remaining(deadline)?))?;
+        }
+        self.socket.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.socket.flush()
+    }
+}
+
 fn connect_loopback(
     addresses: impl IntoIterator<Item = SocketAddr>,
     timeout: Duration,
+    deadline: Option<Instant>,
 ) -> std::io::Result<TcpStream> {
     let mut last_error = None;
     for address in addresses
         .into_iter()
         .filter(|address| address.ip().is_loopback())
     {
+        let timeout = deadline.map(remaining).transpose()?.unwrap_or(timeout);
         match TcpStream::connect_timeout(&address, timeout) {
             Ok(stream) => return Ok(stream),
             Err(error) => last_error = Some(error),

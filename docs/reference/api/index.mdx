@@ -1,31 +1,34 @@
 ---
-title: "APIs"
+title: "API Reference"
 description: "Find generated Python, Node.js, and Rust library references for public NeMo Relay symbols."
 position: 1
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
 
-Use the capability references for detailed API contracts and direct API examples:
+Use these references to look up capability contracts or public symbols in your
+language binding.
 
-- [Normalized codec content in C](/integrate-into-frameworks/provider-codecs#c-content-snapshots) and [Go](/integrate-into-frameworks/provider-codecs#go-content-snapshots)
-- [Observability](/reference/api/observability)
-- [Adaptive](/reference/api/adaptive)
-- [Model Pricing](/reference/api/model-pricing)
-- [Resource Metrics](/reference/api/resource-metrics)
+## Capability References
 
-Use the generated library references for symbol-level API documentation:
+Choose a capability for detailed contracts and direct API examples:
 
-- [Python Library Reference](/reference/api/python-library-reference)
-- [Node.js Library Reference](/reference/api/nodejs-library-reference)
-- [Rust Library Reference](/reference/api/rust-library-reference)
+<CardGroup cols={2}>
+<Card title="Observability" href="/reference/api/observability">
+Use direct exporter and subscriber APIs for events, trajectories, and traces.
+</Card>
+<Card title="Adaptive" href="/reference/api/adaptive">
+Look up manual adaptive runtime, Adaptive Cache Governor (ACG), and hints APIs.
+</Card>
+<Card title="Model Pricing" href="/reference/api/model-pricing">
+Look up catalog and resolver contracts, normalized token usage, and cost fields.
+</Card>
+<Card title="Resource Metrics" href="/reference/api/resource-metrics">
+Look up snapshot fields, units, collection contracts, and platform support.
+</Card>
+</CardGroup>
 
-For ownership, managed execution ordering, cleanup boundaries, middleware behavior,
-and support boundaries, start with [Concepts](/about-nemo-relay/concepts), the
-[Agent Runtime Primer](/about-nemo-relay/agent-runtime-primer), or the
-workflow-specific documentation path that matches the boundary you own.
+For normalized codec content, see the [C](/integrate-into-frameworks/provider-codecs#c-content-snapshots)
+and [Go](/integrate-into-frameworks/provider-codecs#go-content-snapshots) snapshot references.
 
-For resource collection setup and polling configuration, refer to the
-[Resource Metrics guide](/configure-plugins/resource-metrics). For snapshot fields
-and collection contracts, refer to the
-[Resource Metrics API reference](/reference/api/resource-metrics).
+## Language References

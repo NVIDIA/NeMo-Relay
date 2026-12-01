@@ -14,6 +14,17 @@ export interface ApplicationExecutionContext {
   data?: JsonObject;
 }
 
+/**
+ * Choose which middleware stages run for one call. Omitted fields run their stages.
+ * Relay still sanitizes event data, uses codecs, and handles call completion.
+ * Nested calls use their own options.
+ */
+export interface ExecutionOptions {
+  conditionalExecution?: boolean;
+  requestIntercepts?: boolean;
+  executionIntercepts?: boolean;
+}
+
 export type LlmRequestShape = {
   headers: JsonObject;
   content: Json;

@@ -54,23 +54,34 @@ use serde_json::json;
 
 /// Unknown payloads can hide a permission event. Block delivery failures by default.
 pub(crate) fn effective_fail_closed(policy: HookFailurePolicy, payload: Option<&[u8]>) -> bool {
+    if policy != HookFailurePolicy::Default {
+        return policy.fail_closed();
+    }
+    event_fail_closed(policy, payload.and_then(hook_event_name).as_deref())
+}
+
+fn event_fail_closed(policy: HookFailurePolicy, event: Option<&str>) -> bool {
     match policy {
         HookFailurePolicy::FailOpen => false,
         HookFailurePolicy::FailClosed => true,
-        HookFailurePolicy::Default => policy.fail_closed() || payload_requires_fail_closed(payload),
+        HookFailurePolicy::Default => {
+            policy.fail_closed() || event.is_none_or(event_requires_fail_closed)
+        }
     }
 }
 
 pub(crate) fn payload_requires_fail_closed(payload: Option<&[u8]>) -> bool {
     payload
-        .and_then(|payload| serde_json::from_slice::<serde_json::Value>(payload).ok())
-        .and_then(|payload| {
-            ["hook_event_name", "event_name", "event", "type"]
-                .into_iter()
-                .find_map(|name| payload.get(name).and_then(serde_json::Value::as_str))
-                .map(event_requires_fail_closed)
-        })
-        .unwrap_or(true)
+        .and_then(hook_event_name)
+        .as_deref()
+        .is_none_or(event_requires_fail_closed)
+}
+
+fn hook_event_name(payload: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(payload).ok()?;
+    ["hook_event_name", "event_name", "event", "type"]
+        .into_iter()
+        .find_map(|name| value.get(name)?.as_str().map(str::to_owned))
 }
 
 #[cfg(test)]
