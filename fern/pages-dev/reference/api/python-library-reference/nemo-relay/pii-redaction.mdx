@@ -89,6 +89,20 @@ def to_dict() -> JsonObject
 
 Serialize this local-model config to the canonical JSON object shape.
 
+### `DocumentTarget`
+
+JSON pointers and globs evaluated within one telemetry document.
+
+#### Methods
+
+##### `DocumentTarget`
+
+```python
+def DocumentTarget(document: Literal['llm.request.normalized', 'llm.request.provider', 'llm.response.normalized', 'llm.response.provider'], paths: list[str] = ..., globs: list[str] = ...) -> None
+```
+
+Create an instance.
+
 ### `PiiRedactionConfig`
 
 Canonical config document for the top-level PII redaction component.
@@ -98,7 +112,7 @@ Canonical config document for the top-level PII redaction component.
 ##### `PiiRedactionConfig`
 
 ```python
-def PiiRedactionConfig(version: int = ..., mode: Literal['builtin', 'local_model'] = ..., input: bool = ..., output: bool = ..., tool_input: bool = ..., tool_output: bool = ..., mark: bool = ..., priority: int = ..., codec: Literal['openai_chat', 'openai_responses', 'anthropic_messages', 'oci_genai', 'gemini_generate_content'] | str | None = ..., builtin: BuiltinConfig | None = ..., local: LocalModelConfig | None = ..., policy: ConfigPolicy = ...) -> None
+def PiiRedactionConfig(version: int = ..., mode: Literal['builtin', 'targeted', 'local_model'] = ..., input: bool = ..., output: bool = ..., tool_input: bool = ..., tool_output: bool = ..., mark: bool = ..., priority: int = ..., codec: Literal['openai_chat', 'openai_responses', 'anthropic_messages', 'oci_genai', 'gemini_generate_content'] | str | None = ..., builtin: BuiltinConfig | None = ..., local: LocalModelConfig | None = ..., policy: ConfigPolicy = ..., targets: list[DocumentTarget] = ...) -> None
 ```
 
 Create an instance.

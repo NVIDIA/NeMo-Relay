@@ -39,11 +39,34 @@ Response codecs normalize provider output into fields that subscribers can inspe
 | `message` | Primary assistant message content. |
 | `tool_calls` | Tool calls requested by the model. |
 | `finish_reason` | Normalized completion reason, such as `complete`, `length`, `tool_use`, or `content_filter`. |
+| `reasoning_parts` | Ordered provider-disclosed reasoning parts. Each has `type` (`text` or `summary`) and `text`. Absent from serialized annotations when empty. |
 | `usage` | Token accounting, including cache-read and cache-write counts when available. It can also include normalized `cost` when the provider reports cost or Relay can estimate it from known model pricing. |
 | `api_specific` | Provider-specific fields that do not fit the common model. |
 | `extra` | Additional unmodeled response fields. |
 
 Use these annotations for observability, export, and debugging. Keep business logic that changes the caller-visible response in the framework or provider adapter, not in the response codec.
+
+Built-in codecs expose disclosed reasoning from the following provider fields.
+
+| Codec | Sources for `reasoning_parts` |
+| --- | --- |
+| OpenAI Chat | The first choice's message-level `reasoning_content` and `reasoning` strings, in that order. |
+| Anthropic Messages | The `thinking` text of each `thinking` content block. |
+| OpenAI Responses | Text on reasoning output items, their content parts, and their summary parts. |
+| Gemini generateContent | Text from parts marked `thought: true` in the first candidate. |
+| OCI GenAI | `reasoningContent` and `THINKING` parts on GENERIC and COHEREV2 messages. |
+
+Built-in codecs also recognize the legacy top-level `reasoning` string used by
+ATIF. The normalized field contains disclosed text. Signatures, opaque
+encrypted blocks, and reasoning configuration stay in their provider-specific
+locations. A provider extension named `reasoning_parts` remains available on
+the provider body. Relay reserves that name on the annotation.
+
+Custom Rust codecs can support explicit normalized PII targets by implementing
+`covers_normalized_input` or `covers_normalized_output` together with the
+corresponding edit method. Return true only for shapes where the codec can
+map edits to every modeled source. A provider-document target can address an
+extension directly even when the codec has no editing capability.
 
 OpenAI Chat's structured `message.refusal` and OpenAI Responses' `refusal`
 content blocks are normalized as `ContentPart::Refusal` entries in `message`.

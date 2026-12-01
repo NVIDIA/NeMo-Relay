@@ -41,6 +41,7 @@ Typed worker contract introduced alongside the legacy API.
 - [plugin_worker_service_client](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client): Generated client implementations.
 - [plugin_worker_service_server](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_server): Generated server implementations.
 - [read_diagnostic_page_response](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response): Nested message and enum types in `ReadDiagnosticPageResponse`.
+- [reasoning_part](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/reasoning_part): Nested message and enum types in `ReasoningPart`.
 - [register_response](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/register_response): Nested message and enum types in `RegisterResponse`.
 - [relay_diagnostics_service_client](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client): Generated client implementations.
 - [relay_diagnostics_service_server](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_server): Generated server implementations.
@@ -214,6 +215,7 @@ Typed worker contract introduced alongside the legacy API.
 - [PushScopeResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-pushscoperesponse): Returns the host-owned handle needed to close the newly pushed scope.
 - [ReadDiagnosticPageRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-readdiagnosticpagerequest): Requests snapshot evidence only under the activation's separately granted read authority.
 - [ReadDiagnosticPageResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-readdiagnosticpageresponse): Returns snapshot evidence or a portable domain read failure; transport failures use gRPC status.
+- [ReasoningPart](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-reasoningpart): One provider-disclosed reasoning part.
 - [RegisterConditionalMiddlewareGuardrailRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerconditionalmiddlewareguardrailrequest): Installs an activation-owned conditional middleware guardrail.
 - [RegisterConditionalMiddlewareGuardrailResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerconditionalmiddlewareguardrailresponse): Returns the opaque handle for the newly installed conditional guardrail.
 - [RegisterRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerrequest): Registration is idempotent for the same semantic config within an activation. Concurrent repeats install once; changed config fails with FAILED_PRECONDITION.

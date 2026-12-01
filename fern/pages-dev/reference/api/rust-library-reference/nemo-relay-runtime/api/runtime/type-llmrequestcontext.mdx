@@ -18,6 +18,10 @@ This is the same context passed to request sanitizers. The alias keeps the execu
 
 ## Aliased Type
 
-```rust
-pub struct LlmRequestContext { /* private fields */ }
-```
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct LlmRequestContext &#123;\n    pub annotation_refresh: <a href=\"callbacks/struct-annotationrefresh\">AnnotationRefresh</a>,\n    /* private fields */\n&#125;"}} /></pre>
+
+## Fields
+
+### `annotation_refresh: AnnotationRefresh`
+
+Controls reuse of a supplied telemetry annotation for this payload.
