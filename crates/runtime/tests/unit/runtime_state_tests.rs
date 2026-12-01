@@ -528,3 +528,57 @@ async fn request_intercept_content_rewrites_are_allowed_only_without_an_active_c
         }
     }
 }
+
+#[tokio::test]
+async fn event_sanitizer_output_past_the_nesting_limit_clears_fields() {
+    use nemo_relay_types::MAX_JSON_DEPTH;
+    let nested = |levels: usize| (1..levels).fold(json!([]), |value, _| json!([value]));
+    let event = |data: Json| {
+        Event::Mark(MarkEvent::new(
+            BaseEvent::builder()
+                .name("nested-event")
+                .data(data)
+                .metadata(json!({"kept": true}))
+                .build(),
+            None,
+            None,
+        ))
+    };
+    let passthrough: EventSanitizeFn = Arc::new(|_, fields| Box::pin(async move { Ok(fields) }));
+    let enveloped = json!({"headers": {}, "content": nested(MAX_JSON_DEPTH)});
+
+    let kept = NemoRelayContextState::event_sanitize_snapshot_chain(
+        event(enveloped.clone()),
+        &[RegistryRecord::new("passthrough", 0, passthrough.clone())],
+    )
+    .await;
+    assert_eq!(kept.data(), Some(&enveloped));
+
+    for (data, metadata) in [
+        (json!({"content": nested(MAX_JSON_DEPTH + 1)}), json!({})),
+        (json!({}), nested(MAX_JSON_DEPTH + 1)),
+    ] {
+        let deepening: EventSanitizeFn = Arc::new(move |_, mut fields| {
+            fields.data = Some(data.clone());
+            fields.metadata = Some(metadata.clone());
+            Box::pin(async move { Ok(fields) })
+        });
+        let later_called = Arc::new(AtomicBool::new(false));
+        let later_called_by_callback = Arc::clone(&later_called);
+        let later: EventSanitizeFn = Arc::new(move |_, fields| {
+            later_called_by_callback.store(true, Ordering::Release);
+            Box::pin(async move { Ok(fields) })
+        });
+        let cleared = NemoRelayContextState::event_sanitize_snapshot_chain(
+            event(json!({"event": "preserved"})),
+            &[
+                RegistryRecord::new("deepening", 0, deepening),
+                RegistryRecord::new("later", -1, later),
+            ],
+        )
+        .await;
+        assert_eq!(cleared.data(), None);
+        assert_eq!(cleared.metadata(), None);
+        assert!(!later_called.load(Ordering::Acquire));
+    }
+}

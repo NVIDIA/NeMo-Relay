@@ -1020,9 +1020,13 @@ impl NemoRelayContextState {
             let callback = Arc::clone(&entry.payload);
             let context = Arc::new(event);
             let callback_context = Arc::clone(&context);
-            let outcome = AssertUnwindSafe(async move { callback(callback_context, fields).await })
-                .catch_unwind()
-                .await;
+            let outcome = AssertUnwindSafe(async move {
+                let mut fields = callback(callback_context, fields).await?;
+                enforce_sanitized_field_depth(&mut fields)?;
+                Ok::<_, FlowError>(fields)
+            })
+            .catch_unwind()
+            .await;
             event = Arc::try_unwrap(context).unwrap_or_else(|context| (*context).clone());
             match outcome {
                 Ok(Ok(fields)) => event.apply_sanitize_fields(fields),
@@ -1980,6 +1984,16 @@ impl NemoRelayContextState {
         }
         next
     }
+}
+
+fn enforce_sanitized_field_depth(fields: &mut EventSanitizeFields) -> crate::error::Result<()> {
+    let mut roots = match &mut fields.data {
+        Some(Json::Object(entries)) => entries.values_mut().collect(),
+        Some(data) => vec![data],
+        None => Vec::new(),
+    };
+    roots.extend(&mut fields.metadata);
+    enforce_json_depth(roots)
 }
 
 fn validate_event_metadata_attributes(attributes: &BTreeMap<String, Json>) -> Result<(), String> {
