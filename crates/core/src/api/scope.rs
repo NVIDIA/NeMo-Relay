@@ -286,6 +286,7 @@ pub fn push_scope(params: PushScopeParams<'_>) -> Result<ScopeHandle> {
             .read()
             .map_err(|error| scope_stack_lock_error(error, "push"))?;
         let scope_subscribers = scope_guard.collect_scope_local_subscribers();
+        drop(scope_guard);
         let subscribers = snapshot_event_subscribers(scope_subscribers)?;
         let context = global_context();
         let state = context
@@ -381,9 +382,10 @@ fn pop_scope_inner(
             }
             return Err(FlowError::NotFound("scope handle not found".into()));
         }
-        let scope_subscribers = scope_guard.collect_scope_local_subscribers();
-        let subscribers = snapshot_event_subscribers(scope_subscribers)?;
         let scope = top.clone();
+        let scope_subscribers = scope_guard.collect_scope_local_subscribers();
+        drop(scope_guard);
+        let subscribers = snapshot_event_subscribers(scope_subscribers)?;
         let context = global_context();
         let state = context
             .read()
@@ -603,12 +605,13 @@ pub(crate) fn metric_on_scope_stack(
     let data = serde_json::to_value(envelope).map_err(|error| {
         FlowError::InvalidArgument(format!("metric envelope could not be serialized: {error}"))
     })?;
-    let subscribers = {
+    let scope_subscribers = {
         let guard = target_scope_stack
             .read()
             .map_err(|error| scope_stack_lock_error(error, "metric"))?;
-        snapshot_event_subscribers(guard.collect_scope_local_subscribers())?
+        guard.collect_scope_local_subscribers()
     };
+    let subscribers = snapshot_event_subscribers(scope_subscribers)?;
     let event = {
         let context = global_context();
         let state = context

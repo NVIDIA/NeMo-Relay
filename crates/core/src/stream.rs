@@ -198,6 +198,7 @@ impl LlmStreamWrapper {
             let scope_stack = current_scope_stack();
             let scope_guard = scope_stack.read().expect("scope stack lock poisoned");
             let scope_subscribers = scope_guard.collect_scope_local_subscribers();
+            drop(scope_guard);
             let context = global_context();
             context
                 .read()
