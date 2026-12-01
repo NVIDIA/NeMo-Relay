@@ -1017,12 +1017,14 @@ impl NemoRelayContextState {
     ) -> Event {
         for entry in entries {
             let fields = event.sanitize_fields();
+            let request_envelope = event.scope_type() == Some(ScopeType::Llm)
+                && event.scope_category() == Some(ScopeCategory::Start);
             let callback = Arc::clone(&entry.payload);
             let context = Arc::new(event);
             let callback_context = Arc::clone(&context);
             let outcome = AssertUnwindSafe(async move {
                 let mut fields = callback(callback_context, fields).await?;
-                enforce_sanitized_field_depth(&mut fields)?;
+                enforce_sanitized_field_depth(&mut fields, request_envelope)?;
                 Ok::<_, FlowError>(fields)
             })
             .catch_unwind()
@@ -1986,13 +1988,20 @@ impl NemoRelayContextState {
     }
 }
 
-fn enforce_sanitized_field_depth(fields: &mut EventSanitizeFields) -> crate::error::Result<()> {
+fn enforce_sanitized_field_depth(
+    fields: &mut EventSanitizeFields,
+    request_envelope: bool,
+) -> crate::error::Result<()> {
     let mut roots = match &mut fields.data {
-        Some(Json::Object(entries)) => entries.values_mut().collect(),
+        Some(Json::Object(entries)) if request_envelope => entries.values_mut().collect(),
         Some(data) => vec![data],
         None => Vec::new(),
     };
     roots.extend(&mut fields.metadata);
+    if let Some(profile) = &mut fields.category_profile {
+        roots.extend(&mut profile.tool_result_annotation);
+        roots.extend(profile.extra.values_mut());
+    }
     enforce_json_depth(roots)
 }
 

@@ -533,34 +533,63 @@ async fn request_intercept_content_rewrites_are_allowed_only_without_an_active_c
 async fn event_sanitizer_output_past_the_nesting_limit_clears_fields() {
     use nemo_relay_types::MAX_JSON_DEPTH;
     let nested = |levels: usize| (1..levels).fold(json!([]), |value, _| json!([value]));
-    let event = |data: Json| {
-        Event::Mark(MarkEvent::new(
-            BaseEvent::builder()
-                .name("nested-event")
-                .data(data)
-                .metadata(json!({"kept": true}))
-                .build(),
-            None,
-            None,
-        ))
+    let base = |data: Json| {
+        BaseEvent::builder()
+            .name("nested-event")
+            .data(data)
+            .metadata(json!({"kept": true}))
+            .build()
     };
+    let mark = |data: Json| Event::Mark(MarkEvent::new(base(data), None, None));
     let passthrough: EventSanitizeFn = Arc::new(|_, fields| Box::pin(async move { Ok(fields) }));
-    let enveloped = json!({"headers": {}, "content": nested(MAX_JSON_DEPTH)});
+    let request = json!({"headers": {}, "content": nested(MAX_JSON_DEPTH)});
+    let llm_start = Event::Scope(ScopeEvent::new(
+        base(request.clone()),
+        ScopeCategory::Start,
+        vec![],
+        EventCategory::llm(),
+        None,
+    ));
 
     let kept = NemoRelayContextState::event_sanitize_snapshot_chain(
-        event(enveloped.clone()),
+        llm_start,
         &[RegistryRecord::new("passthrough", 0, passthrough.clone())],
     )
     .await;
-    assert_eq!(kept.data(), Some(&enveloped));
+    assert_eq!(kept.data(), Some(&request));
+    let kept = NemoRelayContextState::event_sanitize_snapshot_chain(
+        mark(nested(MAX_JSON_DEPTH)),
+        &[RegistryRecord::new("passthrough", 0, passthrough)],
+    )
+    .await;
+    assert_eq!(kept.data(), Some(&nested(MAX_JSON_DEPTH)));
 
-    for (data, metadata) in [
-        (json!({"content": nested(MAX_JSON_DEPTH + 1)}), json!({})),
-        (json!({}), nested(MAX_JSON_DEPTH + 1)),
+    let annotated = |annotation: Json| CategoryProfile {
+        tool_result_annotation: Some(annotation),
+        ..CategoryProfile::default()
+    };
+    let extra = |value: Json| CategoryProfile {
+        extra: BTreeMap::from([("nested".to_owned(), value)]),
+        ..CategoryProfile::default()
+    };
+    for (data, metadata, profile) in [
+        (json!({"nested": nested(MAX_JSON_DEPTH)}), json!({}), None),
+        (json!({}), nested(MAX_JSON_DEPTH + 1), None),
+        (
+            json!({}),
+            json!({}),
+            Some(annotated(nested(MAX_JSON_DEPTH + 1))),
+        ),
+        (
+            json!({}),
+            json!({}),
+            Some(extra(nested(MAX_JSON_DEPTH + 1))),
+        ),
     ] {
         let deepening: EventSanitizeFn = Arc::new(move |_, mut fields| {
             fields.data = Some(data.clone());
             fields.metadata = Some(metadata.clone());
+            fields.category_profile = profile.clone();
             Box::pin(async move { Ok(fields) })
         });
         let later_called = Arc::new(AtomicBool::new(false));
@@ -570,7 +599,7 @@ async fn event_sanitizer_output_past_the_nesting_limit_clears_fields() {
             Box::pin(async move { Ok(fields) })
         });
         let cleared = NemoRelayContextState::event_sanitize_snapshot_chain(
-            event(json!({"event": "preserved"})),
+            mark(json!({"event": "preserved"})),
             &[
                 RegistryRecord::new("deepening", 0, deepening),
                 RegistryRecord::new("later", -1, later),
