@@ -22,7 +22,7 @@ static NATIVE_ENTRIES: NativeEntries = NativeEntries::new();
 
 #[cfg(unix)]
 thread_local! {
-    static HELD_ENTRY: Cell<Option<Admission>> = const { Cell::new(None) };
+    static HOLDS_ENTRY: Cell<bool> = const { Cell::new(false) };
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -146,17 +146,15 @@ impl Entries {
     }
 
     #[cfg(unix)]
-    fn forked(self, held: Option<Admission>) -> Self {
-        let active = u32::from(held.is_some());
-        match self.phase {
-            Phase::Open => Self {
-                phase: Phase::Open,
-                active,
-                remaining: 0,
-            },
-            Phase::Draining | Phase::Closed => {
-                Self::draining(active, u32::from(held == Some(Admission::BeforeDrain)))
-            }
+    fn forked(self, holds_entry: bool) -> Self {
+        let phase = match self.phase {
+            Phase::Open => Phase::Open,
+            Phase::Draining | Phase::Closed => Phase::Closed,
+        };
+        Self {
+            phase,
+            active: u32::from(holds_entry),
+            remaining: 0,
         }
     }
 }
@@ -205,7 +203,8 @@ impl NativeEntries {
 
     fn release(&self, admission: Admission) {
         let previous = self.transition(|entries| entries.released(admission));
-        if previous.released(admission).phase == Phase::Closed {
+        if previous.phase == Phase::Draining && previous.released(admission).phase == Phase::Closed
+        {
             drop(self.lock.lock().unwrap_or_else(PoisonError::into_inner));
             self.closed.notify_all();
         }
@@ -220,6 +219,9 @@ impl NativeEntries {
     }
 
     fn wait_closed(&self) {
+        if self.load().phase == Phase::Closed {
+            return;
+        }
         let guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let _guard = self
             .closed
@@ -228,9 +230,9 @@ impl NativeEntries {
     }
 
     #[cfg(unix)]
-    fn reset_after_fork(&self, held: Option<Admission>) {
+    fn reset_after_fork(&self, holds_entry: bool) {
         self.state
-            .store(self.load().forked(held).encode(), Ordering::Release);
+            .store(self.load().forked(holds_entry).encode(), Ordering::Release);
     }
 }
 
@@ -240,7 +242,7 @@ impl Entry {
     fn admit() -> Option<Self> {
         let admission = NATIVE_ENTRIES.admit()?;
         #[cfg(unix)]
-        HELD_ENTRY.set(Some(admission));
+        HOLDS_ENTRY.set(true);
         Some(Self(admission))
     }
 }
@@ -248,7 +250,7 @@ impl Entry {
 impl Drop for Entry {
     fn drop(&mut self) {
         #[cfg(unix)]
-        HELD_ENTRY.set(None);
+        HOLDS_ENTRY.set(false);
         NATIVE_ENTRIES.release(self.0);
     }
 }
@@ -291,7 +293,7 @@ fn close_native_entries(py: Python<'_>) {
 #[cfg(unix)]
 #[pyfunction]
 fn reset_native_entries() {
-    NATIVE_ENTRIES.reset_after_fork(HELD_ENTRY.get());
+    NATIVE_ENTRIES.reset_after_fork(HOLDS_ENTRY.get());
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

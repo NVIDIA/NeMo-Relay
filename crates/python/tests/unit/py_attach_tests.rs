@@ -64,7 +64,7 @@ fn fork_reset_discards_calls_from_other_threads() {
     let entries = NativeEntries::new();
     entries.admit().expect("open entries admit calls");
 
-    entries.reset_after_fork(None);
+    entries.reset_after_fork(false);
 
     assert_eq!(
         entries.load(),
@@ -83,7 +83,7 @@ fn fork_reset_keeps_the_forking_threads_call() {
     let forking = entries.admit().expect("open entries admit calls");
     entries.admit().expect("open entries admit calls");
 
-    entries.reset_after_fork(Some(forking));
+    entries.reset_after_fork(true);
     entries.release(forking);
 
     assert_eq!(
@@ -99,22 +99,35 @@ fn fork_reset_keeps_the_forking_threads_call() {
 
 #[cfg(unix)]
 #[test]
-fn fork_reset_while_draining_waits_for_the_forking_threads_call() {
+fn fork_reset_while_draining_closes_without_the_inherited_lock() {
     let entries = NativeEntries::new();
     let forking = entries.admit().expect("open entries admit calls");
     entries.admit().expect("open entries admit calls");
     entries.close();
+    let inherited = entries.lock.lock().unwrap_or_else(PoisonError::into_inner);
 
-    entries.reset_after_fork(Some(forking));
+    entries.reset_after_fork(true);
+    let reset = entries.load();
+    let (finished, completion) = std::sync::mpsc::channel();
+    let completed = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            entries.release(forking);
+            entries.wait_closed();
+            finished.send(()).expect("test waits for completion");
+        });
+        let completed = completion.recv_timeout(std::time::Duration::from_secs(5));
+        drop(inherited);
+        completed
+    });
 
     assert_eq!(
-        entries.load(),
+        reset,
         Entries {
-            phase: Phase::Draining,
+            phase: Phase::Closed,
             active: 1,
-            remaining: 1,
+            remaining: 0,
         }
     );
-    entries.release(forking);
-    assert_eq!(entries.load().phase, Phase::Closed);
+    assert_eq!(completed, Ok(()));
+    assert_eq!(entries.admit(), None);
 }
