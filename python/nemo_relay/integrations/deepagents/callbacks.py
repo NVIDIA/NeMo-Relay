@@ -91,14 +91,19 @@ class NemoRelayDeepAgentsCallbackHandler(LangGraphNemoRelayCallbackHandler):
     def _emit_graph_mark(self, name: str, data: dict[str, Any]) -> None:
         key = self._graph_event_key(data)
         if name == "Graph Interrupt" and self._has_hitl_interrupt(data):
-            self._hitl_interrupts.add(key)
+            with self._lock:
+                self._hitl_interrupts.add(key)
             self._emit_human_in_the_loop_mark(name, "interrupt", data)
             return
 
-        if name == "Graph Resume" and key in self._hitl_interrupts:
-            self._hitl_interrupts.discard(key)
-            self._emit_human_in_the_loop_mark(name, "resume", data)
-            return
+        if name == "Graph Resume":
+            with self._lock:
+                matched = key in self._hitl_interrupts
+                if matched:
+                    self._hitl_interrupts.discard(key)
+            if matched:
+                self._emit_human_in_the_loop_mark(name, "resume", data)
+                return
 
         super()._emit_graph_mark(name, data)
 
