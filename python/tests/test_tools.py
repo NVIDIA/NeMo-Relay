@@ -145,6 +145,43 @@ class TestTools:
         assert completed.returncode == 0, completed.stderr
         assert completed.stdout.splitlines()[-1] == "delivered"
 
+    def test_async_call_after_interpreter_shutdown_raises(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import atexit
+
+            def call_after_shutdown():
+                from nemo_relay import ToolExecutionResult, tools
+
+                async def lookup(_args):
+                    return ToolExecutionResult({"ok": True})
+
+                async def main():
+                    try:
+                        await tools.execute("lookup_ticket", {"id": "x"}, lookup)
+                    except RuntimeError as error:
+                        print(error, flush=True)
+
+                asyncio.run(main())
+
+            atexit.register(call_after_shutdown)
+
+            import nemo_relay
+
+            print("main done", flush=True)
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["main done", "Python interpreter is shutting down"]
+
     def test_call_end_preserves_result_annotation(self, subscribed_events: list[Event]) -> None:
         handle = tools.call("manual_annotated_tool", {"input": "data"})
         tools.call_end(

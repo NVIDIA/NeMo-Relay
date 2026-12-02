@@ -58,7 +58,7 @@ use crate::convert::{
     flow_error_to_py_err, json_to_py, opt_py_to_json, opt_py_to_timestamp,
     py_application_execution_context, py_to_json, py_tool_arguments_to_json,
 };
-use crate::py_attach::{attach, try_attach};
+use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 use crate::py_callable;
 use crate::py_types::{
     PyAnnotatedLLMResponse, PyAnthropicMessagesCodec, PyExecutionOptions,
@@ -253,6 +253,7 @@ where
     F: Future<Output = PyResult<T>> + Send + 'static,
     T: for<'a> IntoPyObject<'a> + Send + 'static,
 {
+    ensure_native_delivery()?;
     let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
     let event_loop = locals.event_loop(py).unbind();
     let python_future = event_loop.bind(py).call_method0("create_future")?.unbind();

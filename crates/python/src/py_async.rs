@@ -16,7 +16,7 @@ use std::task::{Context, Poll, Wake, Waker};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 
-use crate::py_attach::{attach, try_attach};
+use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 
 type PythonFuture = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>;
 
@@ -260,6 +260,7 @@ where
     F: Future<Output = PyResult<T>> + Send + 'static,
     T: for<'a> IntoPyObject<'a> + Send + 'static,
 {
+    ensure_native_delivery()?;
     let event_loop = locals.event_loop(py).unbind();
     let future = pyo3_async_runtimes::tokio::scope(locals, async move {
         let value = future.await?;

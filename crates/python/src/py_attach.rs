@@ -211,6 +211,10 @@ impl NativeEntries {
         }
     }
 
+    fn admits(&self) -> bool {
+        self.load().admitted().is_some()
+    }
+
     fn close(&self) {
         self.transition(Entries::closing);
     }
@@ -269,6 +273,13 @@ where
     E: From<InterpreterShutdown>,
 {
     try_attach(f).unwrap_or_else(|| Err(InterpreterShutdown.into()))
+}
+
+pub(crate) fn ensure_native_delivery() -> Result<(), InterpreterShutdown> {
+    NATIVE_ENTRIES
+        .admits()
+        .then_some(())
+        .ok_or(InterpreterShutdown)
 }
 
 #[pyfunction]
