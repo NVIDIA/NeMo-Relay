@@ -116,15 +116,11 @@ fn register_conditional_middleware_guardrail(
         kinds,
         registration_name,
         Arc::new(move |kinds, effective_name| {
-            attach(|py| {
+            py_callable::conditional_middleware_guardrail_decision(|py| {
                 let python_kinds = PySet::new(py, kinds.iter().map(|kind| kind.as_str()))?;
                 guardrail
                     .call1(py, (python_kinds, effective_name))?
                     .extract::<Option<String>>(py)
-            })
-            .unwrap_or_else(|error| {
-                try_attach(|py| error.print(py));
-                None
             })
         }),
     )

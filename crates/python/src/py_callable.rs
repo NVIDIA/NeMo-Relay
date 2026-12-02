@@ -2019,6 +2019,24 @@ pub fn wrap_py_event_subscriber(py_fn: Py<PyAny>) -> EventSubscriberFn {
     })
 }
 
+pub(crate) fn conditional_middleware_guardrail_decision<F>(decide: F) -> Option<String>
+where
+    F: for<'py> FnOnce(Python<'py>) -> PyResult<Option<String>>,
+{
+    try_attach(|py| {
+        decide(py).unwrap_or_else(|error| {
+            error.print(py);
+            None
+        })
+    })
+    .unwrap_or_else(|| {
+        eprintln!(
+            "nemo_relay: Python conditional middleware guardrail failed open: {InterpreterShutdown}"
+        );
+        None
+    })
+}
+
 fn prepare_event_sanitizer_invocation<'py>(
     py: Python<'py>,
     publication_context: Option<&PythonPublicationContext>,

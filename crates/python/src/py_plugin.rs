@@ -53,8 +53,9 @@ use {
 use crate::convert::{json_to_py, py_to_json};
 use crate::py_attach::{InterpreterShutdown, attach, try_attach};
 use crate::py_callable::{
-    wrap_py_event_metadata_injector_fn, wrap_py_event_sanitize_fn, wrap_py_event_subscriber,
-    wrap_py_llm_conditional_fn, wrap_py_llm_exec_intercept_fn, wrap_py_llm_request_intercept_fn,
+    conditional_middleware_guardrail_decision, wrap_py_event_metadata_injector_fn,
+    wrap_py_event_sanitize_fn, wrap_py_event_subscriber, wrap_py_llm_conditional_fn,
+    wrap_py_llm_exec_intercept_fn, wrap_py_llm_request_intercept_fn,
     wrap_py_llm_sanitize_request_fn, wrap_py_llm_sanitize_response_fn,
     wrap_py_llm_stream_exec_intercept_fn, wrap_py_tool_conditional_fn,
     wrap_py_tool_exec_intercept_fn, wrap_py_tool_fn, wrap_py_tool_request_intercept_fn,
@@ -283,7 +284,7 @@ impl PyPluginContext {
                     kinds,
                     &registration_name,
                     Arc::new(move |kinds, effective_name| {
-                        attach(|py| {
+                        conditional_middleware_guardrail_decision(|py| {
                             let registration_kind = py
                                 .import("nemo_relay.runtime_registrations")?
                                 .getattr("RuntimeRegistrationKind")?;
@@ -294,10 +295,6 @@ impl PyPluginContext {
                             guardrail
                                 .call1(py, (python_kinds, effective_name))?
                                 .extract::<Option<String>>(py)
-                        })
-                        .unwrap_or_else(|error| {
-                            try_attach(|py| error.print(py));
-                            None
                         })
                     }),
                 )
