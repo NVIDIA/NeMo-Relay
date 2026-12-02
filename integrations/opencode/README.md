@@ -51,8 +51,9 @@ configuration, as for any Relay host.
   body, or its outbound WebSocket frame, for example to mask secrets. How OpenCode reports a block
   depends on the transport:
   - Over HTTP, where OpenCode's `http.request` hook accepts a `response`, the plugin answers with an
-    HTTP 403 policy error that OpenCode reports as a provider error. Older OpenCode versions offer no
-    way to answer a request, so the plugin fails it instead, which OpenCode reports as a session error.
+    HTTP 403 content-policy error, which OpenCode reports as a content-policy refusal. Older OpenCode
+    versions offer no way to answer a request, so the plugin fails it instead, which OpenCode reports
+    as a session error.
   - Over WebSocket, OpenCode's hooks cannot answer a request either, so OpenCode reports a generic
     stream failure. Set `"transport": "http"` on providers whose blocked requests should end with the
     policy reason.

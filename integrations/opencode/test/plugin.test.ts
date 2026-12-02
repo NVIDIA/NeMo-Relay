@@ -627,7 +627,7 @@ secret = "sk-live-"
       assert.deepEqual(yield* Effect.promise(() => answered.response!.json()), {
         error: {
           message: 'Blocked by NeMo Relay policy: the request contains a secret',
-          type: 'policy_violation',
+          type: 'content_policy_violation',
           code: 'nemo_relay_policy',
         },
       });
