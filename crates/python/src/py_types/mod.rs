@@ -145,6 +145,7 @@ fn register_runtime_types(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyLlmStream>()?;
     m.add_class::<PyScopeAttributes>()?;
     m.add_class::<PyToolAttributes>()?;
+    m.add_class::<PyToolInterruption>()?;
     m.add_class::<PyLLMAttributes>()?;
     m.add_class::<PyScopeType>()?;
     m.add_class::<PyScopeHandle>()?;

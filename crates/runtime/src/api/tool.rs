@@ -888,6 +888,18 @@ impl Drop for ManagedToolCompletion {
 /// When execution fails after the start event has been emitted, the runtime
 /// still emits a tool-end event without an output payload.
 pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExecutionResult> {
+    tool_call_execute_with_interruption(params, None).await
+}
+
+/// Run [`tool_call_execute`], recording a failed call as `UNSET` once `interrupted` is set.
+///
+/// This is an internal seam for Relay-owned integrations whose tools pause execution by
+/// raising, such as a LangGraph interrupt. Public callers should use [`tool_call_execute`].
+#[doc(hidden)]
+pub async fn tool_call_execute_with_interruption(
+    params: ToolCallExecuteParams,
+    interrupted: Option<Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<ToolExecutionResult> {
     let ToolCallExecuteParams {
         name,
         mut args,
@@ -1085,7 +1097,14 @@ pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExec
             Ok(execution_result)
         }
         Err(error) => {
-            let end_metadata = metadata_with_otel_error(metadata, &error);
+            let end_metadata = if interrupted
+                .as_ref()
+                .is_some_and(|interrupted| interrupted.load(std::sync::atomic::Ordering::SeqCst))
+            {
+                metadata_with_otel_status(metadata, "UNSET", None)
+            } else {
+                metadata_with_otel_error(metadata, &error)
+            };
             let _ = emit_tool_end_without_output(
                 &handle,
                 end_metadata,

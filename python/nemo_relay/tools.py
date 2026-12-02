@@ -33,6 +33,7 @@ from nemo_relay._native import (
     ToolAttributes,
     ToolExecutionResult,
     ToolHandle,
+    ToolInterruption,
 )
 from nemo_relay._native import (
     tool_call as _native_tool_call,
@@ -167,6 +168,7 @@ def execute(
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
     execution_context: ApplicationExecutionContext | None = None,
+    _interruption: ToolInterruption | None = None,
 ) -> Awaitable[ToolExecutionResult[Json]]:
     """Run a tool through the managed middleware pipeline.
 
@@ -249,6 +251,7 @@ def execute(
         tool_call_id=tool_call_id,
         execution_options=execution_options,
         execution_context=execution_context,
+        interruption=_interruption,
     )
 
 

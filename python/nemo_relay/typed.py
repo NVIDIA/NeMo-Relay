@@ -54,6 +54,7 @@ from nemo_relay._native import (
     ScopeHandle,
     ToolAttributes,
     ToolExecutionResult,
+    ToolInterruption,
 )
 from nemo_relay._tool_result import TOOL_RESULT_SCHEMA, projected_tool_result
 from nemo_relay.codecs import LlmCodec, LlmResponseCodec
@@ -525,6 +526,7 @@ async def tool_execute(
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
     execution_context: ApplicationExecutionContext | None = None,
+    _interruption: ToolInterruption | None = None,
 ) -> ToolExecutionResult[TResult]: ...
 
 
@@ -543,6 +545,7 @@ async def tool_execute(
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
     execution_context: ApplicationExecutionContext | None = None,
+    _interruption: ToolInterruption | None = None,
 ) -> ToolExecutionResult[TResult]: ...
 
 
@@ -560,6 +563,7 @@ async def tool_execute(
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
     execution_context: ApplicationExecutionContext | None = None,
+    _interruption: ToolInterruption | None = None,
 ) -> ToolExecutionResult[TResult]:
     """Run ``nemo_relay.tools.execute`` with typed arguments and results.
 
@@ -643,6 +647,7 @@ async def tool_execute(
         tool_call_id=tool_call_id,
         execution_options=execution_options,
         execution_context=execution_context,
+        _interruption=_interruption,
     )
     return ToolExecutionResult(result_codec.from_json(json_result.result), json_result.annotation)
 
