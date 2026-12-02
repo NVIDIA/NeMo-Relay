@@ -4641,7 +4641,7 @@ async fn gateway_rejects_responses_streams_without_final_events() {
             .await
             .unwrap();
         if body.is_empty() {
-            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
             let error_body = response.into_body().collect().await.unwrap().to_bytes();
             let error: Value = serde_json::from_slice(&error_body).unwrap();
             assert!(
@@ -6594,9 +6594,8 @@ async fn gateway_surfaces_post_upstream_intercept_rejection_instead_of_relaying_
     );
     assert_eq!(
         response.status(),
-        StatusCode::BAD_REQUEST,
-        "a rejection after upstream success must surface as the translated \
-         runtime error, not a relay of the upstream body"
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "an intercept failure after upstream success must surface as a server error"
     );
     let body: Value = response.json().await.unwrap();
     assert_eq!(body["error"]["type"], json!("nemo_relay_gateway_error"));

@@ -1379,7 +1379,11 @@ async fn callback_helpers_cover_worker_response_edges() {
     let error = callback
         .invoke_subscriber("subscriber_error", &event)
         .expect_err("subscriber worker error should surface");
-    assert!(error.to_string().contains("worker.failed: boom"));
+    assert!(
+        error
+            .to_string()
+            .contains("worker.failed: Reported by plugin 'fixture_worker': boom")
+    );
 
     let error = callback
         .invoke_subscriber("subscriber_unexpected", &event)
@@ -1443,7 +1447,11 @@ async fn callback_helpers_cover_worker_response_edges() {
         .invoke_llm_request_intercept("llm_intercept_error", "model", valid_llm_request(), None)
         .await
         .expect_err("LLM intercept worker error should surface");
-    assert!(error.to_string().contains("worker.failed: boom"));
+    assert!(
+        error
+            .to_string()
+            .contains("worker.failed: Reported by plugin 'fixture_worker': boom")
+    );
 
     let error = callback
         .invoke_tool_execution(
@@ -1719,7 +1727,11 @@ async fn llm_worker_codec_capabilities_are_active_only_during_sanitizer_invocati
         )
         .await
         .expect_err("worker sanitizer error must surface");
-    assert!(error.to_string().contains("worker.failed: boom"));
+    assert!(
+        error
+            .to_string()
+            .contains("worker.failed: Reported by plugin 'fixture_worker': boom")
+    );
 
     let seen = seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 2);
@@ -3029,7 +3041,11 @@ async fn terminal_worker_stream_error_releases_resources_while_host_stream_is_re
     .expect("worker error should arrive promptly")
     .expect("worker stream should yield its terminal error")
     .expect_err("worker error should remain an error");
-    assert!(error.to_string().contains("worker.failed"));
+    assert!(
+        error
+            .to_string()
+            .contains("worker.failed: Reported by plugin 'fixture_worker': boom")
+    );
     fixture.stream.as_mut().unwrap().close().await.unwrap();
     let cancellation = fixture
         .cancel_rx
@@ -5565,33 +5581,32 @@ fn worker_http_error_prefix_preserves_status_through_continuations() {
 
 #[test]
 fn worker_http_errors_include_the_verified_reporting_plugin() {
-    let response = InvokeResponse {
-        result: Some(InvokeResult::Error(WorkerError {
+    for (message, http_status) in [("HTTP 403: denied", None), ("denied", Some(403))] {
+        let mut error = WorkerError {
             code: "worker.error".into(),
-            message: "HTTP 403: denied".into(),
+            message: message.into(),
             retryable: false,
             downstream_continuation_id: None,
-            http_status: None,
-        })),
+            http_status,
+        };
+        report_worker_error(&mut error, "verified.worker", true);
+        let FlowError::Upstream(failure) = worker_error_to_flow(error) else {
+            panic!("expected upstream failure");
+        };
+        assert_eq!(failure.status, Some(403));
+        assert_eq!(failure.body, "Reported by plugin 'verified.worker': denied");
+    }
+    let mut cancelled = WorkerError {
+        code: "worker.cancelled".into(),
+        message: "HTTP 403: denied".into(),
+        retryable: false,
+        downstream_continuation_id: None,
+        http_status: None,
     };
-    let response = report_worker_response(response, "verified.worker");
-    let FlowError::Upstream(failure) = json_from_invoke_response(response).unwrap_err() else {
-        panic!("expected upstream failure");
-    };
-    assert_eq!(failure.status, Some(403));
-    assert_eq!(failure.body, "Reported by plugin 'verified.worker': denied");
-    let cancelled = InvokeResponse {
-        result: Some(InvokeResult::Error(WorkerError {
-            code: "worker.cancelled".into(),
-            message: "HTTP 403: denied".into(),
-            retryable: false,
-            downstream_continuation_id: None,
-            http_status: None,
-        })),
-    };
+    report_worker_error(&mut cancelled, "verified.worker", false);
     assert!(matches!(
-        json_from_invoke_response(report_worker_response(cancelled, "verified.worker")),
-        Err(FlowError::Internal(_))
+        worker_error_to_flow(cancelled),
+        FlowError::Internal(message) if message == "worker invocation cancelled: HTTP 403: denied"
     ));
 }
 
