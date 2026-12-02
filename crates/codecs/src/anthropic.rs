@@ -1090,9 +1090,13 @@ impl LlmResponseCodec for AnthropicMessagesCodec {
             tool_calls,
             finish_reason,
             usage,
+            reasoning_parts: crate::reasoning::parts(
+                crate::resolve::ProviderSurface::AnthropicMessages,
+                response,
+            ),
             optimization_summary: None,
             api_specific,
-            extra: raw.extra,
+            extra: crate::reasoning::response_extras(raw.extra),
         })
     }
 }

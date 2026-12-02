@@ -18,6 +18,16 @@ use super::request::MessageContent;
 // AnnotatedLlmResponse type hierarchy
 // ---------------------------------------------------------------------------
 
+/// One provider-disclosed reasoning part, in response order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "text", rename_all = "snake_case")]
+pub enum ReasoningPart {
+    /// Explicit reasoning text returned by the provider.
+    Text(String),
+    /// A provider-supplied summary of reasoning.
+    Summary(String),
+}
+
 /// Structured view of an LLM response, produced by a response codec from
 /// raw JSON API output.
 ///
@@ -36,6 +46,11 @@ pub struct AnnotatedLlmResponse {
     /// The assistant's response content, reusing [`MessageContent`] from request types.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<MessageContent>,
+
+    /// Ordered disclosed reasoning and summaries. The separate wire name
+    /// preserves historical provider extras named `reasoning`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reasoning_parts: Vec<ReasoningPart>,
 
     /// Tool calls requested by the model, normalized across APIs.
     ///

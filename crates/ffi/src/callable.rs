@@ -1336,12 +1336,11 @@ pub fn wrap_llm_stream_exec_fn(
     })
 }
 
-/// Callback ownership, source polling, and finalizer failures shared with the managed stream.
+/// Callback ownership and source polling shared with the managed stream.
 #[derive(Default)]
 pub struct StreamCallbackState {
     // Continuations borrow callback data even if no collector/finalizer is set.
     user_data: Option<Arc<UserData>>,
-    failure: std::sync::Mutex<Option<FlowError>>,
     source_reads_stopped: std::sync::Mutex<bool>,
 }
 
@@ -1368,16 +1367,6 @@ impl StreamCallbackState {
         self.user_data
             .as_ref()
             .map_or(std::ptr::null_mut(), |data| data.ptr)
-    }
-
-    /// Record a finalizer failure for `nemo_relay_stream_close` to report.
-    pub fn record_failure(&self, error: FlowError) {
-        *lock_unpoisoned(&self.failure) = Some(error);
-    }
-
-    /// Take the recorded finalizer failure.
-    pub fn take_failure(&self) -> Option<FlowError> {
-        lock_unpoisoned(&self.failure).take()
     }
 }
 
@@ -1424,16 +1413,13 @@ pub fn wrap_stream_callbacks(
     };
 
     let finalizer_fn: LlmFallibleFinalizerFn = match finalizer {
-        Some(cb) => {
-            let state = state.clone();
-            Box::new(move || {
-                clear_last_error();
-                let result_ptr = unsafe { cb(ud.ptr) };
-                let result = json_result_from_ptr(result_ptr, "stream finalizer callback failed");
-                unsafe { nemo_relay_string_free_internal(result_ptr) };
-                result.inspect_err(|error| state.record_failure(error.clone()))
-            })
-        }
+        Some(cb) => Box::new(move || {
+            clear_last_error();
+            let result_ptr = unsafe { cb(ud.ptr) };
+            let result = json_result_from_ptr(result_ptr, "stream finalizer callback failed");
+            unsafe { nemo_relay_string_free_internal(result_ptr) };
+            result
+        }),
         None => Box::new(|| Ok(Json::Null)),
     };
 

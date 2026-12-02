@@ -255,7 +255,8 @@ fn test_py_api_forward_stream_to_channel_exits_when_receiver_is_dropped() {
         let (_cancel, cancel_rx) = tokio::sync::watch::channel(false);
         let (closed, _closed_rx) = tokio::sync::watch::channel(None);
 
-        crate::py_api::forward_stream_to_channel(stream, tx, cancel_rx, closed).await;
+        crate::py_api::forward_stream_to_channel(stream, tx, cancel_rx, closed, Default::default())
+            .await;
     });
 }
 
@@ -786,15 +787,13 @@ def event_fail(event):
                 .contains("collector")
         );
 
-        let (finalizer, finalizer_error) =
-            wrap_py_finalizer_fn(module.getattr("finalizer_fail").unwrap().unbind());
+        let finalizer = wrap_py_finalizer_fn(module.getattr("finalizer_fail").unwrap().unbind());
         let nemo_relay_runtime::api::runtime::LlmFinalizer::Async(finalizer) = finalizer else {
             panic!("expected a fallible Python finalizer");
         };
         let error = runtime.block_on(finalizer()).unwrap_err();
         assert!(error.to_string().contains("finalizer"));
         assert!(matches!(error, FlowError::CallbackException { .. }));
-        assert!(finalizer_error.lock().unwrap().is_some());
 
         let subscriber = wrap_py_event_subscriber(module.getattr("event_fail").unwrap().unbind());
         let event = Event::Scope(ScopeEvent::new(

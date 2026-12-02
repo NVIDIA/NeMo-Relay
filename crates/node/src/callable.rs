@@ -46,7 +46,6 @@ use crate::convert::{
     closure_function, detach, js_value, lock, record_callback_error, report_queue_status,
 };
 use crate::environment::{ENV_SHUTTING_DOWN, teardown_flag};
-use crate::error::Error;
 use crate::promise_call::{Invocation, JsonNextFn, PromiseAwareFn, StreamCancellation};
 use crate::types::{EventSanitizeFields, event_sanitize_fields_from_json, mirror_fields};
 
@@ -916,23 +915,17 @@ pub(crate) fn wrap_js_collector_fn(callback: JsStreamCallback<JsCollectorCall>) 
     }))
 }
 
-pub(crate) type FinalizerError = Arc<Mutex<Option<Error>>>;
-
-pub(crate) fn wrap_js_finalizer_fn(
-    callback: JsStreamCallback<JsFinalizerCall>,
-    error: FinalizerError,
-) -> LlmFinalizer {
+pub(crate) fn wrap_js_finalizer_fn(callback: JsStreamCallback<JsFinalizerCall>) -> LlmFinalizer {
     LlmFinalizer::Async(Box::new(move || {
         let (sender, reply) = tokio::sync::oneshot::channel();
         let queued = callback.invoke(JsFinalizerCall, sender);
         Box::pin(async move {
-            let result = match queued {
+            match queued {
                 Ok(()) => await_callback_result(reply, JsFinalizerCall::ERROR_PREFIX)
                     .await
                     .inspect_err(|failure| record_callback_error(failure.to_string())),
                 Err(failure) => Err(failure),
-            };
-            result.inspect_err(|failure| *lock(&error) = Some(Error::from(failure.clone())))
+            }
         })
     }))
 }

@@ -95,6 +95,7 @@ dto!(nemo_relay_types::codec::response::AnnotatedLlmResponse => AnnotatedLlmResp
     tool_calls: optional,
     finish_reason: optional,
     usage: optional,
+    reasoning_parts: repeated,
     optimization_summary: optional,
     api_specific: codec_data,
     extra: map,

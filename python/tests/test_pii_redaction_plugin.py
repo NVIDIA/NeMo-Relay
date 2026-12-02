@@ -10,12 +10,13 @@ from pathlib import Path
 import pytest
 from plugin_host_test_helper import validate_plugin_config
 
-from nemo_relay import plugin
+from nemo_relay import AnnotatedLLMRequest, LLMRequest, codecs, llm, plugin, subscribers
 from nemo_relay.pii_redaction import (
     PII_REDACTION_PLUGIN_KIND,
     BuiltinConfig,
     ComponentSpec,
     ConfigPolicy,
+    DocumentTarget,
     LocalModelConfig,
     PiiRedactionConfig,
     validate_config,
@@ -23,6 +24,64 @@ from nemo_relay.pii_redaction import (
 
 
 class TestPiiRedactionConfigHelpers:
+    def test_targeted_profile_validates(self) -> None:
+        config = PiiRedactionConfig(
+            mode="targeted",
+            targets=[DocumentTarget("llm.response.normalized", globs=["/reasoning_parts/*/text"])],
+            builtin=BuiltinConfig(action="redact", detector="email"),
+        )
+        assert not validate_config(config)["diagnostics"]
+
+    @pytest.mark.parametrize("preserve_edits", [True, False])
+    async def test_targeted_request_verifies_opted_in_python_codec(self, preserve_edits: bool) -> None:
+        class CustomCodec:
+            supports_request_redaction = True
+
+            def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
+                return codecs.OpenAIChatCodec().decode(request)
+
+            def encode(self, annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest:
+                if preserve_edits:
+                    return codecs.OpenAIChatCodec().encode(annotated, original)
+                return original
+
+        secret = "private-fixture-text"
+        content = {"model": "fixture", "messages": [{"role": "user", "content": secret}]}
+        config = plugin.PluginConfig(
+            components=[
+                ComponentSpec(
+                    PiiRedactionConfig(
+                        mode="targeted",
+                        targets=[DocumentTarget("llm.request.normalized", paths=["/messages/0/content"])],
+                        builtin=BuiltinConfig(action="redact", pattern=secret),
+                    )
+                )
+            ]
+        )
+        events = []
+        name = "targeted-python-codec"
+        subscribers.register(name, events.append)
+
+        def upstream(request: LLMRequest) -> str:
+            assert request.content == content
+            return "answer"
+
+        try:
+            async with plugin.activate(config):
+                assert await llm.execute(name, LLMRequest({}, content), upstream, codec=CustomCodec()) == "answer"
+                await subscribers.flush_async()
+        finally:
+            subscribers.deregister(name)
+
+        (start,) = [e for e in events if e.name == name and e.scope_category == "start"]
+        if preserve_edits:
+            assert start.data == {
+                "content": {"model": "fixture", "messages": [{"role": "user", "content": "[REDACTED]"}]},
+                "headers": {},
+            }
+        else:
+            assert start.data is None
+
     def test_defaults_and_component_wrapper(self) -> None:
         assert BuiltinConfig().to_dict() == {
             "action": "remove",

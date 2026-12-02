@@ -35,8 +35,8 @@ use nemo_relay_runtime::api::registry::{
 use nemo_relay_runtime::api::runtime::global_context;
 use nemo_relay_runtime::api::runtime::subscriber_dispatcher::flush_subscribers_with_started_signal;
 use nemo_relay_runtime::api::runtime::{
-    LlmBorrowedCollectorFn, LlmCollector, LlmFinalizer, LlmJsonStream, LlmStreamInner,
-    NemoRelayContextState,
+    LlmBorrowedCollectorFn, LlmCollector, LlmFinalizer, LlmJsonStream, LlmStreamCloseOutcome,
+    LlmStreamInner, NemoRelayContextState,
 };
 use nemo_relay_runtime::api::scope::{
     PopScopeParams, PushScopeParams, ScopeType, pop_scope, push_scope,
@@ -137,6 +137,68 @@ impl LlmStreamInner for CloseTrackingStream {
         self.close_calls.fetch_add(1, Ordering::SeqCst);
         let close_error = self.close_error.clone();
         Box::pin(async move { close_error.map_or(Ok(()), Err) })
+    }
+}
+
+struct SplitCloseStream;
+
+impl SplitCloseStream {
+    fn outcome() -> LlmStreamCloseOutcome {
+        LlmStreamCloseOutcome {
+            cleanup: Err(FlowError::Internal("cleanup failed".into())),
+            finalizer: Err(FlowError::Internal("finalizer failed".into())),
+        }
+    }
+}
+
+impl Stream for SplitCloseStream {
+    type Item = Result<Json>;
+
+    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Poll::Ready(None)
+    }
+}
+
+impl LlmStreamInner for SplitCloseStream {
+    fn close(self: Pin<&mut Self>) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
+        Box::pin(async { Self::outcome().into_result() })
+    }
+
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> {
+        Box::pin(async { Self::outcome() })
+    }
+}
+
+struct FinalizerFailedStream;
+
+impl FinalizerFailedStream {
+    fn outcome() -> LlmStreamCloseOutcome {
+        LlmStreamCloseOutcome {
+            cleanup: Ok(()),
+            finalizer: Err(FlowError::Internal("finalizer failed".into())),
+        }
+    }
+}
+
+impl Stream for FinalizerFailedStream {
+    type Item = Result<Json>;
+
+    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Poll::Ready(None)
+    }
+}
+
+impl LlmStreamInner for FinalizerFailedStream {
+    fn close(self: Pin<&mut Self>) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
+        Box::pin(async { Self::outcome().into_result() })
+    }
+
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> {
+        Box::pin(async { Self::outcome() })
     }
 }
 
@@ -272,6 +334,145 @@ async fn response_completion_borrows_raw_aggregate_before_sanitization_and_publi
         flush_subscribers().unwrap();
         assert_eq!(published.load(Ordering::SeqCst), 1);
     }
+}
+
+#[tokio::test]
+async fn targeted_turn_output_follows_stream_end_without_blocking_caller() {
+    use nemo_relay_runtime::api::llm::gateway::execute_with_telemetry;
+    use nemo_relay_runtime::api::registry::register_scope_sanitize_end_guardrail;
+    use nemo_relay_runtime::api::scope::gateway::{
+        pop_scope_with_response_delivery, response_telemetry_derived,
+    };
+
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let release = Arc::new(tokio::sync::Notify::new());
+    let private_completions = Arc::new(AtomicUsize::new(0));
+    let sanitizer_calls = Arc::new(AtomicUsize::new(0));
+    let output = Arc::new(Mutex::new(Vec::new()));
+    register_llm_sanitize_response_guardrail("turn-output-targeted", 1, {
+        let release = release.clone();
+        let sanitizer_calls = sanitizer_calls.clone();
+        Arc::new(move |response, context| {
+            let release = release.clone();
+            sanitizer_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                context.annotation_refresh.require_for_telemetry_reuse();
+                assert_eq!(response, json!({"text":"raw answer"}));
+                tokio::time::timeout(Duration::from_secs(5), release.notified())
+                    .await
+                    .unwrap();
+                Ok(Some(
+                    json!({"text":"clean answer","event_only":"private details"}),
+                ))
+            })
+        })
+    })
+    .unwrap();
+    register_scope_sanitize_end_guardrail(
+        "turn-output-policy",
+        1,
+        Arc::new(|event, mut fields| {
+            Box::pin(async move {
+                if event.name() == "targeted-llm" {
+                    fields
+                        .data
+                        .as_mut()
+                        .unwrap()
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("event_only");
+                } else if event.name() == "targeted-turn" {
+                    let data = fields.data.as_mut().unwrap();
+                    assert_eq!(data, &json!({"text":"clean answer"}));
+                    assert!(response_telemetry_derived(data));
+                    data["turn_policy"] = json!("applied");
+                    assert!(!response_telemetry_derived(data));
+                }
+                Ok(fields)
+            })
+        }),
+    )
+    .unwrap();
+    register_subscriber("turn-output-capture", {
+        let output = output.clone();
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End) {
+                output
+                    .lock()
+                    .unwrap()
+                    .push((event.name().to_owned(), event.data().cloned()));
+            }
+        })
+    })
+    .unwrap();
+    let turn = push_scope(
+        PushScopeParams::builder()
+            .name("targeted-turn")
+            .scope_type(ScopeType::Custom)
+            .build(),
+    )
+    .unwrap();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let mut stream = execute_with_telemetry(
+        LlmStreamCallExecuteParams::builder()
+            .name("targeted-llm")
+            .request(LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .func(Arc::new(|_| {
+                Box::pin(async { Ok(make_stream(vec![Ok(json!({"text":"raw answer"}))])) })
+            }))
+            .collector(Box::new(|_| Ok(())))
+            .finalizer(Box::new(|| json!({"text":"raw answer"})))
+            .build(),
+        Box::new({
+            let private_completions = private_completions.clone();
+            move |response| {
+                assert_eq!(response, &json!({"text":"raw answer"}));
+                private_completions.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { Ok(()) })
+            }
+        }),
+        Some(sender),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        stream.next().await.unwrap().unwrap(),
+        json!({"text":"raw answer"})
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), stream.next())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let delivered = pop_scope_with_response_delivery(
+        PopScopeParams::builder()
+            .handle_uuid(&turn.uuid)
+            .output(json!({"status":"completed"}))
+            .build(),
+        json!({"text":"raw answer"}),
+        receiver,
+    )
+    .unwrap();
+    assert!(output.lock().unwrap().is_empty());
+    release.notify_one();
+    delivered.wait().await.unwrap();
+    assert_eq!(private_completions.load(Ordering::SeqCst), 1);
+    assert_eq!(sanitizer_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *output.lock().unwrap(),
+        [
+            ("targeted-llm".into(), Some(json!({"text":"clean answer"}))),
+            (
+                "targeted-turn".into(),
+                Some(json!({"text":"clean answer","turn_policy":"applied"}))
+            ),
+        ]
+    );
 }
 
 #[tokio::test]
@@ -2975,7 +3176,11 @@ async fn failed_finalizer_on_explicit_close_records_exception_metadata() {
         wrapper.next().await.unwrap().unwrap(),
         json!({"token": "first"})
     );
-    Pin::new(&mut wrapper).close().await.unwrap();
+    let error = Pin::new(&mut wrapper).close().await.unwrap_err();
+    assert!(matches!(
+        error,
+        FlowError::CallbackException { ref exception_type, .. } if exception_type == "ValueError"
+    ));
 
     let events = captured_snapshot(&events);
     assert_eq!(events.iter().filter(|event| is_llm_end(event)).count(), 1);
@@ -2991,6 +3196,224 @@ async fn failed_finalizer_on_explicit_close_records_exception_metadata() {
 
     assert!(end.data().is_none_or(Json::is_null));
     assert!(deregister_subscriber("closed_finalizer_failure").unwrap());
+}
+
+#[tokio::test]
+async fn failed_finalizer_is_returned_by_close_after_the_stream_ends() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let mut stream = llm_stream_call_execute(
+        LlmStreamCallExecuteParams::builder()
+            .name("finalizer-failed-close")
+            .request(LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .func(Arc::new(|_| {
+                Box::pin(async {
+                    Ok(make_stream(vec![
+                        Ok(json!({"delta": "Ticket "})),
+                        Ok(json!({"delta": "is open"})),
+                    ]))
+                })
+            }))
+            .collector(Box::new(|_| Ok(())))
+            .finalizer(LlmFinalizer::Fallible(Box::new(|| {
+                Err(FlowError::Internal("finalizer failed".into()))
+            })))
+            .attributes(LlmAttributes::STREAMING)
+            .build(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(stream.next().await.unwrap().unwrap()["delta"], "Ticket ");
+    assert_eq!(stream.next().await.unwrap().unwrap()["delta"], "is open");
+    assert!(stream.next().await.is_none());
+    let error = stream.close().await.unwrap_err();
+    assert_eq!(error.to_string(), "internal error: finalizer failed");
+    let repeated = stream.close().await.unwrap_err();
+    assert_eq!(repeated.to_string(), "internal error: finalizer failed");
+}
+
+#[tokio::test]
+async fn failed_finalizer_is_returned_by_close_after_a_dropped_close() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let release = Arc::new(tokio::sync::Notify::new());
+    let gate = Arc::clone(&release);
+    let finalizer = LlmFinalizer::new_async(move || async move {
+        gate.notified().await;
+        Err(FlowError::Internal("async finalizer failed".into()))
+    });
+    let mut stream = LlmJsonStream::from_closeable(LlmStreamWrapper::new(
+        make_stream(vec![Ok(json!({"token": "first"}))]),
+        make_llm_handle("dropped-close-finalizer-failed"),
+        Box::new(|_| Ok(())),
+        finalizer,
+        None,
+        None,
+        None,
+    ));
+
+    {
+        let mut close = std::pin::pin!(stream.close());
+        assert!(futures_util::poll!(close.as_mut()).is_pending());
+    }
+    release.notify_one();
+
+    let error = stream.close().await.unwrap_err();
+    assert_eq!(error.to_string(), "internal error: async finalizer failed");
+}
+
+#[tokio::test]
+async fn intercepted_streams_keep_cleanup_and_finalizer_failures_apart() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let outcomes = Arc::new(Mutex::new(Vec::<LlmStreamCloseOutcome>::new()));
+    for (name, priority) in [("split-close-outer", 1), ("split-close-inner", 2)] {
+        let outcomes = Arc::clone(&outcomes);
+        register_llm_stream_execution_intercept(
+            name,
+            priority,
+            Arc::new(move |_name, request, _context, next| {
+                let outcomes = Arc::clone(&outcomes);
+                Box::pin(async move {
+                    let mut source = next(request).await?;
+                    let outcome = source.close_outcome().await;
+                    outcomes.lock().unwrap().push(outcome);
+                    Ok(LlmJsonStream::from_closeable(SplitCloseStream))
+                })
+            }),
+        )
+        .unwrap();
+    }
+
+    let mut stream = llm_stream_call_execute(
+        LlmStreamCallExecuteParams::builder()
+            .name("split-close")
+            .request(LlmRequest {
+                headers: Default::default(),
+                content: json!({}),
+            })
+            .func(Arc::new(|_| {
+                Box::pin(async { Ok(LlmJsonStream::from_closeable(SplitCloseStream)) })
+            }))
+            .collector(Box::new(|_| Ok(())))
+            .finalizer(Box::new(|| Json::Null))
+            .attributes(LlmAttributes::STREAMING)
+            .build(),
+    )
+    .await
+    .unwrap();
+    let returned = stream.close_outcome().await;
+
+    let mut outcomes = outcomes.lock().unwrap().clone();
+    assert_eq!(outcomes.len(), 2);
+    outcomes.push(returned);
+    for outcome in outcomes {
+        assert_eq!(
+            outcome.cleanup.unwrap_err().to_string(),
+            "internal error: cleanup failed"
+        );
+        assert_eq!(
+            outcome.finalizer.unwrap_err().to_string(),
+            "internal error: finalizer failed"
+        );
+    }
+    assert!(deregister_llm_stream_execution_intercept("split-close-outer").unwrap());
+    assert!(deregister_llm_stream_execution_intercept("split-close-inner").unwrap());
+}
+
+#[tokio::test]
+async fn producer_close_failures_are_returned_when_the_finalizer_also_fails() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let mut wrapper = LlmStreamWrapper::new(
+        LlmJsonStream::from_closeable(SplitCloseStream),
+        make_llm_handle("producer-and-finalizer-failed"),
+        Box::new(|_| Ok(())),
+        LlmFinalizer::Fallible(Box::new(|| {
+            Err(FlowError::Internal("outer finalizer failed".into()))
+        })),
+        None,
+        None,
+        None,
+    );
+
+    let outcome = Pin::new(&mut wrapper).close_outcome().await;
+    assert_eq!(
+        outcome.cleanup.unwrap_err().to_string(),
+        "internal error: cleanup failed"
+    );
+    assert_eq!(
+        outcome.finalizer.unwrap_err().to_string(),
+        "internal error: finalizer failed"
+    );
+}
+
+#[tokio::test]
+async fn producer_finalizer_failure_is_not_returned_as_a_cleanup_failure() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let mut wrapper = LlmStreamWrapper::new(
+        LlmJsonStream::from_closeable(FinalizerFailedStream),
+        make_llm_handle("producer-finalizer-failed"),
+        Box::new(|_| Ok(())),
+        LlmFinalizer::Sync(Box::new(|| Json::Null)),
+        None,
+        None,
+        None,
+    );
+
+    let outcome = Pin::new(&mut wrapper).close_outcome().await;
+    assert!(outcome.cleanup.is_ok());
+    assert_eq!(
+        outcome.finalizer.unwrap_err().to_string(),
+        "internal error: finalizer failed"
+    );
+}
+
+#[tokio::test]
+async fn cleanup_failure_is_returned_before_a_finalizer_failure() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let mut wrapper = LlmStreamWrapper::new(
+        LlmJsonStream::from_closeable(CloseTrackingStream {
+            stream: Box::pin(tokio_stream::iter(vec![Ok(json!({"token": "first"}))])),
+            close_calls: Arc::new(AtomicUsize::new(0)),
+            close_error: Some(FlowError::Internal("cleanup failed".into())),
+            closed: false,
+        }),
+        make_llm_handle("cleanup-and-finalizer-failed"),
+        Box::new(|_| Ok(())),
+        LlmFinalizer::Fallible(Box::new(|| {
+            Err(FlowError::Internal("finalizer failed".into()))
+        })),
+        None,
+        None,
+        None,
+    );
+
+    let outcome = Pin::new(&mut wrapper).close_outcome().await;
+    assert_eq!(
+        outcome.cleanup.as_ref().unwrap_err().to_string(),
+        "internal error: cleanup failed"
+    );
+    assert_eq!(
+        outcome.finalizer.as_ref().unwrap_err().to_string(),
+        "internal error: finalizer failed"
+    );
+    assert_eq!(
+        outcome.into_result().unwrap_err().to_string(),
+        "internal error: cleanup failed"
+    );
 }
 
 #[tokio::test]
@@ -3049,6 +3472,12 @@ async fn failed_async_finalizer_marks_the_end_event_as_an_error() {
     );
     assert_eq!(wrapper.next().await.unwrap().unwrap()["token"], "only");
     assert!(wrapper.next().await.is_none());
+    let outcome = Pin::new(&mut wrapper).close_outcome().await;
+    assert!(outcome.cleanup.is_ok());
+    assert_eq!(
+        outcome.finalizer.unwrap_err().to_string(),
+        "internal error: async finalizer failed"
+    );
 
     let events = captured_snapshot(&events);
     let end = end_event(&events);
@@ -3086,6 +3515,8 @@ async fn failed_finalizer_keeps_the_stream_error_on_a_failed_stream() {
     assert_eq!(wrapper.next().await.unwrap().unwrap()["token"], "first");
     assert!(wrapper.next().await.unwrap().is_err());
     assert!(wrapper.next().await.is_none());
+    let error = Pin::new(&mut wrapper).close().await.unwrap_err();
+    assert_eq!(error.to_string(), "internal error: finalizer failed");
 
     let events = captured_snapshot(&events);
     let metadata = end_event(&events).metadata().unwrap();

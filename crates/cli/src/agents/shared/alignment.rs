@@ -8,6 +8,7 @@
 //! attach LLMs/tools to the right scope or forward the request to the right upstream.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use axum::http::HeaderMap;
 use nemo_relay_runtime::api::llm::LlmRequest;
@@ -26,6 +27,8 @@ pub(crate) mod codex;
 
 const REQUEST_AFFINITY_KEY_MIN_CHARS: usize = 24;
 const REQUEST_AFFINITY_KEY_MAX_CHARS: usize = 4096;
+const FINISHED_CHILD_CAPACITY: usize = 4_096;
+const FINISHED_CHILD_RETENTION: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone)]
 pub(crate) enum SubagentSessionContext {
@@ -218,6 +221,7 @@ impl ProviderRequestExtractor for AnthropicCountTokensRequestExtractor {
 pub(crate) struct SessionAlias {
     pub(crate) parent_session_id: String,
     pub(crate) subagent_id: String,
+    agent_kind: AgentKind,
     authenticated_owner: Option<String>,
     // Metadata explains why this alias exists and is stamped on rewritten events. Phoenix traces
     // then stay filterable/debuggable even after the event has been moved under its parent scope.
@@ -227,10 +231,16 @@ pub(crate) struct SessionAlias {
 impl SessionAlias {
     // Builds the explicit child-session-to-parent-subagent mapping after an adapter has proven the
     // child session is not an independent root agent.
-    pub(crate) fn new(parent_session_id: String, subagent_id: String, metadata: Value) -> Self {
+    pub(crate) fn new(
+        parent_session_id: String,
+        subagent_id: String,
+        agent_kind: AgentKind,
+        metadata: Value,
+    ) -> Self {
         Self {
             parent_session_id,
             subagent_id,
+            agent_kind,
             authenticated_owner: None,
             metadata,
         }
@@ -303,6 +313,14 @@ impl PendingSubagentStart {
 pub(crate) struct SessionAlignmentState {
     aliases: HashMap<String, SessionAlias>,
     pending_subagents: HashMap<String, PendingSubagentRoute>,
+    finished_children: HashMap<String, FinishedChild>,
+}
+
+#[derive(Debug)]
+struct FinishedChild {
+    owner: Option<String>,
+    agent_kind: AgentKind,
+    finished_at: Instant,
 }
 
 pub(crate) struct SessionRouteCleanup {
@@ -315,10 +333,68 @@ impl SessionAlignmentState {
     pub(crate) fn clear(&mut self) {
         self.aliases.clear();
         self.pending_subagents.clear();
+        self.finished_children.clear();
     }
 
     pub(crate) fn alias_for_session(&self, session_id: &str) -> Option<SessionAlias> {
         self.aliases.get(session_id).cloned()
+    }
+
+    pub(crate) fn is_finished_child(
+        &self,
+        session_id: &str,
+        owner: Option<&str>,
+        agent_kind: AgentKind,
+    ) -> bool {
+        self.is_finished_child_at(session_id, owner, agent_kind, Instant::now())
+    }
+
+    fn is_finished_child_at(
+        &self,
+        session_id: &str,
+        owner: Option<&str>,
+        agent_kind: AgentKind,
+        now: Instant,
+    ) -> bool {
+        self.finished_children.get(session_id).is_some_and(|child| {
+            child.agent_kind == agent_kind
+                && now.saturating_duration_since(child.finished_at) < FINISHED_CHILD_RETENTION
+                && !matches!(
+                    (owner, child.owner.as_deref()),
+                    (Some(owner), Some(child_owner)) if owner != child_owner
+                )
+        })
+    }
+
+    pub(crate) fn forget_finished_child(&mut self, session_id: &str) {
+        self.finished_children.remove(session_id);
+    }
+
+    fn finish_child(&mut self, child_session_id: String, alias: SessionAlias) {
+        if !self.finished_children.contains_key(&child_session_id)
+            && self.finished_children.len() >= FINISHED_CHILD_CAPACITY
+            && let Some(oldest) = self
+                .finished_children
+                .iter()
+                .min_by_key(|(_, child)| child.finished_at)
+                .map(|(child_session_id, _)| child_session_id.clone())
+        {
+            self.finished_children.remove(&oldest);
+        }
+        self.finished_children.insert(
+            child_session_id,
+            FinishedChild {
+                owner: alias.authenticated_owner,
+                agent_kind: alias.agent_kind,
+                finished_at: Instant::now(),
+            },
+        );
+    }
+
+    fn retire_alias(&mut self, child_session_id: &str) {
+        if let Some(alias) = self.aliases.remove(child_session_id) {
+            self.finish_child(child_session_id.to_owned(), alias);
+        }
     }
 
     #[cfg(test)]
@@ -351,6 +427,7 @@ impl SessionAlignmentState {
         child_session_id: String,
         pending: PendingSubagentStart,
     ) {
+        self.finished_children.remove(&child_session_id);
         self.pending_subagents.insert(
             child_session_id,
             PendingSubagentRoute {
@@ -375,6 +452,7 @@ impl SessionAlignmentState {
     }
 
     pub(crate) fn insert_alias(&mut self, child_session_id: String, alias: SessionAlias) {
+        self.finished_children.remove(&child_session_id);
         self.aliases.insert(child_session_id, alias);
     }
 
@@ -426,11 +504,11 @@ impl SessionAlignmentState {
             // Remove the alias only after its terminal event completes session application. A
             // request cancelled before that boundary can retry without losing its route. The
             // identity check preserves a replacement route for a reused child session id.
-            self.aliases.remove(child_session_id);
+            self.retire_alias(child_session_id);
         }
         for (child_session_id, ended_alias) in &cleanup.ended_aliases {
             if self.aliases.get(child_session_id) == Some(ended_alias) {
-                self.aliases.remove(child_session_id);
+                self.retire_alias(child_session_id);
             }
         }
         for (child_session_id, ended_pending_token) in &cleanup.ended_pending_subagents {
@@ -461,9 +539,15 @@ impl SessionAlignmentState {
     }
 
     pub(crate) fn clear_for_ended_subagent(&mut self, parent_session_id: &str, subagent_id: &str) {
-        self.aliases.retain(|_, alias| {
-            !(alias.parent_session_id == parent_session_id && alias.subagent_id == subagent_id)
-        });
+        let finished: Vec<_> = self
+            .aliases
+            .extract_if(|_, alias| {
+                alias.parent_session_id == parent_session_id && alias.subagent_id == subagent_id
+            })
+            .collect();
+        for (child_session_id, alias) in finished {
+            self.finish_child(child_session_id, alias);
+        }
         self.pending_subagents.retain(|_, route| {
             !(route.pending.parent_session_id() == parent_session_id
                 && route.pending.event.session_id == subagent_id)

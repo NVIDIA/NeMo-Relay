@@ -3136,6 +3136,198 @@ async fn serve_listener_redacts_selected_request_fields_with_pii_plugin() {
 }
 
 #[tokio::test]
+async fn serve_listener_uses_the_sanitized_llm_response_as_turn_output() {
+    const SESSION: &str = "gateway-targeted-turn-output";
+    const SECRET: &str = "private reasoning";
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    register_subscriber(
+        SESSION,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End)
+                && event
+                    .metadata()
+                    .and_then(|meta| meta["session_id"].as_str())
+                    == Some(SESSION)
+                && matches!(event.name(), "gateway-turn" | "openai.chat_completions")
+            {
+                events.lock().unwrap().push(event.to_json_value());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(SESSION);
+    let mut response = completion_body("visible answer");
+    response["choices"][0]["message"]["reasoning_content"] = json!(SECRET);
+    let upstream_response = response.clone();
+    let upstream = Router::new().route(
+        "/v1/chat/completions",
+        post(move || async move { Json(upstream_response) }),
+    );
+    let upstream_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = test_config();
+    config.openai_base_url = format!("http://{}", upstream_listener.local_addr().unwrap());
+    let _upstream = TestServer {
+        url: config.openai_base_url.clone(),
+        handle: tokio::spawn(
+            async move { axum::serve(upstream_listener, upstream).await.unwrap() },
+        ),
+    };
+    config.plugin_config = Some(json!({
+        "version": 1,
+        "components": [{
+            "kind": "pii_redaction", "enabled": true,
+            "config": {"profiles": [{
+                "mode": "targeted",
+                "builtin": {"action": "redact", "pattern": SECRET},
+                "targets": [{"document": "llm.response.normalized", "globs": ["/reasoning_parts/*/text"]}]
+            }]}
+        }]
+    }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, stop) = oneshot::channel();
+    let gateway = tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+    wait_for_gateway(&url).await;
+    let delivered: Value = test_http_client()
+        .post(format!("{url}/v1/chat/completions"))
+        .header("x-nemo-relay-session-id", SESSION)
+        .json(&json!({"model":"test-model", "messages":[{"role":"user","content":"hello"}]}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(delivered, response);
+    shutdown.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+
+    let observed = observed.lock().unwrap();
+    let data = |name| {
+        &observed
+            .iter()
+            .find(|event| event["name"] == name)
+            .unwrap_or_else(|| panic!("missing {name} end event: {observed:?}"))["data"]
+    };
+    let mut expected = response;
+    expected["choices"][0]["message"]["reasoning_content"] = json!("[REDACTED]");
+    assert_eq!(*data("openai.chat_completions"), expected);
+    assert_eq!(*data("gateway-turn"), expected);
+}
+
+#[tokio::test]
+async fn claude_stop_omits_hook_output_when_targeted_llm_response_is_omitted() {
+    const SESSION: &str = "claude-targeted-turn-omission";
+    const SECRET: &str = "private fixture answer";
+    const BODY: &str = r#"{
+        "id": "fixture-message", "type": "message", "role": "assistant",
+        "model": "fixture-model", "stop_reason": "end_turn",
+        "content": [{"type": "text", "text": "private fixture answer"}],
+        "usage": {"input_tokens": 5, "output_tokens": 3}
+    }"#;
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    register_subscriber(
+        SESSION,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End)
+                && event
+                    .metadata()
+                    .and_then(|meta| meta["session_id"].as_str())
+                    == Some(SESSION)
+            {
+                events.lock().unwrap().push(event.to_json_value());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(SESSION);
+    let (upstream, _) = spawn_mock_upstream(StatusCode::OK, "application/json", BODY).await;
+    let mut config = test_config();
+    config.anthropic_base_url = upstream;
+    config.plugin_config = Some(json!({
+        "version": 1,
+        "components": [{
+            "kind": "pii_redaction", "enabled": true,
+            "config": {"profiles": [{
+                "mode": "targeted",
+                "builtin": {"action": "remove"},
+                "targets": [{"document": "llm.response.provider", "paths": [""]}]
+            }]}
+        }]
+    }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, stop) = oneshot::channel();
+    let gateway = tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+    wait_for_gateway(&url).await;
+    let client = test_http_client();
+    client
+        .post(format!("{url}/hooks/claude-code"))
+        .json(&json!({"session_id": SESSION, "hook_event_name": "SessionStart"}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let delivered: Value = client
+        .post(format!("{url}/v1/messages"))
+        .header("x-nemo-relay-session-id", SESSION)
+        .header("x-api-key", "fixture-key")
+        .json(&json!({
+            "model": "fixture-model", "max_tokens": 32,
+            "messages": [{"role": "user", "content": "hello"}]
+        }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(delivered["content"][0]["text"], SECRET);
+    client
+        .post(format!("{url}/hooks/claude-code"))
+        .json(&json!({
+            "session_id": SESSION, "hook_event_name": "Stop", "last_assistant_message": SECRET
+        }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    shutdown.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+
+    let observed = observed.lock().unwrap();
+    let llm = observed
+        .iter()
+        .find(|event| event["category"] == "llm")
+        .unwrap();
+    assert!(llm["data"].is_null());
+    assert!(llm["category_profile"]["annotated_response"].is_null());
+    let turn = observed
+        .iter()
+        .find(|event| event["name"] == "claude-code-turn")
+        .unwrap();
+    assert_eq!(turn["metadata"]["hook_event_name"], "Stop");
+    assert!(turn["data"].is_null(), "{turn}");
+    assert!(
+        observed
+            .iter()
+            .all(|event| !event.to_string().contains(SECRET))
+    );
+}
+
+#[tokio::test]
 async fn serve_listener_rejects_invalid_plugin_config() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let _ = crate::test_support::plugin_host::test_close_plugin_host();
@@ -7566,6 +7758,179 @@ async fn websocket_tunnel_blocks_idle_shutdown_until_disconnect() {
         .unwrap();
     task.abort();
     provider_task.abort();
+}
+
+#[tokio::test]
+async fn finished_subagent_stream_blocks_idle_shutdown_until_its_client_disconnects() {
+    use futures_util::{FutureExt, StreamExt};
+    const ROOT: &str = "finished-stream-root";
+    const CHILD: &str = "finished-stream-worker";
+    const LIFECYCLE: [&str; 8] = [
+        "codex-task start",
+        "codex-turn start",
+        "subagent:finished-stream-worker start",
+        "openai.responses start",
+        "subagent:finished-stream-worker end",
+        "codex-turn end",
+        "codex-task end",
+        "openai.responses end",
+    ];
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    register_subscriber(
+        ROOT,
+        Arc::new(move |event| {
+            if event
+                .metadata()
+                .and_then(|meta| meta["session_id"].as_str())
+                == Some(ROOT)
+            {
+                events.lock().unwrap().push(event.to_json_value());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(ROOT);
+    let lifecycle = || {
+        flush_subscribers().unwrap();
+        observed
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|event| {
+                format!(
+                    "{} {}",
+                    event["name"].as_str().unwrap(),
+                    event["scope_category"].as_str().unwrap_or("mark")
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let provider = Router::new().route(
+        "/v1/responses",
+        post(|| async {
+            let created = json!({
+                "type": "response.created",
+                "response": {
+                    "id": "resp_partial", "model": "gpt-test", "status": "in_progress",
+                    "completed_at": null, "output": [],
+                },
+            });
+            let frames = stream::once(async move {
+                Ok::<_, std::convert::Infallible>(Bytes::from(format!("data: {created}\n\n")))
+            })
+            .chain(stream::pending());
+            (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                Body::from_stream(frames),
+            )
+        }),
+    );
+    let provider_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = test_config();
+    config.openai_base_url = format!("http://{}", provider_listener.local_addr().unwrap());
+    let _provider = TestServer {
+        url: config.openai_base_url.clone(),
+        handle: tokio::spawn(
+            async move { axum::serve(provider_listener, provider).await.unwrap() },
+        ),
+    };
+    let state = AppState::new_with_bootstrap(
+        config,
+        None,
+        Some(BootstrapChallengeKey::load().unwrap()),
+        true,
+        None,
+        None,
+    );
+    let timeout = Duration::from_secs(1);
+    let idle_shutdown = idle_shutdown_future(state.clone(), timeout).shared();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let gateway = tokio::spawn(
+        axum::serve(listener, router_with_state(state.clone()))
+            .with_graceful_shutdown(idle_shutdown.clone())
+            .into_future(),
+    );
+    let client = test_http_client();
+    let hook = |mut payload: Value| {
+        payload["session_id"] = json!(ROOT);
+        let request = client.post(format!("{url}/hooks/codex")).json(&payload);
+        async move {
+            request.send().await.unwrap().error_for_status().unwrap();
+        }
+    };
+
+    hook(json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"})).await;
+    hook(json!({"hook_event_name": "SubagentStart", "agent_id": CHILD})).await;
+    let mut response = client
+        .post(format!("{url}/v1/responses"))
+        .header("x-nemo-relay-session-id", ROOT)
+        .header("x-nemo-relay-subagent-id", CHILD)
+        .json(&json!({"model": "gpt-test", "input": "keep streaming", "stream": true}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let frame = tokio::time::timeout(Duration::from_secs(5), response.chunk())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(frame.starts_with(b"event: response.created\n"), "{frame:?}");
+    hook(json!({"hook_event_name": "SubagentStop", "agent_id": CHILD})).await;
+    hook(json!({"hook_event_name": "Stop"})).await;
+    let before_late_hook = *state.last_activity.lock().unwrap();
+    hook(json!({
+        "hook_event_name": "PreToolUse", "agent_id": CHILD,
+        "tool_use_id": "late-call", "tool_name": "Bash", "tool_input": {},
+    }))
+    .await;
+    assert!(
+        *state.last_activity.lock().unwrap() > before_late_hook,
+        "a late hook must still refresh server activity"
+    );
+    assert_eq!(
+        lifecycle(),
+        LIFECYCLE[..7],
+        "a late hook must not open a turn or a tool span"
+    );
+
+    *state.last_activity.lock().unwrap() = std::time::Instant::now() - timeout - timeout;
+    tokio::time::sleep(timeout + Duration::from_millis(100)).await;
+    assert!(
+        state.sessions.has_open_sessions().await,
+        "the open stream must stay counted after its session closed every scope"
+    );
+    assert!(state.sessions.test_contains_session(ROOT).await);
+    assert!(
+        idle_shutdown.peek().is_none(),
+        "an open stream must prevent idle shutdown"
+    );
+
+    drop(response);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while state.sessions.has_open_sessions().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the session kept open work after its stream disconnected");
+    assert!(!state.sessions.test_contains_session(ROOT).await);
+    tokio::time::timeout(Duration::from_secs(5), gateway)
+        .await
+        .expect("idle shutdown should stop the gateway after the stream disconnects")
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(lifecycle(), LIFECYCLE);
+    let observed = observed.lock().unwrap();
+    let (child, call) = (&observed[2], &observed[7]);
+    assert_eq!(call["parent_uuid"], child["uuid"]);
+    assert_eq!(call["metadata"]["llm.stream.close_reason"], "cancelled");
+    assert_eq!(call["metadata"]["otel.status_code"], "UNSET");
 }
 
 /// Verifies pi lifecycle and tool hooks require credentials and respect session ownership.

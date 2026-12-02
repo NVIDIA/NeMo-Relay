@@ -1369,6 +1369,8 @@ impl PyLlmStreamNextFn {
                 let (tx, rx) = tokio::sync::mpsc::channel::<FlowResult<Json>>(32);
                 let (cancel, cancel_rx) = tokio::sync::watch::channel(false);
                 let (closed, closed_rx) = tokio::sync::watch::channel(None);
+                let finalizer_error = Arc::default();
+                let pump_finalizer_error = Arc::clone(&finalizer_error);
                 spawn_stream_pump(async move {
                     context
                         .run(crate::py_api::forward_stream_to_channel(
@@ -1376,6 +1378,7 @@ impl PyLlmStreamNextFn {
                             tx,
                             cancel_rx,
                             closed,
+                            pump_finalizer_error,
                         ))
                         .await;
                 })
@@ -1385,7 +1388,7 @@ impl PyLlmStreamNextFn {
                     receiver: Arc::new(tokio::sync::Mutex::new(rx)),
                     cancel,
                     closed: closed_rx,
-                    finalizer_error: None,
+                    finalizer_error,
                 })
             }),
         )
@@ -1911,15 +1914,11 @@ pub fn wrap_py_collector_fn(py_fn: Py<PyAny>) -> LlmCollector {
 /// Wrap a sync or async Python callable taking no arguments as a finalizer.
 ///
 /// Called once at completion or explicit close. Await its result before JSON
-/// conversion, retaining failures so the Python stream can re-raise them.
-pub fn wrap_py_finalizer_fn(
-    python_callable: Py<PyAny>,
-) -> (LlmFinalizer, Arc<Mutex<Option<FlowError>>>) {
+/// conversion.
+pub fn wrap_py_finalizer_fn(python_callable: Py<PyAny>) -> LlmFinalizer {
     let callback = PythonExecutionCallback::new(python_callable);
-    let finalizer_error = Arc::new(Mutex::new(None));
-    let retained_finalizer_error = Arc::clone(&finalizer_error);
-    let finalizer = LlmFinalizer::new_async(move || {
-        let result = callback.invoke(
+    LlmFinalizer::new_async(move || {
+        callback.invoke(
             |python| Ok(PyTuple::empty(python).unbind()),
             split_py_object_or_future_with_locals,
             |outcome| async move {
@@ -1928,18 +1927,8 @@ pub fn wrap_py_finalizer_fn(
                     py_to_json(response.bind(python)).map_err(python_callback_error)
                 })
             },
-        );
-        async move {
-            let finalizer_result = result.await;
-            if let Err(error) = &finalizer_result {
-                *retained_finalizer_error
-                    .lock()
-                    .expect("stream finalizer error") = Some(error.clone());
-            }
-            finalizer_result
-        }
-    });
-    (finalizer, finalizer_error)
+        )
+    })
 }
 
 /// Wrap a Python callable `(Json, LlmSanitizeResponseContext) -> Optional[Json]`.
@@ -2339,6 +2328,12 @@ unsafe impl Send for PyLlmCodecWrapper {}
 unsafe impl Sync for PyLlmCodecWrapper {}
 
 impl LlmRequestRedaction for PyLlmCodecWrapper {
+    fn covers_normalized_input(&self, _original: &LlmRequest) -> bool {
+        // The wrapper exposes this capability only for codecs that opt in.
+        // edit_request still verifies that the encoder represented the edit.
+        true
+    }
+
     fn edit_request(
         &self,
         original: &LlmRequest,

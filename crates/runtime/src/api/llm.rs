@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use nemo_relay_types::api::runtime::callbacks::AnnotationRefresh;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
@@ -28,8 +29,9 @@ use crate::api::runtime::global_context;
 use crate::api::runtime::scope_stack::with_active_event_trace_context;
 use crate::api::runtime::state::contextualize_stream;
 use crate::api::runtime::subscriber_dispatcher::{
-    EventTransformFn, PendingPublication, dispatch_reserved_sanitized_event,
-    dispatch_sanitized_event, dispatch_transformed_event, register_pending_publication,
+    EventObserverFn, EventTransformFn, PendingPublication, dispatch_observed_transformed_event,
+    dispatch_reserved_sanitized_event, dispatch_sanitized_event, dispatch_transformed_event,
+    register_pending_publication,
 };
 use crate::api::runtime::{
     EventSubscriberFn, LlmCollector, LlmExecutionContext, LlmExecutionNextFn, LlmFinalizer,
@@ -482,15 +484,19 @@ async fn sanitize_observable_llm_request(
     if entries.is_empty() {
         return (Some(request), false);
     }
+    let mut context = LlmSanitizeRequestContext::for_request_codec(request_codec.clone());
+    let refresh = AnnotationRefresh::tracked();
+    context.annotation_refresh = refresh.clone();
     let sanitized = NemoRelayContextState::llm_sanitize_request_snapshot_chain(
         request.clone(),
-        LlmSanitizeRequestContext::for_request_codec(request_codec.clone()),
+        context,
         entries,
     )
     .await;
-    let changed = sanitized
-        .as_ref()
-        .is_some_and(|sanitized| sanitized != &request);
+    let changed = refresh.is_required()
+        || sanitized
+            .as_ref()
+            .is_some_and(|sanitized| sanitized != &request);
     (sanitized, changed)
 }
 
@@ -523,13 +529,13 @@ async fn emit_llm_start_with_subscribers(
         )
     };
     let observable_request = remove_observability_credential_headers(request.clone());
-    let (mut sanitized_request, request_changed) =
+    let (mut sanitized_request, refresh_annotation) =
         sanitize_observable_llm_request(observable_request, &request_codec, &entries).await;
     let mut annotated_request = match (sanitized_request.as_ref(), request_codec.as_deref()) {
-        (Some(sanitized_request), Some(codec)) if request_changed => {
+        (Some(sanitized_request), Some(codec)) if refresh_annotation => {
             codec.decode(sanitized_request).ok().map(Arc::new)
         }
-        (Some(_), _) if !request_changed => annotated_request,
+        (Some(_), _) if !refresh_annotation => annotated_request,
         (None, _) => None,
         (Some(_), _) => None,
     };
@@ -605,14 +611,14 @@ fn queue_llm_start_with_subscribers(
         event,
         Box::new(move |event| {
             Box::pin(async move {
-                let (mut sanitized_request, request_changed) =
+                let (mut sanitized_request, refresh_annotation) =
                     sanitize_observable_llm_request(observable_request, &request_codec, &entries)
                         .await;
                 let mut annotation = match (sanitized_request.as_ref(), request_codec.as_deref()) {
-                    (Some(sanitized), Some(codec)) if request_changed => {
+                    (Some(sanitized), Some(codec)) if refresh_annotation => {
                         codec.decode(sanitized).ok().map(Arc::new)
                     }
-                    (Some(_), _) if !request_changed => annotated_request,
+                    (Some(_), _) if !refresh_annotation => annotated_request,
                     _ => None,
                 };
                 if !full_payloads_enabled
@@ -760,6 +766,7 @@ pub(crate) async fn emit_reserved_optimization_marks(
                 sanitizers,
                 subscribers,
                 handle.captured_scope_stack().clone(),
+                None,
             )
         },
     )
@@ -989,15 +996,15 @@ pub fn llm_call(params: LlmCallParams<'_>) -> Result<LlmHandle> {
         event,
         Box::new(move |event| {
             Box::pin(async move {
-                let (mut sanitized_request, request_changed) =
+                let (mut sanitized_request, refresh_annotation) =
                     sanitize_observable_llm_request(request, &request_codec, &entries).await;
                 let mut annotation = match (sanitized_request.as_ref(), request_codec.as_deref()) {
                     (Some(sanitized), Some(codec))
-                        if request_changed || annotated_request.is_none() =>
+                        if refresh_annotation || annotated_request.is_none() =>
                     {
                         codec.decode(sanitized).ok().map(Arc::new)
                     }
-                    (Some(_), _) if !request_changed => annotated_request,
+                    (Some(_), _) if !refresh_annotation => annotated_request,
                     _ => None,
                 };
                 if !full_payloads_enabled
@@ -1025,11 +1032,6 @@ pub fn llm_call(params: LlmCallParams<'_>) -> Result<LlmHandle> {
     Ok(handle)
 }
 
-#[derive(Clone, Copy)]
-struct LlmCallEndBehavior {
-    attach_estimated_cost: bool,
-}
-
 struct LlmEndPayload {
     data: Option<Json>,
     annotated_response: Option<Arc<AnnotatedLlmResponse>>,
@@ -1043,9 +1045,17 @@ fn queue_llm_end_event(
     transform: EventTransformFn,
     subscribers: &[EventSubscriberFn],
     scope_stack: ScopeStackHandle,
+    observer: Option<EventObserverFn>,
 ) {
     let event_sanitizers = snapshot_event_sanitizers(&event, &scope_stack).unwrap_or_default();
-    dispatch_transformed_event(event, transform, event_sanitizers, subscribers, scope_stack);
+    dispatch_observed_transformed_event(
+        event,
+        transform,
+        event_sanitizers,
+        subscribers,
+        scope_stack,
+        observer,
+    );
 }
 
 async fn build_llm_end_payload(
@@ -1055,7 +1065,7 @@ async fn build_llm_end_payload(
     annotated_response: Option<Arc<AnnotatedLlmResponse>>,
     response_codec: Option<Arc<dyn LlmResponseCodec>>,
     entries: &[crate::api::registry::Guardrail<crate::api::runtime::LlmSanitizeResponseFn>],
-    behavior: LlmCallEndBehavior,
+    telemetry_policy: Option<gateway::ResponseTelemetryPolicy>,
 ) -> LlmEndPayload {
     let response_was_null_without_fallback = response.is_null() && fallback_data.is_none();
     let response = if response.is_null() {
@@ -1066,20 +1076,32 @@ async fn build_llm_end_payload(
     // Comparing payloads matters only when a sanitizer can invalidate a supplied annotation.
     let original_response =
         (!entries.is_empty() && annotated_response.is_some()).then(|| response.clone());
+    let refresh = telemetry_policy
+        .as_ref()
+        .map(|policy| policy.annotation_refresh.clone())
+        .unwrap_or_else(|| {
+            if original_response.is_some() {
+                AnnotationRefresh::tracked()
+            } else {
+                Default::default()
+            }
+        });
     let sanitized_response = if entries.is_empty() {
         Some(response)
     } else {
-        NemoRelayContextState::llm_sanitize_response_snapshot_chain(
-            response,
-            LlmSanitizeResponseContext::for_response_codec(response_codec.clone()),
-            entries,
-        )
-        .await
+        let mut context = LlmSanitizeResponseContext::for_response_codec(response_codec.clone());
+        context.annotation_refresh = refresh.clone();
+        NemoRelayContextState::llm_sanitize_response_snapshot_chain(response, context, entries)
+            .await
     };
-    let response_changed = original_response
-        .as_ref()
-        .zip(sanitized_response.as_ref())
-        .is_some_and(|(original, sanitized)| original != sanitized);
+    let refresh_annotation = refresh.is_required()
+        || original_response
+            .as_ref()
+            .zip(sanitized_response.as_ref())
+            .is_some_and(|(original, sanitized)| original != sanitized);
+    if let Some(policy) = telemetry_policy {
+        policy.record_response_acceptance(sanitized_response.is_some());
+    }
     let data = match sanitized_response {
         Some(response) if response_was_null_without_fallback && response.is_null() => None,
         response => response,
@@ -1089,10 +1111,11 @@ async fn build_llm_end_payload(
         (None, None)
     } else {
         resolve_llm_end_annotation(
-            (!response_changed).then_some(annotated_response).flatten(),
+            (!refresh_annotation)
+                .then_some(annotated_response)
+                .flatten(),
             response_codec,
             data.as_ref(),
-            &behavior,
             &handle.name,
         )
     };
@@ -1162,6 +1185,13 @@ async fn build_llm_end_payload(
 /// Relay keeps that status and removes any status description. If you do not set
 /// `"ERROR"` or `"UNSET"`, the end event defaults to `OK`.
 pub fn llm_call_end(params: LlmCallEndParams<'_>) -> Result<()> {
+    llm_call_end_inner(params, None)
+}
+
+fn llm_call_end_inner(
+    params: LlmCallEndParams<'_>,
+    telemetry: Option<gateway::ResponseTelemetrySender>,
+) -> Result<()> {
     ensure_runtime_owner()?;
     let scope_stack = params.handle.captured_scope_stack().clone();
     let (scope_locals, scope_subscribers) = {
@@ -1216,7 +1246,8 @@ pub fn llm_call_end(params: LlmCallEndParams<'_>) -> Result<()> {
         )
     };
     let event_sanitizers = snapshot_event_sanitizers(&event, &scope_stack).unwrap_or_default();
-    dispatch_transformed_event(
+    let (telemetry_policy, observer) = gateway::observe_response_telemetry(telemetry);
+    dispatch_observed_transformed_event(
         event,
         Box::new(move |event| {
             Box::pin(async move {
@@ -1227,9 +1258,7 @@ pub fn llm_call_end(params: LlmCallEndParams<'_>) -> Result<()> {
                     annotated_response,
                     response_codec,
                     &entries,
-                    LlmCallEndBehavior {
-                        attach_estimated_cost: true,
-                    },
+                    telemetry_policy,
                 )
                 .await;
                 if let Some(error) = payload.decode_error {
@@ -1266,14 +1295,15 @@ pub fn llm_call_end(params: LlmCallEndParams<'_>) -> Result<()> {
         event_sanitizers,
         &subscribers,
         scope_stack,
+        observer,
     );
     Ok(())
 }
 
-async fn llm_call_end_with_behavior(
+async fn managed_llm_call_end(
     params: LlmCallEndParams<'_>,
-    behavior: LlmCallEndBehavior,
     lifecycle_subscribers: Option<&[EventSubscriberFn]>,
+    telemetry: Option<gateway::ResponseTelemetrySender>,
 ) -> Result<()> {
     let LlmCallEndParams {
         handle,
@@ -1329,6 +1359,7 @@ async fn llm_call_end_with_behavior(
         )
     };
     let scope_stack = handle.captured_scope_stack().clone();
+    let (telemetry_policy, observer) = gateway::observe_response_telemetry(telemetry);
     queue_llm_end_event(
         event,
         Box::new(move |event| {
@@ -1340,7 +1371,7 @@ async fn llm_call_end_with_behavior(
                     annotated_response,
                     response_codec,
                     &entries,
-                    behavior,
+                    telemetry_policy,
                 )
                 .await;
                 if let Some(error) = payload.decode_error {
@@ -1368,6 +1399,7 @@ async fn llm_call_end_with_behavior(
         }),
         &subscribers,
         scope_stack,
+        observer,
     );
     Ok(())
 }
@@ -1392,18 +1424,15 @@ fn resolve_llm_end_annotation(
     annotated_response: Option<Arc<AnnotatedLlmResponse>>,
     response_codec: Option<Arc<dyn LlmResponseCodec>>,
     data: Option<&Json>,
-    behavior: &LlmCallEndBehavior,
     provider_name: &str,
 ) -> (Option<AnnotatedLlmResponse>, Option<FlowError>) {
     if let Some(annotated_response) = annotated_response {
         let mut annotated_response = (*annotated_response).clone();
-        if behavior.attach_estimated_cost
-            && data.is_none_or(|response| {
-                response_codec
-                    .as_ref()
-                    .is_none_or(|codec| codec.allows_estimated_cost(response))
-            })
-        {
+        if data.is_none_or(|response| {
+            response_codec
+                .as_ref()
+                .is_none_or(|codec| codec.allows_estimated_cost(response))
+        }) {
             attach_estimated_cost_for_provider(&mut annotated_response, Some(provider_name));
         }
         return (Some(annotated_response), None);
@@ -1413,7 +1442,7 @@ fn resolve_llm_end_annotation(
     };
     match codec.decode_response(response) {
         Ok(mut decoded) => {
-            if behavior.attach_estimated_cost && codec.allows_estimated_cost(response) {
+            if codec.allows_estimated_cost(response) {
                 attach_estimated_cost_for_provider(&mut decoded, Some(provider_name));
             }
             (Some(decoded), None)
@@ -1526,6 +1555,7 @@ async fn emit_llm_end_without_output(
         }),
         &subscribers,
         scope_stack,
+        None,
     );
     Ok(())
 }
@@ -1713,13 +1743,14 @@ impl Drop for ManagedLlmCompletion {
 /// Response codecs enrich observability output only and do not change the
 /// value returned to the caller.
 pub async fn llm_call_execute(params: LlmCallExecuteParams) -> Result<Json> {
-    llm_call_execute_with_cancellation(params, None).await
+    llm_call_execute_with_cancellation(params, None, None).await
 }
 
 /// Runs [`llm_call_execute`], recording a dropped call as `UNSET` once `cancelled` is set.
 async fn llm_call_execute_with_cancellation(
     params: LlmCallExecuteParams,
     cancelled: Option<Arc<std::sync::atomic::AtomicBool>>,
+    telemetry: Option<gateway::ResponseTelemetrySender>,
 ) -> Result<Json> {
     let LlmCallExecuteParams {
         execution_context: application_context,
@@ -1893,7 +1924,7 @@ async fn llm_call_execute_with_cancellation(
 
     match execution {
         Ok(response) => {
-            llm_call_end_with_behavior(
+            managed_llm_call_end(
                 LlmCallEndParams::builder()
                     .handle(&handle)
                     .response(response.clone())
@@ -1901,10 +1932,8 @@ async fn llm_call_execute_with_cancellation(
                     .metadata_opt(metadata)
                     .response_codec_opt(response_codec)
                     .build(),
-                LlmCallEndBehavior {
-                    attach_estimated_cost: true,
-                },
                 Some(&lifecycle_subscribers),
+                telemetry,
             )
             .await?;
             completion.disarm();
@@ -1970,23 +1999,85 @@ async fn llm_call_execute_with_cancellation(
 /// The returned stream emits chunk-level results while the runtime defers the
 /// LLM-end event until the collector and finalizer complete.
 pub async fn llm_stream_call_execute(params: LlmStreamCallExecuteParams) -> Result<LlmJsonStream> {
-    llm_stream_call_execute_inner(params, None).await
+    llm_stream_call_execute_inner(params, None, None).await
 }
 
 /// Internal gateway support. This module has no compatibility guarantee.
 #[doc(hidden)]
 pub mod gateway {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     /// Internal callback for saving gateway response state before sanitization.
     pub type ResponseCompletionFn = crate::api::runtime::callbacks::LlmStreamResponseCompletionFn;
+
+    /// Payload decision for a turn that retains the same managed LLM response.
+    pub enum ResponseTelemetry {
+        /// Preserve the legacy turn output and its scope sanitizer behavior.
+        Legacy,
+        /// Reuse the LLM sanitizer chain's approved payload, including omission.
+        Targeted(Option<Json>),
+    }
+
+    /// Delivers observability-only response state without blocking gateway execution.
+    pub type ResponseTelemetrySender = tokio::sync::oneshot::Sender<ResponseTelemetry>;
+
+    #[derive(Clone)]
+    pub(crate) struct ResponseTelemetryPolicy {
+        pub(crate) annotation_refresh: AnnotationRefresh,
+        accepted: Arc<AtomicBool>,
+    }
+
+    impl ResponseTelemetryPolicy {
+        pub(crate) fn record_response_acceptance(&self, accepted: bool) {
+            self.accepted.store(accepted, Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn observe_response_telemetry(
+        telemetry: Option<ResponseTelemetrySender>,
+    ) -> (Option<ResponseTelemetryPolicy>, Option<EventObserverFn>) {
+        let Some(telemetry) = telemetry else {
+            return (None, None);
+        };
+        let policy = ResponseTelemetryPolicy {
+            annotation_refresh: AnnotationRefresh::tracked(),
+            accepted: Arc::new(AtomicBool::new(false)),
+        };
+        let decision_policy = policy.clone();
+        let observe: EventObserverFn = Box::new(move |event| {
+            let decision = if !decision_policy.accepted.load(Ordering::Relaxed) {
+                // An incomplete chain may prevent a targeted guardrail from running.
+                // Keep the turn closed if the LLM response was omitted.
+                ResponseTelemetry::Targeted(None)
+            } else if decision_policy
+                .annotation_refresh
+                .requires_telemetry_reuse()
+            {
+                ResponseTelemetry::Targeted(event.data().filter(|value| !value.is_null()).cloned())
+            } else {
+                ResponseTelemetry::Legacy
+            };
+            let _ = telemetry.send(decision);
+        });
+        (Some(policy), Some(observe))
+    }
 
     /// Run a buffered gateway call, recording a dropped call as `UNSET` once `cancelled` is set.
     pub async fn execute_buffered(
         params: LlmCallExecuteParams,
         cancelled: Arc<std::sync::atomic::AtomicBool>,
     ) -> Result<Json> {
-        super::llm_call_execute_with_cancellation(params, Some(cancelled)).await
+        execute_buffered_with_telemetry(params, cancelled, None).await
+    }
+
+    /// Run a buffered gateway call with a turn telemetry output receipt.
+    pub async fn execute_buffered_with_telemetry(
+        params: LlmCallExecuteParams,
+        cancelled: Arc<std::sync::atomic::AtomicBool>,
+        telemetry: Option<ResponseTelemetrySender>,
+    ) -> Result<Json> {
+        super::llm_call_execute_with_cancellation(params, Some(cancelled), telemetry).await
     }
 
     /// Run a gateway stream and save response state before sanitization.
@@ -1994,13 +2085,31 @@ pub mod gateway {
         params: LlmStreamCallExecuteParams,
         completion: ResponseCompletionFn,
     ) -> Result<LlmJsonStream> {
-        super::llm_stream_call_execute_inner(params, Some(completion)).await
+        execute_with_telemetry(params, completion, None).await
+    }
+
+    /// Run a gateway stream with independent private and telemetry completions.
+    pub async fn execute_with_telemetry(
+        params: LlmStreamCallExecuteParams,
+        completion: ResponseCompletionFn,
+        telemetry: Option<ResponseTelemetrySender>,
+    ) -> Result<LlmJsonStream> {
+        super::llm_stream_call_execute_inner(params, Some(completion), telemetry).await
+    }
+
+    /// Close a manually observed gateway LLM call with a turn telemetry receipt.
+    pub fn end_with_telemetry(
+        params: LlmCallEndParams<'_>,
+        telemetry: Option<ResponseTelemetrySender>,
+    ) -> Result<()> {
+        super::llm_call_end_inner(params, telemetry)
     }
 }
 
 async fn llm_stream_call_execute_inner(
     params: LlmStreamCallExecuteParams,
     response_completion: Option<crate::api::runtime::callbacks::LlmStreamResponseCompletionFn>,
+    response_telemetry: Option<gateway::ResponseTelemetrySender>,
 ) -> Result<LlmJsonStream> {
     let LlmStreamCallExecuteParams {
         execution_context: application_context,
@@ -2191,7 +2300,7 @@ async fn llm_stream_call_execute_inner(
                 metadata,
                 response_codec,
                 ManagedLlmStreamTelemetry::new(lifecycle_subscribers, stream_started_at)
-                    .with_response_completion(response_completion),
+                    .with_response_completion(response_completion, response_telemetry),
             );
             completion.disarm();
             Ok(LlmJsonStream::from_closeable(wrapper))

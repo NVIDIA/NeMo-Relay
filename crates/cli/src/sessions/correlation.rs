@@ -519,21 +519,26 @@ impl SessionCorrelation {
 pub(super) enum OwnershipTarget {
     Root,
     Subagent(String),
+    FinishedSubagent(String),
 }
 
 impl OwnershipTarget {
     pub(super) fn subagent_id(&self) -> Option<&str> {
         match self {
             Self::Root => None,
-            Self::Subagent(identifier) => Some(identifier),
+            Self::Subagent(identifier) | Self::FinishedSubagent(identifier) => Some(identifier),
         }
     }
 
     pub(super) fn into_subagent_id(self) -> Option<String> {
         match self {
             Self::Root => None,
-            Self::Subagent(identifier) => Some(identifier),
+            Self::Subagent(identifier) | Self::FinishedSubagent(identifier) => Some(identifier),
         }
+    }
+
+    pub(super) fn is_finished(&self) -> bool {
+        matches!(self, Self::FinishedSubagent(_))
     }
 }
 
@@ -546,6 +551,13 @@ impl OwnershipDecision {
     pub(super) fn new(subagent_id: Option<String>, evidence: OwnershipEvidence) -> Self {
         Self {
             owner: subagent_id.map_or(OwnershipTarget::Root, OwnershipTarget::Subagent),
+            evidence,
+        }
+    }
+
+    pub(super) fn finished(subagent_id: String, evidence: OwnershipEvidence) -> Self {
+        Self {
+            owner: OwnershipTarget::FinishedSubagent(subagent_id),
             evidence,
         }
     }

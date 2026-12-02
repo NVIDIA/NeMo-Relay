@@ -10,7 +10,7 @@ use super::{
     status_from_error, tokio_runtime, unix_micros_to_opt_timestamp, wrap_codec_fn,
     wrap_llm_exec_fn, wrap_llm_stream_exec_fn, wrap_stream_callbacks,
 };
-use nemo_relay_runtime::api::runtime::LlmFinalizer;
+use nemo_relay_runtime::api::runtime::{LlmFinalizer, LlmStreamCloseOutcome};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use tokio_stream::StreamExt;
 
@@ -635,7 +635,7 @@ pub struct FfiStream {
     pub(crate) receiver:
         tokio::sync::Mutex<tokio::sync::mpsc::Receiver<FlowResult<serde_json::Value>>>,
     pub(crate) cancel: tokio::sync::watch::Sender<bool>,
-    pub(crate) closed: tokio::sync::watch::Receiver<Option<Result<(), StreamCloseError>>>,
+    pub(crate) closed: tokio::sync::watch::Receiver<Option<LlmStreamCloseOutcome>>,
     pub(crate) callbacks: Arc<crate::callable::StreamCallbackState>,
     pub(crate) close_result: tokio::sync::Mutex<Option<Result<(), StreamCloseError>>>,
 }
@@ -644,7 +644,7 @@ pub(crate) struct ForwarderParts {
     pub(crate) stream: nemo_relay_runtime::api::runtime::LlmJsonStream,
     pub(crate) tx: tokio::sync::mpsc::Sender<FlowResult<serde_json::Value>>,
     pub(crate) cancel_rx: tokio::sync::watch::Receiver<bool>,
-    pub(crate) closed: tokio::sync::watch::Sender<Option<Result<(), StreamCloseError>>>,
+    pub(crate) closed: tokio::sync::watch::Sender<Option<LlmStreamCloseOutcome>>,
     pub(crate) context: nemo_relay_runtime::api::runtime::MiddlewareContinuationContext,
 }
 
@@ -690,7 +690,7 @@ async fn forward_stream_to_channel(
     mut stream: nemo_relay_runtime::api::runtime::LlmJsonStream,
     tx: tokio::sync::mpsc::Sender<FlowResult<serde_json::Value>>,
     mut cancel: tokio::sync::watch::Receiver<bool>,
-    closed: tokio::sync::watch::Sender<Option<Result<(), StreamCloseError>>>,
+    closed: tokio::sync::watch::Sender<Option<LlmStreamCloseOutcome>>,
 ) {
     // Reserve before pulling so a cancel never consumes a chunk or error it cannot deliver.
     loop {
@@ -712,9 +712,9 @@ async fn forward_stream_to_channel(
         };
         permit.send(item);
     }
-    let result = stream.close().await.map_err(StreamCloseError::from);
+    let outcome = stream.close_outcome().await;
     drop(stream);
-    closed.send_replace(Some(result));
+    closed.send_replace(Some(outcome));
 }
 
 /// Execute a streaming LLM call end-to-end. Conditional-execution guardrails
@@ -993,7 +993,7 @@ async fn finish_close(stream: &FfiStream) -> Result<(), StreamCloseError> {
     if let Some(result) = close_result.as_ref() {
         return result.clone();
     }
-    let cleanup = stream
+    let closed = stream
         .closed
         .clone()
         .wait_for(Option::is_some)
@@ -1012,8 +1012,11 @@ async fn finish_close(stream: &FfiStream) -> Result<(), StreamCloseError> {
             undelivered.get_or_insert_with(|| StreamCloseError::from(error));
         }
     }
-    let finalizer_error = stream.callbacks.take_failure().map(StreamCloseError::from);
-    let result = combine_close_errors([undelivered, finalizer_error, cleanup.err()]);
+    let result = combine_close_errors([
+        undelivered,
+        closed.finalizer.err().map(StreamCloseError::from),
+        closed.cleanup.err().map(StreamCloseError::from),
+    ]);
     *close_result = Some(result.clone());
     result
 }

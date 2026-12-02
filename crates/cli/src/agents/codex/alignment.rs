@@ -397,6 +397,7 @@ pub(crate) fn alias_for_child_session(
     SessionAlias::new(
         context.parent_session_id.clone(),
         child_session_id.clone(),
+        AgentKind::Codex,
         json!({
             "thread_source": "subagent",
             "codex_parent_thread_id": context.parent_session_id.clone(),

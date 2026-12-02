@@ -56,6 +56,9 @@ mod claude_activity;
 #[path = "claude_activity_export_tests.rs"]
 mod claude_activity_export;
 
+#[path = "finished_subagent_tests.rs"]
+mod finished_subagent;
+
 impl SessionManager {
     pub(crate) async fn test_gateway_call_context(
         &self,
@@ -2823,6 +2826,7 @@ fn apply_start_alias_overrides_conflicting_subagent_id() {
     let alias = SessionAlias::new(
         "parent-session".into(),
         "child-session".into(),
+        AgentKind::Codex,
         json!({ "alias": "metadata" }),
     );
 
@@ -2853,13 +2857,15 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
         if method == "immediate" {
             assert!(manager.try_record_gateway_response_hints(
                 &manager.test_gateway_call_context(root_id, None, None).await,
-                &response
+                &response,
+                &mut None
             ));
         } else {
             manager
                 .record_gateway_response_hints(
                     &manager.test_gateway_call_context(root_id, None, None).await,
                     Cow::Borrowed(&response),
+                    None,
                 )
                 .await;
         }
@@ -2915,7 +2921,8 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
                                 original_parent_identifier
                             )
                             .await,
-                        response
+                        response,
+                        &mut None
                     )
                 );
                 continue;
@@ -2935,12 +2942,13 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
                         )
                         .await,
                     response,
+                    None,
                 )
                 .await;
         }
         manager.alignment.lock().await.insert_alias(
             "child-session".into(),
-            SessionAlias::new(root_id.into(), "worker".into(), json!({})),
+            SessionAlias::new(root_id.into(), "worker".into(), AgentKind::Codex, json!({})),
         );
         let mut aliased_response = child_response.clone();
         aliased_response["output"][0]["call_id"] = json!("aliased-tool");
@@ -2950,7 +2958,8 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
                     &manager
                         .test_gateway_call_context("child-session", None, None)
                         .await,
-                    &aliased_response
+                    &aliased_response,
+                    &mut None
                 )
             );
         } else {
@@ -2960,6 +2969,7 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
                         .test_gateway_call_context("child-session", None, None)
                         .await,
                     Cow::Borrowed(&aliased_response),
+                    None,
                 )
                 .await;
         }
@@ -3002,7 +3012,9 @@ async fn record_response_with_context(
     response: &Value,
 ) {
     match method {
-        "immediate" => assert!(manager.try_record_gateway_response_hints(context, response,)),
+        "immediate" => {
+            assert!(manager.try_record_gateway_response_hints(context, response, &mut None))
+        }
         "owned" | "borrowed" => {
             manager
                 .record_gateway_response_hints(
@@ -3012,6 +3024,7 @@ async fn record_response_with_context(
                     } else {
                         Cow::Borrowed(response)
                     },
+                    None,
                 )
                 .await
         }
@@ -3435,7 +3448,6 @@ async fn delayed_worker_cleanup_preserves_reused_worker() {
             finish_delayed_completion_request(&manager, &original).await;
             let after_original = delayed_completion_snapshot(&manager, "worker-reuse").await;
             // The old request still releases its reservation in the original session.
-            expected.last_activity = session_now();
             expected.active_gateway_calls -= 1;
             *expected.active_worker_calls.get_mut("worker").unwrap() -= 1;
             SESSION_CLOCK_OVERRIDE.with(|clock| clock.set(clock.get() + Duration::from_secs(1)));
@@ -3722,22 +3734,23 @@ async fn immediate_gateway_response_bookkeeping_defers_without_partial_updates_w
     }]});
     {
         let _alignment = manager.alignment.lock().await;
-        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response));
+        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response, &mut None));
     }
     {
         let _gates = manager.session_gates.lock().await;
-        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response));
+        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response, &mut None));
     }
     {
         let sessions = manager.inner.lock().await;
-        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response));
+        assert!(!manager.try_record_gateway_response_hints(&prep.context, &response, &mut None));
         assert!(sessions[id].root_turn.model_output().is_none());
         assert!(sessions[id].correlation.pending_tool_hints.is_empty());
     }
     let gate = session_gate(&manager.session_gates, id).await;
     let held = gate.lock().await;
-    assert!(!manager.try_record_gateway_response_hints(&prep.context, &response));
-    let pending = manager.record_gateway_response_hints(&prep.context, Cow::Borrowed(&response));
+    assert!(!manager.try_record_gateway_response_hints(&prep.context, &response, &mut None));
+    let pending =
+        manager.record_gateway_response_hints(&prep.context, Cow::Borrowed(&response), None);
     tokio::pin!(pending);
     assert!(futures_util::poll!(pending.as_mut()).is_pending());
     {
@@ -4136,7 +4149,7 @@ async fn claude_turn_close_reason_survives_recorded_model_output() {
                 let context = prep.context.clone();
                 execute_prepared_llm(&manager, prep, response.clone()).await;
                 manager
-                    .record_gateway_response_hints(&context, Cow::Borrowed(&response))
+                    .record_gateway_response_hints(&context, Cow::Borrowed(&response), None)
                     .await;
             }
             let hook = match reason {
@@ -4890,10 +4903,10 @@ async fn ambiguous_llm_response_discards_retained_turn_output() {
         };
         let record = async |context: &GatewayCallContext, response: &Value| {
             if method == "immediate" {
-                assert!(manager.try_record_gateway_response_hints(context, response));
+                assert!(manager.try_record_gateway_response_hints(context, response, &mut None));
             } else {
                 manager
-                    .record_gateway_response_hints(context, Cow::Borrowed(response))
+                    .record_gateway_response_hints(context, Cow::Borrowed(response), None)
                     .await;
             }
         };
@@ -5015,6 +5028,7 @@ async fn turn_end_output_supersedes_root_response_retained_before_ambiguous_fina
         .record_gateway_response_hints(
             &intermediate_call.context,
             Cow::Borrowed(&intermediate_response),
+            None,
         )
         .await;
     manager
@@ -5057,6 +5071,7 @@ async fn turn_end_output_supersedes_root_response_retained_before_ambiguous_fina
         .record_gateway_response_hints(
             &final_call.context,
             Cow::Owned(json!({ "output_text": "final answer" })),
+            None,
         )
         .await;
     manager
@@ -5168,6 +5183,7 @@ async fn turn_end_output_supersedes_root_response_finished_after_ambiguous_final
         .record_gateway_response_hints(
             &final_call.context,
             Cow::Owned(json!({ "output_text": "final answer" })),
+            None,
         )
         .await;
     manager
@@ -5177,6 +5193,7 @@ async fn turn_end_output_supersedes_root_response_finished_after_ambiguous_final
         .record_gateway_response_hints(
             &intermediate_call.context,
             Cow::Owned(json!({ "output_text": "intermediate answer" })),
+            None,
         )
         .await;
     manager
@@ -5241,6 +5258,7 @@ async fn ambiguous_llm_response_keeps_root_output_from_a_later_call() {
         .record_gateway_response_hints(
             &intermediate_call.context,
             Cow::Owned(json!({ "output_text": "intermediate answer" })),
+            None,
         )
         .await;
     manager
@@ -5288,7 +5306,7 @@ async fn ambiguous_llm_response_keeps_root_output_from_a_later_call() {
     );
     let final_response = json!({ "output_text": "final answer" });
     manager
-        .record_gateway_response_hints(&final_call.context, Cow::Borrowed(&final_response))
+        .record_gateway_response_hints(&final_call.context, Cow::Borrowed(&final_response), None)
         .await;
     manager
         .finish_gateway_call(&final_call.context, final_call.session_finish)
@@ -5297,6 +5315,7 @@ async fn ambiguous_llm_response_keeps_root_output_from_a_later_call() {
         .record_gateway_response_hints(
             &worker_call.context,
             Cow::Owned(json!({ "output_text": "worker answer" })),
+            None,
         )
         .await;
     manager
@@ -5436,7 +5455,7 @@ async fn ambiguous_root_hints_keep_the_response_as_turn_output() {
     let response = json!({ "output_text": "root answer" });
 
     manager
-        .record_gateway_response_hints(&call.context, Cow::Borrowed(&response))
+        .record_gateway_response_hints(&call.context, Cow::Borrowed(&response), None)
         .await;
 
     assert_eq!(
@@ -5512,6 +5531,7 @@ async fn ambiguous_llm_response_hints_need_every_candidate_subagent() {
                 Cow::Owned(json!({ "content": [{
                     "type": "tool_use", "id": "toolu_1", "name": "Read", "input": {}
                 }]})),
+                None,
             )
             .await;
 
@@ -14869,6 +14889,7 @@ async fn codex_stale_child_cleanup_preserves_live_siblings_and_gateway_calls() {
                     .test_gateway_call_context("activity-root", Some("live"), None)
                     .await,
                 Cow::Owned(json!({})),
+                None,
             )
             .await;
         manager
@@ -15725,6 +15746,7 @@ async fn blocked_gateway_response_does_not_block_another_session_and_can_be_canc
         let blocked = manager.record_gateway_response_hints(
             &original_contexts["blocked-response"],
             Cow::Borrowed(&response),
+            None,
         );
         tokio::pin!(blocked);
         assert!(futures_util::poll!(blocked.as_mut()).is_pending());
@@ -15733,6 +15755,7 @@ async fn blocked_gateway_response_does_not_block_another_session_and_can_be_canc
             manager.record_gateway_response_hints(
                 &original_contexts["parallel-response"],
                 Cow::Borrowed(&response),
+                None,
             ),
         )
         .await
@@ -15764,10 +15787,11 @@ async fn blocked_gateway_response_does_not_block_another_session_and_can_be_canc
         // Dropping the pending future must leave the blocked session untouched.
     }
     drop(held);
-    assert!(
-        manager
-            .try_record_gateway_response_hints(&original_contexts["blocked-response"], &response)
-    );
+    assert!(manager.try_record_gateway_response_hints(
+        &original_contexts["blocked-response"],
+        &response,
+        &mut None
+    ));
     manager.close_all("test_shutdown").await.unwrap();
 }
 
@@ -15969,7 +15993,11 @@ async fn claude_stop_failure_closes_turn_and_allows_next_prompt() {
             .get_mut(session_id)
             .unwrap()
             .root_turn
-            .replace_model_output(json!({"message": "earlier response"}), 0),
+            .replace_model_output(TurnModelOutput {
+                legacy_output: json!({"message": "earlier response"}),
+                telemetry: None,
+                call_sequence: 0,
+            }),
     );
     let outcome = crate::agents::shared::adapters::claude_code::adapt(
         json!({

@@ -42,3 +42,36 @@ fn lifecycle_and_owner_identifiers_remain_independent() {
     other.session = "other".into();
     assert!(!cache.contains(&other));
 }
+#[test]
+fn closed_child_keeps_its_latest_closure_and_yields_to_an_end() {
+    let mut cache = CompletionCache::default();
+    for _ in 0..2 {
+        cache.record_closed_child(Some("a"), "s", AgentKind::Codex, "child");
+    }
+    let closed = child_key("closed_subagent", Some("a"), "s", AgentKind::Codex, "child");
+    assert_eq!(cache.entries.len(), 1);
+    assert_eq!(cache.order.len(), 2);
+    assert_eq!(cache.entries[&closed], cache.order[1].1);
+    assert!(matches!(
+        cache.child_completion(Some("a"), "s", AgentKind::Codex, "child"),
+        Some(ChildCompletion::Closed)
+    ));
+    assert!(
+        cache
+            .child_completion(Some("b"), "s", AgentKind::Codex, "child")
+            .is_none()
+    );
+
+    let ended = child_key("subagent", Some("a"), "s", AgentKind::Codex, "child");
+    for _ in 0..2 {
+        cache.record(ended.clone());
+    }
+    assert_eq!(cache.order.len(), 3);
+    assert!(matches!(
+        cache.child_completion(Some("a"), "s", AgentKind::Codex, "child"),
+        Some(ChildCompletion::Ended)
+    ));
+    cache.expire(Instant::now() + RETENTION);
+    assert!(cache.entries.is_empty());
+    assert!(cache.order.is_empty());
+}

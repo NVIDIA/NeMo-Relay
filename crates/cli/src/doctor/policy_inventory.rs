@@ -4,7 +4,9 @@
 //! Non-activating inventory of file exporters and configured privacy policies.
 
 use super::{Check, Status, check_dir_writable, section_enabled};
-use nemo_relay_pii_redaction::component::{PII_REDACTION_PLUGIN_KIND, PiiRedactionConfig};
+use nemo_relay_pii_redaction::component::{
+    DocumentTarget, PII_REDACTION_PLUGIN_KIND, PiiRedactionConfig, TargetDocument,
+};
 use nemo_relay_plugin_host::PluginConfig;
 use serde_json::Value;
 use std::path::{Component, Path};
@@ -188,20 +190,41 @@ pub(super) fn collect_pii_checks(checks: &mut Vec<Check>, plugins: &PluginConfig
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let profiles = if config.profiles.is_empty() {
+    let targeted_surfaces = |targets: &[DocumentTarget], enabled: bool| {
+        let mut flags = [false; 5];
+        let mut documents = std::collections::BTreeSet::new();
+        for target in targets {
+            let (surface, document) = match target.document {
+                TargetDocument::RequestNormalized => (0, "llm.request.normalized"),
+                TargetDocument::RequestProvider => (0, "llm.request.provider"),
+                TargetDocument::ResponseNormalized => (1, "llm.response.normalized"),
+                TargetDocument::ResponseProvider => (1, "llm.response.provider"),
+            };
+            flags[surface] = enabled;
+            documents.insert(document);
+        }
         format!(
-            "single policy; {}",
+            "{}; targeted documents: {}",
+            surfaces(flags),
+            documents.into_iter().collect::<Vec<_>>().join(", ")
+        )
+    };
+    let profiles = if config.profiles.is_empty() {
+        let coverage = if config.mode == "targeted" {
+            targeted_surfaces(&config.targets, component.enabled)
+        } else {
             surfaces(
                 [
                     config.input,
                     config.output,
                     config.mark,
                     config.tool_input,
-                    config.tool_output
+                    config.tool_output,
                 ]
-                .map(|flag| flag && component.enabled)
+                .map(|flag| flag && component.enabled),
             )
-        )
+        };
+        format!("single policy; {coverage}")
     } else {
         config
             .profiles
@@ -209,10 +232,14 @@ pub(super) fn collect_pii_checks(checks: &mut Vec<Check>, plugins: &PluginConfig
             .enumerate()
             .map(|(index, profile)| {
                 let enabled = component.enabled && profile.enabled;
-                format!(
-                    "profile_{index}={}; {}",
-                    if enabled { "enabled" } else { "disabled" },
+                let coverage = if profile.mode == "targeted" {
+                    targeted_surfaces(&profile.targets, enabled)
+                } else {
                     surfaces([enabled; 5])
+                };
+                format!(
+                    "profile_{index}={}; {coverage}",
+                    if enabled { "enabled" } else { "disabled" },
                 )
             })
             .collect::<Vec<_>>()

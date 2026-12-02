@@ -10,6 +10,14 @@ const plugin = require('../dist/plugin.js');
 const piiRedaction = require('../dist/pii_redaction.js');
 
 describe('pii_redaction plugin helpers', () => {
+  it('validates an explicit response selector', () => {
+    const report = plugin.validate({version: 1, components: [piiRedaction.ComponentSpec({
+      mode: 'targeted', targets: [{document: 'llm.response.normalized', globs: ['/reasoning_parts/*/text']}],
+      builtin: {action: 'redact', detector: 'email'},
+    })]});
+    assert.deepEqual(report.config.diagnostics, []);
+  });
+
   it('builds defaults and plugin component shape', () => {
     assert.deepEqual(piiRedaction.defaultConfig(), {
       version: 1,

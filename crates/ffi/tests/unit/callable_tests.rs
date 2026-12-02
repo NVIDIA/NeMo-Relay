@@ -907,7 +907,7 @@ fn assert_llm_stream_callbacks(runtime: &tokio::runtime::Runtime) {
 
 fn assert_collector_and_finalizer_callbacks() {
     COLLECTED_COUNT.store(0, Ordering::SeqCst);
-    let (mut collector, finalizer, error) = wrap_stream_callbacks(
+    let (mut collector, finalizer, _) = wrap_stream_callbacks(
         Some(collector_cb),
         Some(finalizer_cb),
         std::ptr::null_mut(),
@@ -916,21 +916,12 @@ fn assert_collector_and_finalizer_callbacks() {
     collector(json!({"chunk": 1})).unwrap();
     assert_eq!(COLLECTED_COUNT.load(Ordering::SeqCst), 1);
     assert_eq!(finalizer().unwrap(), json!({"done": true}));
-    assert!(error.take_failure().is_none());
 
-    let (_, finalizer, error) =
+    let (_, finalizer, _) =
         wrap_stream_callbacks(None, Some(failing_finalizer_cb), std::ptr::null_mut(), None);
-    let failure = finalizer().unwrap_err().to_string();
     assert_eq!(
-        failure,
+        finalizer().unwrap_err().to_string(),
         "internal error: stream finalizer callback panicked: finalizer boom"
-    );
-    assert_eq!(
-        error
-            .take_failure()
-            .map(|error| error.to_string())
-            .as_deref(),
-        Some(failure.as_str())
     );
 
     let (mut collector, _, _) =

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Bounded tombstones for completion retries and late starts, using source identities only.
+use crate::agents::shared::adapters::HOOK_SUBAGENT_ID_KEY;
 use crate::events::{AgentKind, NormalizedEvent};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -30,6 +31,11 @@ pub(super) struct CompletionKey {
     invocation: String,
 }
 
+pub(super) enum ChildCompletion {
+    Ended,
+    Closed,
+}
+
 #[derive(Default)]
 pub(super) struct CompletionCache {
     entries: HashMap<CompletionKey, Instant>,
@@ -49,27 +55,91 @@ impl CompletionCache {
             }
         }
     }
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.entries.len()
+    }
     pub(super) fn contains(&mut self, key: &CompletionKey) -> bool {
         self.expire(Instant::now());
         self.entries.contains_key(key)
+    }
+    // Child hooks can trail task completion, after the owning Session has been discarded.
+    // Reuse the bounded subagent completion identity to recognize the whole late hook stream.
+    pub(super) fn child_completion(
+        &mut self,
+        owner: Option<&str>,
+        session: &str,
+        agent_kind: AgentKind,
+        child: &str,
+    ) -> Option<ChildCompletion> {
+        self.expire(Instant::now());
+        let mut key = child_key("subagent", owner, session, agent_kind, child);
+        if self.entries.contains_key(&key) {
+            return Some(ChildCompletion::Ended);
+        }
+        key.kind = "closed_subagent";
+        self.entries
+            .contains_key(&key)
+            .then_some(ChildCompletion::Closed)
+    }
+    pub(super) fn contains_child(
+        &mut self,
+        owner: Option<&str>,
+        session: &str,
+        agent_kind: AgentKind,
+        child: &str,
+    ) -> bool {
+        self.expire(Instant::now());
+        self.entries.keys().any(|key| {
+            matches!(key.kind, "subagent" | "closed_subagent")
+                && key.agent_kind == agent_kind
+                && key.invocation == child
+                && key.session == session
+                && owner.is_none_or(|owner| key.owner == owner)
+        })
     }
     /// Record a completion once so retries do not extend its retention period.
     pub(super) fn record(&mut self, key: CompletionKey) {
         let now = Instant::now();
         self.expire(now);
-        if self.entries.contains_key(&key) {
-            return;
+        if !self.entries.contains_key(&key) {
+            self.insert(key, now);
         }
-        while self.entries.len() >= CAPACITY {
-            if let Some((old, at)) = self.order.pop_front()
-                && self.entries.get(&old) == Some(&at)
-            {
-                self.entries.remove(&old);
+    }
+    pub(super) fn record_closed_child(
+        &mut self,
+        owner: Option<&str>,
+        session: &str,
+        agent_kind: AgentKind,
+        child: &str,
+    ) {
+        let now = Instant::now();
+        self.expire(now);
+        self.insert(
+            child_key("closed_subagent", owner, session, agent_kind, child),
+            now,
+        );
+    }
+    fn insert(&mut self, key: CompletionKey, now: Instant) {
+        if !self.entries.contains_key(&key) {
+            while self.entries.len() >= CAPACITY {
+                if let Some((old, at)) = self.order.pop_front()
+                    && self.entries.get(&old) == Some(&at)
+                {
+                    self.entries.remove(&old);
+                }
             }
         }
         self.entries.insert(key.clone(), now);
         self.order.push_back((key, now));
     }
+}
+
+fn has_generated_subagent_id(metadata: &serde_json::Value) -> bool {
+    metadata
+        .get("subagent_id_generated")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
 }
 
 /// Correlate retries and late starts using stable source IDs, excluding generated IDs.
@@ -92,12 +162,7 @@ pub(super) fn completion_key(
             ("tool", event.agent_kind, event.tool_call_id.clone())
         }
         SubagentStarted(event) | SubagentEnded(event) => {
-            if event
-                .metadata
-                .get("subagent_id_generated")
-                .and_then(serde_json::Value::as_bool)
-                == Some(true)
-            {
+            if has_generated_subagent_id(&event.metadata) {
                 return None;
             }
             ("subagent", event.agent_kind, event.subagent_id.clone())
@@ -126,12 +191,7 @@ pub(super) fn completion_key(
     })
 }
 
-// Child hooks can trail task completion, after the owning Session has been discarded.
-// Reuse the bounded subagent completion identity to reject the whole late hook stream.
-pub(super) fn completed_child_key(
-    event: &NormalizedEvent,
-    owner: Option<&str>,
-) -> Option<CompletionKey> {
+pub(super) fn hook_child(event: &NormalizedEvent) -> Option<String> {
     use NormalizedEvent::*;
     let id = match event {
         PromptSubmitted(event)
@@ -140,27 +200,40 @@ pub(super) fn completed_child_key(
         | Compaction(event)
         | Notification(event)
         | HookMark(event) => super::alignment::aliased_turn_subagent_id(event).or_else(|| {
-            event
-                .metadata
-                .get("agent_id")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
+            [HOOK_SUBAGENT_ID_KEY, "agent_id"]
+                .into_iter()
+                .find_map(|key| {
+                    event
+                        .metadata
+                        .get(key)
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                })
         }),
         LlmHint(event) => event.subagent_id.clone().or_else(|| event.agent_id.clone()),
         ToolStarted(event) | ToolEnded(event) => event.subagent_id.clone(),
-        _ => None,
+        SubagentStarted(event) | SubagentEnded(event) => {
+            (!has_generated_subagent_id(&event.metadata)).then(|| event.subagent_id.clone())
+        }
+        AgentStarted(_) | AgentEnded(_) => None,
     }?;
-    let agent_kind = super::event_agent_kind(event);
-    if agent_kind != AgentKind::Codex || id == event.session_id() || id.is_empty() {
-        return None;
-    }
-    Some(CompletionKey {
+    (id != event.session_id() && !id.is_empty()).then_some(id)
+}
+
+fn child_key(
+    kind: &'static str,
+    owner: Option<&str>,
+    session: &str,
+    agent_kind: AgentKind,
+    child: &str,
+) -> CompletionKey {
+    CompletionKey {
         owner: owner.unwrap_or("").to_owned(),
-        session: event.session_id().to_owned(),
-        kind: "subagent",
+        session: session.to_owned(),
+        kind,
         agent_kind,
-        invocation: id,
-    })
+        invocation: child.to_owned(),
+    }
 }
 
 fn source_id(payload: &serde_json::Value, names: &[&str]) -> Option<String> {
