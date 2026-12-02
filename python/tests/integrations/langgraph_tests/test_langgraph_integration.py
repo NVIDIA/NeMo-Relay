@@ -651,8 +651,12 @@ def test_create_tool_node_propagates_graph_interrupts(
         assert event.parent_uuid == starts[event.uuid].parent_uuid
         assert event.parent_uuid in starts
         if index < len(decisions):
-            assert event.metadata["otel.status_code"] == "ERROR"
-            assert event.metadata["exception.type"] == "GraphInterrupt"
+            if approval_location == "body":
+                assert event.metadata["otel.status_code"] == "UNSET"
+                assert "exception.type" not in event.metadata
+            else:
+                assert event.metadata["otel.status_code"] == "ERROR"
+                assert event.metadata["exception.type"] == "GraphInterrupt"
             assert event.data is None
         elif all(decisions):
             assert event.metadata["otel.status_code"] == "OK"
