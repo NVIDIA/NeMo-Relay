@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import operator
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, Any, Union, cast
 from uuid import uuid4
 
@@ -484,7 +485,21 @@ def test_create_tool_node_preserves_selective_error_handling(
 
 
 @pytest.mark.parametrize("use_async", [False, True])
-@pytest.mark.parametrize("handler_kind", ["single", "union", "typing_union", "bound", "untyped", "broad"])
+@pytest.mark.parametrize(
+    "handler_kind",
+    [
+        "single",
+        "union",
+        "typing_union",
+        "bound",
+        "untyped",
+        "broad",
+        "typed_partial",
+        "untyped_partial",
+        "positional_partial",
+        "unresolved_return",
+    ],
+)
 @pytest.mark.parametrize("error_type", [ValueError, KeyError, RuntimeError])
 def test_create_tool_node_preserves_callable_error_handling(
     use_async: bool,
@@ -523,6 +538,23 @@ def test_create_tool_node_preserves_callable_error_handling(
         calls.append(error)
         return f"handled: {error}"
 
+    def format_typed(error: ValueError, *, prefix: str) -> str:
+        calls.append(error)
+        return f"{prefix}: {error}"
+
+    def format_untyped(error, *, prefix: str) -> str:
+        calls.append(error)
+        return f"{prefix}: {error}"
+
+    def format_positional(prefix: str, error: ValueError) -> str:
+        calls.append(error)
+        return f"{prefix}: {error}"
+
+    def handle_unresolved_return(error):
+        return handle_untyped(error)
+
+    handle_unresolved_return.__annotations__["return"] = "UnknownErrorResult"
+
     handlers = {
         "single": handle_value_error,
         "union": handle_union,
@@ -530,6 +562,10 @@ def test_create_tool_node_preserves_callable_error_handling(
         "bound": Handler().handle,
         "untyped": handle_untyped,
         "broad": handle_exception,
+        "typed_partial": partial(format_typed, prefix="handled"),
+        "untyped_partial": partial(format_untyped, prefix="handled"),
+        "positional_partial": partial(format_positional, "handled"),
+        "unresolved_return": handle_unresolved_return,
     }
     error = error_type("tool failure")
 
@@ -552,7 +588,7 @@ def test_create_tool_node_preserves_callable_error_handling(
         return asyncio.run(graph.ainvoke(graph_input)) if use_async else graph.invoke(graph_input)
 
     handled = (
-        handler_kind in {"untyped", "broad"}
+        handler_kind in {"untyped", "broad", "untyped_partial", "unresolved_return"}
         or error_type is ValueError
         or (handler_kind in {"union", "typing_union"} and error_type is KeyError)
     )

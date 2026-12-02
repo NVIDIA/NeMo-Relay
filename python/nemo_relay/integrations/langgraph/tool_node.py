@@ -6,7 +6,8 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
-from inspect import signature
+from functools import partial
+from inspect import Parameter, signature
 from types import UnionType
 from typing import Any, Union, cast, get_args, get_origin, get_type_hints
 
@@ -53,7 +54,12 @@ def _handle_tool_error(error: Exception, policy: object) -> str:
             parameter = (
                 parameters[1] if parameters[0].name in {"self", "cls"} and len(parameters) == 2 else parameters[0]
             )
-            annotation = get_type_hints(policy).get(parameter.name, Exception)
+            annotation = Exception
+            if parameter.annotation is not Parameter.empty:
+                hint_source = policy
+                while isinstance(hint_source, partial):
+                    hint_source = hint_source.func
+                annotation = get_type_hints(hint_source)[parameter.name]
             handled_types = get_args(annotation) if get_origin(annotation) in {Union, UnionType} else (annotation,)
             if not all(isinstance(kind, type) and issubclass(kind, Exception) for kind in handled_types):
                 raise ValueError("Error handler annotations must be Exception types or a union of Exception types")
