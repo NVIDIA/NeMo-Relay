@@ -121,7 +121,6 @@ async fn claude_internal_requests_preserve_parent_and_pending_conversation_evide
         let session = &sessions[id];
         assert_eq!(session.turn_index, turn_index);
         assert_eq!(session.correlation.pending_llm_hints.len(), hints);
-        assert!(session.correlation.last_llm_owner.is_none());
         assert!(session.correlation.llm_request_affinity.is_empty());
         assert!(session.correlation.pending_tool_hints.is_empty());
         assert!(session.root_turn.model_output().is_none());

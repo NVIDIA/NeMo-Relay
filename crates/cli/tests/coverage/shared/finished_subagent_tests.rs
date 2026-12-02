@@ -305,10 +305,6 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
                 session.correlation.llm_request_affinity.is_empty(),
                 "{session_id}: {request_class:?}"
             );
-            assert!(
-                session.correlation.last_llm_owner.is_none(),
-                "{session_id}: {request_class:?}"
-            );
             assert_eq!(
                 session.last_activity, last_activity,
                 "{session_id}: {request_class:?}"
@@ -350,7 +346,6 @@ async fn claude_finished_subagent_model_calls_open_no_turn() {
                 &reviewer.provider,
                 &reviewer.request,
                 Some("reviewer"),
-                "explicit",
             );
             (
                 session.root_turn.handle().unwrap().uuid,

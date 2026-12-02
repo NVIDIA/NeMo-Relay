@@ -189,7 +189,7 @@ async fn cancelled_gateway_preparation_restores_session_and_releases_call_reserv
         .prepare_gateway_call(llm_start(), &HeaderMap::new())
         .await
         .unwrap();
-    in_flight.gateway_call_prepared(prep.owner_subagent_id);
+    in_flight.gateway_call_prepared(prep.owner_subagent_id, prep.context.candidate_workers);
     let directory = manager.inner.lock().await;
     let mut restore = Box::pin(in_flight.restore());
     assert!(futures_util::poll!(&mut restore).is_pending());
@@ -213,5 +213,75 @@ async fn cancelled_gateway_preparation_restores_session_and_releases_call_reserv
             .try_lock()
             .is_ok()
     );
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn cancelled_ambiguous_gateway_preparation_releases_only_its_candidate_reservations() {
+    let session_identifier = "cancelled-ambiguous";
+    let manager = SessionManager::new(session_test_config());
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![
+                NormalizedEvent::AgentStarted(session_event(session_identifier, "SessionStart")),
+                NormalizedEvent::SubagentStarted(SubagentEvent {
+                    session_id: session_identifier.into(),
+                    agent_kind: AgentKind::ClaudeCode,
+                    event_name: "SubagentStart".into(),
+                    subagent_id: "worker-1".into(),
+                    payload: json!({}),
+                    metadata: json!({}),
+                }),
+                NormalizedEvent::SubagentStarted(SubagentEvent {
+                    session_id: session_identifier.into(),
+                    agent_kind: AgentKind::ClaudeCode,
+                    event_name: "SubagentStart".into(),
+                    subagent_id: "worker-2".into(),
+                    payload: json!({}),
+                    metadata: json!({}),
+                }),
+            ],
+        )
+        .await
+        .unwrap();
+    let start = || LlmGatewayStart {
+        session_id: Some(session_identifier.into()),
+        ..llm_start()
+    };
+    let reservations = async || {
+        manager.inner.lock().await[session_identifier]
+            .active_subagent_gateway_calls
+            .clone()
+    };
+    let original = manager
+        .prepare_gateway_call(&HeaderMap::new(), start())
+        .await
+        .unwrap();
+    let mut in_flight = detached_gateway_preparation(&manager, session_identifier).await;
+    let prep = in_flight
+        .session_mut()
+        .prepare_gateway_call(start(), &HeaderMap::new())
+        .await
+        .unwrap();
+    assert_eq!(prep.context.candidate_workers.len(), 2);
+    in_flight.gateway_call_prepared(prep.owner_subagent_id, prep.context.candidate_workers);
+
+    drop(in_flight);
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        manager.session_activity.wait_for_idle(),
+    )
+    .await
+    .expect("cancelled preparation must restore its session");
+
+    assert_eq!(
+        reservations().await,
+        HashMap::from([("worker-1".into(), 1), ("worker-2".into(), 1)])
+    );
+    manager
+        .finish_gateway_call(&original.context, original.session_finish)
+        .await;
+    assert!(reservations().await.is_empty());
     manager.close_all("test_shutdown").await.unwrap();
 }
