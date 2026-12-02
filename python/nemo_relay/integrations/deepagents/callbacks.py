@@ -91,30 +91,44 @@ class NemoRelayDeepAgentsCallbackHandler(LangGraphNemoRelayCallbackHandler):
     def _emit_graph_mark(self, name: str, data: dict[str, Any]) -> None:
         key = self._graph_event_key(data)
         if name == "Graph Interrupt" and self._has_hitl_interrupt(data):
-            self._hitl_interrupts.add(key)
+            with self._lock:
+                self._hitl_interrupts.add(key)
             self._emit_human_in_the_loop_mark(name, "interrupt", data)
             return
 
-        if name == "Graph Resume" and key in self._hitl_interrupts:
-            self._hitl_interrupts.discard(key)
-            self._emit_human_in_the_loop_mark(name, "resume", data)
-            return
+        if name == "Graph Resume":
+            with self._lock:
+                matched = key in self._hitl_interrupts
+                if matched:
+                    self._hitl_interrupts.discard(key)
+            if matched:
+                self._emit_human_in_the_loop_mark(name, "resume", data)
+                return
 
         super()._emit_graph_mark(name, data)
 
     def _emit_human_in_the_loop_mark(self, name: str, phase: str, data: dict[str, Any]) -> None:
+        handle = None
+        if phase == "resume":
+            run_id = data.get("run_id")
+            with self._lock:
+                handle = self._scope_handles.get(UUID(run_id)) if run_id is not None else None
         emit_mark(
             event_base_name("human_in_the_loop"),
             "human_in_the_loop",
             phase,
             data,
             metadata={"langgraph_event": name},
+            handle=handle,
         )
 
     @staticmethod
     def _graph_event_key(data: Mapping[str, Any]) -> _GraphEventKey:
         run_id = NemoRelayDeepAgentsCallbackHandler._string_or_none(data.get("run_id"))
         checkpoint_id = NemoRelayDeepAgentsCallbackHandler._string_or_none(data.get("checkpoint_id"))
+        # Resuming a checkpoint starts a new graph run, so its run ID will differ.
+        if checkpoint_id is not None:
+            run_id = None
         checkpoint_ns = data.get("checkpoint_ns")
         if not isinstance(checkpoint_ns, Sequence) or isinstance(checkpoint_ns, str | bytes | bytearray):
             return (run_id, checkpoint_id, ())
