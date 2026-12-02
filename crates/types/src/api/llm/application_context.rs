@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::Json;
+use crate::json::drop_json_iteratively;
 
 const MAXIMUM_CONTEXT_SERIALIZED_BYTES: usize = 16_384;
 
@@ -170,17 +171,6 @@ impl Drop for ApplicationExecutionContext {
             for value in data.into_values() {
                 drop_json_iteratively(value);
             }
-        }
-    }
-}
-
-fn drop_json_iteratively(value: Json) {
-    let mut pending = vec![value];
-    while let Some(value) = pending.pop() {
-        match value {
-            Json::Array(items) => pending.extend(items),
-            Json::Object(fields) => pending.extend(fields.into_values()),
-            _ => {}
         }
     }
 }

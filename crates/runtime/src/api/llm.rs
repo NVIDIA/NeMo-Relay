@@ -48,7 +48,7 @@ use crate::api::shared::{
     snapshot_event_subscribers,
 };
 use crate::error::{FlowError, Result};
-use crate::json::Json;
+use crate::json::{Json, enforce_json_depth};
 use crate::pricing::attach_estimated_cost_for_provider;
 use crate::stream::{LlmStreamWrapper, ManagedLlmStreamTelemetry};
 use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message};
@@ -940,7 +940,10 @@ fn emit_optimization_marks_with<F>(
 /// request copy saved in the event. Both managed and manual calls use this rule.
 /// The provider request stays unchanged. Set the observability plugin's
 /// `enable_full_payloads` option to keep the full request history in events.
-pub fn llm_call(params: LlmCallParams<'_>) -> Result<LlmHandle> {
+pub fn llm_call(mut params: LlmCallParams<'_>) -> Result<LlmHandle> {
+    let annotation_depth = AnnotatedLlmRequest::enforce_json_depth(&mut params.annotated_request);
+    enforce_json_depth(params.data.iter_mut().chain(&mut params.metadata)).and(annotation_depth)?;
+    params.request.validate_json_depth()?;
     let handle_params = CreateLlmHandleParams::builder()
         .name(params.name)
         .parent_uuid_opt(resolve_parent_uuid(params.parent))
@@ -1189,9 +1192,17 @@ pub fn llm_call_end(params: LlmCallEndParams<'_>) -> Result<()> {
 }
 
 fn llm_call_end_inner(
-    params: LlmCallEndParams<'_>,
+    mut params: LlmCallEndParams<'_>,
     telemetry: Option<gateway::ResponseTelemetrySender>,
 ) -> Result<()> {
+    let annotation_depth = AnnotatedLlmResponse::enforce_json_depth(&mut params.annotated_response);
+    enforce_json_depth(
+        [&mut params.response]
+            .into_iter()
+            .chain(&mut params.data)
+            .chain(&mut params.metadata),
+    )
+    .and(annotation_depth)?;
     ensure_runtime_owner()?;
     let scope_stack = params.handle.captured_scope_stack().clone();
     let (scope_locals, scope_subscribers) = {
@@ -1755,17 +1766,19 @@ async fn llm_call_execute_with_cancellation(
     let LlmCallExecuteParams {
         execution_context: application_context,
         name,
-        request,
+        mut request,
         func,
         parent,
         attributes,
-        data,
-        metadata,
+        mut data,
+        mut metadata,
         model_name,
         codec,
         response_codec,
         execution_options,
     } = params;
+    let request_depth = request.enforce_json_depth();
+    enforce_json_depth(data.iter_mut().chain(&mut metadata)).and(request_depth)?;
     if let Some(context) = &application_context {
         context
             .validate()
@@ -1920,7 +1933,8 @@ async fn llm_call_execute_with_cancellation(
             execution(intercepted_request).await
         }),
     )
-    .await;
+    .await
+    .and_then(|mut response| enforce_json_depth([&mut response]).map(|()| response));
 
     match execution {
         Ok(response) => {
@@ -2114,20 +2128,22 @@ async fn llm_stream_call_execute_inner(
     let LlmStreamCallExecuteParams {
         execution_context: application_context,
         name,
-        request,
+        mut request,
         func,
         collector,
         borrowed_collector,
         finalizer,
         parent,
         attributes,
-        data,
-        metadata,
+        mut data,
+        mut metadata,
         model_name,
         codec,
         response_codec,
         execution_options,
     } = params;
+    let request_depth = request.enforce_json_depth();
+    enforce_json_depth(data.iter_mut().chain(&mut metadata)).and(request_depth)?;
     if let Some(context) = &application_context {
         context
             .validate()
@@ -2369,9 +2385,10 @@ pub async fn llm_request_intercepts_with_source(
 
 async fn llm_request_intercepts_inner(
     name: &str,
-    request: LlmRequest,
+    mut request: LlmRequest,
     retain_source: bool,
 ) -> Result<(LlmRequestInterceptOutcome, Option<Json>)> {
+    request.enforce_json_depth()?;
     ensure_runtime_owner()?;
     let entries = {
         let scope_stack = current_scope_stack();
@@ -2420,6 +2437,7 @@ async fn llm_request_intercepts_inner(
 /// rejection result without starting an LLM span. Guardrail scopes are still
 /// emitted for the conditional checks themselves.
 pub async fn llm_conditional_execution(request: &LlmRequest) -> Result<()> {
+    request.validate_json_depth()?;
     ensure_runtime_owner()?;
     let (entries, subscribers, parent_uuid) = {
         let scope_stack = current_scope_stack();

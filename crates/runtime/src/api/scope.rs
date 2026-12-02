@@ -18,7 +18,7 @@ use crate::api::shared::{
     snapshot_event_subscribers,
 };
 use crate::error::{FlowError, Result};
-use crate::json::Json;
+use crate::json::{Json, enforce_json_depth};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use typed_builder::TypedBuilder;
@@ -282,9 +282,16 @@ pub fn push_scope(params: PushScopeParams<'_>) -> Result<ScopeHandle> {
 }
 
 fn push_scope_inner(
-    params: PushScopeParams<'_>,
+    mut params: PushScopeParams<'_>,
     transform: Option<EventTransformFn>,
 ) -> Result<ScopeHandle> {
+    enforce_json_depth(
+        params
+            .data
+            .iter_mut()
+            .chain(&mut params.metadata)
+            .chain(&mut params.input),
+    )?;
     ensure_runtime_owner()?;
     let parent_uuid = resolve_parent_uuid(params.parent);
     let (handle, event, subscribers, emission_scope_stack) = {
@@ -458,10 +465,11 @@ pub mod gateway {
 }
 
 fn pop_scope_inner(
-    params: PopScopeParams<'_>,
+    mut params: PopScopeParams<'_>,
     track_delivery: bool,
     transform: Option<EventTransformFn>,
 ) -> Result<Option<SubscriberDelivery>> {
+    enforce_json_depth(params.output.iter_mut().chain(&mut params.metadata))?;
     ensure_runtime_owner()?;
     let scope_stack = current_scope_stack();
     let (scope, event, subscribers, emission_scope_stack) = {
@@ -556,7 +564,8 @@ fn pop_scope_inner(
 /// # Notes
 /// The mark event is queued with subscriber and sanitizer snapshots captured
 /// from the active scope stack.
-pub fn event(params: EmitMarkEventParams<'_>) -> Result<()> {
+pub fn event(mut params: EmitMarkEventParams<'_>) -> Result<()> {
+    enforce_json_depth(params.data.iter_mut().chain(&mut params.metadata))?;
     ensure_runtime_owner()?;
     let metadata = metadata_with_log_severity(params.metadata, params.severity)?;
     let scope_stack = current_scope_stack();

@@ -10,7 +10,7 @@ import json
 import traceback
 import warnings
 from collections import UserDict, UserList
-from collections.abc import Awaitable, ValuesView
+from collections.abc import Awaitable, Iterator, Mapping, ValuesView
 from dataclasses import InitVar, dataclass
 from typing import Never, cast
 from uuid import uuid4
@@ -64,6 +64,35 @@ def _tool_event(events, name: str, scope_category: str) -> ScopeEvent:
         and event.category == "tool"
         and event.scope_category == scope_category
     )
+
+
+def _nested(levels: int) -> Json:
+    value: Json = {"leaf": 1}
+    for level in range(1, levels):
+        value = {"n": value} if level % 2 else [value]
+    return value
+
+
+class _ShiftingMapping(Mapping[str, Json]):
+    def __init__(self) -> None:
+        self.value_reads = 0
+
+    def __getitem__(self, key: str) -> Json:
+        return 1
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(["value"])
+
+    def __len__(self) -> int:
+        return 1
+
+    def values(self) -> ValuesView[Json]:
+        self.value_reads += 1
+        return {"value": 1 if self.value_reads == 1 else _nested(100_000)}.values()
+
+
+async def _execute_nested(args: Json, result: Json) -> None:
+    await tools.execute("nested_from_thread", args, lambda _args: ToolExecutionResult(result))
 
 
 class TestTools:
@@ -384,6 +413,48 @@ class TestToolsAsync:
             "first": {"value": True},
             "second": {"value": True},
         }
+
+    async def test_execute_rejects_json_past_nesting_limit(self) -> None:
+        at_limit = _nested(128)
+        past_limit = _nested(129)
+
+        accepted = await tools.execute("nested_at_limit", at_limit, lambda _args: ToolExecutionResult(at_limit))
+        assert accepted.result == at_limit
+
+        with pytest.raises(ValueError, match="maximum JSON nesting depth"):
+            await tools.execute("nested_args", past_limit, lambda _args: ToolExecutionResult({}))
+        with pytest.raises(RuntimeError, match="maximum JSON nesting depth"):
+            await tools.execute("nested_result", {}, lambda _args: ToolExecutionResult(past_limit))
+        with pytest.raises(ValueError, match="maximum JSON nesting depth"):
+            await tools.execute("nested_metadata", {}, lambda _args: ToolExecutionResult({}), metadata=past_limit)
+
+        result = await tools.execute("post_nested_result", {}, lambda _args: ToolExecutionResult({"status": "ok"}))
+        assert result.result == {"status": "ok"}
+
+    async def test_execute_reads_mapping_result_once(self) -> None:
+        mapping = _ShiftingMapping()
+
+        result = await tools.execute("shifting_result", {}, lambda _args: ToolExecutionResult(mapping))
+
+        assert result.result == {"value": 1}
+        assert mapping.value_reads == 1
+
+    @pytest.mark.parametrize("position", ["args", "result"])
+    async def test_execute_rejects_deeply_nested_json_from_thread(self, position: str) -> None:
+        deep = _nested(100_000)
+
+        def execute() -> BaseException | None:
+            args, result = (deep, {}) if position == "args" else ({}, deep)
+            try:
+                asyncio.run(_execute_nested(args, result))
+            except (ValueError, RuntimeError) as error:
+                return error
+            return None
+
+        error = await asyncio.to_thread(execute)
+
+        assert error is not None
+        assert "maximum JSON nesting depth" in str(error)
 
     async def test_execute_returns_string(self) -> None:
         def func(_args: Json) -> ToolExecutionResult[str]:
