@@ -300,6 +300,7 @@ async fn idle_alias_cleanup_holds_parent_gate_through_success_and_partial_failur
         let replacement_manager = Arc::clone(&manager);
         let replacement_child = replacement_identifier.clone();
         let replacement = tokio::spawn(async move {
+            apply_parent_prompt(&replacement_manager).await;
             start_child_alias(&replacement_manager, &replacement_child).await;
         });
         tokio::task::yield_now().await;
@@ -344,6 +345,7 @@ async fn cancelled_idle_alias_cleanup_restores_session_and_preserves_replacement
         "cancelled cleanup must remove the old alias before replacement"
     );
     drop(cleanup_gate);
+    apply_parent_prompt(&manager).await;
     start_child_alias(&manager, "child-thread").await;
     assert!(has_alignment_alias(&manager, "child-thread").await);
     assert!(

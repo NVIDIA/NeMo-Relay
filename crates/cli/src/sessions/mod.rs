@@ -668,6 +668,7 @@ pub(super) struct Session {
     task_awaiting_synthesis: bool,
     root_turn: RootTurnState,
     turn_index: u64,
+    turn_end_reported: bool,
     subagents: HashMap<String, ActiveSubagent>,
     retiring_subagents: HashMap<String, RetiringSubagent>,
     subagent_stack: Vec<String>,
@@ -1546,12 +1547,14 @@ impl SessionManager {
         {
             return;
         }
-        if self.completions.lock().await.contains_child(
-            owner.as_deref(),
-            &session.session_id,
-            session.agent_kind,
-            child,
-        ) {
+        if session.turn_end_reported
+            || self.completions.lock().await.contains_child(
+                owner.as_deref(),
+                &session.session_id,
+                session.agent_kind,
+                child,
+            )
+        {
             session.recall_finished_subagent(child);
         }
     }
@@ -2055,6 +2058,7 @@ impl Session {
             task_awaiting_synthesis: false,
             root_turn: RootTurnState::default(),
             turn_index: 0,
+            turn_end_reported: false,
             subagents: HashMap::new(),
             retiring_subagents: HashMap::new(),
             subagent_stack: Vec::new(),
@@ -2790,6 +2794,7 @@ impl Session {
         };
         self.root_turn.open(scope, prompt_state);
         self.task_awaiting_synthesis = false;
+        self.turn_end_reported = false;
         Ok(())
     }
 
@@ -3165,6 +3170,7 @@ impl Session {
                 )
                 .await;
         }
+        self.turn_end_reported = true;
         if !self.root_turn.is_open() {
             let (_, turn_delivery) = self.close_turn_for_reason("closed_by_turn_end").await?;
             if self.agent_kind != AgentKind::Codex || self.task_scope.is_some() {
@@ -3454,6 +3460,10 @@ impl Session {
                 .await?;
         }
         if self.task_scope.is_none() {
+            if self.turn_end_reported {
+                self.recall_finished_subagent(&event.subagent_id);
+                return Ok(());
+            }
             self.ensure_turn_started(Value::Null)?;
         }
         if self.subagents.contains_key(&event.subagent_id) {

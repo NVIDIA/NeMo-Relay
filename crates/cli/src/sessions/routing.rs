@@ -344,7 +344,18 @@ impl<'a> SessionEventApplier<'a> {
         child_completion: Option<ChildCompletion>,
         finished_child: bool,
     ) -> Dispatch {
-        if let (Some(ChildCompletion::Closed), Some(child)) = (&child_completion, child) {
+        let work_between_turns = session.turn_end_reported
+            && matches!(
+                event,
+                NormalizedEvent::ToolStarted(_)
+                    | NormalizedEvent::LlmHint(_)
+                    | NormalizedEvent::Compaction(_)
+                    | NormalizedEvent::Notification(_)
+                    | NormalizedEvent::HookMark(_)
+            );
+        if let Some(child) = child
+            && (work_between_turns || matches!(child_completion, Some(ChildCompletion::Closed)))
+        {
             session.recall_finished_subagent(child);
         }
         // Finished children may deliver delayed hooks, including the hint preceding Stop.
@@ -436,6 +447,7 @@ impl<'a> SessionEventApplier<'a> {
         in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
         let ended_child = ended_subagent(&event, completion_key.is_some());
         let held = in_flight.session_mut().holds_only_gateway_calls();
+        let child_recorded = child_completion.is_some();
         let Dispatch {
             result,
             leaves_record,
@@ -448,6 +460,16 @@ impl<'a> SessionEventApplier<'a> {
             finished_child,
         )
         .await;
+        if let Some(child) = child.as_deref()
+            && !child_recorded
+            && !is_completion
+            && in_flight.session_mut().completed_subagents.contains(child)
+        {
+            self.completions
+                .lock()
+                .await
+                .record_closed_child(self.owner, session_id, event_kind, child);
+        }
         let closed_subagents = in_flight
             .remember_closed_subagents(ended_child.as_deref().filter(|_| result.is_ok()))
             .await
