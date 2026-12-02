@@ -7,6 +7,9 @@ import asyncio
 import contextvars
 import gc
 import json
+import subprocess
+import sys
+import textwrap
 import traceback
 import warnings
 from collections import UserDict, UserList
@@ -103,6 +106,89 @@ class TestTools:
         assert isinstance(handle, ToolHandle)
         assert handle.name == "my_tool"
         tools.call_end(handle, ToolExecutionResult({"output": "result"}))
+
+    def test_interpreter_exit_waits_for_result_delivery(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import atexit
+            import threading
+            import time
+
+            from nemo_relay import ToolExecutionResult, tools
+
+            MAIN_THREAD = threading.get_ident()
+            tool_ran = threading.Event()
+            exiting = threading.Event()
+            atexit.register(exiting.set)
+
+            class HeldDeliveryLoop(asyncio.SelectorEventLoop):
+                def call_soon_threadsafe(self, callback, *args, context=None):
+                    handle = super().call_soon_threadsafe(callback, *args, context=context)
+                    if threading.get_ident() != MAIN_THREAD and tool_ran.is_set():
+                        exiting.wait()
+                        time.sleep(0.5)
+                        print("delivered", flush=True)
+                    return handle
+
+            async def lookup(_args):
+                tool_ran.set()
+                return ToolExecutionResult({"ok": True})
+
+            async def main():
+                await tools.execute("lookup_ticket", {"id": "x"}, lookup)
+
+            with asyncio.Runner(loop_factory=HeldDeliveryLoop) as runner:
+                runner.run(main())
+            print("main done", flush=True)
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["main done", "delivered"]
+
+    def test_async_call_after_interpreter_shutdown_raises(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import atexit
+
+            def call_after_shutdown():
+                from nemo_relay import ToolExecutionResult, tools
+
+                async def lookup(_args):
+                    return ToolExecutionResult({"ok": True})
+
+                async def main():
+                    try:
+                        await tools.execute("lookup_ticket", {"id": "x"}, lookup)
+                    except RuntimeError as error:
+                        print(error, flush=True)
+
+                asyncio.run(main())
+
+            atexit.register(call_after_shutdown)
+
+            import nemo_relay
+
+            print("main done", flush=True)
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["main done", "Python interpreter is shutting down"]
 
     def test_call_end_preserves_result_annotation(self, subscribed_events: list[Event]) -> None:
         handle = tools.call("manual_annotated_tool", {"input": "data"})

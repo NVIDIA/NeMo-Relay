@@ -6,6 +6,7 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 
 use crate::convert::flow_error_to_py_err;
+use crate::py_attach::attach;
 
 use super::codecs::{PyLlmSanitizeRequestCodec, PyLlmSanitizeResponseCodec};
 use super::{
@@ -197,7 +198,7 @@ impl PyLlmStream {
                         "stream exhausted",
                     ))
                 }
-                Some(Ok(value)) => Python::attach(|py| json_to_py(py, &value)),
+                Some(Ok(value)) => attach(|py| json_to_py(py, &value)),
                 Some(Err(error)) => Err(flow_error_to_py_err(error)),
             }
         })

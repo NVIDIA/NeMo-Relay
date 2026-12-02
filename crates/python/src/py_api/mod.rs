@@ -58,6 +58,7 @@ use crate::convert::{
     flow_error_to_py_err, invalid_argument_to_py_err, json_to_py, opt_py_to_json,
     opt_py_to_timestamp, py_application_execution_context, py_to_json, py_tool_arguments_to_json,
 };
+use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 use crate::py_callable;
 use crate::py_types::{
     PyAnnotatedLLMResponse, PyAnthropicMessagesCodec, PyExecutionOptions,
@@ -78,7 +79,7 @@ fn py_collect_resource_metrics(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
             .map_err(flow_error_to_py_err)?;
         let value = serde_json::to_value(snapshot)
             .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?;
-        Python::attach(|py| json_to_py(py, &value))
+        attach(|py| json_to_py(py, &value))
     })
 }
 
@@ -106,15 +107,11 @@ fn register_conditional_middleware_guardrail(
         kinds,
         registration_name,
         Arc::new(move |kinds, effective_name| {
-            Python::attach(|py| {
+            py_callable::conditional_middleware_guardrail_decision(|py| {
                 let python_kinds = PySet::new(py, kinds.iter().map(|kind| kind.as_str()))?;
                 guardrail
                     .call1(py, (python_kinds, effective_name))?
                     .extract::<Option<String>>(py)
-            })
-            .unwrap_or_else(|error| {
-                Python::attach(|py| error.print(py));
-                None
             })
         }),
     )
@@ -239,10 +236,15 @@ pub(crate) fn panic_message(panic: &(dyn std::any::Any + Send)) -> &str {
     }
 }
 
-fn safe_future_into_py<'py, F>(py: Python<'py>, future: F) -> PyResult<Bound<'py, PyAny>>
+pub(crate) fn safe_future_into_py<'py, F, T>(
+    py: Python<'py>,
+    future: F,
+) -> PyResult<Bound<'py, PyAny>>
 where
-    F: Future<Output = PyResult<Py<PyAny>>> + Send + 'static,
+    F: Future<Output = PyResult<T>> + Send + 'static,
+    T: for<'a> IntoPyObject<'a> + Send + 'static,
 {
+    ensure_native_delivery()?;
     let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
     let event_loop = locals.event_loop(py).unbind();
     let python_future = event_loop.bind(py).call_method0("create_future")?.unbind();
@@ -274,7 +276,7 @@ where
             },
         };
         let Some(result) = result else { return };
-        Python::attach(|py| {
+        try_attach(|py| {
             let loop_is_closed = event_loop
                 .bind(py)
                 .call_method0("is_closed")
@@ -287,7 +289,7 @@ where
                 "call_soon_threadsafe",
                 (SafeFutureCompleter {
                     future: completion_future,
-                    result: Some(result),
+                    result: Some(result.and_then(|value| value.into_py_any(py))),
                 },),
             );
         });
@@ -342,7 +344,7 @@ where
             .map_err(flow_error_to_py_err)?;
         return convert(py, result).map(|value| value.into_bound(py));
     }
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    safe_future_into_py(py, async move {
         let result = with_task_nested_publication_buffer(
             publication_buffer,
             with_task_publication_context(
@@ -352,7 +354,7 @@ where
         )
         .await
         .map_err(flow_error_to_py_err)?;
-        Python::attach(|py| convert(py, result))
+        attach(|py| convert(py, result))
     })
 }
 
@@ -1175,7 +1177,7 @@ fn tool_call_execute<'py>(
                     )
                     .await
                     .map_err(flow_error_to_py_err)?;
-                    Python::attach(|py| {
+                    attach(|py| {
                         Py::new(py, PyToolExecutionResult::from_inner(py, result)?)
                             .map(Py::into_any)
                     })
@@ -1410,7 +1412,7 @@ fn llm_call_execute<'py>(
     let scope_stack = current_scope_stack_handle();
     let publication_context = py_callable::capture_python_publication_context();
     let publication_buffer = capture_nested_publication_buffer();
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    safe_future_into_py(py, async move {
         with_task_nested_publication_buffer(
             publication_buffer,
             with_task_publication_context(
@@ -1435,7 +1437,7 @@ fn llm_call_execute<'py>(
                     let result = Box::pin(core_llm_api::llm_call_execute(params))
                         .await
                         .map_err(flow_error_to_py_err)?;
-                    Python::attach(|py| json_to_py(py, &result))
+                    attach(|py| json_to_py(py, &result))
                 }),
             ),
         )
@@ -1533,7 +1535,7 @@ fn llm_stream_call_execute<'py>(
     let stream_publication_context = publication_context.clone();
     let publication_buffer = capture_nested_publication_buffer();
     let stream_publication_buffer = publication_buffer.clone();
-    pyo3_async_runtimes::tokio::future_into_py(
+    safe_future_into_py(
         py,
         Box::pin(async move {
             with_task_nested_publication_buffer(
