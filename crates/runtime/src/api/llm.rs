@@ -2030,7 +2030,7 @@ pub mod gateway {
         /// Preserve the legacy turn output and its scope sanitizer behavior.
         Legacy,
         /// Reuse the LLM sanitizer chain's approved payload, including omission.
-        Targeted(Option<Json>),
+        Sanitized(Option<Json>),
     }
 
     /// Delivers observability-only response state without blocking gateway execution.
@@ -2061,14 +2061,14 @@ pub mod gateway {
         let decision_policy = policy.clone();
         let observe: EventObserverFn = Box::new(move |event| {
             let decision = if !decision_policy.accepted.load(Ordering::Relaxed) {
-                // An incomplete chain may prevent a targeted guardrail from running.
+                // An incomplete chain may prevent a response guardrail from running.
                 // Keep the turn closed if the LLM response was omitted.
-                ResponseTelemetry::Targeted(None)
+                ResponseTelemetry::Sanitized(None)
             } else if decision_policy
                 .annotation_refresh
                 .requires_telemetry_reuse()
             {
-                ResponseTelemetry::Targeted(event.data().filter(|value| !value.is_null()).cloned())
+                ResponseTelemetry::Sanitized(event.data().filter(|value| !value.is_null()).cloned())
             } else {
                 ResponseTelemetry::Legacy
             };
