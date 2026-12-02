@@ -92,15 +92,7 @@ calls then attach beneath the active scope.
 ### Scope Lifetimes
 
 Scopes have explicit lifetime boundaries. A scope starts when it becomes active
-and ends when it is popped or closed. Popping a scope that is visible but not
-the top returns `InvalidArgument`. An unknown UUID returns `NotFound`. Removing
-the only root returns `InvalidArgument`. None of those rejections removes a
-stack entry. Python records `OK` after normal completion and `ERROR` for
-`Exception` and `asyncio.CancelledError`, rethrows that failure, and pops in
-`finally` only after push returned a handle. Node.js `withScope` pops after the
-callback settles. A pop failure replaces a successful result. A callback
-failure stays the primary result, and a later pop failure is recorded
-separately.
+and ends when it is popped or closed.
 
 ### Replay Timestamps
 
