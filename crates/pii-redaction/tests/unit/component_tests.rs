@@ -4484,24 +4484,34 @@ fn targeted_request_prefers_active_codec_when_provider_fields_overlap() {
 }
 
 #[test]
-fn targeted_request_omits_only_the_gateway_turn_prompt_projection() {
+fn request_redaction_omits_only_the_gateway_turn_prompt_projection() {
     use nemo_relay_runtime::api::scope::gateway::push_scope_with_request_prompt;
 
     let _guard = crate::test_mutex().lock().unwrap();
-    for (document, expected_generated_prompt) in [
-        ("llm.request.normalized", None),
-        ("llm.request.provider", None),
-        ("llm.response.provider", Some("generated prompt")),
+    let target = |document| {
+        json!({"profiles": [{
+            "mode": "targeted", "builtin": {"action": "redact", "pattern": "prompt"},
+            "targets": [{"document": document, "globs": ["/**"]}]
+        }]})
+    };
+    let builtin = |input| {
+        json!({
+            "mode": "builtin", "input": input,
+            "builtin": {"pattern": "prompt", "target_path_globs": ["/messages/*/content"]}
+        })
+    };
+    for (policy, expected_generated_prompt) in [
+        (target("llm.request.normalized"), None),
+        (target("llm.request.provider"), None),
+        (target("llm.response.provider"), Some("generated prompt")),
+        (builtin(true), None),
+        (builtin(false), Some("generated prompt")),
     ] {
         reset_runtime();
         setup_isolated_thread();
-        futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
-            "profiles": [{
-                "mode": "targeted",
-                "builtin": {"action": "redact", "pattern": "prompt"},
-                "targets": [{"document": document, "globs": ["/**"]}]
-            }]
-        }))))
+        futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(
+            policy.clone(),
+        )))
         .unwrap();
 
         let subscriber = "targeted-gateway-prompt-projection";
@@ -4552,7 +4562,7 @@ fn targeted_request_omits_only_the_gateway_turn_prompt_projection() {
         assert_eq!(
             starts[0].data().and_then(|data| data["prompt"].as_str()),
             expected_generated_prompt,
-            "{document}"
+            "{policy}"
         );
         assert_eq!(
             starts[0].metadata().unwrap()["turn_source"],

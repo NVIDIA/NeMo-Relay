@@ -678,10 +678,10 @@ fn anthropic_wrapped_content_uses_logical_and_stored_selectors_once() {
             ]
         }),
     };
-    let edited = rule
-        .sanitize_request_with_codec(codec.as_ref(), &request)
-        .unwrap();
     let mut expected = request.content.clone();
+    let edited = rule
+        .sanitize_request_with_codec(codec.as_ref(), request, RequestSelection::Builtin)
+        .unwrap();
     for path in [
         "/messages/0/content",
         "/messages/1/content/0/text",
