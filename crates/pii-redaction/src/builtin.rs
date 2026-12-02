@@ -1451,6 +1451,8 @@ pub(super) fn llm_sanitize_request_callback(
 ) -> LlmSanitizeRequestFn {
     let backend = Arc::new(backend);
     Arc::new(move |mut request: LlmRequest, context| {
+        // A caller-supplied annotation can contain sensitive text absent from the body.
+        context.annotation_refresh.require();
         let backend = Arc::clone(&backend);
         Box::pin(async move {
             request.headers = backend.sanitize_request_headers(request.headers);

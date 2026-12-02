@@ -632,3 +632,60 @@ async fn targeted_telemetry_rebuilds_supplied_annotations_on_a_clean_body() {
     assert!(!serde_json::to_string(&events).unwrap().contains(REASON));
     test_close_plugin_host().unwrap();
 }
+
+#[tokio::test]
+async fn builtin_clean_request_cannot_publish_an_unchecked_supplied_annotation() {
+    let _guard = crate::test_mutex().lock().unwrap();
+    let codec = Arc::new(OpenAIChatCodec);
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: json!({"messages":[{"role":"user","content":"hello"}]}),
+    };
+    let decoded = codec.decode(&request).unwrap();
+    let mut supplied = decoded.clone();
+    supplied.extra.insert("private_notes".into(), json!(REASON));
+    for (scoped, active_codec) in [(true, true), (true, false), (false, true), (false, false)] {
+        reset_runtime();
+        setup_isolated_thread();
+        let mut builtin = json!({"action":"redact","pattern":REASON});
+        if scoped {
+            builtin["target_paths"] = json!(["/private_notes"]);
+        }
+        // The fallback can sanitize the body without supplying an annotation codec to the caller.
+        test_initialize_plugin_host_exact(plugin_config(json!({
+            "mode":"builtin", "codec":"openai_chat", "builtin":builtin
+        })))
+        .await
+        .unwrap();
+        let captured = capture_events("builtin-supplied");
+        let handle = llm_call(
+            LlmCallParams::builder()
+                .name("chat")
+                .request(&request)
+                .annotated_request(Arc::new(supplied.clone()))
+                .codec_opt(active_codec.then(|| codec.clone() as Arc<dyn LlmCodec>))
+                .build(),
+        )
+        .unwrap();
+        llm_call_end(
+            LlmCallEndParams::builder()
+                .handle(&handle)
+                .response(json!({}))
+                .build(),
+        )
+        .unwrap();
+        let events = captured_events_snapshot(&captured);
+        assert_eq!(events.len(), 2);
+        let start = &events[0];
+        assert_eq!(start.input().unwrap()["content"], request.content);
+        assert!(
+            !serde_json::to_string(start).unwrap().contains(REASON),
+            "scoped={scoped}, active_codec={active_codec}"
+        );
+        assert_eq!(
+            start.annotated_request().map(Arc::as_ref),
+            active_codec.then_some(&decoded)
+        );
+        test_close_plugin_host().unwrap();
+    }
+}
