@@ -2665,6 +2665,7 @@ impl Session {
             .await?;
         if self.root_turn.is_open() {
             if self.root_turn.confirm_gateway_prompt() {
+                self.turn_end_reported = false;
                 self.mark("prompt_submitted", event)?;
                 return Ok(subscriber_delivery);
             }

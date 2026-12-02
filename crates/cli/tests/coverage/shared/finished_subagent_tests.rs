@@ -1723,6 +1723,55 @@ async fn claude_subagent_started_after_turn_end_opens_no_turn() {
 }
 
 #[tokio::test]
+async fn prompt_joining_a_turn_left_open_by_a_failed_stop_starts_subagents() {
+    let session_id = "failed-stop-gateway-turn";
+    let manager = SessionManager::new(session_test_config());
+    let (headers, mut start) = finished_worker_request(session_id, Some("main"));
+    start.subagent_id = None;
+    let opening = manager.prepare_gateway_call(&headers, start).await.unwrap();
+    manager
+        .finish_gateway_call(&opening.context, opening.session_finish)
+        .await;
+    apply_claude_hook(
+        &manager,
+        json!({
+            "session_id": session_id, "hook_event_name": "SubagentStart",
+            "agent_id": WORKER, "agent_type": "Explore"
+        }),
+    )
+    .await
+    .unwrap();
+    let worker_scope = manager.inner.lock().await[session_id].subagents[WORKER]
+        .work_scope()
+        .uuid;
+    let failed = RETIREMENT_PUBLICATION_FAILURE
+        .scope(
+            worker_scope,
+            apply_claude_hook(
+                &manager,
+                json!({"session_id": session_id, "hook_event_name": "Stop"}),
+            ),
+        )
+        .await;
+
+    for mut hook in [
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "next task"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": "next-worker", "agent_type": "Explore"}),
+    ] {
+        hook["session_id"] = json!(session_id);
+        apply_claude_hook(&manager, hook).await.unwrap();
+    }
+
+    assert!(failed.is_err());
+    let sessions = manager.inner.lock().await;
+    let session = &sessions[session_id];
+    assert!(session.root_turn.is_open());
+    assert!(session.subagents.contains_key("next-worker"));
+    drop(sessions);
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
 async fn claude_unknown_subagent_hooks_after_turn_end_open_no_turn() {
     let session_id = "unknown-worker-hooks";
     let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
