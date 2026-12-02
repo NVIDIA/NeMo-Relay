@@ -58,12 +58,13 @@ fn shutdown_wait_returns_after_last_call_releases() {
     assert_eq!(entries.load().phase, Phase::Closed);
 }
 
+#[cfg(unix)]
 #[test]
 fn fork_reset_discards_calls_from_other_threads() {
     let entries = NativeEntries::new();
     entries.admit().expect("open entries admit calls");
 
-    entries.reset_after_fork();
+    entries.reset_after_fork(None);
 
     assert_eq!(
         entries.load(),
@@ -73,4 +74,47 @@ fn fork_reset_discards_calls_from_other_threads() {
             remaining: 0,
         }
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn fork_reset_keeps_the_forking_threads_call() {
+    let entries = NativeEntries::new();
+    let forking = entries.admit().expect("open entries admit calls");
+    entries.admit().expect("open entries admit calls");
+
+    entries.reset_after_fork(Some(forking));
+    entries.release(forking);
+
+    assert_eq!(
+        entries.load(),
+        Entries {
+            phase: Phase::Open,
+            active: 0,
+            remaining: 0,
+        }
+    );
+    assert_eq!(entries.admit(), Some(Admission::BeforeDrain));
+}
+
+#[cfg(unix)]
+#[test]
+fn fork_reset_while_draining_waits_for_the_forking_threads_call() {
+    let entries = NativeEntries::new();
+    let forking = entries.admit().expect("open entries admit calls");
+    entries.admit().expect("open entries admit calls");
+    entries.close();
+
+    entries.reset_after_fork(Some(forking));
+
+    assert_eq!(
+        entries.load(),
+        Entries {
+            phase: Phase::Draining,
+            active: 1,
+            remaining: 1,
+        }
+    );
+    entries.release(forking);
+    assert_eq!(entries.load().phase, Phase::Closed);
 }

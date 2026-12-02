@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+#[cfg(unix)]
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 
@@ -17,6 +19,11 @@ const COUNT_MASK: u64 = (1 << REMAINING_SHIFT) - 1;
 const SHUTDOWN_MESSAGE: &str = "Python interpreter is shutting down";
 
 static NATIVE_ENTRIES: NativeEntries = NativeEntries::new();
+
+#[cfg(unix)]
+thread_local! {
+    static HELD_ENTRY: Cell<Option<Admission>> = const { Cell::new(None) };
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct InterpreterShutdown;
@@ -138,14 +145,18 @@ impl Entries {
         }
     }
 
-    fn forked(self) -> Self {
+    #[cfg(unix)]
+    fn forked(self, held: Option<Admission>) -> Self {
+        let active = u32::from(held.is_some());
         match self.phase {
             Phase::Open => Self {
                 phase: Phase::Open,
-                active: 0,
+                active,
                 remaining: 0,
             },
-            Phase::Draining | Phase::Closed => Self::draining(0, 0),
+            Phase::Draining | Phase::Closed => {
+                Self::draining(active, u32::from(held == Some(Admission::BeforeDrain)))
+            }
         }
     }
 }
@@ -212,9 +223,10 @@ impl NativeEntries {
             .unwrap_or_else(PoisonError::into_inner);
     }
 
-    fn reset_after_fork(&self) {
+    #[cfg(unix)]
+    fn reset_after_fork(&self, held: Option<Admission>) {
         self.state
-            .store(self.load().forked().encode(), Ordering::Release);
+            .store(self.load().forked(held).encode(), Ordering::Release);
     }
 }
 
@@ -222,12 +234,17 @@ struct Entry(Admission);
 
 impl Entry {
     fn admit() -> Option<Self> {
-        NATIVE_ENTRIES.admit().map(Self)
+        let admission = NATIVE_ENTRIES.admit()?;
+        #[cfg(unix)]
+        HELD_ENTRY.set(Some(admission));
+        Some(Self(admission))
     }
 }
 
 impl Drop for Entry {
     fn drop(&mut self) {
+        #[cfg(unix)]
+        HELD_ENTRY.set(None);
         NATIVE_ENTRIES.release(self.0);
     }
 }
@@ -263,7 +280,7 @@ fn close_native_entries(py: Python<'_>) {
 #[cfg(unix)]
 #[pyfunction]
 fn reset_native_entries() {
-    NATIVE_ENTRIES.reset_after_fork();
+    NATIVE_ENTRIES.reset_after_fork(HELD_ENTRY.get());
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
