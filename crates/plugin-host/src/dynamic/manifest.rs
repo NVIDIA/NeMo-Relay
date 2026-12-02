@@ -324,6 +324,13 @@ impl DynamicPluginManifest {
 
     /// Loads and validates a `relay-plugin.toml` manifest from a file path or directory.
     pub fn load_from_path(path: impl AsRef<Path>) -> Result<(Self, String)> {
+        let (manifest, manifest_ref) = Self::load_from_path_for_inspection(path)?;
+        manifest.validate()?;
+        Ok((manifest, manifest_ref))
+    }
+
+    /// Loads a structurally valid declaration before lifecycle selection.
+    pub(super) fn load_from_path_for_inspection(path: impl AsRef<Path>) -> Result<(Self, String)> {
         let path = path.as_ref();
         let manifest_path = if path.is_dir() {
             path.join(DYNAMIC_PLUGIN_MANIFEST_FILENAME)
@@ -359,7 +366,7 @@ impl DynamicPluginManifest {
                 manifest_ref
             ))
         })?;
-        let manifest = Self::parse_toml(contents)?;
+        let manifest = Self::parse_toml_for_inspection(contents)?;
         Ok((manifest, manifest_ref))
     }
 
