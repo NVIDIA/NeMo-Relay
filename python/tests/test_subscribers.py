@@ -293,15 +293,21 @@ class TestSubscribers:
     def test_interpreter_exit_waits_for_running_subscriber(self) -> None:
         script = textwrap.dedent(
             """
+            import atexit
             import threading
             import time
 
             from nemo_relay import scope, subscribers
 
             started = threading.Event()
+            exiting = threading.Event()
+            atexit.register(exiting.set)
 
-            def slow(_event):
+            def slow(event):
+                if event.name != "exit-while-delivering":
+                    return
                 started.set()
+                exiting.wait()
                 time.sleep(0.5)
                 print("delivered", flush=True)
 

@@ -109,28 +109,34 @@ class TestTools:
         script = textwrap.dedent(
             """
             import asyncio
+            import atexit
             import threading
             import time
 
             from nemo_relay import ToolExecutionResult, tools
 
             MAIN_THREAD = threading.get_ident()
+            tool_ran = threading.Event()
+            exiting = threading.Event()
+            atexit.register(exiting.set)
 
-            class SlowDeliveryLoop(asyncio.SelectorEventLoop):
+            class HeldDeliveryLoop(asyncio.SelectorEventLoop):
                 def call_soon_threadsafe(self, callback, *args, context=None):
                     handle = super().call_soon_threadsafe(callback, *args, context=context)
-                    if threading.get_ident() != MAIN_THREAD:
+                    if threading.get_ident() != MAIN_THREAD and tool_ran.is_set():
+                        exiting.wait()
                         time.sleep(0.5)
                         print("delivered", flush=True)
                     return handle
 
             async def lookup(_args):
+                tool_ran.set()
                 return ToolExecutionResult({"ok": True})
 
             async def main():
                 await tools.execute("lookup_ticket", {"id": "x"}, lookup)
 
-            with asyncio.Runner(loop_factory=SlowDeliveryLoop) as runner:
+            with asyncio.Runner(loop_factory=HeldDeliveryLoop) as runner:
                 runner.run(main())
             print("main done", flush=True)
             """
@@ -143,7 +149,7 @@ class TestTools:
             timeout=30,
         )
         assert completed.returncode == 0, completed.stderr
-        assert completed.stdout.splitlines()[-1] == "delivered"
+        assert completed.stdout.splitlines() == ["main done", "delivered"]
 
     def test_async_call_after_interpreter_shutdown_raises(self) -> None:
         script = textwrap.dedent(
