@@ -6,12 +6,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import http.server
 import inspect
 import json
 import threading
 import time
 import types
+from concurrent.futures import ThreadPoolExecutor
 from enum import IntEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict, cast
@@ -502,7 +504,7 @@ def test_callback_handler_emits_human_in_the_loop_marks(
         )
         callback_handler.on_resume(
             GraphResumeEvent(
-                run_id=run_id,
+                run_id=uuid4(),
                 status="pending",
                 checkpoint_id="checkpoint-1",
                 checkpoint_ns=("parent",),
@@ -518,6 +520,245 @@ def test_callback_handler_emits_human_in_the_loop_marks(
     assert _mark_metadata(marks[0])["deepagents_kind"] == "human_in_the_loop"
     assert _mark_data(marks[0])["interrupts"] == [{"id": "interrupt-1", "value": hitl_request}]
     assert _mark_metadata(marks[1])["phase"] == "resume"
+    assert not callback_handler._hitl_interrupts
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_callback_handler_emits_hitl_resume_across_graph_invocations(
+    use_async: bool,
+    subscribed_events: list[nemo_relay.Event],
+    callback_handler: deepagents_integration.NemoRelayDeepAgentsCallbackHandler,
+) -> None:
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.types import Command, interrupt
+
+    class State(TypedDict):
+        decision: dict[str, Any]
+
+    hitl_request = {
+        "action_requests": [{"name": "edit_file", "args": {}, "description": "approve?"}],
+        "review_configs": [{"action_name": "edit_file", "allowed_decisions": ["approve"]}],
+    }
+
+    def ask(_state: State) -> State:
+        return {"decision": interrupt(hitl_request)}
+
+    builder = StateGraph(cast(Any, State))
+    builder.add_node("ask", ask)
+    builder.add_edge(START, "ask")
+    builder.add_edge("ask", END)
+    graph = builder.compile(checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [callback_handler]}
+    decision = {"decisions": [{"type": "approve"}]}
+
+    async def run_graph() -> State:
+        await graph.ainvoke({"decision": {}}, config)
+        return await graph.ainvoke(Command(resume=decision), config)
+
+    with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+        if use_async:
+            result = asyncio.run(run_graph())
+        else:
+            graph.invoke({"decision": {}}, config)
+            result = graph.invoke(Command(resume=decision), config)
+
+    assert result["decision"] == decision
+    nemo_relay.subscribers.flush()
+    marks = _filter_mark_events(subscribed_events)
+    assert [mark.name for mark in marks] == [
+        "DeepAgents Human In The Loop Interrupt",
+        "DeepAgents Human In The Loop Resume",
+    ]
+    interrupt_data, resume_data = map(_mark_data, marks)
+    assert interrupt_data["run_id"] != resume_data["run_id"]
+    assert interrupt_data["checkpoint_id"] is not None
+    assert interrupt_data["checkpoint_id"] == resume_data["checkpoint_id"]
+    assert interrupt_data["checkpoint_ns"] == resume_data["checkpoint_ns"]
+    assert not callback_handler._hitl_interrupts
+
+
+@pytest.mark.parametrize(
+    ("checkpoint_id", "resume_checkpoint_id", "resume_checkpoint_ns"),
+    [
+        ("checkpoint-1", "checkpoint-2", ("parent",)),
+        ("checkpoint-1", "checkpoint-1", ("other",)),
+        (None, None, ("parent",)),
+    ],
+)
+def test_callback_handler_does_not_consume_unrelated_hitl_interrupt(
+    subscribed_events: list[nemo_relay.Event],
+    callback_handler: deepagents_integration.NemoRelayDeepAgentsCallbackHandler,
+    checkpoint_id: str | None,
+    resume_checkpoint_id: str | None,
+    resume_checkpoint_ns: tuple[str, ...],
+) -> None:
+    from langgraph.callbacks import GraphInterruptEvent, GraphResumeEvent
+    from langgraph.types import Interrupt
+
+    run_id = uuid4()
+    with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+        callback_handler.on_interrupt(
+            GraphInterruptEvent(
+                run_id=run_id,
+                status="interrupt_after",
+                checkpoint_id=checkpoint_id,
+                checkpoint_ns=("parent",),
+                interrupts=(Interrupt({"action_requests": [], "review_configs": []}, id="interrupt-1"),),
+            )
+        )
+        callback_handler.on_resume(
+            GraphResumeEvent(
+                run_id=uuid4(),
+                status="pending",
+                checkpoint_id=resume_checkpoint_id,
+                checkpoint_ns=resume_checkpoint_ns,
+            )
+        )
+        resume = GraphResumeEvent(
+            run_id=run_id,
+            status="pending",
+            checkpoint_id=checkpoint_id,
+            checkpoint_ns=("parent",),
+        )
+        callback_handler.on_resume(resume)
+        callback_handler.on_resume(resume)
+
+    nemo_relay.subscribers.flush()
+    assert [mark.name for mark in _filter_mark_events(subscribed_events)] == [
+        "DeepAgents Human In The Loop Interrupt",
+        "Graph Resume",
+        "DeepAgents Human In The Loop Resume",
+        "Graph Resume",
+    ]
+    assert not callback_handler._hitl_interrupts
+
+
+def test_callback_handler_consumes_hitl_interrupt_once_across_concurrent_resumes(
+    subscribed_events: list[nemo_relay.Event],
+    callback_handler: deepagents_integration.NemoRelayDeepAgentsCallbackHandler,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from langgraph.callbacks import GraphInterruptEvent, GraphResumeEvent
+    from langgraph.types import Interrupt
+
+    first_checked = threading.Event()
+    second_attempted = threading.Event()
+    original_lock = callback_handler._lock
+
+    class CoordinatedLock:
+        def __enter__(self) -> None:
+            if first_checked.is_set():
+                second_attempted.set()
+            original_lock.acquire()
+
+        def __exit__(self, *_args: object) -> None:
+            original_lock.release()
+
+    class CoordinatedInterrupts(set[Any]):
+        def __contains__(self, key: object) -> bool:
+            present = super().__contains__(key)
+            if first_checked.is_set():
+                second_attempted.set()
+            else:
+                first_checked.set()
+                # Pause after reading membership until another resume attempts
+                # the lock (fixed path) or reads membership (unlocked path).
+                assert second_attempted.wait(5), "second resume did not attempt consumption"
+            return present
+
+    def resume() -> None:
+        with nemo_relay.scope.scope("resume", nemo_relay.ScopeType.Agent):
+            callback_handler.on_resume(
+                GraphResumeEvent(
+                    run_id=uuid4(),
+                    status="pending",
+                    checkpoint_id="checkpoint-1",
+                    checkpoint_ns=("parent",),
+                )
+            )
+
+    with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+        callback_handler.on_interrupt(
+            GraphInterruptEvent(
+                run_id=uuid4(),
+                status="interrupt_after",
+                checkpoint_id="checkpoint-1",
+                checkpoint_ns=("parent",),
+                interrupts=(Interrupt({"action_requests": [], "review_configs": []}, id="interrupt-1"),),
+            )
+        )
+    monkeypatch.setattr(callback_handler, "_lock", CoordinatedLock())
+    monkeypatch.setattr(callback_handler, "_hitl_interrupts", CoordinatedInterrupts(callback_handler._hitl_interrupts))
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(resume)
+        assert first_checked.wait(5), "first resume did not check the pending interrupt"
+        second = executor.submit(resume)
+        first.result(timeout=5)
+        second.result(timeout=5)
+
+    nemo_relay.subscribers.flush()
+    assert sorted(mark.name for mark in _filter_mark_events(subscribed_events)) == [
+        "DeepAgents Human In The Loop Interrupt",
+        "DeepAgents Human In The Loop Resume",
+        "Graph Resume",
+    ]
+    assert not callback_handler._hitl_interrupts
+
+
+def test_callback_handler_preserves_hitl_resume_parent_across_contexts(
+    subscribed_events: list[nemo_relay.Event],
+    callback_handler: deepagents_integration.NemoRelayDeepAgentsCallbackHandler,
+) -> None:
+    from langgraph.callbacks import GraphInterruptEvent, GraphResumeEvent
+    from langgraph.types import Interrupt
+
+    resume_run_id = uuid4()
+
+    def emit_resume() -> None:
+        with nemo_relay.scope.scope("unrelated", nemo_relay.ScopeType.Agent):
+            callback_handler.on_resume(
+                GraphResumeEvent(
+                    run_id=resume_run_id,
+                    status="pending",
+                    checkpoint_id="checkpoint-1",
+                    checkpoint_ns=("parent",),
+                )
+            )
+
+    with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+        callback_handler.on_interrupt(
+            GraphInterruptEvent(
+                run_id=uuid4(),
+                status="interrupt_after",
+                checkpoint_id="checkpoint-1",
+                checkpoint_ns=("parent",),
+                interrupts=(Interrupt({"action_requests": [], "review_configs": []}, id="interrupt-1"),),
+            )
+        )
+        callback_handler.on_chain_start(
+            {},
+            {},
+            run_id=resume_run_id,
+            name="main-agent",
+            metadata={"ls_integration": "deepagents", "lc_versions": {"deepagents": "0.7.4"}},
+        )
+        contextvars.Context().run(emit_resume)
+        callback_handler.on_chain_end({}, run_id=resume_run_id)
+
+    nemo_relay.subscribers.flush()
+    resume_mark = next(
+        mark for mark in _filter_mark_events(subscribed_events) if mark.name == "DeepAgents Human In The Loop Resume"
+    )
+    graph_scope = next(
+        event
+        for event in subscribed_events
+        if isinstance(event, nemo_relay.ScopeEvent) and event.scope_category == "start" and event.name == "DeepAgent"
+    )
+    assert resume_mark.parent_uuid == graph_scope.uuid
+    assert _mark_data(resume_mark)["run_id"] == str(resume_run_id)
+    assert not callback_handler._hitl_interrupts
 
 
 def test_callback_handler_emits_hitl_interrupt_with_projected_scalars(
