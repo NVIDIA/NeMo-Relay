@@ -241,6 +241,7 @@ impl IdleSessionCleanup<'_> {
                 self.completions,
                 owner.as_deref(),
                 agent_kind,
+                None,
             );
             let session = in_flight.session_mut();
             let stack = session.scope_stack.clone();

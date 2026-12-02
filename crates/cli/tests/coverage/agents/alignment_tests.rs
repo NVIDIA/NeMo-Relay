@@ -157,15 +157,52 @@ fn gateway_subagent_and_identifier_helpers_respect_header_precedence() {
         "x-nemo-relay-request-id",
         HeaderValue::from_static("request-header"),
     );
+    headers.insert(
+        "x-claude-code-agent-id",
+        HeaderValue::from_static("claude-agent"),
+    );
+    let mut claude_headers = HeaderMap::new();
+    claude_headers.insert(
+        "x-claude-code-agent-id",
+        HeaderValue::from_static("claude-agent"),
+    );
     let body = json!({
         "conversation": { "id": 42 },
         "request": { "id": "request-body" },
         "object": { "id": { "nested": true } }
     });
+    let codex_child_body = json!({
+        "client_metadata": {
+            "x-codex-installation-id": "install-1",
+            "x-openai-subagent": "collab_spawn",
+            "thread_id": "child-thread"
+        }
+    });
 
     assert_eq!(
         gateway_subagent_id(&headers, &body, GatewayRouteKind::OpenAiResponses).as_deref(),
         Some("worker-1")
+    );
+    assert_eq!(
+        gateway_subagent_id(&claude_headers, &body, GatewayRouteKind::AnthropicMessages).as_deref(),
+        Some("claude-agent")
+    );
+    assert_eq!(
+        gateway_subagent_id(
+            &claude_headers,
+            &codex_child_body,
+            GatewayRouteKind::OpenAiResponses
+        )
+        .as_deref(),
+        Some("child-thread")
+    );
+    assert_eq!(
+        gateway_subagent_id(
+            &claude_headers,
+            &body,
+            GatewayRouteKind::OpenAiChatCompletions
+        ),
+        None
     );
     assert_eq!(
         gateway_identifier(
