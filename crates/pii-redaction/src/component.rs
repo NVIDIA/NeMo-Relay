@@ -28,6 +28,7 @@ pub(crate) use super::builtin::{hex_sha256, mask_text};
 use super::detectors::{detector_regex_pattern, supported_detector_summary};
 use super::local::register_local_backend;
 pub use super::local::{clear_local_backend_provider, register_local_backend_provider};
+pub use super::local_edits::{LocalDocument, LocalTextDetector, register_local_llm_edits};
 
 /// The plugin kind reserved for the built-in privacy component.
 pub const PII_REDACTION_PLUGIN_KIND: &str = "pii_redaction";
@@ -1442,7 +1443,7 @@ fn register_targeted_backend(
     Ok(())
 }
 
-fn register_gateway_prompt_omission(
+pub(super) fn register_gateway_prompt_omission(
     ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     profile_name: Option<&str>,
     priority: i32,

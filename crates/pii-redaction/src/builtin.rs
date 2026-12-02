@@ -902,9 +902,8 @@ impl CompiledBuiltinBackend {
         selection: RequestSelection<'_>,
     ) -> Option<LlmRequest> {
         let capability = codec.redaction()?;
-        let targeted_document = |mut annotation: AnnotatedLlmRequest| {
-            let extras = std::mem::take(&mut annotation.extra);
-            self.target_document(annotation, extras)
+        let targeted_document = |request: &LlmRequest| {
+            normalized_request_document(codec, request, |key| self.selects_document_key(key))
         };
         let (baseline, sanitized, original, require_complete_output) = match selection {
             RequestSelection::Builtin => {
@@ -930,12 +929,12 @@ impl CompiledBuiltinBackend {
                 if !capability.covers_normalized_input(&request) {
                     return None;
                 }
-                let baseline = targeted_document(codec.decode(&request).ok()?)?;
+                let baseline = targeted_document(&request)?;
                 let edited = self.sanitize_json_preorder_dfs(baseline.clone());
                 if let Some(wire) = provider {
                     let original = request.content.clone();
                     request.content = wire.sanitize_json_preorder_dfs(request.content);
-                    let decoded = targeted_document(codec.decode(&request).ok()?)?;
+                    let decoded = targeted_document(&request)?;
                     let merged = merge_annotation_edits(&baseline, &edited, &decoded)?;
                     (decoded, merged, Some(original), false)
                 } else {
@@ -1114,25 +1113,11 @@ impl CompiledBuiltinBackend {
 
     /// Flatten provider extensions only when a selected path has one meaning.
     /// For example, OCI can carry message metadata under the modeled message key.
-    fn target_document(
-        &self,
-        annotation: impl Serialize,
-        extras: Map<String, Json>,
-    ) -> Option<Json> {
-        let mut document = serde_json::to_value(annotation).ok()?;
-        let object = document.as_object_mut()?;
-        for (key, value) in extras {
-            let path = std::slice::from_ref(&key);
-            if object.contains_key(&key)
-                && (self.target_path_matcher.matches(path)
-                    || self.target_path_matcher.may_match_descendant(path)
-                    || self.target_path_matcher.matches(&[]))
-            {
-                return None;
-            }
-            object.insert(key, value);
-        }
-        Some(document)
+    fn selects_document_key(&self, key: &String) -> bool {
+        let path = std::slice::from_ref(key);
+        self.target_path_matcher.matches(path)
+            || self.target_path_matcher.may_match_descendant(path)
+            || self.target_path_matcher.matches(&[])
     }
 
     fn sanitize_response_with_codec(
@@ -1147,12 +1132,10 @@ impl CompiledBuiltinBackend {
             return None;
         }
         let decode = |payload: &Json| {
-            let mut annotation = codec.decode_response(payload).ok()?;
             if explicit {
-                let extras = std::mem::take(&mut annotation.extra);
-                self.target_document(annotation, extras)
+                normalized_response_document(codec, payload, |key| self.selects_document_key(key))
             } else {
-                serde_json::to_value(annotation).ok()
+                serde_json::to_value(codec.decode_response(payload).ok()?).ok()
             }
         };
         let baseline = decode(&payload)?;
@@ -1201,6 +1184,42 @@ impl CompiledBuiltinBackend {
         }
         Some(projected)
     }
+}
+
+pub(super) fn normalized_request_document(
+    codec: &dyn LlmCodec,
+    request: &LlmRequest,
+    selected: impl Fn(&String) -> bool,
+) -> Option<Json> {
+    let mut annotation = codec.decode(request).ok()?;
+    let extras = std::mem::take(&mut annotation.extra);
+    normalized_document(annotation, extras, selected)
+}
+
+pub(super) fn normalized_response_document(
+    codec: &dyn LlmResponseCodec,
+    payload: &Json,
+    selected: impl Fn(&String) -> bool,
+) -> Option<Json> {
+    let mut annotation = codec.decode_response(payload).ok()?;
+    let extras = std::mem::take(&mut annotation.extra);
+    normalized_document(annotation, extras, selected)
+}
+
+fn normalized_document(
+    annotation: impl Serialize,
+    extras: Map<String, Json>,
+    selected: impl Fn(&String) -> bool,
+) -> Option<Json> {
+    let mut document = serde_json::to_value(annotation).ok()?;
+    let object = document.as_object_mut()?;
+    for (key, value) in extras {
+        if object.contains_key(&key) && selected(&key) {
+            return None;
+        }
+        object.insert(key, value);
+    }
+    Some(document)
 }
 
 /// Validate keys before `Json` deserialization can overwrite duplicate members.
@@ -1605,7 +1624,8 @@ pub(super) fn llm_sanitize_response_callback(
 
 /// Snapshot the output fields behind each provider token-probability record.
 /// Index by provider path so removed or shifted blocks cannot retain stale tokens.
-fn token_evidence(payload: &Json) -> std::collections::BTreeMap<(String, &'static str), Vec<Json>> {
+pub(super) type TokenEvidence = std::collections::BTreeMap<(String, &'static str), Vec<Json>>;
+pub(super) fn token_evidence(payload: &Json) -> TokenEvidence {
     let mut records = std::collections::BTreeMap::new();
     let mut record = |path: String, owner: &Json, key: &'static str, fields: &[&str]| {
         if owner.get(key).is_some_and(|value| !value.is_null()) {
@@ -1664,6 +1684,19 @@ fn token_evidence(payload: &Json) -> std::collections::BTreeMap<(String, &'stati
     records
 }
 
+pub(super) fn remove_stale_tokens(mut edited: Json, original_tokens: &TokenEvidence) -> Json {
+    if !original_tokens.is_empty() {
+        for ((path, key), output) in token_evidence(&edited) {
+            if original_tokens.get(&(path.clone(), key)) != Some(&output)
+                && let Some(owner) = edited.pointer_mut(&path).and_then(Json::as_object_mut)
+            {
+                owner.remove(key);
+            }
+        }
+    }
+    edited
+}
+
 /// Explicit document selectors. A wire-only policy works even for an opaque
 /// codec. Combined targets derive both edits from the original recording copy.
 pub(super) fn targeted_response(
@@ -1690,18 +1723,7 @@ pub(super) fn targeted_response(
             })?;
             rule.sanitize_response_with_codec(codec.as_ref(), payload, provider.as_ref(), true)
         })()
-        .map(|mut edited| {
-            if !original_tokens.is_empty() {
-                for ((path, key), output) in token_evidence(&edited) {
-                    if original_tokens.get(&(path.clone(), key)) != Some(&output)
-                        && let Some(owner) = edited.pointer_mut(&path).and_then(Json::as_object_mut)
-                    {
-                        owner.remove(key);
-                    }
-                }
-            }
-            edited
-        });
+        .map(|edited| remove_stale_tokens(edited, &original_tokens));
         if result.is_none() {
             log_llm_payload_omitted(
                 "response",
@@ -1805,7 +1827,7 @@ pub(super) fn is_valid_json_pointer(pointer: &str) -> bool {
     })
 }
 
-fn log_llm_payload_omitted(direction: &str, codec: &LlmCodecIdentity, reason: &str) {
+pub(super) fn log_llm_payload_omitted(direction: &str, codec: &LlmCodecIdentity, reason: &str) {
     let codec_kind = match codec {
         LlmCodecIdentity::None => "none",
         LlmCodecIdentity::BuiltIn(_) => "builtin",

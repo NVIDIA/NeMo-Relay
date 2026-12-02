@@ -10,6 +10,7 @@ pub(crate) mod builtin;
 pub mod component;
 pub(crate) mod detectors;
 pub(crate) mod local;
+mod local_edits;
 mod publication;
 pub(crate) mod trajectory;
 pub(crate) mod trajectory_projection;
