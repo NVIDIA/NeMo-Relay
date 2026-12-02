@@ -353,10 +353,12 @@ impl<'a> SessionEventApplier<'a> {
                     | NormalizedEvent::Notification(_)
                     | NormalizedEvent::HookMark(_)
             );
-        if let Some(child) = child
-            && (work_between_turns || matches!(child_completion, Some(ChildCompletion::Closed)))
-        {
-            session.recall_finished_subagent(child);
+        if let Some(child) = child {
+            if work_between_turns {
+                session.recall_background_subagent(child);
+            } else if matches!(child_completion, Some(ChildCompletion::Closed)) {
+                session.recall_finished_subagent(child);
+            }
         }
         // Finished children may deliver delayed hooks, including the hint preceding Stop.
         // Divert the entire event before it can revive a parent turn or refresh the idle clock.

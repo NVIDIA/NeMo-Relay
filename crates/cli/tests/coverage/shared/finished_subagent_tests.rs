@@ -1829,6 +1829,113 @@ async fn claude_unknown_subagent_model_calls_after_turn_end_open_no_turn() {
     assert_eq!(turn_starts(&events, "claude-code-turn"), 1);
 }
 
+async fn unattributed_call(
+    manager: &SessionManager,
+    session_id: &str,
+    request_class: Option<&str>,
+) -> GatewayCallPrep {
+    let (headers, mut start) = finished_worker_request(session_id, request_class);
+    start.subagent_id = None;
+    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+    prep
+}
+
+#[tokio::test]
+async fn claude_background_subagent_owns_model_calls_without_ids_between_turns() {
+    let session_id = "background-worker-calls";
+    let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
+    let capture = Arc::clone(&captured);
+    register_filtered_session_subscriber(
+        session_id,
+        tracked_sessions(&[session_id]),
+        Arc::new(move |event| capture.lock().unwrap().push(event.clone())),
+    );
+    let manager = SessionManager::new(session_test_config());
+    finish_claude_worker(&manager, session_id, true, false).await;
+
+    for request_class in [None, Some("subagent")] {
+        let prep = unattributed_call(&manager, session_id, request_class).await;
+
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            Some(WORKER),
+            "{request_class:?}"
+        );
+        assert_eq!(
+            prep.metadata["llm_correlation_status"], "active_subagent",
+            "{request_class:?}"
+        );
+        assert!(prep.parent.is_none(), "{request_class:?}");
+        assert!(!prep.record_task_response, "{request_class:?}");
+        assert!(
+            manager.inner.lock().await[session_id]
+                .root_turn
+                .handle()
+                .is_none(),
+            "{request_class:?}"
+        );
+    }
+    let main = unattributed_call(&manager, session_id, Some("main")).await;
+
+    assert!(main.owner_subagent_id.is_none());
+    assert!(main.record_task_response);
+    assert_eq!(manager.inner.lock().await[session_id].turn_index, 2);
+    manager.close_all("test_shutdown").await.unwrap();
+    flush_subscribers().unwrap();
+    deregister_subscriber(session_id).unwrap();
+    let events = captured.lock().unwrap();
+    assert_eq!(turn_starts(&events, "claude-code-turn"), 2);
+}
+
+#[tokio::test]
+async fn claude_model_calls_without_ids_return_to_the_root_after_background_subagents_end() {
+    let session_id = "background-workers-end";
+    let manager = SessionManager::new(session_test_config());
+    for mut hook in [
+        json!({"hook_event_name": "SessionStart"}),
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": "worker-a", "agent_type": "Explore"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": "worker-b", "agent_type": "Explore"}),
+        json!({"hook_event_name": "Stop"}),
+    ] {
+        hook["session_id"] = json!(session_id);
+        apply_claude_hook(&manager, hook).await.unwrap();
+    }
+
+    let shared = unattributed_call(&manager, session_id, None).await;
+    for worker in ["worker-a", "worker-b"] {
+        apply_claude_hook(
+            &manager,
+            json!({
+                "session_id": session_id, "hook_event_name": "SubagentStop",
+                "agent_id": worker, "agent_type": "Explore"
+            }),
+        )
+        .await
+        .unwrap();
+    }
+    let root = unattributed_call(&manager, session_id, None).await;
+
+    assert!(shared.owner_subagent_id.is_none());
+    assert_eq!(
+        shared.metadata["llm_correlation_status"],
+        "ambiguous_fallback"
+    );
+    assert!(shared.parent.is_none());
+    assert!(!shared.record_task_response);
+    assert!(root.owner_subagent_id.is_none());
+    assert_eq!(root.metadata["llm_correlation_status"], "agent_fallback");
+    assert!(root.record_task_response);
+    let sessions = manager.inner.lock().await;
+    assert!(sessions[session_id].background_subagents.is_empty());
+    assert_eq!(sessions[session_id].turn_index, 2);
+    drop(sessions);
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
 #[tokio::test]
 async fn codex_child_work_after_task_end_opens_no_turn() {
     let root_id = "late-child-root";

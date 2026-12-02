@@ -520,25 +520,26 @@ pub(super) enum OwnershipTarget {
     Root,
     Subagent(String),
     FinishedSubagent(String),
+    FinishedSubagents,
 }
 
 impl OwnershipTarget {
     pub(super) fn subagent_id(&self) -> Option<&str> {
         match self {
-            Self::Root => None,
+            Self::Root | Self::FinishedSubagents => None,
             Self::Subagent(identifier) | Self::FinishedSubagent(identifier) => Some(identifier),
         }
     }
 
     pub(super) fn into_subagent_id(self) -> Option<String> {
         match self {
-            Self::Root => None,
+            Self::Root | Self::FinishedSubagents => None,
             Self::Subagent(identifier) | Self::FinishedSubagent(identifier) => Some(identifier),
         }
     }
 
     pub(super) fn is_finished(&self) -> bool {
-        matches!(self, Self::FinishedSubagent(_))
+        matches!(self, Self::FinishedSubagent(_) | Self::FinishedSubagents)
     }
 }
 
@@ -558,6 +559,13 @@ impl OwnershipDecision {
     pub(super) fn finished(subagent_id: String, evidence: OwnershipEvidence) -> Self {
         Self {
             owner: OwnershipTarget::FinishedSubagent(subagent_id),
+            evidence,
+        }
+    }
+
+    pub(super) fn finished_subagents(evidence: OwnershipEvidence) -> Self {
+        Self {
+            owner: OwnershipTarget::FinishedSubagents,
             evidence,
         }
     }

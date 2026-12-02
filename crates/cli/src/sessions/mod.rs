@@ -675,6 +675,7 @@ pub(super) struct Session {
     // Tracks subagents closed by synthetic or provider-specific completion signals so a later
     // duplicate end hook does not reopen or mark an already-closed worker.
     completed_subagents: HashSet<String>,
+    background_subagents: HashSet<String>,
     llms: HashMap<String, LlmHandle>,
     tools: HashMap<String, ActiveTool>,
     recovered_tool_completions: completion::CompletionCache,
@@ -1547,14 +1548,14 @@ impl SessionManager {
         {
             return;
         }
-        if session.turn_end_reported
-            || self.completions.lock().await.contains_child(
-                owner.as_deref(),
-                &session.session_id,
-                session.agent_kind,
-                child,
-            )
-        {
+        if session.turn_end_reported {
+            session.recall_background_subagent(child);
+        } else if self.completions.lock().await.contains_child(
+            owner.as_deref(),
+            &session.session_id,
+            session.agent_kind,
+            child,
+        ) {
             session.recall_finished_subagent(child);
         }
     }
@@ -2063,6 +2064,7 @@ impl Session {
             retiring_subagents: HashMap::new(),
             subagent_stack: Vec::new(),
             completed_subagents: HashSet::new(),
+            background_subagents: HashSet::new(),
             llms: HashMap::new(),
             tools: HashMap::new(),
             recovered_tool_completions: completion::CompletionCache::default(),
@@ -2255,9 +2257,15 @@ impl Session {
         ))
     }
 
-    fn recall_finished_subagent(&mut self, id: &str) {
-        if !self.subagents.contains_key(id) && !self.retiring_subagents.contains_key(id) {
-            self.completed_subagents.insert(id.to_owned());
+    fn recall_finished_subagent(&mut self, id: &str) -> bool {
+        !self.subagents.contains_key(id)
+            && !self.retiring_subagents.contains_key(id)
+            && self.completed_subagents.insert(id.to_owned())
+    }
+
+    fn recall_background_subagent(&mut self, id: &str) {
+        if self.recall_finished_subagent(id) {
+            self.background_subagents.insert(id.to_owned());
         }
     }
 
@@ -2369,8 +2377,13 @@ impl Session {
         &mut self,
         event: NormalizedEvent,
     ) -> Result<Option<SubscriberDelivery>, CliError> {
-        let NormalizedEvent::ToolStarted(event) = event else {
-            return Ok(None);
+        let event = match event {
+            NormalizedEvent::ToolStarted(event) => event,
+            NormalizedEvent::SubagentEnded(event) => {
+                self.background_subagents.remove(&event.subagent_id);
+                return Ok(None);
+            }
+            _ => return Ok(None),
         };
         if self
             .recovered_tool_completions
@@ -3172,7 +3185,8 @@ impl Session {
         }
         self.turn_end_reported = true;
         if !self.root_turn.is_open() {
-            let (_, turn_delivery) = self.close_turn_for_reason("closed_by_turn_end").await?;
+            let (closed, turn_delivery) = self.close_turn_for_reason("closed_by_turn_end").await?;
+            self.background_subagents.extend(closed);
             if self.agent_kind != AgentKind::Codex || self.task_scope.is_some() {
                 self.completion_mark("turn_end_without_start", event.payload, event.metadata)?;
             }
@@ -3187,9 +3201,10 @@ impl Session {
         if event.metadata["otel.status_code"] == "ERROR" {
             self.root_turn.discard_model_output();
         }
-        let (_, subscriber_delivery) = self
+        let (closed, subscriber_delivery) = self
             .close_turn(event.payload, Some(event.metadata), "closed_by_turn_end")
             .await?;
+        self.background_subagents.extend(closed);
         let task_delivery = if !self.has_subagent_work() {
             self.close_task_scope(json!({ "status": "completed" }))?
         } else {
@@ -3261,6 +3276,7 @@ impl Session {
         &mut self,
         event: SessionEvent,
     ) -> Result<Option<SubscriberDelivery>, CliError> {
+        self.background_subagents.clear();
         if !self.session_started && self.agent_scope.is_none() && !self.root_turn.is_open() {
             self.completion_mark("agent_end_without_start", event.payload, event.metadata)?;
             return Ok(None);
@@ -3461,7 +3477,7 @@ impl Session {
         }
         if self.task_scope.is_none() {
             if self.turn_end_reported {
-                self.recall_finished_subagent(&event.subagent_id);
+                self.recall_background_subagent(&event.subagent_id);
                 return Ok(());
             }
             self.ensure_turn_started(Value::Null)?;
@@ -3509,6 +3525,7 @@ impl Session {
             })
             .await?;
         self.completed_subagents.remove(&subagent_id);
+        self.background_subagents.remove(&subagent_id);
         self.subagent_stack.push(subagent_id.clone());
         self.subagents.insert(
             subagent_id,
@@ -4171,22 +4188,42 @@ impl Session {
                 metadata: self.subagent_llm_metadata(subagent_id),
             });
         }
+        if self.turn_end_reported
+            && self.subagents.is_empty()
+            && self.background_subagents.len() == 1
+            && let Some(subagent_id) = self.background_subagents.iter().next()
+        {
+            return Some(LlmOwnerResolution {
+                parent: self.root_work_scope(),
+                decision: OwnershipDecision::finished(
+                    subagent_id.clone(),
+                    OwnershipEvidence::SoleActiveSubagent,
+                ),
+                hint: None,
+                metadata: Value::Null,
+            });
+        }
         None
     }
 
     // Final fallback for gateway calls that cannot be correlated to a subagent. Pending hints are
     // left intact in ambiguous cases so later calls with stronger identifiers can still match them.
     fn fallback_llm_owner(&self) -> LlmOwnerResolution {
-        LlmOwnerResolution {
-            parent: self.root_work_scope(),
-            decision: OwnershipDecision::new(
+        let decision = if self.turn_end_reported && !self.background_subagents.is_empty() {
+            OwnershipDecision::finished_subagents(OwnershipEvidence::AmbiguousFallback)
+        } else {
+            OwnershipDecision::new(
                 None,
                 if self.correlation.pending_llm_hints.is_empty() && self.subagents.len() < 2 {
                     OwnershipEvidence::AgentFallback
                 } else {
                     OwnershipEvidence::AmbiguousFallback
                 },
-            ),
+            )
+        };
+        LlmOwnerResolution {
+            parent: self.root_work_scope(),
+            decision,
             hint: None,
             metadata: Value::Null,
         }
