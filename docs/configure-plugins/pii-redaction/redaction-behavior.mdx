@@ -95,21 +95,28 @@ flowchart TD
 
 Only the selector groups configured for this response participate. A provider-only
 group works directly on the body. A normalized group requires the codec's
-source-aware editing capability. For a targeted direction, Relay derives the
-published annotation from the accepted body even when the rule makes no
-replacement. An annotation supplied independently by the application can
-contain older values. Fields present only in that annotation are omitted.
-Request targets operate separately on the
-recording copy for the start event. Both request documents exclude transport
-headers. Use a legacy header policy to target those headers.
+source-aware editing capability. Request targets operate on the
+recording copy for the LLM start event. Both targeted request documents
+exclude transport headers. Use a builtin header policy to target those headers.
 
-When the CLI gateway or daemon records the final model response on the
-enclosing turn, response targets cause the turn to reuse the sanitized LLM
-payload. If Relay omits that payload, it still records the turn boundary.
-With request targets, Relay omits the prompt copied from the provider request
-on an implicit CLI turn start. The LLM start event carries the sanitized
-request. Prompts from explicit harness hooks are separate turn or mark data and
-follow their own event policies.
+**Annotation compatibility.** For each request or response governed by a
+builtin action, targeted selector group, or codec-managed local provider,
+Relay derives the published annotation from the accepted recording body. This
+also applies when detection finds no match. Fields supplied only in a caller
+annotation disappear, including benign application-specific fields. When Relay
+cannot derive a fresh annotation, it omits the annotation.
+
+**Turn start.** With builtin LLM input sanitization, targeted request selectors,
+or codec-managed local input sanitization active, an implicit CLI turn start
+omits the prompt copied from the provider request, even when the policy finds no match. The turn
+keeps its boundary and metadata. Read the LLM start event for the accepted
+request. Prompts from explicit harness hooks follow their own event policies.
+
+**Turn end.** When the gateway or daemon records the final model response on
+the enclosing turn, it reuses the accepted LLM response for builtin actions,
+targeted response selectors, and codec-managed local output. This applies to
+buffered responses and finalized streams. For a `hash` action, both events contain the same digest. If Relay omits the LLM payload, the turn closes without a
+response payload.
 
 With `mode = "targeted"`, each selector group names one document:
 
@@ -123,7 +130,7 @@ With `mode = "targeted"`, each selector group names one document:
 Use normalized targets for portable response fields. For OpenAI Chat and
 Anthropic Messages, `/message/**` selects the assistant answer and can leave
 the reasoning visible. Use `/reasoning_parts/*/text` for disclosed reasoning
-and summaries across codecs. A codec may also retain a provider-native thought
+and summaries across codecs. A codec can also retain a provider-native thought
 block in its normalized message or API-specific data. This distinction
 also applies when GenAI includes both answer and reasoning parts in
 `gen_ai.output.messages`. Relay applies the edit to the recorded provider
@@ -151,9 +158,30 @@ Existing `builtin` policies keep their selector behavior. With configured
 paths, request body selectors search the normalized request. Response selectors
 search both the normalized response and the provider body. A legacy
 `/message/**` rule can therefore leave reasoning visible in ATOF and in Full,
-GenAI, and OpenInference trace exports. To cover the named provider fields with
-that policy, add `/**/reasoning_content`, `/**/reasoning`, and `/**/thinking`;
-use `/**` to search all string leaves with a string action.
+GenAI, and OpenInference trace exports. The builtin globs
+`/**/reasoning_content`, `/**/reasoning`, and `/**/thinking` cover named
+fields used by OpenAI Chat variants and Anthropic Messages. OpenAI Responses
+stores reasoning in `text` fields in a reasoning item's `summary` and
+`content` arrays. Gemini stores it in the `text` of a part with `thought: true`.
+For disclosed reasoning across supported codecs, select
+`/reasoning_parts/*/text` in `llm.response.normalized`. A builtin string action
+with `/**` searches every string leaf in the governed payload, including
+unrelated fields.
+
+For example, this builtin policy selects the assistant message:
+
+```toml
+[components.config.builtin]
+action = "redact"
+pattern = "FAKE-SECRET-[0-9]+"
+target_path_globs = ["/message/**"]
+```
+
+For an answer of `answer FAKE-SECRET-72` and separate Anthropic thinking text
+of `think FAKE-SECRET-71`, the recorded answer is `answer [REDACTED]` at
+both LLM end and turn end wherever the projection includes it. The thinking
+text can still appear in those exports. Add `/**/thinking` to this policy to
+cover that provider field.
 
 ## Action Semantics
 
@@ -300,7 +328,21 @@ matches a `text` key in an object one level below `content`.
 
 With the built-in OpenAI Chat codec, `/messages/*/content` and exact pointers
 such as `/messages/0/content` also select plain-string message content when
-the message includes extra fields.
+the message includes extra fields. With Anthropic Messages, adding `name` or
+`meta` to a message also preserves its logical `content` paths. For example,
+use this builtin policy to cover both a plain-string email and an email inside
+a text block:
+
+```toml
+[components.config.builtin]
+action = "redact"
+detector = "email"
+target_path_globs = ["/messages/*/content", "/messages/*/content/*/text"]
+```
+
+The recorded request and its annotation contain the replacement and the
+provider receives the original email. Other message extensions retain their
+stored paths. Overlapping selectors edit the same string once.
 
 A single `*` does not cross path segments: `/output/*` selects only direct
 children of `output`, not `/output/0/content/0/text`. Use

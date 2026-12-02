@@ -277,6 +277,16 @@ the exported response. Refer to
 refusal, and a response with multiple parts. Inspect the exported data
 and confirm that the selected parts are masked.
 
+## Extend Response-Only PII Policies for Multi-Turn Agents
+
+If your policy selects the assistant answer at `/message/**`, add
+`/reasoning_parts/*/text` for disclosed reasoning and `/tool_calls/**` for
+response tool-call arguments in `llm.response.normalized`. If the client
+replays assistant messages, add `/messages/**` in `llm.request.normalized`.
+Verify the first LLM end event and the next LLM start event with the same test
+secret. Refer to [Protect Replayed History and Tool Arguments](/configure-plugins/pii-redaction/configuration#protect-replayed-history-and-tool-arguments)
+for the complete profile.
+
 ## Update Recursive Redaction Selectors and Custom Codecs
 
 **What changed.** A whole `**` segment in `target_path_globs` matches zero
