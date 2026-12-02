@@ -54,7 +54,25 @@ class PackageNodeBinTests(unittest.TestCase):
             "exports": {".": {"types": "./dist/index.d.ts", "default": "./dist/index.js"}},
         }
         with self.assertRaisesRegex(ValueError, "typesVersions"):
-            PACKAGE_NODE_BIN.metapackage_files(manifest)
+            PACKAGE_NODE_BIN.metapackage_files(ROOT / "crates" / "node", manifest)
+
+    def test_metapackage_files_reject_map_sources_outside_ts(self) -> None:
+        manifest = {
+            "main": "dist/index.js",
+            "types": "dist/index.d.ts",
+            "exports": {".": {"types": "./dist/index.d.ts", "default": "./dist/index.js"}},
+            "typesVersions": {"*": {}},
+        }
+        for source in ("../../outside.ts", "/outside.ts", "../dist/index.js", "../ts/linked.ts"):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as temporary:
+                node_dir = Path(temporary)
+                (node_dir / "dist").mkdir()
+                (node_dir / "ts").mkdir()
+                (node_dir / "ts/linked.ts").symlink_to(node_dir / "outside.ts")
+                for module in ("index", "codecs", "diagnostics_query_contract", "native_load"):
+                    (node_dir / f"dist/{module}.js.map").write_text(json.dumps({"version": 3, "sources": [source]}))
+                with self.assertRaisesRegex(ValueError, "outside ts/"):
+                    PACKAGE_NODE_BIN.metapackage_files(node_dir, manifest)
 
     def test_builds_metapackage_and_linux_native_package(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -80,28 +98,28 @@ class PackageNodeBinTests(unittest.TestCase):
             }
             (node_dir / "package.json").write_text(json.dumps(source_manifest))
             (node_dir / "dist").mkdir()
+            (node_dir / "ts").mkdir()
             for filename in (
                 "binding.js",
                 "binding.d.ts",
                 "dist/index.js",
-                "dist/index.js.map",
                 "dist/index.d.ts",
                 "dist/codecs.js",
-                "dist/codecs.js.map",
                 "dist/codecs.d.ts",
                 "dist/typed.js",
-                "dist/typed.js.map",
                 "dist/typed.d.ts",
                 "dist/diagnostics.js",
-                "dist/diagnostics.js.map",
                 "dist/diagnostics.d.ts",
                 "dist/diagnostics_query_contract.js",
-                "dist/diagnostics_query_contract.js.map",
                 "dist/native_load.js",
-                "dist/native_load.js.map",
                 "README.md",
             ):
                 (node_dir / filename).write_text(filename)
+            modules = ("index", "codecs", "typed", "diagnostics", "diagnostics_query_contract", "native_load")
+            for module in modules:
+                (node_dir / f"ts/{module}.ts").write_text(f"ts/{module}.ts")
+                source_map = {"version": 3, "sources": [f"../ts/{module}.ts"]}
+                (node_dir / f"dist/{module}.js.map").write_text(json.dumps(source_map))
             binary_name = "nemo-relay.linux-x64-gnu.node"
             (node_dir / binary_name).write_bytes(b"native")
 
@@ -120,7 +138,9 @@ class PackageNodeBinTests(unittest.TestCase):
                 native = PACKAGE_NODE_BIN.build_native_package(
                     node_dir, platform, "0.7.0-rc.1", output, max_glibc_version="2.17"
                 )
-            metapackage = PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0-rc.1", output)
+            metapackage = PACKAGE_NODE_BIN.build_metapackage(
+                PACKAGE_NODE_BIN.metapackage_members(node_dir, "0.7.0-rc.1"), "0.7.0-rc.1", output
+            )
 
             self.assertEqual(native.name, "nemo-relay-node-npm-linux-x64-0.7.0-rc.1.tgz")
             with tarfile.open(native) as archive:
@@ -161,15 +181,42 @@ class PackageNodeBinTests(unittest.TestCase):
                 self.assertIn("package/dist/native_load.js", names)
                 self.assertIn("package/dist/native_load.js.map", names)
                 self.assertNotIn("./dist/native_load.js", manifest["exports"])
+                self.assertEqual(
+                    sorted(name for name in names if name.startswith("package/ts/")),
+                    sorted(f"package/ts/{module}.ts" for module in modules),
+                )
+                self.assertEqual(required_member(archive, "package/ts/typed.ts").read(), b"ts/typed.ts")
                 self.assertFalse(any(name.endswith(".node") for name in archive.getnames()))
 
-            development = PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0+deadbeef", output)
+            development = PACKAGE_NODE_BIN.build_metapackage(
+                PACKAGE_NODE_BIN.metapackage_members(node_dir, "0.7.0+deadbeef"), "0.7.0+deadbeef", output
+            )
             with tarfile.open(development) as archive:
                 manifest = json.load(required_member(archive, "package/package.json"))
                 self.assertEqual(manifest["version"], "0.7.0+deadbeef")
                 self.assertTrue(
                     all(version == "0.7.0+deadbeef" for version in manifest["optionalDependencies"].values())
                 )
+
+            (node_dir / "ts/typed.ts").unlink()
+            for archive_path in (native, metapackage):
+                archive_path.write_bytes(archive_path.name.encode())
+            argv = [
+                "package-node-bin.py",
+                "--node-dir",
+                str(node_dir),
+                "--platform",
+                "linux-amd64",
+                "--version",
+                "0.7.0-rc.1",
+                "--output-dir",
+                str(output),
+                "--metapackage",
+            ]
+            with patch.object(sys, "argv", argv), self.assertRaises(FileNotFoundError):
+                PACKAGE_NODE_BIN.main()
+            self.assertEqual(native.read_bytes(), native.name.encode())
+            self.assertEqual(metapackage.read_bytes(), metapackage.name.encode())
 
     def test_rejects_incompatible_gnu_addon_before_packing(self) -> None:
         symbols = """Symbol table '.dynsym' contains 4 entries:
