@@ -159,7 +159,7 @@ pub(super) fn list_success(
     records: &[ScopedDynamicPluginRecord],
     host_config_by_id: &HashMap<String, ResolvedDynamicPluginConfig>,
 ) -> ResponseEnvelope<Vec<ListEntryResponse>> {
-    success(
+    stored_runtime_success(
         command,
         target,
         records
@@ -212,7 +212,7 @@ pub(super) fn inspect_success(
     host_config: Option<&ResolvedDynamicPluginConfig>,
     policy: &EvaluatedDynamicPluginHostPolicy,
 ) -> ResponseEnvelope<InspectResponse> {
-    success(
+    stored_runtime_success(
         command,
         Some(target),
         inspect_data(entry, manifest, manifest_ref, host_config, policy),
@@ -375,6 +375,18 @@ pub(super) fn generic_failure(
         None,
         message,
     )
+}
+
+fn stored_runtime_success<T: Serialize>(
+    command: &'static str,
+    target: Option<&str>,
+    data: T,
+) -> ResponseEnvelope<T> {
+    let mut response = success(command, target, data);
+    response
+        .warnings
+        .push(super::STORED_RUNTIME_STATE_NOTE.into());
+    response
 }
 
 fn success<T: Serialize>(

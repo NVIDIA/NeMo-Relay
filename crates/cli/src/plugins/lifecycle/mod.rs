@@ -83,6 +83,7 @@ use self::target::PluginTarget;
 use self::trust::{EvaluatedDynamicPluginTrust, evaluate_dynamic_plugin_trust};
 
 const VALIDATION_MESSAGE: &str = "validated by CLI";
+const STORED_RUNTIME_STATE_NOTE: &str = "Runtime state is stored CLI lifecycle state, not live gateway health. A running worker can appear stopped. These commands do not query the gateway for readiness.";
 const ACTIVATION_SNAPSHOT_DIR_ENV: &str = "NEMO_RELAY_PLUGIN_SNAPSHOT_DIR";
 const ACTIVATION_SNAPSHOT_DIRECTORY_PREFIX: &str = "nrs";
 // Keep the Windows snapshot layout aligned with the worker host's path validation.

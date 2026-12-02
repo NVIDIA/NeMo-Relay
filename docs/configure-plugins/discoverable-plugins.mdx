@@ -163,6 +163,16 @@ persists its result for a registered plugin; `add`, `enable`, `disable`, and
 `remove` persist their explicit lifecycle changes. Gateway startup also checks
 plugin status without writing shared lifecycle state.
 
+The `STORED STATE` column in `plugins list` shows the CLI's saved lifecycle
+state. The JSON field `runtime_state` shows the same value. In `plugins inspect`,
+this value appears under `status.runtime`.
+
+These commands do not check whether a worker is running or ready. A worker can
+appear as `stopped` while the gateway runs it and serves requests through it.
+Enabling a plugin tells the gateway to load it at startup. It does not confirm
+that the worker is ready. Check the gateway's plugin startup diagnostics and
+request results to confirm that the plugin is active.
+
 `plugins inspect` and `plugins validate` also report
 `native_diagnostics_read_context` in text and JSON output. This boolean is the
 whole-context read permission resolved from the current host policy: defaults,
