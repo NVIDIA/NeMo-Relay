@@ -1844,7 +1844,7 @@ async fn unattributed_call(
 }
 
 #[tokio::test]
-async fn claude_background_subagent_owns_model_calls_without_ids_between_turns() {
+async fn claude_subagent_labeled_calls_go_to_the_background_subagent() {
     let session_id = "background-worker-calls";
     let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
     let capture = Arc::clone(&captured);
@@ -1856,32 +1856,27 @@ async fn claude_background_subagent_owns_model_calls_without_ids_between_turns()
     let manager = SessionManager::new(session_test_config());
     finish_claude_worker(&manager, session_id, true, false).await;
 
-    for request_class in [None, Some("subagent")] {
-        let prep = unattributed_call(&manager, session_id, request_class).await;
+    let labeled = unattributed_call(&manager, session_id, Some("subagent")).await;
+    let opened_by_label = manager.inner.lock().await[session_id]
+        .root_turn
+        .handle()
+        .is_some();
+    let unlabeled = unattributed_call(&manager, session_id, None).await;
 
-        assert_eq!(
-            prep.owner_subagent_id.as_deref(),
-            Some(WORKER),
-            "{request_class:?}"
-        );
-        assert_eq!(
-            prep.metadata["llm_correlation_status"], "active_subagent",
-            "{request_class:?}"
-        );
-        assert!(prep.parent.is_none(), "{request_class:?}");
-        assert!(!prep.record_task_response, "{request_class:?}");
-        assert!(
-            manager.inner.lock().await[session_id]
-                .root_turn
-                .handle()
-                .is_none(),
-            "{request_class:?}"
-        );
-    }
-    let main = unattributed_call(&manager, session_id, Some("main")).await;
-
-    assert!(main.owner_subagent_id.is_none());
-    assert!(main.record_task_response);
+    assert_eq!(labeled.owner_subagent_id.as_deref(), Some(WORKER));
+    assert_eq!(
+        labeled.metadata["llm_correlation_status"],
+        "active_subagent"
+    );
+    assert!(labeled.parent.is_none());
+    assert!(!labeled.record_task_response);
+    assert!(!opened_by_label);
+    assert!(unlabeled.owner_subagent_id.is_none());
+    assert_eq!(
+        unlabeled.metadata["llm_correlation_status"],
+        "agent_fallback"
+    );
+    assert!(unlabeled.record_task_response);
     assert_eq!(manager.inner.lock().await[session_id].turn_index, 2);
     manager.close_all("test_shutdown").await.unwrap();
     flush_subscribers().unwrap();
@@ -1891,7 +1886,7 @@ async fn claude_background_subagent_owns_model_calls_without_ids_between_turns()
 }
 
 #[tokio::test]
-async fn claude_model_calls_without_ids_return_to_the_root_after_background_subagents_end() {
+async fn claude_subagent_labeled_calls_never_open_root_turns() {
     let session_id = "background-workers-end";
     let manager = SessionManager::new(session_test_config());
     for mut hook in [
@@ -1905,7 +1900,7 @@ async fn claude_model_calls_without_ids_return_to_the_root_after_background_suba
         apply_claude_hook(&manager, hook).await.unwrap();
     }
 
-    let shared = unattributed_call(&manager, session_id, None).await;
+    let shared = unattributed_call(&manager, session_id, Some("subagent")).await;
     for worker in ["worker-a", "worker-b"] {
         apply_claude_hook(
             &manager,
@@ -1917,7 +1912,7 @@ async fn claude_model_calls_without_ids_return_to_the_root_after_background_suba
         .await
         .unwrap();
     }
-    let root = unattributed_call(&manager, session_id, None).await;
+    let unknown = unattributed_call(&manager, session_id, Some("subagent")).await;
 
     assert!(shared.owner_subagent_id.is_none());
     assert_eq!(
@@ -1926,12 +1921,14 @@ async fn claude_model_calls_without_ids_return_to_the_root_after_background_suba
     );
     assert!(shared.parent.is_none());
     assert!(!shared.record_task_response);
-    assert!(root.owner_subagent_id.is_none());
-    assert_eq!(root.metadata["llm_correlation_status"], "agent_fallback");
-    assert!(root.record_task_response);
+    assert!(unknown.owner_subagent_id.is_none());
+    assert_eq!(unknown.metadata["llm_correlation_status"], "agent_fallback");
+    assert!(!unknown.record_task_response);
     let sessions = manager.inner.lock().await;
-    assert!(sessions[session_id].background_subagents.is_empty());
-    assert_eq!(sessions[session_id].turn_index, 2);
+    let session = &sessions[session_id];
+    assert!(session.background_subagents.is_empty());
+    assert!(session.root_turn.handle().is_none());
+    assert_eq!(session.turn_index, 1);
     drop(sessions);
     manager.close_all("test_shutdown").await.unwrap();
 }

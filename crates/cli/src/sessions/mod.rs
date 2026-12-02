@@ -2510,6 +2510,8 @@ impl Session {
                     self.internal_llm_owner(&start)
                 } else if request_class == RequestClass::Main {
                     self.main_llm_owner(&start)
+                } else if request_class == RequestClass::Subagent {
+                    self.subagent_llm_owner(&start)
                 } else {
                     self.resolve_llm_owner(&start)
                 };
@@ -4188,42 +4190,22 @@ impl Session {
                 metadata: self.subagent_llm_metadata(subagent_id),
             });
         }
-        if self.turn_end_reported
-            && self.subagents.is_empty()
-            && self.background_subagents.len() == 1
-            && let Some(subagent_id) = self.background_subagents.iter().next()
-        {
-            return Some(LlmOwnerResolution {
-                parent: self.root_work_scope(),
-                decision: OwnershipDecision::finished(
-                    subagent_id.clone(),
-                    OwnershipEvidence::SoleActiveSubagent,
-                ),
-                hint: None,
-                metadata: Value::Null,
-            });
-        }
         None
     }
 
     // Final fallback for gateway calls that cannot be correlated to a subagent. Pending hints are
     // left intact in ambiguous cases so later calls with stronger identifiers can still match them.
     fn fallback_llm_owner(&self) -> LlmOwnerResolution {
-        let decision = if self.turn_end_reported && !self.background_subagents.is_empty() {
-            OwnershipDecision::finished_subagents(OwnershipEvidence::AmbiguousFallback)
-        } else {
-            OwnershipDecision::new(
+        LlmOwnerResolution {
+            parent: self.root_work_scope(),
+            decision: OwnershipDecision::new(
                 None,
                 if self.correlation.pending_llm_hints.is_empty() && self.subagents.len() < 2 {
                     OwnershipEvidence::AgentFallback
                 } else {
                     OwnershipEvidence::AmbiguousFallback
                 },
-            )
-        };
-        LlmOwnerResolution {
-            parent: self.root_work_scope(),
-            decision,
+            ),
             hint: None,
             metadata: Value::Null,
         }
@@ -4264,6 +4246,37 @@ impl Session {
             parent: self.root_work_scope(),
             decision: OwnershipDecision::new(None, OwnershipEvidence::MainRequestClass),
             hint: self.correlation.take_root_llm_hint(start),
+            metadata: Value::Null,
+        }
+    }
+
+    fn subagent_llm_owner(&mut self, start: &LlmGatewayStart) -> LlmOwnerResolution {
+        if !self.subagents.is_empty() {
+            return self.resolve_llm_owner(start);
+        }
+        if let Some(resolution) = self.explicit_llm_owner(start) {
+            return resolution;
+        }
+        let mut background = self.background_subagents.iter();
+        let decision = match (&start.subagent_id, background.next(), background.next()) {
+            (Some(subagent_id), _, _) => {
+                OwnershipDecision::finished(subagent_id.clone(), OwnershipEvidence::GatewayHeader)
+            }
+            (None, Some(subagent_id), None) => OwnershipDecision::finished(
+                subagent_id.clone(),
+                OwnershipEvidence::SoleActiveSubagent,
+            ),
+            (None, Some(_), Some(_)) => {
+                OwnershipDecision::finished_subagents(OwnershipEvidence::AmbiguousFallback)
+            }
+            (None, None, _) => {
+                OwnershipDecision::finished_subagents(OwnershipEvidence::AgentFallback)
+            }
+        };
+        LlmOwnerResolution {
+            parent: self.root_work_scope(),
+            decision,
+            hint: None,
             metadata: Value::Null,
         }
     }

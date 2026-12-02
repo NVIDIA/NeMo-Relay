@@ -255,8 +255,11 @@ async fn claude_prompt_evidence_ignores_delegated_prompts_and_resets_between_tur
                 .await
                 .unwrap();
         } else {
-            let (headers, start) = activity_request(id, "main");
-            let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+            let (_, start) = activity_request(id, "main");
+            let prep = manager
+                .prepare_gateway_call(&HeaderMap::new(), start)
+                .await
+                .unwrap();
             finish_activity(&manager, &prep).await;
         }
         let turn = manager.inner.lock().await[id]
