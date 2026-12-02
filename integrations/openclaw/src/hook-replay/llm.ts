@@ -576,12 +576,30 @@ function replayLlmOutput(params: {
       event.model,
       startMicros,
     );
-    manager.nf.llmCallEnd(handle, response, null, metadata, endMicros);
+    manager.nf.llmCallEnd(handle, response, null, { ...metadata, ...modelCallStatusMetadata(timing) }, endMicros);
     manager.state.counters.llmSpansReplayed += 1;
   });
   if (source === 'openclaw.llm_output') {
     incrementHookLlmOutputReplayCount(session, event.runId, manager.config.correlation.maxRecordsPerKey);
   }
+}
+
+/**
+ * End metadata that marks a failed provider call as an error span.
+ *
+ * Uses OpenClaw's bounded failure kind or error category, never error text.
+ * A completed call leaves the status to Relay, which defaults to OK.
+ */
+function modelCallStatusMetadata(timing: ModelCallRecord | undefined): JsonRecord {
+  if (timing?.outcome !== 'error') {
+    return {};
+  }
+  const errorType = timing.failureKind ?? timing.errorCategory ?? '_OTHER';
+  return {
+    'otel.status_code': 'ERROR',
+    'otel.status_description': errorType,
+    'error.type': errorType,
+  };
 }
 
 /** Replay assistant message-write records as ordered LLM spans using FIFO timing candidates. */

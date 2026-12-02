@@ -450,6 +450,58 @@ describe('LLM replay', () => {
     assert.equal(backend.state().counters.llmSpansReplayed, 1);
   });
 
+  it('marks the llm span as an error when the paired model call failed', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+
+    backend.onModelCallStarted(modelStarted('call-1'), { runId: 'run-1', sessionId: 'session-1' });
+    backend.onModelCallEnded(
+      { ...modelEnded('call-1', 42), outcome: 'error', errorCategory: 'Error', failureKind: 'timeout' },
+      { runId: 'run-1', sessionId: 'session-1' },
+    );
+    backend.onLlmInput(llmInput(), { runId: 'run-1', sessionId: 'session-1' });
+    backend.onLlmOutput(llmOutput(), { runId: 'run-1', sessionId: 'session-1' });
+
+    const endMetadata = nf.calls.llmCallEnd[0]?.metadata as Record<string, unknown>;
+    assert.equal(endMetadata['otel.status_code'], 'ERROR');
+    assert.equal(endMetadata['otel.status_description'], 'timeout');
+    assert.equal(endMetadata['error.type'], 'timeout');
+    const startMetadata = nf.calls.llmCall[0]?.metadata as Record<string, unknown>;
+    assert.equal('otel.status_code' in startMetadata, false);
+  });
+
+  it('falls back to the error category, then _OTHER, for a failed model call', () => {
+    for (const [ended, expected] of [
+      [{ outcome: 'error' as const, errorCategory: 'TypeError' }, 'TypeError'],
+      [{ outcome: 'error' as const }, '_OTHER'],
+    ] as const) {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf);
+      backend.onModelCallStarted(modelStarted('call-1'), { runId: 'run-1', sessionId: 'session-1' });
+      backend.onModelCallEnded({ ...modelEnded('call-1', 42), ...ended }, { runId: 'run-1', sessionId: 'session-1' });
+      backend.onLlmInput(llmInput(), { runId: 'run-1', sessionId: 'session-1' });
+      backend.onLlmOutput(llmOutput(), { runId: 'run-1', sessionId: 'session-1' });
+
+      const endMetadata = nf.calls.llmCallEnd[0]?.metadata as Record<string, unknown>;
+      assert.equal(endMetadata['otel.status_code'], 'ERROR');
+      assert.equal(endMetadata['error.type'], expected);
+    }
+  });
+
+  it('leaves the status to Relay when the paired model call completed', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+
+    backend.onModelCallStarted(modelStarted('call-1'), { runId: 'run-1', sessionId: 'session-1' });
+    backend.onModelCallEnded(modelEnded('call-1', 42), { runId: 'run-1', sessionId: 'session-1' });
+    backend.onLlmInput(llmInput(), { runId: 'run-1', sessionId: 'session-1' });
+    backend.onLlmOutput(llmOutput(), { runId: 'run-1', sessionId: 'session-1' });
+
+    const endMetadata = nf.calls.llmCallEnd[0]?.metadata as Record<string, unknown>;
+    assert.equal('otel.status_code' in endMetadata, false);
+    assert.equal('error.type' in endMetadata, false);
+  });
+
   it('emits ambiguity mark and does not attach ambiguous timing', () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);

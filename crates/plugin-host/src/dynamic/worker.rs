@@ -789,7 +789,7 @@ fn load_one_worker_plugin(
                 spec.plugin_id, manifest.plugin.kind
             )));
         }
-        validate_relay_compatibility(manifest.compat.relay.as_deref())?;
+        validate_relay_compatibility(manifest.compat.relay.as_deref(), &manifest.plugin.id)?;
         let relay_compat = manifest
             .compat
             .relay
@@ -1563,14 +1563,22 @@ fn resolve_python_executable(
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    let is_managed_path = environment.is_absolute()
-        && environment
-            .file_name()
-            .is_some_and(|name| name == std::ffi::OsStr::new(&expected_name))
-        && environment
-            .parent()
-            .and_then(Path::file_name)
-            .is_some_and(|name| name == MANAGED_ENVIRONMENTS_DIR);
+    let parent = environment.parent().and_then(Path::file_name);
+    let name = environment.file_name();
+    let is_persisted_environment = parent == Some(std::ffi::OsStr::new(MANAGED_ENVIRONMENTS_DIR))
+        && name == Some(std::ffi::OsStr::new(&expected_name));
+    // Compact Windows snapshots retain every bit of the plugin ID hash.
+    #[cfg(windows)]
+    let is_compact_snapshot = {
+        use base64::Engine;
+        let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(Sha256::digest(plugin_id.as_bytes()));
+        parent == Some(std::ffi::OsStr::new("e")) && name == Some(std::ffi::OsStr::new(&expected))
+    };
+    #[cfg(not(windows))]
+    let is_compact_snapshot = false;
+    let is_managed_path =
+        environment.is_absolute() && (is_persisted_environment || is_compact_snapshot);
     if !is_managed_path {
         return Err(PluginError::InvalidConfig(format!(
             "Python worker environment_ref '{}' is not the lifecycle-managed path for plugin '{plugin_id}'",
@@ -6048,8 +6056,8 @@ fn validate_worker_handshake(plugin_id: &str, handshake: &HandshakeResponse) -> 
     Ok(())
 }
 
-fn validate_relay_compatibility(relay: Option<&str>) -> crate::Result<()> {
-    validate_dynamic_plugin_relay_compatibility(relay, "worker")
+fn validate_relay_compatibility(relay: Option<&str>, plugin_id: &str) -> crate::Result<()> {
+    validate_dynamic_plugin_relay_compatibility(relay, "worker", plugin_id)
 }
 
 fn resolve_manifest_relative_path(manifest_path: &Path, value: &str) -> PathBuf {

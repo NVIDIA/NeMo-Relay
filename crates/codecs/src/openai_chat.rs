@@ -1158,7 +1158,7 @@ impl LlmResponseCodec for OpenAIChatCodec {
 
     fn decode_response(&self, response: &Json) -> Result<AnnotatedLlmResponse> {
         let raw = RawChatCompletion::deserialize(response)
-            .map_err(|e| FlowError::Internal(format!("OpenAI Chat response decode: {e}")))?;
+            .map_err(|e| FlowError::InvalidArgument(format!("OpenAI Chat response decode: {e}")))?;
 
         // Extract first choice (if any).
         let mut choice = raw.choices.and_then(|c| c.into_iter().next());
@@ -1260,10 +1260,7 @@ impl LlmCodec for OpenAIChatCodec {
     }
 
     fn decode(&self, request: &LlmRequest) -> Result<AnnotatedLlmRequest> {
-        let obj = request
-            .content
-            .as_object()
-            .ok_or_else(|| FlowError::Internal("request content is not an object".into()))?;
+        let obj = super::request_object(request)?;
         let messages = obj
             .get("messages")
             .ok_or_else(|| {
@@ -1435,10 +1432,7 @@ impl LlmCodec for OpenAIChatCodec {
         mut original: LlmRequest,
         baseline: &AnnotatedLlmRequest,
     ) -> Result<LlmRequest> {
-        let obj = original
-            .content
-            .as_object_mut()
-            .ok_or_else(|| FlowError::Internal("original content is not an object".into()))?;
+        let obj = super::original_object(&mut original)?;
         patch_chat_messages_and_validate(obj, annotated, baseline)?;
         patch_chat_model_and_params(obj, annotated, baseline);
         patch_chat_tools(obj, annotated, baseline)?;

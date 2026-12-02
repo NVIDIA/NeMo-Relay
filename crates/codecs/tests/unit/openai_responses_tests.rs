@@ -1217,7 +1217,7 @@ fn test_helper_and_error_paths_cover_remaining_responses_branches() {
         .decode(&make_request(json!("not-an-object")))
         .unwrap_err()
     {
-        FlowError::Internal(message) => {
+        FlowError::InvalidArgument(message) => {
             assert!(message.contains("request content is not an object"))
         }
         other => panic!("unexpected decode error: {other}"),
@@ -1296,7 +1296,7 @@ fn test_helper_and_error_paths_cover_remaining_responses_branches() {
     assert_eq!(obj.get("tool_choice"), Some(&json!("auto")));
 
     match codec.encode(&annotated, &make_request(json!("still-not-an-object"))) {
-        Err(FlowError::Internal(message)) => {
+        Err(FlowError::InvalidArgument(message)) => {
             assert!(message.contains("not an object"));
         }
         other => panic!("unexpected encode result: {other:?}"),

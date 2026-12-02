@@ -1311,6 +1311,42 @@ fn multiple_identified_results_keep_provider_fields_after_reordering() {
 }
 
 #[test]
+fn codecs_report_malformed_payloads_as_invalid_arguments() {
+    use super::request::AnnotatedLlmRequest;
+    use super::resolve::{BUILTIN_PROVIDER_SURFACES, ProviderSurface};
+    use nemo_relay_types::error::FlowError;
+
+    let annotated = AnnotatedLlmRequest::default();
+    for descriptor in BUILTIN_PROVIDER_SURFACES {
+        let codec = (descriptor.request_codec)();
+        for content in [json!("payload"), json!(["payload"]), Json::Null] {
+            let decoded = codec.decode(&req(content.clone()));
+            assert!(
+                matches!(&decoded, Err(FlowError::InvalidArgument(message)) if message == "request content is not an object"),
+                "{}: {decoded:?}",
+                descriptor.codec_name
+            );
+            let encoded = codec.encode_owned_with_baseline(&annotated, req(content), &annotated);
+            assert!(
+                matches!(&encoded, Err(FlowError::InvalidArgument(message)) if message == "original content is not an object"),
+                "{}: {encoded:?}",
+                descriptor.codec_name
+            );
+        }
+        let response = (descriptor.response_codec)().decode_response(&json!("payload"));
+        if descriptor.surface == ProviderSurface::OCIGenAI {
+            assert_eq!(response.unwrap().extra["raw"], json!("payload"));
+        } else {
+            assert!(
+                matches!(&response, Err(FlowError::InvalidArgument(message)) if message.contains("response decode: invalid type: string")),
+                "{}: {response:?}",
+                descriptor.codec_name
+            );
+        }
+    }
+}
+
+#[test]
 fn anthropic_multiple_nested_result_edits_keep_fields() {
     use super::request::ContentPart;
     use super::traits::LlmCodec;

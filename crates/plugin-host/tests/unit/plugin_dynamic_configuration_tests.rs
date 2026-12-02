@@ -380,7 +380,7 @@ id = "fixture.layered"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=0.11.0,<1.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -472,6 +472,107 @@ entrypoint = "system-worker"
             .unwrap()
             .clone()
     );
+}
+
+#[test]
+fn relay_compatibility_respects_lifecycle_selection_and_startup_policy() {
+    use sha2::{Digest, Sha256};
+
+    let temp = tempfile::tempdir().unwrap();
+    let bytes = b"release compatibility fixture";
+    fs::write(temp.path().join("artifact.bin"), bytes).unwrap();
+    let digest = format!(
+        "sha256:{}",
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
+    let manifest_path = temp.path().join("relay-plugin.toml");
+    let plugins_toml = temp.path().join("plugins.toml");
+    let state_path = temp.path().join(DYNAMIC_PLUGIN_STATE_FILENAME);
+
+    for kind in ["rust_dynamic", "worker"] {
+        write_trust_failure_manifest(&manifest_path, &digest, kind, "missing_signature");
+        let (manifest, manifest_ref) =
+            DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
+        let mut record = manifest.into_record(Some(manifest_ref)).unwrap();
+        let source = fs::read_to_string(&manifest_path).unwrap();
+        fs::write(
+            &manifest_path,
+            source.replace(">=1.0.0,<2.0", ">=0.11.0,<1.0"),
+        )
+        .unwrap();
+
+        for startup in ["required", "optional"] {
+            fs::write(&plugins_toml, format!(
+                "[plugins.policy.defaults]\nstartup = {startup:?}\nattestation = \"integrity_only\"\n[[plugins.dynamic]]\nmanifest = \"relay-plugin.toml\"\n"
+            )).unwrap();
+            for enabled in [false, true] {
+                record.spec.enabled = enabled;
+                write_state(
+                    &state_path,
+                    &[record.clone()],
+                    Some(DYNAMIC_PLUGIN_STATE_SCHEMA_VERSION),
+                );
+                let report = validate(PluginConfig::default(), Some(plugins_toml.clone())).unwrap();
+                assert_eq!(report.dynamic_plugins.len(), usize::from(enabled));
+                if enabled {
+                    let plugin = &report.dynamic_plugins[0];
+                    assert!(!plugin.selected);
+                    assert_eq!(
+                        plugin.status.compatibility,
+                        DynamicPluginCheckState::Invalid
+                    );
+                    let failure = plugin.failure.as_ref().unwrap();
+                    assert_eq!(failure.code, "compatibility_failed");
+                    assert!(failure.message.contains("fixture.trust"));
+                    assert!(failure.message.contains(">=0.11.0,<1.0"));
+                }
+                let resolved =
+                    resolve_plugin_host_config(PluginConfig::default(), Some(&plugins_toml), None);
+                if enabled && startup == "required" {
+                    assert!(
+                        resolved
+                            .err()
+                            .expect("required plugin must block startup")
+                            .to_string()
+                            .contains("requires relay")
+                    );
+                } else {
+                    assert!(
+                        resolved
+                            .expect("disabled or optional plugin must not block startup")
+                            .dynamic_plugins
+                            .is_empty()
+                    );
+                }
+            }
+        }
+
+        record.spec.enabled = false;
+        write_state(
+            &state_path,
+            &[record],
+            Some(DYNAMIC_PLUGIN_STATE_SCHEMA_VERSION),
+        );
+        for target in [
+            PluginHostValidationTarget::PluginId("fixture.trust".into()),
+            PluginHostValidationTarget::ManifestPath(manifest_path.clone()),
+        ] {
+            let report = validate_request(PluginHostValidationRequest {
+                config: PluginConfig::default(),
+                additional_plugins_toml: Some(plugins_toml.clone()),
+                target,
+            })
+            .unwrap();
+            assert_eq!(report.dynamic_plugins.len(), 1);
+            assert_eq!(
+                report.dynamic_plugins[0].status.compatibility,
+                DynamicPluginCheckState::Invalid
+            );
+        }
+    }
 }
 
 #[test]

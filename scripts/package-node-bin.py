@@ -10,10 +10,12 @@ import argparse
 import io
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
 import tarfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,7 +68,7 @@ def repository_metadata(source: dict[str, object]) -> dict[str, object]:
     return {field: source[field] for field in fields if field in source}
 
 
-def metapackage_files(manifest: dict[str, object]) -> list[str]:
+def metapackage_files(node_dir: Path, manifest: dict[str, object]) -> list[str]:
     """Return public entry points, declarations, and private runtime dependencies."""
     files = {
         str(manifest["main"]),
@@ -96,7 +98,17 @@ def metapackage_files(manifest: dict[str, object]) -> list[str]:
             if not isinstance(paths, list):
                 raise ValueError("Node package typesVersions subpath must list declaration paths")
             files.update(str(path) for path in paths)
-    files.update(f"{path}.map" for path in list(files) if path.endswith(".js") and path.startswith("dist/"))
+    source_maps = [f"{path}.map" for path in files if path.endswith(".js") and path.startswith("dist/")]
+    files.update(source_maps)
+    source_root = (node_dir / "ts").resolve()
+    for source_map in source_maps:
+        sources: list[str] = json.loads((node_dir / source_map).read_bytes())["sources"]
+        for source in sources:
+            package_path = posixpath.normpath(posixpath.join(posixpath.dirname(source_map), source))
+            source_path = (node_dir / package_path).resolve()
+            if not package_path.startswith("ts/") or not source_path.is_relative_to(source_root):
+                raise ValueError(f"Node source map {source_map} lists source outside ts/: {source}")
+            files.add(package_path)
     return sorted(files)
 
 
@@ -166,9 +178,9 @@ def build_native_package(
     return destination
 
 
-def build_metapackage(node_dir: Path, version: str, output: Path) -> Path:
-    """Build the portable Node.js metapackage."""
+def metapackage_members(node_dir: Path, version: str) -> list[tuple[str, bytes]]:
     source_manifest = json.loads((node_dir / "package.json").read_text())
+    files = metapackage_files(node_dir, source_manifest)
     manifest = {
         "name": PACKAGE_NAME,
         "version": version,
@@ -177,16 +189,22 @@ def build_metapackage(node_dir: Path, version: str, output: Path) -> Path:
         "types": source_manifest["types"],
         "exports": source_manifest["exports"],
         "typesVersions": source_manifest["typesVersions"],
-        "files": metapackage_files(source_manifest),
+        "files": files,
         "optionalDependencies": {platform.package_name: version for platform in PLATFORMS.values()},
     }
+    return [
+        ("package/package.json", json.dumps(manifest, indent=2).encode() + b"\n"),
+        *((f"package/{filename}", (node_dir / filename).read_bytes()) for filename in files),
+        ("package/LICENSE", (ROOT / "LICENSE").read_bytes()),
+    ]
+
+
+def build_metapackage(members: Sequence[tuple[str, bytes]], version: str, output: Path) -> Path:
+    """Build the portable Node.js metapackage."""
     destination = output / f"nemo-relay-node-npm-{version}.tgz"
     with tarfile.open(destination, "w:gz") as archive:
-        add_tar_bytes(archive, "package/package.json", json.dumps(manifest, indent=2).encode() + b"\n")
-        for filename in manifest["files"]:
-            path = node_dir / filename
-            add_tar_bytes(archive, f"package/{filename}", path.read_bytes())
-        add_tar_bytes(archive, "package/LICENSE", (ROOT / "LICENSE").read_bytes())
+        for name, content in members:
+            add_tar_bytes(archive, name, content)
     return destination
 
 
@@ -215,6 +233,7 @@ def main() -> None:
         return
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    metapackage = metapackage_members(args.node_dir, args.version) if args.metapackage else None
     artifacts = [
         build_native_package(
             args.node_dir,
@@ -224,8 +243,8 @@ def main() -> None:
             max_glibc_version=args.max_glibc_version,
         ),
     ]
-    if args.metapackage:
-        artifacts.append(build_metapackage(args.node_dir, args.version, args.output_dir))
+    if metapackage is not None:
+        artifacts.append(build_metapackage(metapackage, args.version, args.output_dir))
     for artifact in artifacts:
         print(artifact)
 

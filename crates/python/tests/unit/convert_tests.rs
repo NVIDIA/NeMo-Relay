@@ -34,3 +34,17 @@ fn json_helpers_report_invalid_python_objects() {
         assert!(err.to_string().contains("Failed to convert to JSON"));
     });
 }
+
+#[test]
+fn only_invalid_arguments_become_value_errors() {
+    Python::initialize();
+    Python::attach(|py| {
+        let invalid = invalid_argument_to_py_err(FlowError::InvalidArgument("bad input".into()));
+        assert!(invalid.is_instance_of::<PyValueError>(py));
+        assert_eq!(invalid.value(py).to_string(), "invalid argument: bad input");
+
+        let internal = invalid_argument_to_py_err(FlowError::Internal("boom".into()));
+        assert!(internal.is_instance_of::<PyRuntimeError>(py));
+        assert_eq!(internal.value(py).to_string(), "internal error: boom");
+    });
+}

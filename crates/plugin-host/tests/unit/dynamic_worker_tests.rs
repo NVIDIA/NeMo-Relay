@@ -604,6 +604,32 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
     let python = resolve_python_executable(plugin_id, managed.to_str()).unwrap();
     assert!(python.starts_with(&managed));
 
+    #[cfg(windows)]
+    {
+        use base64::Engine;
+        let compact_name = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(Sha256::digest(plugin_id.as_bytes()));
+        let compact = temp.path().join("e").join(compact_name);
+        assert!(
+            resolve_python_executable(
+                plugin_id,
+                temp.path()
+                    .join("e")
+                    .join(managed.file_name().unwrap())
+                    .to_str()
+            )
+            .is_err()
+        );
+        assert_eq!(
+            resolve_python_executable(plugin_id, compact.to_str()).unwrap(),
+            compact.join("Scripts/python.exe")
+        );
+        assert!(resolve_python_executable("another.plugin", compact.to_str()).is_err());
+        assert!(
+            resolve_python_executable(plugin_id, compact.with_file_name("abcd").to_str()).is_err()
+        );
+    }
+
     let outside = std::env::temp_dir().join("unmanaged-python-environment");
     let error = resolve_python_executable(plugin_id, outside.to_str())
         .expect_err("an arbitrary environment path should be rejected");
@@ -1108,13 +1134,13 @@ fn registration_plan_and_scope_type_helpers_validate_edges() {
 fn relay_compatibility_and_blocking_helpers_cover_local_edges() {
     enable_operational_logs();
     assert!(
-        validate_relay_compatibility(None)
+        validate_relay_compatibility(None, "fixture_worker")
             .expect_err("missing relay compatibility should fail")
             .to_string()
             .contains("compat.relay is required")
     );
     assert!(
-        validate_relay_compatibility(Some("not semver"))
+        validate_relay_compatibility(Some("not semver"), "fixture_worker")
             .expect_err("invalid relay compatibility should fail")
             .to_string()
             .contains("invalid compat.relay")

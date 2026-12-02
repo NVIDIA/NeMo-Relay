@@ -18,7 +18,7 @@ use super::{
     DynamicPluginRustLoadContract, DynamicPluginSource, DynamicPluginSpec, DynamicPluginStatus,
     DynamicPluginValidationStatus, DynamicPluginWorkerCompatibility,
     DynamicPluginWorkerLoadContract, WorkerRuntime, current_timestamp,
-    validate_dynamic_plugin_relay_baseline,
+    validate_dynamic_plugin_relay_baseline, validate_dynamic_plugin_relay_compatibility,
 };
 use crate::{PluginError, Result};
 
@@ -310,7 +310,7 @@ impl DynamicPluginManifest {
         Ok(manifest)
     }
 
-    /// Parses a structurally valid manifest for inspection, including stale worker protocols.
+    /// Parses a structurally valid manifest for inspection, including incompatible releases or protocols.
     ///
     /// This does not authorize registration or activation. Use [`Self::validate`]
     /// to check compatibility before either operation.
@@ -324,6 +324,13 @@ impl DynamicPluginManifest {
 
     /// Loads and validates a `relay-plugin.toml` manifest from a file path or directory.
     pub fn load_from_path(path: impl AsRef<Path>) -> Result<(Self, String)> {
+        let (manifest, manifest_ref) = Self::load_from_path_for_inspection(path)?;
+        manifest.validate()?;
+        Ok((manifest, manifest_ref))
+    }
+
+    /// Loads a structurally valid declaration before lifecycle selection.
+    pub(super) fn load_from_path_for_inspection(path: impl AsRef<Path>) -> Result<(Self, String)> {
         let path = path.as_ref();
         let manifest_path = if path.is_dir() {
             path.join(DYNAMIC_PLUGIN_MANIFEST_FILENAME)
@@ -359,7 +366,7 @@ impl DynamicPluginManifest {
                 manifest_ref
             ))
         })?;
-        let manifest = Self::parse_toml(contents).map_err(|error| match error {
+        let manifest = Self::parse_toml_for_inspection(contents).map_err(|error| match error {
             PluginError::InvalidConfig(message) => PluginError::InvalidConfig(format!(
                 "dynamic plugin manifest '{manifest_ref}': {message}"
             )),
@@ -371,6 +378,11 @@ impl DynamicPluginManifest {
     /// Validates the authored manifest against the v1 contract.
     pub fn validate(&self) -> Result<()> {
         self.validate_structure()?;
+        validate_dynamic_plugin_relay_compatibility(
+            self.compat.relay.as_deref(),
+            &self.plugin.kind.to_string(),
+            &self.plugin.id,
+        )?;
         if self.plugin.kind == DynamicPluginKind::Worker
             && self.compat.worker_protocol.as_deref().map(str::trim) != Some(WORKER_PROTOCOL)
         {
@@ -505,7 +517,7 @@ impl DynamicPluginManifest {
 
     /// Converts a structurally valid manifest into an inspectable control-plane record.
     ///
-    /// Unsupported worker protocols remain visible with invalid compatibility.
+    /// Unsupported Relay releases or worker protocols remain visible with invalid compatibility.
     /// Registry registration and enablement still reject them.
     pub fn into_record_for_inspection(
         self,

@@ -292,6 +292,18 @@ fn gateway_force_stop_terminates_descendants() {
     panic!("force stop left child PID {child_pid} running");
 }
 
+#[cfg(windows)]
+#[test]
+fn gateway_force_stop_accepts_an_already_exited_process() {
+    let mut child = std::process::Command::new("cmd.exe")
+        .args(["/d", "/c", "exit", "0"])
+        .spawn()
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+    // The child still holds the original process handle, keeping its PID from being reused.
+    gateway::terminate_windows_process(child.id()).unwrap();
+}
+
 fn test_listener(address: &str, pid: u32, name: &str, protocol: Protocol) -> Listener {
     Listener {
         process: Process {

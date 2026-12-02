@@ -35,8 +35,12 @@ pub(crate) enum PluginsSubcommand {
     /// Validate a manifest-backed dynamic plugin by path or installed ID.
     Validate(PluginsValidateCommand),
     /// List discovered dynamic plugins from the resolved host config.
+    ///
+    /// Runtime state is stored CLI lifecycle state, not live gateway health.
     List(PluginsListCommand),
     /// Inspect one discovered dynamic plugin by canonical ID.
+    ///
+    /// Runtime state is stored CLI lifecycle state, not live gateway health.
     Inspect(PluginsInspectCommand),
     /// Mark a registered dynamic plugin enabled in desired state.
     Enable(PluginsEnableCommand),

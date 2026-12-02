@@ -204,6 +204,42 @@ func TestToolExecutionContextRejectsInvalidInputBeforeMiddlewareOrEffects(t *tes
 	}
 }
 
+func TestToolExecutionContextSchemaErrorNamesSchema(t *testing.T) {
+	const want = "tool execution context does not match ApplicationExecutionContext JSON Schema"
+	tests := []struct {
+		name    string
+		context json.RawMessage
+	}{
+		{name: "unknown field", context: json.RawMessage(`{"data":{},"extra":1}`)},
+		{name: "null data", context: json.RawMessage(`{"data":null}`)},
+		{name: "array data", context: json.RawMessage(`{"data":[]}`)},
+		{name: "null root", context: json.RawMessage(`null`)},
+		{name: "array root", context: json.RawMessage(`[]`)},
+		{name: "string root", context: json.RawMessage(`"text"`)},
+	}
+	var effects int
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var decoded ApplicationExecutionContext
+			if err := json.Unmarshal(tt.context, &decoded); err == nil || err.Error() != want {
+				t.Fatalf("json.Unmarshal error = %v, want %q", err, want)
+			}
+			_, err := ToolCallExecute("execution-context-schema", json.RawMessage(`{}`),
+				func(args json.RawMessage) (ToolExecutionResult, error) {
+					effects++
+					return ToolExecutionResult{Result: args}, nil
+				},
+				WithToolExecutionContext(tt.context))
+			if err == nil || err.Error() != want {
+				t.Fatalf("ToolCallExecute error = %v, want %q", err, want)
+			}
+		})
+	}
+	if effects != 0 {
+		t.Fatalf("invalid context reached tool: %d", effects)
+	}
+}
+
 func TestToolExecutionContextRequiresManagedExecution(t *testing.T) {
 	for _, context := range []json.RawMessage{nil, json.RawMessage(`{}`)} {
 		option := WithToolExecutionContext(context)

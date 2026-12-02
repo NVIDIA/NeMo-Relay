@@ -7,12 +7,15 @@ import asyncio
 import contextvars
 import gc
 import json
+import subprocess
+import sys
+import textwrap
 import traceback
 import warnings
 from collections import UserDict, UserList
-from collections.abc import Awaitable, Iterator, Mapping, ValuesView
+from collections.abc import Awaitable, Callable, Iterator, Mapping, ValuesView
 from dataclasses import InitVar, dataclass
-from typing import Never, cast
+from typing import Final, Never, cast
 from uuid import uuid4
 
 import pytest
@@ -28,6 +31,7 @@ from nemo_relay import (
     ScopeEvent,
     ScopeType,
     ToolAttributes,
+    ToolExecutionContext,
     ToolExecutionInterceptOutcome,
     ToolExecutionResult,
     ToolHandle,
@@ -43,6 +47,7 @@ from nemo_relay import (
 )
 
 _RAW_VALUE_KEY = "$serde_json::private::RawValue"
+_CONTEXT_SCHEMA_MISMATCH: Final = "tool execution context does not match ApplicationExecutionContext JSON Schema"
 
 
 @dataclass
@@ -101,6 +106,89 @@ class TestTools:
         assert isinstance(handle, ToolHandle)
         assert handle.name == "my_tool"
         tools.call_end(handle, ToolExecutionResult({"output": "result"}))
+
+    def test_interpreter_exit_waits_for_result_delivery(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import atexit
+            import threading
+            import time
+
+            from nemo_relay import ToolExecutionResult, tools
+
+            MAIN_THREAD = threading.get_ident()
+            tool_ran = threading.Event()
+            exiting = threading.Event()
+            atexit.register(exiting.set)
+
+            class HeldDeliveryLoop(asyncio.SelectorEventLoop):
+                def call_soon_threadsafe(self, callback, *args, context=None):
+                    handle = super().call_soon_threadsafe(callback, *args, context=context)
+                    if threading.get_ident() != MAIN_THREAD and tool_ran.is_set():
+                        exiting.wait()
+                        time.sleep(0.5)
+                        print("delivered", flush=True)
+                    return handle
+
+            async def lookup(_args):
+                tool_ran.set()
+                return ToolExecutionResult({"ok": True})
+
+            async def main():
+                await tools.execute("lookup_ticket", {"id": "x"}, lookup)
+
+            with asyncio.Runner(loop_factory=HeldDeliveryLoop) as runner:
+                runner.run(main())
+            print("main done", flush=True)
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["main done", "delivered"]
+
+    def test_async_call_after_interpreter_shutdown_raises(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import atexit
+
+            def call_after_shutdown():
+                from nemo_relay import ToolExecutionResult, tools
+
+                async def lookup(_args):
+                    return ToolExecutionResult({"ok": True})
+
+                async def main():
+                    try:
+                        await tools.execute("lookup_ticket", {"id": "x"}, lookup)
+                    except RuntimeError as error:
+                        print(error, flush=True)
+
+                asyncio.run(main())
+
+            atexit.register(call_after_shutdown)
+
+            import nemo_relay
+
+            print("main done", flush=True)
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["main done", "Python interpreter is shutting down"]
 
     def test_call_end_preserves_result_annotation(self, subscribed_events: list[Event]) -> None:
         handle = tools.call("manual_annotated_tool", {"input": "data"})
@@ -955,10 +1043,12 @@ class TestToolIntercepts:
         finally:
             assert intercepts.deregister_tool_execution("py_standard_context")
 
-    @pytest.mark.parametrize("invalid", [{"host_approval": {}}, {"data": None}, {"data": []}, {"data": 1}])
+    @pytest.mark.parametrize(
+        "invalid", [{"host_approval": {}}, {"data": {}, "extra": 1}, {"data": None}, {"data": []}, {"data": 1}]
+    )
     async def test_concrete_context_rejects_unknown_fields_and_nonobject_data(self, invalid) -> None:
         calls = []
-        with pytest.raises((ValueError, RuntimeError), match="application execution context"):
+        with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
             await tools.execute(
                 "invalid_context",
                 {},
@@ -1057,7 +1147,7 @@ class TestToolIntercepts:
 
         intercepts.register_tool_execution("finite-context-conversion", 1, observe)
         try:
-            with pytest.raises(ValueError, match="invalid application execution context"):
+            with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
                 await tools.execute("invalid-number", {}, execute, execution_context={"data": {"value": invalid}})
             assert calls == []
             await tools.execute("valid-after-number", {}, execute, execution_context={"data": {"value": None}})
@@ -1068,12 +1158,72 @@ class TestToolIntercepts:
     @pytest.mark.parametrize("invalid", [b"not-json", bytearray(b"not-json")])
     async def test_context_conversion_retains_binary_value_refusal(self, invalid) -> None:
         calls = []
-        with pytest.raises(ValueError, match="invalid application execution context"):
+        with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
             await tools.execute(
                 "binary-context",
                 {},
                 lambda arguments: calls.append(arguments) or ToolExecutionResult(arguments),
                 execution_context={"data": {"value": invalid}},
+            )
+        assert calls == []
+
+    async def test_context_conversion_copies_python_values_as_json(self) -> None:
+        @dataclass
+        class Point:
+            x: int
+
+        seen: list[ApplicationExecutionContext | None] = []
+
+        async def observing(
+            context: ToolExecutionContext,
+            next_call: Callable[[Json], Awaitable[ToolExecutionResult[Json]]],
+        ) -> ToolExecutionInterceptOutcome:
+            seen.append(context.execution_context)
+            downstream = await next_call(context.args)
+            return ToolExecutionInterceptOutcome(downstream.result)
+
+        escaped = '"\\\b\f\n\r\t'
+        intercepts.register_tool_execution("py_context_python_values", 1, observing)
+        try:
+            await tools.execute(
+                "python-values-context",
+                {},
+                lambda arguments: ToolExecutionResult(arguments),
+                execution_context={
+                    "data": {
+                        "number": 1.5,
+                        "escaped": escaped,
+                        "set": {1},
+                        "frozenset": frozenset({2}),
+                        "dataclass": Point(3),
+                    }
+                },
+            )
+        finally:
+            assert intercepts.deregister_tool_execution("py_context_python_values")
+        assert seen == [
+            {"data": {"number": 1.5, "escaped": escaped, "set": [1], "frozenset": [2], "dataclass": {"x": 3}}}
+        ]
+
+    @pytest.mark.parametrize(
+        "invalid",
+        [
+            pytest.param({"value": "\ud800"}, id="unpaired-surrogate-value"),
+            pytest.param({"\udc00": 1}, id="unpaired-surrogate-key"),
+            pytest.param({1: "value"}, id="non-string-key"),
+            pytest.param({"value": 2**70}, id="large-integer"),
+            pytest.param({"value": object()}, id="unsupported-type"),
+            pytest.param({"value": _DataclassWithInitVar(1, 2)}, id="dataclass-init-var"),
+        ],
+    )
+    async def test_context_conversion_refuses_non_json_values(self, invalid: object) -> None:
+        calls: list[Json] = []
+        with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
+            await tools.execute(
+                "non-json-context",
+                {},
+                lambda arguments: calls.append(arguments) or ToolExecutionResult(arguments),
+                execution_context={"data": invalid},
             )
         assert calls == []
 

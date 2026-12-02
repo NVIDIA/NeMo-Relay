@@ -5,10 +5,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
-from contextvars import ContextVar
-from typing import Any
+from concurrent.futures import Future
+from contextvars import Context, ContextVar
+from threading import Thread
+from typing import Any, TypeVar
+
+_T = TypeVar("_T")
 
 
 class _CallbackState:
@@ -39,9 +44,27 @@ async def _await_result(result: Awaitable[Any], state: _CallbackState, owner: bo
         _ACTIVE.reset(token)
 
 
-async def await_result(result: Awaitable[Any]) -> Any:
+async def await_result(result: Awaitable[_T]) -> _T:
     """Await an arbitrary awaitable without changing sanitizer context."""
     return await result
+
+
+def run_detached(awaitable: Awaitable[_T], context: Context | None) -> Future[_T]:
+    future: Future[_T] = Future()
+
+    def complete() -> _T:
+        return asyncio.run(await_result(awaitable))
+
+    def run() -> None:
+        try:
+            result = complete() if context is None else context.run(complete)
+        except BaseException as error:
+            future.set_exception(error)
+        else:
+            future.set_result(result)
+
+    Thread(target=run, name="nemo-relay-callback", daemon=True).start()
+    return future
 
 
 async def drive_stream_future(driver: Any) -> Any:

@@ -1325,7 +1325,10 @@ contract proves it. The standard GenAI export deliberately does not add a
 nonstandard uncached field: consumers can use the total
 `gen_ai.usage.input_tokens` with the separately reported cache-read and
 cache-write counts. An omitted cache or uncached count means unavailable, not
-zero.
+zero. When a manual LLM end's response matches no provider shape, Relay reads
+its `usage` or `token_usage` object the same way the ATIF and OpenInference
+exports do, so manually recorded calls still report input, output, and cache
+token counts.
 
 After delivery completes, fully captured non-streaming daemon responses with a
 successful HTTP status are recorded as errors if their bodies are not valid JSON.

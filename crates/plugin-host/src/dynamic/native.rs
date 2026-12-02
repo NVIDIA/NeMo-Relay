@@ -249,7 +249,11 @@ fn load_one_native_plugin(
     }
     let api = manifest.compat.native_api.as_deref().unwrap_or("");
     super::native_api_support(api)?;
-    super::validate_dynamic_plugin_relay_compatibility(manifest.compat.relay.as_deref(), "native")?;
+    super::validate_dynamic_plugin_relay_compatibility(
+        manifest.compat.relay.as_deref(),
+        "native",
+        &manifest.plugin.id,
+    )?;
     let DynamicPluginManifestLoad::RustDynamic(load) = &manifest.load else {
         return Err(PluginError::InvalidConfig(
             "invalid native load contract".into(),

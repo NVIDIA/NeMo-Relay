@@ -52,7 +52,7 @@ impl PyAdaptiveRuntime {
     #[pyo3(signature = () -> "object", text_signature = "() -> object")]
     fn register<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let inner = self.inner.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             let state = {
                 let mut guard = inner.lock().await;
                 guard.take().ok_or_else(|| {
@@ -104,7 +104,7 @@ impl PyAdaptiveRuntime {
     #[pyo3(signature = () -> "object", text_signature = "() -> object")]
     fn shutdown<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let inner = self.inner.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             let state = {
                 let mut guard = inner.lock().await;
                 guard.take().ok_or_else(|| {
