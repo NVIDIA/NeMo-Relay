@@ -458,15 +458,6 @@ Use the binding's JSON helpers at the transport boundary: Rust
 `propagationContextToJson(...)` and `propagationContextFromJson(...)`. The
 helpers validate the version and UUIDs before a context is imported.
 
-JSON import validates, then normalizes. JSON export validates and serializes a
-normalized copy. Normalization drops `tracestate` when `traceparent` is absent.
-Versions other than 1 are rejected, as are parent or root UUIDs whose last
-eight bytes are all zero. `to_traceparent` returns `InvalidArgument` when there
-is no valid imported traceparent and no `root_uuid`. A rooted import represents
-the supplied root as an Agent and adds an `Unknown` synthetic parent only when
-`parent_uuid` differs from `root_uuid`. Those synthetic handles do not emit
-lifecycle events.
-
 ## Inspect the Visible Stack
 
 Use `current_scope_stack_snapshot()` in Rust/Python or
