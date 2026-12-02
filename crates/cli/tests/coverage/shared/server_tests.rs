@@ -4193,6 +4193,45 @@ async fn gateway_request_codec_rejects_malformed_modeled_structure_before_upstre
 }
 
 #[tokio::test]
+async fn gateway_request_codec_rejects_malformed_bodies_before_upstream() {
+    let (upstream, captured_requests) = spawn_request_codec_matrix_upstream().await;
+    let mut config = test_config();
+    config.openai_base_url = upstream.url();
+    config.anthropic_base_url = upstream.url();
+    let app = router(config);
+    for (body, message) in [
+        (
+            r#"{"messages": ["#,
+            "invalid hook payload: request body is not valid JSON: EOF while parsing a list at line 1 column 14",
+        ),
+        (
+            "[]",
+            "invalid hook payload: invalid argument: request content is not an object",
+        ),
+    ] {
+        for path in ["/v1/chat/completions", "/v1/responses", "/v1/messages"] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri(path)
+                        .header("content-type", "application/json")
+                        .body(Body::from(body))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path} {body}");
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            let error: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(error["error"]["message"], message, "{path} {body}");
+        }
+    }
+    assert!(captured_requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn gateway_request_codec_rejects_stream_mode_changes_before_upstream() {
     let intercept_name = "server-gateway-request-codec-stream-mode-rejection";
     let _ = deregister_llm_request_intercept(intercept_name);
