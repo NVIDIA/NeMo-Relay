@@ -3869,6 +3869,12 @@ fn validate_path_reports_integrity_mismatch() {
     );
 }
 
+fn assert_stored_runtime_note(output: &str) {
+    assert!(output.contains("not live gateway health"));
+    assert!(output.contains("A running worker can appear stopped"));
+    assert!(output.contains("do not query the gateway for readiness"));
+}
+
 #[test]
 fn list_and_inspect_render_discovered_dynamic_plugins() {
     let temp = tempfile::tempdir().unwrap();
@@ -3897,6 +3903,8 @@ fn list_and_inspect_render_discovered_dynamic_plugins() {
     }
     .to_string();
     assert!(list.contains("POLICY"));
+    assert!(list.contains("STORED STATE"));
+    assert_stored_runtime_note(&list);
     assert!(list.contains("acme.guardrail"));
     assert!(list.contains("absent"));
     assert!(list.contains("false"));
@@ -3927,7 +3935,30 @@ fn list_and_inspect_render_discovered_dynamic_plugins() {
         policy: &evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest),
     }
     .to_string();
+    assert_stored_runtime_note(&inspect);
     let inspect_value: serde_json::Value = serde_saphyr::from_str(&inspect).unwrap();
+    assert_eq!(inspect_value["status"]["runtime"]["state"], "stopped");
+    let list_json = serde_json::to_value(responses::list_success(
+        "plugins list",
+        None,
+        &records,
+        &host_config_by_id,
+    ))
+    .unwrap();
+    assert_eq!(list_json["data"][0]["runtime_state"], "stopped");
+    let inspect_json = serde_json::to_value(responses::inspect_success(
+        "plugins inspect",
+        "acme.guardrail",
+        &entry,
+        &manifest,
+        &manifest_ref,
+        host_config_by_id.get("acme.guardrail"),
+        &evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest),
+    ))
+    .unwrap();
+    for response in [&list_json, &inspect_json] {
+        assert_stored_runtime_note(response["warnings"][0].as_str().unwrap());
+    }
     assert_eq!(
         inspect_value["metadata"]["id"].as_str(),
         Some("acme.guardrail")

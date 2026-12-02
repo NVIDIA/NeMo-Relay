@@ -165,7 +165,7 @@ impl fmt::Display for PluginListView<'_> {
             "ID",
             "SCOPE",
             "ENABLED",
-            "STATE",
+            "STORED STATE",
             "VALIDATION",
             "POLICY",
             id_width = widths.id,
@@ -201,7 +201,7 @@ impl fmt::Display for PluginListView<'_> {
                 host_width = "HOST CONFIG".len(),
             )?;
         }
-        Ok(())
+        write!(f, "\n\n{STORED_RUNTIME_STATE_NOTE}")
     }
 }
 
@@ -241,7 +241,7 @@ impl PluginListWidths {
                 }),
             ),
             state: column_width(
-                "STATE",
+                "STORED STATE",
                 records
                     .iter()
                     .map(|entry| lifecycle_state_label(&entry.record)),
@@ -294,7 +294,7 @@ impl fmt::Display for PluginInspectView<'_> {
             self.policy,
         );
         let yaml = serde_saphyr::to_string(&view).map_err(|_| fmt::Error)?;
-        write!(f, "{}", yaml.trim_end())
+        write!(f, "# {STORED_RUNTIME_STATE_NOTE}\n{}", yaml.trim_end())
     }
 }
 
