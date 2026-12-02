@@ -51,12 +51,25 @@ fn activation_snapshots_use_a_short_directory_prefix() {
     let snapshot_name = snapshot_root.file_name().unwrap().to_string_lossy();
 
     assert!(snapshot_name.starts_with("nrs-"), "{snapshot_name}");
-    assert_eq!(snapshot_name.len(), "nrs-".len() + 32);
-    assert!(
-        snapshot_name["nrs-".len()..]
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit())
-    );
+    let snapshot_id = &snapshot_name["nrs-".len()..];
+    #[cfg(windows)]
+    {
+        assert_eq!(snapshot_id.len(), 22);
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(snapshot_id)
+            .unwrap();
+        assert_eq!(uuid::Uuid::from_slice(&bytes).unwrap().get_version_num(), 7);
+        assert!(
+            snapshot_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        );
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(snapshot_id.len(), 32);
+        assert!(snapshot_id.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
 }
 
 #[test]
@@ -94,6 +107,32 @@ fn python_snapshot_paths_enforce_the_windows_utf16_limit_without_verbatim_prefix
     let path = format!("C:\\{}", "\u{1f980}".repeat(128));
     validate_windows_python_snapshot_path(Path::new(&path)).unwrap();
     assert!(validate_windows_python_snapshot_path(Path::new(&(path + "a"))).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn python_snapshot_layout_fits_an_ordinary_windows_profile() {
+    let _env = EnvScope::set(&[(ACTIVATION_SNAPSHOT_DIR_ENV, None)]);
+    let parent = Path::new(r"C:\Users\local-rgangele\AppData\Local\Temp");
+    let old_root = parent.join(format!("nrs-{}", "a".repeat(32)));
+    let root = parent.join(activation_snapshot_root().unwrap().file_name().unwrap());
+    let environment_name = "b".repeat(64);
+    let compact_name = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([0xbb; 32]);
+    for package_path in [
+        "Lib/site-packages/grpc/_cython/_cygrpc/private_key_signing/private_key_signer_py_wrapper.cc",
+        "Lib/site-packages/pkg_resources/tests/data/my-test-package_unpacked-egg/my_test_package-1.0-py3.7.egg/EGG-INFO/dependency_links.txt",
+    ] {
+        let old_path = old_root
+            .join(MANAGED_ENVIRONMENTS_DIR)
+            .join(&environment_name)
+            .join(package_path);
+        assert!(validate_windows_python_snapshot_path(&old_path).is_err());
+        let path = root
+            .join(SNAPSHOT_ENVIRONMENTS_DIR)
+            .join(&compact_name)
+            .join(package_path);
+        validate_windows_python_snapshot_path(&path).unwrap();
+    }
 }
 
 #[cfg(windows)]
@@ -2507,6 +2546,13 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         .join("plugin-data.txt");
     std::fs::create_dir_all(installed_module.parent().unwrap()).unwrap();
     std::fs::write(&installed_module, b"safe installed module").unwrap();
+    // This ordinary grpc package path exceeded MAX_PATH in the old default snapshot layout.
+    let grpc_relative = Path::new(
+        "Lib/site-packages/grpc/_cython/_cygrpc/private_key_signing/private_key_signer_py_wrapper.cc",
+    );
+    let grpc_file = environment_path.join(grpc_relative);
+    std::fs::create_dir_all(grpc_file.parent().unwrap()).unwrap();
+    std::fs::write(&grpc_file, b"grpc package content").unwrap();
     let (manifest, _) = DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
     let source_artifact_sha256 = manifest
         .integrity
@@ -2533,9 +2579,26 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
     assert_ne!(copied_environment, environment_path);
     assert_eq!(
         copied_environment.parent().unwrap().file_name(),
-        Some(OsStr::new(environment::MANAGED_ENVIRONMENTS_DIR))
+        Some(OsStr::new(SNAPSHOT_ENVIRONMENTS_DIR))
     );
+    #[cfg(not(windows))]
     assert_eq!(copied_environment.file_name(), environment_path.file_name());
+    #[cfg(windows)]
+    {
+        let hash = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(copied_environment.file_name().unwrap().to_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            hash.as_slice(),
+            Sha256::digest(b"acme.python-snapshot").as_slice()
+        );
+    }
+    assert_eq!(
+        std::fs::read(copied_environment.join(grpc_relative)).unwrap(),
+        b"grpc package content"
+    );
+    #[cfg(windows)]
+    validate_windows_python_snapshot_path(&copied_environment.join(grpc_relative)).unwrap();
     assert_eq!(
         std::fs::read(copied_environment.join("site-packages/plugin-data.txt")).unwrap(),
         b"safe installed module"
@@ -2565,6 +2628,17 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         b"safe installed module"
     );
     snapshot.verify_current().unwrap();
+    make_snapshot_removable(&snapshot.root);
+    std::fs::remove_file(copied_environment.join(grpc_relative)).unwrap();
+    std::fs::write(copied_environment.join(grpc_relative), b"tampered snapshot").unwrap();
+    assert!(snapshot.verify_current().is_err());
+    std::fs::write(
+        copied_environment.join(grpc_relative),
+        b"grpc package content",
+    )
+    .unwrap();
+    snapshot.verify_current().unwrap();
+    protect_snapshot_tree(&snapshot.root).unwrap();
     dynamic_plugin_runtime_closure_digest(
         manifest_path.to_string_lossy().as_ref(),
         Some(environment_path.to_string_lossy().as_ref()),
