@@ -1059,7 +1059,7 @@ describe('Tool intercepts', () => {
       const schema = 'tool execution context does not match ApplicationExecutionContext JSON Schema';
       const tooLarge = 'tool execution context exceeds 16384 serialized bytes';
       const tooDeep = 'tool execution context exceeds 64 container levels (root object is level 1)';
-      for (const [context, message] of [
+      const cases = [
         [[], schema],
         ['text', schema],
         [1, schema],
@@ -1071,28 +1071,48 @@ describe('Tool intercepts', () => {
         [{ data: [] }, schema],
         [{ data: 'text' }, schema],
         [{ data: true }, schema],
+        [{ data: { value: Number.NaN } }, schema],
+        [{ data: { value: Number.POSITIVE_INFINITY } }, schema],
+        [{ data: { value: Number.NEGATIVE_INFINITY } }, schema],
+        [{ data: { value: undefined } }, schema],
+        [{ data: { value: () => null } }, schema],
+        [{ data: { value: Symbol('value') } }, schema],
+        [{ data: { value: 1n } }, schema],
         [{ data: { value: 'x'.repeat(16384) } }, tooLarge],
         [{ data: { sparse: new Array(1_000_001) } }, tooLarge],
         [{ data: cyclic }, tooDeep],
-      ]) {
+      ];
+      const getterError = new Error('context getter failed');
+      const throwingGetter = {
+        data: {
+          get value() {
+            throw getterError;
+          },
+        },
+      };
+      for (const execute of [toolCallExecute, toolCallExecuteAsync]) {
+        const run = (context) =>
+          execute(
+            'invalid_context',
+            {},
+            () => {
+              calls++;
+              return { result: null };
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            context,
+          );
+        for (const [context, message] of cases) {
+          await assert.rejects(async () => run(context), { message });
+        }
         await assert.rejects(
-          async () =>
-            toolCallExecuteAsync(
-              'invalid_context',
-              {},
-              () => {
-                calls++;
-                return { result: null };
-              },
-              null,
-              null,
-              null,
-              null,
-              null,
-              null,
-              context,
-            ),
-          { message },
+          async () => run(throwingGetter),
+          (error) => error === getterError,
         );
       }
       assert.equal(calls, 0);
@@ -2118,7 +2138,9 @@ describe('execution context Unicode integrity', () => {
         { data: { value: '\uD800' } },
         { data: { value: '\uDC00' } },
       ]) {
-        await assert.rejects(async () => execute(context), /valid UTF-16/);
+        await assert.rejects(async () => execute(context), {
+          message: 'tool execution context does not match ApplicationExecutionContext JSON Schema',
+        });
         assert.deepEqual(calls, []);
       }
       const valid = { data: { '\uFFFD': true, '\uD83D\uDE00': '雪\u0000\uD83D\uDE00' } };

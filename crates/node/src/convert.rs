@@ -20,7 +20,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::error::{Error, Result};
-use crate::json::Json;
+use crate::json::{Json, json_number};
 
 pub(crate) type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -242,16 +242,19 @@ pub(crate) fn parse_json<T: DeserializeOwned>(value: Value, what: &str) -> Resul
 }
 
 pub(crate) trait ContextError: Sized + Display {
+    const INVALID_SCHEMA: Self;
     const TOO_DEEP: Self;
     const TOO_LARGE: Self;
 }
 
 impl ContextError for tool::application_context::ApplicationExecutionContextError {
+    const INVALID_SCHEMA: Self = Self::InvalidSchema;
     const TOO_DEEP: Self = Self::TooDeep;
     const TOO_LARGE: Self = Self::TooLarge;
 }
 
 impl ContextError for llm::ApplicationExecutionContextError {
+    const INVALID_SCHEMA: Self = Self::InvalidSchema;
     const TOO_DEEP: Self = Self::TooDeep;
     const TOO_LARGE: Self = Self::TooLarge;
 }
@@ -294,9 +297,10 @@ fn context_string<E: ContextError>(
     }
     // N-API's UTF-8 conversion replaces lone surrogates with U+FFFD. Decode
     // the bounded UTF-16 input strictly so distinct keys cannot collapse.
-    let text = string.into_utf16()?.as_str().map_err(|_| {
-        Error::invalid_argument("execution context strings must contain valid UTF-16")
-    })?;
+    let text = string
+        .into_utf16()?
+        .as_str()
+        .map_err(|_| context_error(E::INVALID_SCHEMA))?;
     *remaining_string_bytes = remaining_string_bytes
         .checked_sub(text.len())
         .ok_or_else(|| context_error(E::TOO_LARGE))?;
@@ -312,12 +316,24 @@ fn own_context_json<E: ContextError>(
     *remaining_nodes = remaining_nodes
         .checked_sub(1)
         .ok_or_else(|| context_error(E::TOO_LARGE))?;
-    let value_type = value.get_type()?;
-    if value_type == ValueType::String {
-        return context_string::<E>(value, remaining_string_bytes).map(Value::String);
-    }
-    if value_type != ValueType::Object {
-        return Ok(Json::from_unknown(value)?.0);
+    match value.get_type()? {
+        ValueType::String => {
+            return context_string::<E>(value, remaining_string_bytes).map(Value::String);
+        }
+        ValueType::Null => return Ok(Value::Null),
+        ValueType::Boolean => return Ok(Value::Bool(bool::from_unknown(value)?)),
+        ValueType::Number => {
+            return json_number(f64::from_unknown(value)?)
+                .map(Value::Number)
+                .ok_or_else(|| context_error(E::INVALID_SCHEMA));
+        }
+        ValueType::Object => {}
+        ValueType::Undefined
+        | ValueType::Symbol
+        | ValueType::Function
+        | ValueType::External
+        | ValueType::BigInt
+        | ValueType::Unknown => return Err(context_error(E::INVALID_SCHEMA)),
     }
     let remaining_depth = remaining_depth
         .checked_sub(1)
