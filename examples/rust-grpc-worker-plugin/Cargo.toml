@@ -11,6 +11,7 @@ description = "Complete Rust nvidia.nemo.relay.worker.v1 worker example for NeMo
 
 [dependencies]
 # First-party crates.
+nemo-relay-types.workspace = true
 nemo-relay-worker.workspace = true
 
 # Third-party dependencies.

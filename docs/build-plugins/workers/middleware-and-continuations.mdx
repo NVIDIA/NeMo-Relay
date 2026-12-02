@@ -11,6 +11,18 @@ syntax differs. The checked examples share configuration and observable behavior
 reader can compare runtime mechanics instead of reverse-engineering two unrelated
 demonstrations.
 
+The native Rust, Rust worker, and Python worker examples use the same subscriber
+filter. Set `observe.enabled` to `true` to enable it. Each subscriber records
+scope starts. It skips events whose names start with its
+own `example.<transport>` prefix. Here, `<transport>` is `native`, `rust_worker`,
+or `python_worker`.
+
+For each matching event, the subscriber emits one
+`example.<transport>.subscriber.seen` mark. The mark contains the source event name
+and the configured `tag`. These marks follow the order of the source events.
+Scope ends and other marks do not produce observation marks. Subscribers still
+receive the full event stream. The filter applies only to these example callbacks.
+
 ## Callback Families
 
 | Family | Python Callback Form | Rust Callback Form | Required Result |
