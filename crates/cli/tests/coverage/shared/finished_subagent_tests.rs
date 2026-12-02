@@ -1892,6 +1892,69 @@ async fn codex_child_work_after_task_end_opens_no_turn() {
 }
 
 #[tokio::test]
+async fn codex_live_child_keeps_working_after_parent_turn_end() {
+    let root_id = "live-child-root";
+    let child_id = "live-child";
+    let manager = SessionManager::new(session_test_config());
+    for (event, agent) in [
+        ("SessionStart", root_id),
+        ("UserPromptSubmit", root_id),
+        ("SubagentStart", child_id),
+        ("Stop", root_id),
+    ] {
+        apply_owned_codex_hook(
+            &manager,
+            json!({"session_id": root_id, "hook_event_name": event, "agent_id": agent}),
+        )
+        .await;
+    }
+    let child_tool = |event: &str| {
+        json!({
+            "session_id": root_id, "hook_event_name": event, "agent_id": child_id,
+            "tool_name": "Bash", "tool_call_id": "live-child-tool",
+            "tool_input": {"command": "ls"}, "tool_response": {"stdout": "ok"}
+        })
+    };
+
+    apply_owned_codex_hook(&manager, child_tool("PreToolUse")).await;
+    let (tool_owner, tool_parent, work_scope) = {
+        let sessions = manager.inner.lock().await;
+        let root = &sessions[root_id];
+        let tool = &root.tools["live-child-tool"];
+        (
+            tool.owner_subagent_id.clone(),
+            tool.parent_uuid,
+            root.subagents[child_id].work_scope().uuid,
+        )
+    };
+    apply_owned_codex_hook(&manager, child_tool("PostToolUse")).await;
+    let mut start = llm_start_with_responses_task(root_id, "inspect the live child task");
+    start.subagent_id = Some(child_id.into());
+    let prep = manager
+        .prepare_gateway_call(&HeaderMap::new(), start)
+        .await
+        .unwrap();
+    manager
+        .finish_gateway_call(&prep.context, prep.session_finish)
+        .await;
+
+    assert_eq!(tool_owner.as_deref(), Some(child_id));
+    assert_eq!(tool_parent, Some(work_scope));
+    assert_eq!(prep.owner_subagent_id.as_deref(), Some(child_id));
+    assert_eq!(prep.parent.as_ref().unwrap().uuid, work_scope);
+    assert!(prep.record_task_response);
+    let sessions = manager.inner.lock().await;
+    let root = &sessions[root_id];
+    assert!(root.turn_end_reported);
+    assert!(root.root_turn.handle().is_none());
+    assert!(root.subagents.contains_key(child_id));
+    assert!(!root.completed_subagents.contains(child_id));
+    assert!(root.tools.is_empty());
+    drop(sessions);
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
 async fn codex_child_session_started_after_parent_turn_end_opens_no_turn() {
     let parent = "late-alias-parent";
     let child = "late-alias-child";
