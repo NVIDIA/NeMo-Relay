@@ -19,6 +19,7 @@ pub(crate) struct InstallCommand {
     pub(crate) force: bool,
     #[arg(long)]
     pub(crate) dry_run: bool,
+    /// Skip post-install verification.
     #[arg(long)]
     pub(crate) skip_doctor: bool,
 }

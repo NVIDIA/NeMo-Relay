@@ -169,6 +169,10 @@ nemo-relay model-pricing resolve gpt-4o-mini \
 and an estimated total when token counts are supplied. Use it to debug
 overlapping system, explicit, and user sources.
 
+Use `--cache-read-tokens <count>` to include prompt-cache reads in the estimate
+and `--cache-write-tokens <count>` to include prompt-cache writes. Both options
+are optional and accept nonnegative integer token counts.
+
 Use `nemo-relay doctor` to validate configured model pricing sources with the
 rest of the gateway configuration. For check interpretation, refer to
 [Troubleshoot the CLI](/nemo-relay-cli/troubleshooting#check-configuration-and-exporters).
