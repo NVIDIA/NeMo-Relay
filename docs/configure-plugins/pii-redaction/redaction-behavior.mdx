@@ -159,9 +159,15 @@ Existing `builtin` policies keep their selector behavior. With configured
 paths, request body selectors search the normalized request. Response selectors
 search both the normalized response and the provider body. A legacy
 `/message/**` rule can therefore leave reasoning visible in ATOF and in Full,
-GenAI, and OpenInference trace exports. To cover the named provider fields with
-that policy, add `/**/reasoning_content`, `/**/reasoning`, and `/**/thinking`;
-use `/**` to search all string leaves with a string action.
+GenAI, and OpenInference trace exports. The builtin globs
+`/**/reasoning_content`, `/**/reasoning`, and `/**/thinking` cover named
+fields used by OpenAI Chat variants and Anthropic Messages. OpenAI Responses
+stores reasoning in `text` fields in a reasoning item's `summary` and
+`content` arrays. Gemini stores it in the `text` of a part with `thought: true`.
+For disclosed reasoning across supported codecs, select
+`/reasoning_parts/*/text` in `llm.response.normalized`. A builtin string action
+with `/**` searches every string leaf in the governed payload, including
+unrelated fields.
 
 For example, this builtin policy selects the assistant message:
 

@@ -1379,6 +1379,48 @@ before deploying targeted profiles: earlier runtimes do not support this mode.
 For provider examples and omission behavior, see
 [Managed LLM Document Targets](/configure-plugins/pii-redaction/redaction-behavior#managed-llm-document-targets).
 
+### Protect Replayed History and Tool Arguments
+
+A multi-turn client can send the original assistant response back to the model
+as message history. A response-only policy can redact reasoning on one LLM end
+event and still export the same text on the next LLM start event. Add a request
+target to sanitize matching strings throughout the normalized message history.
+On the response, select tool calls separately because the codec stores them
+under `tool_calls`, alongside `message`.
+
+This complete `plugins.toml` policy covers matching strings in message history,
+assistant answers, disclosed reasoning, and response tool calls:
+
+```toml
+version = 1
+
+[[components]]
+kind = "pii_redaction"
+enabled = true
+
+[[components.config.profiles]]
+mode = "targeted"
+
+[components.config.profiles.builtin]
+action = "redact"
+pattern = "FAKE-SECRET-[0-9]+"
+
+[[components.config.profiles.targets]]
+document = "llm.response.normalized"
+globs = ["/message/**", "/reasoning_parts/*/text", "/tool_calls/**"]
+
+[[components.config.profiles.targets]]
+document = "llm.request.normalized"
+globs = ["/messages/**"]
+```
+
+For example, if the model returns `think FAKE-SECRET-71` and the client
+replays it as an Anthropic thinking block, check both the first recorded
+response and the next recorded request. The provider and client receive the
+original text. The response tool-call selector covers arguments proposed by
+the model. To sanitize the subsequent tool execution event, configure a
+separate tool policy.
+
 ## Verify the Policy
 
 Valid selector syntax does not guarantee that the policy changes a payload.
