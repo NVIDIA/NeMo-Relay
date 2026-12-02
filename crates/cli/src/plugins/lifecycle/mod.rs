@@ -55,6 +55,7 @@ use super::{
 
 mod environment;
 pub(crate) mod installation;
+mod preflight;
 mod render;
 mod responses;
 mod state;
@@ -68,6 +69,7 @@ use self::environment::{
     remove_managed_environment, remove_managed_environment_for_plugin,
     validate_python_entrypoint_artifact, verify_environment_attestation,
 };
+pub(crate) use self::preflight::activation_path_failures;
 use self::render::*;
 pub(crate) use self::render::{render_generic_plugin_json_error, render_plugin_error};
 use self::responses::{
@@ -83,8 +85,16 @@ use self::target::PluginTarget;
 use self::trust::{EvaluatedDynamicPluginTrust, evaluate_dynamic_plugin_trust};
 
 const VALIDATION_MESSAGE: &str = "validated by CLI";
+const STORED_RUNTIME_STATE_NOTE: &str = "Runtime state is stored CLI lifecycle state, not live gateway health. A running worker can appear stopped. These commands do not query the gateway for readiness.";
 const ACTIVATION_SNAPSHOT_DIR_ENV: &str = "NEMO_RELAY_PLUGIN_SNAPSHOT_DIR";
 const ACTIVATION_SNAPSHOT_DIRECTORY_PREFIX: &str = "nrs";
+// Keep the Windows snapshot layout aligned with the worker host's path validation.
+// Persisted managed environments retain their existing directory names.
+const SNAPSHOT_ENVIRONMENTS_DIR: &str = if cfg!(windows) {
+    "e"
+} else {
+    MANAGED_ENVIRONMENTS_DIR
+};
 
 #[cfg(test)]
 pub(crate) fn attest_test_python_environment(
@@ -482,6 +492,10 @@ pub(crate) fn validate(
                         None => error,
                     },
                 )?;
+            preflight::validate_python_snapshot_paths(
+                &manifest,
+                entry.record.source.environment_ref.as_deref(),
+            )?;
             let policy =
                 evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
             let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
@@ -1113,20 +1127,32 @@ impl DynamicPluginActivationSnapshot {
     }
 }
 
-fn activation_snapshot_root() -> Result<PathBuf, CliError> {
-    let parent = std::env::var_os(ACTIVATION_SNAPSHOT_DIR_ENV)
+fn activation_snapshot_parent() -> PathBuf {
+    std::env::var_os(ACTIVATION_SNAPSHOT_DIR_ENV)
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+fn activation_snapshot_root() -> Result<PathBuf, CliError> {
+    let parent = activation_snapshot_parent();
     fs::create_dir_all(&parent).map_err(|error| {
         CliError::Config(format!(
             "failed to create dynamic plugin activation snapshot parent {}: {error}",
             parent.display()
         ))
     })?;
+    let snapshot_id = uuid::Uuid::now_v7();
+    // Encode the complete UUID more compactly on Windows without truncating its identity.
+    #[cfg(windows)]
+    let snapshot_id = {
+        use base64::Engine;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(snapshot_id.as_bytes())
+    };
+    #[cfg(not(windows))]
+    let snapshot_id = snapshot_id.simple();
     Ok(parent.join(format!(
-        "{ACTIVATION_SNAPSHOT_DIRECTORY_PREFIX}-{}",
-        uuid::Uuid::now_v7().simple()
+        "{ACTIVATION_SNAPSHOT_DIRECTORY_PREFIX}-{snapshot_id}"
     )))
 }
 
@@ -1159,7 +1185,22 @@ fn snapshot_python_environment(
             environment.display()
         ))
     })?;
-    let copied_environment = root.join(MANAGED_ENVIRONMENTS_DIR).join(environment_name);
+    #[cfg(windows)]
+    let environment_name = {
+        use base64::Engine;
+        let hash = Sha256::digest(expected_plugin_id.as_bytes());
+        let expected_name = hash
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        // Do not turn a mismatched source name into a valid managed path.
+        if environment_name == std::ffi::OsStr::new(&expected_name) {
+            std::ffi::OsString::from(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash))
+        } else {
+            environment_name.to_os_string()
+        }
+    };
+    let copied_environment = root.join(SNAPSHOT_ENVIRONMENTS_DIR).join(environment_name);
     copy_snapshot_directory(
         &environment,
         &copied_environment,
@@ -1713,14 +1754,50 @@ fn protect_snapshot_tree(root: &Path) -> Result<(), CliError> {
     Ok(())
 }
 
+/// Preserve the installed environment's logical identity when hashing compact Windows snapshots.
+fn snapshot_logical_path(relative: &Path) -> PathBuf {
+    #[cfg(windows)]
+    if let Ok(suffix) = relative.strip_prefix(SNAPSHOT_ENVIRONMENTS_DIR) {
+        use base64::Engine;
+        let mut components = suffix.components();
+        if let Some(name) = components.next().and_then(|part| part.as_os_str().to_str())
+            && let Ok(hash) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(name)
+            && hash.len() == 32
+        {
+            let name = hash
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            return Path::new(MANAGED_ENVIRONMENTS_DIR)
+                .join(name)
+                .join(components.as_path());
+        }
+        return Path::new(MANAGED_ENVIRONMENTS_DIR).join(suffix);
+    }
+    relative.to_path_buf()
+}
+
 fn snapshot_tree_digest(root: &Path, stable_identity: bool) -> Result<String, CliError> {
     let mut files = Vec::new();
     let mut entries = 0_usize;
     collect_snapshot_files(root, root, &mut files, None, &mut entries)?;
+    // Stable closure identity uses the persisted environment's logical path,
+    // including its sort order, independently of the physical snapshot layout.
+    let mut files = files
+        .into_iter()
+        .map(|physical| {
+            let logical = if stable_identity {
+                snapshot_logical_path(&physical)
+            } else {
+                physical.clone()
+            };
+            (logical, physical)
+        })
+        .collect::<Vec<_>>();
     files.sort();
     let mut digest = Sha256::new();
     let mut budget = SnapshotBudget::default();
-    for relative in files {
+    for (relative, physical) in files {
         if stable_identity {
             let activation_manifest = Path::new("runtime").join("relay-plugin.toml");
             let is_python_environment_content = relative.starts_with(MANAGED_ENVIRONMENTS_DIR)
@@ -1729,7 +1806,7 @@ fn snapshot_tree_digest(root: &Path, stable_identity: bool) -> Result<String, Cl
                 continue;
             }
         }
-        let path = root.join(&relative);
+        let path = root.join(&physical);
         let metadata = fs::symlink_metadata(&path).map_err(|error| {
             CliError::Config(format!(
                 "failed to inspect dynamic plugin activation snapshot entry {}: {error}",
@@ -2216,8 +2293,7 @@ fn collect_snapshot_files(
             directory.display()
         )));
     }
-    let resets_child_depth =
-        directory == root || directory == root.join(environment::MANAGED_ENVIRONMENTS_DIR);
+    let resets_child_depth = directory == root || directory == root.join(SNAPSHOT_ENVIRONMENTS_DIR);
     for entry in fs::read_dir(directory).map_err(|error| CliError::Config(error.to_string()))? {
         *entries = entries.saturating_add(1);
         if *entries > MAX_SNAPSHOT_FILES {

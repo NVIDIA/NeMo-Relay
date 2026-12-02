@@ -51,12 +51,25 @@ fn activation_snapshots_use_a_short_directory_prefix() {
     let snapshot_name = snapshot_root.file_name().unwrap().to_string_lossy();
 
     assert!(snapshot_name.starts_with("nrs-"), "{snapshot_name}");
-    assert_eq!(snapshot_name.len(), "nrs-".len() + 32);
-    assert!(
-        snapshot_name["nrs-".len()..]
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit())
-    );
+    let snapshot_id = &snapshot_name["nrs-".len()..];
+    #[cfg(windows)]
+    {
+        assert_eq!(snapshot_id.len(), 22);
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(snapshot_id)
+            .unwrap();
+        assert_eq!(uuid::Uuid::from_slice(&bytes).unwrap().get_version_num(), 7);
+        assert!(
+            snapshot_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        );
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(snapshot_id.len(), 32);
+        assert!(snapshot_id.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
 }
 
 #[test]
@@ -94,6 +107,32 @@ fn python_snapshot_paths_enforce_the_windows_utf16_limit_without_verbatim_prefix
     let path = format!("C:\\{}", "\u{1f980}".repeat(128));
     validate_windows_python_snapshot_path(Path::new(&path)).unwrap();
     assert!(validate_windows_python_snapshot_path(Path::new(&(path + "a"))).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn python_snapshot_layout_fits_an_ordinary_windows_profile() {
+    let _env = EnvScope::set(&[(ACTIVATION_SNAPSHOT_DIR_ENV, None)]);
+    let parent = Path::new(r"C:\Users\local-rgangele\AppData\Local\Temp");
+    let old_root = parent.join(format!("nrs-{}", "a".repeat(32)));
+    let root = parent.join(activation_snapshot_root().unwrap().file_name().unwrap());
+    let environment_name = "b".repeat(64);
+    let compact_name = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([0xbb; 32]);
+    for package_path in [
+        "Lib/site-packages/grpc/_cython/_cygrpc/private_key_signing/private_key_signer_py_wrapper.cc",
+        "Lib/site-packages/pkg_resources/tests/data/my-test-package_unpacked-egg/my_test_package-1.0-py3.7.egg/EGG-INFO/dependency_links.txt",
+    ] {
+        let old_path = old_root
+            .join(MANAGED_ENVIRONMENTS_DIR)
+            .join(&environment_name)
+            .join(package_path);
+        assert!(validate_windows_python_snapshot_path(&old_path).is_err());
+        let path = root
+            .join(SNAPSHOT_ENVIRONMENTS_DIR)
+            .join(&compact_name)
+            .join(package_path);
+        validate_windows_python_snapshot_path(&path).unwrap();
+    }
 }
 
 #[cfg(windows)]
@@ -2507,6 +2546,13 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         .join("plugin-data.txt");
     std::fs::create_dir_all(installed_module.parent().unwrap()).unwrap();
     std::fs::write(&installed_module, b"safe installed module").unwrap();
+    // This ordinary grpc package path exceeded MAX_PATH in the old default snapshot layout.
+    let grpc_relative = Path::new(
+        "Lib/site-packages/grpc/_cython/_cygrpc/private_key_signing/private_key_signer_py_wrapper.cc",
+    );
+    let grpc_file = environment_path.join(grpc_relative);
+    std::fs::create_dir_all(grpc_file.parent().unwrap()).unwrap();
+    std::fs::write(&grpc_file, b"grpc package content").unwrap();
     let (manifest, _) = DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
     let source_artifact_sha256 = manifest
         .integrity
@@ -2533,9 +2579,26 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
     assert_ne!(copied_environment, environment_path);
     assert_eq!(
         copied_environment.parent().unwrap().file_name(),
-        Some(OsStr::new(environment::MANAGED_ENVIRONMENTS_DIR))
+        Some(OsStr::new(SNAPSHOT_ENVIRONMENTS_DIR))
     );
+    #[cfg(not(windows))]
     assert_eq!(copied_environment.file_name(), environment_path.file_name());
+    #[cfg(windows)]
+    {
+        let hash = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(copied_environment.file_name().unwrap().to_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            hash.as_slice(),
+            Sha256::digest(b"acme.python-snapshot").as_slice()
+        );
+    }
+    assert_eq!(
+        std::fs::read(copied_environment.join(grpc_relative)).unwrap(),
+        b"grpc package content"
+    );
+    #[cfg(windows)]
+    validate_windows_python_snapshot_path(&copied_environment.join(grpc_relative)).unwrap();
     assert_eq!(
         std::fs::read(copied_environment.join("site-packages/plugin-data.txt")).unwrap(),
         b"safe installed module"
@@ -2565,6 +2628,17 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         b"safe installed module"
     );
     snapshot.verify_current().unwrap();
+    make_snapshot_removable(&snapshot.root);
+    std::fs::remove_file(copied_environment.join(grpc_relative)).unwrap();
+    std::fs::write(copied_environment.join(grpc_relative), b"tampered snapshot").unwrap();
+    assert!(snapshot.verify_current().is_err());
+    std::fs::write(
+        copied_environment.join(grpc_relative),
+        b"grpc package content",
+    )
+    .unwrap();
+    snapshot.verify_current().unwrap();
+    protect_snapshot_tree(&snapshot.root).unwrap();
     dynamic_plugin_runtime_closure_digest(
         manifest_path.to_string_lossy().as_ref(),
         Some(environment_path.to_string_lossy().as_ref()),
@@ -2720,6 +2794,69 @@ fn python_environment_attestation_rejects_invalid_json_and_source_identity_drift
     assert!(
         error.contains("does not match the trusted source artifact"),
         "{error}"
+    );
+}
+
+#[test]
+fn add_rejects_removed_load_symbol_with_plugin_path_and_migration() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let path = temp.path().join("relay-plugin.toml");
+    std::fs::write(
+        &path,
+        r#"
+manifest_version = 1
+[plugin]
+id = "acme.legacy-native"
+kind = "rust_dynamic"
+[defaults]
+enabled = false
+[compat]
+relay = ">=1.0.0,<2.0"
+native_api = "v1.0"
+[capabilities]
+items = ["plugin_native"]
+[load]
+library = "missing-native-library"
+symbol = "nemo_relay_plugin_entry"
+"#,
+    )
+    .unwrap();
+    let canonical = std::fs::canonicalize(&path).unwrap();
+    for input in [&path, &temp.path().to_path_buf()] {
+        let error = add(
+            PluginsAddRequest {
+                scope: ConfigurationScope::User,
+                path: input.clone(),
+            },
+            &GatewayOverrides::default(),
+        )
+        .unwrap_err()
+        .to_string();
+        for expected in [
+            "acme.legacy-native",
+            canonical.to_str().unwrap(),
+            "load.symbol was removed in NeMo Relay 1.0",
+            "remove load.symbol",
+            "rebuild the native plugin",
+            "migration-guides#rebuild-native-plugins",
+        ] {
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+    // Inspection uses a separate parser and must preserve the same diagnostic context.
+    let error = load_manifest_for_action("inspect", &path)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(canonical.to_str().unwrap()), "{error}");
+    assert!(error.contains("acme.legacy-native"), "{error}");
+    assert!(
+        resolve_plugins_config(None)
+            .unwrap()
+            .dynamic_plugins
+            .iter()
+            .all(|plugin| plugin.plugin_id != "acme.legacy-native")
     );
 }
 
@@ -3869,6 +4006,12 @@ fn validate_path_reports_integrity_mismatch() {
     );
 }
 
+fn assert_stored_runtime_note(output: &str) {
+    assert!(output.contains("not live gateway health"));
+    assert!(output.contains("A running worker can appear stopped"));
+    assert!(output.contains("do not query the gateway for readiness"));
+}
+
 #[test]
 fn list_and_inspect_render_discovered_dynamic_plugins() {
     let temp = tempfile::tempdir().unwrap();
@@ -3897,6 +4040,8 @@ fn list_and_inspect_render_discovered_dynamic_plugins() {
     }
     .to_string();
     assert!(list.contains("POLICY"));
+    assert!(list.contains("STORED STATE"));
+    assert_stored_runtime_note(&list);
     assert!(list.contains("acme.guardrail"));
     assert!(list.contains("absent"));
     assert!(list.contains("false"));
@@ -3927,7 +4072,30 @@ fn list_and_inspect_render_discovered_dynamic_plugins() {
         policy: &evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest),
     }
     .to_string();
+    assert_stored_runtime_note(&inspect);
     let inspect_value: serde_json::Value = serde_saphyr::from_str(&inspect).unwrap();
+    assert_eq!(inspect_value["status"]["runtime"]["state"], "stopped");
+    let list_json = serde_json::to_value(responses::list_success(
+        "plugins list",
+        None,
+        &records,
+        &host_config_by_id,
+    ))
+    .unwrap();
+    assert_eq!(list_json["data"][0]["runtime_state"], "stopped");
+    let inspect_json = serde_json::to_value(responses::inspect_success(
+        "plugins inspect",
+        "acme.guardrail",
+        &entry,
+        &manifest,
+        &manifest_ref,
+        host_config_by_id.get("acme.guardrail"),
+        &evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest),
+    ))
+    .unwrap();
+    for response in [&list_json, &inspect_json] {
+        assert_stored_runtime_note(response["warnings"][0].as_str().unwrap());
+    }
     assert_eq!(
         inspect_value["metadata"]["id"].as_str(),
         Some("acme.guardrail")
@@ -4036,6 +4204,73 @@ fn validate_path_reports_native_api_compatibility_in_text_and_json() {
             assert!(text.contains("has incompatible settings"), "{text}");
             assert!(text.contains(error), "{text}");
         }
+    }
+}
+
+#[test]
+fn relay_release_mismatch_is_reported_by_validation_and_inspection() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let mut resolved = ResolvedConfig::default();
+    allow_unsigned_test_plugins(&mut resolved);
+
+    for native in [false, true] {
+        let id = if native {
+            "acme.native-range"
+        } else {
+            "acme.worker-range"
+        };
+        let plugin_dir = temp.path().join(id);
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        let manifest_path = if native {
+            write_native_dynamic_manifest(&plugin_dir, id)
+        } else {
+            write_dynamic_manifest(&plugin_dir, id)
+        };
+        let original = std::fs::read_to_string(&manifest_path).unwrap();
+        std::fs::write(
+            &manifest_path,
+            original.replace(">=1.0.0,<2.0", ">=0.11.0,<1.0"),
+        )
+        .unwrap();
+        let (manifest, manifest_ref) =
+            load_manifest_for_action("validate", &manifest_path).unwrap();
+        let policy =
+            evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
+        let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
+        let response = serde_json::to_value(validate_success(ValidateResponseInput {
+            command: "plugins validate",
+            target: Some(manifest_ref.as_str()),
+            target_kind: "path",
+            resolved_plugin_id: Some(id),
+            manifest: &manifest,
+            manifest_ref: &manifest_ref,
+            entry: None,
+            host_config: None,
+            policy: &policy,
+            trust: &trust,
+        }))
+        .unwrap();
+        assert_eq!(response["data"]["valid"], false, "{response}");
+        let error = response["data"]["errors"][0].as_str().unwrap();
+        assert!(error.contains(id), "{error}");
+        assert!(error.contains(">=0.11.0,<1.0"), "{error}");
+        assert!(error.contains("install a plugin build"), "{error}");
+        let record = validated_record_from_manifest(
+            manifest,
+            manifest_ref,
+            None,
+            &temp.path().join("state.json"),
+            &policy,
+            &trust,
+        )
+        .unwrap();
+        assert_eq!(
+            record.status.validation.compatibility,
+            DynamicPluginCheckState::Invalid
+        );
+        assert_eq!(record.status.validation.message.as_deref(), Some(error));
     }
 }
 
@@ -6235,4 +6470,120 @@ fn native_api_rejections_survive_registry_validation_refresh() {
             "native_api_unsupported"
         );
     }
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn python_snapshot_preflight_rejects_long_paths_without_creating_snapshots() {
+    if windows_long_paths_enabled() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let plugin_dir = temp.path().join("plugin");
+    std::fs::create_dir(&plugin_dir).unwrap();
+    write_python_dynamic_manifest(&plugin_dir, "acme.python-preflight");
+    let config_dir = temp.path().join("xdg/nemo-relay");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("plugins.toml"),
+        "[plugins.policy.defaults]\nstartup = \"optional\"\nattestation = \"integrity_only\"\n",
+    )
+    .unwrap();
+    let server = GatewayOverrides::default();
+    let runner = FakePythonEnvironmentRunner::default();
+    add_with_environment_runner(
+        PluginsAddRequest {
+            scope: ConfigurationScope::User,
+            path: plugin_dir,
+        },
+        &server,
+        &runner,
+    )
+    .unwrap();
+    let calls = runner.calls().len();
+    let long_parent = temp.path().join("s".repeat(150));
+    unsafe {
+        std::env::set_var(ACTIVATION_SNAPSHOT_DIR_ENV, &long_parent);
+    }
+    let disabled = resolve_plugins_config(None).unwrap();
+    assert!(
+        preflight::activation_path_failures(None, &disabled)
+            .unwrap()
+            .is_empty()
+    );
+    enable(
+        PluginsEnableRequest {
+            id: "acme.python-preflight".into(),
+        },
+        &server,
+    )
+    .unwrap();
+    let request = || PluginsValidateRequest {
+        target: "acme.python-preflight".into(),
+        json: false,
+    };
+    let error = validate(request(), &server).unwrap_err().to_string();
+    assert!(
+        error.contains("Python worker activation snapshot path too long"),
+        "{error}"
+    );
+    assert!(error.contains(ACTIVATION_SNAPSHOT_DIR_ENV), "{error}");
+    let report =
+        crate::doctor::collect_report(None, crate::doctor::DoctorProbeMode::Offline, &server)
+            .await
+            .unwrap();
+    let json = serde_json::to_value(&report).unwrap();
+    assert!(
+        json["configuration"]["plugin_activation_checks"][0]["details"]
+            .as_str()
+            .unwrap()
+            .contains("snapshot path too long")
+    );
+    assert!(!long_parent.exists());
+
+    let short_parent = temp.path().join("s");
+    unsafe {
+        std::env::set_var(ACTIVATION_SNAPSHOT_DIR_ENV, &short_parent);
+    }
+    let resolved = resolve_plugins_config(None).unwrap();
+    assert!(
+        preflight::activation_path_failures(None, &resolved)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(validate(request(), &server).unwrap(), ExitCode::SUCCESS);
+    assert!(!short_parent.exists());
+    assert_eq!(runner.calls().len(), calls);
+}
+
+#[cfg(windows)]
+#[test]
+fn python_snapshot_preflight_skips_cache_and_checks_empty_directories() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    std::fs::create_dir_all(source.join("__pycache__")).unwrap();
+    std::fs::write(source.join("__pycache__").join("x".repeat(200)), b"cache").unwrap();
+    std::fs::write(source.join(format!("{}.pyc", "x".repeat(200))), b"cache").unwrap();
+    let destination = PathBuf::from(format!("C:\\{}", "s".repeat(240)));
+    preflight::validate_python_environment_paths(
+        &source,
+        &destination,
+        &mut SnapshotBudget::default(),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    std::fs::create_dir(source.join("empty-directory-is-too-long")).unwrap();
+    assert!(
+        preflight::validate_python_environment_paths(
+            &source,
+            &destination,
+            &mut SnapshotBudget::default(),
+            &mut Vec::new()
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("snapshot path too long")
+    );
 }

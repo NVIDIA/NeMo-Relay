@@ -487,6 +487,24 @@ async fn propagated_downstream_failures_keep_their_original_typed_errors() {
     };
     assert_eq!(own.class, UpstreamFailureClass::Other);
     assert!(own.body.starts_with("Reported by plugin"), "{}", own.body);
+
+    let own = a::Error::new("plugin", "route execution failed");
+    let error = owner
+        .reported_callback_result::<()>(a::Result::Err(own), &downstream)
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        FlowError::Internal(message)
+            if message == "Reported by plugin 'native': route execution failed"
+    ));
+    let propagated: a::Result<()> = downstream_boundary(
+        Err(FlowError::Internal("downstream failure".into())),
+        &downstream,
+    );
+    let error = owner
+        .reported_callback_result(propagated, &downstream)
+        .unwrap_err();
+    assert!(matches!(error, FlowError::Internal(message) if message == "downstream failure"));
     owner.shutdown().await.unwrap();
 }
 

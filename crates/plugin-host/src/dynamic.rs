@@ -278,13 +278,14 @@ pub(super) fn validate_dynamic_plugin_relay_baseline(
 pub(super) fn validate_dynamic_plugin_relay_compatibility(
     relay: Option<&str>,
     plugin_type: &str,
+    plugin_id: &str,
 ) -> crate::Result<()> {
     let (relay, requirement) = parse_dynamic_plugin_relay_requirement(relay, plugin_type)?;
     let host_version = Version::parse(env!("CARGO_PKG_VERSION"))
         .map_err(|error| PluginError::Internal(format!("failed to parse host version: {error}")))?;
     if !relay_version_matches(&requirement, &host_version) {
         return Err(PluginError::InvalidConfig(format!(
-            "{plugin_type} plugin requires relay '{relay}' but host version is {host_version}"
+            "{plugin_type} plugin '{plugin_id}' requires relay '{relay}' but host version is {host_version}; install a plugin build that supports this Relay version"
         )));
     }
     Ok(())

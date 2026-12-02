@@ -16,6 +16,8 @@ use std::task::{Context, Poll, Wake, Waker};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 
+use crate::py_attach::{attach, ensure_native_delivery, try_attach};
+
 type PythonFuture = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>;
 
 /// Query stack bounds once per OS thread, including Linux's pthread attribute
@@ -136,10 +138,10 @@ impl Wake for EventLoopWake {
         if self.queued.swap(true, Ordering::AcqRel) {
             return;
         }
-        Python::attach(|py| {
+        let delivered = try_attach(|py| {
             let _pending = PendingException::take(py);
             let event_loop = self.event_loop.bind(py);
-            let delivered = if on_event_loop(py, event_loop) {
+            if on_event_loop(py, event_loop) {
                 self.callback.borrow(py).__call__(py).is_ok()
             } else {
                 !event_loop
@@ -149,11 +151,11 @@ impl Wake for EventLoopWake {
                     && event_loop
                         .call_method1("call_soon_threadsafe", (self.callback.bind(py),))
                         .is_ok()
-            };
-            if !delivered {
-                self.queued.store(false, Ordering::Release);
             }
         });
+        if delivered != Some(true) {
+            self.queued.store(false, Ordering::Release);
+        }
     }
 }
 
@@ -202,7 +204,7 @@ impl EventLoopFuture {
             let future = slot.take().ok_or_else(|| {
                 pyo3::exceptions::PyRuntimeError::new_err("stream future already completed")
             })?;
-            let fallback = pyo3_async_runtimes::tokio::future_into_py(py, future)?.unbind();
+            let fallback = crate::py_api::safe_future_into_py(py, future)?.unbind();
             *slot = Some(task_result(fallback.bind(py))?);
             self.fallback = Some(fallback);
         }
@@ -258,10 +260,11 @@ where
     F: Future<Output = PyResult<T>> + Send + 'static,
     T: for<'a> IntoPyObject<'a> + Send + 'static,
 {
+    ensure_native_delivery()?;
     let event_loop = locals.event_loop(py).unbind();
     let future = pyo3_async_runtimes::tokio::scope(locals, async move {
         let value = future.await?;
-        Python::attach(|py| value.into_py_any(py))
+        attach(|py| value.into_py_any(py))
     });
     let driver = EventLoopFuture {
         future: Mutex::new(Some(Box::pin(future))),
@@ -299,7 +302,7 @@ pub(crate) fn task_result(task: &Bound<'_, PyAny>) -> PyResult<PythonFuture> {
     )?;
     Ok(Box::pin(async move {
         receiver.await.map_err(|_| {
-            pyo3::exceptions::PyRuntimeError::new_err("Python stream task ended without a result")
+            pyo3::exceptions::PyRuntimeError::new_err("Python task ended without a result")
         })?
     }))
 }

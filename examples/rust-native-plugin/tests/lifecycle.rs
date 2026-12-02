@@ -81,6 +81,11 @@ async fn built_cdylib_validates_activates_runs_and_closes() {
     let controlled_baseline = controlled_events.load(Ordering::SeqCst);
     let allowed_baseline = allowed_events.load(Ordering::SeqCst);
 
+    events
+        .lock()
+        .expect("event lock should not be poisoned")
+        .clear();
+
     let result = tool_call_execute(
         ToolCallExecuteParams::builder()
             .name("safe_tool")
@@ -130,6 +135,51 @@ async fn built_cdylib_validates_activates_runs_and_closes() {
                     == Some(&json!("rust_native_plugin"))
             })
     );
+
+    tool_call_execute(
+        ToolCallExecuteParams::builder()
+            .name("second_tool")
+            .args(json!({}))
+            .func(Arc::new(|args| {
+                Box::pin(async move { Ok(ToolExecutionResult::new(args)) })
+            }))
+            .build(),
+    )
+    .await
+    .expect("a second tool call should preserve subscriber observation order");
+    flush_subscribers().expect("second tool events should flush");
+
+    // Subscriber-generated marks can be queued behind the first flush barrier.
+    flush_subscribers().expect("subscriber observation marks should flush");
+    {
+        let events = events.lock().expect("event lock should not be poisoned");
+        let expected: Vec<_> = events
+            .iter()
+            .filter(|event| {
+                event.scope_category() == Some(nemo_relay_runtime::api::event::ScopeCategory::Start)
+                    && !event.name().starts_with("example.native")
+            })
+            .map(|event| json!({"event": event.name(), "tag": "documentation"}))
+            .collect();
+        let observed: Vec<_> = events
+            .iter()
+            .filter(|event| event.name() == "example.native.subscriber.seen")
+            .map(|event| {
+                event
+                    .data()
+                    .cloned()
+                    .expect("observation mark should have data")
+            })
+            .collect();
+        assert!(
+            expected.len() >= 2,
+            "both tool calls should emit scope starts"
+        );
+        assert_eq!(
+            observed, expected,
+            "observe each external scope start once, in order"
+        );
+    }
 
     activation
         .close()

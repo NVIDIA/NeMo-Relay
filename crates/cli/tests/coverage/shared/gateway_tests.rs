@@ -4731,7 +4731,7 @@ async fn custom_upstream_routes_apply_managed_or_passthrough_auth_policy() {
                     let request = Request::get(format!("{path}?client_version=0.163.0"))
                         .header("authorization", token)
                         .header("chatgpt-account-id", "test-account")
-                        .body(Body::empty())
+                        .body(Body::from("{}"))
                         .unwrap();
                     let wire_headers = request.headers().clone();
                     let prepared = prepare_gateway_request(
@@ -4904,6 +4904,19 @@ async fn streaming_response_preserves_the_first_error_before_headers() {
     assert!(
         String::from_utf8_lossy(&bytes)
             .contains("Reported by plugin 'test': stream denied before start")
+    );
+}
+
+#[tokio::test]
+async fn gateway_unlabelled_plugin_failure_is_a_server_error() {
+    let message = "Reported by plugin 'example.router': route execution failed";
+    let response = translate_runtime_error(FlowError::Internal(message.into())).into_response();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        body["error"]["message"],
+        format!("NeMo Relay runtime error: internal error: {message}")
     );
 }
 

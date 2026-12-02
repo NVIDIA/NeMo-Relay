@@ -232,6 +232,28 @@ fn collect_configuration(
         .collect(),
         plugin_resolution: plugin_diagnostics.resolution.clone(),
         plugin_host_validation,
+        plugin_activation_checks: match crate::plugins::lifecycle::activation_path_failures(
+            crate::configuration::explicit_plugin_config_path(
+                gateway_overrides.config.as_ref(),
+                gateway_overrides.plugin_config_path.as_ref(),
+            )
+            .as_ref(),
+            resolved,
+        ) {
+            Ok(failures) => failures
+                .into_iter()
+                .map(|(id, error)| Check {
+                    name: "Plugin activation paths",
+                    status: Status::Fail,
+                    details: format!("{id}: {error}"),
+                })
+                .collect(),
+            Err(error) => vec![Check {
+                name: "Plugin activation paths",
+                status: Status::Fail,
+                details: error.to_string(),
+            }],
+        },
         resolution,
         // `default_agent` is reserved in the design for Phase 2 dispatch; not currently parsed
         // out of FileConfig. Doctor reports `None` until that lands.

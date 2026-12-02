@@ -100,8 +100,11 @@ fn safe_future_into_py_settles_rust_panics() {
             let future = pyo3_async_runtimes::tokio::get_runtime()
                 .block_on(pyo3_async_runtimes::tokio::scope(locals, async move {
                     Python::attach(|py| {
-                        safe_future_into_py(py, async move { panic!("expected test panic") })
-                            .map(Bound::unbind)
+                        safe_future_into_py::<_, ()>(
+                            py,
+                            async move { panic!("expected test panic") },
+                        )
+                        .map(Bound::unbind)
                     })
                 }))
                 .unwrap();

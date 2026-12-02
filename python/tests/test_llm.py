@@ -11,7 +11,7 @@ import sys
 import textwrap
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import Never, NoReturn, TypeAlias, cast
+from typing import Final, Never, NoReturn, TypeAlias, cast
 from uuid import uuid4
 
 import pytest
@@ -47,6 +47,8 @@ from nemo_relay import (
     use_scope_stack,
 )
 from nemo_relay.codecs import OpenAIChatCodec
+
+_CONTEXT_SCHEMA_MISMATCH: Final = "LLM execution context does not match ApplicationExecutionContext JSON Schema"
 
 
 def make_request() -> LLMRequest:
@@ -626,7 +628,7 @@ class TestLLMGuardrails:
         assert results == [response, response, response]
         assert seen == list(expected)
         assert retained_codec is not None
-        with pytest.raises(RuntimeError, match="LLM execution codec capability is no longer active"):
+        with pytest.raises(ValueError, match="LLM execution codec capability is no longer active"):
             retained_codec.decode(make_request())
 
     @pytest.mark.parametrize("close_early", [False, True])
@@ -676,7 +678,7 @@ class TestLLMGuardrails:
             else:
                 finish_producer.set()
             assert [chunk async for chunk in stream] == []
-            with pytest.raises(RuntimeError, match="LLM execution codec capability is no longer active"):
+            with pytest.raises(ValueError, match="LLM execution codec capability is no longer active"):
                 retained_codec.decode(make_request())
         finally:
             finish_producer.set()
@@ -2718,9 +2720,20 @@ async def test_llm_application_context_isolated_snapshot_and_nested_calls(stream
             intercepts.deregister_llm_stream_execution("application-stream-inner")
 
 
-@pytest.mark.parametrize("value", [[], {"unknown": {}}, {"data": None}, {"data": []}, {"data": {"huge": "x" * 16384}}])
-async def test_llm_application_context_rejected_before_callbacks(value):
-    with pytest.raises((ValueError, TypeError, RuntimeError)):
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ([], _CONTEXT_SCHEMA_MISMATCH),
+        ({"unknown": {}}, _CONTEXT_SCHEMA_MISMATCH),
+        ({"data": {}, "extra": 1}, _CONTEXT_SCHEMA_MISMATCH),
+        ({"data": None}, _CONTEXT_SCHEMA_MISMATCH),
+        ({"data": []}, _CONTEXT_SCHEMA_MISMATCH),
+        ({"data": {"value": "\ud800"}}, _CONTEXT_SCHEMA_MISMATCH),
+        ({"data": {"huge": "x" * 16384}}, "LLM execution context exceeds 16384 serialized bytes"),
+    ],
+)
+async def test_llm_application_context_rejected_before_callbacks(value: object, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
         await llm.execute(
             "invalid", make_request(), lambda request: pytest.fail("provider ran"), execution_context=value
         )
@@ -2757,7 +2770,7 @@ async def test_llm_context_rejects_nonfinite_numbers_before_middleware(streaming
             calls.append("provider")
             return {}
 
-        with pytest.raises((ValueError, TypeError, RuntimeError)):
+        with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
             if streaming:
                 await llm.stream_execute(
                     "invalid-context",

@@ -319,7 +319,8 @@ fn validation_report(
             reports
         }
         PluginHostValidationTarget::ManifestPath(manifest_path) => {
-            let (manifest, manifest_ref) = DynamicPluginManifest::load_from_path(&manifest_path)?;
+            let (manifest, manifest_ref) =
+                DynamicPluginManifest::load_from_path_for_inspection(&manifest_path)?;
             let evaluated_policy = evaluate_dynamic_plugin_host_policy(&resolved.policy, &manifest);
             vec![validate_declaration(
                 &manifest,
@@ -514,7 +515,8 @@ fn resolve_dynamic_plugin_declarations(
         let mut seen_ids = HashSet::new();
         for declared in file.plugins.dynamic {
             let manifest_path = resolve_manifest_path(&source, &declared.manifest);
-            let (manifest, manifest_ref) = DynamicPluginManifest::load_from_path(&manifest_path)?;
+            let (manifest, manifest_ref) =
+                DynamicPluginManifest::load_from_path_for_inspection(&manifest_path)?;
             let plugin_id = manifest.plugin.id.trim().to_owned();
             if !seen_ids.insert(plugin_id.clone()) {
                 return Err(PluginError::InvalidConfig(format!(
@@ -724,6 +726,7 @@ fn validate_declaration_with_artifact(
         .native_api
         .as_deref()
         .and_then(|api| super::native_api_support(api).err());
+    let compatibility_failure = manifest.validate().err();
     let mut status = DynamicPluginValidationStatus {
         manifest: DynamicPluginCheckState::Valid,
         compatibility: DynamicPluginCheckState::Valid,
@@ -742,6 +745,15 @@ fn validate_declaration_with_artifact(
             message: error.to_string(),
         })
         .or_else(|| {
+            compatibility_failure
+                .as_ref()
+                .map(|error| super::DynamicPluginFailure {
+                    phase: super::DynamicPluginFailurePhase::Validation,
+                    code: "compatibility_failed".into(),
+                    message: error.to_string(),
+                })
+        })
+        .or_else(|| {
             evaluated_policy
                 .last_error(&plugin_id)
                 .or_else(|| trust.last_error(&plugin_id))
@@ -758,11 +770,12 @@ fn validate_declaration_with_artifact(
     if schema_failure.is_some() {
         status.manifest = DynamicPluginCheckState::Invalid;
     }
-    if native_failure.is_some() {
+    if native_failure.is_some() || compatibility_failure.is_some() {
         status.compatibility = DynamicPluginCheckState::Invalid;
     }
     let effective_selected = selected
         && native_failure.is_none()
+        && compatibility_failure.is_none()
         && evaluated_policy.policy_satisfied
         && schema_failure.is_none()
         && trust.is_satisfied();

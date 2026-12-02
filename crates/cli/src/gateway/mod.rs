@@ -2217,10 +2217,8 @@ fn translate_runtime_error(error: FlowError) -> CliError {
     match error {
         FlowError::GuardrailRejected(reason) => CliError::GuardrailRejected(reason),
         FlowError::Upstream(failure) => CliError::ProviderFailure(failure),
-        error if nemo_relay_plugin_host::is_worker_message_size_error(&error) => {
-            CliError::Flow(error)
-        }
-        other => CliError::InvalidPayload(other.to_string()),
+        error @ FlowError::InvalidArgument(_) => CliError::InvalidPayload(error.to_string()),
+        error => CliError::Flow(error),
     }
 }
 

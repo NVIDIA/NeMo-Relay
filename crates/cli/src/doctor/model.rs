@@ -88,6 +88,9 @@ pub(crate) struct ConfigurationInfo {
     pub plugin_resolution: Check,
     /// The core-owned plugin-host preflight used by the public binding APIs.
     pub plugin_host_validation: PluginHostValidation,
+    /// CLI-owned activation checks, separate from the core validation contract.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub plugin_activation_checks: Vec<Check>,
     pub resolution: Check,
     pub default_agent: Option<String>,
     pub configured_agents: Vec<String>,

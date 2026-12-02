@@ -1578,13 +1578,33 @@ async fn a_declined_browser_sign_in_reports_it() {
 async fn an_unanswered_browser_sign_in_times_out() {
     let (source, _issuer) = start_issuer().await;
     let client = OidcClient::discover(&source).await.unwrap();
-    let printed = |_: &str| false;
+    let redirect_uri = Arc::new(Mutex::new(String::new()));
+    let captured = Arc::clone(&redirect_uri);
+    let printed = move |url: &str| {
+        *captured.lock().unwrap() = query(url)["redirect_uri"].clone();
+        false
+    };
     let mut waiting = approval(&printed, no_paste());
     waiting.timeout = Duration::from_millis(50);
 
     let error = error_text(super::browser::sign_in(&client, "openid", "s", waiting, |_| {}).await);
 
     assert!(error.contains("timed out"), "{error}");
+    assert!(error.contains("provider can refuse"), "{error}");
+    assert!(error.contains("Check the browser for an error"), "{error}");
+    let redirect_uri = redirect_uri.lock().unwrap();
+    assert!(redirect_uri.starts_with("http://127.0.0.1:"));
+    assert!(redirect_uri.ends_with("/callback"));
+    assert!(
+        error.contains(&format!(
+            "Make sure this client allows {redirect_uri} as a redirect URI"
+        )),
+        "{error}"
+    );
+    assert!(
+        error.contains("run the login again with --callback-port set to the port in that URI"),
+        "{error}"
+    );
 }
 async fn pasted_sign_in_error(client: &OidcClient, redirect: &str) -> String {
     let printed = |_: &str| false;

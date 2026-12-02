@@ -8,11 +8,14 @@
 //! binding layer.
 
 use std::collections::HashSet;
+use std::fmt::Display;
+use std::marker::PhantomData;
 
 use chrono::{DateTime, Utc};
+use nemo_relay_types::api::{llm, tool};
 use nemo_relay_types::error::FlowError;
 use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
-use pyo3::exceptions::{PyKeyError, PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyKeyError, PyRuntimeError, PyUnicodeEncodeError, PyValueError};
 use pyo3::types::{
     PyBool, PyByteArray, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyMapping, PySequence,
     PySet, PyString,
@@ -21,13 +24,15 @@ use pyo3::{intern, prelude::*};
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
 
+use crate::py_attach::{InterpreterShutdown, try_attach};
+
 const SERDE_JSON_RAW_VALUE_KEY: &str = "$serde_json::private::RawValue";
 
 /// Convert a [`FlowError`] into Python exception the caller sees.
 ///
 /// A callback exception is re-raised as the original object, all others as `RuntimeError`.
 pub(crate) fn flow_error_to_py_err(error: FlowError) -> PyErr {
-    Python::attach(move |py| {
+    try_attach(move |py| {
         let original = match &error {
             FlowError::CallbackException {
                 source: Some(source),
@@ -47,20 +52,7 @@ pub(crate) fn flow_error_to_py_err(error: FlowError) -> PyErr {
             None => PyRuntimeError::new_err(error.to_string()),
         }
     })
-}
-
-fn validate_context_container_length(
-    value: &Bound<'_, PyAny>,
-    remaining_units: Option<usize>,
-) -> PyResult<()> {
-    if let Some(remaining) = remaining_units
-        && value.len()? > remaining
-    {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "tool execution context exceeds 16384 serialized bytes",
-        ));
-    }
-    Ok(())
+    .unwrap_or_else(|| InterpreterShutdown.into())
 }
 
 pub(crate) fn depythonize<T: DeserializeOwned>(
@@ -81,6 +73,13 @@ pub(crate) fn py_tool_arguments_to_json(obj: &Bound<'_, PyAny>) -> PyResult<Json
 
 fn depythonize_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
     pythonize::depythonize(obj).map_err(json_conversion_error)
+}
+
+pub(crate) fn invalid_argument_to_py_err(error: FlowError) -> PyErr {
+    match error {
+        FlowError::InvalidArgument(_) => PyValueError::new_err(error.to_string()),
+        other => flow_error_to_py_err(other),
+    }
 }
 
 fn json_conversion_error(error: impl std::fmt::Display) -> PyErr {
@@ -221,164 +220,193 @@ impl JsonSnapshot {
     }
 }
 
+pub(crate) trait ContextError: Sized + Display {
+    const INVALID_SCHEMA: Self;
+    const TOO_DEEP: Self;
+    const TOO_LARGE: Self;
+}
+
+impl ContextError for tool::application_context::ApplicationExecutionContextError {
+    const INVALID_SCHEMA: Self = Self::InvalidSchema;
+    const TOO_DEEP: Self = Self::TooDeep;
+    const TOO_LARGE: Self = Self::TooLarge;
+}
+
+impl ContextError for llm::ApplicationExecutionContextError {
+    const INVALID_SCHEMA: Self = Self::InvalidSchema;
+    const TOO_DEEP: Self = Self::TooDeep;
+    const TOO_LARGE: Self = Self::TooLarge;
+}
+
+fn context_error(error: impl Display) -> PyErr {
+    PyValueError::new_err(error.to_string())
+}
+
 /// Convert bounded execution context before recursive JSON conversion can overflow.
 ///
 /// The shared Rust type validates its schema and serialized byte budget. This
 /// conversion checks the exact bytes and depth of each copied value, including
 /// cyclic containers, without reading application values a second time.
-pub(crate) fn py_application_execution_context(
+pub(crate) fn py_application_execution_context<C>(
     obj: Option<&Bound<'_, PyAny>>,
-) -> PyResult<Option<nemo_relay_types::api::tool::ApplicationExecutionContext>> {
+) -> PyResult<Option<C>>
+where
+    C: TryFrom<Json, Error: ContextError>,
+{
     let Some(value) = obj.filter(|value| !value.is_none()) else {
         return Ok(None);
     };
-    let json = context_json_snapshot(value, 0, &mut 16_384)?;
-    nemo_relay_types::api::tool::ApplicationExecutionContext::try_from(json)
-        .map(Some)
-        .map_err(|_| {
-            pyo3::exceptions::PyValueError::new_err("invalid application execution context")
-        })
+    let json = ContextSnapshot::<C::Error>::new().capture(value, 0)?;
+    C::try_from(json).map(Some).map_err(context_error)
 }
 
-fn context_json_snapshot(
-    value: &Bound<'_, PyAny>,
-    parent_depth: usize,
-    remaining_bytes: &mut usize,
-) -> PyResult<Json> {
-    use pyo3::types::{PyBool, PyFloat, PyInt};
+struct ContextSnapshot<E> {
+    remaining_bytes: usize,
+    error: PhantomData<E>,
+}
 
-    fn charge(remaining: &mut usize, amount: usize) -> PyResult<()> {
-        *remaining = remaining.checked_sub(amount).ok_or_else(|| {
-            PyValueError::new_err("tool execution context exceeds 16384 serialized bytes")
-        })?;
+impl<E: ContextError> ContextSnapshot<E> {
+    fn new() -> Self {
+        Self {
+            remaining_bytes: 16_384,
+            error: PhantomData,
+        }
+    }
+
+    fn charge(&mut self, amount: usize) -> PyResult<()> {
+        self.remaining_bytes = self
+            .remaining_bytes
+            .checked_sub(amount)
+            .ok_or_else(|| context_error(E::TOO_LARGE))?;
         Ok(())
     }
-    if value.is_none() {
-        charge(remaining_bytes, 4)?;
-        return Ok(Json::Null);
-    }
-    if value.is_instance_of::<PyBool>() {
-        let boolean: bool = value.extract()?;
-        charge(remaining_bytes, if boolean { 4 } else { 5 })?;
-        return Ok(Json::Bool(boolean));
-    }
-    if value.is_instance_of::<PyFloat>() {
-        let number: f64 = value.extract()?;
-        let number = serde_json::Number::from_f64(number)
-            .ok_or_else(|| PyValueError::new_err("invalid application execution context"))?;
-        charge(remaining_bytes, number.to_string().len())?;
-        return Ok(Json::Number(number));
-    }
-    if value.is_instance_of::<PyInt>() {
-        let number: Json = pythonize::depythonize(value)
-            .map_err(|_| PyValueError::new_err("invalid application execution context"))?;
-        charge(remaining_bytes, number.to_string().len())?;
-        return Ok(number);
-    }
-    if let Ok(text) = value.cast::<PyString>() {
-        // Check character length before creating a UTF-8 representation.
-        validate_context_container_length(value, Some(*remaining_bytes))?;
-        let text = text.to_cow()?;
-        charge(remaining_bytes, 2)?;
-        for character in text.chars() {
-            let encoded_bytes = match character {
-                '"' | '\\' | '\u{0008}' | '\u{000c}' | '\n' | '\r' | '\t' => 2,
-                '\u{0000}'..='\u{001f}' => 6,
-                _ => character.len_utf8(),
-            };
-            charge(remaining_bytes, encoded_bytes)?;
+
+    fn validate_length(&self, length: usize) -> PyResult<()> {
+        if length > self.remaining_bytes {
+            return Err(context_error(E::TOO_LARGE));
         }
-        return Ok(Json::String(text.into_owned()));
+        Ok(())
     }
-    if value.is_instance_of::<PyBytes>() || value.is_instance_of::<PyByteArray>() {
-        validate_context_container_length(value, Some(*remaining_bytes))?;
-        return Err(PyValueError::new_err(
-            "invalid application execution context",
-        ));
-    }
-    let depth = parent_depth + 1;
-    if depth > 64 {
-        return Err(PyValueError::new_err(
-            "tool execution context exceeds 64 container levels",
-        ));
-    }
-    charge(remaining_bytes, 2)?;
-    if let Ok(mapping) = value.cast::<PyMapping>() {
-        validate_context_container_length(value, Some(*remaining_bytes))?;
-        let mut fields = serde_json::Map::new();
-        for (index, key) in mapping.keys()?.iter().enumerate() {
-            charge(remaining_bytes, 1 + usize::from(index > 0))?;
-            let key = context_json_snapshot(&key, depth, remaining_bytes)?;
-            let Json::String(key) = key else {
-                return Err(PyValueError::new_err(
-                    "invalid application execution context",
-                ));
-            };
-            let child = mapping.get_item(&key)?;
-            let child = context_json_snapshot(&child, depth, remaining_bytes)?;
-            fields.insert(key, child);
+
+    fn capture(&mut self, value: &Bound<'_, PyAny>, parent_depth: usize) -> PyResult<Json> {
+        if value.is_none() {
+            self.charge(4)?;
+            return Ok(Json::Null);
         }
-        return Ok(Json::Object(fields));
-    }
-    if let Ok(sequence) = value.cast::<PySequence>() {
-        let length = sequence.len()?;
-        if length > *remaining_bytes {
-            return Err(PyValueError::new_err(
-                "tool execution context exceeds 16384 serialized bytes",
-            ));
+        if value.is_instance_of::<PyBool>() {
+            let boolean: bool = value.extract()?;
+            self.charge(if boolean { 4 } else { 5 })?;
+            return Ok(Json::Bool(boolean));
         }
-        let mut items = Vec::new();
-        for index in 0..length {
-            charge(remaining_bytes, usize::from(index > 0))?;
-            let child = sequence.get_item(index)?;
-            items.push(context_json_snapshot(&child, depth, remaining_bytes)?);
+        if value.is_instance_of::<PyFloat>() {
+            let number: f64 = value.extract()?;
+            let number = serde_json::Number::from_f64(number)
+                .ok_or_else(|| context_error(E::INVALID_SCHEMA))?;
+            self.charge(number.to_string().len())?;
+            return Ok(Json::Number(number));
         }
-        return Ok(Json::Array(items));
-    }
-    if let Ok(values) = value.cast::<PySet>() {
-        validate_context_container_length(value, Some(*remaining_bytes))?;
-        let mut items = Vec::new();
-        for (index, child) in values.iter().enumerate() {
-            charge(remaining_bytes, usize::from(index > 0))?;
-            items.push(context_json_snapshot(&child, depth, remaining_bytes)?);
+        if value.is_instance_of::<PyInt>() {
+            let number: Json =
+                pythonize::depythonize(value).map_err(|_| context_error(E::INVALID_SCHEMA))?;
+            self.charge(number.to_string().len())?;
+            return Ok(number);
         }
-        return Ok(Json::Array(items));
-    }
-    if let Ok(values) = value.cast::<PyFrozenSet>() {
-        validate_context_container_length(value, Some(*remaining_bytes))?;
-        let mut items = Vec::new();
-        for (index, child) in values.iter().enumerate() {
-            charge(remaining_bytes, usize::from(index > 0))?;
-            items.push(context_json_snapshot(&child, depth, remaining_bytes)?);
+        if let Ok(text) = value.cast::<PyString>() {
+            // Check character length before creating a UTF-8 representation.
+            self.validate_length(value.len()?)?;
+            let text = text.to_cow().map_err(|error| {
+                if error.is_instance_of::<PyUnicodeEncodeError>(value.py()) {
+                    context_error(E::INVALID_SCHEMA)
+                } else {
+                    error
+                }
+            })?;
+            self.charge(2)?;
+            for character in text.chars() {
+                let encoded_bytes = match character {
+                    '"' | '\\' | '\u{0008}' | '\u{000c}' | '\n' | '\r' | '\t' => 2,
+                    '\u{0000}'..='\u{001f}' => 6,
+                    _ => character.len_utf8(),
+                };
+                self.charge(encoded_bytes)?;
+            }
+            return Ok(Json::String(text.into_owned()));
         }
-        return Ok(Json::Array(items));
-    }
-    if let Some(fields) = value
-        .getattr_opt(intern!(value.py(), "__dataclass_fields__"))
-        .ok()
-        .flatten()
-    {
-        validate_context_container_length(&fields, Some(*remaining_bytes))?;
-        let attributes = value.getattr(intern!(value.py(), "__dict__"))?;
-        let attributes = attributes.cast::<PyDict>()?;
-        let mut snapshot = serde_json::Map::new();
-        for (index, key) in fields.cast::<PyDict>()?.keys().iter().enumerate() {
-            charge(remaining_bytes, 1 + usize::from(index > 0))?;
-            let Json::String(key) = context_json_snapshot(&key, depth, remaining_bytes)? else {
-                return Err(PyValueError::new_err(
-                    "invalid application execution context",
-                ));
-            };
-            let child = attributes
-                .get_item(&key)?
-                .ok_or_else(|| PyValueError::new_err("invalid application execution context"))?;
-            snapshot.insert(key, context_json_snapshot(&child, depth, remaining_bytes)?);
+        if value.is_instance_of::<PyBytes>() || value.is_instance_of::<PyByteArray>() {
+            self.validate_length(value.len()?)?;
+            return Err(context_error(E::INVALID_SCHEMA));
         }
-        return Ok(Json::Object(snapshot));
+        let depth = parent_depth + 1;
+        if depth > 64 {
+            return Err(context_error(E::TOO_DEEP));
+        }
+        self.charge(2)?;
+        if let Ok(mapping) = value.cast::<PyMapping>() {
+            self.validate_length(value.len()?)?;
+            let mut fields = serde_json::Map::new();
+            for (index, key) in mapping.keys()?.iter().enumerate() {
+                self.charge(1 + usize::from(index > 0))?;
+                let Json::String(key) = self.capture(&key, depth)? else {
+                    return Err(context_error(E::INVALID_SCHEMA));
+                };
+                let child = mapping.get_item(&key)?;
+                let child = self.capture(&child, depth)?;
+                fields.insert(key, child);
+            }
+            return Ok(Json::Object(fields));
+        }
+        if let Ok(sequence) = value.cast::<PySequence>() {
+            let length = sequence.len()?;
+            self.validate_length(length)?;
+            let mut items = Vec::new();
+            for index in 0..length {
+                self.charge(usize::from(index > 0))?;
+                let child = sequence.get_item(index)?;
+                items.push(self.capture(&child, depth)?);
+            }
+            return Ok(Json::Array(items));
+        }
+        if let Ok(values) = value.cast::<PySet>() {
+            self.validate_length(value.len()?)?;
+            let mut items = Vec::new();
+            for (index, child) in values.iter().enumerate() {
+                self.charge(usize::from(index > 0))?;
+                items.push(self.capture(&child, depth)?);
+            }
+            return Ok(Json::Array(items));
+        }
+        if let Ok(values) = value.cast::<PyFrozenSet>() {
+            self.validate_length(value.len()?)?;
+            let mut items = Vec::new();
+            for (index, child) in values.iter().enumerate() {
+                self.charge(usize::from(index > 0))?;
+                items.push(self.capture(&child, depth)?);
+            }
+            return Ok(Json::Array(items));
+        }
+        if let Some(fields) = value
+            .getattr_opt(intern!(value.py(), "__dataclass_fields__"))
+            .ok()
+            .flatten()
+        {
+            self.validate_length(fields.len()?)?;
+            let attributes = value.getattr(intern!(value.py(), "__dict__"))?;
+            let attributes = attributes.cast::<PyDict>()?;
+            let mut snapshot = serde_json::Map::new();
+            for (index, key) in fields.cast::<PyDict>()?.keys().iter().enumerate() {
+                self.charge(1 + usize::from(index > 0))?;
+                let Json::String(key) = self.capture(&key, depth)? else {
+                    return Err(context_error(E::INVALID_SCHEMA));
+                };
+                let child = attributes
+                    .get_item(&key)?
+                    .ok_or_else(|| context_error(E::INVALID_SCHEMA))?;
+                snapshot.insert(key, self.capture(&child, depth)?);
+            }
+            return Ok(Json::Object(snapshot));
+        }
+        Err(context_error(E::INVALID_SCHEMA))
     }
-    Err(PyValueError::new_err(
-        "invalid application execution context",
-    ))
 }
 
 /// Convert a serde_json::Value to a Python object via pythonize.

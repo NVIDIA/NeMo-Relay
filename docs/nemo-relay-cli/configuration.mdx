@@ -163,11 +163,9 @@ When the top-level command receives `--config path/to/config.toml`, the plugin
 editor instead uses the sibling `path/to/plugins.toml`, matching runtime selection.
 
 Plugin files use the same file-level precedence order:
-explicit-or-user, then the system file. An
-explicit `--plugin-config-path`, or the sibling selected by `--config`,
-replaces the ambient XDG user plugin file. Likewise, an explicit `--config`
-replaces the ambient XDG user base file. Neither explicit file suppresses
-system configuration.
+explicit-or-user, then the system file. With `--config`, the specified
+`config.toml` and its sibling `plugins.toml` replace the XDG user files.
+System configuration still applies.
 
 Select **No** to finish after saving `config.toml`. Canceling the prompt or
 leaving the plugin editor does not remove the saved base configuration. You can
@@ -300,11 +298,14 @@ Common environment variables for direct gateway server use are:
 - `NEMO_RELAY_OPENAI_BASE_URL`
 - `NEMO_RELAY_ANTHROPIC_AUTH_HEADER`
 - `NEMO_RELAY_ANTHROPIC_BASE_URL`
-- `NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES`
-- `NEMO_RELAY_MAX_PASSTHROUGH_BODY_BYTES`
 
-The default hook payload limit is `20MiB`. The default provider passthrough body
-limit is `100MiB`. Set both values in bytes.
+Set gateway request limits with these top-level CLI options or their
+corresponding environment variables. Both take positive byte counts.
+
+| CLI Option | Environment Variable | Limit | Default |
+| --- | --- | --- | --- |
+| `--max-hook-payload-bytes` | `NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES` | Coding-agent hook payload | 20 MiB |
+| `--max-passthrough-body-bytes` | `NEMO_RELAY_MAX_PASSTHROUGH_BODY_BYTES` | Provider passthrough request body | 100 MiB |
 
 ## Session Metadata
 

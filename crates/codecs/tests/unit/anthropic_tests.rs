@@ -1227,7 +1227,7 @@ fn assert_anthropic_codec_error_and_encode_paths() {
         .decode(&make_request(json!("not-an-object")))
         .unwrap_err()
     {
-        FlowError::Internal(message) => {
+        FlowError::InvalidArgument(message) => {
             assert!(message.contains("request content is not an object"))
         }
         other => panic!("unexpected decode error: {other}"),
@@ -1307,7 +1307,7 @@ fn assert_anthropic_codec_error_and_encode_paths() {
     assert!(tools[0].get("input_schema").is_none());
 
     match codec.encode(&annotated, &make_request(json!("still-not-an-object"))) {
-        Err(FlowError::Internal(message)) => {
+        Err(FlowError::InvalidArgument(message)) => {
             assert!(message.contains("not an object"));
         }
         other => panic!("unexpected encode result: {other:?}"),

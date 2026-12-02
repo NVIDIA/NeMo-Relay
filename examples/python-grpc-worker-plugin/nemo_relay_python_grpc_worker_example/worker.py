@@ -120,7 +120,9 @@ class ExamplePythonWorker(WorkerPlugin):
             return {}
 
         async def subscriber(event: dict[str, Any]) -> None:
-            if not str(event.get("name", "")).startswith("example.python_worker"):
+            if event.get("scope_category") == "start" and not str(event.get("name", "")).startswith(
+                "example.python_worker"
+            ):
                 await ctx.runtime.emit_mark(
                     "example.python_worker.subscriber.seen",
                     {"event": event.get("name"), "tag": tag},

@@ -6,6 +6,7 @@ mod config;
 use std::collections::BTreeMap;
 
 use futures_util::StreamExt;
+use nemo_relay_types::api::event::ScopeCategory;
 use nemo_relay_worker::{
     ConfigDiagnostic, DiagnosticLevel, EventSanitizeFields, Json, JsonStream,
     LlmOptimizationContribution, LlmRequestInterceptOutcome, PendingMarkSpec, Plugin,
@@ -103,7 +104,26 @@ fn register_observation(context: &mut PluginContext, config: &ExampleConfig) {
             )]))
         },
     );
-    context.register_subscriber("documentation_subscriber", |_event| {});
+    context.register_subscriber("documentation_subscriber", {
+        let runtime = context.runtime();
+        let tag = config.tag.clone();
+        move |event| {
+            if let Some(runtime) = &runtime
+                && event.scope_category() == Some(ScopeCategory::Start)
+                && !event.name().starts_with("example.rust_worker")
+            {
+                // Wait for the host before returning to keep event marks in order.
+                // The worker uses a multithreaded Tokio runtime.
+                tokio::task::block_in_place(|| {
+                    let _ = tokio::runtime::Handle::current().block_on(runtime.emit_mark(
+                        "example.rust_worker.subscriber.seen",
+                        Some(json!({ "event": event.name(), "tag": tag })),
+                        None,
+                    ));
+                });
+            }
+        }
+    });
 
     let sanitize_fields = |mut fields: EventSanitizeFields, keys: &[String], tag: &str| {
         fields.data = fields.data.map(|value| redact(value, keys));

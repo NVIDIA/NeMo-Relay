@@ -1058,8 +1058,9 @@ impl LlmResponseCodec for AnthropicMessagesCodec {
             };
             Ok(raw)
         };
-        let raw = decode()
-            .map_err(|e| FlowError::Internal(format!("Anthropic Messages response decode: {e}")))?;
+        let raw = decode().map_err(|e| {
+            FlowError::InvalidArgument(format!("Anthropic Messages response decode: {e}"))
+        })?;
 
         let content_blocks = raw.content.as_deref();
         let message = anthropic_text_message(content_blocks);
@@ -1115,10 +1116,7 @@ impl LlmCodec for AnthropicMessagesCodec {
     }
 
     fn decode(&self, request: &LlmRequest) -> Result<AnnotatedLlmRequest> {
-        let obj = request
-            .content
-            .as_object()
-            .ok_or_else(|| FlowError::Internal("request content is not an object".into()))?;
+        let obj = super::request_object(request)?;
         let raw_messages = obj.get("messages").ok_or_else(|| {
             FlowError::InvalidArgument("Anthropic Messages request is missing messages".into())
         })?;
@@ -1254,10 +1252,7 @@ impl LlmCodec for AnthropicMessagesCodec {
         mut original: LlmRequest,
         baseline: &AnnotatedLlmRequest,
     ) -> Result<LlmRequest> {
-        let obj = original
-            .content
-            .as_object_mut()
-            .ok_or_else(|| FlowError::Internal("original content is not an object".into()))?;
+        let obj = super::original_object(&mut original)?;
         patch_anthropic_messages_and_model(obj, annotated, baseline)?;
         patch_anthropic_params(obj, annotated, baseline);
         patch_anthropic_tools(obj, annotated, baseline)?;

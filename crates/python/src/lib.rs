@@ -25,12 +25,12 @@ use pyo3::prelude::*;
 use pyo3::types::PyModule;
 
 mod convert;
-mod llm_application_context;
 #[doc(hidden)]
 pub mod py_adaptive;
 #[doc(hidden)]
 pub mod py_api;
 mod py_async;
+mod py_attach;
 mod py_callable;
 mod py_context;
 mod py_diagnostics;
@@ -62,6 +62,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
             "failed to register built-in plugins: {e}"
         ))
     })?;
+    py_attach::register(m)?;
     py_types::register(m)?;
     m.add_class::<py_types::PyScopeStackEntry>()?;
     m.add_class::<py_types::PyScopeStackSnapshot>()?;

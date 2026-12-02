@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::fmt::Display;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -14,12 +15,12 @@ use napi::bindgen_prelude::{
 };
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi::{Env, Status, ValueType};
-use nemo_relay_types::api::tool::ApplicationExecutionContext;
+use nemo_relay_types::api::{llm, tool};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::error::{Error, Result};
-use crate::json::Json;
+use crate::json::{Json, json_number};
 
 pub(crate) type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -240,61 +241,73 @@ pub(crate) fn parse_json<T: DeserializeOwned>(value: Value, what: &str) -> Resul
         .map_err(|error| Error::invalid_argument(format!("invalid {what}: {error}")))
 }
 
+pub(crate) trait ContextError: Sized + Display {
+    const INVALID_SCHEMA: Self;
+    const TOO_DEEP: Self;
+    const TOO_LARGE: Self;
+}
+
+impl ContextError for tool::application_context::ApplicationExecutionContextError {
+    const INVALID_SCHEMA: Self = Self::InvalidSchema;
+    const TOO_DEEP: Self = Self::TooDeep;
+    const TOO_LARGE: Self = Self::TooLarge;
+}
+
+impl ContextError for llm::ApplicationExecutionContextError {
+    const INVALID_SCHEMA: Self = Self::InvalidSchema;
+    const TOO_DEEP: Self = Self::TooDeep;
+    const TOO_LARGE: Self = Self::TooLarge;
+}
+
+fn context_error(error: impl Display) -> Error {
+    Error::invalid_argument(error.to_string())
+}
+
 /// Snapshot the new host context from own enumerable JSON properties only.
 /// Unlike the shared JSON converter, this does not promote inherited claims.
 /// Getter values are read as ordinary JSON input; no JavaScript globals are used.
-pub(crate) fn execution_context_json(
-    value: Option<Unknown>,
-) -> Result<Option<ApplicationExecutionContext>> {
+pub(crate) fn execution_context_json<C>(value: Option<Unknown>) -> Result<Option<C>>
+where
+    C: TryFrom<Value, Error: ContextError>,
+{
     let Some(value) = value else { return Ok(None) };
     if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
         return Ok(None);
     }
     let mut remaining_nodes = MAXIMUM_CONTEXT_VALUE_COUNT;
     let mut remaining_string_bytes = MAXIMUM_CONTEXT_STRING_BYTES;
-    let value = own_context_json(
+    let value = own_context_json::<C::Error>(
         value,
         MAXIMUM_CONTEXT_CONTAINER_DEPTH,
         &mut remaining_nodes,
         &mut remaining_string_bytes,
     )?;
-    if !value.is_object() {
-        return Err(Error::invalid_argument(
-            "execution context must be a JSON object",
-        ));
-    }
-    ApplicationExecutionContext::try_from(value)
-        .map(Some)
-        .map_err(|error| Error::invalid_argument(error.to_string()))
+    C::try_from(value).map(Some).map_err(context_error)
 }
 
-fn context_string(value: Unknown, remaining_string_bytes: &mut usize) -> Result<String> {
+fn context_string<E: ContextError>(
+    value: Unknown,
+    remaining_string_bytes: &mut usize,
+) -> Result<String> {
     let string = value.coerce_to_string()?;
     // UTF-16 length is a cheap lower bound on UTF-8 length, so huge strings
     // are refused before even scanning their UTF-8 representation.
     if string.utf16_len()? > *remaining_string_bytes {
-        return Err(Error::invalid_argument(
-            "tool execution context exceeds 16384 serialized bytes",
-        ));
+        return Err(context_error(E::TOO_LARGE));
     }
-    let length = string.utf16_len()?;
-    let units = string.into_utf16()?;
-    let mut text = String::new();
-    for character in char::decode_utf16(units.as_slice()[..length].iter().copied()) {
-        let character = character.map_err(|_| {
-            Error::invalid_argument("execution context strings must contain valid UTF-16")
-        })?;
-        *remaining_string_bytes = remaining_string_bytes
-            .checked_sub(character.len_utf8())
-            .ok_or_else(|| {
-                Error::invalid_argument("tool execution context exceeds 16384 serialized bytes")
-            })?;
-        text.push(character);
-    }
+    // N-API's UTF-8 conversion replaces lone surrogates with U+FFFD. Decode
+    // the bounded UTF-16 input strictly so distinct keys cannot collapse.
+    let text = string
+        .into_utf16()?
+        .as_str()
+        .map_err(|_| context_error(E::INVALID_SCHEMA))?;
+    *remaining_string_bytes = remaining_string_bytes
+        .checked_sub(text.len())
+        .ok_or_else(|| context_error(E::TOO_LARGE))?;
     Ok(text)
 }
 
-fn own_context_json(
+fn own_context_json<E: ContextError>(
     value: Unknown,
     remaining_depth: u32,
     remaining_nodes: &mut usize,
@@ -302,28 +315,40 @@ fn own_context_json(
 ) -> Result<Value> {
     *remaining_nodes = remaining_nodes
         .checked_sub(1)
-        .ok_or_else(|| Error::invalid_argument("Exceeded maximum JSON value count"))?;
-    let value_type = value.get_type()?;
-    if value_type == ValueType::String {
-        return context_string(value, remaining_string_bytes).map(Value::String);
-    }
-    if value_type != ValueType::Object {
-        return Ok(Json::from_unknown(value)?.0);
+        .ok_or_else(|| context_error(E::TOO_LARGE))?;
+    match value.get_type()? {
+        ValueType::String => {
+            return context_string::<E>(value, remaining_string_bytes).map(Value::String);
+        }
+        ValueType::Null => return Ok(Value::Null),
+        ValueType::Boolean => return Ok(Value::Bool(bool::from_unknown(value)?)),
+        ValueType::Number => {
+            return json_number(f64::from_unknown(value)?)
+                .map(Value::Number)
+                .ok_or_else(|| context_error(E::INVALID_SCHEMA));
+        }
+        ValueType::Object => {}
+        ValueType::Undefined
+        | ValueType::Symbol
+        | ValueType::Function
+        | ValueType::External
+        | ValueType::BigInt
+        | ValueType::Unknown => return Err(context_error(E::INVALID_SCHEMA)),
     }
     let remaining_depth = remaining_depth
         .checked_sub(1)
-        .ok_or_else(|| Error::invalid_argument("Exceeded maximum JSON nesting depth"))?;
+        .ok_or_else(|| context_error(E::TOO_DEEP))?;
     let object = Object::from_unknown(value)?;
     if object.is_array()? {
         let length = object.get_array_length()?;
         if length as usize > *remaining_nodes {
-            return Err(Error::invalid_argument("Exceeded maximum JSON value count"));
+            return Err(context_error(E::TOO_LARGE));
         }
         let mut values = Vec::new();
         for index in 0..length {
             // A sparse array must not import a value from its prototype.
             values.push(if object.has_own_property(&index.to_string())? {
-                own_context_json(
+                own_context_json::<E>(
                     object.get_element(index)?,
                     remaining_depth,
                     remaining_nodes,
@@ -332,7 +357,7 @@ fn own_context_json(
             } else {
                 *remaining_nodes = remaining_nodes
                     .checked_sub(1)
-                    .ok_or_else(|| Error::invalid_argument("Exceeded maximum JSON value count"))?;
+                    .ok_or_else(|| context_error(E::TOO_LARGE))?;
                 Value::Null
             });
         }
@@ -353,11 +378,11 @@ fn own_context_json(
         if !object.has_own_property_js(key)? {
             continue;
         }
-        let name = context_string(key, remaining_string_bytes)?;
+        let name = context_string::<E>(key, remaining_string_bytes)?;
         let value = object.get_property(key)?;
         values.insert(
             name,
-            own_context_json(
+            own_context_json::<E>(
                 value,
                 remaining_depth,
                 remaining_nodes,

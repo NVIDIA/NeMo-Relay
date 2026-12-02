@@ -2285,8 +2285,7 @@ pub fn llm_call_execute<'env>(
         Unknown<'env>,
     >,
 ) -> Result<PromiseRaw<'env, Json>> {
-    let execution_context =
-        crate::llm_application_context::execution_context_json(execution_context)?;
+    let execution_context = execution_context_json(execution_context)?;
     let request: LlmRequest = parse_json(request.0, "LlmRequest")?;
     let func = scoped_fn(
         env,
@@ -2400,8 +2399,7 @@ pub fn llm_call_execute_async<'env>(
         Unknown<'env>,
     >,
 ) -> Result<PromiseRaw<'env, Json>> {
-    let execution_context =
-        crate::llm_application_context::execution_context_json(execution_context)?;
+    let execution_context = execution_context_json(execution_context)?;
     let request: LlmRequest = parse_json(request.0, "LlmRequest")?;
     let pa_fn = Arc::new(PromiseAwareFn::new(env, &func)?);
     let func: LlmExecutionNextFn = Arc::new(move |request| {
@@ -2487,8 +2485,7 @@ pub fn llm_stream_call_execute<'env>(
         Unknown<'env>,
     >,
 ) -> Result<PromiseRaw<'env, LlmStream>> {
-    let execution_context =
-        crate::llm_application_context::execution_context_json(execution_context)?;
+    let execution_context = execution_context_json(execution_context)?;
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = LlmAttributes::from_bits_truncate(attributes.unwrap_or(0));
     let context = CallContext::capture(env)?;

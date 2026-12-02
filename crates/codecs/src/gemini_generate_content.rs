@@ -1439,10 +1439,7 @@ impl LlmCodec for GeminiGenerateContentCodec {
     }
 
     fn decode(&self, request: &LlmRequest) -> Result<AnnotatedLlmRequest> {
-        let obj = request
-            .content
-            .as_object()
-            .ok_or_else(|| FlowError::Internal("request content is not an object".into()))?;
+        let obj = super::request_object(request)?;
 
         let messages = decode_gemini_messages(obj)?;
         let params = decode_gemini_generation_params(obj)?;
@@ -1504,10 +1501,7 @@ impl LlmCodec for GeminiGenerateContentCodec {
         baseline: &AnnotatedLlmRequest,
     ) -> Result<LlmRequest> {
         validate_gemini_supported_fields(annotated, baseline)?;
-        let obj = original
-            .content
-            .as_object_mut()
-            .ok_or_else(|| FlowError::Internal("original content is not an object".into()))?;
+        let obj = super::original_object(&mut original)?;
 
         if annotated.messages != baseline.messages {
             patch_gemini_messages(obj, &annotated.messages, &baseline.messages)?;

@@ -17,9 +17,24 @@ mod response;
 pub mod streaming;
 mod telemetry;
 use nemo_relay_types::Json;
+use nemo_relay_types::api::llm::LlmRequest;
 use nemo_relay_types::codec::{request, traits};
 
 use nemo_relay_types::error::{FlowError, Result};
+
+fn request_object(request: &LlmRequest) -> Result<&serde_json::Map<String, Json>> {
+    request
+        .content
+        .as_object()
+        .ok_or_else(|| FlowError::InvalidArgument("request content is not an object".into()))
+}
+
+fn original_object(original: &mut LlmRequest) -> Result<&mut serde_json::Map<String, Json>> {
+    original
+        .content
+        .as_object_mut()
+        .ok_or_else(|| FlowError::InvalidArgument("original content is not an object".into()))
+}
 
 fn optional_bool(
     obj: &serde_json::Map<String, Json>,

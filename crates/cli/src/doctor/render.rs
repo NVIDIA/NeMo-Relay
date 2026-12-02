@@ -10,6 +10,7 @@ pub(crate) fn exit_code(report: &DoctorReport) -> u8 {
         .observability
         .iter()
         .chain(report.completions.iter())
+        .chain(report.configuration.plugin_activation_checks.iter())
         .any(|c| matches!(c.status, Status::Fail))
         || report
             .agents
@@ -40,6 +41,7 @@ pub(super) fn report_has_warn(report: &DoctorReport) -> bool {
         .observability
         .iter()
         .chain(report.completions.iter())
+        .chain(report.configuration.plugin_activation_checks.iter())
         .chain(report.configuration.upstream_auth.checks.iter())
         .any(|c| matches!(c.status, Status::Warn))
         || report
@@ -257,6 +259,13 @@ pub(super) fn format_human_plugin_configuration(out: &mut String, report: &Docto
                 details
             ));
         }
+    }
+    for check in &report.configuration.plugin_activation_checks {
+        out.push_str(&format!(
+            "    Activation {} {}\n",
+            format_status(check.status),
+            check.details
+        ));
     }
     for plugin in &report.configuration.dynamic_plugins {
         for check in [
