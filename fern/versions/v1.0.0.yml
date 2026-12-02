@@ -100,10 +100,31 @@ navigation:
   title: User Guides
   slug: user-guides
   title-source: frontmatter
-- folder: ../pages-v1.0.0/instrument-applications
-  title: Instrument Applications
+- section: Instrument Applications
   slug: instrument-applications
-  title-source: frontmatter
+  contents:
+  - page: Overview
+    path: ../pages-v1.0.0/instrument-applications/about.mdx
+    slug: about
+  - page: Instrument a Tool Call
+    path: ../pages-v1.0.0/instrument-applications/instrument-tool-call.mdx
+    slug: instrument-tool-call
+  - page: Instrument an LLM Call
+    path: ../pages-v1.0.0/instrument-applications/instrument-llm-call.mdx
+    slug: instrument-llm-call
+  - page: Adding Scopes and Marks
+    path: ../pages-v1.0.0/instrument-applications/adding-scopes-and-marks.mdx
+    slug: adding-scopes-and-marks
+  - folder: ../pages-v1.0.0/instrument-applications/middleware
+    title: Middleware
+    slug: middleware
+    title-source: frontmatter
+  - page: Code Examples
+    path: ../pages-v1.0.0/instrument-applications/code-examples.mdx
+    slug: code-examples
+  - page: Performance
+    path: ../pages-v1.0.0/instrument-applications/performance.mdx
+    slug: performance
 - section: NVIDIA NeMo Relay CLI
   slug: nemo-relay-cli
   contents:
@@ -208,9 +229,31 @@ navigation:
     skip-slug: true
     collapsed: open-by-default
     contents:
-    - folder: ../pages-v1.0.0/configure-plugins/observability
-      title: Observability
-      title-source: frontmatter
+    - section: Observability
+      slug: observability
+      contents:
+      - page: About
+        path: ../pages-v1.0.0/configure-plugins/observability/about.mdx
+        slug: about
+      - page: Configuration
+        path: ../pages-v1.0.0/configure-plugins/observability/configuration.mdx
+        slug: configuration
+      - page: ATIF
+        path: ../pages-v1.0.0/configure-plugins/observability/atif.mdx
+        slug: atif
+      - section: ATOF
+        path: ../pages-v1.0.0/configure-plugins/observability/atof/index.mdx
+        slug: atof
+        contents:
+        - page: Specification
+          path: ../pages-v1.0.0/configure-plugins/observability/atof/spec.mdx
+          slug: spec
+      - page: OpenInference
+        path: ../pages-v1.0.0/configure-plugins/observability/openinference.mdx
+        slug: openinference
+      - page: OpenTelemetry
+        path: ../pages-v1.0.0/configure-plugins/observability/opentelemetry.mdx
+        slug: opentelemetry
     - folder: ../pages-v1.0.0/configure-plugins/adaptive
       title: Adaptive Runtime
       title-source: frontmatter
@@ -328,9 +371,13 @@ navigation:
   title: Contribute
   slug: contribute
   title-source: frontmatter
-- folder: ../pages-v1.0.0/reference
-  title: Reference
-  slug: reference
+- folder: ../pages-v1.0.0/operate-and-troubleshoot
+  title: Operate and Troubleshoot
+  slug: operate-and-troubleshoot
+  title-source: frontmatter
+- folder: ../pages-v1.0.0/reference/api
+  title: API Reference
+  slug: reference/api
   title-source: frontmatter
 - folder: ../pages-v1.0.0/resources
   title: Resources

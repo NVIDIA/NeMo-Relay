@@ -1,6 +1,7 @@
 ---
 title: "Struct LlmJson Stream"
 sidebar-title: "LlmJsonStream"
+noindex: true
 description: "Stream of JSON chunks produced by the managed streaming LLM pipeline."
 position: 41
 ---
@@ -40,6 +41,12 @@ Wrap a stream that implements explicit asynchronous teardown.
 <pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn close(&amp;mut self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"../../error/enum-flowerror\">FlowError</a>&gt;"}} /></pre>
 
 Stop the producer and wait for its cleanup to complete.
+
+#### `close_outcome`
+
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn close_outcome(&amp;mut self) -&gt; <a href=\"struct-llmstreamcloseoutcome\">LlmStreamCloseOutcome</a>"}} /></pre>
+
+Close the stream and return cleanup and finalizer results apart.
 
 #### `cancel`
 

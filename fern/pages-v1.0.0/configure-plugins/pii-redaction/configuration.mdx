@@ -17,8 +17,7 @@ For selection and preservation rules, refer to
 There are two supported configuration forms:
 
 - **Profiles:** Define one or more policies under
-  `[[components.config.profiles]]`. Every enabled profile covers all supported
-  surfaces.
+  `[[components.config.profiles]]`. Targeted profiles cover the LLM documents they name. Other enabled profiles cover all supported surfaces.
 - **Single policy:** Omit `profiles` and define a policy directly under
   `[components.config]`. This form also provides surface flags.
 
@@ -94,9 +93,10 @@ These fields belong under each `[[components.config.profiles]]` entry:
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | Boolean | `true` | Enable or disable this entire policy. |
-| `mode` | String | `builtin` | Backend: `builtin` or `local_model`. |
+| `mode` | String | `builtin` | Choose `builtin`, `targeted`, or `local_model`. |
+| `targets` | Array | Empty | Required for targeted mode. See [Redact Reasoning in Managed Calls](#redact-reasoning-in-managed-calls). |
 | `priority` | Integer | `100` | Execution order; lower values run first. |
-| `builtin` | Object | Unset | Required for `mode = "builtin"`. See [Built-in Settings](#built-in-settings). |
+| `builtin` | Object | Unset | Required for `builtin` and `targeted` modes. See [Built-in Settings](#built-in-settings). |
 | `local` | Object | Unset | Provider-specific settings for `local_model` mode; requires a runtime-installed provider. |
 
 At least one profile must be enabled. Use either profiles or the
@@ -109,7 +109,7 @@ Relay assigns internal positional names such as `profile_0`; no user-supplied
 ID is required. Disabled profiles are still validated, but do not register
 callbacks. At least one profile must be enabled.
 
-Each enabled profile covers all supported sanitization surfaces. Profiles do
+A targeted profile covers only its named LLM documents. Other enabled profiles cover all supported sanitization surfaces. Profiles do
 not accept `input`, `output`, `mark`, `tool_input`, or `tool_output` flags.
 Use the [single-policy form](#single-policy-settings) when you need those controls.
 
@@ -161,9 +161,10 @@ When `profiles` is omitted, set these fields directly under `[components.config]
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `mode` | String | `builtin` | Backend: `builtin` or `local_model`. |
+| `mode` | String | `builtin` | Choose `builtin`, `targeted`, or `local_model`. |
+| `targets` | Array | Empty | Required for targeted mode. See [Redact Reasoning in Managed Calls](#redact-reasoning-in-managed-calls). |
 | `priority` | Integer | `100` | Sanitizer priority; lower values run first. |
-| `builtin` | Object | Unset | Required for `builtin` mode. |
+| `builtin` | Object | Unset | Required for `builtin` and `targeted` modes. |
 | `local` | Object | Unset | Provider-specific settings for `local_model` mode. |
 | `input` | Boolean | `true` | Managed LLM request sanitization and scope-start processing. |
 | `output` | Boolean | `true` | Managed LLM response sanitization and scope-end processing. |
@@ -249,7 +250,7 @@ The NeMo Relay CLI plugin editor exposes `pii_redaction` directly through
 Use the editor when you want to:
 
 - Toggle the component on or off
-- Choose `builtin` or `local_model`
+- Choose `builtin`, `targeted`, or `local_model`
 - Add and order multiple redaction profiles
 - Enable or disable individual profiles
 - Set the LLM `codec`
@@ -1305,10 +1306,51 @@ and value; see [Typed Metric Marks](/configure-plugins/pii-redaction/redaction-b
 </Tab>
 </Tabs>
 
+## Redact reasoning in managed calls
+
+Use a targeted profile to remove matching secrets from recorded reasoning.
+This example preserves the assistant answer and also redacts a provider-specific
+debug field. It applies to buffered responses and finalized streaming responses.
+
+```toml
+version = 1
+
+[[components]]
+kind = "pii_redaction"
+enabled = true
+
+[[components.config.profiles]]
+mode = "targeted"
+
+[components.config.profiles.builtin]
+action = "redact"
+pattern = "FAKE-SECRET-[0-9]+"
+
+[[components.config.profiles.targets]]
+document = "llm.response.normalized"
+globs = ["/reasoning_parts/*/text"]
+
+[[components.config.profiles.targets]]
+document = "llm.response.provider"
+paths = ["/debug/private_notes"]
+```
+
+For an OpenAI Chat response with `content = "answer FAKE-SECRET-72"` and
+`reasoning_content = "think FAKE-SECRET-71"`, the recorded answer still contains
+`FAKE-SECRET-72`, and the recorded reasoning reads `think [REDACTED]`. To redact
+both, add `/message/**` to the normalized group's globs.
+
+Each group requires at least one exact `paths` or wildcard `globs` entry.
+A targeted profile acts only on its named documents. Use separate profiles for
+legacy selectors, tool events, marks, or the trajectory preset. Upgrade Relay
+before deploying targeted profiles: earlier runtimes do not support this mode.
+For provider examples and omission behavior, see
+[Managed LLM Document Targets](/configure-plugins/pii-redaction/redaction-behavior#managed-llm-document-targets).
+
 ## Verify the Policy
 
 Valid selector syntax does not guarantee that the policy changes a payload.
-Enable [runtime diagnostics](/reference/diagnostics) at startup and inspect
+Enable [runtime diagnostics](/operate-and-troubleshoot/diagnostics) at startup and inspect
 `pii_redaction.selector_evaluated` observations for the JSON documents the
 built-in sanitizer processes. Each observation reports one traversal of one
 document. When the sanitizer edits a response through a codec, it traverses

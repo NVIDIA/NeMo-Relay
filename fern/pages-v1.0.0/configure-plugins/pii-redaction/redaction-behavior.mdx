@@ -4,6 +4,8 @@ sidebar-title: "Redaction Behavior"
 description: "Understand PII payload boundaries, actions, selectors, trajectory preservation, and match diagnostics."
 position: 2
 ---
+import { MermaidStyles } from "@/components/MermaidStyles";
+
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
 
@@ -17,7 +19,7 @@ For runtime placement and backend availability, refer to
 
 ### Payload boundaries and event publication
 
-The plugin uses different payload boundaries for tools and LLMs:
+Legacy built-in policies use the following payload boundaries. Targeted policies use the named LLM documents described below.
 
 - Tools use JSON-native payloads. Paths point into the emitted tool args
   directly. For built-in action policies, including detector-backed policies,
@@ -52,6 +54,107 @@ single-policy configuration, use the
 [surface flags](/configure-plugins/pii-redaction/configuration#single-policy-settings)
 to choose which event surfaces are sanitized.
 
+### Managed LLM document targets
+
+A response selector runs before Relay publishes the end event. On a streaming
+call, its document is the finalized response aggregate. For example, an OpenAI
+Chat stream emits `delta` chunks, but its provider response document contains
+`choices[*].message`. The application receives the original chunks and can use
+the original result in subsequent calls.
+
+<MermaidStyles />
+
+```mermaid
+flowchart TD
+    call["Managed LLM request"] --> provider["Provider execution"]
+    provider --> buffered["Buffered result"]
+    provider --> chunks["Stream chunks"]
+    buffered --> app["Application or subsequent call"]
+    chunks --> app
+    chunks --> aggregate["Collector and finalizer"]
+    aggregate --> snapshot["Provider response for recording"]
+    buffered --> snapshot
+    snapshot --> wire["Provider selectors on the original body"]
+    snapshot --> decode["Active response codec"]
+    decode --> norm["Normalized selectors on the annotation"]
+    wire --> edit["Apply selected edits to the recording copy"]
+    norm --> edit
+    edit --> check{"Can Relay represent all selected edits safely?"}
+    check -->|Yes| approved["Edited provider body"]
+    approved --> annotation["Derive annotation from edited body"]
+    approved --> event["LLM end event"]
+    annotation --> event
+    check -->|No| omit["Omit response body and annotation"]
+    omit --> event
+    approved --> turn["Gateway turn output, when retained"]
+    omit --> boundary["Gateway turn closes with boundary details"]
+    event --> outputs["Subscribers, ATOF, ATIF and OTLP projections"]
+    turn --> outputs
+    boundary --> outputs
+```
+
+Only the selector groups configured for this response participate. A provider-only
+group works directly on the body. A normalized group requires the codec's
+source-aware editing capability. For a targeted direction, Relay derives the
+published annotation from the accepted body even when the rule makes no
+replacement. An annotation supplied independently by the application can
+contain older values. Fields present only in that annotation are omitted.
+Request targets operate separately on the
+recording copy for the start event. Both request documents exclude transport
+headers. Use a legacy header policy to target those headers.
+
+When the CLI gateway or daemon records the final model response on the
+enclosing turn, response targets cause the turn to reuse the sanitized LLM
+payload. If Relay omits that payload, it still records the turn boundary.
+With request targets, Relay omits the prompt copied from the provider request
+on an implicit CLI turn start. The LLM start event carries the sanitized
+request. Prompts from explicit harness hooks are separate turn or mark data and
+follow their own event policies.
+
+With `mode = "targeted"`, each selector group names one document:
+
+| Document | Selector root |
+| --- | --- |
+| `llm.request.normalized` | The request annotation produced by the active request codec. |
+| `llm.request.provider` | The provider's request body. |
+| `llm.response.normalized` | The response annotation produced by the active response codec. |
+| `llm.response.provider` | The provider's response body, including provider-specific extensions. |
+
+Use normalized targets for portable response fields. For OpenAI Chat and
+Anthropic Messages, `/message/**` selects the assistant answer and can leave
+the reasoning visible. Use `/reasoning_parts/*/text` for disclosed reasoning
+and summaries across codecs. A codec may also retain a provider-native thought
+block in its normalized message or API-specific data. This distinction
+also applies when GenAI includes both answer and reasoning parts in
+`gen_ai.output.messages`. Relay applies the edit to the recorded provider
+body before deriving the published annotation. If the codec cannot establish
+coverage or safely map the edits, Relay omits the response payload and
+annotation. This can happen with an unsupported custom codec or multiple
+choices or candidates, or a provider extension that shadows a selected modeled field.
+When an edit changes output associated with token probabilities, Relay also
+drops the affected Chat, Responses, OCI choice, or Gemini candidate token record.
+
+Use provider targets for a known JSON shape, including with a custom codec.
+For example, `/choices/0/message/reasoning_content` selects one OpenAI-compatible
+field and `/content/*/thinking` selects Anthropic thinking text. A different
+provider field containing a duplicate requires its own selector. If both
+documents select the same value within a profile, Relay reconciles the edits
+against the original response so actions such as hashing apply once.
+
+For example, a COHEREV2 response on OCI can mix native `THINKING` and `TEXT`
+blocks. A combined normalized edit can omit this response when the codec cannot
+preserve both blocks. To retain the recorded blocks, select
+`/chatResponse/message/content/*/thinking` and
+`/chatResponse/message/content/*/text` in `llm.response.provider` for that envelope.
+
+Existing `builtin` policies keep their selector behavior. With configured
+paths, request body selectors search the normalized request. Response selectors
+search both the normalized response and the provider body. A legacy
+`/message/**` rule can therefore leave reasoning visible in ATOF and in Full,
+GenAI, and OpenInference trace exports. To cover the named provider fields with
+that policy, add `/**/reasoning_content`, `/**/reasoning`, and `/**/thinking`;
+use `/**` to search all string leaves with a string action.
+
 ## Action Semantics
 
 ### How each action changes a selected value
@@ -60,8 +163,7 @@ to choose which event surfaces are sanitized.
 
 `remove` is structural.
 
-Configure at least one `target_paths` or `target_path_globs` selector when
-using `remove`. Relay rejects an unscoped `remove` policy during validation to
+Configure at least one selector when using `remove`. Use `paths` or `globs` in targeted mode and `target_paths` or `target_path_globs` in builtin mode. Relay rejects an unscoped `remove` policy during validation to
 prevent accidental removal of every string value in the selected surfaces.
 
 When a target matches:
@@ -195,6 +297,10 @@ only on selected string values. For content parts such as
 `{"messages":[{"content":[{"text":"alice@example.com"}]}]}`, use
 `/messages/*/content/*/text` to select the `text` string. The same glob also
 matches a `text` key in an object one level below `content`.
+
+With the built-in OpenAI Chat codec, `/messages/*/content` and exact pointers
+such as `/messages/0/content` also select plain-string message content when
+the message includes extra fields.
 
 A single `*` does not cross path segments: `/output/*` selects only direct
 children of `output`, not `/output/0/content/0/text`. Use
@@ -377,7 +483,7 @@ Refer to the **Metric dimensions** example in [Targeting and Composition](/confi
 
 ## Selection Accounting
 
-Enable [runtime diagnostics](/reference/diagnostics) to distinguish a valid
+Enable [runtime diagnostics](/operate-and-troubleshoot/diagnostics) to distinguish a valid
 selector from a policy that changed content. Refer to
 [Verify the Policy](/configure-plugins/pii-redaction/configuration#verify-the-policy)
 for the diagnostic fields and setup.

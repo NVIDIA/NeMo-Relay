@@ -1,8 +1,9 @@
 ---
 title: "Type Alias LlmRequest Context"
 sidebar-title: "LlmRequestContext"
+noindex: true
 description: "Request codec context exposed to an LLM execution intercept."
-position: 69
+position: 70
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -17,6 +18,10 @@ This is the same context passed to request sanitizers. The alias keeps the execu
 
 ## Aliased Type
 
-```rust
-pub struct LlmRequestContext { /* private fields */ }
-```
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct LlmRequestContext &#123;\n    pub annotation_refresh: <a href=\"callbacks/struct-annotationrefresh\">AnnotationRefresh</a>,\n    /* private fields */\n&#125;"}} /></pre>
+
+## Fields
+
+### `annotation_refresh: AnnotationRefresh`
+
+Controls reuse of a supplied telemetry annotation for this payload.
