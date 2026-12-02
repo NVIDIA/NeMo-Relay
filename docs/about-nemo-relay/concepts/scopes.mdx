@@ -1,5 +1,6 @@
 ---
-title: "Scopes"
+title: "NeMo Relay Scopes"
+sidebar-title: "Scopes"
 description: "Understand scope hierarchy, lifetime, cleanup, and concurrent isolation."
 position: 1
 ---
@@ -13,8 +14,8 @@ isolation.
 
 ## Why Scopes Exist
 
-Scopes track where work belongs in NeMo Relay. Every tool call, LLM call, and
-mark event attaches to a scope hierarchy.
+Scopes track where work belongs in NeMo Relay. Every tool call, large language
+model (LLM) call, and mark event attaches to a scope hierarchy.
 
 That hierarchy lets the runtime:
 
@@ -49,6 +50,11 @@ That hierarchy determines:
 - Scope-local middleware visibility
 - Scope-local subscriber visibility
 
+An explicit parent sets the event parent UUID. Otherwise an active managed
+event is the parent, and if there is none, the visible stack top is. An
+explicit parent that is not on the current stack does not bring that handle's
+local middleware or subscribers onto the current stack.
+
 ## Scope Types
 
 NeMo Relay includes standard scope types for common runtime semantics, including:
@@ -74,8 +80,9 @@ These scope behaviors define how root, child, and scope-local runtime state inte
 
 ### Root Scope
 
-A root scope is always present. Other scopes are pushed beneath that root as
-work becomes more specific.
+A root scope is always present. A fresh stack starts with an implicit Agent
+scope named `root`. Other scopes are pushed beneath that root as work becomes
+more specific.
 
 ### Parent-Child Relationships
 
@@ -199,26 +206,20 @@ Otherwise:
 
 ## Reuse an Existing Logical Trace
 
-Reuse or propagate the active scope stack when detached work should continue the
-same logical request or agent trace.
+Reuse the active scope stack when sequential work on this process should
+continue the same logical request or agent trace.
 
 Use this when:
 
-- Worker events should appear under the same parent request
-- Scope-local middleware from the parent should still apply
-- Subscribers should observe one continuous execution tree
+- Worker events should appear under the same parent on this process
+- Scope-local middleware and subscribers from the parent should still apply on
+  this local stack
+- Subscribers should observe one continuous local execution tree
 
-## Start a Fresh Isolated Context
+## Fork Concurrent Work
 
-Create and bind a fresh stack when detached work should be independent.
-
-Use this when:
-
-- The worker is a separate job rather than part of the parent trace
-- The boundary cannot safely carry a native stack handle
-- You want a clean root scope with isolated scope-local registrations
-
-### Fork Concurrent Work
+Fork the active stack when concurrent branches should stay in the same trace.
+Each branch needs its own copy.
 
 Use Python's `fork_scope_stack()` or Node.js's `forkScopeStack()` to copy the
 active local stack before starting concurrent work. Each copy retains the
@@ -311,6 +312,19 @@ changing the current binding; use `withScopeStack()` instead.
 
 </Tab>
 </Tabs>
+
+## Start a Fresh Isolated Context
+
+Create and bind a fresh stack when detached work should be its own trace.
+
+Use this when:
+
+- The worker is a separate job rather than part of the parent trace
+- You want a clean root scope with isolated scope-local registrations
+
+If the boundary cannot carry a native stack handle and the work belongs to the
+same trace, carry propagation context. Refer to
+[Cross-Process Propagation](#cross-process-propagation).
 
 ## Cross-Process Propagation
 
