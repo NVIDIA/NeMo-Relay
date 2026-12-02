@@ -1017,18 +1017,17 @@ impl NemoRelayContextState {
     ) -> Event {
         for entry in entries {
             let fields = event.sanitize_fields();
-            let request_envelope = event.scope_type() == Some(ScopeType::Llm)
-                && event.scope_category() == Some(ScopeCategory::Start);
             let callback = Arc::clone(&entry.payload);
             let context = Arc::new(event);
             let callback_context = Arc::clone(&context);
-            let outcome = AssertUnwindSafe(async move {
-                let mut fields = callback(callback_context, fields).await?;
-                enforce_sanitized_field_depth(&mut fields, request_envelope)?;
-                Ok::<_, FlowError>(fields)
-            })
-            .catch_unwind()
-            .await;
+            let outcome = AssertUnwindSafe(async move { callback(callback_context, fields).await })
+                .catch_unwind()
+                .await
+                .map(|sanitized| {
+                    sanitized.and_then(|mut fields| {
+                        enforce_sanitized_field_depth(&mut fields, &context).map(|()| fields)
+                    })
+                });
             event = Arc::try_unwrap(context).unwrap_or_else(|context| (*context).clone());
             match outcome {
                 Ok(Ok(fields)) => event.apply_sanitize_fields(fields),
@@ -1990,19 +1989,21 @@ impl NemoRelayContextState {
 
 fn enforce_sanitized_field_depth(
     fields: &mut EventSanitizeFields,
-    request_envelope: bool,
+    event: &Event,
 ) -> crate::error::Result<()> {
+    let request_envelope = event.scope_type() == Some(ScopeType::Llm)
+        && event.scope_category() == Some(ScopeCategory::Start);
     let mut roots = match &mut fields.data {
         Some(Json::Object(entries)) if request_envelope => entries.values_mut().collect(),
         Some(data) => vec![data],
         None => Vec::new(),
     };
     roots.extend(&mut fields.metadata);
-    if let Some(profile) = &mut fields.category_profile {
-        roots.extend(&mut profile.tool_result_annotation);
-        roots.extend(profile.extra.values_mut());
-    }
-    enforce_json_depth(roots)
+    let payload_depth = enforce_json_depth(roots);
+    let profile_depth = fields.category_profile.as_mut().map_or(Ok(()), |profile| {
+        profile.enforce_json_depth(event.category_profile())
+    });
+    payload_depth.and(profile_depth)
 }
 
 fn validate_event_metadata_attributes(attributes: &BTreeMap<String, Json>) -> Result<(), String> {

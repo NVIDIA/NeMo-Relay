@@ -4,6 +4,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::api::event::PendingMarkSpec;
 
 fn nested(levels: usize) -> Json {
     (1..levels).fold(json!({"leaf": 1}), |value, level| {
@@ -120,4 +121,105 @@ fn enforcement_empties_rejected_values_without_recursion() {
     ];
     assert_rejected(outcome.enforce_json_depth());
     assert!(outcome.result.is_null() && outcome.pending_marks[0].data == Some(Json::Null));
+}
+
+#[test]
+fn pending_mark_profiles_are_checked_and_emptied() {
+    use crate::api::event::CategoryProfile;
+    let profiled = |profile: CategoryProfile| {
+        vec![
+            PendingMarkSpec::builder()
+                .name("profiled-mark")
+                .category_profile(profile)
+                .build(),
+        ]
+    };
+    let annotated = |annotation: Json| CategoryProfile {
+        tool_result_annotation: Some(annotation),
+        ..CategoryProfile::default()
+    };
+    let extra = |value: Json| CategoryProfile {
+        extra: [("nested".to_owned(), value)].into_iter().collect(),
+        ..CategoryProfile::default()
+    };
+    let very_deep = || (0..500_000).fold(json!(null), |value, _| Json::Array(vec![value]));
+    let request = || LlmRequest {
+        headers: serde_json::Map::new(),
+        content: json!({}),
+    };
+
+    for profile in [annotated, extra] {
+        let mut tool = ToolExecutionInterceptOutcome::new(json!(1));
+        tool.pending_marks = profiled(profile(nested(MAX_JSON_DEPTH)));
+        tool.enforce_json_depth().unwrap();
+        tool.pending_marks = profiled(profile(nested(MAX_JSON_DEPTH + 1)));
+        assert_rejected(tool.enforce_json_depth());
+        tool.pending_marks = profiled(profile(very_deep()));
+        assert_rejected(tool.enforce_json_depth());
+
+        let mut llm = LlmRequestInterceptOutcome::new(request(), None);
+        llm.pending_marks = profiled(profile(nested(MAX_JSON_DEPTH)));
+        llm.enforce_json_depth().unwrap();
+        llm.pending_marks = profiled(profile(nested(MAX_JSON_DEPTH + 1)));
+        assert_rejected(llm.enforce_json_depth());
+        llm.pending_marks = profiled(profile(very_deep()));
+        assert_rejected(llm.enforce_json_depth());
+    }
+}
+
+#[test]
+fn category_profiles_check_typed_annotations() {
+    use crate::api::event::CategoryProfile;
+    use crate::codec::request::{AnnotatedLlmRequest, ContentPart, Message, MessageContent};
+    use crate::codec::response::{AnnotatedLlmResponse, ResponseToolCall};
+    use std::sync::Arc;
+    let request = |value: Json| CategoryProfile {
+        annotated_request: Some(Arc::new(AnnotatedLlmRequest {
+            messages: vec![Message::User {
+                content: MessageContent::Parts(vec![ContentPart::ToolUse {
+                    id: "call".into(),
+                    name: "tool".into(),
+                    input: value,
+                    extra: serde_json::Map::new(),
+                }]),
+                name: None,
+            }],
+            ..AnnotatedLlmRequest::default()
+        })),
+        ..CategoryProfile::default()
+    };
+    let response = |arguments: Json, extra: Json| CategoryProfile {
+        annotated_response: Some(Arc::new(AnnotatedLlmResponse {
+            tool_calls: Some(vec![ResponseToolCall {
+                id: "call".into(),
+                name: "tool".into(),
+                arguments,
+            }]),
+            extra: [("nested".to_owned(), extra)].into_iter().collect(),
+            ..AnnotatedLlmResponse::default()
+        })),
+        ..CategoryProfile::default()
+    };
+    let very_deep = || (0..500_000).fold(json!(null), |value, _| Json::Array(vec![value]));
+
+    request(nested(MAX_JSON_DEPTH))
+        .enforce_json_depth(None)
+        .unwrap();
+    response(nested(MAX_JSON_DEPTH), nested(MAX_JSON_DEPTH))
+        .enforce_json_depth(None)
+        .unwrap();
+    for mut profile in [
+        request(nested(MAX_JSON_DEPTH + 1)),
+        response(nested(MAX_JSON_DEPTH + 1), json!({})),
+        response(json!({}), nested(MAX_JSON_DEPTH + 1)),
+        request(very_deep()),
+        response(very_deep(), very_deep()),
+    ] {
+        assert_rejected(profile.enforce_json_depth(None));
+    }
+
+    let mut unchanged = response(json!({}), nested(MAX_JSON_DEPTH + 1));
+    let accepted = unchanged.clone();
+    unchanged.enforce_json_depth(Some(&accepted)).unwrap();
+    assert_eq!(unchanged, accepted);
 }

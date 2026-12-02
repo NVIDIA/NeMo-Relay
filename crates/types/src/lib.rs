@@ -21,6 +21,7 @@ pub mod plugin;
 pub type Json = serde_json::Value;
 
 mod json;
+mod json_visit;
 #[doc(hidden)]
 pub use json::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH, enforce_json_depth, validate_json_depth};
 

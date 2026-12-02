@@ -1,15 +1,17 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::sync::Arc;
 use std::{mem, slice};
 
 use serde_json::map;
 
 use crate::Json;
-use crate::api::event::PendingMarkSpec;
+use crate::api::event::CategoryProfile;
 use crate::api::llm::{LlmRequest, LlmRequestInterceptOutcome};
 use crate::api::tool::{ToolExecutionInterceptOutcome, ToolExecutionResult};
 use crate::error::{FlowError, Result};
+use crate::json_visit::VisitJson;
 
 #[doc(hidden)]
 pub const MAX_JSON_DEPTH: usize = 128;
@@ -55,10 +57,12 @@ impl LlmRequestInterceptOutcome {
     pub fn enforce_json_depth(&mut self) -> Result<()> {
         self.request
             .validate_json_depth()
-            .and_then(|()| validate_json_depth(pending_mark_values(&self.pending_marks)))
+            .and_then(|()| validate_leaves(&self.pending_marks))
+            .and_then(|()| validate_leaves(&self.optimization_contributions))
             .inspect_err(|_| {
                 self.request.discard();
-                discard(pending_mark_values_mut(&mut self.pending_marks));
+                discard_leaves(&mut self.pending_marks);
+                discard_leaves(&mut self.optimization_contributions);
             })
     }
 }
@@ -66,32 +70,61 @@ impl LlmRequestInterceptOutcome {
 impl ToolExecutionResult {
     #[doc(hidden)]
     pub fn enforce_json_depth(&mut self) -> Result<()> {
-        enforce_json_depth([&mut self.result].into_iter().chain(&mut self.annotation))
+        enforce_leaves::<Self>(self)
     }
 }
 
 impl ToolExecutionInterceptOutcome {
     #[doc(hidden)]
     pub fn enforce_json_depth(&mut self) -> Result<()> {
-        enforce_json_depth(
-            [&mut self.result]
-                .into_iter()
-                .chain(&mut self.annotation)
-                .chain(pending_mark_values_mut(&mut self.pending_marks)),
-        )
+        enforce_leaves::<Self>(self)
     }
 }
 
-fn pending_mark_values(marks: &[PendingMarkSpec]) -> impl Iterator<Item = &Json> {
-    marks
-        .iter()
-        .flat_map(|mark| mark.data.iter().chain(&mark.metadata))
+impl CategoryProfile {
+    #[doc(hidden)]
+    pub fn enforce_json_depth(&mut self, accepted: Option<&Self>) -> Result<()> {
+        let request = self.annotated_request.take_if(|request| {
+            accepted
+                .and_then(|profile| profile.annotated_request.as_ref())
+                .is_some_and(|accepted| Arc::ptr_eq(request, accepted))
+        });
+        let response = self.annotated_response.take_if(|response| {
+            accepted
+                .and_then(|profile| profile.annotated_response.as_ref())
+                .is_some_and(|accepted| Arc::ptr_eq(response, accepted))
+        });
+        let checked = enforce_leaves::<Self>(self);
+        if request.is_some() {
+            self.annotated_request = request;
+        }
+        if response.is_some() {
+            self.annotated_response = response;
+        }
+        checked
+    }
 }
 
-fn pending_mark_values_mut(marks: &mut [PendingMarkSpec]) -> impl Iterator<Item = &mut Json> {
-    marks
-        .iter_mut()
-        .flat_map(|mark| mark.data.iter_mut().chain(&mut mark.metadata))
+fn enforce_leaves<T>(value: &mut T) -> Result<()>
+where
+    for<'a> &'a T: VisitJson<&'a Json>,
+    for<'a> &'a mut T: VisitJson<&'a mut Json>,
+{
+    validate_leaves(&*value).inspect_err(|_| discard_leaves(value))
+}
+
+fn validate_leaves<'a>(value: impl VisitJson<&'a Json>) -> Result<()> {
+    let mut checked = Ok(());
+    value.visit_json(&mut |leaf| {
+        if checked.is_ok() {
+            checked = validate_depth([leaf], 0);
+        }
+    });
+    checked
+}
+
+fn discard_leaves<'a>(value: impl VisitJson<&'a mut Json>) {
+    value.visit_json(&mut |leaf| drop_json_iteratively(mem::take(leaf)));
 }
 
 fn discard<'a>(values: impl IntoIterator<Item = &'a mut Json>) {
