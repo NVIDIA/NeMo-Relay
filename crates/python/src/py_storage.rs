@@ -60,23 +60,19 @@ impl PyStorageBackend {
     fn get_or_capture_task_locals(
         task_locals: &Mutex<Option<TaskLocals>>,
         py: Python<'_>,
-    ) -> Result<Option<TaskLocals>> {
+    ) -> Result<TaskLocals> {
         let mut guard = task_locals
             .lock()
             .map_err(|e| AdaptiveError::Internal(format!("task locals lock poisoned: {e}")))?;
 
         if let Some(locals) = guard.as_ref() {
-            return Ok(Some(locals.clone()));
+            return Ok(locals.clone());
         }
 
-        let current_locals = pyo3_async_runtimes::tokio::get_current_locals(py);
-        match current_locals {
-            Ok(locals) => {
-                *guard = Some(locals.clone());
-                Ok(Some(locals))
-            }
-            Err(_) => Ok(None),
-        }
+        let locals = pyo3_async_runtimes::tokio::get_current_locals(py)
+            .map_err(|e| AdaptiveError::Internal(format!("into_future: {e}")))?;
+        *guard = Some(locals.clone());
+        Ok(locals)
     }
 
     fn into_python_future(
@@ -84,20 +80,9 @@ impl PyStorageBackend {
         py: Python<'_>,
         coro: Bound<'_, PyAny>,
     ) -> Result<PyAsyncResult> {
-        match Self::get_or_capture_task_locals(task_locals, py)? {
-            Some(locals) => {
-                let fut =
-                    pyo3_async_runtimes::into_future_with_locals(&locals, coro).map_err(|e| {
-                        AdaptiveError::Internal(format!("into_future_with_locals: {e}"))
-                    })?;
-                Ok(Box::pin(fut))
-            }
-            None => {
-                let fut = pyo3_async_runtimes::tokio::into_future(coro)
-                    .map_err(|e| AdaptiveError::Internal(format!("into_future: {e}")))?;
-                Ok(Box::pin(fut))
-            }
-        }
+        let locals = Self::get_or_capture_task_locals(task_locals, py)?;
+        crate::py_callable::cancellable_future_with_locals(py, coro.unbind(), &locals)
+            .map_err(|e| AdaptiveError::Internal(format!("into_future_with_locals: {e}")))
     }
 }
 

@@ -1032,7 +1032,7 @@ impl PyPluginHostActivation {
     fn close<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let close_state = Arc::clone(&self.close_state);
         close_state.begin_close(false);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             close_state
                 .wait_for_close()
                 .await
@@ -1094,7 +1094,7 @@ fn initialize_py<'py>(
     let config: nemo_relay_plugin_host::dynamic::PluginHostConfig =
         serde_json::from_value(py_to_json(config)?)
             .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    crate::py_api::safe_future_into_py(py, async move {
         let activation = initialize(config, additional_plugins_toml.map(Into::into))
             .await
             .map_err(plugin_error_to_py_err)?;

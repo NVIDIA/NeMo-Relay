@@ -248,9 +248,13 @@ pub(crate) fn panic_message(panic: &(dyn std::any::Any + Send)) -> &str {
     }
 }
 
-fn safe_future_into_py<'py, F>(py: Python<'py>, future: F) -> PyResult<Bound<'py, PyAny>>
+pub(crate) fn safe_future_into_py<'py, F, T>(
+    py: Python<'py>,
+    future: F,
+) -> PyResult<Bound<'py, PyAny>>
 where
-    F: Future<Output = PyResult<Py<PyAny>>> + Send + 'static,
+    F: Future<Output = PyResult<T>> + Send + 'static,
+    T: for<'a> IntoPyObject<'a> + Send + 'static,
 {
     let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
     let event_loop = locals.event_loop(py).unbind();
@@ -296,7 +300,7 @@ where
                 "call_soon_threadsafe",
                 (SafeFutureCompleter {
                     future: completion_future,
-                    result: Some(result),
+                    result: Some(result.and_then(|value| value.into_py_any(py))),
                 },),
             );
         });
@@ -351,7 +355,7 @@ where
             .map_err(flow_error_to_py_err)?;
         return convert(py, result).map(|value| value.into_bound(py));
     }
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    safe_future_into_py(py, async move {
         let result = with_task_nested_publication_buffer(
             publication_buffer,
             with_task_publication_context(
@@ -1420,7 +1424,7 @@ fn llm_call_execute<'py>(
     let scope_stack = current_scope_stack_handle();
     let publication_context = py_callable::capture_python_publication_context();
     let publication_buffer = capture_nested_publication_buffer();
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    safe_future_into_py(py, async move {
         with_task_nested_publication_buffer(
             publication_buffer,
             with_task_publication_context(
@@ -1544,7 +1548,7 @@ fn llm_stream_call_execute<'py>(
     let stream_publication_context = publication_context.clone();
     let publication_buffer = capture_nested_publication_buffer();
     let stream_publication_buffer = publication_buffer.clone();
-    pyo3_async_runtimes::tokio::future_into_py(
+    safe_future_into_py(
         py,
         Box::pin(async move {
             with_task_nested_publication_buffer(

@@ -202,7 +202,7 @@ impl EventLoopFuture {
             let future = slot.take().ok_or_else(|| {
                 pyo3::exceptions::PyRuntimeError::new_err("stream future already completed")
             })?;
-            let fallback = pyo3_async_runtimes::tokio::future_into_py(py, future)?.unbind();
+            let fallback = crate::py_api::safe_future_into_py(py, future)?.unbind();
             *slot = Some(task_result(fallback.bind(py))?);
             self.fallback = Some(fallback);
         }
@@ -299,7 +299,7 @@ pub(crate) fn task_result(task: &Bound<'_, PyAny>) -> PyResult<PythonFuture> {
     )?;
     Ok(Box::pin(async move {
         receiver.await.map_err(|_| {
-            pyo3::exceptions::PyRuntimeError::new_err("Python stream task ended without a result")
+            pyo3::exceptions::PyRuntimeError::new_err("Python task ended without a result")
         })?
     }))
 }

@@ -157,10 +157,15 @@ struct ScheduledAwaitable {
     cancelled: bool,
 }
 
+struct ScheduledTask {
+    task: Py<PyAny>,
+    result: PyValueFuture,
+}
+
 #[pyclass]
 struct SchedulePythonAwaitable {
     awaitable: Option<Py<PyAny>>,
-    sender: Option<tokio::sync::oneshot::Sender<PyResult<Py<PyAny>>>>,
+    sender: Option<tokio::sync::oneshot::Sender<PyResult<ScheduledTask>>>,
     scheduled: Arc<Mutex<ScheduledAwaitable>>,
 }
 
@@ -195,6 +200,9 @@ impl SchedulePythonAwaitable {
             }
         }
 
+        let result = result.and_then(|task| {
+            crate::py_async::task_result(task.bind(py)).map(|result| ScheduledTask { task, result })
+        });
         if let Some(sender) = self.sender.take() {
             let _ = sender.send(result);
         }
@@ -221,7 +229,7 @@ fn schedule_python_awaitable(
     awaitable: Py<PyAny>,
     task_locals: &TaskLocals,
 ) -> PyResult<(
-    tokio::sync::oneshot::Receiver<PyResult<Py<PyAny>>>,
+    tokio::sync::oneshot::Receiver<PyResult<ScheduledTask>>,
     Arc<Mutex<ScheduledAwaitable>>,
 )> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -275,28 +283,19 @@ fn cancel_python_task(
     Ok(())
 }
 
-fn cancellable_future_with_locals(
+pub(crate) fn cancellable_future_with_locals(
     py: Python<'_>,
     result: Py<PyAny>,
     task_locals: &TaskLocals,
 ) -> FlowResult<PyValueFuture> {
     let (receiver, scheduled) = schedule_python_awaitable(py, result, task_locals)
         .map_err(|error| FlowError::Internal(error.to_string()))?;
-    let task_locals = task_locals.clone();
     let inner = async move {
-        let task = receiver
+        receiver
             .await
-            .map_err(|_| PyRuntimeError::new_err("Python awaitable scheduling was cancelled"))??;
-        Python::attach(|py| {
-            let task = task.into_bound(py);
-            if crate::py_async::on_event_loop(py, &task_locals.event_loop(py)) {
-                crate::py_async::task_result(&task)
-            } else {
-                pyo3_async_runtimes::into_future_with_locals(&task_locals, task)
-                    .map(|future| Box::pin(future) as PyValueFuture)
-            }
-        })?
-        .await
+            .map_err(|_| PyRuntimeError::new_err("Python awaitable scheduling was cancelled"))??
+            .result
+            .await
     };
     Ok(Box::pin(CancellablePyFuture {
         inner: Box::pin(inner),
@@ -346,12 +345,13 @@ fn split_json_or_future_with_locals(
     let bound = result.bind(py);
     if bound.getattr("__await__").is_ok() {
         reject_awaitable_from_sync_caller(bound)?;
-        let future: PyValueFuture = match task_locals {
+        let future = match task_locals {
             Some(locals) => cancellable_future_with_locals(py, result, locals)?,
-            None => Box::pin(
-                pyo3_async_runtimes::tokio::into_future(result.into_bound(py))
-                    .map_err(|error| FlowError::Internal(error.to_string()))?,
-            ),
+            None => {
+                let locals = pyo3_async_runtimes::tokio::get_current_locals(py)
+                    .map_err(|error| FlowError::Internal(error.to_string()))?;
+                cancellable_future_with_locals(py, result, &locals)?
+            }
         };
         Ok(Err(future))
     } else {
@@ -759,7 +759,7 @@ fn next_async_iter_coro(async_iter: &Arc<Py<PyAny>>) -> FlowResult<Option<Py<PyA
     })
 }
 
-async fn schedule_async_iter_task(coro: Py<PyAny>) -> FlowResult<Py<PyAny>> {
+async fn schedule_async_iter_task(coro: Py<PyAny>) -> FlowResult<ScheduledTask> {
     let receiver = Python::attach(|py| {
         let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
         schedule_python_awaitable(py, coro, &locals).map(|(receiver, _)| receiver)
@@ -791,19 +791,8 @@ enum AsyncIterTaskResult {
     Cancelled(PyErr),
 }
 
-async fn await_async_iter_task_result(task: Py<PyAny>) -> FlowResult<AsyncIterTaskResult> {
-    let future = Python::attach(|py| {
-        let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
-        if crate::py_async::on_event_loop(py, &locals.event_loop(py)) {
-            crate::py_async::task_result(task.bind(py))
-        } else {
-            pyo3_async_runtimes::tokio::into_future(task.into_bound(py))
-                .map(|future| Box::pin(future) as PyValueFuture)
-        }
-    })
-    .map_err(|e| FlowError::Internal(e.to_string()))?;
-
-    match future.await {
+async fn await_async_iter_task_result(result: PyValueFuture) -> FlowResult<AsyncIterTaskResult> {
+    match result.await {
         Ok(result) => Python::attach(|py| {
             py_to_json(result.bind(py))
                 .map(AsyncIterTaskResult::Item)
@@ -826,8 +815,8 @@ async fn await_async_iter_task_result(task: Py<PyAny>) -> FlowResult<AsyncIterTa
 }
 
 #[cfg(test)]
-async fn await_async_iter_task(task: Py<PyAny>) -> FlowResult<Option<Json>> {
-    match await_async_iter_task_result(task).await? {
+async fn await_async_iter_task(result: PyValueFuture) -> FlowResult<Option<Json>> {
+    match await_async_iter_task_result(result).await? {
         AsyncIterTaskResult::Item(value) => Ok(Some(value)),
         AsyncIterTaskResult::End => Ok(None),
         AsyncIterTaskResult::Cancelled(error) => Err(python_callback_error(error)),
@@ -836,7 +825,7 @@ async fn await_async_iter_task(task: Py<PyAny>) -> FlowResult<Option<Json>> {
 
 #[cfg(test)]
 async fn await_async_iter_value(coro: Py<PyAny>) -> FlowResult<Option<Json>> {
-    await_async_iter_task(schedule_async_iter_task(coro).await?).await
+    await_async_iter_task(schedule_async_iter_task(coro).await?.result).await
 }
 
 async fn close_async_iter(async_iter: &Arc<Py<PyAny>>) -> FlowResult<()> {
@@ -848,18 +837,9 @@ async fn close_async_iter(async_iter: &Arc<Py<PyAny>>) -> FlowResult<()> {
             .map_err(|error| FlowError::Internal(error.to_string()))
     });
     let close = close?;
-    let task = schedule_async_iter_task(close).await?;
-    let future = Python::attach(|py| {
-        let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
-        if crate::py_async::on_event_loop(py, &locals.event_loop(py)) {
-            crate::py_async::task_result(task.bind(py))
-        } else {
-            pyo3_async_runtimes::tokio::into_future(task.into_bound(py))
-                .map(|future| Box::pin(future) as PyValueFuture)
-        }
-    })
-    .map_err(|error| FlowError::Internal(error.to_string()))?;
-    future
+    schedule_async_iter_task(close)
+        .await?
+        .result
         .await
         .map_err(|error| FlowError::Internal(error.to_string()))?;
     Ok(())
@@ -935,9 +915,8 @@ async fn forward_async_iter(
         let next_value = match next_async_iter_coro(&async_iter) {
             Ok(None) => break Ok(()),
             Ok(Some(coro)) => match schedule_async_iter_task(coro).await {
-                Ok(task) => {
-                    let task_for_future = Python::attach(|py| task.clone_ref(py));
-                    let mut next_value = Box::pin(await_async_iter_task_result(task_for_future));
+                Ok(ScheduledTask { task, result }) => {
+                    let mut next_value = Box::pin(await_async_iter_task_result(result));
                     tokio::select! {
                         _ = cancel.changed() => {
                             let _ = cancel_async_iter_task(&task);
@@ -1311,7 +1290,7 @@ impl PyToolNextFn {
         let next = self.inner.clone();
         let context = isolated_python_continuation_context(py, &self.context)?;
         let json_args = py_to_json(args)?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             let result = context
                 .invoke(move || next(json_args))
                 .await
@@ -1334,7 +1313,7 @@ impl PyLlmNextFn {
     fn __call__<'py>(&self, py: Python<'py>, request: PyLLMRequest) -> PyResult<Bound<'py, PyAny>> {
         let next = self.inner.clone();
         let context = isolated_python_continuation_context(py, &self.context)?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::py_api::safe_future_into_py(py, async move {
             let result = context
                 .invoke(move || next(request.inner))
                 .await
@@ -1357,7 +1336,7 @@ impl PyLlmStreamNextFn {
     fn __call__<'py>(&self, py: Python<'py>, request: PyLLMRequest) -> PyResult<Bound<'py, PyAny>> {
         let next = self.inner.clone();
         let context = isolated_python_continuation_context(py, &self.context)?;
-        pyo3_async_runtimes::tokio::future_into_py(
+        crate::py_api::safe_future_into_py(
             py,
             Box::pin(async move {
                 let rust_stream = context
