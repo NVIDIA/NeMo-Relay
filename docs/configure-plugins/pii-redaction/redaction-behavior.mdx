@@ -104,8 +104,9 @@ recording copy for the start event. Both request documents exclude transport
 headers. Use a legacy header policy to target those headers.
 
 When the CLI gateway or daemon records the final model response on the
-enclosing turn, response targets cause the turn to reuse the sanitized LLM
-payload. If Relay omits that payload, it still records the turn boundary.
+enclosing turn, it reuses the sanitized LLM payload with both targeted
+response selectors and builtin response actions. If Relay omits that
+payload, it still records the turn boundary.
 With request targets, Relay omits the prompt copied from the provider request
 on an implicit CLI turn start. The LLM start event carries the sanitized
 request. Prompts from explicit harness hooks are separate turn or mark data and
