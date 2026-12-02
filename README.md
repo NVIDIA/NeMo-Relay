@@ -43,6 +43,10 @@ agent stack you already have.
 - An interactive terminal for the setup wizard and plugin editor.
 - A trusted Git repository where the agent can inspect files or make changes.
 
+For custom Codex providers, complete the
+[provider setup](https://docs.nvidia.com/nemo/relay/dev/getting-started/quick-start/codex#prerequisites)
+before continuing.
+
 ### Set Up With Your Coding Agent
 
 Your coding agent can guide installation and your first recorded session.
