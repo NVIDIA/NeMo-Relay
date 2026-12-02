@@ -4731,7 +4731,7 @@ async fn custom_upstream_routes_apply_managed_or_passthrough_auth_policy() {
                     let request = Request::get(format!("{path}?client_version=0.163.0"))
                         .header("authorization", token)
                         .header("chatgpt-account-id", "test-account")
-                        .body(Body::empty())
+                        .body(Body::from("{}"))
                         .unwrap();
                     let wire_headers = request.headers().clone();
                     let prepared = prepare_gateway_request(

@@ -70,13 +70,21 @@ pub(super) async fn prepare_gateway_request(
     let body_bytes = axum::body::to_bytes(body, config.max_passthrough_body_bytes)
         .await
         .map_err(passthrough_body_error)?;
-    let request_json = request_body_for_observability(
+    let parsed = request_body_for_observability(
         &body_bytes,
         &parts.headers,
         config.max_passthrough_body_bytes,
     )
-    .and_then(|body| serde_json::from_slice::<Value>(&body).ok())
-    .unwrap_or(Value::Null);
+    .map(|body| serde_json::from_slice::<Value>(&body));
+    let request_json = match parsed {
+        Some(Ok(request_json)) => request_json,
+        Some(Err(error)) if provider.provider_surface().is_some() => {
+            return Err(CliError::InvalidPayload(format!(
+                "request body is not valid JSON: {error}"
+            )));
+        }
+        Some(Err(_)) | None => Value::Null,
+    };
     let path_and_query = provider_path_and_query(provider_path, parts.uri.query());
     // Agent-implied routing first, so an existing harness override keeps its exact behavior; a
     // request that names its own upstream is consulted only when nothing else claimed the route.

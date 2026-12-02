@@ -1311,8 +1311,9 @@ impl LlmResponseCodec for OpenAIResponsesCodec {
             };
             Ok(raw)
         };
-        let raw = decode()
-            .map_err(|e| FlowError::Internal(format!("OpenAI Responses response decode: {e}")))?;
+        let raw = decode().map_err(|e| {
+            FlowError::InvalidArgument(format!("OpenAI Responses response decode: {e}"))
+        })?;
 
         let (content_parts, tool_calls) = collect_output_parts(raw.output.as_deref());
         let message = crate::response::message_from_content_parts(content_parts)
@@ -1400,10 +1401,7 @@ impl LlmCodec for OpenAIResponsesCodec {
     }
 
     fn decode(&self, request: &LlmRequest) -> Result<AnnotatedLlmRequest> {
-        let obj = request
-            .content
-            .as_object()
-            .ok_or_else(|| FlowError::Internal("request content is not an object".into()))?;
+        let obj = super::request_object(request)?;
         let input = obj.get("input").ok_or_else(|| {
             FlowError::InvalidArgument("OpenAI Responses request is missing input".into())
         })?;
@@ -1557,10 +1555,7 @@ impl LlmCodec for OpenAIResponsesCodec {
         mut original: LlmRequest,
         baseline: &AnnotatedLlmRequest,
     ) -> Result<LlmRequest> {
-        let obj = original
-            .content
-            .as_object_mut()
-            .ok_or_else(|| FlowError::Internal("original content is not an object".into()))?;
+        let obj = super::original_object(&mut original)?;
         patch_responses_messages(obj, annotated, baseline)?;
         patch_responses_model_and_params(obj, annotated, baseline)?;
         patch_responses_tools(obj, annotated, baseline)?;
