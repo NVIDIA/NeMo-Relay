@@ -4433,16 +4433,23 @@ describe('LLM application execution context', () => {
   }
   it('rejects invalid contexts before calling the provider and ignores inherited properties', async () => {
     const { typedLlmExecute } = require('../dist/typed.js');
-    for (const value of [[], { unknown: 1 }, { data: null }, { data: [] }, { data: { huge: 'x'.repeat(16384) } }]) {
-      await assert.rejects(
-        typedLlmExecute('invalid', request, () => assert.fail('provider ran'), identity, { executionContext: value }),
-      );
-    }
+    const schema = 'LLM execution context does not match ApplicationExecutionContext JSON Schema';
     let supplied = {};
     for (let i = 0; i < 2000; i++) supplied = { child: supplied };
-    await assert.rejects(
-      typedLlmExecute('deep', request, () => assert.fail('provider ran'), identity, { executionContext: supplied }),
-    );
+    for (const [value, message] of [
+      [[], schema],
+      [{ unknown: 1 }, schema],
+      [{ data: {}, extra: 1 }, schema],
+      [{ data: null }, schema],
+      [{ data: [] }, schema],
+      [{ data: { huge: 'x'.repeat(16384) } }, 'LLM execution context exceeds 16384 serialized bytes'],
+      [supplied, 'LLM execution context exceeds 64 container levels (root object is level 1)'],
+    ]) {
+      await assert.rejects(
+        typedLlmExecute('invalid', request, () => assert.fail('provider ran'), identity, { executionContext: value }),
+        { message },
+      );
+    }
     registerLlmExecutionIntercept('application-own-context', 1, async (request, context, next) => {
       assert.deepEqual(context.executionContext, { data: { own: true } });
       return next(request);
@@ -4519,7 +4526,7 @@ describe('LLM context Unicode integrity', () => {
           typedLlmExecute('invalid-unicode', request, () => assert.fail('provider ran'), identity, {
             executionContext: { data },
           }),
-          /unpaired UTF-16 surrogate/,
+          /valid UTF-16/,
         );
       }
       assert.equal(middlewareCalls, 0);

@@ -1056,37 +1056,43 @@ describe('Tool intercepts', () => {
     try {
       const cyclic = {};
       cyclic.self = cyclic;
-      for (const context of [
-        [],
-        'text',
-        1,
-        true,
-        { host_approval: {} },
-        { unexpected: true },
-        { data: null },
-        { data: [] },
-        { data: 'text' },
-        { data: true },
-        { data: { value: 'x'.repeat(16384) } },
-        { data: { sparse: new Array(1_000_001) } },
-        { data: cyclic },
+      const schema = 'tool execution context does not match ApplicationExecutionContext JSON Schema';
+      const tooLarge = 'tool execution context exceeds 16384 serialized bytes';
+      const tooDeep = 'tool execution context exceeds 64 container levels (root object is level 1)';
+      for (const [context, message] of [
+        [[], schema],
+        ['text', schema],
+        [1, schema],
+        [true, schema],
+        [{ host_approval: {} }, schema],
+        [{ unexpected: true }, schema],
+        [{ data: {}, extra: 1 }, schema],
+        [{ data: null }, schema],
+        [{ data: [] }, schema],
+        [{ data: 'text' }, schema],
+        [{ data: true }, schema],
+        [{ data: { value: 'x'.repeat(16384) } }, tooLarge],
+        [{ data: { sparse: new Array(1_000_001) } }, tooLarge],
+        [{ data: cyclic }, tooDeep],
       ]) {
-        await assert.rejects(async () =>
-          toolCallExecuteAsync(
-            'invalid_context',
-            {},
-            () => {
-              calls++;
-              return { result: null };
-            },
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            context,
-          ),
+        await assert.rejects(
+          async () =>
+            toolCallExecuteAsync(
+              'invalid_context',
+              {},
+              () => {
+                calls++;
+                return { result: null };
+              },
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              context,
+            ),
+          { message },
         );
       }
       assert.equal(calls, 0);
@@ -1128,12 +1134,12 @@ describe('Tool intercepts', () => {
       for (let index = 0; index < 62; index++) value = [value];
       await execute({ data: { value } });
       callbackCalls.length = 0;
-      for (const supplied of [
-        { data: { value: boundary.data.value + 'x' } },
-        { data: { value: '\0'.repeat(3_000) } },
-        { data: { value: [value] } },
+      for (const [supplied, message] of [
+        [{ data: { value: boundary.data.value + 'x' } }, 'tool execution context exceeds 16384 serialized bytes'],
+        [{ data: { value: '\0'.repeat(3_000) } }, 'tool execution context exceeds 16384 serialized bytes'],
+        [{ data: { value: [value] } }, 'tool execution context exceeds 64 container levels (root object is level 1)'],
       ]) {
-        await assert.rejects(async () => execute(supplied), /16384|nesting depth/);
+        await assert.rejects(async () => execute(supplied), { message });
         assert.deepEqual(callbackCalls, []);
       }
       const ordinaryArguments = { value: 'x'.repeat(20_000) };
