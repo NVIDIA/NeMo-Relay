@@ -8,7 +8,10 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import operator
-from typing import TYPE_CHECKING, Annotated, Any, cast
+import sys
+from functools import partial
+from types import ModuleType
+from typing import TYPE_CHECKING, Annotated, Any, Union, cast
 from uuid import uuid4
 
 import pytest
@@ -481,6 +484,188 @@ def test_create_tool_node_preserves_selective_error_handling(
             unhandled_graph.invoke(unhandled_input)
 
     assert handled_result["messages"][-1].status == "error"
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize(
+    "handler_kind",
+    [
+        "single",
+        "union",
+        "typing_union",
+        "bound",
+        "untyped",
+        "broad",
+        "typed_partial",
+        "untyped_partial",
+        "positional_partial",
+        "unresolved_return",
+        "instance",
+        "partial_instance",
+        "typed_unresolved_return",
+        "unresolved_keyword",
+        "uninspectable",
+        "self_parameter",
+        "cls_parameter",
+        "bound_self_parameter",
+        pytest.param(
+            "deferred_annotations",
+            marks=pytest.mark.skipif(sys.version_info < (3, 14), reason="Requires Python 3.14 deferred annotations"),
+        ),
+    ],
+)
+@pytest.mark.parametrize("error_type", [ValueError, KeyError, RuntimeError])
+def test_create_tool_node_preserves_callable_error_handling(
+    use_async: bool,
+    handler_kind: str,
+    error_type: type[Exception],
+) -> None:
+    from langchain_core.messages import AIMessage
+    from langchain_core.tools import tool
+    from langgraph.graph import END, START, StateGraph
+
+    from nemo_relay.integrations.langgraph import create_tool_node
+
+    calls: list[Exception] = []
+
+    def handle_value_error(error: ValueError) -> str:
+        calls.append(error)
+        return f"handled: {error}"
+
+    def handle_union(error: ValueError | KeyError) -> str:
+        calls.append(error)
+        return f"handled: {error}"
+
+    def handle_typing_union(error: Union[ValueError, KeyError]) -> str:
+        calls.append(error)
+        return f"handled: {error}"
+
+    class Handler:
+        Error = ValueError
+
+        def handle(self, error: Error) -> str:
+            return handle_value_error(error)
+
+        def __call__(self, error: Error, *, prefix: str = "handled") -> str:
+            calls.append(error)
+            return f"{prefix}: {error}"
+
+        def named_self(owner, self: ValueError, context=None) -> str:
+            return handle_value_error(self)
+
+    def handle_untyped(error) -> str:
+        calls.append(error)
+        return f"handled: {error}"
+
+    def handle_exception(error: Exception) -> str:
+        calls.append(error)
+        return f"handled: {error}"
+
+    def format_typed(error: ValueError, *, prefix: str) -> str:
+        calls.append(error)
+        return f"{prefix}: {error}"
+
+    def format_untyped(error, *, prefix: str) -> str:
+        calls.append(error)
+        return f"{prefix}: {error}"
+
+    def format_positional(prefix: str, error: ValueError) -> str:
+        calls.append(error)
+        return f"{prefix}: {error}"
+
+    def handle_unresolved_return(error):
+        return handle_untyped(error)
+
+    handle_unresolved_return.__annotations__["return"] = "UnknownErrorResult"
+
+    def handle_typed_unresolved_return(error: ValueError) -> str:
+        return handle_value_error(error)
+
+    handle_typed_unresolved_return.__annotations__["return"] = "UnknownErrorResult"
+
+    def handle_unresolved_keyword(error: ValueError, *, context=None) -> str:
+        return handle_value_error(error)
+
+    handle_unresolved_keyword.__annotations__["context"] = "UnknownContext"
+
+    def handle_self(self: ValueError, context=None) -> str:
+        return handle_value_error(self)
+
+    def handle_cls(cls: ValueError, context=None) -> str:
+        return handle_value_error(cls)
+
+    handlers = {
+        "single": handle_value_error,
+        "union": handle_union,
+        "typing_union": handle_typing_union,
+        "bound": Handler().handle,
+        "untyped": handle_untyped,
+        "broad": handle_exception,
+        "typed_partial": partial(format_typed, prefix="handled"),
+        "untyped_partial": partial(format_untyped, prefix="handled"),
+        "positional_partial": partial(format_positional, "handled"),
+        "unresolved_return": handle_unresolved_return,
+        "instance": Handler(),
+        "partial_instance": partial(Handler(), prefix="handled"),
+        "typed_unresolved_return": handle_typed_unresolved_return,
+        "unresolved_keyword": handle_unresolved_keyword,
+        "uninspectable": str,
+        "self_parameter": handle_self,
+        "cls_parameter": handle_cls,
+        "bound_self_parameter": Handler().named_self,
+    }
+    if handler_kind == "deferred_annotations":
+        module = ModuleType("deferred_error_policy")
+        module.__dict__["calls"] = calls
+        exec(
+            compile(
+                "from typing import TYPE_CHECKING\n"
+                "if TYPE_CHECKING:\n"
+                "    from collections.abc import Iterator as ErrorResult\n"
+                "def handler(error: ValueError) -> ErrorResult:\n"
+                "    calls.append(error)\n"
+                "    return f'handled: {error}'\n",
+                "<deferred_error_policy>",
+                "exec",
+                dont_inherit=True,
+            ),
+            module.__dict__,
+        )
+        handlers[handler_kind] = module.handler
+    error = error_type("tool failure")
+
+    @tool
+    def fail() -> str:
+        """Raise an error to exercise a callable error policy."""
+        raise error
+
+    builder = StateGraph(ToolNodeState)
+    builder.add_node("tools", create_tool_node([fail], handle_tool_errors=handlers[handler_kind]))
+    builder.add_edge(START, "tools")
+    builder.add_edge("tools", END)
+    graph = builder.compile()
+    graph_input = {
+        "offset": 0,
+        "messages": [AIMessage(content="", tool_calls=[{"name": "fail", "args": {}, "id": "call-fail"}])],
+    }
+
+    def invoke():
+        return asyncio.run(graph.ainvoke(graph_input)) if use_async else graph.invoke(graph_input)
+
+    handled = (
+        handler_kind in {"untyped", "broad", "untyped_partial", "unresolved_return", "uninspectable"}
+        or error_type is ValueError
+        or (handler_kind in {"union", "typing_union"} and error_type is KeyError)
+    )
+    if handled:
+        message = invoke()["messages"][-1]
+        assert message.status == "error"
+        assert message.content == (str(error) if handler_kind == "uninspectable" else f"handled: {error}")
+        assert calls == ([] if handler_kind == "uninspectable" else [error])
+    else:
+        with pytest.raises(error_type, match="tool failure"):
+            invoke()
+        assert calls == []
 
 
 @pytest.mark.parametrize("use_async", [False, True])
