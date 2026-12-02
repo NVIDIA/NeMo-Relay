@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct AnnotatedLlmResponse &#123;\n    pub id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub model: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub message: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../nemo-relay-types/codec/request/enum-messagecontent\">MessageContent</a>&gt;,\n    pub reasoning_parts: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../nemo-relay-types/codec/response/enum-reasoningpart\">ReasoningPart</a>&gt;,\n    pub tool_calls: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../nemo-relay-types/codec/response/struct-responsetoolcall\">ResponseToolCall</a>&gt;&gt;,\n    pub finish_reason: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../nemo-relay-types/codec/response/enum-finishreason\">FinishReason</a>&gt;,\n    pub usage: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-usage\">Usage</a>&gt;,\n    pub optimization_summary: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>&gt;,\n    pub api_specific: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../nemo-relay-types/codec/response/enum-apispecificresponse\">ApiSpecificResponse</a>&gt;,\n    pub extra: <a href=\"struct-map\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n&#125;"}} /></pre>
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct AnnotatedLlmResponse &#123;\n    pub id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub model: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub message: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;MessageContent&gt;,\n    pub reasoning_parts: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;ReasoningPart&gt;,\n    pub tool_calls: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;ResponseToolCall&gt;&gt;,\n    pub finish_reason: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;FinishReason&gt;,\n    pub usage: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-usage\">Usage</a>&gt;,\n    pub optimization_summary: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>&gt;,\n    pub api_specific: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;ApiSpecificResponse&gt;,\n    pub extra: <a href=\"struct-map\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n&#125;"}} /></pre>
 
 Structured view of an LLM response, produced by a response codec from raw JSON API output.
 
@@ -28,7 +28,7 @@ The model that actually served the request (may differ from requested model).
 
 ### `message: Option<MessageContent>`
 
-The assistant's response content, reusing [`MessageContent`](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent) from request types.
+The assistant's response content, reusing [`MessageContent`] from request types.
 
 ### `reasoning_parts: Vec<ReasoningPart>`
 
@@ -38,7 +38,7 @@ Ordered disclosed reasoning and summaries. The separate wire name preserves hist
 
 Tool calls requested by the model, normalized across APIs.
 
-Uses [`ResponseToolCall`](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-responsetoolcall) (arguments as [`Json`](/reference/api/rust-library-reference/nemo-relay-plugin/type-json)) NOT the request-side `ToolCall` (arguments as `String`).
+Uses [`ResponseToolCall`] (arguments as [`Json`](/reference/api/rust-library-reference/nemo-relay-plugin/type-json)) NOT the request-side `ToolCall` (arguments as `String`).
 
 ### `finish_reason: Option<FinishReason>`
 
@@ -68,7 +68,7 @@ Catch-all for unmodeled top-level fields, ensuring lossless round-trip.
 
 #### `output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn output(&amp;self) -&gt; <a href=\"../nemo-relay-types/codec/content/struct-messageview\">MessageView</a>&lt;'_&gt;"}} /></pre>
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn output(&amp;self) -&gt; MessageView&lt;'_&gt;"}} /></pre>
 
 Inspect current normalized content followed by separate tool calls.
 
