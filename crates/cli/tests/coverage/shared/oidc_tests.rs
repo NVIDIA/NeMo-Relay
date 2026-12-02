@@ -1601,7 +1601,10 @@ async fn an_unanswered_browser_sign_in_times_out() {
         )),
         "{error}"
     );
-    assert!(error.contains("run the login again"), "{error}");
+    assert!(
+        error.contains("run the login again with --callback-port set to the port in that URI"),
+        "{error}"
+    );
 }
 async fn pasted_sign_in_error(client: &OidcClient, redirect: &str) -> String {
     let printed = |_: &str| false;
