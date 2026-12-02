@@ -1,5 +1,6 @@
 ---
-title: "Scopes"
+title: "NeMo Relay Scopes"
+sidebar-title: "Scopes"
 description: "Understand scope hierarchy, lifetime, cleanup, and concurrent isolation."
 position: 1
 ---
@@ -13,8 +14,8 @@ isolation.
 
 ## Why Scopes Exist
 
-Scopes track where work belongs in NeMo Relay. Every tool call, LLM call, and
-mark event attaches to a scope hierarchy.
+Scopes track where work belongs in NeMo Relay. Every tool call, large language
+model (LLM) call, and mark event attaches to a scope hierarchy.
 
 That hierarchy lets the runtime:
 
@@ -49,6 +50,11 @@ That hierarchy determines:
 - Scope-local middleware visibility
 - Scope-local subscriber visibility
 
+An explicit parent sets the event parent UUID. Otherwise an active managed
+event is the parent, and if there is none, the visible stack top is. An
+explicit parent that is not on the current stack does not bring that handle's
+local middleware or subscribers onto the current stack.
+
 ## Scope Types
 
 NeMo Relay includes standard scope types for common runtime semantics, including:
@@ -74,8 +80,9 @@ These scope behaviors define how root, child, and scope-local runtime state inte
 
 ### Root Scope
 
-A root scope is always present. Other scopes are pushed beneath that root as
-work becomes more specific.
+A root scope is always present. A fresh stack starts with an implicit Agent
+scope named `root`. Other scopes are pushed beneath that root as work becomes
+more specific.
 
 ### Parent-Child Relationships
 
@@ -85,13 +92,26 @@ calls then attach beneath the active scope.
 ### Scope Lifetimes
 
 Scopes have explicit lifetime boundaries. A scope starts when it becomes active
-and ends when it is popped or closed.
+and ends when it is popped or closed. Popping a scope that is visible but not
+the top returns `InvalidArgument`. An unknown UUID returns `NotFound`. Removing
+the only root returns `InvalidArgument`. None of those rejections removes a
+stack entry. Python records `OK` after normal completion and `ERROR` for
+`Exception` and `asyncio.CancelledError`, rethrows that failure, and pops in
+`finally` only after push returned a handle. Node.js `withScope` pops after the
+callback settles. A pop failure replaces a successful result. A callback
+failure stays the primary result, and a later pop failure is recorded
+separately.
 
 ### Replay Timestamps
 
 You can pass timestamps to scope push and pop operations to replay events.
-Python `datetime` values must include a time zone. Agent Trajectory Observability
-Format (ATOF) events keep the supplied timestamp.
+Python accepts `datetime` values, converts them to UTC, raises `TypeError` for
+any other value, and raises `ValueError` for a naive datetime. Node.js
+`pushScope` and `popScope` timestamps are finite safe-integer Unix microseconds
+in the runtime range. An omitted start time is the current UTC time. An
+explicit end time is stored unchanged. An omitted end time is the later of the
+current UTC time and one microsecond after `started_at`. Agent Trajectory
+Observability Format (ATOF) events keep the supplied timestamp.
 
 OpenTelemetry traces and logs encode timestamps as unsigned 64-bit nanoseconds
 since the Unix epoch. Their supported range is `1970-01-01T00:00:00Z` through
@@ -170,7 +190,12 @@ unit of work whose starting payload matters semantically.
 Use scope `output` when the scope itself produces a meaningful semantic result.
 
 Those payloads live on the emitted events rather than on the scope handle
-itself.
+itself. Data stored on the scope handle is not used when the event input is
+omitted. When the end metadata and the handle metadata are both objects, the
+end metadata shallow-merges over the handle metadata: matching keys replace the
+base value, including nested values. If only one is present, that value is
+kept. If both are present and either is not an object, the end metadata
+replaces the handle metadata.
 
 ## Context Isolation
 
@@ -199,26 +224,20 @@ Otherwise:
 
 ## Reuse an Existing Logical Trace
 
-Reuse or propagate the active scope stack when detached work should continue the
-same logical request or agent trace.
+Reuse the active scope stack when sequential work on this process should
+continue the same logical request or agent trace.
 
 Use this when:
 
-- Worker events should appear under the same parent request
-- Scope-local middleware from the parent should still apply
-- Subscribers should observe one continuous execution tree
+- Worker events should appear under the same parent on this process
+- Scope-local middleware and subscribers from the parent should still apply on
+  this local stack
+- Subscribers should observe one continuous local execution tree
 
-## Start a Fresh Isolated Context
+## Fork Concurrent Work
 
-Create and bind a fresh stack when detached work should be independent.
-
-Use this when:
-
-- The worker is a separate job rather than part of the parent trace
-- The boundary cannot safely carry a native stack handle
-- You want a clean root scope with isolated scope-local registrations
-
-### Fork Concurrent Work
+Fork the active stack when concurrent branches should stay in the same trace.
+Each branch needs its own copy.
 
 Use Python's `fork_scope_stack()` or Node.js's `forkScopeStack()` to copy the
 active local stack before starting concurrent work. Each copy retains the
@@ -311,6 +330,19 @@ changing the current binding; use `withScopeStack()` instead.
 
 </Tab>
 </Tabs>
+
+## Start a Fresh Isolated Context
+
+Create and bind a fresh stack when detached work should be its own trace.
+
+Use this when:
+
+- The worker is a separate job rather than part of the parent trace
+- You want a clean root scope with isolated scope-local registrations
+
+If the boundary cannot carry a native stack handle and the work belongs to the
+same trace, carry propagation context. Refer to
+[Cross-Process Propagation](#cross-process-propagation).
 
 ## Cross-Process Propagation
 
@@ -425,6 +457,15 @@ Use the binding's JSON helpers at the transport boundary: Rust
 `context.ToJSON()` and `PropagationContextFromJSON(...)`, or Node.js
 `propagationContextToJson(...)` and `propagationContextFromJson(...)`. The
 helpers validate the version and UUIDs before a context is imported.
+
+JSON import validates, then normalizes. JSON export validates and serializes a
+normalized copy. Normalization drops `tracestate` when `traceparent` is absent.
+Versions other than 1 are rejected, as are parent or root UUIDs whose last
+eight bytes are all zero. `to_traceparent` returns `InvalidArgument` when there
+is no valid imported traceparent and no `root_uuid`. A rooted import represents
+the supplied root as an Agent and adds an `Unknown` synthetic parent only when
+`parent_uuid` differs from `root_uuid`. Those synthetic handles do not emit
+lifecycle events.
 
 ## Inspect the Visible Stack
 
