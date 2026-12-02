@@ -1686,7 +1686,8 @@ fn gen_ai_projection_reads_usage_from_manual_llm_output() {
                 "prompt_tokens": 42,
                 "completion_tokens": 7,
                 "total_tokens": 49,
-                "cache_read_tokens": 5
+                "cache_read_tokens": 5,
+                "cache_write_tokens": 3
             },
             "openclaw": {"outcome": "completed"}
         })),
@@ -1697,7 +1698,37 @@ fn gen_ai_projection_reads_usage_from_manual_llm_output() {
     assert_eq!(attributes["gen_ai.usage.input_tokens"], "42");
     assert_eq!(attributes["gen_ai.usage.output_tokens"], "7");
     assert_eq!(attributes["gen_ai.usage.cache_read.input_tokens"], "5");
+    assert_eq!(attributes["gen_ai.usage.cache_write.input_tokens"], "3");
     assert!(!attributes.contains_key("gen_ai.output.messages"));
+}
+
+#[test]
+fn gen_ai_projection_adds_anthropic_cache_counts_to_manual_input_tokens() {
+    // Without a declared API shape, an Anthropic provider's prompt count excludes
+    // cache reads and writes, as on the normalized path.
+    let event = make_scope_event_with_profile(
+        ScopeCategory::End,
+        Uuid::now_v7(),
+        None,
+        "anthropic",
+        ScopeType::Llm,
+        Some(json!({
+            "role": "assistant",
+            "usage": {
+                "input_tokens": 10,
+                "output_tokens": 2,
+                "cache_read_input_tokens": 5,
+                "cache_creation_input_tokens": 3
+            }
+        })),
+        None,
+    );
+
+    let attributes = attr_map(&crate::test_support::otel_genai::end_attributes(&event));
+    assert_eq!(attributes["gen_ai.usage.input_tokens"], "18");
+    assert_eq!(attributes["gen_ai.usage.output_tokens"], "2");
+    assert_eq!(attributes["gen_ai.usage.cache_read.input_tokens"], "5");
+    assert_eq!(attributes["gen_ai.usage.cache_write.input_tokens"], "3");
 }
 
 #[test]
