@@ -68,6 +68,7 @@ fn aliases() -> HashMap<String, SessionAlias> {
         SessionAlias::new(
             "parent".into(),
             "child".into(),
+            AgentKind::Codex,
             json!({ "alias_metadata": true }),
         ),
     )])
@@ -519,7 +520,12 @@ fn route_cleanup_preserves_a_replacement_alias() {
     let mut alignment = SessionAlignmentState::default();
     alignment.insert_alias(
         "child".into(),
-        SessionAlias::new("original-parent".into(), "child".into(), json!({})),
+        SessionAlias::new(
+            "original-parent".into(),
+            "child".into(),
+            AgentKind::Codex,
+            json!({}),
+        ),
     );
     let (_, cleanup) = alignment.prepare_route(NormalizedEvent::AgentEnded(session_event(
         "child",
@@ -529,6 +535,7 @@ fn route_cleanup_preserves_a_replacement_alias() {
     let replacement = SessionAlias::new(
         "replacement-parent".into(),
         "child".into(),
+        AgentKind::Codex,
         json!({ "generation": 2 }),
     );
     alignment.insert_alias("child".into(), replacement.clone());
@@ -542,7 +549,7 @@ async fn route_cleanup_removes_pending_descendants_of_an_ended_aliased_session()
     let mut alignment = SessionAlignmentState::default();
     alignment.insert_alias(
         "child".into(),
-        SessionAlias::new("parent".into(), "child".into(), json!({})),
+        SessionAlias::new("parent".into(), "child".into(), AgentKind::Codex, json!({})),
     );
     let mut descendant_start = NormalizedEvent::AgentStarted(SessionEvent {
         session_id: "grandchild".into(),
@@ -631,7 +638,12 @@ fn agent_cleanup_preserves_an_alias_created_after_routing() {
     let mut alignment = SessionAlignmentState::default();
     alignment.insert_alias(
         "original-child".into(),
-        SessionAlias::new("ending-parent".into(), "original-child".into(), json!({})),
+        SessionAlias::new(
+            "ending-parent".into(),
+            "original-child".into(),
+            AgentKind::Codex,
+            json!({}),
+        ),
     );
     let (_, cleanup) = alignment.prepare_route(NormalizedEvent::AgentEnded(session_event(
         "ending-parent",
@@ -641,6 +653,7 @@ fn agent_cleanup_preserves_an_alias_created_after_routing() {
     let replacement = SessionAlias::new(
         "replacement-parent".into(),
         "original-child".into(),
+        AgentKind::Codex,
         json!({ "generation": 2 }),
     );
     alignment.insert_alias("original-child".into(), replacement.clone());
@@ -918,4 +931,40 @@ fn event_metadata(event: &NormalizedEvent) -> &Value {
         NormalizedEvent::LlmHint(event) => &event.metadata,
         NormalizedEvent::ToolStarted(event) | NormalizedEvent::ToolEnded(event) => &event.metadata,
     }
+}
+
+#[test]
+fn finished_children_expire_stay_bounded_and_yield_to_new_routes() {
+    let mut alias = SessionAlias::new("parent".into(), "child".into(), AgentKind::Codex, json!({}));
+    alias.set_authenticated_owner(Some("owner".into()));
+    let mut alignment = SessionAlignmentState::default();
+    alignment.insert_alias("child".into(), alias.clone());
+    alignment.clear_for_ended_subagent("parent", "child");
+
+    assert!(alignment.alias_for_session("child").is_none());
+    assert!(alignment.is_finished_child("child", Some("owner"), AgentKind::Codex));
+    assert!(alignment.is_finished_child("child", None, AgentKind::Codex));
+    assert!(!alignment.is_finished_child("child", Some("another-owner"), AgentKind::Codex));
+    assert!(!alignment.is_finished_child("child", Some("owner"), AgentKind::ClaudeCode));
+    assert!(!alignment.is_finished_child_at(
+        "child",
+        Some("owner"),
+        AgentKind::Codex,
+        Instant::now() + FINISHED_CHILD_RETENTION
+    ));
+
+    alignment.insert_alias("child".into(), alias.clone());
+    assert!(!alignment.is_finished_child("child", None, AgentKind::Codex));
+
+    let newest = format!("child-{FINISHED_CHILD_CAPACITY}");
+    for index in 0..=FINISHED_CHILD_CAPACITY {
+        alignment.finish_child(format!("child-{index}"), alias.clone());
+    }
+    assert_eq!(alignment.finished_children.len(), FINISHED_CHILD_CAPACITY);
+    assert!(alignment.is_finished_child(&newest, None, AgentKind::Codex));
+
+    alignment.forget_finished_child(&newest);
+    assert!(!alignment.is_finished_child(&newest, None, AgentKind::Codex));
+    alignment.clear();
+    assert!(alignment.finished_children.is_empty());
 }

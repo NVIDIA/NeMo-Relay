@@ -17,6 +17,7 @@ use crate::configuration::SessionConfig;
 use crate::error::CliError;
 use crate::events::{AgentKind, NormalizedEvent, SessionEvent};
 
+use super::completion::{ChildCompletion, CompletionCache};
 use super::{
     AuthenticatedOwners, AuthenticatedReservations, LlmGatewayStart, Session, SessionActivity,
     SessionActivityGuard, ToolArgumentTransform,
@@ -33,12 +34,32 @@ pub(super) struct InFlightSession {
     activity: Option<SessionActivityGuard>,
     gateway_preparing: Option<Arc<std::sync::Mutex<std::collections::HashSet<String>>>>,
     gateway_call_owner: Option<Option<String>>,
-    alias_recovery: Option<SubagentAliasRecovery>,
+    subagent_closures: Option<SubagentClosures>,
 }
 
-struct SubagentAliasRecovery {
+struct SubagentClosures {
     alignment: Arc<Mutex<SessionAlignmentState>>,
+    completions: Arc<Mutex<CompletionCache>>,
+    owner: Option<String>,
+    agent_kind: AgentKind,
     tracked_identifiers: Vec<String>,
+}
+
+impl SubagentClosures {
+    async fn remember(&self, session_id: &str, closed: &[String], ended: Option<&str>) {
+        let mut completions = self.completions.lock().await;
+        for identifier in closed
+            .iter()
+            .filter(|identifier| ended != Some(identifier.as_str()))
+        {
+            completions.record_closed_child(
+                self.owner.as_deref(),
+                session_id,
+                self.agent_kind,
+                identifier,
+            );
+        }
+    }
 }
 
 impl InFlightSession {
@@ -57,7 +78,7 @@ impl InFlightSession {
             activity: Some(activity),
             gateway_preparing: None,
             gateway_call_owner: None,
-            alias_recovery: None,
+            subagent_closures: None,
         }
     }
 
@@ -74,25 +95,37 @@ impl InFlightSession {
         in_flight
     }
 
-    pub(super) fn track_subagent_aliases(&mut self, alignment: &Arc<Mutex<SessionAlignmentState>>) {
+    pub(super) fn track_subagent_closures(
+        &mut self,
+        alignment: &Arc<Mutex<SessionAlignmentState>>,
+        completions: &Arc<Mutex<CompletionCache>>,
+        owner: Option<&str>,
+        agent_kind: AgentKind,
+    ) {
         let session = self.session_mut();
-        let tracked_identifiers = session
+        let tracked_identifiers: Vec<String> = session
             .subagents
             .keys()
             .chain(session.retiring_subagents.keys())
             .cloned()
             .collect();
-        self.alias_recovery = Some(SubagentAliasRecovery {
+        if tracked_identifiers.is_empty() {
+            return;
+        }
+        self.subagent_closures = Some(SubagentClosures {
             alignment: Arc::clone(alignment),
+            completions: Arc::clone(completions),
+            owner: owner.map(str::to_owned),
+            agent_kind,
             tracked_identifiers,
         });
     }
 
-    pub(super) fn closed_subagent_identifiers(&self) -> Vec<String> {
-        let (Some(session), Some(recovery)) = (&self.session, &self.alias_recovery) else {
+    fn closed_subagent_identifiers(&self) -> Vec<String> {
+        let (Some(session), Some(closures)) = (&self.session, &self.subagent_closures) else {
             return Vec::new();
         };
-        recovery
+        closures
             .tracked_identifiers
             .iter()
             .filter(|identifier| {
@@ -101,6 +134,16 @@ impl InFlightSession {
             })
             .cloned()
             .collect()
+    }
+
+    pub(super) async fn remember_closed_subagents(&mut self, ended: Option<&str>) -> Vec<String> {
+        let closed = self.closed_subagent_identifiers();
+        if let Some(closures) = &self.subagent_closures
+            && !closed.is_empty()
+        {
+            closures.remember(&self.session_id, &closed, ended).await;
+        }
+        closed
     }
 
     pub(super) fn gateway_call_prepared(&mut self, owner: Option<String>) {
@@ -158,12 +201,18 @@ impl InFlightSession {
 impl Drop for InFlightSession {
     fn drop(&mut self) {
         let closed_subagent_identifiers = self.closed_subagent_identifiers();
-        let alias_recovery = self.alias_recovery.take();
+        let subagent_closures = self.subagent_closures.take();
         let Some(mut session) = self.session.take() else {
             return;
         };
         if let Some(owner) = self.gateway_call_owner.take() {
             session.touch_subagent_activity(owner.as_deref());
+            if owner
+                .as_deref()
+                .is_none_or(|id| session.subagents.contains_key(id))
+            {
+                session.touch_activity();
+            }
             session.finish_gateway_call(owner.as_deref());
         }
         let preparing = self.gateway_preparing.take();
@@ -181,10 +230,13 @@ impl Drop for InFlightSession {
                     .remove(&session_id);
             }
             drop(directory);
-            if let Some(recovery) = alias_recovery
+            if let Some(closures) = subagent_closures
                 && !closed_subagent_identifiers.is_empty()
             {
-                let mut alignment = recovery.alignment.lock().await;
+                closures
+                    .remember(&session_id, &closed_subagent_identifiers, None)
+                    .await;
+                let mut alignment = closures.alignment.lock().await;
                 for identifier in closed_subagent_identifiers {
                     alignment.clear_for_ended_subagent(&session_id, &identifier);
                 }
@@ -216,12 +268,18 @@ impl<'a> AuthenticatedRouting<'a> {
     }
 }
 
+struct Dispatch {
+    result: Result<Option<SubscriberDelivery>, CliError>,
+    leaves_record: bool,
+    ends_session: bool,
+}
+
 pub(super) struct SessionEventApplier<'a> {
     sessions: &'a Arc<Mutex<HashMap<String, Session>>>,
     alignment: &'a Arc<Mutex<SessionAlignmentState>>,
     activity: &'a SessionActivity,
     config: SessionConfig,
-    completions: &'a Arc<Mutex<super::completion::CompletionCache>>,
+    completions: &'a Arc<Mutex<CompletionCache>>,
     owner: Option<&'a str>,
 }
 
@@ -242,7 +300,7 @@ impl<'a> SessionEventApplier<'a> {
         sessions: &'a Arc<Mutex<HashMap<String, Session>>>,
         alignment: &'a Arc<Mutex<SessionAlignmentState>>,
         activity: &'a SessionActivity,
-        completions: &'a Arc<Mutex<super::completion::CompletionCache>>,
+        completions: &'a Arc<Mutex<CompletionCache>>,
         owner: Option<&'a str>,
         config: SessionConfig,
     ) -> Self {
@@ -253,6 +311,47 @@ impl<'a> SessionEventApplier<'a> {
             config,
             completions,
             owner,
+        }
+    }
+
+    async fn is_finished_child_session(&self, session: &Session, agent_kind: AgentKind) -> bool {
+        session.is_empty()
+            && self.alignment.lock().await.is_finished_child(
+                &session.session_id,
+                self.owner,
+                agent_kind,
+            )
+    }
+
+    async fn dispatch(
+        session: &mut Session,
+        event: NormalizedEvent,
+        child: Option<&str>,
+        child_completion: Option<ChildCompletion>,
+        finished_child: bool,
+    ) -> Dispatch {
+        if let (Some(ChildCompletion::Closed), Some(child)) = (&child_completion, child) {
+            session.recall_finished_subagent(child);
+        }
+        // Finished children may deliver delayed hooks, including the hint preceding Stop.
+        // Divert the entire event before it can revive a parent turn or refresh the idle clock.
+        let live = child.is_some_and(|id| session.subagents.contains_key(id));
+        let finished = finished_child
+            || (matches!(child_completion, Some(ChildCompletion::Ended)) && !live)
+            || session.has_finished_child(&event, child);
+        if !finished {
+            let ends_session = matches!(event, NormalizedEvent::AgentEnded(_));
+            return Dispatch {
+                result: session.apply(event).await,
+                leaves_record: true,
+                ends_session,
+            };
+        }
+        let leaves_record = !matches!(event, NormalizedEvent::ToolEnded(_));
+        Dispatch {
+            result: session.apply_finished_child(event).await,
+            leaves_record,
+            ends_session: false,
         }
     }
 
@@ -276,16 +375,13 @@ impl<'a> SessionEventApplier<'a> {
             });
         }
         let completion_key = super::completion::completion_key(&event, self.owner);
-        let child_completion_key = super::completion::completed_child_key(&event, self.owner);
+        let child = super::completion::hook_child(&event);
         let is_completion = super::completion::is_completion(&event);
-        {
+        let child_completion = {
             let mut completions = self.completions.lock().await;
             if completion_key
                 .as_ref()
                 .is_some_and(|key| completions.contains(key))
-                || child_completion_key
-                    .as_ref()
-                    .is_some_and(|key| completions.contains(key))
             {
                 return Ok(AppliedSessionEvent {
                     error: None,
@@ -295,11 +391,15 @@ impl<'a> SessionEventApplier<'a> {
                     activity,
                 });
             }
-        }
+            child.as_deref().and_then(|child| {
+                completions.child_completion(self.owner, session_id, event_kind, child)
+            })
+        };
         let session = {
             let mut sessions = self.sessions.lock().await;
             sessions.remove(session_id)
         };
+        let created = session.is_none();
         let session = session.unwrap_or_else(|| {
             Session::new(session_id.to_string(), event_kind, self.config.clone())
         });
@@ -316,22 +416,42 @@ impl<'a> SessionEventApplier<'a> {
         {
             in_flight.session_mut().agent_kind = event_kind;
         }
-        in_flight.track_subagent_aliases(self.alignment);
-        let result = in_flight.session_mut().apply(event).await;
+        let finished_child = self
+            .is_finished_child_session(in_flight.session_mut(), event_kind)
+            .await;
+        in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
+        let ended_child = ended_subagent(&event, completion_key.is_some());
+        let held = in_flight.session_mut().holds_only_gateway_calls();
+        let Dispatch {
+            result,
+            leaves_record,
+            ends_session,
+        } = Self::dispatch(
+            in_flight.session_mut(),
+            event,
+            child.as_deref(),
+            child_completion,
+            finished_child,
+        )
+        .await;
         let closed_subagents = in_flight
-            .closed_subagent_identifiers()
+            .remember_closed_subagents(ended_child.as_deref().filter(|_| result.is_ok()))
+            .await
             .into_iter()
             .map(|identifier| (session_id.to_string(), identifier))
             .collect();
         let (outcome, error) = match result {
             Ok(subscriber_delivery) => {
-                if is_completion && let Some(key) = completion_key {
+                if is_completion
+                    && leaves_record
+                    && let Some(key) = completion_key
+                {
                     self.completions.lock().await.record(key);
                 }
                 let session = in_flight.session_mut();
                 (
                     Some((
-                        session.is_empty(),
+                        session.discard_after_hook(ends_session && !held),
                         subscriber_delivery,
                         session.take_tool_argument_transform(),
                     )),
@@ -340,7 +460,11 @@ impl<'a> SessionEventApplier<'a> {
             }
             Err(error) => (None, Some(error)),
         };
-        let (session_gate, activity) = if outcome.as_ref().is_some_and(|(empty, _, _)| *empty) {
+        let empty = match &outcome {
+            Some((empty, _, _)) => *empty,
+            None => created && in_flight.session_mut().is_empty(),
+        };
+        let (session_gate, activity) = if empty {
             in_flight.discard()
         } else {
             in_flight.restore().await
@@ -355,10 +479,26 @@ impl<'a> SessionEventApplier<'a> {
     }
 }
 
+fn ended_subagent(event: &NormalizedEvent, recorded: bool) -> Option<String> {
+    match event {
+        NormalizedEvent::SubagentEnded(ended) if recorded => Some(ended.subagent_id.clone()),
+        _ => None,
+    }
+}
+
 pub(super) fn apply_start_alias(start: &mut LlmGatewayStart, alias: &SessionAlias) {
     start.session_id = Some(alias.parent_session_id.clone());
     start.subagent_id = Some(alias.subagent_id.clone());
     start.metadata = merge_metadata(start.metadata.clone(), alias.metadata());
+}
+
+fn release_adopted_child_session(sessions: &mut HashMap<String, Session>, child_session_id: &str) {
+    if !sessions
+        .get(child_session_id)
+        .is_some_and(Session::holds_only_gateway_calls)
+    {
+        sessions.remove(child_session_id);
+    }
 }
 
 pub(super) async fn queue_or_promote_child_start(
@@ -402,7 +542,7 @@ pub(super) async fn queue_or_promote_child_start(
         )
         .await?;
     } else {
-        sessions.remove(&child_session_id);
+        release_adopted_child_session(sessions, &child_session_id);
         alignment_state.insert_pending(child_session_id, pending);
     }
     Ok(true)
@@ -452,7 +592,7 @@ pub(super) async fn promote_pending_subagent(
     {
         return Ok(None);
     }
-    sessions.remove(&child_session_id);
+    release_adopted_child_session(sessions, &child_session_id);
     let parent_session_id = pending.parent_session_id().to_string();
     if !parent_owner_matches(
         authenticated,

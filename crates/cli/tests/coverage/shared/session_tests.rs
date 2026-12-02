@@ -56,6 +56,9 @@ mod claude_activity;
 #[path = "claude_activity_export_tests.rs"]
 mod claude_activity_export;
 
+#[path = "finished_subagent_tests.rs"]
+mod finished_subagent;
+
 impl SessionManager {
     pub(crate) async fn test_gateway_call_context(
         &self,
@@ -2820,6 +2823,7 @@ fn apply_start_alias_overrides_conflicting_subagent_id() {
     let alias = SessionAlias::new(
         "parent-session".into(),
         "child-session".into(),
+        AgentKind::Codex,
         json!({ "alias": "metadata" }),
     );
 
@@ -2941,7 +2945,7 @@ async fn gateway_response_bookkeeping_preserves_parent_output_and_child_tool_hin
         }
         manager.alignment.lock().await.insert_alias(
             "child-session".into(),
-            SessionAlias::new(root_id.into(), "worker".into(), json!({})),
+            SessionAlias::new(root_id.into(), "worker".into(), AgentKind::Codex, json!({})),
         );
         let mut aliased_response = child_response.clone();
         aliased_response["output"][0]["call_id"] = json!("aliased-tool");
@@ -3441,7 +3445,6 @@ async fn delayed_worker_cleanup_preserves_reused_worker() {
             finish_delayed_completion_request(&manager, &original).await;
             let after_original = delayed_completion_snapshot(&manager, "worker-reuse").await;
             // The old request still releases its reservation in the original session.
-            expected.last_activity = session_now();
             expected.active_gateway_calls -= 1;
             *expected.active_worker_calls.get_mut("worker").unwrap() -= 1;
             SESSION_CLOCK_OVERRIDE.with(|clock| clock.set(clock.get() + Duration::from_secs(1)));

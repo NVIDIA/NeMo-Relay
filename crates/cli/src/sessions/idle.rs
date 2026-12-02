@@ -13,6 +13,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 use crate::agents::shared::alignment::SessionAlignmentState;
 use crate::error::CliError;
 
+use super::completion::CompletionCache;
 use super::{
     InFlightSession, Session, SessionActivity, SessionActivityGuard, SessionGates, session_gate,
 };
@@ -43,6 +44,7 @@ pub(super) struct IdleSessionCleanup<'a> {
     session_gates: &'a SessionGates,
     authenticated_owners: &'a Arc<Mutex<HashMap<String, String>>>,
     alignment: &'a Arc<Mutex<SessionAlignmentState>>,
+    completions: &'a Arc<Mutex<CompletionCache>>,
     activity: &'a SessionActivity,
 }
 
@@ -52,6 +54,7 @@ impl<'a> IdleSessionCleanup<'a> {
         session_gates: &'a SessionGates,
         authenticated_owners: &'a Arc<Mutex<HashMap<String, String>>>,
         alignment: &'a Arc<Mutex<SessionAlignmentState>>,
+        completions: &'a Arc<Mutex<CompletionCache>>,
         activity: &'a SessionActivity,
     ) -> Self {
         Self {
@@ -59,6 +62,7 @@ impl<'a> IdleSessionCleanup<'a> {
             session_gates,
             authenticated_owners,
             alignment,
+            completions,
             activity,
         }
     }
@@ -225,7 +229,19 @@ impl IdleSessionCleanup<'_> {
                 session_gate,
                 activity,
             );
-            in_flight.track_subagent_aliases(alignment);
+            let owner = self
+                .authenticated_owners
+                .lock()
+                .await
+                .get(&session_id)
+                .cloned();
+            let agent_kind = in_flight.session_mut().agent_kind;
+            in_flight.track_subagent_closures(
+                alignment,
+                self.completions,
+                owner.as_deref(),
+                agent_kind,
+            );
             let session = in_flight.session_mut();
             let stack = session.scope_stack.clone();
             match TASK_SCOPE_STACK
@@ -256,7 +272,7 @@ impl IdleSessionCleanup<'_> {
                 }
             }
             let empty = session.is_empty();
-            let closed_subagent_ids = in_flight.closed_subagent_identifiers();
+            let closed_subagent_ids = in_flight.remember_closed_subagents(None).await;
             let (session_gate, activity) = if empty {
                 released_owner_ids.insert(session_id.clone());
                 in_flight.discard()

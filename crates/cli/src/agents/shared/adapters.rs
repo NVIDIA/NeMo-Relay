@@ -10,6 +10,7 @@ pub(crate) mod pi;
 
 pub(crate) const SKILL_LOAD_SOURCE_KEY: &str = "skill_load_source";
 pub(crate) const SKILL_LOAD_SOURCE_PROMPT_EXPANSION: &str = "prompt_expansion";
+pub(crate) const HOOK_SUBAGENT_ID_KEY: &str = "hook_subagent_id";
 
 use axum::http::HeaderMap;
 use nemo_relay_runtime::api::scope::COMPACTION_EVENT_NAME;
@@ -654,12 +655,18 @@ fn common_session_event_with_fallback(
     fallback_session_id: &str,
 ) -> SessionEvent {
     let event_name = event_name(payload, extractor);
+    let mut metadata = metadata(payload, headers, kind, &event_name, extractor);
+    if let Some(object) = metadata.as_object_mut()
+        && let Some(subagent_id) = extractor.subagent_id(payload, headers)
+    {
+        object.insert(HOOK_SUBAGENT_ID_KEY.into(), json!(subagent_id));
+    }
     SessionEvent {
         session_id: session_id_with_fallback(payload, headers, extractor, fallback_session_id),
         agent_kind: kind,
-        event_name: event_name.clone(),
+        event_name,
         payload: payload.clone(),
-        metadata: metadata(payload, headers, kind, &event_name, extractor),
+        metadata,
     }
 }
 
