@@ -2728,6 +2728,7 @@ async def test_llm_application_context_isolated_snapshot_and_nested_calls(stream
         ({"data": {}, "extra": 1}, _CONTEXT_SCHEMA_MISMATCH),
         ({"data": None}, _CONTEXT_SCHEMA_MISMATCH),
         ({"data": []}, _CONTEXT_SCHEMA_MISMATCH),
+        ({"data": {"value": "\ud800"}}, _CONTEXT_SCHEMA_MISMATCH),
         ({"data": {"huge": "x" * 16384}}, "LLM execution context exceeds 16384 serialized bytes"),
     ],
 )

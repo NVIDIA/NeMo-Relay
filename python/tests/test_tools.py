@@ -10,7 +10,7 @@ import json
 import traceback
 import warnings
 from collections import UserDict, UserList
-from collections.abc import Awaitable, Iterator, Mapping, ValuesView
+from collections.abc import Awaitable, Callable, Iterator, Mapping, ValuesView
 from dataclasses import InitVar, dataclass
 from typing import Final, Never, cast
 from uuid import uuid4
@@ -28,6 +28,7 @@ from nemo_relay import (
     ScopeEvent,
     ScopeType,
     ToolAttributes,
+    ToolExecutionContext,
     ToolExecutionInterceptOutcome,
     ToolExecutionResult,
     ToolHandle,
@@ -1077,6 +1078,66 @@ class TestToolIntercepts:
                 {},
                 lambda arguments: calls.append(arguments) or ToolExecutionResult(arguments),
                 execution_context={"data": {"value": invalid}},
+            )
+        assert calls == []
+
+    async def test_context_conversion_copies_python_values_as_json(self) -> None:
+        @dataclass
+        class Point:
+            x: int
+
+        seen: list[ApplicationExecutionContext | None] = []
+
+        async def observing(
+            context: ToolExecutionContext,
+            next_call: Callable[[Json], Awaitable[ToolExecutionResult[Json]]],
+        ) -> ToolExecutionInterceptOutcome:
+            seen.append(context.execution_context)
+            downstream = await next_call(context.args)
+            return ToolExecutionInterceptOutcome(downstream.result)
+
+        escaped = '"\\\b\f\n\r\t'
+        intercepts.register_tool_execution("py_context_python_values", 1, observing)
+        try:
+            await tools.execute(
+                "python-values-context",
+                {},
+                lambda arguments: ToolExecutionResult(arguments),
+                execution_context={
+                    "data": {
+                        "number": 1.5,
+                        "escaped": escaped,
+                        "set": {1},
+                        "frozenset": frozenset({2}),
+                        "dataclass": Point(3),
+                    }
+                },
+            )
+        finally:
+            assert intercepts.deregister_tool_execution("py_context_python_values")
+        assert seen == [
+            {"data": {"number": 1.5, "escaped": escaped, "set": [1], "frozenset": [2], "dataclass": {"x": 3}}}
+        ]
+
+    @pytest.mark.parametrize(
+        "invalid",
+        [
+            pytest.param({"value": "\ud800"}, id="unpaired-surrogate-value"),
+            pytest.param({"\udc00": 1}, id="unpaired-surrogate-key"),
+            pytest.param({1: "value"}, id="non-string-key"),
+            pytest.param({"value": 2**70}, id="large-integer"),
+            pytest.param({"value": object()}, id="unsupported-type"),
+            pytest.param({"value": _DataclassWithInitVar(1, 2)}, id="dataclass-init-var"),
+        ],
+    )
+    async def test_context_conversion_refuses_non_json_values(self, invalid: object) -> None:
+        calls: list[Json] = []
+        with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
+            await tools.execute(
+                "non-json-context",
+                {},
+                lambda arguments: calls.append(arguments) or ToolExecutionResult(arguments),
+                execution_context={"data": invalid},
             )
         assert calls == []
 

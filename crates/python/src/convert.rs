@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use nemo_relay_types::api::{llm, tool};
 use nemo_relay_types::error::FlowError;
 use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
-use pyo3::exceptions::{PyKeyError, PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyKeyError, PyRuntimeError, PyUnicodeEncodeError, PyValueError};
 use pyo3::types::{
     PyBool, PyByteArray, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyMapping, PySequence,
     PySet, PyString,
@@ -304,7 +304,13 @@ impl<E: ContextError> ContextSnapshot<E> {
         if let Ok(text) = value.cast::<PyString>() {
             // Check character length before creating a UTF-8 representation.
             self.validate_length(value.len()?)?;
-            let text = text.to_cow()?;
+            let text = text.to_cow().map_err(|error| {
+                if error.is_instance_of::<PyUnicodeEncodeError>(value.py()) {
+                    context_error(E::INVALID_SCHEMA)
+                } else {
+                    error
+                }
+            })?;
             self.charge(2)?;
             for character in text.chars() {
                 let encoded_bytes = match character {
