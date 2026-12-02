@@ -196,6 +196,38 @@ Use `[components.config.profiles.local]` or `[components.config.local]`:
 | `allow_network` | Boolean | Unset | Network access setting for a runtime-provided backend. |
 | `max_latency_ms` | Nonnegative integer | Unset | Target latency budget in milliseconds. |
 
+To select an installed provider, use the backend identifier it accepts. This
+example selects a provider registered by the host for the name `fixture`:
+
+```toml
+version = 1
+
+[[components]]
+kind = "pii_redaction"
+enabled = true
+
+[[components.config.profiles]]
+mode = "local_model"
+
+[components.config.profiles.local]
+backend = "fixture"
+```
+
+The Rust host chooses how to register the provider. Inside its
+`register_local_backend_provider` callback, it can call
+`register_local_llm_edits(&config, ctx, detector.clone())` to delegate managed
+LLM editing to Relay. The detector receives `LocalDocument::Request` or
+`LocalDocument::Response` and the codec-normalized JSON document. Request
+documents exclude transport headers. The detector returns exact RFC 6901
+pointers to string leaves and the complete replacement string for each leaf.
+An empty map accepts the document. A detector error, invalid edit, or missing
+codec editing capability omits the governed payload and annotation.
+
+The helper respects the configured input and output flags and priority.
+Providers can still register their own callbacks, including for tools and marks.
+Callback registration is a Rust host API. Applications using language bindings
+can select a host-installed provider through the same configuration.
+
 Refer to [Available Backends](/configure-plugins/pii-redaction/about#available-backends)
 for runtime availability and the current local-model implementation status.
 
