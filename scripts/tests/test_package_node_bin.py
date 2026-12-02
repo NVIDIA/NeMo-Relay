@@ -56,6 +56,22 @@ class PackageNodeBinTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "typesVersions"):
             PACKAGE_NODE_BIN.metapackage_files(ROOT / "crates" / "node", manifest)
 
+    def test_metapackage_files_reject_map_sources_outside_ts(self) -> None:
+        manifest = {
+            "main": "dist/index.js",
+            "types": "dist/index.d.ts",
+            "exports": {".": {"types": "./dist/index.d.ts", "default": "./dist/index.js"}},
+            "typesVersions": {"*": {}},
+        }
+        for source in ("../../outside.ts", "/outside.ts", "../dist/index.js"):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as temporary:
+                node_dir = Path(temporary)
+                (node_dir / "dist").mkdir()
+                for module in ("index", "codecs", "diagnostics_query_contract", "native_load"):
+                    (node_dir / f"dist/{module}.js.map").write_text(json.dumps({"version": 3, "sources": [source]}))
+                with self.assertRaisesRegex(ValueError, "outside ts/"):
+                    PACKAGE_NODE_BIN.metapackage_files(node_dir, manifest)
+
     def test_builds_metapackage_and_linux_native_package(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)

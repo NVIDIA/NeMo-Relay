@@ -101,7 +101,11 @@ def metapackage_files(node_dir: Path, manifest: dict[str, object]) -> list[str]:
     files.update(source_maps)
     for source_map in source_maps:
         sources: list[str] = json.loads((node_dir / source_map).read_bytes())["sources"]
-        files.update(posixpath.normpath(posixpath.join(posixpath.dirname(source_map), source)) for source in sources)
+        for source in sources:
+            package_path = posixpath.normpath(posixpath.join(posixpath.dirname(source_map), source))
+            if not package_path.startswith("ts/"):
+                raise ValueError(f"Node source map {source_map} lists source outside ts/: {source}")
+            files.add(package_path)
     return sorted(files)
 
 
