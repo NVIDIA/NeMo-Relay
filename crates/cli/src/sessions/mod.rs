@@ -2257,14 +2257,15 @@ impl Session {
         ))
     }
 
-    fn recall_finished_subagent(&mut self, id: &str) -> bool {
-        !self.subagents.contains_key(id)
-            && !self.retiring_subagents.contains_key(id)
-            && self.completed_subagents.insert(id.to_owned())
+    fn recall_finished_subagent(&mut self, id: &str) {
+        if !self.subagents.contains_key(id) && !self.retiring_subagents.contains_key(id) {
+            self.completed_subagents.insert(id.to_owned());
+        }
     }
 
     fn recall_background_subagent(&mut self, id: &str) {
-        if self.recall_finished_subagent(id) {
+        self.recall_finished_subagent(id);
+        if self.completed_subagents.contains(id) {
             self.background_subagents.insert(id.to_owned());
         }
     }
@@ -2377,13 +2378,8 @@ impl Session {
         &mut self,
         event: NormalizedEvent,
     ) -> Result<Option<SubscriberDelivery>, CliError> {
-        let event = match event {
-            NormalizedEvent::ToolStarted(event) => event,
-            NormalizedEvent::SubagentEnded(event) => {
-                self.background_subagents.remove(&event.subagent_id);
-                return Ok(None);
-            }
-            _ => return Ok(None),
+        let NormalizedEvent::ToolStarted(event) = event else {
+            return Ok(None);
         };
         if self
             .recovered_tool_completions
@@ -3186,9 +3182,22 @@ impl Session {
                 .await;
         }
         self.turn_end_reported = true;
+        let running: Vec<String> = self.subagents.keys().cloned().collect();
+        let ended = self.end_root_turn(event).await;
+        self.background_subagents.extend(
+            running
+                .into_iter()
+                .filter(|id| !self.subagents.contains_key(id)),
+        );
+        ended
+    }
+
+    async fn end_root_turn(
+        &mut self,
+        event: SessionEvent,
+    ) -> Result<Option<SubscriberDelivery>, CliError> {
         if !self.root_turn.is_open() {
-            let (closed, turn_delivery) = self.close_turn_for_reason("closed_by_turn_end").await?;
-            self.background_subagents.extend(closed);
+            let (_, turn_delivery) = self.close_turn_for_reason("closed_by_turn_end").await?;
             if self.agent_kind != AgentKind::Codex || self.task_scope.is_some() {
                 self.completion_mark("turn_end_without_start", event.payload, event.metadata)?;
             }
@@ -3203,10 +3212,9 @@ impl Session {
         if event.metadata["otel.status_code"] == "ERROR" {
             self.root_turn.discard_model_output();
         }
-        let (closed, subscriber_delivery) = self
+        let (_, subscriber_delivery) = self
             .close_turn(event.payload, Some(event.metadata), "closed_by_turn_end")
             .await?;
-        self.background_subagents.extend(closed);
         let task_delivery = if !self.has_subagent_work() {
             self.close_task_scope(json!({ "status": "completed" }))?
         } else {

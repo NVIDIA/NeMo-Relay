@@ -1934,6 +1934,94 @@ async fn claude_subagent_labeled_calls_never_open_root_turns() {
 }
 
 #[tokio::test]
+async fn claude_subagent_closed_by_relay_rejoins_the_background_on_late_work() {
+    let session_id = "background-after-agent-result";
+    let manager = SessionManager::new(session_test_config());
+    for mut hook in [
+        json!({"hook_event_name": "SessionStart"}),
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": "ended-worker", "agent_type": "Explore"}),
+        json!({
+            "hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_use_id": "agent-call",
+            "tool_input": {"subagent_type": "Explore"},
+            "tool_response": {
+                "status": "completed", "agentId": WORKER,
+                "content": [{"type": "text", "text": "worker answer"}]
+            }
+        }),
+        json!({"hook_event_name": "SubagentStop", "agent_id": "ended-worker", "agent_type": "Explore"}),
+        json!({"hook_event_name": "Stop"}),
+    ] {
+        hook["session_id"] = json!(session_id);
+        apply_claude_hook(&manager, hook).await.unwrap();
+    }
+    let closed_before_late_work = {
+        let sessions = manager.inner.lock().await;
+        let session = &sessions[session_id];
+        session.completed_subagents.contains(WORKER) && session.background_subagents.is_empty()
+    };
+
+    for worker in [WORKER, "ended-worker"] {
+        apply_claude_hook(
+            &manager,
+            json!({
+                "session_id": session_id, "hook_event_name": "PreToolUse",
+                "agent_id": worker, "agent_type": "Explore", "tool_name": "Bash",
+                "tool_use_id": format!("late-{worker}"), "tool_input": {"command": "ls"}
+            }),
+        )
+        .await
+        .unwrap();
+    }
+    let labeled = unattributed_call(&manager, session_id, Some("subagent")).await;
+
+    assert!(closed_before_late_work);
+    assert_eq!(labeled.owner_subagent_id.as_deref(), Some(WORKER));
+    let sessions = manager.inner.lock().await;
+    assert_eq!(
+        sessions[session_id].background_subagents,
+        HashSet::from([WORKER.to_owned()])
+    );
+    drop(sessions);
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn claude_stop_that_fails_after_closing_a_worker_keeps_it_in_the_background() {
+    let session_id = "background-after-failed-stop";
+    let manager = SessionManager::new(session_test_config());
+    for mut hook in [
+        json!({"hook_event_name": "SessionStart"}),
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
+    ] {
+        hook["session_id"] = json!(session_id);
+        apply_claude_hook(&manager, hook).await.unwrap();
+    }
+    let worker_scope = manager.inner.lock().await[session_id].subagents[WORKER]
+        .work_scope()
+        .uuid;
+    let stop = json!({"session_id": session_id, "hook_event_name": "Stop"});
+
+    let failed = RETIREMENT_PUBLICATION_FAILURE
+        .scope(worker_scope, apply_claude_hook(&manager, stop.clone()))
+        .await;
+    apply_claude_hook(&manager, stop).await.unwrap();
+    let labeled = unattributed_call(&manager, session_id, Some("subagent")).await;
+
+    assert!(failed.is_err());
+    assert_eq!(labeled.owner_subagent_id.as_deref(), Some(WORKER));
+    let sessions = manager.inner.lock().await;
+    let session = &sessions[session_id];
+    assert!(session.root_turn.handle().is_none());
+    assert!(session.completed_subagents.contains(WORKER));
+    assert!(session.background_subagents.contains(WORKER));
+    drop(sessions);
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
 async fn codex_child_work_after_task_end_opens_no_turn() {
     let root_id = "late-child-root";
     let child_id = "late-child";
