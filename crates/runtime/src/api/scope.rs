@@ -426,7 +426,7 @@ pub mod gateway {
         GATEWAY_REQUEST_PROMPT.matches(&Json::Null)
     }
 
-    /// True when the data exactly matches the targeted LLM response reused for this turn.
+    /// True when the data exactly matches the sanitized LLM response reused for this turn.
     pub fn response_telemetry_derived(data: &Json) -> bool {
         LLM_RESPONSE_PROJECTION.matches(data)
     }
@@ -448,11 +448,11 @@ pub mod gateway {
                     // Never wait on the serial dispatcher for another event.
                     let data = match response.try_recv() {
                         Ok(ResponseTelemetry::Legacy) => Some(legacy_output),
-                        Ok(ResponseTelemetry::Targeted(Some(data))) => {
+                        Ok(ResponseTelemetry::Sanitized(Some(data))) => {
                             LLM_RESPONSE_PROJECTION.record(|| data.clone());
                             Some(data)
                         }
-                        Ok(ResponseTelemetry::Targeted(None)) | Err(_) => None,
+                        Ok(ResponseTelemetry::Sanitized(None)) | Err(_) => None,
                     };
                     if let crate::api::event::Event::Scope(scope) = &mut event {
                         scope.base.data = data;

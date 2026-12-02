@@ -265,8 +265,8 @@ pub type ToolExecutionFn = Arc<
         + Sync,
 >;
 
-/// One-way request to derive the published annotation from the sanitized body.
-/// Cloned sanitizer contexts for one publication share the same decision.
+/// One-way flags for publishing sanitized bodies and their annotations.
+/// Cloned sanitizer contexts for one publication share these decisions.
 #[derive(Clone, Debug, Default)]
 pub struct AnnotationRefresh(Option<Arc<AtomicU8>>);
 
@@ -282,9 +282,7 @@ impl AnnotationRefresh {
 
     /// Discard the supplied annotation even if the selected body is already clean.
     pub fn require(&self) {
-        if let Some(flag) = &self.0 {
-            flag.fetch_or(Self::REFRESH, Ordering::Relaxed);
-        }
+        self.set(Self::REFRESH);
     }
 
     /// Whether a sanitizer requires decoding the accepted body again.
@@ -296,12 +294,13 @@ impl AnnotationRefresh {
     /// Refresh the response annotation and reuse the accepted LLM payload for derived telemetry.
     #[doc(hidden)]
     pub fn require_for_telemetry_reuse(&self) {
-        if let Some(flag) = &self.0 {
-            flag.fetch_or(
-                Self::REFRESH | Self::REUSE_RESPONSE_TELEMETRY,
-                Ordering::Relaxed,
-            );
-        }
+        self.set(Self::REFRESH | Self::REUSE_RESPONSE_TELEMETRY);
+    }
+
+    /// Reuse the accepted response for derived telemetry with the existing annotation policy.
+    #[doc(hidden)]
+    pub fn reuse_response_telemetry(&self) {
+        self.set(Self::REUSE_RESPONSE_TELEMETRY);
     }
 
     /// Whether sanitized response data must also govern a derived telemetry record.
@@ -309,6 +308,12 @@ impl AnnotationRefresh {
     #[doc(hidden)]
     pub fn requires_telemetry_reuse(&self) -> bool {
         self.contains(Self::REUSE_RESPONSE_TELEMETRY)
+    }
+
+    fn set(&self, bits: u8) {
+        if let Some(flag) = &self.0 {
+            flag.fetch_or(bits, Ordering::Relaxed);
+        }
     }
 
     fn contains(&self, bit: u8) -> bool {

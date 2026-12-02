@@ -3221,6 +3221,132 @@ async fn serve_listener_uses_the_sanitized_llm_response_as_turn_output() {
 }
 
 #[tokio::test]
+async fn claude_stop_reuses_builtin_redacted_llm_response() {
+    const SECRET: &str = "FAKE-SECRET-72";
+    const JSON_BODY: &str = r#"{
+        "id":"fixture-message","type":"message","role":"assistant","model":"fixture-model",
+        "content":[{"type":"text","text":"answer FAKE-SECRET-72"}],
+        "stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":3}
+    }"#;
+    const SSE_BODY: &str = concat!(
+        "data: {\"type\":\"message_start\",\"message\":{\"id\":\"fixture-message\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"fixture-model\",\"content\":[],\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}\n\n",
+        "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+        "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"answer FAKE-SECRET-72\"}}\n\n",
+        "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n",
+        "data: {\"type\":\"message_stop\"}\n\n",
+    );
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    for (session, stream, content_type, body) in [
+        (
+            "claude-builtin-buffered",
+            false,
+            "application/json",
+            JSON_BODY,
+        ),
+        (
+            "claude-builtin-streamed",
+            true,
+            "text/event-stream",
+            SSE_BODY,
+        ),
+    ] {
+        let observed = Arc::new(Mutex::new(Vec::new()));
+        let events = observed.clone();
+        register_subscriber(
+            session,
+            Arc::new(move |event| {
+                if event.scope_category() == Some(ScopeCategory::End)
+                    && event
+                        .metadata()
+                        .and_then(|meta| meta["session_id"].as_str())
+                        == Some(session)
+                    && matches!(event.name(), "anthropic.messages" | "claude-code-turn")
+                {
+                    events.lock().unwrap().push(event.to_json_value());
+                }
+            }),
+        )
+        .unwrap();
+        let _subscriber_cleanup = SubscriberCleanup(session);
+        let (upstream, _) = spawn_mock_upstream(StatusCode::OK, content_type, body).await;
+        let mut config = test_config();
+        config.anthropic_base_url = upstream;
+        config.plugin_config = Some(json!({
+            "version": 1,
+            "components": [{
+                "kind": "pii_redaction", "enabled": true,
+                "config": {
+                    "mode": "builtin",
+                    "builtin": {"action": "redact", "pattern": "FAKE-SECRET-[0-9]+", "target_path_globs": ["/message/**"]}
+                }
+            }]
+        }));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let (shutdown, stop) = oneshot::channel();
+        let gateway =
+            tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+        wait_for_gateway(&url).await;
+        let client = test_http_client();
+        let hook = |event| client.post(format!("{url}/hooks/claude-code")).json(&event);
+        hook(json!({"session_id": session, "hook_event_name": "SessionStart"}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        let delivered = client
+            .post(format!("{url}/v1/messages"))
+            .header("x-nemo-relay-session-id", session)
+            .header("x-api-key", "fixture-key")
+            .json(&json!({
+                "model": "fixture-model", "max_tokens": 32, "stream": stream,
+                "messages": [{"role": "user", "content": "hello"}]
+            }))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert!(delivered.contains(SECRET), "{delivered}");
+        hook(json!({
+            "session_id": session, "hook_event_name": "Stop", "last_assistant_message": SECRET
+        }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+        shutdown.send(()).unwrap();
+        gateway.await.unwrap().unwrap();
+
+        let observed = observed.lock().unwrap();
+        let end = |name| {
+            observed
+                .iter()
+                .find(|event| event["name"] == name)
+                .unwrap_or_else(|| panic!("missing {name} end event: {observed:?}"))
+        };
+        let llm = end("anthropic.messages");
+        let turn = end("claude-code-turn");
+        assert_eq!(llm["data"]["content"][0]["text"], "answer [REDACTED]");
+        assert_eq!(turn["metadata"]["hook_event_name"], "Stop");
+        assert_eq!(turn["data"], llm["data"], "{session}");
+        assert!(
+            observed
+                .iter()
+                .all(|event| !event.to_string().contains(SECRET)),
+            "{session}: {observed:#?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn claude_background_subagent_calls_after_stop_open_no_turn() {
     const SESSION: &str = "claude-background-subagent";
     const WORKER: &str = "a63a3a663430e140c";

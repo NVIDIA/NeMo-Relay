@@ -1345,7 +1345,7 @@ fn event_sanitize_callback_with_scope_categories(
                     });
                 }
             } else {
-                // A targeted turn can reuse the LLM document after this profile's
+                // A turn can reuse the LLM document after this profile's
                 // response sanitizer ran. Preserve its edits, including hashes.
                 let derived_response = scope_categories
                     .is_some_and(|(sanitize_llm, _)| sanitize_llm)
@@ -1482,6 +1482,7 @@ pub(super) fn llm_sanitize_response_callback(
 ) -> LlmSanitizeResponseFn {
     let backend = Arc::new(backend);
     Arc::new(move |payload: Json, context| {
+        context.annotation_refresh.reuse_response_telemetry();
         let backend = Arc::clone(&backend);
         Box::pin(async move {
             if backend.target_path_matcher.is_empty() {
