@@ -180,6 +180,9 @@ def build_native_package(
 def build_metapackage(node_dir: Path, version: str, output: Path) -> Path:
     """Build the portable Node.js metapackage."""
     source_manifest = json.loads((node_dir / "package.json").read_text())
+    files = metapackage_files(node_dir, source_manifest)
+    contents = [(filename, (node_dir / filename).read_bytes()) for filename in files]
+    license_text = (ROOT / "LICENSE").read_bytes()
     manifest = {
         "name": PACKAGE_NAME,
         "version": version,
@@ -188,16 +191,15 @@ def build_metapackage(node_dir: Path, version: str, output: Path) -> Path:
         "types": source_manifest["types"],
         "exports": source_manifest["exports"],
         "typesVersions": source_manifest["typesVersions"],
-        "files": metapackage_files(node_dir, source_manifest),
+        "files": files,
         "optionalDependencies": {platform.package_name: version for platform in PLATFORMS.values()},
     }
     destination = output / f"nemo-relay-node-npm-{version}.tgz"
     with tarfile.open(destination, "w:gz") as archive:
         add_tar_bytes(archive, "package/package.json", json.dumps(manifest, indent=2).encode() + b"\n")
-        for filename in manifest["files"]:
-            path = node_dir / filename
-            add_tar_bytes(archive, f"package/{filename}", path.read_bytes())
-        add_tar_bytes(archive, "package/LICENSE", (ROOT / "LICENSE").read_bytes())
+        for filename, content in contents:
+            add_tar_bytes(archive, f"package/{filename}", content)
+        add_tar_bytes(archive, "package/LICENSE", license_text)
     return destination
 
 

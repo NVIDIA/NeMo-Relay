@@ -194,6 +194,12 @@ class PackageNodeBinTests(unittest.TestCase):
                     all(version == "0.7.0+deadbeef" for version in manifest["optionalDependencies"].values())
                 )
 
+            existing = metapackage.read_bytes()
+            (node_dir / "ts/typed.ts").unlink()
+            with self.assertRaises(FileNotFoundError):
+                PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0-rc.1", output)
+            self.assertEqual(metapackage.read_bytes(), existing)
+
     def test_rejects_incompatible_gnu_addon_before_packing(self) -> None:
         symbols = """Symbol table '.dynsym' contains 4 entries:
    Num:    Value          Size Type    Bind   Vis      Ndx Name
