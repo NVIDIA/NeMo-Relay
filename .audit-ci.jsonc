@@ -21,6 +21,7 @@
     "GHSA-3wwj-8j6r-q339|openclaw>tar",
     "GHSA-4pf9-5fpx-xmr6|openclaw>tar",
     "GHSA-7c32-79xj-j3jp|openclaw>tar",
+    "GHSA-9hmx-4f52-v64x|openclaw>tar",
     "GHSA-ffhw-4r4q-5cwv|openclaw>tar",
     "GHSA-gvrf-jx37-rjv5|openclaw>tar",
     "GHSA-hqgx-p3r3-2cfg|openclaw>tar",
@@ -31,6 +32,7 @@
     "GHSA-ph3c-p786-j4rp|openclaw>tar",
     "GHSA-qv2w-fc3h-pm27|openclaw>tar",
     "GHSA-rgjp-p5j7-w36x|openclaw>tar",
-    "GHSA-wpwg-r92p-fjjh|openclaw>tar"
+    "GHSA-wpwg-r92p-fjjh|openclaw>tar",
+    "GHSA-xm6h-2993-3ch9|openclaw>tar"
   ]
 }
