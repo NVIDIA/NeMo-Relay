@@ -71,10 +71,9 @@ pub fn register_local_llm_edits(
         ctx.register_llm_sanitize_request_guardrail(
             "input",
             config.priority,
-            Arc::new(move |request, context| {
+            crate::publication::request(move |request, context| {
                 let detect = detect.clone();
-                context.annotation_refresh.require();
-                Box::pin(async move {
+                async move {
                     let edited = async {
                         let codec = context.resolve_codec()?;
                         let capability = codec.redaction()?;
@@ -105,7 +104,7 @@ pub fn register_local_llm_edits(
                         );
                     }
                     Ok(edited)
-                })
+                }
             }),
         )?;
         register_gateway_prompt_omission(ctx, None, config.priority)?;
@@ -114,10 +113,9 @@ pub fn register_local_llm_edits(
         ctx.register_llm_sanitize_response_guardrail(
             "output",
             config.priority,
-            Arc::new(move |payload, context| {
+            crate::publication::response(move |payload, context| {
                 let detect = detect.clone();
-                context.annotation_refresh.require_for_telemetry_reuse();
-                Box::pin(async move {
+                async move {
                     let edited = async {
                         let codec = context.resolve_codec()?;
                         let capability = codec.redaction()?;
@@ -149,7 +147,7 @@ pub fn register_local_llm_edits(
                         );
                     }
                     Ok(edited)
-                })
+                }
             }),
         )?;
     }
