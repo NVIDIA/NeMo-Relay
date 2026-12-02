@@ -10,6 +10,8 @@ use crate::Json;
 use crate::api::event::CategoryProfile;
 use crate::api::llm::{LlmRequest, LlmRequestInterceptOutcome};
 use crate::api::tool::{ToolExecutionInterceptOutcome, ToolExecutionResult};
+use crate::codec::request::AnnotatedLlmRequest;
+use crate::codec::response::AnnotatedLlmResponse;
 use crate::error::{FlowError, Result};
 use crate::json_visit::VisitJson;
 
@@ -57,10 +59,12 @@ impl LlmRequestInterceptOutcome {
     pub fn enforce_json_depth(&mut self) -> Result<()> {
         self.request
             .validate_json_depth()
+            .and_then(|()| validate_leaves(&self.annotated_request))
             .and_then(|()| validate_leaves(&self.pending_marks))
             .and_then(|()| validate_leaves(&self.optimization_contributions))
             .inspect_err(|_| {
                 self.request.discard();
+                discard_leaves(&mut self.annotated_request);
                 discard_leaves(&mut self.pending_marks);
                 discard_leaves(&mut self.optimization_contributions);
             })
@@ -78,6 +82,20 @@ impl ToolExecutionInterceptOutcome {
     #[doc(hidden)]
     pub fn enforce_json_depth(&mut self) -> Result<()> {
         enforce_leaves::<Self>(self)
+    }
+}
+
+impl AnnotatedLlmRequest {
+    #[doc(hidden)]
+    pub fn enforce_json_depth(annotation: &mut Option<Arc<Self>>) -> Result<()> {
+        enforce_leaves::<Option<Arc<Self>>>(annotation)
+    }
+}
+
+impl AnnotatedLlmResponse {
+    #[doc(hidden)]
+    pub fn enforce_json_depth(annotation: &mut Option<Arc<Self>>) -> Result<()> {
+        enforce_leaves::<Option<Arc<Self>>>(annotation)
     }
 }
 
@@ -108,7 +126,7 @@ impl CategoryProfile {
 fn enforce_leaves<T>(value: &mut T) -> Result<()>
 where
     for<'a> &'a T: VisitJson<&'a Json>,
-    for<'a> &'a mut T: VisitJson<&'a mut Json>,
+    for<'a> &'a mut T: VisitJson<Json>,
 {
     validate_leaves(&*value).inspect_err(|_| discard_leaves(value))
 }
@@ -123,8 +141,8 @@ fn validate_leaves<'a>(value: impl VisitJson<&'a Json>) -> Result<()> {
     checked
 }
 
-fn discard_leaves<'a>(value: impl VisitJson<&'a mut Json>) {
-    value.visit_json(&mut |leaf| drop_json_iteratively(mem::take(leaf)));
+fn discard_leaves(value: impl VisitJson<Json>) {
+    value.visit_json(&mut drop_json_iteratively);
 }
 
 fn discard<'a>(values: impl IntoIterator<Item = &'a mut Json>) {

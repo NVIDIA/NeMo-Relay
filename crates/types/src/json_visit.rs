@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::collections::BTreeMap;
+use std::mem;
 use std::sync::Arc;
 
 use crate::Json;
@@ -24,9 +25,9 @@ impl<'a> VisitJson<&'a Json> for &'a Json {
     }
 }
 
-impl<'a> VisitJson<&'a mut Json> for &'a mut Json {
-    fn visit_json(self, visit: &mut dyn FnMut(&'a mut Json)) {
-        visit(self);
+impl VisitJson<Json> for &mut Json {
+    fn visit_json(self, visit: &mut dyn FnMut(Json)) {
+        visit(mem::take(self));
     }
 }
 
@@ -80,9 +81,9 @@ impl<'a> VisitJson<&'a Json> for &'a serde_json::Map<String, Json> {
     }
 }
 
-impl<'a> VisitJson<&'a mut Json> for &'a mut serde_json::Map<String, Json> {
-    fn visit_json(self, visit: &mut dyn FnMut(&'a mut Json)) {
-        self.values_mut().for_each(visit);
+impl VisitJson<Json> for &mut serde_json::Map<String, Json> {
+    fn visit_json(self, visit: &mut dyn FnMut(Json)) {
+        self.values_mut().map(mem::take).for_each(visit);
     }
 }
 
@@ -92,9 +93,9 @@ impl<'a> VisitJson<&'a Json> for &'a BTreeMap<String, Json> {
     }
 }
 
-impl<'a> VisitJson<&'a mut Json> for &'a mut BTreeMap<String, Json> {
-    fn visit_json(self, visit: &mut dyn FnMut(&'a mut Json)) {
-        self.values_mut().for_each(visit);
+impl VisitJson<Json> for &mut BTreeMap<String, Json> {
+    fn visit_json(self, visit: &mut dyn FnMut(Json)) {
+        self.values_mut().map(mem::take).for_each(visit);
     }
 }
 
@@ -107,13 +108,13 @@ where
     }
 }
 
-impl<'a, Leaf, T> VisitJson<Leaf> for &'a mut Arc<T>
+impl<T: Default> VisitJson<Json> for &mut Arc<T>
 where
-    &'a mut T: VisitJson<Leaf>,
+    for<'a> &'a mut T: VisitJson<Json>,
 {
-    fn visit_json(self, visit: &mut dyn FnMut(Leaf)) {
-        if let Some(owned) = Arc::get_mut(self) {
-            owned.visit_json(visit);
+    fn visit_json(self, visit: &mut dyn FnMut(Json)) {
+        if let Some(mut released) = Arc::into_inner(mem::take(self)) {
+            released.visit_json(visit);
         }
     }
 }
@@ -127,8 +128,8 @@ macro_rules! visit_json {
             }
         }
 
-        impl<'a> VisitJson<&'a mut Json> for &'a mut $type {
-            fn visit_json(self, $visit: &mut dyn FnMut(&'a mut Json)) {
+        impl VisitJson<Json> for &mut $type {
+            fn visit_json(self, $visit: &mut dyn FnMut(Json)) {
                 let $this = self;
                 $body
             }

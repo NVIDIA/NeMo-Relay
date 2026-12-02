@@ -3144,3 +3144,48 @@ fn managed_execution_rejects_json_past_the_nesting_limit() {
     flush_subscribers().unwrap();
     reset_global();
 }
+
+#[test]
+fn manual_lifecycle_rejects_annotations_past_the_nesting_limit() {
+    use nemo_relay_types::MAX_JSON_DEPTH;
+    let _guard = lock_global_runtime();
+    reset_global();
+    let request = request();
+    let annotated_request = |value: Json| {
+        Arc::new(AnnotatedLlmRequest {
+            extra: [("nested".to_owned(), value)].into_iter().collect(),
+            ..AnnotatedLlmRequest::default()
+        })
+    };
+    let annotated_response = |value: Json| {
+        Arc::new(AnnotatedLlmResponse {
+            extra: [("nested".to_owned(), value)].into_iter().collect(),
+            ..AnnotatedLlmResponse::default()
+        })
+    };
+    let start = |annotation| {
+        llm_call(
+            LlmCallParams::builder()
+                .name("nested-annotation")
+                .request(&request)
+                .annotated_request(annotation)
+                .build(),
+        )
+    };
+
+    assert_nesting_rejected(start(annotated_request(nested(MAX_JSON_DEPTH + 1))));
+    let handle = start(annotated_request(nested(MAX_JSON_DEPTH))).unwrap();
+    let end = |annotation| {
+        llm_call_end(
+            LlmCallEndParams::builder()
+                .handle(&handle)
+                .response(json!({}))
+                .annotated_response(annotation)
+                .build(),
+        )
+    };
+    assert_nesting_rejected(end(annotated_response(nested(MAX_JSON_DEPTH + 1))));
+    end(annotated_response(nested(MAX_JSON_DEPTH))).unwrap();
+    flush_subscribers().unwrap();
+    reset_global();
+}

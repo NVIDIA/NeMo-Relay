@@ -223,3 +223,73 @@ fn category_profiles_check_typed_annotations() {
     unchanged.enforce_json_depth(Some(&accepted)).unwrap();
     assert_eq!(unchanged, accepted);
 }
+
+#[test]
+fn rejection_releases_annotations_shared_between_marks() {
+    use crate::api::event::CategoryProfile;
+    use crate::codec::response::AnnotatedLlmResponse;
+    use std::sync::Arc;
+    for levels in [MAX_JSON_DEPTH + 1, 500_000] {
+        let deep = (0..levels).fold(json!(null), |value, _| Json::Array(vec![value]));
+        let shared = Arc::new(AnnotatedLlmResponse {
+            extra: [("nested".to_owned(), deep)].into_iter().collect(),
+            ..AnnotatedLlmResponse::default()
+        });
+        let mark = || {
+            PendingMarkSpec::builder()
+                .name("shared-annotation")
+                .category_profile(CategoryProfile {
+                    annotated_response: Some(Arc::clone(&shared)),
+                    ..CategoryProfile::default()
+                })
+                .build()
+        };
+        let mut outcome = ToolExecutionInterceptOutcome::new(json!(1));
+        outcome.pending_marks = vec![mark(), mark()];
+        drop(shared);
+
+        assert_rejected(outcome.enforce_json_depth());
+
+        for mark in &outcome.pending_marks {
+            let profile = mark.category_profile.as_ref().unwrap();
+            assert_eq!(
+                profile.annotated_response.as_deref(),
+                Some(&AnnotatedLlmResponse::default())
+            );
+        }
+    }
+}
+
+#[test]
+fn request_intercept_outcomes_check_annotated_requests() {
+    use crate::codec::request::AnnotatedLlmRequest;
+    let annotation = |value: Json| AnnotatedLlmRequest {
+        extra: [("nested".to_owned(), value)].into_iter().collect(),
+        ..AnnotatedLlmRequest::default()
+    };
+    let outcome = |content: Json, nested_extra: Json| {
+        LlmRequestInterceptOutcome::new(
+            LlmRequest {
+                headers: serde_json::Map::new(),
+                content,
+            },
+            Some(annotation(nested_extra)),
+        )
+    };
+    let very_deep = || (0..500_000).fold(json!(null), |value, _| Json::Array(vec![value]));
+    let drained = |outcome: &LlmRequestInterceptOutcome| {
+        outcome.annotated_request.as_ref().unwrap().extra["nested"].is_null()
+    };
+
+    outcome(json!({}), nested(MAX_JSON_DEPTH))
+        .enforce_json_depth()
+        .unwrap();
+
+    let mut annotation_only = outcome(json!({}), nested(MAX_JSON_DEPTH + 1));
+    assert_rejected(annotation_only.enforce_json_depth());
+    assert!(drained(&annotation_only));
+
+    let mut request_rejected = outcome(nested(MAX_JSON_DEPTH + 1), very_deep());
+    assert_rejected(request_rejected.enforce_json_depth());
+    assert!(request_rejected.request.content.is_null() && drained(&request_rejected));
+}

@@ -941,7 +941,8 @@ fn emit_optimization_marks_with<F>(
 /// The provider request stays unchanged. Set the observability plugin's
 /// `enable_full_payloads` option to keep the full request history in events.
 pub fn llm_call(mut params: LlmCallParams<'_>) -> Result<LlmHandle> {
-    enforce_json_depth(params.data.iter_mut().chain(&mut params.metadata))?;
+    let annotation_depth = AnnotatedLlmRequest::enforce_json_depth(&mut params.annotated_request);
+    enforce_json_depth(params.data.iter_mut().chain(&mut params.metadata)).and(annotation_depth)?;
     params.request.validate_json_depth()?;
     let handle_params = CreateLlmHandleParams::builder()
         .name(params.name)
@@ -1194,12 +1195,14 @@ fn llm_call_end_inner(
     mut params: LlmCallEndParams<'_>,
     telemetry: Option<gateway::ResponseTelemetrySender>,
 ) -> Result<()> {
+    let annotation_depth = AnnotatedLlmResponse::enforce_json_depth(&mut params.annotated_response);
     enforce_json_depth(
         [&mut params.response]
             .into_iter()
             .chain(&mut params.data)
             .chain(&mut params.metadata),
-    )?;
+    )
+    .and(annotation_depth)?;
     ensure_runtime_owner()?;
     let scope_stack = params.handle.captured_scope_stack().clone();
     let (scope_locals, scope_subscribers) = {
