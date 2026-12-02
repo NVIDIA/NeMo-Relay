@@ -138,12 +138,13 @@ function block(event: { request: Request }, reason: string): Effect.Effect<void>
 /**
  * Stop a request without sending it. An OpenCode host whose `http.request` hook accepts a `response`
  * answers the request with a policy error; older hosts can only fail the request, which OpenCode
- * reports as a session error.
+ * reports as a session error. OpenCode classifies the error by its type, and without a content-policy
+ * type it reports a 403 as an authentication failure.
  */
 export function refuse(event: { request: Request }, text: string): Effect.Effect<void> {
   if (!('response' in event)) return Effect.die(new Error(text));
   (event as { response?: Response }).response = Response.json(
-    { error: { message: text, type: 'policy_violation', code: 'nemo_relay_policy' } },
+    { error: { message: text, type: 'content_policy_violation', code: 'nemo_relay_policy' } },
     { status: 403 },
   );
   return Effect.void;
