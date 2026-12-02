@@ -63,10 +63,12 @@ class PackageNodeBinTests(unittest.TestCase):
             "exports": {".": {"types": "./dist/index.d.ts", "default": "./dist/index.js"}},
             "typesVersions": {"*": {}},
         }
-        for source in ("../../outside.ts", "/outside.ts", "../dist/index.js"):
+        for source in ("../../outside.ts", "/outside.ts", "../dist/index.js", "../ts/linked.ts"):
             with self.subTest(source=source), tempfile.TemporaryDirectory() as temporary:
                 node_dir = Path(temporary)
                 (node_dir / "dist").mkdir()
+                (node_dir / "ts").mkdir()
+                (node_dir / "ts/linked.ts").symlink_to(node_dir / "outside.ts")
                 for module in ("index", "codecs", "diagnostics_query_contract", "native_load"):
                     (node_dir / f"dist/{module}.js.map").write_text(json.dumps({"version": 3, "sources": [source]}))
                 with self.assertRaisesRegex(ValueError, "outside ts/"):
