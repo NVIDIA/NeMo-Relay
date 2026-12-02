@@ -509,6 +509,7 @@ struct OpenRootTurn {
     scope_handle: ScopeHandle,
     prompt_state: RootTurnPromptState,
     last_model_output: Option<RootModelOutput>,
+    model_output_discarded_before: u64,
 }
 
 struct RootModelOutput {
@@ -529,6 +530,7 @@ impl RootTurnState {
             scope_handle,
             prompt_state,
             last_model_output: None,
+            model_output_discarded_before: 0,
         });
     }
 
@@ -556,6 +558,9 @@ impl RootTurnState {
 
     fn replace_model_output(&mut self, response: Value, call_sequence: u64) -> Option<Value> {
         match self {
+            Self::Open(turn) if call_sequence < turn.model_output_discarded_before => {
+                Some(response)
+            }
             Self::Open(turn) => turn
                 .last_model_output
                 .replace(RootModelOutput {
@@ -576,10 +581,13 @@ impl RootTurnState {
 
     fn take_model_output_before(&mut self, call_sequence: u64) -> Option<Value> {
         match self {
-            Self::Open(turn) => turn
-                .last_model_output
-                .take_if(|output| output.call_sequence < call_sequence)
-                .map(|output| output.response),
+            Self::Open(turn) => {
+                turn.model_output_discarded_before =
+                    turn.model_output_discarded_before.max(call_sequence);
+                turn.last_model_output
+                    .take_if(|output| output.call_sequence < call_sequence)
+                    .map(|output| output.response)
+            }
             Self::Closed => None,
         }
     }
