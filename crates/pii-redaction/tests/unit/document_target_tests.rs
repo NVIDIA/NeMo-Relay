@@ -634,7 +634,7 @@ async fn targeted_telemetry_rebuilds_supplied_annotations_on_a_clean_body() {
 }
 
 #[tokio::test]
-async fn builtin_clean_request_cannot_publish_an_unchecked_supplied_annotation() {
+async fn clean_bodies_discard_caller_supplied_request_and_response_annotations() {
     let _guard = crate::test_mutex().lock().unwrap();
     let codec = Arc::new(OpenAIChatCodec);
     let request = LlmRequest {
@@ -644,48 +644,73 @@ async fn builtin_clean_request_cannot_publish_an_unchecked_supplied_annotation()
     let decoded = codec.decode(&request).unwrap();
     let mut supplied = decoded.clone();
     supplied.extra.insert("private_notes".into(), json!(REASON));
-    for (scoped, active_codec) in [(true, true), (true, false), (false, true), (false, false)] {
-        reset_runtime();
-        setup_isolated_thread();
-        let mut builtin = json!({"action":"redact","pattern":REASON});
-        if scoped {
-            builtin["target_paths"] = json!(["/private_notes"]);
+    let body = json!({"choices":[{"message":{"role":"assistant","content":"public"}}]});
+    let stale = codec
+        .decode_response(&json!({
+            "choices":[{"message":{"role":"assistant","content":REASON}}]
+        }))
+        .unwrap();
+    let builtin = |paths: Vec<&str>| {
+        json!({"mode":"builtin", "codec":"openai_chat",
+        "builtin":{"action":"redact","pattern":REASON,"target_paths":paths}})
+    };
+    let policies = [
+        builtin(vec!["/private_notes", "/message"]),
+        builtin(vec![]),
+        profile(json!([
+            {"document":"llm.request.provider","paths":["/private_notes"]},
+            {"document":"llm.response.provider","paths":["/choices/0/message/content"]}
+        ])),
+    ];
+    for policy in policies {
+        for active_codec in [true, false] {
+            reset_runtime();
+            setup_isolated_thread();
+            test_initialize_plugin_host_exact(plugin_config(policy.clone()))
+                .await
+                .unwrap();
+            let captured = capture_events("clean-body-supplied");
+            let handle = llm_call(
+                LlmCallParams::builder()
+                    .name("chat")
+                    .request(&request)
+                    .annotated_request(Arc::new(supplied.clone()))
+                    .codec_opt(active_codec.then(|| codec.clone() as Arc<dyn LlmCodec>))
+                    .build(),
+            )
+            .unwrap();
+            llm_call_end(
+                LlmCallEndParams::builder()
+                    .handle(&handle)
+                    .response(body.clone())
+                    .response_codec_opt(
+                        active_codec.then(|| codec.clone() as Arc<dyn LlmResponseCodec>),
+                    )
+                    .annotated_response(Arc::new(stale.clone()))
+                    .build(),
+            )
+            .unwrap();
+            let events = captured_events_snapshot(&captured);
+            assert_eq!(events.len(), 2);
+            let start = &events[0];
+            assert_eq!(start.input().unwrap()["content"], request.content);
+            assert!(
+                !serde_json::to_string(&events).unwrap().contains(REASON),
+                "policy={policy}, active_codec={active_codec}"
+            );
+            assert_eq!(
+                start.annotated_request().map(Arc::as_ref),
+                active_codec.then_some(&decoded)
+            );
+            let end = &events[1];
+            assert_eq!(end.data(), Some(&body));
+            assert_eq!(
+                end.annotated_response()
+                    .and_then(|a| a.response_text())
+                    .as_deref(),
+                active_codec.then_some("public")
+            );
+            test_close_plugin_host().unwrap();
         }
-        // The fallback can sanitize the body without supplying an annotation codec to the caller.
-        test_initialize_plugin_host_exact(plugin_config(json!({
-            "mode":"builtin", "codec":"openai_chat", "builtin":builtin
-        })))
-        .await
-        .unwrap();
-        let captured = capture_events("builtin-supplied");
-        let handle = llm_call(
-            LlmCallParams::builder()
-                .name("chat")
-                .request(&request)
-                .annotated_request(Arc::new(supplied.clone()))
-                .codec_opt(active_codec.then(|| codec.clone() as Arc<dyn LlmCodec>))
-                .build(),
-        )
-        .unwrap();
-        llm_call_end(
-            LlmCallEndParams::builder()
-                .handle(&handle)
-                .response(json!({}))
-                .build(),
-        )
-        .unwrap();
-        let events = captured_events_snapshot(&captured);
-        assert_eq!(events.len(), 2);
-        let start = &events[0];
-        assert_eq!(start.input().unwrap()["content"], request.content);
-        assert!(
-            !serde_json::to_string(start).unwrap().contains(REASON),
-            "scoped={scoped}, active_codec={active_codec}"
-        );
-        assert_eq!(
-            start.annotated_request().map(Arc::as_ref),
-            active_codec.then_some(&decoded)
-        );
-        test_close_plugin_host().unwrap();
     }
 }

@@ -1450,11 +1450,9 @@ pub(super) fn llm_sanitize_request_callback(
     backend: CompiledBuiltinBackend,
 ) -> LlmSanitizeRequestFn {
     let backend = Arc::new(backend);
-    Arc::new(move |mut request: LlmRequest, context| {
-        // A caller-supplied annotation can contain sensitive text absent from the body.
-        context.annotation_refresh.require();
+    crate::publication::request(move |mut request: LlmRequest, context| {
         let backend = Arc::clone(&backend);
-        Box::pin(async move {
+        async move {
             request.headers = backend.sanitize_request_headers(request.headers);
             if backend.target_path_matcher.is_empty() {
                 request.content = backend.sanitize_json_preorder_dfs(request.content);
@@ -1482,7 +1480,7 @@ pub(super) fn llm_sanitize_request_callback(
                 );
             }
             Ok(sanitized)
-        })
+        }
     })
 }
 
@@ -1560,10 +1558,9 @@ pub(super) fn llm_sanitize_response_callback(
     backend: CompiledBuiltinBackend,
 ) -> LlmSanitizeResponseFn {
     let backend = Arc::new(backend);
-    Arc::new(move |payload: Json, context| {
-        context.annotation_refresh.reuse_response_telemetry();
+    crate::publication::response(move |payload: Json, context| {
         let backend = Arc::clone(&backend);
-        Box::pin(async move {
+        async move {
             if backend.target_path_matcher.is_empty() {
                 return Ok(sanitize_response_logprobs(payload, |p| {
                     Some(backend.sanitize_json_preorder_dfs(p))
@@ -1602,7 +1599,7 @@ pub(super) fn llm_sanitize_response_callback(
                 );
             }
             Ok(sanitized)
-        })
+        }
     })
 }
 
@@ -1676,8 +1673,7 @@ pub(super) fn targeted_response(
     if normalized.is_none() && provider.is_none() {
         return None;
     }
-    Some(Arc::new(move |payload, context| {
-        context.annotation_refresh.require_for_telemetry_reuse();
+    Some(crate::publication::response(move |payload, context| {
         let original_tokens = token_evidence(&payload);
         let result = (|| {
             let Some(rule) = &normalized else {
@@ -1713,7 +1709,7 @@ pub(super) fn targeted_response(
                 "cannot establish document target coverage",
             );
         }
-        Box::pin(async move { Ok(result) })
+        async move { Ok(result) }
     }))
 }
 
@@ -1724,8 +1720,7 @@ pub(super) fn targeted_request(
     if normalized.is_none() && provider.is_none() {
         return None;
     }
-    Some(Arc::new(move |mut request, context| {
-        context.annotation_refresh.require();
+    Some(crate::publication::request(move |mut request, context| {
         let result = (|| {
             let Some(rule) = &normalized else {
                 request.content = provider
@@ -1757,7 +1752,7 @@ pub(super) fn targeted_request(
                 "cannot establish document target coverage",
             );
         }
-        Box::pin(async move { Ok(result) })
+        async move { Ok(result) }
     }))
 }
 
