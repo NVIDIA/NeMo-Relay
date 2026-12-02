@@ -132,8 +132,11 @@ class TestBuiltinCodecDecodeEncode:
     )
     def test_codecs_reject_non_object_content(self, codec: LlmCodec, content: Json) -> None:
         request = LLMRequest({}, content)
-        with pytest.raises(ValueError, match="^invalid argument: request content is not an object$"):
+        message = "^invalid argument: request content is not an object$"
+        with pytest.raises(ValueError, match=message):
             codec.decode(request)
+        with pytest.raises(ValueError, match=message):
+            codec.encode(AnnotatedLLMRequest([]), request)
 
     def test_openai_chat_decode(self) -> None:
         """OpenAIChatCodec.decode() returns AnnotatedLLMRequest."""
