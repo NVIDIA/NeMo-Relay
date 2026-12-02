@@ -1026,10 +1026,7 @@ impl LlmCodec for OCIGenAIChatCodec {
     }
 
     fn decode(&self, request: &LlmRequest) -> Result<AnnotatedLlmRequest> {
-        let obj = request
-            .content
-            .as_object()
-            .ok_or_else(|| FlowError::Internal("request content is not an object".into()))?;
+        let obj = super::request_object(request)?;
         let (envelope, chat_request) = split_envelope(obj);
         let api_format = request_api_format(chat_request);
 
@@ -1121,10 +1118,7 @@ impl LlmCodec for OCIGenAIChatCodec {
         mut original: LlmRequest,
         baseline: &AnnotatedLlmRequest,
     ) -> Result<LlmRequest> {
-        let obj = original
-            .content
-            .as_object_mut()
-            .ok_or_else(|| FlowError::Internal("original content is not an object".into()))?;
+        let obj = super::original_object(&mut original)?;
 
         // Borrow the nested body in place so wrapping it does not copy payloads.
         let is_envelope = obj.get("chatRequest").is_some_and(Json::is_object);
