@@ -668,6 +668,7 @@ pub(super) struct Session {
     task_awaiting_synthesis: bool,
     root_turn: RootTurnState,
     turn_index: u64,
+    turn_end_reported: bool,
     subagents: HashMap<String, ActiveSubagent>,
     retiring_subagents: HashMap<String, RetiringSubagent>,
     subagent_stack: Vec<String>,
@@ -1546,12 +1547,14 @@ impl SessionManager {
         {
             return;
         }
-        if self.completions.lock().await.contains_child(
-            owner.as_deref(),
-            &session.session_id,
-            session.agent_kind,
-            child,
-        ) {
+        if session.turn_end_reported
+            || self.completions.lock().await.contains_child(
+                owner.as_deref(),
+                &session.session_id,
+                session.agent_kind,
+                child,
+            )
+        {
             session.recall_finished_subagent(child);
         }
     }
@@ -2055,6 +2058,7 @@ impl Session {
             task_awaiting_synthesis: false,
             root_turn: RootTurnState::default(),
             turn_index: 0,
+            turn_end_reported: false,
             subagents: HashMap::new(),
             retiring_subagents: HashMap::new(),
             subagent_stack: Vec::new(),
@@ -2493,6 +2497,9 @@ impl Session {
                     self.internal_llm_owner(&start)
                 } else if request_class == RequestClass::Main {
                     self.main_llm_owner(&start)
+                } else if claude_request && let Some(subagent_id) = start.subagent_id.as_deref() {
+                    self.explicit_llm_owner(&start)
+                        .unwrap_or_else(|| self.unscoped_subagent_llm_owner(subagent_id))
                 } else {
                     self.resolve_llm_owner(&start)
                 };
@@ -2658,6 +2665,7 @@ impl Session {
             .await?;
         if self.root_turn.is_open() {
             if self.root_turn.confirm_gateway_prompt() {
+                self.turn_end_reported = false;
                 self.mark("prompt_submitted", event)?;
                 return Ok(subscriber_delivery);
             }
@@ -2790,6 +2798,7 @@ impl Session {
         };
         self.root_turn.open(scope, prompt_state);
         self.task_awaiting_synthesis = false;
+        self.turn_end_reported = false;
         Ok(())
     }
 
@@ -3165,6 +3174,7 @@ impl Session {
                 )
                 .await;
         }
+        self.turn_end_reported = true;
         if !self.root_turn.is_open() {
             let (_, turn_delivery) = self.close_turn_for_reason("closed_by_turn_end").await?;
             if self.agent_kind != AgentKind::Codex || self.task_scope.is_some() {
@@ -3454,6 +3464,10 @@ impl Session {
                 .await?;
         }
         if self.task_scope.is_none() {
+            if self.turn_end_reported {
+                self.recall_finished_subagent(&event.subagent_id);
+                return Ok(());
+            }
             self.ensure_turn_started(Value::Null)?;
         }
         if self.subagents.contains_key(&event.subagent_id) {
@@ -4083,15 +4097,19 @@ impl Session {
     fn finished_llm_owner(&self, subagent_id: &str) -> Option<LlmOwnerResolution> {
         self.completed_subagents
             .contains(subagent_id)
-            .then(|| LlmOwnerResolution {
-                parent: self.root_work_scope(),
-                decision: OwnershipDecision::finished(
-                    subagent_id.to_owned(),
-                    OwnershipEvidence::GatewayHeader,
-                ),
-                hint: None,
-                metadata: Value::Null,
-            })
+            .then(|| self.unscoped_subagent_llm_owner(subagent_id))
+    }
+
+    fn unscoped_subagent_llm_owner(&self, subagent_id: &str) -> LlmOwnerResolution {
+        LlmOwnerResolution {
+            parent: self.root_work_scope(),
+            decision: OwnershipDecision::finished(
+                subagent_id.to_owned(),
+                OwnershipEvidence::GatewayHeader,
+            ),
+            hint: None,
+            metadata: Value::Null,
+        }
     }
 
     // Consumes a sole pending hint without scoring. A single hint is unambiguous even when it only

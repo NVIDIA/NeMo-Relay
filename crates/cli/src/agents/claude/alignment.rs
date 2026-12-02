@@ -7,7 +7,7 @@
 //! the `Agent` tool result. These helpers keep those vendor-specific hints outside the generic
 //! session state machine.
 
-use crate::agents::shared::alignment::json_string_at;
+use crate::agents::shared::alignment::{GatewayRouteKind, json_string_at};
 use crate::configuration::header_string;
 use crate::events::{AgentKind, ToolEvent};
 use axum::http::HeaderMap;
@@ -71,6 +71,16 @@ pub(crate) fn owns_gateway_provider(provider: &str) -> bool {
 // header so existing Claude environments correlate without extra gateway-specific configuration.
 pub(crate) fn session_id_from_headers(headers: &HeaderMap) -> Option<String> {
     header_string(headers, "x-claude-code-session-id")
+}
+
+pub(crate) fn subagent_id_from_headers(
+    headers: &HeaderMap,
+    route: GatewayRouteKind,
+) -> Option<String> {
+    if !owns_gateway_provider(route.name()) {
+        return None;
+    }
+    header_string(headers, "x-claude-code-agent-id")
 }
 
 // Claude's `Agent` tool can report either an asynchronous launch acknowledgement or a terminal

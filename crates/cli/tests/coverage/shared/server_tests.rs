@@ -3347,6 +3347,103 @@ async fn claude_stop_reuses_builtin_redacted_llm_response() {
 }
 
 #[tokio::test]
+async fn claude_background_subagent_calls_after_stop_open_no_turn() {
+    const SESSION: &str = "claude-background-subagent";
+    const WORKER: &str = "a63a3a663430e140c";
+    const BODY: &str = r#"{
+        "id": "fixture-message", "type": "message", "role": "assistant",
+        "model": "fixture-model", "stop_reason": "end_turn",
+        "content": [{"type": "text", "text": "worker answer"}],
+        "usage": {"input_tokens": 5, "output_tokens": 3}
+    }"#;
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    register_subscriber(
+        SESSION,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::Start)
+                && event
+                    .metadata()
+                    .and_then(|meta| meta["session_id"].as_str())
+                    == Some(SESSION)
+            {
+                events.lock().unwrap().push(event.to_json_value());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(SESSION);
+    let (upstream, _) = spawn_mock_upstream(StatusCode::OK, "application/json", BODY).await;
+    let mut config = test_config();
+    config.anthropic_base_url = upstream;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, stop) = oneshot::channel();
+    let gateway = tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+    wait_for_gateway(&url).await;
+    let client = test_http_client();
+    for mut hook in [
+        json!({"hook_event_name": "SessionStart"}),
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+        json!({
+            "hook_event_name": "SubagentStart", "agent_id": WORKER,
+            "agent_type": "general-purpose"
+        }),
+        json!({"hook_event_name": "Stop"}),
+    ] {
+        hook["session_id"] = json!(SESSION);
+        client
+            .post(format!("{url}/hooks/claude-code"))
+            .json(&hook)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+    }
+
+    for request_class in [None, Some("subagent")] {
+        let mut request = client
+            .post(format!("{url}/v1/messages"))
+            .header("x-claude-code-session-id", SESSION)
+            .header("x-claude-code-agent-id", WORKER)
+            .header("x-api-key", "fixture-key");
+        if let Some(request_class) = request_class {
+            request = request.header("x-claude-code-request-class", request_class);
+        }
+        request
+            .json(&json!({
+                "model": "fixture-model", "max_tokens": 32,
+                "messages": [{"role": "user", "content": "Read the probe file and report."}]
+            }))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+    }
+    shutdown.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+    flush_subscribers().unwrap();
+
+    let observed = observed.lock().unwrap();
+    let starts = |name: &str| {
+        observed
+            .iter()
+            .filter(|event| event["name"] == name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(starts("claude-code-turn").len(), 1, "{observed:?}");
+    let calls = starts("anthropic.messages");
+    assert_eq!(calls.len(), 2, "{observed:?}");
+    for call in calls {
+        assert_eq!(call["metadata"]["llm_correlation_subagent_id"], WORKER);
+        assert_eq!(call["metadata"]["llm_correlation_status"], "explicit");
+    }
+}
+
+#[tokio::test]
 async fn claude_stop_omits_hook_output_when_targeted_llm_response_is_omitted() {
     const SESSION: &str = "claude-targeted-turn-omission";
     const SECRET: &str = "private fixture answer";
