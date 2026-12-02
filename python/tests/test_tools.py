@@ -12,7 +12,7 @@ import warnings
 from collections import UserDict, UserList
 from collections.abc import Awaitable, Iterator, Mapping, ValuesView
 from dataclasses import InitVar, dataclass
-from typing import Never, cast
+from typing import Final, Never, cast
 from uuid import uuid4
 
 import pytest
@@ -43,6 +43,7 @@ from nemo_relay import (
 )
 
 _RAW_VALUE_KEY = "$serde_json::private::RawValue"
+_CONTEXT_SCHEMA_MISMATCH: Final = "tool execution context does not match ApplicationExecutionContext JSON Schema"
 
 
 @dataclass
@@ -955,10 +956,12 @@ class TestToolIntercepts:
         finally:
             assert intercepts.deregister_tool_execution("py_standard_context")
 
-    @pytest.mark.parametrize("invalid", [{"host_approval": {}}, {"data": None}, {"data": []}, {"data": 1}])
+    @pytest.mark.parametrize(
+        "invalid", [{"host_approval": {}}, {"data": {}, "extra": 1}, {"data": None}, {"data": []}, {"data": 1}]
+    )
     async def test_concrete_context_rejects_unknown_fields_and_nonobject_data(self, invalid) -> None:
         calls = []
-        with pytest.raises((ValueError, RuntimeError), match="application execution context"):
+        with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
             await tools.execute(
                 "invalid_context",
                 {},
@@ -1057,7 +1060,7 @@ class TestToolIntercepts:
 
         intercepts.register_tool_execution("finite-context-conversion", 1, observe)
         try:
-            with pytest.raises(ValueError, match="invalid application execution context"):
+            with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
                 await tools.execute("invalid-number", {}, execute, execution_context={"data": {"value": invalid}})
             assert calls == []
             await tools.execute("valid-after-number", {}, execute, execution_context={"data": {"value": None}})
@@ -1068,7 +1071,7 @@ class TestToolIntercepts:
     @pytest.mark.parametrize("invalid", [b"not-json", bytearray(b"not-json")])
     async def test_context_conversion_retains_binary_value_refusal(self, invalid) -> None:
         calls = []
-        with pytest.raises(ValueError, match="invalid application execution context"):
+        with pytest.raises(ValueError, match=_CONTEXT_SCHEMA_MISMATCH):
             await tools.execute(
                 "binary-context",
                 {},
