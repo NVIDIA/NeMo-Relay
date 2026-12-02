@@ -115,14 +115,14 @@ def _is_json(data: object) -> bool:
         return False
 
 
-def _json_safe_dataclass_data(data: Json) -> Json | None:
-    """Return dataclass data as JSON, coercing non-JSON leaves, or ``None`` if that fails."""
+def _json_safe_dataclass_data(data: Json) -> tuple[Json | None, bool]:
+    """Return JSON-safe dataclass data and whether non-JSON leaves were coerced."""
     if _is_json(data):
-        return data
+        return data, False
     try:
-        return cast(Json, json.loads(json.dumps(data, default=_coerce_json_leaf)))
+        return cast(Json, json.loads(json.dumps(data, default=_coerce_json_leaf))), True
     except Exception:
-        return None
+        return None, True
 
 
 class _RestrictedUnpickler(pickle.Unpickler):
@@ -379,7 +379,7 @@ class BestEffortAnyCodec(Codec[object]):
         the original. Unsupported or changed values and string fallbacks are
         marked non-replayable so the cache runs the tool again.
         """
-        encoded = self._encode_value(value)
+        encoded, coerced = self._encode_value(value)
         if not self._tool_result or projected_tool_result(encoded) is not None:
             return encoded
         content: Json = None
@@ -395,19 +395,15 @@ class BestEffortAnyCodec(Codec[object]):
             "content": content,
             "is_error": False,
             "result": encoded,
-            "cache": {"replayable": self._is_replayable_value(value, encoded)},
+            "cache": {"replayable": self._is_replayable_value(value, encoded, coerced)},
         }
 
-    def _is_replayable_value(self, value: object, encoded: Json) -> bool:
+    def _is_replayable_value(self, value: object, encoded: Json, coerced: bool) -> bool:
         """Require tagged values to round-trip with their original type and value."""
         if not isinstance(encoded, dict) or "data" not in encoded:
             return True
-        if "__nv_dataclass__" in encoded:
-            try:
-                if not _is_json(_serialize_dataclass_instance(cast(DataclassInstance, value))):
-                    return False
-            except Exception:
-                return False
+        if "__nv_dataclass__" in encoded and coerced:
+            return False
         if any(tag in encoded for tag in ("__nv_pydantic__", "__nv_dataclass__", "__nv_pickle__")):
             try:
                 restored = self.from_json(encoded)
@@ -418,49 +414,67 @@ class BestEffortAnyCodec(Codec[object]):
                 return False
         return "__nv_fallback_str__" not in encoded
 
-    def _encode_value(self, value: object) -> Json:
-        """Encode the value before adding any tool-result wrapper."""
+    def _encode_value(self, value: object) -> tuple[Json, bool]:
+        """Encode the value and report whether dataclass data was coerced."""
         try:
             if hasattr(value, "model_dump"):
                 dumped = cast(_SupportsModelDump, value).model_dump(mode="json")
-                return {
-                    "__nv_pydantic__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                    "data": dumped,
-                }
+                return (
+                    {
+                        "__nv_pydantic__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                        "data": dumped,
+                    },
+                    False,
+                )
         except Exception:
             pass  # Intentional: fall through to the next encoding strategy
 
         # Dataclass
         if dataclasses.is_dataclass(value) and not isinstance(value, type):
-            data = _json_safe_dataclass_data(_serialize_dataclass_instance(cast(DataclassInstance, value)))
+            try:
+                data, coerced = _json_safe_dataclass_data(_serialize_dataclass_instance(cast(DataclassInstance, value)))
+            except Exception:
+                data, coerced = None, True
             if data is not None:
-                return {
-                    "__nv_dataclass__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                    "data": data,
-                }
-            return {
-                "__nv_fallback_str__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                "data": _safe_str(value),
-            }
+                return (
+                    {
+                        "__nv_dataclass__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                        "data": data,
+                    },
+                    coerced,
+                )
+            return (
+                {
+                    "__nv_fallback_str__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                    "data": _safe_str(value),
+                },
+                coerced,
+            )
 
         # Try JSON encoding directly
         try:
-            return cast(Json, json.loads(json.dumps(value)))
+            return cast(Json, json.loads(json.dumps(value))), False
         except Exception:
             # Fallback: pickle
             try:
                 pickled = pickle.dumps(value)
                 encoded = base64.b64encode(pickled).decode("ascii")
-                return {
-                    "__nv_pickle__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                    "data": encoded,
-                }
+                return (
+                    {
+                        "__nv_pickle__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                        "data": encoded,
+                    },
+                    False,
+                )
             except Exception:
                 # As last resort, do string (may be lossy, but not error)
-                return {
-                    "__nv_fallback_str__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
-                    "data": str(value),
-                }
+                return (
+                    {
+                        "__nv_fallback_str__": f"{value.__class__.__module__}.{value.__class__.__qualname__}",
+                        "data": str(value),
+                    },
+                    False,
+                )
 
     def _resolve_tagged_type(self, data: dict[str, Json], tag: str) -> type[object] | None:
         name = data.get(tag)

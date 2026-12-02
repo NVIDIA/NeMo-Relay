@@ -1231,6 +1231,26 @@ class TestBestEffortAnyCodec:
             "data": "<RaisingStrDataclass>",
         }
 
+    @pytest.mark.parametrize("value", [pytest.param([], id="list"), pytest.param({}, id="dict")])
+    def test_dataclass_cyclic_container_uses_tagged_string(self, value: list[object] | dict[str, object]) -> None:
+        if isinstance(value, list):
+            value.append(value)
+        else:
+            value["self"] = value
+        result = NestedResult(value)
+        tag = f"{NestedResult.__module__}.{NestedResult.__qualname__}"
+
+        encoded = cast(JsonObject, self.codec.to_json(result))
+
+        assert encoded["__nv_fallback_str__"] == tag
+        assert isinstance(encoded["data"], str)
+
+        tool_result = cast(JsonObject, BestEffortAnyCodec(tool_result=True).to_json(result))
+        tool_encoded = cast(JsonObject, tool_result["result"])
+        assert tool_encoded["__nv_fallback_str__"] == tag
+        assert isinstance(tool_encoded["data"], str)
+        assert tool_result["cache"] == {"replayable": False}
+
     def test_dataclass_mixed_type_set_is_coerced_to_list(self) -> None:
         encoded = cast(JsonObject, self.codec.to_json(NestedResult({1, "a"})))
 
