@@ -34,10 +34,10 @@ pub(crate) enum SignInError {
     #[error("{endpoint} is not a valid URL")]
     InvalidEndpoint { endpoint: String },
     #[error(
-        "timed out after {} minutes waiting for the sign-in; run the login again",
+        "timed out after {} minutes waiting for the sign-in. The provider can refuse an unregistered loopback redirect address. Check the browser for an error. Make sure this client allows {redirect_uri} as a redirect URI. Then run the login again",
         APPROVAL_TIMEOUT.as_secs() / 60
     )]
-    TimedOut,
+    TimedOut { redirect_uri: String },
     #[error("the sign-in redirect names another issuer")]
     ForeignIssuer,
     #[error("the sign-in redirect carries no code")]
