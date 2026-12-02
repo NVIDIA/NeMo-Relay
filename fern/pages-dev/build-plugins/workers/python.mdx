@@ -177,6 +177,13 @@ $env:NEMO_RELAY_PLUGIN_SNAPSHOT_DIR = "C:\\nrs"
 export NEMO_RELAY_PLUGIN_SNAPSHOT_DIR=/var/tmp/nrs
 ```
 
+On Windows with long paths disabled, `nemo-relay doctor` and
+`nemo-relay plugins validate <plugin-id>` check the projected activation paths
+of installed Python worker environments. If a path exceeds the Windows limit,
+they report an error. Set a shorter snapshot directory, or enable Windows long
+paths and restart Relay. These checks do not create activation snapshots or
+start workers.
+
 ```python
 from nemo_relay_plugin import ConfigDiagnostic, DiagnosticLevel, Json, PluginContext, WorkerPlugin, serve_plugin
 
