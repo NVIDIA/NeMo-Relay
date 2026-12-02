@@ -108,15 +108,14 @@ cannot derive a fresh annotation, it omits the annotation.
 
 **Turn start.** With builtin LLM input sanitization, targeted request selectors,
 or codec-managed local input sanitization active, an implicit CLI turn start
-omits the prompt copied from the provider request, even on a no-match. The turn
+omits the prompt copied from the provider request, even when the policy finds no match. The turn
 keeps its boundary and metadata. Read the LLM start event for the accepted
 request. Prompts from explicit harness hooks follow their own event policies.
 
 **Turn end.** When the gateway or daemon records the final model response on
 the enclosing turn, it reuses the accepted LLM response for builtin actions,
 targeted response selectors, and codec-managed local output. This applies to
-buffered responses and finalized streams. A hash therefore appears identically
-on both events. If Relay omits the LLM payload, the turn closes without a
+buffered responses and finalized streams. For a `hash` action, both events contain the same digest. If Relay omits the LLM payload, the turn closes without a
 response payload.
 
 With `mode = "targeted"`, each selector group names one document:
@@ -131,7 +130,7 @@ With `mode = "targeted"`, each selector group names one document:
 Use normalized targets for portable response fields. For OpenAI Chat and
 Anthropic Messages, `/message/**` selects the assistant answer and can leave
 the reasoning visible. Use `/reasoning_parts/*/text` for disclosed reasoning
-and summaries across codecs. A codec may also retain a provider-native thought
+and summaries across codecs. A codec can also retain a provider-native thought
 block in its normalized message or API-specific data. This distinction
 also applies when GenAI includes both answer and reasoning parts in
 `gen_ai.output.messages`. Relay applies the edit to the recorded provider
