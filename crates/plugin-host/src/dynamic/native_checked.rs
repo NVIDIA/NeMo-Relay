@@ -161,29 +161,54 @@ impl HostRuntime {
     /// A failure the plugin propagates unchanged from a continuation is returned as the
     /// original typed error, so its status, headers, and retry class survive the boundary.
     fn callback_result<T>(&self, value: a::Result<T>, downstream: &DownstreamErrors) -> Result<T> {
+        self.convert_callback_result(value, downstream, false)
+    }
+
+    fn convert_callback_result<T>(
+        &self,
+        value: a::Result<T>,
+        downstream: &DownstreamErrors,
+        report: bool,
+    ) -> Result<T> {
+        let mut callback_failed = false;
         if let a::Result::Err(error) = &value {
             match downstream_failure(error, downstream) {
-                Some(Some(original)) => return Err(original),
+                Some(Some(original)) => {
+                    return Err(if report {
+                        super::http_error::reported_by(original, &self.plugin_kind, "native")
+                    } else {
+                        original
+                    });
+                }
                 // A downstream failure whose type cannot be restored is still not a plugin failure.
                 Some(None) => {}
-                None if self.active.load(Ordering::Acquire)
-                    && error.code.as_str() != "cancelled" =>
-                {
-                    self.observer
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .failure(
-                            nemo_relay_diagnostics::PluginOperationFailureCode::NativeCallback,
-                            nemo_relay_diagnostics::FailureClass::ExecutionFailed,
-                            nemo_relay_diagnostics::PluginPhase::Runtime,
-                        );
+                None if error.code.as_str() != "cancelled" => {
+                    callback_failed = true;
+                    if self.active.load(Ordering::Acquire) {
+                        self.observer
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .failure(
+                                nemo_relay_diagnostics::PluginOperationFailureCode::NativeCallback,
+                                nemo_relay_diagnostics::FailureClass::ExecutionFailed,
+                                nemo_relay_diagnostics::PluginPhase::Runtime,
+                            );
+                    }
                 }
                 None => {}
             }
         }
-        local(value)
+        local(value).map_err(|mut error| {
+            if report {
+                if callback_failed && let FlowError::Internal(message) = &mut error {
+                    super::http_error::add_reporting_context(message, &self.plugin_kind);
+                }
+                return super::http_error::reported_by(error, &self.plugin_kind, "native");
+            }
+            error
+        })
     }
-    /// Convert a callback result and add the plugin's reporting identity to HTTP failures.
+    /// Add the plugin's reporting identity to its own callback failures and reported HTTP errors.
     ///
     /// A propagated downstream failure keeps its status, headers, and retry class; only
     /// its body gains the documented reporting context.
@@ -192,8 +217,7 @@ impl HostRuntime {
         value: a::Result<T>,
         downstream: &DownstreamErrors,
     ) -> Result<T> {
-        self.callback_result(value, downstream)
-            .map_err(|e| super::http_error::reported_by(e, &self.plugin_kind, "native"))
+        self.convert_callback_result(value, downstream, true)
     }
     pub fn registered(&self) {
         self.diagnostics.registered();

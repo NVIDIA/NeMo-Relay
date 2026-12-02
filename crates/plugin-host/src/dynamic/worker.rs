@@ -2846,14 +2846,15 @@ impl WorkerPluginCallback {
                                 break;
                             };
                             let result = match item {
-                                Ok(chunk) => {
-                                    if let Some(stream_chunk_item::Item::Error(error)) = &chunk.item
-                                        && is_worker_callback_failure(error, &guard.continuation_id)
-                                    {
-                                        observer.failure(DiagnosticOperation::WorkerCallback, DiagnosticFailureClass::Unknown, DiagnosticPhase::Runtime);
+                                Ok(mut chunk) => {
+                                    if let Some(stream_chunk_item::Item::Error(error)) = &mut chunk.item {
+                                        let failed = is_worker_callback_failure(error, &guard.continuation_id);
+                                        if failed {
+                                            observer.failure(DiagnosticOperation::WorkerCallback, DiagnosticFailureClass::Unknown, DiagnosticPhase::Runtime);
+                                        }
+                                        report_worker_error(error, &plugin_id, failed);
                                     }
                                     json_from_stream_chunk(chunk)
-                                        .map_err(|error| super::http_error::reported_by(error, &plugin_id, "worker"))
                                 }
                                 Err(err) => {
                                     if !is_downstream_status(&err, &guard.continuation_id) {
@@ -3114,13 +3115,15 @@ impl WorkerPluginCallback {
         });
         result
             .map(|response| {
-                let response = response.into_inner();
-                let failed = match &response.result {
-                    Some(invoke_response_result::Result::Error(error)) => is_worker_callback_failure(error, &guard.continuation_id),
-                    _ => false,
-                };
-                if failed { self.host_state.observer.failure(DiagnosticOperation::WorkerCallback, DiagnosticFailureClass::Unknown, DiagnosticPhase::Runtime); }
-                report_worker_response(response, &self.plugin_kind)
+                let mut response = response.into_inner();
+                if let Some(invoke_response_result::Result::Error(error)) = &mut response.result {
+                    let failed = is_worker_callback_failure(error, &guard.continuation_id);
+                    if failed {
+                        self.host_state.observer.failure(DiagnosticOperation::WorkerCallback, DiagnosticFailureClass::Unknown, DiagnosticPhase::Runtime);
+                    }
+                    report_worker_error(error, &self.plugin_kind, failed);
+                }
+                response
             })
             .map_err(|err| {
                 self.host_state.observer.rpc_failure(DiagnosticOperation::WorkerTransport, &err, DiagnosticPhase::Runtime);
@@ -5876,21 +5879,21 @@ fn flow_error_to_worker(err: FlowError) -> WorkerError {
 }
 
 fn worker_error_to_flow(error: WorkerError) -> FlowError {
-    let mut error = error;
-    if error.code != "worker.cancelled"
-        && let Some(status) = error.http_status.and_then(|v| u16::try_from(v).ok())
-        && nemo_relay_types::plugin::parse_http_error_message(&error.message).is_none()
-        && let Ok(message) = nemo_relay_types::plugin::http_error_message(status, &error.message)
-    {
-        error.message = message;
-    }
     if error.code == "worker.cancelled" {
         FlowError::Internal(format!("worker invocation cancelled: {}", error.message))
-    } else if let Some(failure) = super::http_error::upstream_from_message(&error.message) {
+    } else if let Some(failure) = worker_upstream_failure(&error) {
         failure
     } else {
         FlowError::Internal(format!("{}: {}", error.code, error.message))
     }
+}
+
+fn worker_upstream_failure(error: &WorkerError) -> Option<FlowError> {
+    super::http_error::upstream_from_message(&error.message).or_else(|| {
+        let status = u16::try_from(error.http_status?).ok()?;
+        let message = nemo_relay_types::plugin::http_error_message(status, &error.message).ok()?;
+        super::http_error::upstream_from_message(&message)
+    })
 }
 
 /// Recognizes size failures after worker and continuation errors carry them as text.
@@ -6112,20 +6115,17 @@ fn downstream_status(mut status: Status, continuation_id: &str) -> Status {
     status
 }
 
-fn report_worker_response(mut response: InvokeResponse, plugin_id: &str) -> InvokeResponse {
-    let error = match response.result.as_mut() {
-        Some(invoke_response_result::Result::Error(error)) => Some(error),
-        _ => None,
-    };
-    if let Some(error) = error
-        && error.code != "worker.cancelled"
-        && let Some(failure) = super::http_error::upstream_from_message(&error.message)
-    {
+fn report_worker_error(error: &mut WorkerError, plugin_id: &str, callback_failed: bool) {
+    if error.code == "worker.cancelled" {
+        return;
+    }
+    if let Some(failure) = worker_upstream_failure(error) {
         error.message = super::http_error::to_message(&super::http_error::reported_by(
             failure, plugin_id, "worker",
         ));
+    } else if callback_failed {
+        super::http_error::add_reporting_context(&mut error.message, plugin_id);
     }
-    response
 }
 
 fn worker_stream_rpc_request(

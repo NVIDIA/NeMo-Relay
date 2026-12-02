@@ -28,6 +28,14 @@ pub(super) fn to_message(error: &FlowError) -> String {
     error.to_string()
 }
 
+/// Prefix a diagnostic with the reporting plugin once per boundary crossing.
+pub(super) fn add_reporting_context(message: &mut String, plugin_id: &str) {
+    let context = format!("Reported by plugin '{plugin_id}': ");
+    if !message.starts_with(&context) {
+        message.insert_str(0, &context);
+    }
+}
+
 /// Adds the host-verified reporting identity without claiming the plugin caused the failure.
 pub(super) fn reported_by(
     mut error: FlowError,
@@ -35,11 +43,7 @@ pub(super) fn reported_by(
     boundary: &'static str,
 ) -> FlowError {
     if let FlowError::Upstream(failure) = &mut error {
-        let context = format!("Reported by plugin '{plugin_id}': ");
-        // An unchanged error returned through next may cross this same boundary again.
-        if !failure.body.starts_with(&context) {
-            failure.body = format!("{context}{}", failure.body);
-        }
+        add_reporting_context(&mut failure.body, plugin_id);
         log::error!(
             target: "nemo_relay.plugin",
             event = "plugin_http_error_reported",
