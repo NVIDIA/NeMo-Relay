@@ -185,12 +185,7 @@ unit of work whose starting payload matters semantically.
 Use scope `output` when the scope itself produces a meaningful semantic result.
 
 Those payloads live on the emitted events rather than on the scope handle
-itself. Data stored on the scope handle is not used when the event input is
-omitted. When the end metadata and the handle metadata are both objects, the
-end metadata shallow-merges over the handle metadata: matching keys replace the
-base value, including nested values. If only one is present, that value is
-kept. If both are present and either is not an object, the end metadata
-replaces the handle metadata.
+itself.
 
 ## Context Isolation
 
