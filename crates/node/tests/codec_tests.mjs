@@ -305,3 +305,31 @@ it('built-in codec preserves integer params beyond 32 bits', () => {
   }
   assert.throws(() => codec.decode({ headers: {}, content: { messages: [], seed: 1.5 } }), /seed must be an integer/);
 });
+
+it('built-in codecs report malformed payloads as invalid arguments', () => {
+  const invalidContent = { code: 'InvalidArg', message: 'invalid argument: request content is not an object' };
+  for (const Codec of [
+    lib.OpenAIChatCodec,
+    lib.OpenAIResponsesCodec,
+    lib.AnthropicMessagesCodec,
+    lib.OCIGenAIChatCodec,
+    lib.GeminiGenerateContentCodec,
+  ]) {
+    const codec = new Codec();
+    for (const content of ['payload', ['payload'], null]) {
+      assert.throws(() => codec.decode({ headers: {}, content }), invalidContent);
+      assert.throws(() => codec.encode({}, { headers: {}, content }), invalidContent);
+    }
+  }
+  for (const Codec of [
+    lib.OpenAIChatCodec,
+    lib.OpenAIResponsesCodec,
+    lib.AnthropicMessagesCodec,
+    lib.GeminiGenerateContentCodec,
+  ]) {
+    assert.throws(() => new Codec().decodeResponse('payload'), {
+      code: 'InvalidArg',
+      message: /response decode: invalid type: string/,
+    });
+  }
+});

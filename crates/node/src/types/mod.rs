@@ -29,6 +29,7 @@ use nemo_relay_runtime::api::tool::{
 };
 use nemo_relay_types::codec::request::AnnotatedLlmRequest;
 use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
+use nemo_relay_types::error::FlowError;
 
 macro_rules! mirror_variants {
     ($local:ident <=> $core:ident { $($variant:ident),+ $(,)? }) => {
@@ -488,9 +489,16 @@ pub(crate) fn event_sanitize_fields_from_json(
     serde_json::from_value(value)
 }
 
+fn codec_error(error: FlowError) -> Error {
+    match error {
+        FlowError::InvalidArgument(_) => Error::invalid_argument(error.to_string()),
+        other => Error::Flow(other),
+    }
+}
+
 pub(crate) fn decode_request(codec: &dyn LlmCodec, request: Json) -> Result<Json> {
     let request: CoreLlmRequest = parse_json(request.0, "LlmRequest")?;
-    serde_json::to_value(codec.decode(&request)?)
+    serde_json::to_value(codec.decode(&request).map_err(codec_error)?)
         .map(Json)
         .map_err(Error::from)
 }
@@ -502,13 +510,13 @@ pub(crate) fn encode_request(
 ) -> Result<Json> {
     let annotated: AnnotatedLlmRequest = parse_json(annotated.0, "AnnotatedLlmRequest")?;
     let original: CoreLlmRequest = parse_json(original.0, "LlmRequest")?;
-    serde_json::to_value(codec.encode(&annotated, &original)?)
+    serde_json::to_value(codec.encode(&annotated, &original).map_err(codec_error)?)
         .map(Json)
         .map_err(Error::from)
 }
 
 pub(crate) fn decode_response(codec: &dyn LlmResponseCodec, response: &Value) -> Result<Json> {
-    serde_json::to_value(codec.decode_response(response)?)
+    serde_json::to_value(codec.decode_response(response).map_err(codec_error)?)
         .map(Json)
         .map_err(Error::from)
 }
