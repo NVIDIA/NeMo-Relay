@@ -56,7 +56,7 @@ use crate::context::registries::{
     merge_guardrail_entries, merge_intercept_entries,
 };
 use crate::error::FlowError;
-use crate::json::{Json, merge_json};
+use crate::json::{Json, enforce_json_depth, merge_json};
 use crate::registry::SortedRegistry;
 use chrono::{Duration, Utc};
 use nemo_relay_types::codec::request::AnnotatedLlmRequest;
@@ -86,7 +86,11 @@ impl Stream for ContextualizedLlmStream {
             Pin::new(&mut *inner).poll_next(inner_cx)
         }));
         tokio::pin!(future);
-        future.poll(cx)
+        future.poll(cx).map(|item| {
+            item.map(|chunk| {
+                chunk.and_then(|mut chunk| enforce_json_depth([&mut chunk]).map(|()| chunk))
+            })
+        })
     }
 }
 
@@ -1030,7 +1034,12 @@ impl NemoRelayContextState {
             let callback_context = Arc::clone(&context);
             let outcome = AssertUnwindSafe(async move { callback(callback_context, fields).await })
                 .catch_unwind()
-                .await;
+                .await
+                .map(|sanitized| {
+                    sanitized.and_then(|mut fields| {
+                        enforce_sanitized_field_depth(&mut fields, &context).map(|()| fields)
+                    })
+                });
             event = Arc::try_unwrap(context).unwrap_or_else(|context| (*context).clone());
             match outcome {
                 Ok(Ok(fields)) => event.apply_sanitize_fields(fields),
@@ -1104,9 +1113,13 @@ impl NemoRelayContextState {
             if let Some(current) = value.take() {
                 let callback = Arc::clone(&entry.payload);
                 let callback_name = name.to_string();
-                match AssertUnwindSafe(async move { callback(callback_name, current).await })
-                    .catch_unwind()
-                    .await
+                match AssertUnwindSafe(async move {
+                    let mut next = callback(callback_name, current).await?;
+                    enforce_json_depth([&mut next])?;
+                    Ok::<_, FlowError>(next)
+                })
+                .catch_unwind()
+                .await
                 {
                     Ok(Ok(next)) => value = Some(next),
                     Ok(Err(_error)) => log::error!(
@@ -1173,9 +1186,13 @@ impl NemoRelayContextState {
             if let Some(current) = value.take() {
                 let callback = Arc::clone(&entry.payload);
                 let callback_name = name.to_string();
-                match AssertUnwindSafe(async move { callback(callback_name, current).await })
-                    .catch_unwind()
-                    .await
+                match AssertUnwindSafe(async move {
+                    let mut next = callback(callback_name, current).await?;
+                    enforce_json_depth([&mut next])?;
+                    Ok::<_, FlowError>(next)
+                })
+                .catch_unwind()
+                .await
                 {
                     Ok(Ok(next)) => value = Some(next),
                     Ok(Err(_error)) => log::error!(
@@ -1358,7 +1375,11 @@ impl NemoRelayContextState {
                 .catch_unwind()
                 .await
             {
-                Ok(result) => result?,
+                Ok(result) => {
+                    let mut value = result?;
+                    enforce_json_depth([&mut value])?;
+                    value
+                }
                 Err(_) => {
                     return Err(FlowError::Internal(format!(
                         "tool request intercept '{}' panicked",
@@ -1420,7 +1441,10 @@ impl NemoRelayContextState {
                     let continuation = continuation.clone();
                     let next_sequence = next_sequence.clone();
                     let downstream_marks = downstream_marks.clone();
-                    Arc::new(move |args| {
+                    Arc::new(move |mut args| {
+                        if let Err(error) = enforce_json_depth([&mut args]) {
+                            return Box::pin(async move { Err(error) });
+                        }
                         let sequence = next_sequence.fetch_add(1, Ordering::Relaxed);
                         let current_next = current_next.clone();
                         let invocation = continuation.begin();
@@ -1428,6 +1452,7 @@ impl NemoRelayContextState {
                         Box::pin(async move {
                             let mut outcome =
                                 invocation?.invoke(move || current_next(args)).await?;
+                            outcome.enforce_json_depth()?;
                             let pending_marks = std::mem::take(&mut outcome.pending_marks);
                             downstream_marks
                                 .lock()
@@ -1502,9 +1527,15 @@ impl NemoRelayContextState {
             if let Some(current) = value.take() {
                 let callback = Arc::clone(&entry.payload);
                 let callback_context = context.clone();
-                match AssertUnwindSafe(async move { callback(current, callback_context).await })
-                    .catch_unwind()
-                    .await
+                match AssertUnwindSafe(async move {
+                    let mut next = callback(current, callback_context).await?;
+                    if let Some(request) = &mut next {
+                        request.enforce_json_depth()?;
+                    }
+                    Ok::<_, FlowError>(next)
+                })
+                .catch_unwind()
+                .await
                 {
                     Ok(Ok(next)) => value = next,
                     Ok(Err(_error)) => {
@@ -1571,9 +1602,13 @@ impl NemoRelayContextState {
             if let Some(current) = value.take() {
                 let callback = Arc::clone(&entry.payload);
                 let callback_context = context.clone();
-                match AssertUnwindSafe(async move { callback(current, callback_context).await })
-                    .catch_unwind()
-                    .await
+                match AssertUnwindSafe(async move {
+                    let mut next = callback(current, callback_context).await?;
+                    enforce_json_depth(&mut next)?;
+                    Ok::<_, FlowError>(next)
+                })
+                .catch_unwind()
+                .await
                 {
                     Ok(Ok(next)) => value = next,
                     Ok(Err(_error)) => {
@@ -1788,7 +1823,11 @@ impl NemoRelayContextState {
             .catch_unwind()
             .await
             {
-                Ok(result) => result?,
+                Ok(result) => {
+                    let mut outcome = result?;
+                    outcome.enforce_json_depth()?;
+                    outcome
+                }
                 Err(_) => {
                     return Err(FlowError::Internal(format!(
                         "LLM request intercept '{}' panicked",
@@ -1872,12 +1911,18 @@ impl NemoRelayContextState {
                 Box::pin(async move {
                     let (current_context, codec_guard) = current_context.lease();
                     let (continuation, continuation_guard) = MiddlewareContinuationLease::capture();
-                    let raw_next: LlmExecutionNextFn = Arc::new(move |request| {
+                    let raw_next: LlmExecutionNextFn = Arc::new(move |mut request| {
+                        if let Err(error) = request.enforce_json_depth() {
+                            return Box::pin(async move { Err(error) });
+                        }
                         let invocation = continuation.begin();
                         let current_next = current_next.clone();
-                        Box::pin(
-                            async move { invocation?.invoke(move || current_next(request)).await },
-                        )
+                        Box::pin(async move {
+                            let mut response =
+                                invocation?.invoke(move || current_next(request)).await?;
+                            enforce_json_depth([&mut response])?;
+                            Ok(response)
+                        })
                     });
                     let result = callable(&current_name, request, current_context, raw_next).await;
                     drop(continuation_guard);
@@ -1930,7 +1975,10 @@ impl NemoRelayContextState {
                 Box::pin(async move {
                     let (current_context, codec_guard) = current_context.lease();
                     let (continuation, continuation_guard) = MiddlewareContinuationLease::capture();
-                    let raw_next: LlmStreamExecutionNextFn = Arc::new(move |request| {
+                    let raw_next: LlmStreamExecutionNextFn = Arc::new(move |mut request| {
+                        if let Err(error) = request.enforce_json_depth() {
+                            return Box::pin(async move { Err(error) });
+                        }
                         let invocation = continuation.begin();
                         let current_next = current_next.clone();
                         Box::pin(async move {
@@ -1949,6 +1997,25 @@ impl NemoRelayContextState {
         }
         next
     }
+}
+
+fn enforce_sanitized_field_depth(
+    fields: &mut EventSanitizeFields,
+    event: &Event,
+) -> crate::error::Result<()> {
+    let request_envelope = event.scope_type() == Some(ScopeType::Llm)
+        && event.scope_category() == Some(ScopeCategory::Start);
+    let mut roots = match &mut fields.data {
+        Some(Json::Object(entries)) if request_envelope => entries.values_mut().collect(),
+        Some(data) => vec![data],
+        None => Vec::new(),
+    };
+    roots.extend(&mut fields.metadata);
+    let payload_depth = enforce_json_depth(roots);
+    let profile_depth = fields.category_profile.as_mut().map_or(Ok(()), |profile| {
+        profile.enforce_json_depth(event.category_profile())
+    });
+    payload_depth.and(profile_depth)
 }
 
 fn validate_event_metadata_attributes(attributes: &BTreeMap<String, Json>) -> Result<(), String> {

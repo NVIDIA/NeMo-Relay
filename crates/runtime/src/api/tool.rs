@@ -29,7 +29,7 @@ use crate::api::shared::{
 };
 use crate::api::skill_load;
 use crate::error::{FlowError, Result};
-use crate::json::Json;
+use crate::json::{Json, enforce_json_depth, validate_json_depth};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use typed_builder::TypedBuilder;
@@ -341,7 +341,13 @@ pub(crate) fn completion_mark_transform(
 /// Sanitize-request guardrails affect only the emitted start-event payload, not
 /// the caller-owned `args` value. If a sanitizer errors or panics, Relay omits
 /// that observability payload and does not run remaining sanitizers.
-pub fn tool_call(params: ToolCallParams<'_>) -> Result<ToolHandle> {
+pub fn tool_call(mut params: ToolCallParams<'_>) -> Result<ToolHandle> {
+    enforce_json_depth(
+        [&mut params.args]
+            .into_iter()
+            .chain(&mut params.data)
+            .chain(&mut params.metadata),
+    )?;
     ensure_runtime_owner()?;
     let scope_stack = current_scope_stack();
     let (scope_locals, scope_subscribers) = {
@@ -558,7 +564,14 @@ async fn tool_call_with_subscriber_snapshot(
 /// the caller-owned execution result. General event sanitizers can rewrite or
 /// remove the emitted annotation. If a sanitizer errors or panics, Relay omits
 /// the governed observability fields and does not run remaining sanitizers.
-pub fn tool_call_end(params: ToolCallEndParams<'_>) -> Result<()> {
+pub fn tool_call_end(mut params: ToolCallEndParams<'_>) -> Result<()> {
+    enforce_json_depth(
+        [&mut params.execution_result.result]
+            .into_iter()
+            .chain(&mut params.execution_result.annotation)
+            .chain(&mut params.data)
+            .chain(&mut params.metadata),
+    )?;
     ensure_runtime_owner()?;
     let scope_stack = current_scope_stack();
     let (scope_locals, scope_subscribers) = {
@@ -877,16 +890,22 @@ impl Drop for ManagedToolCompletion {
 pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExecutionResult> {
     let ToolCallExecuteParams {
         name,
-        args,
+        mut args,
         func,
         parent,
         attributes,
-        data,
-        metadata,
+        mut data,
+        mut metadata,
         tool_call_id,
         execution_options,
         execution_context: host_execution_context,
     } = params;
+    enforce_json_depth(
+        [&mut args]
+            .into_iter()
+            .chain(&mut data)
+            .chain(&mut metadata),
+    )?;
     let host_execution_context = host_execution_context
         .map(ApplicationExecutionContext::into_validated)
         .transpose()
@@ -1044,7 +1063,8 @@ pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExec
                 };
             execution(intercepted_args).await
         })
-        .await;
+        .await
+        .and_then(|mut outcome| outcome.enforce_json_depth().map(|()| outcome));
     match execution {
         Ok(mut outcome) => {
             let pending_marks = std::mem::take(&mut outcome.pending_marks);
@@ -1095,7 +1115,8 @@ pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExec
 ///
 /// # Notes
 /// Conditional guardrails and execution intercepts are not run by this helper.
-pub async fn tool_request_intercepts(name: &str, args: Json) -> Result<Json> {
+pub async fn tool_request_intercepts(name: &str, mut args: Json) -> Result<Json> {
+    enforce_json_depth([&mut args])?;
     ensure_runtime_owner()?;
     let entries = {
         let scope_stack = current_scope_stack();
@@ -1148,8 +1169,10 @@ pub async fn tool_conditional_execution_with_event_context(
     name: &str,
     args: &Json,
     parent_uuid: Option<Uuid>,
-    metadata: Option<Json>,
+    mut metadata: Option<Json>,
 ) -> Result<()> {
+    enforce_json_depth(&mut metadata)?;
+    validate_json_depth([args])?;
     ensure_runtime_owner()?;
     let (entries, subscribers, resolved_parent_uuid) = {
         let scope_stack = current_scope_stack();

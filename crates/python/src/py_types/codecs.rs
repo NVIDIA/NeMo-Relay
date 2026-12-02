@@ -24,6 +24,7 @@ use super::{
     FORCE_ANNOTATED_RESPONSE_TOOL_CALLS_SERIALIZATION_ERROR,
     FORCE_ANNOTATED_RESPONSE_USAGE_SERIALIZATION_ERROR,
 };
+use crate::convert::depythonize;
 use nemo_relay_types::codec::content::ContentSelection;
 use nemo_relay_types::codec::response::FinishReason;
 
@@ -119,9 +120,7 @@ fn optional_json_setter(
     if value.is_none() {
         *target = None;
     } else {
-        *target = Some(pythonize::depythonize(value).map_err(|e| {
-            pyo3::exceptions::PyValueError::new_err(format!("invalid {field}: {e}"))
-        })?);
+        *target = Some(depythonize(value, |e| format!("invalid {field}: {e}"))?);
     }
     Ok(())
 }
@@ -174,55 +173,39 @@ impl PyAnnotatedLLMRequest {
         api_specific: Option<&Bound<'_, PyAny>>,
         extra: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
-        let msgs: Vec<Message> = pythonize::depythonize(messages).map_err(|e| {
-            pyo3::exceptions::PyValueError::new_err(format!(
+        let msgs: Vec<Message> = depythonize(messages, |e| {
+            format!(
                 "invalid messages: each dict must include a 'role' key (user/system/assistant/tool): {e}"
-            ))
+            )
         })?;
         let gen_params: Option<GenerationParams> = match params {
-            Some(p) if !p.is_none() => Some(pythonize::depythonize(p).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid params: {e}"))
-            })?),
+            Some(p) if !p.is_none() => Some(depythonize(p, |e| format!("invalid params: {e}"))?),
             _ => None,
         };
         let request_instructions: Option<MessageContent> = match instructions {
-            Some(value) if !value.is_none() => {
-                Some(pythonize::depythonize(value).map_err(|e| {
-                    pyo3::exceptions::PyValueError::new_err(format!(
-                        "invalid instructions: expected a string or content-part list: {e}"
-                    ))
-                })?)
-            }
-            _ => None,
-        };
-        let tool_defs: Option<Vec<ToolDefinition>> = match tools {
-            Some(t) if !t.is_none() => Some(pythonize::depythonize(t).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid tools: {e}"))
+            Some(value) if !value.is_none() => Some(depythonize(value, |e| {
+                format!("invalid instructions: expected a string or content-part list: {e}")
             })?),
             _ => None,
         };
+        let tool_defs: Option<Vec<ToolDefinition>> = match tools {
+            Some(t) if !t.is_none() => Some(depythonize(t, |e| format!("invalid tools: {e}"))?),
+            _ => None,
+        };
         let tc: Option<ToolChoice> = match tool_choice {
-            Some(tc_val) if !tc_val.is_none() => {
-                Some(pythonize::depythonize(tc_val).map_err(|e| {
-                    pyo3::exceptions::PyValueError::new_err(format!("invalid tool_choice: {e}"))
-                })?)
-            }
+            Some(tc_val) if !tc_val.is_none() => Some(depythonize(tc_val, |e| {
+                format!("invalid tool_choice: {e}")
+            })?),
             _ => None,
         };
         let provider_fields: Option<ApiSpecificRequest> = match api_specific {
-            Some(value) if !value.is_none() => {
-                Some(pythonize::depythonize(value).map_err(|e| {
-                    pyo3::exceptions::PyValueError::new_err(format!(
-                        "invalid api_specific: expected a tagged request object: {e}"
-                    ))
-                })?)
-            }
+            Some(value) if !value.is_none() => Some(depythonize(value, |e| {
+                format!("invalid api_specific: expected a tagged request object: {e}")
+            })?),
             _ => None,
         };
         let extra_map: serde_json::Map<String, serde_json::Value> = match extra {
-            Some(e) if !e.is_none() => pythonize::depythonize(e).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid extra: {e}"))
-            })?,
+            Some(e) if !e.is_none() => depythonize(e, |e| format!("invalid extra: {e}"))?,
             _ => serde_json::Map::new(),
         };
         Ok(Self {
@@ -265,10 +248,10 @@ impl PyAnnotatedLLMRequest {
 
     #[setter]
     pub(crate) fn set_messages(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.inner.messages = pythonize::depythonize(value).map_err(|e| {
-            pyo3::exceptions::PyValueError::new_err(format!(
+        self.inner.messages = depythonize(value, |e| {
+            format!(
                 "invalid messages: each dict must include a 'role' key (user/system/assistant/tool): {e}"
-            ))
+            )
         })?;
         Ok(())
     }
@@ -294,10 +277,8 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.instructions = None;
         } else {
-            self.inner.instructions = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!(
-                    "invalid instructions: expected a string or content-part list: {e}"
-                ))
+            self.inner.instructions = Some(depythonize(value, |e| {
+                format!("invalid instructions: expected a string or content-part list: {e}")
             })?);
         }
         Ok(())
@@ -334,9 +315,7 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.params = None;
         } else {
-            self.inner.params = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid params: {e}"))
-            })?);
+            self.inner.params = Some(depythonize(value, |e| format!("invalid params: {e}"))?);
         }
         Ok(())
     }
@@ -362,9 +341,7 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.tools = None;
         } else {
-            self.inner.tools = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid tools: {e}"))
-            })?);
+            self.inner.tools = Some(depythonize(value, |e| format!("invalid tools: {e}"))?);
         }
         Ok(())
     }
@@ -390,9 +367,8 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.tool_choice = None;
         } else {
-            self.inner.tool_choice = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid tool_choice: {e}"))
-            })?);
+            self.inner.tool_choice =
+                Some(depythonize(value, |e| format!("invalid tool_choice: {e}"))?);
         }
         Ok(())
     }
@@ -548,8 +524,8 @@ impl PyAnnotatedLLMRequest {
         if value.is_none() {
             self.inner.api_specific = None;
         } else {
-            self.inner.api_specific = Some(pythonize::depythonize(value).map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!("invalid api_specific: {e}"))
+            self.inner.api_specific = Some(depythonize(value, |e| {
+                format!("invalid api_specific: {e}")
             })?);
         }
         Ok(())
@@ -563,8 +539,7 @@ impl PyAnnotatedLLMRequest {
 
     #[setter]
     pub(crate) fn set_extra(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.inner.extra = pythonize::depythonize(value)
-            .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("invalid extra: {e}")))?;
+        self.inner.extra = depythonize(value, |e| format!("invalid extra: {e}"))?;
         Ok(())
     }
 

@@ -3079,3 +3079,113 @@ fn execution_options_select_llm_stages_and_preserve_results_and_lifecycle() {
     });
     reset_global();
 }
+
+fn nested(levels: usize) -> Json {
+    (1..levels).fold(json!({"leaf": 1}), |value, _| json!({"n": value}))
+}
+
+fn assert_nesting_rejected<T: std::fmt::Debug>(result: crate::error::Result<T>) {
+    match result {
+        Err(FlowError::InvalidArgument(message)) => {
+            assert_eq!(message, nemo_relay_types::JSON_DEPTH_EXCEEDED)
+        }
+        other => panic!("expected a nesting depth error, got {other:?}"),
+    }
+}
+
+#[test]
+fn managed_execution_rejects_json_past_the_nesting_limit() {
+    use nemo_relay_types::MAX_JSON_DEPTH;
+    let _guard = lock_global_runtime();
+    reset_global();
+    let execute = |content: Json, response: Json| {
+        llm_call_execute(
+            LlmCallExecuteParams::builder()
+                .name("nested-llm")
+                .request(LlmRequest {
+                    headers: serde_json::Map::new(),
+                    content,
+                })
+                .func(Arc::new(move |_| {
+                    let response = response.clone();
+                    Box::pin(async move { Ok(response) })
+                }))
+                .build(),
+        )
+    };
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let at_limit = nested(MAX_JSON_DEPTH);
+        assert_eq!(
+            execute(at_limit.clone(), at_limit.clone()).await.unwrap(),
+            at_limit
+        );
+        let past_limit = nested(MAX_JSON_DEPTH + 1);
+        assert_nesting_rejected(execute(past_limit.clone(), json!({})).await);
+        assert_nesting_rejected(execute(json!({}), past_limit.clone()).await);
+
+        let mut stream = llm_stream_call_execute(
+            LlmStreamCallExecuteParams::builder()
+                .name("nested-llm-stream")
+                .request(request())
+                .func(Arc::new(move |_| {
+                    let chunks = vec![Ok(json!({"chunk": 1})), Ok(past_limit.clone())];
+                    Box::pin(async move { Ok(LlmJsonStream::new(tokio_stream::iter(chunks))) })
+                }))
+                .collector(Box::new(|_chunk| Ok(())))
+                .finalizer(Box::new(|| json!({"ok": true})))
+                .build(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(stream.next().await.unwrap().unwrap(), json!({"chunk": 1}));
+        assert_nesting_rejected(stream.next().await.unwrap());
+        assert!(stream.next().await.is_none());
+    });
+    flush_subscribers().unwrap();
+    reset_global();
+}
+
+#[test]
+fn manual_lifecycle_rejects_annotations_past_the_nesting_limit() {
+    use nemo_relay_types::MAX_JSON_DEPTH;
+    let _guard = lock_global_runtime();
+    reset_global();
+    let request = request();
+    let annotated_request = |value: Json| {
+        Arc::new(AnnotatedLlmRequest {
+            extra: [("nested".to_owned(), value)].into_iter().collect(),
+            ..AnnotatedLlmRequest::default()
+        })
+    };
+    let annotated_response = |value: Json| {
+        Arc::new(AnnotatedLlmResponse {
+            extra: [("nested".to_owned(), value)].into_iter().collect(),
+            ..AnnotatedLlmResponse::default()
+        })
+    };
+    let start = |annotation| {
+        llm_call(
+            LlmCallParams::builder()
+                .name("nested-annotation")
+                .request(&request)
+                .annotated_request(annotation)
+                .build(),
+        )
+    };
+
+    assert_nesting_rejected(start(annotated_request(nested(MAX_JSON_DEPTH + 1))));
+    let handle = start(annotated_request(nested(MAX_JSON_DEPTH))).unwrap();
+    let end = |annotation| {
+        llm_call_end(
+            LlmCallEndParams::builder()
+                .handle(&handle)
+                .response(json!({}))
+                .annotated_response(annotation)
+                .build(),
+        )
+    };
+    assert_nesting_rejected(end(annotated_response(nested(MAX_JSON_DEPTH + 1))));
+    end(annotated_response(nested(MAX_JSON_DEPTH))).unwrap();
+    flush_subscribers().unwrap();
+    reset_global();
+}

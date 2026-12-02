@@ -409,11 +409,12 @@ async fn run_request_intercepts_with_codec_inner(
 
     match (codec, outcome.annotated_request) {
         (Some(codec), Some(annotated)) => {
-            let encoded = codec.encode_owned_with_baseline(
+            let mut encoded = codec.encode_owned_with_baseline(
                 &annotated,
                 request,
                 baseline.as_ref().unwrap_or(&annotated),
             )?;
+            encoded.enforce_json_depth()?;
             Ok((
                 encoded,
                 Some(Arc::new(annotated)),

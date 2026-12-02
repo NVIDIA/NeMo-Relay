@@ -25,6 +25,8 @@ if typing.TYPE_CHECKING:
 
 _logger = logging.getLogger(__name__)
 
+_MAX_JSON_DEPTH: typing.Final = 128
+
 
 class _ScopeContext(typing.NamedTuple):
     """The Python context and native thread binding that own a run's stack."""
@@ -272,7 +274,7 @@ def _prepare_output(output: dict[str, typing.Any] | None) -> nemo_relay.Json | N
         return None
 
 
-def _validate_json_value(value: typing.Any) -> None:
+def _validate_json_value(value: typing.Any, enclosing_levels: int = 0) -> None:
     """Raise when ``value`` is outside the JSON shape accepted by Relay."""
     if value is None or isinstance(value, str | bool):
         return
@@ -284,14 +286,16 @@ def _validate_json_value(value: typing.Any) -> None:
         if math.isfinite(value):
             return
         raise ValueError("non-finite float is not valid Relay JSON")
+    if isinstance(value, list | dict) and enclosing_levels >= _MAX_JSON_DEPTH:
+        raise ValueError("exceeded maximum JSON nesting depth")
     if isinstance(value, list):
         for item in value:
-            _validate_json_value(item)
+            _validate_json_value(item, enclosing_levels + 1)
         return
     if isinstance(value, dict):
         for key, item in value.items():
             if not isinstance(key, str):
                 raise TypeError("Relay JSON object keys must be strings")
-            _validate_json_value(item)
+            _validate_json_value(item, enclosing_levels + 1)
         return
     raise TypeError(f"{type(value).__name__} is not valid Relay JSON")

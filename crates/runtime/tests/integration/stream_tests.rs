@@ -4101,3 +4101,70 @@ async fn anthropic_stream_validation_reports_error_events_before_polling_the_sou
     stream.close().await.unwrap();
     assert_eq!(close_calls.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn stream_wrapper_rejects_json_past_the_nesting_limit() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+    let captured = Arc::clone(&events);
+    register_subscriber(
+        "nested_stream_events",
+        Arc::new(move |event: &Event| captured.lock().unwrap().push(event.clone())),
+    )
+    .unwrap();
+    let past_limit =
+        (0..nemo_relay_types::MAX_JSON_DEPTH).fold(json!([]), |value, _| json!([value]));
+
+    let (collector, finalizer, _collected) = make_collector_finalizer();
+    let mut rejected_metadata = LlmStreamWrapper::new(
+        make_stream(vec![Ok(json!({"token": "unread"}))]),
+        make_llm_handle("nested_metadata"),
+        collector,
+        finalizer,
+        None,
+        Some(past_limit.clone()),
+        None,
+    );
+    assert!(matches!(
+        rejected_metadata.next().await,
+        Some(Err(FlowError::InvalidArgument(message))) if message == nemo_relay_types::JSON_DEPTH_EXCEEDED
+    ));
+    assert!(rejected_metadata.next().await.is_none());
+
+    let (collector, _finalizer, _collected) = make_collector_finalizer();
+    let finalizer: Box<dyn FnOnce() -> Json + Send> = Box::new(move || past_limit);
+    let mut rejected_aggregate = LlmStreamWrapper::new(
+        make_stream(vec![Ok(json!({"token": "hello"}))]),
+        make_llm_handle("nested_aggregate"),
+        collector,
+        finalizer,
+        None,
+        None,
+        None,
+    );
+    assert_eq!(
+        rejected_aggregate.next().await.unwrap().unwrap(),
+        json!({"token": "hello"})
+    );
+    assert!(rejected_aggregate.next().await.is_none());
+
+    let events = captured_snapshot(&events);
+    for name in ["nested_metadata", "nested_aggregate"] {
+        let end = events
+            .iter()
+            .find(|event| is_llm_end(event) && event.name() == name)
+            .unwrap_or_else(|| panic!("expected END event for {name}"));
+        let metadata = end.metadata().unwrap();
+        assert_eq!(metadata["otel.status_code"], json!("ERROR"), "{name}");
+        assert!(
+            metadata["otel.status_description"]
+                .as_str()
+                .unwrap()
+                .contains(nemo_relay_types::JSON_DEPTH_EXCEEDED),
+            "{name}"
+        );
+        assert_eq!(end.output().is_none(), name == "nested_aggregate", "{name}");
+    }
+    deregister_subscriber("nested_stream_events").unwrap();
+}

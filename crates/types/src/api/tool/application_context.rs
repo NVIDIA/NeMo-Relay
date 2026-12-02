@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use crate::Json;
+use crate::json::drop_json_iteratively;
 
 const MAXIMUM_CONTEXT_SERIALIZED_BYTES: usize = 16_384;
 
@@ -219,17 +220,6 @@ fn validate_serialized_size(
             ApplicationExecutionContextError::InvalidSchema
         }
     })
-}
-
-fn drop_json_iteratively(value: Json) {
-    let mut pending = vec![value];
-    while let Some(value) = pending.pop() {
-        match value {
-            Json::Array(values) => pending.extend(values),
-            Json::Object(fields) => pending.extend(fields.into_values()),
-            _ => {}
-        }
-    }
 }
 
 /// Check JSON byte and depth lower bounds before decoding application context.

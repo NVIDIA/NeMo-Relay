@@ -597,3 +597,104 @@ fn execution_context_mutated_deep_rejection_survives_and_recovers() {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
     });
 }
+
+fn nested(levels: usize) -> Json {
+    (1..levels).fold(json!({"leaf": 1}), |value, _| json!({"n": value}))
+}
+
+async fn execute_nested(args: Json, result: Json) -> crate::error::Result<Json> {
+    tool_call_execute(
+        ToolCallExecuteParams::builder()
+            .name("nested-tool")
+            .args(args)
+            .func(Arc::new(move |_| {
+                let result = result.clone();
+                Box::pin(async move { Ok(result.into()) })
+            }))
+            .build(),
+    )
+    .await
+    .map(|execution| execution.result)
+}
+
+#[test]
+fn managed_execution_rejects_json_past_the_nesting_limit() {
+    use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
+    let _guard = lock_global_runtime();
+    reset_global();
+    let categories = Arc::new(Mutex::new(Vec::new()));
+    let captured = categories.clone();
+    register_subscriber(
+        "nested-events",
+        Arc::new(move |event| captured.lock().unwrap().push(event.scope_category())),
+    )
+    .unwrap();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let at_limit = nested(MAX_JSON_DEPTH);
+        assert_eq!(
+            execute_nested(at_limit.clone(), at_limit.clone())
+                .await
+                .unwrap(),
+            at_limit
+        );
+        flush_subscribers().unwrap();
+        categories.lock().unwrap().clear();
+
+        let past_limit = nested(MAX_JSON_DEPTH + 1);
+        let rejected_args = execute_nested(past_limit.clone(), json!(null)).await;
+        assert!(
+            matches!(rejected_args, Err(FlowError::InvalidArgument(ref message)) if message == JSON_DEPTH_EXCEEDED)
+        );
+        flush_subscribers().unwrap();
+        assert!(categories.lock().unwrap().is_empty());
+
+        let rejected_result = execute_nested(json!({}), past_limit).await;
+        assert!(
+            matches!(rejected_result, Err(FlowError::InvalidArgument(ref message)) if message == JSON_DEPTH_EXCEEDED)
+        );
+        flush_subscribers().unwrap();
+        assert_eq!(
+            *categories.lock().unwrap(),
+            vec![Some(ScopeCategory::Start), Some(ScopeCategory::End)]
+        );
+    });
+    deregister_subscriber("nested-events").unwrap();
+    reset_global();
+}
+
+#[test]
+fn execution_intercept_cannot_forward_json_past_the_nesting_limit() {
+    use crate::api::registry::register_tool_execution_intercept;
+    use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let _guard = lock_global_runtime();
+    reset_global();
+    register_tool_execution_intercept(
+        "nested-forward",
+        0,
+        Arc::new(|_context, next| {
+            Box::pin(async move { Ok(next(nested(MAX_JSON_DEPTH + 1)).await?.into()) })
+        }),
+    )
+    .unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let executed = calls.clone();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let outcome = tool_call_execute(
+            ToolCallExecuteParams::builder()
+                .name("nested-forward-tool")
+                .args(json!({}))
+                .func(Arc::new(move |args| {
+                    executed.fetch_add(1, Ordering::SeqCst);
+                    Box::pin(async move { Ok(args.into()) })
+                }))
+                .build(),
+        )
+        .await;
+        assert!(
+            matches!(outcome, Err(FlowError::InvalidArgument(ref message)) if message == JSON_DEPTH_EXCEEDED)
+        );
+    });
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    reset_global();
+}

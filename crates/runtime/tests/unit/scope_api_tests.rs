@@ -486,3 +486,36 @@ fn scope_stack_snapshot_owned_values_survive_stack_drop() {
     let serialized = serde_json::to_value(&snapshot).unwrap();
     assert_eq!(serialized["scopes"][0]["scope_id"], root_uuid.to_string());
 }
+
+#[test]
+fn marks_reject_json_past_the_nesting_limit() {
+    use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
+    let _guard = lock_global_runtime();
+    reset_global();
+    let nested = |levels: usize| (1..levels).fold(json!([]), |value, _| json!([value]));
+    event(
+        EmitMarkEventParams::builder()
+            .name("nested-mark")
+            .data(nested(MAX_JSON_DEPTH))
+            .metadata(nested(MAX_JSON_DEPTH))
+            .build(),
+    )
+    .unwrap();
+    for (data, metadata) in [
+        (nested(MAX_JSON_DEPTH + 1), json!({})),
+        (json!({}), nested(MAX_JSON_DEPTH + 1)),
+    ] {
+        let rejected = event(
+            EmitMarkEventParams::builder()
+                .name("nested-mark")
+                .data(data)
+                .metadata(metadata)
+                .build(),
+        );
+        assert!(
+            matches!(rejected, Err(FlowError::InvalidArgument(ref message)) if message == JSON_DEPTH_EXCEEDED)
+        );
+    }
+    flush_subscribers().unwrap();
+    reset_global();
+}

@@ -528,3 +528,158 @@ async fn request_intercept_content_rewrites_are_allowed_only_without_an_active_c
         }
     }
 }
+
+#[tokio::test]
+async fn event_sanitizer_output_past_the_nesting_limit_clears_fields() {
+    use nemo_relay_types::MAX_JSON_DEPTH;
+    let nested = |levels: usize| (1..levels).fold(json!([]), |value, _| json!([value]));
+    let base = |data: Json| {
+        BaseEvent::builder()
+            .name("nested-event")
+            .data(data)
+            .metadata(json!({"kept": true}))
+            .build()
+    };
+    let mark = |data: Json| Event::Mark(MarkEvent::new(base(data), None, None));
+    let passthrough: EventSanitizeFn = Arc::new(|_, fields| Box::pin(async move { Ok(fields) }));
+    let request = json!({"headers": {}, "content": nested(MAX_JSON_DEPTH)});
+    let llm_start = |data: Json| {
+        Event::Scope(ScopeEvent::new(
+            base(data),
+            ScopeCategory::Start,
+            vec![],
+            EventCategory::llm(),
+            None,
+        ))
+    };
+
+    let kept = NemoRelayContextState::event_sanitize_snapshot_chain(
+        llm_start(request.clone()),
+        &[RegistryRecord::new("passthrough", 0, passthrough.clone())],
+    )
+    .await;
+    assert_eq!(kept.data(), Some(&request));
+    let kept = NemoRelayContextState::event_sanitize_snapshot_chain(
+        mark(nested(MAX_JSON_DEPTH)),
+        &[RegistryRecord::new("passthrough", 0, passthrough)],
+    )
+    .await;
+    assert_eq!(kept.data(), Some(&nested(MAX_JSON_DEPTH)));
+
+    let annotated = |annotation: Json| CategoryProfile {
+        tool_result_annotation: Some(annotation),
+        ..CategoryProfile::default()
+    };
+    let extra = |value: Json| CategoryProfile {
+        extra: BTreeMap::from([("nested".to_owned(), value)]),
+        ..CategoryProfile::default()
+    };
+    let request_annotation = |value: Json| CategoryProfile {
+        annotated_request: Some(Arc::new(AnnotatedLlmRequest {
+            extra: [("nested".to_owned(), value)].into_iter().collect(),
+            ..AnnotatedLlmRequest::default()
+        })),
+        ..CategoryProfile::default()
+    };
+    let response_annotation = |value: Json| CategoryProfile {
+        annotated_response: Some(Arc::new(AnnotatedLlmResponse {
+            tool_calls: Some(vec![nemo_relay_types::codec::response::ResponseToolCall {
+                id: "call".into(),
+                name: "tool".into(),
+                arguments: value,
+            }]),
+            ..AnnotatedLlmResponse::default()
+        })),
+        ..CategoryProfile::default()
+    };
+    let kept_profile = response_annotation(nested(MAX_JSON_DEPTH));
+    let accepting: EventSanitizeFn = {
+        let profile = kept_profile.clone();
+        Arc::new(move |_, mut fields| {
+            fields.category_profile = Some(profile.clone());
+            Box::pin(async move { Ok(fields) })
+        })
+    };
+    let kept = NemoRelayContextState::event_sanitize_snapshot_chain(
+        mark(json!({})),
+        &[RegistryRecord::new("accepting", 0, accepting)],
+    )
+    .await;
+    assert_eq!(kept.category_profile(), Some(&kept_profile));
+
+    let shallow = json!({"event": "preserved"});
+    for (source, data, metadata, profile) in [
+        (
+            mark(shallow.clone()),
+            json!({}),
+            json!({}),
+            Some(request_annotation(nested(MAX_JSON_DEPTH + 1))),
+        ),
+        (
+            mark(shallow.clone()),
+            json!({}),
+            json!({}),
+            Some(response_annotation(nested(MAX_JSON_DEPTH + 1))),
+        ),
+        (
+            mark(shallow.clone()),
+            json!({"nested": nested(MAX_JSON_DEPTH)}),
+            json!({}),
+            None,
+        ),
+        (
+            mark(shallow.clone()),
+            json!({}),
+            nested(MAX_JSON_DEPTH + 1),
+            None,
+        ),
+        (
+            mark(shallow.clone()),
+            json!({}),
+            json!({}),
+            Some(annotated(nested(MAX_JSON_DEPTH + 1))),
+        ),
+        (
+            mark(shallow.clone()),
+            json!({}),
+            json!({}),
+            Some(extra(nested(MAX_JSON_DEPTH + 1))),
+        ),
+        (
+            llm_start(shallow.clone()),
+            json!({"headers": {}, "content": nested(MAX_JSON_DEPTH + 1)}),
+            json!({}),
+            None,
+        ),
+        (
+            llm_start(shallow.clone()),
+            json!({"headers": {"x-nested": nested(MAX_JSON_DEPTH)}, "content": {}}),
+            json!({}),
+            None,
+        ),
+    ] {
+        let deepening: EventSanitizeFn = Arc::new(move |_, mut fields| {
+            fields.data = Some(data.clone());
+            fields.metadata = Some(metadata.clone());
+            fields.category_profile = profile.clone();
+            Box::pin(async move { Ok(fields) })
+        });
+        let later_called = Arc::new(AtomicBool::new(false));
+        let later_called_by_callback = Arc::clone(&later_called);
+        let later: EventSanitizeFn = Arc::new(move |_, fields| {
+            later_called_by_callback.store(true, Ordering::Release);
+            Box::pin(async move { Ok(fields) })
+        });
+        let cleared = NemoRelayContextState::event_sanitize_snapshot_chain(
+            source,
+            &[
+                RegistryRecord::new("deepening", 0, deepening),
+                RegistryRecord::new("later", -1, later),
+            ],
+        )
+        .await;
+        assert_eq!(cleared.data(), None);
+        assert_eq!(cleared.metadata(), None);
+        assert!(!later_called.load(Ordering::Acquire));
+    }
+}

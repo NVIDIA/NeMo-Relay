@@ -715,6 +715,28 @@ async def test_an_unserializable_output_does_not_strand_the_scope(
     assert nemo_relay.scope.get_handle().uuid == baseline.uuid
 
 
+async def test_output_past_nesting_limit_still_closes_the_scope(
+    handler: NemoRelayCallbackHandler,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    run_id = uuid4()
+    baseline = nemo_relay.scope.get_handle()
+    request = nemo_relay.scope.push("request", nemo_relay.ScopeType.Agent)
+    _start(handler, run_id, "A")
+
+    nested: dict[str, object] = {"leaf": 1}
+    for _ in range(128):
+        nested = {"n": nested}
+
+    with caplog.at_level("ERROR"):
+        handler.on_chain_end(nested, run_id=run_id)
+
+    assert handler._completed == {}
+    assert any(record.levelname == "ERROR" for record in caplog.records)
+    nemo_relay.scope.pop(request)
+    assert nemo_relay.scope.get_handle().uuid == baseline.uuid
+
+
 async def test_invalid_output_does_not_block_the_completion_queue(
     handler: NemoRelayCallbackHandler,
     caplog: pytest.LogCaptureFixture,
