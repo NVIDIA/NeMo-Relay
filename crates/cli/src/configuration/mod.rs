@@ -750,7 +750,12 @@ fn load_bounded_dynamic_plugin_manifest_bytes_impl(
     } else {
         DynamicPluginManifest::parse_toml(contents)
     }
-    .map_err(|error| CliError::Config(error.to_string()))?;
+    .map_err(|error| {
+        CliError::Config(format!(
+            "dynamic plugin manifest '{}': {error}",
+            normalized.display()
+        ))
+    })?;
     Ok((manifest, normalized.to_string_lossy().into_owned(), bytes))
 }
 

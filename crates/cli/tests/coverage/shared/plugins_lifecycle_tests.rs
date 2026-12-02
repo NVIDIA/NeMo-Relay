@@ -2724,6 +2724,69 @@ fn python_environment_attestation_rejects_invalid_json_and_source_identity_drift
 }
 
 #[test]
+fn add_rejects_removed_load_symbol_with_plugin_path_and_migration() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let path = temp.path().join("relay-plugin.toml");
+    std::fs::write(
+        &path,
+        r#"
+manifest_version = 1
+[plugin]
+id = "acme.legacy-native"
+kind = "rust_dynamic"
+[defaults]
+enabled = false
+[compat]
+relay = ">=1.0.0,<2.0"
+native_api = "v1.0"
+[capabilities]
+items = ["plugin_native"]
+[load]
+library = "missing-native-library"
+symbol = "nemo_relay_plugin_entry"
+"#,
+    )
+    .unwrap();
+    let canonical = std::fs::canonicalize(&path).unwrap();
+    for input in [&path, &temp.path().to_path_buf()] {
+        let error = add(
+            PluginsAddRequest {
+                scope: ConfigurationScope::User,
+                path: input.clone(),
+            },
+            &GatewayOverrides::default(),
+        )
+        .unwrap_err()
+        .to_string();
+        for expected in [
+            "acme.legacy-native",
+            canonical.to_str().unwrap(),
+            "load.symbol was removed in NeMo Relay 1.0",
+            "remove load.symbol",
+            "rebuild the native plugin",
+            "migration-guides#rebuild-native-plugins",
+        ] {
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+    // Inspection uses a separate parser and must preserve the same diagnostic context.
+    let error = load_manifest_for_action("inspect", &path)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(canonical.to_str().unwrap()), "{error}");
+    assert!(error.contains("acme.legacy-native"), "{error}");
+    assert!(
+        resolve_plugins_config(None)
+            .unwrap()
+            .dynamic_plugins
+            .iter()
+            .all(|plugin| plugin.plugin_id != "acme.legacy-native")
+    );
+}
+
+#[test]
 fn add_registers_dynamic_plugin_in_user_plugins_toml() {
     let temp = tempfile::tempdir().unwrap();
     let _env = EnvScope::hermetic(&temp);

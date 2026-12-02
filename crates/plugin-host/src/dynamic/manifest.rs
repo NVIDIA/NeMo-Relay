@@ -359,7 +359,12 @@ impl DynamicPluginManifest {
                 manifest_ref
             ))
         })?;
-        let manifest = Self::parse_toml(contents)?;
+        let manifest = Self::parse_toml(contents).map_err(|error| match error {
+            PluginError::InvalidConfig(message) => PluginError::InvalidConfig(format!(
+                "dynamic plugin manifest '{manifest_ref}': {message}"
+            )),
+            other => other,
+        })?;
         Ok((manifest, manifest_ref))
     }
 
@@ -455,9 +460,10 @@ impl DynamicPluginManifest {
             && let DynamicPluginManifestLoad::RustDynamic(load) = &self.load
             && load.symbol.is_some()
         {
-            return Err(PluginError::InvalidConfig(
-                "load.symbol is unsupported; use the checked standard bootstrap header".into(),
-            ));
+            return Err(PluginError::InvalidConfig(format!(
+                "plugin '{}': load.symbol was removed in NeMo Relay 1.0. To migrate, remove load.symbol. Use the matching SDK and checked standard bootstrap header to rebuild the native plugin. Then regenerate artifact digests and reinstall the bundle. Refer to https://docs.nvidia.com/nemo/relay/reference/migration-guides#rebuild-native-plugins",
+                self.plugin.id
+            )));
         }
         validate_compat_shape(self.plugin.kind, &self.compat)?;
         Ok(())

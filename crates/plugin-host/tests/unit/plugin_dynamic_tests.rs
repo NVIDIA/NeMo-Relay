@@ -1319,6 +1319,44 @@ library = "target/release/libbad.dylib"
 }
 
 #[test]
+fn manifest_rejects_removed_load_symbol_with_migration_context() {
+    let source = format!(
+        "{}\nsymbol = \"nemo_relay_plugin_entry\"\n",
+        valid_rust_manifest_toml()
+    );
+    for parse in [
+        DynamicPluginManifest::parse_toml,
+        DynamicPluginManifest::parse_toml_for_inspection,
+    ] {
+        let error = parse(&source).unwrap_err().to_string();
+        for expected in [
+            "acme.native.switchyard",
+            "load.symbol was removed in NeMo Relay 1.0",
+            "remove load.symbol",
+            "rebuild the native plugin",
+            "regenerate artifact digests",
+            "reinstall",
+            "migration-guides#rebuild-native-plugins",
+        ] {
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(DYNAMIC_PLUGIN_MANIFEST_FILENAME);
+    fs::write(&path, source).unwrap();
+    let canonical = fs::canonicalize(&path).unwrap();
+    for input in [&path, &dir.path().to_path_buf()] {
+        let error = DynamicPluginManifest::load_from_path(input)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(canonical.to_str().unwrap()), "{error}");
+        assert!(error.contains("acme.native.switchyard"), "{error}");
+        assert!(error.contains("load.symbol was removed"), "{error}");
+    }
+}
+
+#[test]
 fn manifest_load_from_file_path_returns_manifest_and_manifest_ref() {
     let dir = temp_dir("dynamic-plugin-manifest-file");
     let path = dir.join("custom-plugin.toml");
