@@ -171,6 +171,13 @@ fn gateway_subagent_and_identifier_helpers_respect_header_precedence() {
         "request": { "id": "request-body" },
         "object": { "id": { "nested": true } }
     });
+    let codex_child_body = json!({
+        "client_metadata": {
+            "x-codex-installation-id": "install-1",
+            "x-openai-subagent": "collab_spawn",
+            "thread_id": "child-thread"
+        }
+    });
 
     assert_eq!(
         gateway_subagent_id(&headers, &body, GatewayRouteKind::OpenAiResponses).as_deref(),
@@ -179,6 +186,23 @@ fn gateway_subagent_and_identifier_helpers_respect_header_precedence() {
     assert_eq!(
         gateway_subagent_id(&claude_headers, &body, GatewayRouteKind::AnthropicMessages).as_deref(),
         Some("claude-agent")
+    );
+    assert_eq!(
+        gateway_subagent_id(
+            &claude_headers,
+            &codex_child_body,
+            GatewayRouteKind::OpenAiResponses
+        )
+        .as_deref(),
+        Some("child-thread")
+    );
+    assert_eq!(
+        gateway_subagent_id(
+            &claude_headers,
+            &body,
+            GatewayRouteKind::OpenAiChatCompletions
+        ),
+        None
     );
     assert_eq!(
         gateway_identifier(
