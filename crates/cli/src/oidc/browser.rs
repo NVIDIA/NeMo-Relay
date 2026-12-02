@@ -219,7 +219,9 @@ impl Callback {
     ) -> Result<Redirect, SignInError> {
         let first = tokio::time::timeout(timeout, self.first_redirect(pasted, show)).await;
         let _ = self.stop.send(());
-        first.map_err(|_| SignInError::TimedOut)
+        first.map_err(|_| SignInError::TimedOut {
+            redirect_uri: self.redirect_uri,
+        })
     }
 
     async fn first_redirect(
