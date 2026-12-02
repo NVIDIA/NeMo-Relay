@@ -675,7 +675,6 @@ pub(super) struct Session {
     // Tracks subagents closed by synthetic or provider-specific completion signals so a later
     // duplicate end hook does not reopen or mark an already-closed worker.
     completed_subagents: HashSet<String>,
-    background_subagents: HashSet<String>,
     llms: HashMap<String, LlmHandle>,
     tools: HashMap<String, ActiveTool>,
     recovered_tool_completions: completion::CompletionCache,
@@ -1548,14 +1547,14 @@ impl SessionManager {
         {
             return;
         }
-        if session.turn_end_reported {
-            session.recall_background_subagent(child);
-        } else if self.completions.lock().await.contains_child(
-            owner.as_deref(),
-            &session.session_id,
-            session.agent_kind,
-            child,
-        ) {
+        if session.turn_end_reported
+            || self.completions.lock().await.contains_child(
+                owner.as_deref(),
+                &session.session_id,
+                session.agent_kind,
+                child,
+            )
+        {
             session.recall_finished_subagent(child);
         }
     }
@@ -2064,7 +2063,6 @@ impl Session {
             retiring_subagents: HashMap::new(),
             subagent_stack: Vec::new(),
             completed_subagents: HashSet::new(),
-            background_subagents: HashSet::new(),
             llms: HashMap::new(),
             tools: HashMap::new(),
             recovered_tool_completions: completion::CompletionCache::default(),
@@ -2260,13 +2258,6 @@ impl Session {
     fn recall_finished_subagent(&mut self, id: &str) {
         if !self.subagents.contains_key(id) && !self.retiring_subagents.contains_key(id) {
             self.completed_subagents.insert(id.to_owned());
-        }
-    }
-
-    fn recall_background_subagent(&mut self, id: &str) {
-        self.recall_finished_subagent(id);
-        if self.completed_subagents.contains(id) {
-            self.background_subagents.insert(id.to_owned());
         }
     }
 
@@ -3183,20 +3174,6 @@ impl Session {
                 .await;
         }
         self.turn_end_reported = true;
-        let running: Vec<String> = self.subagents.keys().cloned().collect();
-        let ended = self.end_root_turn(event).await;
-        self.background_subagents.extend(
-            running
-                .into_iter()
-                .filter(|id| !self.subagents.contains_key(id)),
-        );
-        ended
-    }
-
-    async fn end_root_turn(
-        &mut self,
-        event: SessionEvent,
-    ) -> Result<Option<SubscriberDelivery>, CliError> {
         if !self.root_turn.is_open() {
             let (_, turn_delivery) = self.close_turn_for_reason("closed_by_turn_end").await?;
             if self.agent_kind != AgentKind::Codex || self.task_scope.is_some() {
@@ -3287,7 +3264,6 @@ impl Session {
         &mut self,
         event: SessionEvent,
     ) -> Result<Option<SubscriberDelivery>, CliError> {
-        self.background_subagents.clear();
         if !self.session_started && self.agent_scope.is_none() && !self.root_turn.is_open() {
             self.completion_mark("agent_end_without_start", event.payload, event.metadata)?;
             return Ok(None);
@@ -3488,7 +3464,7 @@ impl Session {
         }
         if self.task_scope.is_none() {
             if self.turn_end_reported {
-                self.recall_background_subagent(&event.subagent_id);
+                self.recall_finished_subagent(&event.subagent_id);
                 return Ok(());
             }
             self.ensure_turn_started(Value::Null)?;
@@ -3536,7 +3512,6 @@ impl Session {
             })
             .await?;
         self.completed_subagents.remove(&subagent_id);
-        self.background_subagents.remove(&subagent_id);
         self.subagent_stack.push(subagent_id.clone());
         self.subagents.insert(
             subagent_id,
