@@ -77,14 +77,12 @@ for payload boundaries and normalized selector examples.
 | --- | --- |
 | `builtin` | Shipped deterministic actions and detectors for managed LLM calls, tools, marks, and scope events. Available in runtimes that include the `nemo-relay-pii-redaction` crate. |
 | `targeted` | Built-in actions scoped to explicitly named LLM documents. See [Managed LLM Document Targets](/configure-plugins/pii-redaction/redaction-behavior#managed-llm-document-targets). |
-| `local_model` | Configuration and validation extension point for runtimes that install a local backend provider. The shipped local backend does not implement LLM, tool, mark, or generic scope sanitization. |
+| `local_model` | Requires a host-installed local backend provider. A Rust provider can delegate managed LLM edits to Relay or register its own sanitization callbacks. |
 
 Without a local backend provider, runtimes report `local_model` as unavailable
-during plugin initialization. Refer to
-[Local Backend Fields](/configure-plugins/pii-redaction/configuration#local-backend-fields)
-for its reserved configuration fields and to
-[Codec Selection](/configure-plugins/pii-redaction/configuration#how-to-choose-a-codec)
-for supported builtin LLM formats.
+during plugin initialization. For provider setup and detector requirements,
+refer to [Local Backend Fields](/configure-plugins/pii-redaction/configuration#local-backend-fields).
+For supported LLM formats, refer to [Codec Selection](/configure-plugins/pii-redaction/configuration#how-to-choose-a-codec).
 
 ## Example: Redact Email Addresses
 

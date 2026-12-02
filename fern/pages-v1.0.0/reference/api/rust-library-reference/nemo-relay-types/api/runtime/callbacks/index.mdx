@@ -20,7 +20,7 @@ The public middleware registration APIs accept callback closures with the signat
 
 ## Structs
 
-- [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-annotationrefresh): One-way request to derive the published annotation from the sanitized body. Cloned sanitizer contexts for one publication share the same decision.
+- [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-annotationrefresh): One-way flags for publishing sanitized bodies and their annotations. Cloned sanitizer contexts for one publication share these decisions.
 - [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream): Stream of JSON chunks produced by the managed streaming LLM pipeline.
 - [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmsanitizerequestcontext): Per-call codec identity and capability for an LLM request.
 - [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmsanitizeresponsecontext): Per-call codec identity and capability for an LLM response.

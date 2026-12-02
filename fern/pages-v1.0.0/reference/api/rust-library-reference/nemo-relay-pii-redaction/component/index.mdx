@@ -22,6 +22,7 @@ PII redaction plugin component contract.
 
 ## Enums
 
+- [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument): Normalized telemetry document passed to an opted-in local provider.
 - [TargetDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-targetdocument): A document against which an explicit managed LLM selector is evaluated.
 
 ## Constants
@@ -32,4 +33,9 @@ PII redaction plugin component contract.
 
 - [deregister_pii_redaction_component](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/fn-deregister-pii-redaction-component): Deregisters the `pii_redaction` component kind from the plugin registry.
 - [pii_redaction_config_schema](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/fn-pii-redaction-config-schema): Returns the JSON Schema for the PII redaction component configuration.
+- [register_local_llm_edits](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/fn-register-local-llm-edits): Register codec-managed LLM telemetry editing from a local provider's registration callback.
 - [register_pii_redaction_component](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/fn-register-pii-redaction-component): Registers the `pii_redaction` component kind in the plugin registry.
+
+## Type Aliases
+
+- [LocalTextDetector](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/type-localtextdetector): Detect and replace sensitive strings in a codec-normalized telemetry document.

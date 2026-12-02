@@ -11,6 +11,18 @@ syntax differs. The checked examples share configuration and observable behavior
 reader can compare runtime mechanics instead of reverse-engineering two unrelated
 demonstrations.
 
+The native Rust, Rust worker, and Python worker examples use the same subscriber
+filter. Set `observe.enabled` to `true` to enable it. Each subscriber records
+scope starts. It skips events whose names start with its
+own `example.<transport>` prefix. Here, `<transport>` is `native`, `rust_worker`,
+or `python_worker`.
+
+For each matching event, the subscriber emits one
+`example.<transport>.subscriber.seen` mark. The mark contains the source event name
+and the configured `tag`. These marks follow the order of the source events.
+Scope ends and other marks do not produce observation marks. Subscribers still
+receive the full event stream. The filter applies only to these example callbacks.
+
 ## Callback Families
 
 | Family | Python Callback Form | Rust Callback Form | Required Result |
@@ -530,8 +542,7 @@ transport, and host invocation.
 An execution callback can return an error string beginning with
 `HTTP <status>: <message>` to preserve an upstream HTTP error status through
 Relay. The prefix must appear at the start, use exactly three ASCII digits
-from 400 through 599, and include a space after the colon. Other error strings
-keep their existing handling.
+from 400 through 599, and include a space after the colon.
 
 Relay converts a recognized prefix to `FlowError::Upstream` with classification
 `Other`, an empty header map, and the message after the prefix. This convention
@@ -559,9 +570,12 @@ protobuf fields remain unchanged. SDKs preserve recognized continuation error
 messages without adding text before the prefix. Worker cancellation retains
 its existing handling even when its message starts with this prefix.
 
-Relay adds `Reported by plugin '<plugin-id>': ` to recognized HTTP error
-messages using the plugin identity verified by the host. This identifies the
-reporting component; a provider or another downstream component may have
-produced the original failure. Reporting context survives continuations,
-without repeating the same leading plugin identity. Structured process logs
-include `plugin_id`, the native or worker boundary, and the HTTP status.
+If a plugin callback fails without specifying an HTTP status, the CLI gateway
+returns HTTP 500 if it hasn't sent the response headers yet.
+
+Relay adds `Reported by plugin '<plugin-id>': ` to callback failures and
+recognized HTTP error messages using the identity verified by the host. A
+recognized HTTP error may come from a provider or another downstream component.
+Reporting context survives continuations without repeating the same leading
+plugin identity. For recognized HTTP errors, structured process logs include
+`plugin_id`, the native or worker boundary, and the HTTP status.

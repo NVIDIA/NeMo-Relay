@@ -196,6 +196,39 @@ Use `[components.config.profiles.local]` or `[components.config.local]`:
 | `allow_network` | Boolean | Unset | Network access setting for a runtime-provided backend. |
 | `max_latency_ms` | Nonnegative integer | Unset | Target latency budget in milliseconds. |
 
+Set `backend` to the identifier your host provider accepts. The following
+example assumes the host installed a provider that accepts `fixture`.
+
+```toml
+version = 1
+
+[[components]]
+kind = "pii_redaction"
+enabled = true
+
+[[components.config.profiles]]
+mode = "local_model"
+
+[components.config.profiles.local]
+backend = "fixture"
+```
+
+The Rust host chooses how to register the provider. Inside its
+`register_local_backend_provider` callback, it can call
+`register_local_llm_edits(&config, ctx, detector.clone())` to delegate managed
+LLM editing to Relay. The detector receives `LocalDocument::Request` or
+`LocalDocument::Response` and the codec-normalized JSON document. Request
+documents exclude transport headers. The detector returns exact RFC 6901
+pointers to string leaves and the complete replacement string for each leaf.
+Return an empty map to accept the document. Relay omits the recorded payload
+and annotation if the detector fails, returns an invalid edit, or requires an
+editing capability the codec lacks.
+
+The helper uses the configured `input`, `output`, and `priority` settings.
+Providers can still register their own callbacks, including for tools and marks.
+Callback registration is a Rust host API. Applications using language bindings
+can select a host-installed provider through the same configuration.
+
 Refer to [Available Backends](/configure-plugins/pii-redaction/about#available-backends)
 for runtime availability and the current local-model implementation status.
 
@@ -1306,7 +1339,7 @@ and value; see [Typed Metric Marks](/configure-plugins/pii-redaction/redaction-b
 </Tab>
 </Tabs>
 
-## Redact reasoning in managed calls
+## Redact Reasoning in Managed Calls
 
 Use a targeted profile to remove matching secrets from recorded reasoning.
 This example preserves the assistant answer and also redacts a provider-specific
@@ -1346,6 +1379,54 @@ legacy selectors, tool events, marks, or the trajectory preset. Upgrade Relay
 before deploying targeted profiles: earlier runtimes do not support this mode.
 For provider examples and omission behavior, see
 [Managed LLM Document Targets](/configure-plugins/pii-redaction/redaction-behavior#managed-llm-document-targets).
+
+### Protect Replayed History and Tool Arguments
+
+A multi-turn client can send the original assistant response back to the model
+as message history. A response-only policy can redact reasoning on one LLM end
+event and still export the same text on the next LLM start event. Add a request
+target to sanitize matching strings throughout the normalized message history.
+On the response, select tool calls separately because the codec stores them
+under `tool_calls`, alongside `message`.
+
+The following `plugins.toml` profile redacts strings that match the example
+pattern. Replace the pattern with the one you use to identify sensitive data.
+
+```toml
+version = 1
+
+[[components]]
+kind = "pii_redaction"
+enabled = true
+
+[[components.config.profiles]]
+mode = "targeted"
+
+[components.config.profiles.builtin]
+action = "redact"
+pattern = "FAKE-SECRET-[0-9]+"
+
+[[components.config.profiles.targets]]
+document = "llm.response.normalized"
+globs = ["/message/**", "/reasoning_parts/*/text", "/tool_calls/**"]
+
+[[components.config.profiles.targets]]
+document = "llm.request.normalized"
+globs = ["/messages/**"]
+```
+
+To verify this profile with Anthropic Messages, use a test response that
+contains `think FAKE-SECRET-71` in a thinking block.
+
+1. Inspect the LLM end event. The recorded thinking text reads `think [REDACTED]`.
+2. Send the original thinking block back as message history. Inspect the next
+   LLM start event. Its recorded history also reads `think [REDACTED]`.
+3. Check the request at the provider and the response at the client. Both
+   carry the original thinking text.
+
+The model proposes tool calls in its response. The `/tool_calls/**` selector
+covers matching strings anywhere in those calls, including arguments. To
+sanitize a subsequent tool execution event, configure a separate tool policy.
 
 ## Verify the Policy
 

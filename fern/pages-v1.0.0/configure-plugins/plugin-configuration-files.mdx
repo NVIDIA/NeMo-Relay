@@ -56,9 +56,8 @@ or:
 ~/.config/nemo-relay/plugins.toml
 ```
 
-When the top-level CLI receives `--plugin-config-path`, the editor uses that
-exact file. Otherwise, `--config path/to/config.toml` makes the editor use the
-sibling `path/to/plugins.toml`, matching the runtime selection for that
+When the top-level CLI receives `--config path/to/config.toml`, the editor
+uses the sibling `path/to/plugins.toml`, matching the runtime selection for that
 configuration. This explicit file replaces the user editor target, so
 `plugins edit --user` keeps the inherited explicit target. Use `--global` to
 edit the system layer. These rules only select the file
@@ -380,9 +379,8 @@ The runtime does not read plugin configuration from `config.toml`.
 ### Gateway Explicit Config
 
 When the CLI gateway receives `--config path/to/config.toml`, it scopes plugin
-file discovery's low layer to `path/to/plugins.toml`. An explicit
-`--plugin-config-path` selects that low layer directly. Either explicit form
-replaces the ambient user plugin file; the system file still applies.
+file discovery to `path/to/plugins.toml` and the system plugin file. The sibling
+file replaces the usual user plugin file.
 
 ### Default Discovery Locations
 
@@ -390,8 +388,7 @@ The runtime checks these `plugins.toml` locations from lowest to highest
 precedence:
 
 1. Explicit or user:
-   - `--plugin-config-path`, or the `plugins.toml` beside `--config`, when
-     supplied
+   - the `plugins.toml` beside the file supplied with `--config`
    - otherwise `$XDG_CONFIG_HOME/nemo-relay/plugins.toml`, or
      `~/.config/nemo-relay/plugins.toml` when `XDG_CONFIG_HOME` is not set
 2. System:
