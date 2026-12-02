@@ -378,6 +378,9 @@ snapshot budget error, remove unrelated files from the manifest or load-target
 directory, flatten deeply nested directories, or reduce the managed Python
 environment before retrying.
 
+On Windows, Relay uses shorter folder names for activation snapshots.
+This leaves more room for Python package paths.
+
 On Windows with long paths disabled (`LongPathsEnabled = 0`), copied Python
 environments must use paths within the Windows `MAX_PATH` limit. This limit is
 260 UTF-16 code units, including the null character at the end of the path.
