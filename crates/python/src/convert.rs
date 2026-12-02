@@ -83,6 +83,13 @@ fn depythonize_json(obj: &Bound<'_, PyAny>) -> PyResult<Json> {
     pythonize::depythonize(obj).map_err(json_conversion_error)
 }
 
+pub(crate) fn invalid_argument_to_py_err(error: FlowError) -> PyErr {
+    match error {
+        FlowError::InvalidArgument(_) => PyValueError::new_err(error.to_string()),
+        other => flow_error_to_py_err(other),
+    }
+}
+
 fn json_conversion_error(error: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(format!("Failed to convert to JSON: {error}"))
 }

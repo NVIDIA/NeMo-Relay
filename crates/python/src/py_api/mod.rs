@@ -55,8 +55,8 @@ use tokio_stream::StreamExt;
 use uuid::Uuid;
 
 use crate::convert::{
-    flow_error_to_py_err, json_to_py, opt_py_to_json, opt_py_to_timestamp,
-    py_application_execution_context, py_to_json, py_tool_arguments_to_json,
+    flow_error_to_py_err, invalid_argument_to_py_err, json_to_py, opt_py_to_json,
+    opt_py_to_timestamp, py_application_execution_context, py_to_json, py_tool_arguments_to_json,
 };
 use crate::py_callable;
 use crate::py_types::{
@@ -69,15 +69,6 @@ use crate::py_types::{
 };
 
 pub(crate) type RustJsonStream = LlmJsonStream;
-
-fn metric_to_py_err(error: FlowError) -> PyErr {
-    match error {
-        FlowError::InvalidArgument(_) => {
-            PyErr::new::<pyo3::exceptions::PyValueError, _>(error.to_string())
-        }
-        other => flow_error_to_py_err(other),
-    }
-}
 
 #[pyfunction(name = "_collect_resource_metrics")]
 fn py_collect_resource_metrics(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
@@ -954,7 +945,7 @@ fn metric(
                 .build(),
         )
     })
-    .map_err(metric_to_py_err)
+    .map_err(invalid_argument_to_py_err)
 }
 
 // ---------------------------------------------------------------------------

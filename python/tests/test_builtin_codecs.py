@@ -29,6 +29,8 @@ from nemo_relay import (
 from nemo_relay.codecs import (
     AnthropicMessagesCodec,
     GeminiGenerateContentCodec,
+    LlmCodec,
+    LlmResponseCodec,
     OCIGenAIChatCodec,
     OpenAIChatCodec,
     OpenAIResponsesCodec,
@@ -108,6 +110,16 @@ class TestBuiltinCodecConstruction:
 
 class TestBuiltinCodecDecodeEncode:
     @pytest.mark.parametrize(
+        "codec",
+        [
+            pytest.param(OpenAIChatCodec(), id="openai-chat"),
+            pytest.param(OpenAIResponsesCodec(), id="openai-responses"),
+            pytest.param(AnthropicMessagesCodec(), id="anthropic-messages"),
+            pytest.param(OCIGenAIChatCodec(), id="oci-genai"),
+            pytest.param(GeminiGenerateContentCodec(), id="gemini"),
+        ],
+    )
+    @pytest.mark.parametrize(
         "content",
         [
             pytest.param(["payload"], id="list"),
@@ -118,10 +130,10 @@ class TestBuiltinCodecDecodeEncode:
             pytest.param(None, id="null"),
         ],
     )
-    def test_openai_chat_rejects_non_object_content(self, content: Json) -> None:
+    def test_codecs_reject_non_object_content(self, codec: LlmCodec, content: Json) -> None:
         request = LLMRequest({}, content)
-        with pytest.raises(RuntimeError, match="request content is not an object"):
-            OpenAIChatCodec().decode(request)
+        with pytest.raises(ValueError, match="^invalid argument: request content is not an object$"):
+            codec.decode(request)
 
     def test_openai_chat_decode(self) -> None:
         """OpenAIChatCodec.decode() returns AnnotatedLLMRequest."""
@@ -238,6 +250,19 @@ class TestBuiltinCodecDecodeEncode:
 
 
 class TestBuiltinCodecDecodeResponse:
+    @pytest.mark.parametrize(
+        "codec",
+        [
+            pytest.param(OpenAIChatCodec(), id="openai-chat"),
+            pytest.param(OpenAIResponsesCodec(), id="openai-responses"),
+            pytest.param(AnthropicMessagesCodec(), id="anthropic-messages"),
+            pytest.param(GeminiGenerateContentCodec(), id="gemini"),
+        ],
+    )
+    def test_codecs_reject_non_object_responses(self, codec: LlmResponseCodec) -> None:
+        with pytest.raises(ValueError, match="response decode: invalid type: string"):
+            codec.decode_response("payload")
+
     def test_annotated_response_constructable_for_custom_codecs(self) -> None:
         """AnnotatedLLMResponse() lets Python response codecs return normalized responses."""
         annotated = AnnotatedLLMResponse(

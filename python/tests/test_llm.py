@@ -626,7 +626,7 @@ class TestLLMGuardrails:
         assert results == [response, response, response]
         assert seen == list(expected)
         assert retained_codec is not None
-        with pytest.raises(RuntimeError, match="LLM execution codec capability is no longer active"):
+        with pytest.raises(ValueError, match="LLM execution codec capability is no longer active"):
             retained_codec.decode(make_request())
 
     @pytest.mark.parametrize("close_early", [False, True])
@@ -676,7 +676,7 @@ class TestLLMGuardrails:
             else:
                 finish_producer.set()
             assert [chunk async for chunk in stream] == []
-            with pytest.raises(RuntimeError, match="LLM execution codec capability is no longer active"):
+            with pytest.raises(ValueError, match="LLM execution codec capability is no longer active"):
                 retained_codec.decode(make_request())
         finally:
             finish_producer.set()

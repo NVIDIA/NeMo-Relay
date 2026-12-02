@@ -24,7 +24,7 @@ use super::{
     FORCE_ANNOTATED_RESPONSE_TOOL_CALLS_SERIALIZATION_ERROR,
     FORCE_ANNOTATED_RESPONSE_USAGE_SERIALIZATION_ERROR,
 };
-use crate::convert::depythonize;
+use crate::convert::{depythonize, invalid_argument_to_py_err};
 use nemo_relay_types::codec::content::ContentSelection;
 use nemo_relay_types::codec::response::FinishReason;
 
@@ -41,7 +41,7 @@ impl PyLlmSanitizeRequestCodec {
         self.inner
             .decode(&request.inner)
             .map(|inner| PyAnnotatedLLMRequest { inner })
-            .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge a normalized request back into its provider representation.
@@ -53,7 +53,7 @@ impl PyLlmSanitizeRequestCodec {
         self.inner
             .encode(&annotated.inner, &original.inner)
             .map(|inner| PyLLMRequest { inner })
-            .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 }
 
@@ -71,7 +71,7 @@ impl PyLlmSanitizeResponseCodec {
         self.inner
             .decode_response(&response)
             .map(|inner| PyAnnotatedLLMResponse { inner })
-            .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 }
 
@@ -866,7 +866,7 @@ impl PyOpenAIChatCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -878,7 +878,7 @@ impl PyOpenAIChatCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -890,7 +890,7 @@ impl PyOpenAIChatCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
@@ -933,7 +933,7 @@ impl PyOpenAIResponsesCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -945,7 +945,7 @@ impl PyOpenAIResponsesCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -957,7 +957,7 @@ impl PyOpenAIResponsesCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
@@ -1000,7 +1000,7 @@ impl PyAnthropicMessagesCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -1012,7 +1012,7 @@ impl PyAnthropicMessagesCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -1024,7 +1024,7 @@ impl PyAnthropicMessagesCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
@@ -1067,7 +1067,7 @@ impl PyOCIGenAIChatCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -1079,7 +1079,7 @@ impl PyOCIGenAIChatCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -1091,7 +1091,7 @@ impl PyOCIGenAIChatCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
@@ -1136,7 +1136,7 @@ impl PyGeminiGenerateContentCodec {
         self.inner_codec
             .decode(&request.inner)
             .map(|r| PyAnnotatedLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Merge structured changes back into the opaque request.
@@ -1148,7 +1148,7 @@ impl PyGeminiGenerateContentCodec {
         self.inner_codec
             .encode(&annotated.inner, &original.inner)
             .map(|r| PyLLMRequest { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     /// Parse a raw JSON response into a structured ``AnnotatedLLMResponse``.
@@ -1160,7 +1160,7 @@ impl PyGeminiGenerateContentCodec {
         self.inner_response_codec
             .decode_response(&json)
             .map(|r| PyAnnotatedLLMResponse { inner: r })
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            .map_err(invalid_argument_to_py_err)
     }
 
     pub(crate) fn __repr__(&self) -> &'static str {
