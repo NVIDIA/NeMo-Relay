@@ -650,3 +650,44 @@ fn recursive_globs_preserve_containers_only_when_excluded_from_selection() {
         );
     }
 }
+
+#[test]
+fn anthropic_wrapped_content_uses_logical_and_stored_selectors_once() {
+    let rule = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "hash".into(),
+            target_paths: vec![
+                "/messages/0/content".into(),
+                "/messages/1/value/content/0/text".into(),
+            ],
+            target_path_globs: vec!["/messages/*/content/*/text".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let codec = build_request_codec(ProviderSurface::AnthropicMessages);
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: serde_json::json!({
+            "model": "test", "max_tokens": 20,
+            "messages": [
+                {"role":"user","name":"secret","content":"secret"},
+                {"role":"assistant","meta":{"text":"secret"},"content":[{"type":"text","text":"secret"}]},
+                {"role":"user","content":[{"type":"text","text":"secret"}]}
+            ]
+        }),
+    };
+    let edited = rule
+        .sanitize_request_with_codec(codec.as_ref(), &request)
+        .unwrap();
+    let mut expected = request.content.clone();
+    for path in [
+        "/messages/0/content",
+        "/messages/1/content/0/text",
+        "/messages/2/content/0/text",
+    ] {
+        *expected.pointer_mut(path).unwrap() = Json::String(hex_sha256("secret"));
+    }
+    assert_eq!(edited.content, expected);
+}

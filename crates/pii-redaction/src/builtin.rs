@@ -85,6 +85,7 @@ impl std::fmt::Display for MatchCounts {
 #[derive(Clone)]
 struct TargetPathMatcher {
     selectors: Vec<TargetPathSelector>,
+    wrapped_content_indices: BTreeSet<String>,
     may_hide_descendant: bool,
 }
 
@@ -181,6 +182,7 @@ impl TargetPathMatcher {
             .any(|shorter| selectors.iter().any(|longer| shorter.may_hide(longer)));
         Some(Self {
             selectors,
+            wrapped_content_indices: BTreeSet::new(),
             may_hide_descendant,
         })
     }
@@ -189,7 +191,31 @@ impl TargetPathMatcher {
         self.selectors.is_empty()
     }
 
+    // The codec wraps a whole message to preserve provider extensions. Inside
+    // its content subtree also consider the path of the equivalent plain message.
+    fn logical_content_path(&self, path: &[String]) -> Option<Vec<String>> {
+        let [messages, index, value, tail @ ..] = path else {
+            return None;
+        };
+        if messages != "messages"
+            || value != "value"
+            || !self.wrapped_content_indices.contains(index)
+            || tail.first().is_some_and(|key| key != "content")
+        {
+            return None;
+        }
+        Some([&path[..2], tail].concat())
+    }
+
     fn matches(&self, path_segments: &[String]) -> bool {
+        self.matches_direct(path_segments)
+            || (path_segments.len() >= 4
+                && self
+                    .logical_content_path(path_segments)
+                    .is_some_and(|path| self.matches_direct(&path)))
+    }
+
+    fn matches_direct(&self, path_segments: &[String]) -> bool {
         self.selectors.iter().any(|selector| match selector {
             TargetPathSelector::Exact(segments) => segments == path_segments,
             TargetPathSelector::RecursiveGlob(segments) => {
@@ -206,6 +232,13 @@ impl TargetPathMatcher {
     }
 
     fn may_match_descendant(&self, path_segments: &[String]) -> bool {
+        self.may_match_descendant_direct(path_segments)
+            || self
+                .logical_content_path(path_segments)
+                .is_some_and(|path| self.may_match_descendant_direct(&path))
+    }
+
+    fn may_match_descendant_direct(&self, path_segments: &[String]) -> bool {
         self.selectors.iter().any(|selector| match selector {
             TargetPathSelector::RecursiveGlob(segments) => {
                 recursive_glob_matches(segments, path_segments, true)
@@ -867,7 +900,7 @@ impl CompiledBuiltinBackend {
         ) {
             self.sanitize_chat_request(annotated)?
         } else {
-            self.sanitize_json_preorder_dfs(baseline.clone())
+            self.sanitize_wrapped_request(baseline.clone(), codec.codec_identity())
         };
         capability
             .edit_request(
@@ -883,50 +916,47 @@ impl CompiledBuiltinBackend {
             .ok()?
     }
 
-    fn sanitize_chat_request_annotation(&self, annotated: Json) -> Json {
-        let Some(messages) = annotated.get("messages").and_then(Json::as_array) else {
-            return self.sanitize_json_preorder_dfs(annotated);
-        };
-        let mut extended_backend = None;
-        for (index, message) in messages.iter().enumerate() {
-            if message.get("role").and_then(Json::as_str) != Some("provider_native")
-                || message.get("provider").and_then(Json::as_str) != Some("openai_chat")
-                || !matches!(
-                    message.get("kind").and_then(Json::as_str),
-                    Some("system" | "developer" | "user" | "assistant" | "tool" | "function")
-                )
-                || !message
-                    .pointer("/value/content")
-                    .is_some_and(Json::is_string)
-            {
-                continue;
+    fn sanitize_wrapped_request(&self, annotated: Json, identity: LlmCodecIdentity) -> Json {
+        let mut backend = self.clone();
+        if let Some(messages) = annotated.get("messages").and_then(Json::as_array) {
+            for (index, message) in messages.iter().enumerate() {
+                if message["role"] != "provider_native" {
+                    continue;
+                }
+                let kind = message["kind"].as_str();
+                let supported = match identity {
+                    LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::AnthropicMessages) => {
+                        message["provider"] == "anthropic_messages"
+                            && matches!(kind, Some("user" | "assistant" | "system"))
+                            && message.pointer("/value/role") == message.get("kind")
+                    }
+                    LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat) => {
+                        message["provider"] == "openai_chat"
+                            && matches!(
+                                kind,
+                                Some(
+                                    "system"
+                                        | "developer"
+                                        | "user"
+                                        | "assistant"
+                                        | "tool"
+                                        | "function"
+                                )
+                            )
+                            && message
+                                .pointer("/value/content")
+                                .is_some_and(Json::is_string)
+                    }
+                    _ => false,
+                };
+                if supported {
+                    let matcher = Arc::make_mut(&mut backend.target_path_matcher);
+                    matcher.wrapped_content_indices.insert(index.to_string());
+                    matcher.may_hide_descendant = true;
+                }
             }
-            let logical_path = [
-                "messages".to_owned(),
-                index.to_string(),
-                "content".to_owned(),
-            ];
-            if !self.target_path_matcher.matches(&logical_path) {
-                continue;
-            }
-            let [messages, index, content] = logical_path;
-            let stored_path = vec![messages, index, "value".to_owned(), content];
-            if self.target_path_matcher.matches(&stored_path) {
-                continue;
-            }
-            let backend = extended_backend.get_or_insert_with(|| self.clone());
-            let matcher = Arc::make_mut(&mut backend.target_path_matcher);
-            let selector = TargetPathSelector::Exact(stored_path);
-            matcher.may_hide_descendant |= matcher
-                .selectors
-                .iter()
-                .any(|existing| existing.may_hide(&selector));
-            matcher.selectors.push(selector);
         }
-        extended_backend
-            .as_ref()
-            .unwrap_or(self)
-            .sanitize_json_preorder_dfs(annotated)
+        backend.sanitize_json_preorder_dfs(annotated)
     }
 
     fn sanitize_chat_request(&self, annotated: AnnotatedLlmRequest) -> Option<Json> {
@@ -962,7 +992,10 @@ impl CompiledBuiltinBackend {
             }
         }
 
-        let mut sanitized = self.sanitize_chat_request_annotation(normalized);
+        let mut sanitized = self.sanitize_wrapped_request(
+            normalized,
+            LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat),
+        );
 
         for (pointer, original_text, original_value) in expanded_arguments {
             let Some(value) = sanitized.pointer_mut(&pointer) else {
