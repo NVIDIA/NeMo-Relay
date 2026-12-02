@@ -321,6 +321,48 @@ class TestSubscribers:
         assert completed.returncode == 0, completed.stderr
         assert completed.stdout.splitlines() == ["main done", "delivered"]
 
+    def test_interpreter_exit_lets_running_subscriber_finish_tool_call(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import atexit
+            import threading
+
+            from nemo_relay import ToolExecutionResult, scope, subscribers, tools
+
+            started = threading.Event()
+            exiting = threading.Event()
+            atexit.register(exiting.set)
+
+            async def lookup(_args):
+                return ToolExecutionResult({"ok": True})
+
+            async def call_tool():
+                return await tools.execute("lookup_ticket", {"id": "x"}, lookup)
+
+            def sink(event):
+                if event.name != "exit-while-calling-tool":
+                    return
+                started.set()
+                exiting.wait()
+                print(f"tool result {asyncio.run(call_tool()).result}", flush=True)
+
+            subscribers.register("exit-tool-sink", sink)
+            scope.event("exit-while-calling-tool")
+            assert started.wait(5)
+            print("main done", flush=True)
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["main done", "tool result {'ok': True}"]
+
     @pytest.mark.skipif(not hasattr(os, "fork"), reason="requires os.fork")
     def test_forked_child_exit_ignores_parent_running_subscriber(self) -> None:
         script = textwrap.dedent(
