@@ -392,6 +392,15 @@ enum BuiltinMaskStrategy {
     },
 }
 
+/// Controls how a policy interprets the request before codec projection.
+#[derive(Clone, Copy)]
+enum RequestSelection<'a> {
+    Builtin,
+    Targeted {
+        provider: Option<&'a CompiledBuiltinBackend>,
+    },
+}
+
 impl CompiledBuiltinBackend {
     pub(super) fn new(
         config: BuiltinBackendConfig,
@@ -889,31 +898,65 @@ impl CompiledBuiltinBackend {
     fn sanitize_request_with_codec(
         &self,
         codec: &dyn LlmCodec,
-        request: &LlmRequest,
+        mut request: LlmRequest,
+        selection: RequestSelection<'_>,
     ) -> Option<LlmRequest> {
         let capability = codec.redaction()?;
-        let annotated = codec.decode(request).ok()?;
-        let baseline = serde_json::to_value(&annotated).ok()?;
-        let sanitized = if matches!(
-            codec.codec_identity(),
-            LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
-        ) {
-            self.sanitize_chat_request(annotated)?
-        } else {
-            self.sanitize_wrapped_request(baseline.clone(), codec.codec_identity())
+        let targeted_document = |mut annotation: AnnotatedLlmRequest| {
+            let extras = std::mem::take(&mut annotation.extra);
+            self.target_document(annotation, extras)
         };
-        capability
+        let (baseline, sanitized, original, require_complete_output) = match selection {
+            RequestSelection::Builtin => {
+                let annotation = codec.decode(&request).ok()?;
+                let baseline = serde_json::to_value(&annotation).ok()?;
+                let sanitized = if matches!(
+                    codec.codec_identity(),
+                    LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
+                ) {
+                    self.sanitize_chat_request(annotation)?
+                } else {
+                    self.sanitize_wrapped_request(baseline.clone(), codec.codec_identity())
+                };
+                (
+                    baseline,
+                    sanitized,
+                    None,
+                    self.target_path_matcher
+                        .may_select_single_projected_response(),
+                )
+            }
+            RequestSelection::Targeted { provider } => {
+                if !capability.covers_normalized_input(&request) {
+                    return None;
+                }
+                let baseline = targeted_document(codec.decode(&request).ok()?)?;
+                let edited = self.sanitize_json_preorder_dfs(baseline.clone());
+                if let Some(wire) = provider {
+                    let original = request.content.clone();
+                    request.content = wire.sanitize_json_preorder_dfs(request.content);
+                    let decoded = targeted_document(codec.decode(&request).ok()?)?;
+                    let merged = merge_annotation_edits(&baseline, &edited, &decoded)?;
+                    (decoded, merged, Some(original), false)
+                } else {
+                    (baseline, edited, None, false)
+                }
+            }
+        };
+        let projected = capability
             .edit_request(
-                request,
+                &request,
                 NormalizedEdits {
                     baseline: &baseline,
                     sanitized: &sanitized,
-                    require_complete_output: self
-                        .target_path_matcher
-                        .may_select_single_projected_response(),
+                    require_complete_output,
                 },
             )
-            .ok()?
+            .ok()??;
+        if let Some(before) = original {
+            verify_provider_edits(&before, &request.content, &projected.content)?;
+        }
+        Some(projected)
     }
 
     fn sanitize_wrapped_request(&self, annotated: Json, identity: LlmCodecIdentity) -> Json {
@@ -1407,9 +1450,9 @@ pub(super) fn llm_sanitize_request_callback(
     backend: CompiledBuiltinBackend,
 ) -> LlmSanitizeRequestFn {
     let backend = Arc::new(backend);
-    Arc::new(move |mut request: LlmRequest, context| {
+    crate::publication::request(move |mut request: LlmRequest, context| {
         let backend = Arc::clone(&backend);
-        Box::pin(async move {
+        async move {
             request.headers = backend.sanitize_request_headers(request.headers);
             if backend.target_path_matcher.is_empty() {
                 request.content = backend.sanitize_json_preorder_dfs(request.content);
@@ -1427,7 +1470,8 @@ pub(super) fn llm_sanitize_request_callback(
                 log_llm_payload_omitted("request", context.codec(), "no usable request codec");
                 return Ok(None);
             };
-            let sanitized = backend.sanitize_request_with_codec(codec, &request);
+            let sanitized =
+                backend.sanitize_request_with_codec(codec, request, RequestSelection::Builtin);
             if sanitized.is_none() {
                 log_llm_payload_omitted(
                     "request",
@@ -1436,7 +1480,7 @@ pub(super) fn llm_sanitize_request_callback(
                 );
             }
             Ok(sanitized)
-        })
+        }
     })
 }
 
@@ -1514,10 +1558,9 @@ pub(super) fn llm_sanitize_response_callback(
     backend: CompiledBuiltinBackend,
 ) -> LlmSanitizeResponseFn {
     let backend = Arc::new(backend);
-    Arc::new(move |payload: Json, context| {
-        context.annotation_refresh.reuse_response_telemetry();
+    crate::publication::response(move |payload: Json, context| {
         let backend = Arc::clone(&backend);
-        Box::pin(async move {
+        async move {
             if backend.target_path_matcher.is_empty() {
                 return Ok(sanitize_response_logprobs(payload, |p| {
                     Some(backend.sanitize_json_preorder_dfs(p))
@@ -1556,7 +1599,7 @@ pub(super) fn llm_sanitize_response_callback(
                 );
             }
             Ok(sanitized)
-        })
+        }
     })
 }
 
@@ -1630,8 +1673,7 @@ pub(super) fn targeted_response(
     if normalized.is_none() && provider.is_none() {
         return None;
     }
-    Some(Arc::new(move |payload, context| {
-        context.annotation_refresh.require_for_telemetry_reuse();
+    Some(crate::publication::response(move |payload, context| {
         let original_tokens = token_evidence(&payload);
         let result = (|| {
             let Some(rule) = &normalized else {
@@ -1667,7 +1709,7 @@ pub(super) fn targeted_response(
                 "cannot establish document target coverage",
             );
         }
-        Box::pin(async move { Ok(result) })
+        async move { Ok(result) }
     }))
 }
 
@@ -1678,8 +1720,7 @@ pub(super) fn targeted_request(
     if normalized.is_none() && provider.is_none() {
         return None;
     }
-    Some(Arc::new(move |mut request, context| {
-        context.annotation_refresh.require();
+    Some(crate::publication::request(move |mut request, context| {
         let result = (|| {
             let Some(rule) = &normalized else {
                 request.content = provider
@@ -1696,40 +1737,13 @@ pub(super) fn targeted_request(
                 }
                 Some(build_request_codec(surface))
             })?;
-            let capability = codec.redaction()?;
-            if !capability.covers_normalized_input(&request) {
-                return None;
-            }
-            let decode = |request: &LlmRequest| {
-                let mut annotation = codec.decode(request).ok()?;
-                let extras = std::mem::take(&mut annotation.extra);
-                rule.target_document(annotation, extras)
-            };
-            let baseline = decode(&request)?;
-            let edited = rule.sanitize_json_preorder_dfs(baseline.clone());
-            let original = provider.as_ref().map(|_| request.content.clone());
-            let (decoded, sanitized) = if let Some(wire) = &provider {
-                request.content = wire.sanitize_json_preorder_dfs(request.content);
-                let decoded = decode(&request)?;
-                let merged = merge_annotation_edits(&baseline, &edited, &decoded)?;
-                (decoded, merged)
-            } else {
-                (baseline, edited)
-            };
-            let projected = capability
-                .edit_request(
-                    &request,
-                    NormalizedEdits {
-                        baseline: &decoded,
-                        sanitized: &sanitized,
-                        require_complete_output: false,
-                    },
-                )
-                .ok()??;
-            if let Some(before) = original {
-                verify_provider_edits(&before, &request.content, &projected.content)?;
-            }
-            Some(projected)
+            rule.sanitize_request_with_codec(
+                codec.as_ref(),
+                request,
+                RequestSelection::Targeted {
+                    provider: provider.as_ref(),
+                },
+            )
         })();
         if result.is_none() {
             log_llm_payload_omitted(
@@ -1738,7 +1752,7 @@ pub(super) fn targeted_request(
                 "cannot establish document target coverage",
             );
         }
-        Box::pin(async move { Ok(result) })
+        async move { Ok(result) }
     }))
 }
 

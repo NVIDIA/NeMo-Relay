@@ -297,12 +297,6 @@ impl AnnotationRefresh {
         self.set(Self::REFRESH | Self::REUSE_RESPONSE_TELEMETRY);
     }
 
-    /// Reuse the accepted response for derived telemetry with the existing annotation policy.
-    #[doc(hidden)]
-    pub fn reuse_response_telemetry(&self) {
-        self.set(Self::REUSE_RESPONSE_TELEMETRY);
-    }
-
     /// Whether sanitized response data must also govern a derived telemetry record.
     #[must_use]
     #[doc(hidden)]

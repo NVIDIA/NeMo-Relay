@@ -1427,21 +1427,7 @@ fn register_targeted_backend(
             config.priority,
             sanitize,
         )?;
-        ctx.register_scope_sanitize_start_guardrail(
-            &registration_name(profile_name, "gateway_request_prompt"),
-            config.priority,
-            Arc::new(|_, mut fields| {
-                Box::pin(async move {
-                    if nemo_relay_runtime::api::scope::gateway::has_projected_gateway_request_prompt()
-                    {
-                        // This generated scope input consists only of a prompt copied from
-                        // the provider request. The sanitized LLM start records that request.
-                        fields.data = None;
-                    }
-                    Ok(fields)
-                })
-            }),
-        )?;
+        register_gateway_prompt_omission(ctx, profile_name, config.priority)?;
     }
     if let Some(sanitize) = super::builtin::targeted_response(
         compiled.remove(&ResponseNormalized),
@@ -1454,6 +1440,27 @@ fn register_targeted_backend(
         )?;
     }
     Ok(())
+}
+
+fn register_gateway_prompt_omission(
+    ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
+    profile_name: Option<&str>,
+    priority: i32,
+) -> PluginResult<()> {
+    ctx.register_scope_sanitize_start_guardrail(
+        &registration_name(profile_name, "gateway_request_prompt"),
+        priority,
+        Arc::new(|_, mut fields| {
+            Box::pin(async move {
+                if nemo_relay_runtime::api::scope::gateway::has_projected_gateway_request_prompt() {
+                    // This generated scope input consists only of a prompt copied from
+                    // the provider request. The sanitized LLM start records that request.
+                    fields.data = None;
+                }
+                Ok(fields)
+            })
+        }),
+    )
 }
 
 fn register_builtin_backend(
@@ -1513,6 +1520,9 @@ fn register_builtin_backend(
             config.priority,
             sanitizer,
         )?;
+    }
+    if config.input && !compiled.is_trajectory() {
+        register_gateway_prompt_omission(ctx, profile_name, config.priority)?;
     }
     if config.input || config.tool_input {
         ctx.register_scope_sanitize_start_guardrail(
