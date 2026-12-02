@@ -291,23 +291,13 @@ overview tracks `main`; consult the support matrix for your installed release.
 and **–** indicates no documented support. Features depend on the integration,
 provider, and enabled plugins.
 
-<table width="100%">
-  <thead>
-    <tr>
-      <th width="40%" align="left">Coding Agent</th>
-      <th width="20%" align="center">Observability</th>
-      <th width="20%" align="center">Security</th>
-      <th width="20%" align="center">Optimization</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td><a href="https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/claude-code">Claude Code (CLI)</a></td><td align="center">✅</td><td align="center">✅</td><td align="center">Partial</td></tr>
-    <tr><td><a href="https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/codex">Codex CLI</a></td><td align="center">✅</td><td align="center">✅</td><td align="center">Partial</td></tr>
-    <tr><td><a href="https://hermes-agent.nousresearch.com/docs/integrations/nemo-relay">Hermes Agent (built in)</a></td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
-    <tr><td><a href="https://docs.nvidia.com/nemo/relay/supported-integrations/openclaw-plugin">OpenClaw</a></td><td align="center">✅</td><td align="center">Partial</td><td align="center">–</td></tr>
-    <tr><td><a href="https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/pi">pi (PoC)</a></td><td align="center">Partial</td><td align="center">✅</td><td align="center">Partial</td></tr>
-  </tbody>
-</table>
+| Coding Agent | Observability | Security | Optimization |
+|:---|:---:|:---:|:---:|
+| [Claude Code (CLI)](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/claude-code) | ✅ | ✅ | Partial |
+| [Codex CLI](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/codex) | ✅ | ✅ | Partial |
+| [Hermes Agent (built in)](https://hermes-agent.nousresearch.com/docs/integrations/nemo-relay) | ✅ | ✅ | ✅ |
+| [OpenClaw](https://docs.nvidia.com/nemo/relay/supported-integrations/openclaw-plugin) | ✅ | Partial | – |
+| [pi (PoC)](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/pi) | Partial | ✅ | Partial |
 
 For CLI integrations, model capture and optimization require supported provider
 traffic to pass through the Relay gateway. Cloud or remote Codex tasks that
@@ -319,22 +309,12 @@ Hermes Agent's native integration supports adaptive prompt-cache planning and
 response caching. Its linked guide describes managed-call coverage and current
 limitations.
 
-<table width="100%">
-  <thead>
-    <tr>
-      <th width="40%" align="left">Framework</th>
-      <th width="20%" align="center">Observability</th>
-      <th width="20%" align="center">Security</th>
-      <th width="20%" align="center">Optimization</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td>LangChain</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
-    <tr><td>LangGraph</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
-    <tr><td>Deep Agents</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
-    <tr><td>Google ADK</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
-  </tbody>
-</table>
+| Framework | Observability | Security | Optimization |
+|:---|:---:|:---:|:---:|
+| LangChain | ✅ | ✅ | ✅ |
+| LangGraph | ✅ | ✅ | ✅ |
+| Deep Agents | ✅ | ✅ | ✅ |
+| Google ADK | ✅ | ✅ | ✅ |
 
 Refer to the [Support Matrix](https://docs.nvidia.com/nemo/relay/dev/about-nemo-relay/support-matrix)
 for minimum versions, platforms, and current limitations.
