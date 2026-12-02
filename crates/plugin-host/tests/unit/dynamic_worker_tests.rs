@@ -1108,13 +1108,13 @@ fn registration_plan_and_scope_type_helpers_validate_edges() {
 fn relay_compatibility_and_blocking_helpers_cover_local_edges() {
     enable_operational_logs();
     assert!(
-        validate_relay_compatibility(None)
+        validate_relay_compatibility(None, "fixture_worker")
             .expect_err("missing relay compatibility should fail")
             .to_string()
             .contains("compat.relay is required")
     );
     assert!(
-        validate_relay_compatibility(Some("not semver"))
+        validate_relay_compatibility(Some("not semver"), "fixture_worker")
             .expect_err("invalid relay compatibility should fail")
             .to_string()
             .contains("invalid compat.relay")

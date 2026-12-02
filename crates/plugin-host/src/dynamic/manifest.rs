@@ -18,7 +18,7 @@ use super::{
     DynamicPluginRustLoadContract, DynamicPluginSource, DynamicPluginSpec, DynamicPluginStatus,
     DynamicPluginValidationStatus, DynamicPluginWorkerCompatibility,
     DynamicPluginWorkerLoadContract, WorkerRuntime, current_timestamp,
-    validate_dynamic_plugin_relay_baseline,
+    validate_dynamic_plugin_relay_baseline, validate_dynamic_plugin_relay_compatibility,
 };
 use crate::{PluginError, Result};
 
@@ -310,7 +310,7 @@ impl DynamicPluginManifest {
         Ok(manifest)
     }
 
-    /// Parses a structurally valid manifest for inspection, including stale worker protocols.
+    /// Parses a structurally valid manifest for inspection, including incompatible releases or protocols.
     ///
     /// This does not authorize registration or activation. Use [`Self::validate`]
     /// to check compatibility before either operation.
@@ -366,6 +366,11 @@ impl DynamicPluginManifest {
     /// Validates the authored manifest against the v1 contract.
     pub fn validate(&self) -> Result<()> {
         self.validate_structure()?;
+        validate_dynamic_plugin_relay_compatibility(
+            self.compat.relay.as_deref(),
+            &self.plugin.kind.to_string(),
+            &self.plugin.id,
+        )?;
         if self.plugin.kind == DynamicPluginKind::Worker
             && self.compat.worker_protocol.as_deref().map(str::trim) != Some(WORKER_PROTOCOL)
         {
@@ -499,7 +504,7 @@ impl DynamicPluginManifest {
 
     /// Converts a structurally valid manifest into an inspectable control-plane record.
     ///
-    /// Unsupported worker protocols remain visible with invalid compatibility.
+    /// Unsupported Relay releases or worker protocols remain visible with invalid compatibility.
     /// Registry registration and enablement still reject them.
     pub fn into_record_for_inspection(
         self,

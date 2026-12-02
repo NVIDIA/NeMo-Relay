@@ -1095,8 +1095,8 @@ fn manifest_rejects_relay_ranges_that_admit_pre_zero_eight_versions() {
     }
 
     let future = valid_worker_manifest_toml().replace(">=1.0.0,<2.0", ">=0.9.0,<1.0");
-    DynamicPluginManifest::parse_toml(&future)
-        .expect("a future-targeted manifest that preserves the 0.8 floor should parse");
+    DynamicPluginManifest::parse_toml_for_inspection(&future)
+        .expect("a manifest that preserves the 0.8 floor should remain inspectable");
 }
 
 #[test]
@@ -1134,6 +1134,39 @@ fn manifest_rejects_native_api_two_and_unknown_native_api() {
         let error = DynamicPluginManifest::parse_toml(&manifest)
             .expect_err("unsupported native API should fail");
         assert!(error.to_string().contains("expected native API"));
+    }
+}
+
+#[test]
+fn manifest_rejects_relay_ranges_excluding_host_but_remains_inspectable() {
+    for source in [valid_worker_manifest_toml(), valid_rust_manifest_toml()] {
+        for requirement in [">=0.11.0,<1.0", ">=2.0.0,<3.0"] {
+            let source = source.replace(">=1.0.0,<2.0", requirement);
+            let manifest = DynamicPluginManifest::parse_toml_for_inspection(&source)
+                .expect("incompatible plugins must remain inspectable");
+            let error = DynamicPluginManifest::parse_toml(&source)
+                .expect_err("validation must reject a range excluding the host")
+                .to_string();
+            assert!(error.contains(&manifest.plugin.id), "{error}");
+            assert!(error.contains(requirement), "{error}");
+            assert!(error.contains(env!("CARGO_PKG_VERSION")), "{error}");
+            assert!(
+                error.contains("install a plugin build that supports this Relay version"),
+                "{error}"
+            );
+            assert!(manifest.clone().into_record(None).is_err());
+            let record = manifest.into_record_for_inspection(None).unwrap();
+            assert_eq!(
+                record.status.validation.compatibility,
+                DynamicPluginCheckState::Invalid
+            );
+            assert_eq!(
+                record.status.validation.message.as_deref(),
+                Some(error.as_str())
+            );
+            DynamicPluginRegistry::from_records(vec![record])
+                .expect("persisted incompatible plugins must remain readable");
+        }
     }
 }
 
@@ -2102,13 +2135,14 @@ fn dynamic_plugin_relay_compatibility_requires_the_zero_eight_baseline() {
         ">0.7",
         ">0.8,<2.0",
     ] {
-        validate_dynamic_plugin_relay_compatibility(Some(requirement), "worker")
+        validate_dynamic_plugin_relay_compatibility(Some(requirement), "worker", "test.worker")
             .unwrap_or_else(|error| panic!("{requirement} should be accepted: {error}"));
     }
 
     for requirement in ["=0.8", "^0.8", "=0.8.0", ">=0.8.0,<1.0", ">0.8,<1.0"] {
-        let error = validate_dynamic_plugin_relay_compatibility(Some(requirement), "worker")
-            .expect_err("a range that excludes the current host should fail");
+        let error =
+            validate_dynamic_plugin_relay_compatibility(Some(requirement), "worker", "test.worker")
+                .expect_err("a range that excludes the current host should fail");
         assert!(error.to_string().contains("but host version is"));
     }
 
@@ -2131,7 +2165,7 @@ fn dynamic_plugin_relay_compatibility_requires_the_zero_eight_baseline() {
 
     validate_dynamic_plugin_relay_baseline(Some(">=2.0"), "worker")
         .expect("a future-targeted range should satisfy the permanent baseline");
-    let error = validate_dynamic_plugin_relay_compatibility(Some(">=2.0"), "worker")
+    let error = validate_dynamic_plugin_relay_compatibility(Some(">=2.0"), "worker", "test.worker")
         .expect_err("a range that excludes the current host should fail");
     assert!(error.to_string().contains("but host version is"));
 }

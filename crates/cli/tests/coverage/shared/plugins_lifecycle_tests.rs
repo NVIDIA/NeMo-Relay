@@ -4040,6 +4040,73 @@ fn validate_path_reports_native_api_compatibility_in_text_and_json() {
 }
 
 #[test]
+fn relay_release_mismatch_is_reported_by_validation_and_inspection() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let mut resolved = ResolvedConfig::default();
+    allow_unsigned_test_plugins(&mut resolved);
+
+    for native in [false, true] {
+        let id = if native {
+            "acme.native-range"
+        } else {
+            "acme.worker-range"
+        };
+        let plugin_dir = temp.path().join(id);
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        let manifest_path = if native {
+            write_native_dynamic_manifest(&plugin_dir, id)
+        } else {
+            write_dynamic_manifest(&plugin_dir, id)
+        };
+        let original = std::fs::read_to_string(&manifest_path).unwrap();
+        std::fs::write(
+            &manifest_path,
+            original.replace(">=1.0.0,<2.0", ">=0.11.0,<1.0"),
+        )
+        .unwrap();
+        let (manifest, manifest_ref) =
+            load_manifest_for_action("validate", &manifest_path).unwrap();
+        let policy =
+            evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
+        let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
+        let response = serde_json::to_value(validate_success(ValidateResponseInput {
+            command: "plugins validate",
+            target: Some(manifest_ref.as_str()),
+            target_kind: "path",
+            resolved_plugin_id: Some(id),
+            manifest: &manifest,
+            manifest_ref: &manifest_ref,
+            entry: None,
+            host_config: None,
+            policy: &policy,
+            trust: &trust,
+        }))
+        .unwrap();
+        assert_eq!(response["data"]["valid"], false, "{response}");
+        let error = response["data"]["errors"][0].as_str().unwrap();
+        assert!(error.contains(id), "{error}");
+        assert!(error.contains(">=0.11.0,<1.0"), "{error}");
+        assert!(error.contains("install a plugin build"), "{error}");
+        let record = validated_record_from_manifest(
+            manifest,
+            manifest_ref,
+            None,
+            &temp.path().join("state.json"),
+            &policy,
+            &trust,
+        )
+        .unwrap();
+        assert_eq!(
+            record.status.validation.compatibility,
+            DynamicPluginCheckState::Invalid
+        );
+        assert_eq!(record.status.validation.message.as_deref(), Some(error));
+    }
+}
+
+#[test]
 fn validate_renders_summary_for_path_and_id_targets() {
     let temp = tempfile::tempdir().unwrap();
     let _env = EnvScope::hermetic(&temp);

@@ -789,7 +789,7 @@ fn load_one_worker_plugin(
                 spec.plugin_id, manifest.plugin.kind
             )));
         }
-        validate_relay_compatibility(manifest.compat.relay.as_deref())?;
+        validate_relay_compatibility(manifest.compat.relay.as_deref(), &manifest.plugin.id)?;
         let relay_compat = manifest
             .compat
             .relay
@@ -6048,8 +6048,8 @@ fn validate_worker_handshake(plugin_id: &str, handshake: &HandshakeResponse) -> 
     Ok(())
 }
 
-fn validate_relay_compatibility(relay: Option<&str>) -> crate::Result<()> {
-    validate_dynamic_plugin_relay_compatibility(relay, "worker")
+fn validate_relay_compatibility(relay: Option<&str>, plugin_id: &str) -> crate::Result<()> {
+    validate_dynamic_plugin_relay_compatibility(relay, "worker", plugin_id)
 }
 
 fn resolve_manifest_relative_path(manifest_path: &Path, value: &str) -> PathBuf {
