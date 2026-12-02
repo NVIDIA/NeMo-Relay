@@ -54,7 +54,7 @@ class PackageNodeBinTests(unittest.TestCase):
             "exports": {".": {"types": "./dist/index.d.ts", "default": "./dist/index.js"}},
         }
         with self.assertRaisesRegex(ValueError, "typesVersions"):
-            PACKAGE_NODE_BIN.metapackage_files(manifest)
+            PACKAGE_NODE_BIN.metapackage_files(ROOT / "crates" / "node", manifest)
 
     def test_builds_metapackage_and_linux_native_package(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -80,28 +80,28 @@ class PackageNodeBinTests(unittest.TestCase):
             }
             (node_dir / "package.json").write_text(json.dumps(source_manifest))
             (node_dir / "dist").mkdir()
+            (node_dir / "ts").mkdir()
             for filename in (
                 "binding.js",
                 "binding.d.ts",
                 "dist/index.js",
-                "dist/index.js.map",
                 "dist/index.d.ts",
                 "dist/codecs.js",
-                "dist/codecs.js.map",
                 "dist/codecs.d.ts",
                 "dist/typed.js",
-                "dist/typed.js.map",
                 "dist/typed.d.ts",
                 "dist/diagnostics.js",
-                "dist/diagnostics.js.map",
                 "dist/diagnostics.d.ts",
                 "dist/diagnostics_query_contract.js",
-                "dist/diagnostics_query_contract.js.map",
                 "dist/native_load.js",
-                "dist/native_load.js.map",
                 "README.md",
             ):
                 (node_dir / filename).write_text(filename)
+            modules = ("index", "codecs", "typed", "diagnostics", "diagnostics_query_contract", "native_load")
+            for module in modules:
+                (node_dir / f"ts/{module}.ts").write_text(f"ts/{module}.ts")
+                source_map = {"version": 3, "sources": [f"../ts/{module}.ts"]}
+                (node_dir / f"dist/{module}.js.map").write_text(json.dumps(source_map))
             binary_name = "nemo-relay.linux-x64-gnu.node"
             (node_dir / binary_name).write_bytes(b"native")
 
@@ -161,6 +161,11 @@ class PackageNodeBinTests(unittest.TestCase):
                 self.assertIn("package/dist/native_load.js", names)
                 self.assertIn("package/dist/native_load.js.map", names)
                 self.assertNotIn("./dist/native_load.js", manifest["exports"])
+                self.assertEqual(
+                    sorted(name for name in names if name.startswith("package/ts/")),
+                    sorted(f"package/ts/{module}.ts" for module in modules),
+                )
+                self.assertEqual(required_member(archive, "package/ts/typed.ts").read(), b"ts/typed.ts")
                 self.assertFalse(any(name.endswith(".node") for name in archive.getnames()))
 
             development = PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0+deadbeef", output)

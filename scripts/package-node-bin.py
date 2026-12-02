@@ -10,6 +10,7 @@ import argparse
 import io
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -66,7 +67,7 @@ def repository_metadata(source: dict[str, object]) -> dict[str, object]:
     return {field: source[field] for field in fields if field in source}
 
 
-def metapackage_files(manifest: dict[str, object]) -> list[str]:
+def metapackage_files(node_dir: Path, manifest: dict[str, object]) -> list[str]:
     """Return public entry points, declarations, and private runtime dependencies."""
     files = {
         str(manifest["main"]),
@@ -96,7 +97,11 @@ def metapackage_files(manifest: dict[str, object]) -> list[str]:
             if not isinstance(paths, list):
                 raise ValueError("Node package typesVersions subpath must list declaration paths")
             files.update(str(path) for path in paths)
-    files.update(f"{path}.map" for path in list(files) if path.endswith(".js") and path.startswith("dist/"))
+    source_maps = [f"{path}.map" for path in files if path.endswith(".js") and path.startswith("dist/")]
+    files.update(source_maps)
+    for source_map in source_maps:
+        sources: list[str] = json.loads((node_dir / source_map).read_bytes())["sources"]
+        files.update(posixpath.normpath(posixpath.join(posixpath.dirname(source_map), source)) for source in sources)
     return sorted(files)
 
 
@@ -177,7 +182,7 @@ def build_metapackage(node_dir: Path, version: str, output: Path) -> Path:
         "types": source_manifest["types"],
         "exports": source_manifest["exports"],
         "typesVersions": source_manifest["typesVersions"],
-        "files": metapackage_files(source_manifest),
+        "files": metapackage_files(node_dir, source_manifest),
         "optionalDependencies": {platform.package_name: version for platform in PLATFORMS.values()},
     }
     destination = output / f"nemo-relay-node-npm-{version}.tgz"
