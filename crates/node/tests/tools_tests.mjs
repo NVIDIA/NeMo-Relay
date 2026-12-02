@@ -1056,23 +1056,43 @@ describe('Tool intercepts', () => {
     try {
       const cyclic = {};
       cyclic.self = cyclic;
-      for (const context of [
-        [],
-        'text',
-        1,
-        true,
-        { host_approval: {} },
-        { unexpected: true },
-        { data: null },
-        { data: [] },
-        { data: 'text' },
-        { data: true },
-        { data: { value: 'x'.repeat(16384) } },
-        { data: { sparse: new Array(1_000_001) } },
-        { data: cyclic },
-      ]) {
-        await assert.rejects(async () =>
-          toolCallExecuteAsync(
+      const schema = 'tool execution context does not match ApplicationExecutionContext JSON Schema';
+      const tooLarge = 'tool execution context exceeds 16384 serialized bytes';
+      const tooDeep = 'tool execution context exceeds 64 container levels (root object is level 1)';
+      const cases = [
+        [[], schema],
+        ['text', schema],
+        [1, schema],
+        [true, schema],
+        [{ host_approval: {} }, schema],
+        [{ unexpected: true }, schema],
+        [{ data: {}, extra: 1 }, schema],
+        [{ data: null }, schema],
+        [{ data: [] }, schema],
+        [{ data: 'text' }, schema],
+        [{ data: true }, schema],
+        [{ data: { value: Number.NaN } }, schema],
+        [{ data: { value: Number.POSITIVE_INFINITY } }, schema],
+        [{ data: { value: Number.NEGATIVE_INFINITY } }, schema],
+        [{ data: { value: undefined } }, schema],
+        [{ data: { value: () => null } }, schema],
+        [{ data: { value: Symbol('value') } }, schema],
+        [{ data: { value: 1n } }, schema],
+        [{ data: { value: 'x'.repeat(16384) } }, tooLarge],
+        [{ data: { sparse: new Array(1_000_001) } }, tooLarge],
+        [{ data: cyclic }, tooDeep],
+      ];
+      const getterError = new Error('context getter failed');
+      const throwingGetter = {
+        data: {
+          get value() {
+            throw getterError;
+          },
+        },
+      };
+      for (const execute of [toolCallExecute, toolCallExecuteAsync]) {
+        const run = (context) =>
+          execute(
             'invalid_context',
             {},
             () => {
@@ -1086,7 +1106,13 @@ describe('Tool intercepts', () => {
             null,
             null,
             context,
-          ),
+          );
+        for (const [context, message] of cases) {
+          await assert.rejects(async () => run(context), { message });
+        }
+        await assert.rejects(
+          async () => run(throwingGetter),
+          (error) => error === getterError,
         );
       }
       assert.equal(calls, 0);
@@ -1128,12 +1154,12 @@ describe('Tool intercepts', () => {
       for (let index = 0; index < 62; index++) value = [value];
       await execute({ data: { value } });
       callbackCalls.length = 0;
-      for (const supplied of [
-        { data: { value: boundary.data.value + 'x' } },
-        { data: { value: '\0'.repeat(3_000) } },
-        { data: { value: [value] } },
+      for (const [supplied, message] of [
+        [{ data: { value: boundary.data.value + 'x' } }, 'tool execution context exceeds 16384 serialized bytes'],
+        [{ data: { value: '\0'.repeat(3_000) } }, 'tool execution context exceeds 16384 serialized bytes'],
+        [{ data: { value: [value] } }, 'tool execution context exceeds 64 container levels (root object is level 1)'],
       ]) {
-        await assert.rejects(async () => execute(supplied), /16384|nesting depth/);
+        await assert.rejects(async () => execute(supplied), { message });
         assert.deepEqual(callbackCalls, []);
       }
       const ordinaryArguments = { value: 'x'.repeat(20_000) };
@@ -2112,7 +2138,9 @@ describe('execution context Unicode integrity', () => {
         { data: { value: '\uD800' } },
         { data: { value: '\uDC00' } },
       ]) {
-        await assert.rejects(async () => execute(context), /valid UTF-16/);
+        await assert.rejects(async () => execute(context), {
+          message: 'tool execution context does not match ApplicationExecutionContext JSON Schema',
+        });
         assert.deepEqual(calls, []);
       }
       const valid = { data: { '\uFFFD': true, '\uD83D\uDE00': '雪\u0000\uD83D\uDE00' } };

@@ -1394,8 +1394,7 @@ fn llm_call_execute<'py>(
     execution_options: Option<PyExecutionOptions>,
     execution_context: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let execution_context =
-        crate::llm_application_context::py_application_execution_context(execution_context)?;
+    let execution_context = py_application_execution_context(execution_context)?;
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = attributes
         .map(|a| a.inner)
@@ -1514,8 +1513,7 @@ fn llm_stream_call_execute<'py>(
     execution_options: Option<PyExecutionOptions>,
     execution_context: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let execution_context =
-        crate::llm_application_context::py_application_execution_context(execution_context)?;
+    let execution_context = py_application_execution_context(execution_context)?;
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = attributes
         .map(|a| a.inner)

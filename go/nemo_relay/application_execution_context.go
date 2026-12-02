@@ -6,6 +6,7 @@ package nemo_relay
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"unicode/utf8"
 )
+
+var errToolContextSchema = errors.New("tool execution context does not match ApplicationExecutionContext JSON Schema")
 
 // ApplicationExecutionContext is a concrete invocation-local Relay context.
 // Application-specific fields belong in Data; middleware validates and interprets
@@ -24,11 +27,8 @@ type ApplicationExecutionContext struct {
 
 func contextObject(data []byte) (map[string]json.RawMessage, error) {
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return nil, err
-	}
-	if fields == nil {
-		return nil, fmt.Errorf("execution context must be a JSON object")
+	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
+		return nil, errToolContextSchema
 	}
 	return fields, nil
 }
@@ -46,14 +46,14 @@ func (c *ApplicationExecutionContext) UnmarshalJSON(data []byte) error {
 	}
 	for key := range fields {
 		if key != "data" {
-			return fmt.Errorf("invalid application execution context")
+			return errToolContextSchema
 		}
 	}
 	var payload map[string]json.RawMessage
 	if value, exists := fields["data"]; exists {
 		payload, err = contextObject(value)
 		if err != nil {
-			return fmt.Errorf("execution context data must be a JSON object")
+			return err
 		}
 	}
 	*c = ApplicationExecutionContext{Data: payload}

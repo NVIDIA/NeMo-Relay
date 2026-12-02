@@ -4431,18 +4431,87 @@ describe('LLM application execution context', () => {
       }
     });
   }
-  it('rejects invalid contexts before calling the provider and ignores inherited properties', async () => {
+  it('rejects invalid contexts before middleware or the provider and ignores inherited properties', async () => {
     const { typedLlmExecute } = require('../dist/typed.js');
-    for (const value of [[], { unknown: 1 }, { data: null }, { data: [] }, { data: { huge: 'x'.repeat(16384) } }]) {
-      await assert.rejects(
-        typedLlmExecute('invalid', request, () => assert.fail('provider ran'), identity, { executionContext: value }),
-      );
+    const schema = 'LLM execution context does not match ApplicationExecutionContext JSON Schema';
+    let deep = {};
+    for (let i = 0; i < 2000; i++) deep = { child: deep };
+    const cases = [
+      [[], schema],
+      [{ unknown: 1 }, schema],
+      [{ data: {}, extra: 1 }, schema],
+      [{ data: null }, schema],
+      [{ data: [] }, schema],
+      [{ data: { value: Number.NaN } }, schema],
+      [{ data: { value: Number.POSITIVE_INFINITY } }, schema],
+      [{ data: { value: undefined } }, schema],
+      [{ data: { value: () => null } }, schema],
+      [{ data: { value: Symbol('value') } }, schema],
+      [{ data: { value: 1n } }, schema],
+      [{ data: { huge: 'x'.repeat(16384) } }, 'LLM execution context exceeds 16384 serialized bytes'],
+      [deep, 'LLM execution context exceeds 64 container levels (root object is level 1)'],
+    ];
+    let calls = 0;
+    const provider = () => {
+      calls++;
+      return {};
+    };
+    const executes = [
+      (context) => typedLlmExecute('invalid', request, provider, identity, { executionContext: context }),
+      (context) =>
+        llmCallExecute('invalid', request, provider, null, null, null, null, null, null, null, null, null, context),
+      (context) =>
+        llmCallExecuteAsync(
+          'invalid',
+          request,
+          provider,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          context,
+        ),
+      (context) =>
+        llmStreamCallExecute(
+          'invalid',
+          request,
+          provider,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          context,
+        ),
+    ];
+    const countCall = async (request, context, next) => {
+      calls++;
+      return next(request);
+    };
+    registerLlmExecutionIntercept('invalid-context-execution', 1, countCall);
+    registerLlmStreamExecutionIntercept('invalid-context-stream', 1, countCall);
+    try {
+      for (const execute of executes) {
+        for (const [value, message] of cases) {
+          await assert.rejects(async () => execute(value), { message });
+        }
+      }
+      assert.equal(calls, 0);
+    } finally {
+      deregisterLlmExecutionIntercept('invalid-context-execution');
+      deregisterLlmStreamExecutionIntercept('invalid-context-stream');
     }
-    let supplied = {};
-    for (let i = 0; i < 2000; i++) supplied = { child: supplied };
-    await assert.rejects(
-      typedLlmExecute('deep', request, () => assert.fail('provider ran'), identity, { executionContext: supplied }),
-    );
     registerLlmExecutionIntercept('application-own-context', 1, async (request, context, next) => {
       assert.deepEqual(context.executionContext, { data: { own: true } });
       return next(request);
@@ -4519,7 +4588,7 @@ describe('LLM context Unicode integrity', () => {
           typedLlmExecute('invalid-unicode', request, () => assert.fail('provider ran'), identity, {
             executionContext: { data },
           }),
-          /unpaired UTF-16 surrogate/,
+          { message: 'LLM execution context does not match ApplicationExecutionContext JSON Schema' },
         );
       }
       assert.equal(middlewareCalls, 0);

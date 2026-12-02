@@ -569,7 +569,7 @@ LLM calls use their own context type. Use the following APIs to pass and read it
 
 | Surface | Supply Context | Read Context in an Execution Intercept |
 | --- | --- | --- |
-| Rust | `api::llm::ApplicationExecutionContext` on `LlmCallExecuteParams.execution_context` or `LlmStreamCallExecuteParams.execution_context` | `context.execution_context()` |
+| Rust | `nemo_relay::llm::ApplicationExecutionContext` on `LlmCallExecuteParams.execution_context` or `LlmStreamCallExecuteParams.execution_context` | `context.execution_context()` |
 | Python | `LlmApplicationExecutionContext` through `llm.execute(..., execution_context=value)` or `llm.stream_execute(...)` | `context.execution_context` |
 | Node.js | `LlmApplicationExecutionContext` through `executionContext` in `typedLlmExecute` or `typedLlmStreamExecute` options | `context.executionContext` |
 | Go | `WithLLMApplicationExecutionContext(&LLMApplicationExecutionContext{...})` on `LlmCallExecute` or `LlmStreamCallExecute` | `context.ExecutionContext` |
