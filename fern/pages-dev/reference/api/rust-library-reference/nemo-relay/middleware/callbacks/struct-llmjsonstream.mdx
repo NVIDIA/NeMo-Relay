@@ -42,6 +42,12 @@ Wrap a stream that implements explicit asynchronous teardown.
 
 Stop the producer and wait for its cleanup to complete.
 
+#### `close_outcome`
+
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn close_outcome(&amp;mut self) -&gt; <a href=\"../struct-llmstreamcloseoutcome\">LlmStreamCloseOutcome</a>"}} /></pre>
+
+Close the stream and return cleanup and finalizer results apart.
+
 #### `cancel`
 
 <pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn cancel(&amp;mut self)"}} /></pre>
