@@ -6236,3 +6236,119 @@ fn native_api_rejections_survive_registry_validation_refresh() {
         );
     }
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn python_snapshot_preflight_rejects_long_paths_without_creating_snapshots() {
+    if windows_long_paths_enabled() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let plugin_dir = temp.path().join("plugin");
+    std::fs::create_dir(&plugin_dir).unwrap();
+    write_python_dynamic_manifest(&plugin_dir, "acme.python-preflight");
+    let config_dir = temp.path().join("xdg/nemo-relay");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("plugins.toml"),
+        "[plugins.policy.defaults]\nstartup = \"optional\"\nattestation = \"integrity_only\"\n",
+    )
+    .unwrap();
+    let server = GatewayOverrides::default();
+    let runner = FakePythonEnvironmentRunner::default();
+    add_with_environment_runner(
+        PluginsAddRequest {
+            scope: ConfigurationScope::User,
+            path: plugin_dir,
+        },
+        &server,
+        &runner,
+    )
+    .unwrap();
+    let calls = runner.calls().len();
+    let long_parent = temp.path().join("s".repeat(150));
+    unsafe {
+        std::env::set_var(ACTIVATION_SNAPSHOT_DIR_ENV, &long_parent);
+    }
+    let disabled = resolve_plugins_config(None).unwrap();
+    assert!(
+        preflight::activation_path_failures(None, &disabled)
+            .unwrap()
+            .is_empty()
+    );
+    enable(
+        PluginsEnableRequest {
+            id: "acme.python-preflight".into(),
+        },
+        &server,
+    )
+    .unwrap();
+    let request = || PluginsValidateRequest {
+        target: "acme.python-preflight".into(),
+        json: false,
+    };
+    let error = validate(request(), &server).unwrap_err().to_string();
+    assert!(
+        error.contains("Python worker activation snapshot path too long"),
+        "{error}"
+    );
+    assert!(error.contains(ACTIVATION_SNAPSHOT_DIR_ENV), "{error}");
+    let report =
+        crate::doctor::collect_report(None, crate::doctor::DoctorProbeMode::Offline, &server)
+            .await
+            .unwrap();
+    let json = serde_json::to_value(&report).unwrap();
+    assert!(
+        json["configuration"]["plugin_activation_checks"][0]["details"]
+            .as_str()
+            .unwrap()
+            .contains("snapshot path too long")
+    );
+    assert!(!long_parent.exists());
+
+    let short_parent = temp.path().join("s");
+    unsafe {
+        std::env::set_var(ACTIVATION_SNAPSHOT_DIR_ENV, &short_parent);
+    }
+    let resolved = resolve_plugins_config(None).unwrap();
+    assert!(
+        preflight::activation_path_failures(None, &resolved)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(validate(request(), &server).unwrap(), ExitCode::SUCCESS);
+    assert!(!short_parent.exists());
+    assert_eq!(runner.calls().len(), calls);
+}
+
+#[cfg(windows)]
+#[test]
+fn python_snapshot_preflight_skips_cache_and_checks_empty_directories() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    std::fs::create_dir_all(source.join("__pycache__")).unwrap();
+    std::fs::write(source.join("__pycache__").join("x".repeat(200)), b"cache").unwrap();
+    std::fs::write(source.join(format!("{}.pyc", "x".repeat(200))), b"cache").unwrap();
+    let destination = PathBuf::from(format!("C:\\{}", "s".repeat(240)));
+    preflight::validate_python_environment_paths(
+        &source,
+        &destination,
+        &mut SnapshotBudget::default(),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    std::fs::create_dir(source.join("empty-directory-is-too-long")).unwrap();
+    assert!(
+        preflight::validate_python_environment_paths(
+            &source,
+            &destination,
+            &mut SnapshotBudget::default(),
+            &mut Vec::new()
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("snapshot path too long")
+    );
+}

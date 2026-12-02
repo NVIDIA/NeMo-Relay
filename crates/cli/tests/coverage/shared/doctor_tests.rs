@@ -486,6 +486,7 @@ fn empty_report() -> DoctorReport {
                 checks: vec![],
             },
             plugin_configs: vec![],
+            plugin_activation_checks: vec![],
             plugin_resolution: Check {
                 name: "Plugin resolution",
                 status: Status::Info,
@@ -4104,4 +4105,23 @@ async fn doctor_rejects_enabled_removed_guardrails_and_accepts_disabled_entries(
             }
         }
     }
+}
+
+#[test]
+fn doctor_activation_path_failures_affect_output_and_exit_status() {
+    let mut report = empty_report();
+    report.configuration.plugin_activation_checks.push(Check {
+        name: "Plugin activation paths",
+        status: Status::Fail,
+        details: "acme.python: Python worker activation snapshot path too long".into(),
+    });
+    assert_eq!(exit_code(&report), 1);
+    let human = format_human(&report);
+    assert!(human.contains("snapshot path too long"));
+    assert!(!human.contains("All checks passed."));
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(
+        json["configuration"]["plugin_activation_checks"][0]["status"],
+        "fail"
+    );
 }
