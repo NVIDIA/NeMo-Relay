@@ -508,7 +508,12 @@ enum RootTurnState {
 struct OpenRootTurn {
     scope_handle: ScopeHandle,
     prompt_state: RootTurnPromptState,
-    last_model_output: Option<Value>,
+    last_model_output: Option<RootModelOutput>,
+}
+
+struct RootModelOutput {
+    response: Value,
+    call_sequence: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -549,16 +554,32 @@ impl RootTurnState {
         true
     }
 
-    fn replace_model_output(&mut self, output: Value) -> Option<Value> {
+    fn replace_model_output(&mut self, response: Value, call_sequence: u64) -> Option<Value> {
         match self {
-            Self::Open(turn) => turn.last_model_output.replace(output),
+            Self::Open(turn) => turn
+                .last_model_output
+                .replace(RootModelOutput {
+                    response,
+                    call_sequence,
+                })
+                .map(|output| output.response),
             Self::Closed => None,
         }
     }
 
     fn take_model_output(&mut self) -> Option<Value> {
         match self {
-            Self::Open(turn) => turn.last_model_output.take(),
+            Self::Open(turn) => turn.last_model_output.take().map(|output| output.response),
+            Self::Closed => None,
+        }
+    }
+
+    fn take_model_output_before(&mut self, call_sequence: u64) -> Option<Value> {
+        match self {
+            Self::Open(turn) => turn
+                .last_model_output
+                .take_if(|output| output.call_sequence < call_sequence)
+                .map(|output| output.response),
             Self::Closed => None,
         }
     }
@@ -566,7 +587,10 @@ impl RootTurnState {
     #[cfg(test)]
     fn model_output(&self) -> Option<&Value> {
         match self {
-            Self::Open(turn) => turn.last_model_output.as_ref(),
+            Self::Open(turn) => turn
+                .last_model_output
+                .as_ref()
+                .map(|output| &output.response),
             Self::Closed => None,
         }
     }
@@ -607,6 +631,7 @@ pub(super) struct Session {
     agent_kind: AgentKind,
     session_id: String,
     session_instance_identifier: uuid::Uuid,
+    gateway_call_sequence: u64,
     /// Set by `start_tool` when a request intercept rewrote the arguments; taken by the routing
     /// layer once the event batch has been applied, so the hook response can carry it back.
     tool_argument_transform: Option<ToolArgumentTransform>,
@@ -790,32 +815,36 @@ enum TurnOutputPolicy {
 
 enum PreparedTurnOutput {
     Keep,
-    Replace(Value),
-    Discard,
+    Replace { response: Value, call_sequence: u64 },
+    DiscardBefore { call_sequence: u64 },
 }
 
 impl PreparedGatewayResponse {
     fn new(
         response: Cow<'_, Value>,
-        owner_subagent_id: Option<&str>,
-        owner_ambiguous: bool,
+        context: &GatewayCallContext,
         turn_output: TurnOutputPolicy,
         collect_hints: bool,
     ) -> Self {
         let mut hints = if collect_hints {
-            tool_hints_from_llm_response(&response, owner_subagent_id)
+            tool_hints_from_llm_response(&response, context.owner_subagent_identifier.as_deref())
         } else {
             Vec::new()
         };
+        let owner_ambiguous = !context.candidate_workers.is_empty();
         for hint in &mut hints {
             hint.owner_ambiguous = owner_ambiguous;
         }
+        let call_sequence = context.call_sequence;
         Self {
             hints,
             turn_output: match turn_output {
                 TurnOutputPolicy::Keep => PreparedTurnOutput::Keep,
-                TurnOutputPolicy::Replace => PreparedTurnOutput::Replace(response.into_owned()),
-                TurnOutputPolicy::Discard => PreparedTurnOutput::Discard,
+                TurnOutputPolicy::Replace => PreparedTurnOutput::Replace {
+                    response: response.into_owned(),
+                    call_sequence,
+                },
+                TurnOutputPolicy::Discard => PreparedTurnOutput::DiscardBefore { call_sequence },
             },
             collect_hints,
         }
@@ -1640,13 +1669,7 @@ impl SessionManager {
         if turn_output == TurnOutputPolicy::Keep && !collect_hints {
             return;
         }
-        let prepared = PreparedGatewayResponse::new(
-            response,
-            owner_subagent_id,
-            !context.candidate_workers.is_empty(),
-            turn_output,
-            collect_hints,
-        );
+        let prepared = PreparedGatewayResponse::new(response, context, turn_output, collect_hints);
         let previous_output = {
             let mut sessions = self.inner.lock().await;
             sessions.get_mut(session_id).and_then(|session| {
@@ -1703,8 +1726,7 @@ impl SessionManager {
         }
         let prepared = PreparedGatewayResponse::new(
             Cow::Borrowed(response),
-            owner_subagent_id,
-            !context.candidate_workers.is_empty(),
+            context,
             turn_output,
             collect_hints,
         );
@@ -1939,6 +1961,7 @@ impl Session {
             agent_kind,
             session_id,
             session_instance_identifier: uuid::Uuid::now_v7(),
+            gateway_call_sequence: 0,
             tool_argument_transform: None,
             scope_stack: session_scope_stack(launcher_trace_parent.as_ref()),
             launcher_trace_parent,
@@ -2416,6 +2439,7 @@ impl Session {
                         .entry(id.to_owned())
                         .or_default() += 1;
                 }
+                self.gateway_call_sequence += 1;
                 Ok(GatewayCallPrep {
                     context: self.gateway_call_context(
                         owner.decision.owner.subagent_id(),
@@ -4155,6 +4179,7 @@ impl Session {
                 .map(|worker| worker.scope_handle.uuid),
             candidate_workers,
             original_parent_identifier,
+            call_sequence: self.gateway_call_sequence,
         }
     }
 
@@ -4234,8 +4259,13 @@ impl Session {
         }
         match prepared.turn_output {
             PreparedTurnOutput::Keep => None,
-            PreparedTurnOutput::Replace(output) => self.root_turn.replace_model_output(output),
-            PreparedTurnOutput::Discard => self.root_turn.take_model_output(),
+            PreparedTurnOutput::Replace {
+                response,
+                call_sequence,
+            } => self.root_turn.replace_model_output(response, call_sequence),
+            PreparedTurnOutput::DiscardBefore { call_sequence } => {
+                self.root_turn.take_model_output_before(call_sequence)
+            }
         }
     }
 
@@ -4253,7 +4283,10 @@ impl Session {
         let retain_turn_output = owner_subagent_id.is_none() && self.root_turn.is_open();
         self.add_tool_hints_from_llm_response(&response, owner_subagent_id);
         if retain_turn_output {
-            drop(self.root_turn.replace_model_output(response.into_owned()));
+            drop(
+                self.root_turn
+                    .replace_model_output(response.into_owned(), self.gateway_call_sequence),
+            );
         }
     }
 

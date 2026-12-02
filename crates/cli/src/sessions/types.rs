@@ -60,6 +60,7 @@ pub(crate) struct GatewayCallContext {
     pub(crate) worker_scope_identifier: Option<uuid::Uuid>,
     pub(crate) candidate_workers: Vec<CandidateWorker>,
     pub(crate) original_parent_identifier: Option<uuid::Uuid>,
+    pub(crate) call_sequence: u64,
 }
 
 #[derive(Debug, Clone)]

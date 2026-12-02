@@ -95,6 +95,7 @@ impl SessionManager {
             worker_scope_identifier: None,
             candidate_workers: Vec::new(),
             original_parent_identifier,
+            call_sequence: 0,
         }
     }
 
@@ -5077,6 +5078,111 @@ async fn turn_end_output_supersedes_root_response_retained_before_ambiguous_fina
     flush_subscribers().unwrap();
     assert_eq!(*captured_output.lock().unwrap(), Some(completion));
     deregister_subscriber(subscriber_name).unwrap();
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
+async fn ambiguous_llm_response_keeps_root_output_from_a_later_call() {
+    let session_identifier = "ambiguous-earlier-call";
+    let manager = SessionManager::new(session_test_config());
+    let headers = HeaderMap::new();
+    manager
+        .apply_events(
+            &headers,
+            vec![
+                NormalizedEvent::AgentStarted(session_event(session_identifier, "SessionStart")),
+                NormalizedEvent::PromptSubmitted(SessionEvent {
+                    session_id: session_identifier.into(),
+                    agent_kind: AgentKind::ClaudeCode,
+                    event_name: "UserPromptSubmit".into(),
+                    payload: json!({ "prompt": "delegate the work" }),
+                    metadata: json!({}),
+                }),
+            ],
+        )
+        .await
+        .unwrap();
+    let start = || LlmGatewayStart {
+        session_id: Some(session_identifier.into()),
+        provider: "anthropic.messages".into(),
+        ..llm_start()
+    };
+    let intermediate_call = manager
+        .prepare_gateway_call(&headers, start())
+        .await
+        .unwrap();
+    manager
+        .record_gateway_response_hints(
+            &intermediate_call.context,
+            Cow::Owned(json!({ "output_text": "intermediate answer" })),
+        )
+        .await;
+    manager
+        .finish_gateway_call(&intermediate_call.context, intermediate_call.session_finish)
+        .await;
+    manager
+        .apply_events(
+            &headers,
+            ["worker-1", "worker-2"]
+                .map(|subagent_id| {
+                    NormalizedEvent::SubagentStarted(SubagentEvent {
+                        session_id: session_identifier.into(),
+                        agent_kind: AgentKind::ClaudeCode,
+                        event_name: "SubagentStart".into(),
+                        subagent_id: subagent_id.into(),
+                        payload: json!({}),
+                        metadata: json!({}),
+                    })
+                })
+                .into(),
+        )
+        .await
+        .unwrap();
+
+    let worker_call = manager
+        .prepare_gateway_call(&headers, start())
+        .await
+        .unwrap();
+    assert_eq!(
+        worker_call.metadata["llm_correlation_status"],
+        json!("ambiguous_fallback")
+    );
+    let mut main_headers = HeaderMap::new();
+    main_headers.insert(
+        "x-claude-code-request-class",
+        axum::http::HeaderValue::from_static("main"),
+    );
+    let final_call = manager
+        .prepare_gateway_call(&main_headers, start())
+        .await
+        .unwrap();
+    assert_eq!(
+        final_call.metadata["llm_correlation_status"],
+        json!("explicit")
+    );
+    let final_response = json!({ "output_text": "final answer" });
+    manager
+        .record_gateway_response_hints(&final_call.context, Cow::Borrowed(&final_response))
+        .await;
+    manager
+        .finish_gateway_call(&final_call.context, final_call.session_finish)
+        .await;
+    manager
+        .record_gateway_response_hints(
+            &worker_call.context,
+            Cow::Owned(json!({ "output_text": "worker answer" })),
+        )
+        .await;
+    manager
+        .finish_gateway_call(&worker_call.context, worker_call.session_finish)
+        .await;
+
+    assert_eq!(
+        manager.inner.lock().await[session_identifier]
+            .root_turn
+            .model_output(),
+        Some(&final_response)
+    );
     manager.close_all("test_shutdown").await.unwrap();
 }
 
@@ -15737,7 +15843,7 @@ async fn claude_stop_failure_closes_turn_and_allows_next_prompt() {
             .get_mut(session_id)
             .unwrap()
             .root_turn
-            .replace_model_output(json!({"message": "earlier response"})),
+            .replace_model_output(json!({"message": "earlier response"}), 0),
     );
     let outcome = crate::agents::shared::adapters::claude_code::adapt(
         json!({
