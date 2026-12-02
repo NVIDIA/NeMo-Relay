@@ -115,6 +115,9 @@ class NemoRelayDeepAgentsCallbackHandler(LangGraphNemoRelayCallbackHandler):
     def _graph_event_key(data: Mapping[str, Any]) -> _GraphEventKey:
         run_id = NemoRelayDeepAgentsCallbackHandler._string_or_none(data.get("run_id"))
         checkpoint_id = NemoRelayDeepAgentsCallbackHandler._string_or_none(data.get("checkpoint_id"))
+        # Resuming a checkpoint starts a new graph run, so its run ID will differ.
+        if checkpoint_id is not None:
+            run_id = None
         checkpoint_ns = data.get("checkpoint_ns")
         if not isinstance(checkpoint_ns, Sequence) or isinstance(checkpoint_ns, str | bytes | bytearray):
             return (run_id, checkpoint_id, ())
