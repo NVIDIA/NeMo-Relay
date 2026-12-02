@@ -59,6 +59,9 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[path = "local_edit_tests.rs"]
+mod local_edit_tests;
+
 #[path = "document_target_tests.rs"]
 mod document_target_tests;
 

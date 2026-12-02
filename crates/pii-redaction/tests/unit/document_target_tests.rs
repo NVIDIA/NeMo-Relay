@@ -69,7 +69,7 @@ async fn streaming<C: LlmCodec + LlmResponseCodec + 'static>(
     assert!(stream.next().await.is_none());
 }
 
-async fn chat_stream() {
+pub(super) async fn chat_stream() {
     let chunks = vec![
         json!({"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":REASON}}]}),
         json!({"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":ANSWER},"finish_reason":"stop"}]}),
@@ -77,7 +77,7 @@ async fn chat_stream() {
     streaming(OpenAIChatCodec, OpenAIChatStreamingCodec::new(), chunks).await;
 }
 
-async fn anthropic_stream() {
+pub(super) async fn anthropic_stream() {
     let chunks = vec![
         json!({"type":"message_start","message":{"type":"message","role":"assistant","content":[]}}),
         json!({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}),
