@@ -55,6 +55,7 @@ use super::{
 
 mod environment;
 pub(crate) mod installation;
+mod preflight;
 mod render;
 mod responses;
 mod state;
@@ -68,6 +69,7 @@ use self::environment::{
     remove_managed_environment, remove_managed_environment_for_plugin,
     validate_python_entrypoint_artifact, verify_environment_attestation,
 };
+pub(crate) use self::preflight::activation_path_failures;
 use self::render::*;
 pub(crate) use self::render::{render_generic_plugin_json_error, render_plugin_error};
 use self::responses::{
@@ -490,6 +492,10 @@ pub(crate) fn validate(
                         None => error,
                     },
                 )?;
+            preflight::validate_python_snapshot_paths(
+                &manifest,
+                entry.record.source.environment_ref.as_deref(),
+            )?;
             let policy =
                 evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
             let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
@@ -1121,11 +1127,15 @@ impl DynamicPluginActivationSnapshot {
     }
 }
 
-fn activation_snapshot_root() -> Result<PathBuf, CliError> {
-    let parent = std::env::var_os(ACTIVATION_SNAPSHOT_DIR_ENV)
+fn activation_snapshot_parent() -> PathBuf {
+    std::env::var_os(ACTIVATION_SNAPSHOT_DIR_ENV)
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+fn activation_snapshot_root() -> Result<PathBuf, CliError> {
+    let parent = activation_snapshot_parent();
     fs::create_dir_all(&parent).map_err(|error| {
         CliError::Config(format!(
             "failed to create dynamic plugin activation snapshot parent {}: {error}",
