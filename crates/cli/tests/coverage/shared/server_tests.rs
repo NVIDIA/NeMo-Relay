@@ -7760,6 +7760,179 @@ async fn websocket_tunnel_blocks_idle_shutdown_until_disconnect() {
     provider_task.abort();
 }
 
+#[tokio::test]
+async fn finished_subagent_stream_blocks_idle_shutdown_until_its_client_disconnects() {
+    use futures_util::{FutureExt, StreamExt};
+    const ROOT: &str = "finished-stream-root";
+    const CHILD: &str = "finished-stream-worker";
+    const LIFECYCLE: [&str; 8] = [
+        "codex-task start",
+        "codex-turn start",
+        "subagent:finished-stream-worker start",
+        "openai.responses start",
+        "subagent:finished-stream-worker end",
+        "codex-turn end",
+        "codex-task end",
+        "openai.responses end",
+    ];
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    register_subscriber(
+        ROOT,
+        Arc::new(move |event| {
+            if event
+                .metadata()
+                .and_then(|meta| meta["session_id"].as_str())
+                == Some(ROOT)
+            {
+                events.lock().unwrap().push(event.to_json_value());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(ROOT);
+    let lifecycle = || {
+        flush_subscribers().unwrap();
+        observed
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|event| {
+                format!(
+                    "{} {}",
+                    event["name"].as_str().unwrap(),
+                    event["scope_category"].as_str().unwrap_or("mark")
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let provider = Router::new().route(
+        "/v1/responses",
+        post(|| async {
+            let created = json!({
+                "type": "response.created",
+                "response": {
+                    "id": "resp_partial", "model": "gpt-test", "status": "in_progress",
+                    "completed_at": null, "output": [],
+                },
+            });
+            let frames = stream::once(async move {
+                Ok::<_, std::convert::Infallible>(Bytes::from(format!("data: {created}\n\n")))
+            })
+            .chain(stream::pending());
+            (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                Body::from_stream(frames),
+            )
+        }),
+    );
+    let provider_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = test_config();
+    config.openai_base_url = format!("http://{}", provider_listener.local_addr().unwrap());
+    let _provider = TestServer {
+        url: config.openai_base_url.clone(),
+        handle: tokio::spawn(
+            async move { axum::serve(provider_listener, provider).await.unwrap() },
+        ),
+    };
+    let state = AppState::new_with_bootstrap(
+        config,
+        None,
+        Some(BootstrapChallengeKey::load().unwrap()),
+        true,
+        None,
+        None,
+    );
+    let timeout = Duration::from_secs(1);
+    let idle_shutdown = idle_shutdown_future(state.clone(), timeout).shared();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let gateway = tokio::spawn(
+        axum::serve(listener, router_with_state(state.clone()))
+            .with_graceful_shutdown(idle_shutdown.clone())
+            .into_future(),
+    );
+    let client = test_http_client();
+    let hook = |mut payload: Value| {
+        payload["session_id"] = json!(ROOT);
+        let request = client.post(format!("{url}/hooks/codex")).json(&payload);
+        async move {
+            request.send().await.unwrap().error_for_status().unwrap();
+        }
+    };
+
+    hook(json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"})).await;
+    hook(json!({"hook_event_name": "SubagentStart", "agent_id": CHILD})).await;
+    let mut response = client
+        .post(format!("{url}/v1/responses"))
+        .header("x-nemo-relay-session-id", ROOT)
+        .header("x-nemo-relay-subagent-id", CHILD)
+        .json(&json!({"model": "gpt-test", "input": "keep streaming", "stream": true}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let frame = tokio::time::timeout(Duration::from_secs(5), response.chunk())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(frame.starts_with(b"event: response.created\n"), "{frame:?}");
+    hook(json!({"hook_event_name": "SubagentStop", "agent_id": CHILD})).await;
+    hook(json!({"hook_event_name": "Stop"})).await;
+    let before_late_hook = *state.last_activity.lock().unwrap();
+    hook(json!({
+        "hook_event_name": "PreToolUse", "agent_id": CHILD,
+        "tool_use_id": "late-call", "tool_name": "Bash", "tool_input": {},
+    }))
+    .await;
+    assert!(
+        *state.last_activity.lock().unwrap() > before_late_hook,
+        "a late hook must still refresh server activity"
+    );
+    assert_eq!(
+        lifecycle(),
+        LIFECYCLE[..7],
+        "a late hook must not open a turn or a tool span"
+    );
+
+    *state.last_activity.lock().unwrap() = std::time::Instant::now() - timeout - timeout;
+    tokio::time::sleep(timeout + Duration::from_millis(100)).await;
+    assert!(
+        state.sessions.has_open_sessions().await,
+        "the open stream must stay counted after its session closed every scope"
+    );
+    assert!(state.sessions.test_contains_session(ROOT).await);
+    assert!(
+        idle_shutdown.peek().is_none(),
+        "an open stream must prevent idle shutdown"
+    );
+
+    drop(response);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while state.sessions.has_open_sessions().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the session kept open work after its stream disconnected");
+    assert!(!state.sessions.test_contains_session(ROOT).await);
+    tokio::time::timeout(Duration::from_secs(5), gateway)
+        .await
+        .expect("idle shutdown should stop the gateway after the stream disconnects")
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(lifecycle(), LIFECYCLE);
+    let observed = observed.lock().unwrap();
+    let (child, call) = (&observed[2], &observed[7]);
+    assert_eq!(call["parent_uuid"], child["uuid"]);
+    assert_eq!(call["metadata"]["llm.stream.close_reason"], "cancelled");
+    assert_eq!(call["metadata"]["otel.status_code"], "UNSET");
+}
+
 /// Verifies pi lifecycle and tool hooks require credentials and respect session ownership.
 #[tokio::test]
 async fn pi_hooks_require_credentials_and_reject_cross_owner_injection() {
