@@ -9,8 +9,10 @@ use std::time::{Duration, Instant};
 
 use clap::{Args, Subcommand};
 use listeners::{Listener, Process, Protocol};
+#[cfg(unix)]
+use sysinfo::Signal;
 #[cfg(any(unix, windows))]
-use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, Signal, System};
+use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
 
 use crate::error::CliError;
 
@@ -181,51 +183,86 @@ pub(super) fn signal_process(pid: u32, force: bool) -> Result<(), String> {
         RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing().without_tasks()),
     );
     let root = Pid::from_u32(pid);
-    #[cfg(unix)]
-    if force {
-        signal_descendants(&system, root, Signal::Kill)?;
+    if cfg!(windows) || force {
+        signal_descendants(&system, root)?;
     }
-    #[cfg(windows)]
-    signal_descendants(&system, root, Signal::Kill)?;
-    signal_pid(&system, root, stop_signal(force))
+    signal_pid(&system, root, force)
 }
 
 #[cfg(any(unix, windows))]
-fn signal_descendants(system: &System, parent: Pid, signal: Signal) -> Result<(), String> {
+fn signal_descendants(system: &System, parent: Pid) -> Result<(), String> {
     for pid in system
         .processes()
         .iter()
         .filter_map(|(pid, process)| (process.parent() == Some(parent)).then_some(*pid))
         .collect::<Vec<_>>()
     {
-        signal_descendants(system, pid, signal)?;
-        signal_pid(system, pid, signal)?;
+        signal_descendants(system, pid)?;
+        signal_pid(system, pid, true)?;
     }
     Ok(())
 }
 
 #[cfg(any(unix, windows))]
-fn signal_pid(system: &System, pid: Pid, signal: Signal) -> Result<(), String> {
+fn signal_pid(system: &System, pid: Pid, force: bool) -> Result<(), String> {
     let Some(process) = system.process(pid) else {
         return Ok(());
     };
-    process
-        .kill_with(signal)
-        .ok_or_else(|| format!("the platform cannot signal PID {}", pid.as_u32()))?
-        .then_some(())
-        .ok_or_else(|| format!("could not signal PID {}", pid.as_u32()))
+    signal_process_entry(process, force)
 }
 
 #[cfg(unix)]
-fn stop_signal(force: bool) -> Signal {
-    if force {
+fn signal_process_entry(process: &sysinfo::Process, force: bool) -> Result<(), String> {
+    let pid = process.pid().as_u32();
+    let signal = if force {
         Signal::Kill
     } else {
         Signal::Interrupt
-    }
+    };
+    process
+        .kill_with(signal)
+        .ok_or_else(|| format!("the platform cannot signal PID {pid}"))?
+        .then_some(())
+        .ok_or_else(|| format!("could not signal PID {pid}"))
 }
 
 #[cfg(windows)]
-fn stop_signal(_force: bool) -> Signal {
-    Signal::Kill
+fn signal_process_entry(process: &sysinfo::Process, _force: bool) -> Result<(), String> {
+    let pid = process.pid().as_u32();
+    terminate_windows_process(pid).map_err(|error| format!("could not signal PID {pid}: {error}"))
+}
+
+#[cfg(windows)]
+pub(super) fn terminate_windows_process(pid: u32) -> std::io::Result<()> {
+    use std::io;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+
+    use windows_sys::Win32::Foundation::{ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    };
+
+    // SAFETY: OpenProcess takes a PID and returns a handle owned by the caller on success.
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, 0, pid) };
+    if handle.is_null() {
+        let error = io::Error::last_os_error();
+        return if pid != 0 && error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) {
+            Ok(())
+        } else {
+            Err(error)
+        };
+    }
+    // SAFETY: The successful OpenProcess call returned an owned, non-null handle.
+    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+    // SAFETY: The owned handle is open with PROCESS_TERMINATE access.
+    if unsafe { TerminateProcess(handle.as_raw_handle(), 1) } != 0 {
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    // A parent such as a Python venv launcher can exit when we terminate its child.
+    // SAFETY: The owned handle is open with PROCESS_SYNCHRONIZE access.
+    if unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } == WAIT_OBJECT_0 {
+        return Ok(());
+    }
+    Err(error)
 }
