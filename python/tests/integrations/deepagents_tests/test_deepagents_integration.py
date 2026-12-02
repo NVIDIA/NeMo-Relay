@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import http.server
 import inspect
 import json
@@ -576,6 +577,60 @@ def test_callback_handler_does_not_consume_unrelated_hitl_interrupt(
         "DeepAgents Human In The Loop Resume",
         "Graph Resume",
     ]
+    assert not callback_handler._hitl_interrupts
+
+
+def test_callback_handler_preserves_hitl_resume_parent_across_contexts(
+    subscribed_events: list[nemo_relay.Event],
+    callback_handler: deepagents_integration.NemoRelayDeepAgentsCallbackHandler,
+) -> None:
+    from langgraph.callbacks import GraphInterruptEvent, GraphResumeEvent
+    from langgraph.types import Interrupt
+
+    resume_run_id = uuid4()
+
+    def emit_resume() -> None:
+        with nemo_relay.scope.scope("unrelated", nemo_relay.ScopeType.Agent):
+            callback_handler.on_resume(
+                GraphResumeEvent(
+                    run_id=resume_run_id,
+                    status="pending",
+                    checkpoint_id="checkpoint-1",
+                    checkpoint_ns=("parent",),
+                )
+            )
+
+    with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+        callback_handler.on_interrupt(
+            GraphInterruptEvent(
+                run_id=uuid4(),
+                status="interrupt_after",
+                checkpoint_id="checkpoint-1",
+                checkpoint_ns=("parent",),
+                interrupts=(Interrupt({"action_requests": [], "review_configs": []}, id="interrupt-1"),),
+            )
+        )
+        callback_handler.on_chain_start(
+            {},
+            {},
+            run_id=resume_run_id,
+            name="main-agent",
+            metadata={"ls_integration": "deepagents", "lc_versions": {"deepagents": "0.7.4"}},
+        )
+        contextvars.Context().run(emit_resume)
+        callback_handler.on_chain_end({}, run_id=resume_run_id)
+
+    nemo_relay.subscribers.flush()
+    resume_mark = next(
+        mark for mark in _filter_mark_events(subscribed_events) if mark.name == "DeepAgents Human In The Loop Resume"
+    )
+    graph_scope = next(
+        event
+        for event in subscribed_events
+        if isinstance(event, nemo_relay.ScopeEvent) and event.scope_category == "start" and event.name == "DeepAgent"
+    )
+    assert resume_mark.parent_uuid == graph_scope.uuid
+    assert _mark_data(resume_mark)["run_id"] == str(resume_run_id)
     assert not callback_handler._hitl_interrupts
 
 

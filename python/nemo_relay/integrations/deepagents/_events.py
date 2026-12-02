@@ -42,6 +42,7 @@ def emit_mark(
     data: Mapping[str, Any],
     *,
     metadata: Mapping[str, Any] | None = None,
+    handle: nemo_relay.ScopeHandle | None = None,
 ) -> None:
     """Emit a Deep Agents mark event without changing framework behavior."""
     event_metadata: dict[str, Any] = {
@@ -55,6 +56,7 @@ def emit_mark(
     try:
         nemo_relay.scope.event(
             f"{base_name} {phase.title()}",
+            handle=handle,
             data=json_safe(data),
             metadata=json_safe(event_metadata),
         )

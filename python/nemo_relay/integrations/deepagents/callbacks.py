@@ -103,12 +103,18 @@ class NemoRelayDeepAgentsCallbackHandler(LangGraphNemoRelayCallbackHandler):
         super()._emit_graph_mark(name, data)
 
     def _emit_human_in_the_loop_mark(self, name: str, phase: str, data: dict[str, Any]) -> None:
+        handle = None
+        if phase == "resume":
+            run_id = data.get("run_id")
+            with self._lock:
+                handle = self._scope_handles.get(UUID(run_id)) if run_id is not None else None
         emit_mark(
             event_base_name("human_in_the_loop"),
             "human_in_the_loop",
             phase,
             data,
             metadata={"langgraph_event": name},
+            handle=handle,
         )
 
     @staticmethod
