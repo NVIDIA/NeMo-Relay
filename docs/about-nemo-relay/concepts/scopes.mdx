@@ -105,13 +105,8 @@ separately.
 ### Replay Timestamps
 
 You can pass timestamps to scope push and pop operations to replay events.
-Python accepts `datetime` values, converts them to UTC, raises `TypeError` for
-any other value, and raises `ValueError` for a naive datetime. Node.js
-`pushScope` and `popScope` timestamps are finite safe-integer Unix microseconds
-in the runtime range. An omitted start time is the current UTC time. An
-explicit end time is stored unchanged. An omitted end time is the later of the
-current UTC time and one microsecond after `started_at`. Agent Trajectory
-Observability Format (ATOF) events keep the supplied timestamp.
+Python `datetime` values must include a time zone. Agent Trajectory Observability
+Format (ATOF) events keep the supplied timestamp.
 
 OpenTelemetry traces and logs encode timestamps as unsigned 64-bit nanoseconds
 since the Unix epoch. Their supported range is `1970-01-01T00:00:00Z` through
