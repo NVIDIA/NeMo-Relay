@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
-from typing import Any, cast
+from inspect import signature
+from types import UnionType
+from typing import Any, Union, cast, get_args, get_origin, get_type_hints
 
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
@@ -45,6 +47,18 @@ def _handle_tool_error(error: Exception, policy: object) -> str:
     if isinstance(policy, str):
         return policy
     if callable(policy):
+        # ToolNode's wrapper-error path does not filter callable policies by type.
+        parameters = list(signature(policy).parameters.values())
+        if parameters:
+            parameter = (
+                parameters[1] if parameters[0].name in {"self", "cls"} and len(parameters) == 2 else parameters[0]
+            )
+            annotation = get_type_hints(policy).get(parameter.name, Exception)
+            handled_types = get_args(annotation) if get_origin(annotation) in {Union, UnionType} else (annotation,)
+            if not all(isinstance(kind, type) and issubclass(kind, Exception) for kind in handled_types):
+                raise ValueError("Error handler annotations must be Exception types or a union of Exception types")
+            if not isinstance(error, handled_types):
+                raise error
         return cast(Callable[[Exception], str], policy)(error)
     raise ValueError(f"unexpected handle_tool_errors value: {policy}")
 
