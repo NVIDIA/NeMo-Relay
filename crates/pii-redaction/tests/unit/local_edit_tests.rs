@@ -7,6 +7,62 @@ use nemo_relay_runtime::api::{
     scope::gateway::{pop_scope_with_response_delivery, push_scope_with_request_prompt},
 };
 
+#[test]
+fn local_edit_registration_respects_direction_flags_and_priority() {
+    use nemo_relay_runtime::registry::RegistryEntry;
+
+    fn entries<'a, T: RegistryEntry + 'a>(
+        records: impl Iterator<Item = &'a T>,
+    ) -> Vec<(&'a str, i32)> {
+        records
+            .map(|entry| (entry.name(), entry.priority()))
+            .collect()
+    }
+
+    let _guard = crate::test_mutex().lock().unwrap();
+    for (input, output) in [(false, false), (true, false), (false, true), (true, true)] {
+        reset_runtime();
+        setup_isolated_thread();
+        let config = PiiRedactionConfig {
+            mode: "local_model".into(),
+            input,
+            output,
+            priority: 37,
+            ..Default::default()
+        };
+        let mut ctx = HostPluginRegistrationContext::with_namespace("local::");
+        register_local_llm_edits(&config, &mut ctx, Arc::new(|_, _| unreachable!())).unwrap();
+
+        let context = global_context();
+        let state = context.read().unwrap();
+        let requests = state.llm_sanitize_request_entries(&[]);
+        let responses = state.llm_sanitize_response_entries(&[]);
+        for (enabled, name, actual) in [
+            (input, "local::input", entries(requests.iter())),
+            (
+                input,
+                "local::gateway_request_prompt",
+                entries(state.scope_sanitize_start_guardrails.values()),
+            ),
+            (output, "local::output", entries(responses.iter())),
+        ] {
+            let expected = enabled.then_some((name, config.priority));
+            assert_eq!(
+                actual,
+                expected.as_slice(),
+                "{name} with input={input}, output={output}"
+            );
+        }
+        drop(state);
+        let mut registrations = ctx.into_registrations();
+        assert_eq!(
+            registrations.len(),
+            2 * usize::from(input) + usize::from(output)
+        );
+        rollback_registrations(&mut registrations);
+    }
+}
+
 async fn install_detector(detector: LocalTextDetector) {
     reset_runtime();
     setup_isolated_thread();
