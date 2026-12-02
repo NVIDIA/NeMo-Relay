@@ -597,11 +597,18 @@ async fn finished_subagent_recall_is_scoped_to_session_owner_and_known_ids() {
 
         assert_eq!(
             prep.owner_subagent_id.as_deref(),
-            finished.then_some(subagent_id),
+            Some(subagent_id),
             "{session_id}"
         );
-        assert_eq!(prep.record_task_response, !finished, "{session_id}");
+        assert!(!prep.record_task_response, "{session_id}");
         assert_eq!(prep.parent.as_ref().unwrap().uuid, turn, "{session_id}");
+        assert_eq!(
+            manager.inner.lock().await[session_id]
+                .completed_subagents
+                .contains(subagent_id),
+            finished,
+            "{session_id}"
+        );
     }
     manager.close_all("test_shutdown").await.unwrap();
 }
@@ -1829,195 +1836,85 @@ async fn claude_unknown_subagent_model_calls_after_turn_end_open_no_turn() {
     assert_eq!(turn_starts(&events, "claude-code-turn"), 1);
 }
 
-async fn unattributed_call(
-    manager: &SessionManager,
-    session_id: &str,
-    request_class: Option<&str>,
-) -> GatewayCallPrep {
-    let (headers, mut start) = finished_worker_request(session_id, request_class);
-    start.subagent_id = None;
-    let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
-    manager
-        .finish_gateway_call(&prep.context, prep.session_finish)
-        .await;
-    prep
+#[tokio::test]
+async fn claude_unknown_subagent_model_call_in_a_new_session_opens_no_turn() {
+    let manager = SessionManager::new(session_test_config());
+    for request_class in [None, Some("subagent"), Some("workflow")] {
+        let session_id = format!(
+            "unknown-worker-first-call-{}",
+            request_class.unwrap_or("unlabeled")
+        );
+        let (headers, start) = finished_worker_request(&session_id, request_class);
+
+        let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+        let opened_turn = manager.inner.lock().await[&session_id]
+            .root_turn
+            .handle()
+            .is_some();
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
+
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            Some(WORKER),
+            "{session_id}"
+        );
+        assert!(prep.parent.is_none(), "{session_id}");
+        assert!(!prep.record_task_response, "{session_id}");
+        assert!(!opened_turn, "{session_id}");
+        assert!(
+            !manager.inner.lock().await.contains_key(&session_id),
+            "{session_id}"
+        );
+    }
+    manager.close_all("test_shutdown").await.unwrap();
 }
 
 #[tokio::test]
-async fn claude_subagent_labeled_calls_go_to_the_background_subagent() {
-    let session_id = "background-worker-calls";
-    let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
-    let capture = Arc::clone(&captured);
-    register_filtered_session_subscriber(
-        session_id,
-        tracked_sessions(&[session_id]),
-        Arc::new(move |event| capture.lock().unwrap().push(event.clone())),
-    );
+async fn claude_unknown_subagent_model_calls_skip_live_subagents() {
+    let session_id = "unknown-worker-beside-live-worker";
     let manager = SessionManager::new(session_test_config());
-    finish_claude_worker(&manager, session_id, true, false).await;
-
-    let labeled = unattributed_call(&manager, session_id, Some("subagent")).await;
-    let opened_by_label = manager.inner.lock().await[session_id]
+    for mut hook in [
+        json!({"hook_event_name": "SessionStart"}),
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
+        json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
+    ] {
+        hook["session_id"] = json!(session_id);
+        apply_claude_hook(&manager, hook).await.unwrap();
+    }
+    let turn = manager.inner.lock().await[session_id]
         .root_turn
         .handle()
-        .is_some();
-    let unlabeled = unattributed_call(&manager, session_id, None).await;
-
-    assert_eq!(labeled.owner_subagent_id.as_deref(), Some(WORKER));
-    assert_eq!(
-        labeled.metadata["llm_correlation_status"],
-        "active_subagent"
-    );
-    assert!(labeled.parent.is_none());
-    assert!(!labeled.record_task_response);
-    assert!(!opened_by_label);
-    assert!(unlabeled.owner_subagent_id.is_none());
-    assert_eq!(
-        unlabeled.metadata["llm_correlation_status"],
-        "agent_fallback"
-    );
-    assert!(unlabeled.record_task_response);
-    assert_eq!(manager.inner.lock().await[session_id].turn_index, 2);
-    manager.close_all("test_shutdown").await.unwrap();
-    flush_subscribers().unwrap();
-    deregister_subscriber(session_id).unwrap();
-    let events = captured.lock().unwrap();
-    assert_eq!(turn_starts(&events, "claude-code-turn"), 2);
-}
-
-#[tokio::test]
-async fn claude_subagent_labeled_calls_never_open_root_turns() {
-    let session_id = "background-workers-end";
-    let manager = SessionManager::new(session_test_config());
-    for mut hook in [
-        json!({"hook_event_name": "SessionStart"}),
-        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
-        json!({"hook_event_name": "SubagentStart", "agent_id": "worker-a", "agent_type": "Explore"}),
-        json!({"hook_event_name": "SubagentStart", "agent_id": "worker-b", "agent_type": "Explore"}),
-        json!({"hook_event_name": "Stop"}),
-    ] {
-        hook["session_id"] = json!(session_id);
-        apply_claude_hook(&manager, hook).await.unwrap();
-    }
-
-    let shared = unattributed_call(&manager, session_id, Some("subagent")).await;
-    for worker in ["worker-a", "worker-b"] {
-        apply_claude_hook(
-            &manager,
-            json!({
-                "session_id": session_id, "hook_event_name": "SubagentStop",
-                "agent_id": worker, "agent_type": "Explore"
-            }),
-        )
-        .await
-        .unwrap();
-    }
-    let unknown = unattributed_call(&manager, session_id, Some("subagent")).await;
-
-    assert!(shared.owner_subagent_id.is_none());
-    assert_eq!(
-        shared.metadata["llm_correlation_status"],
-        "ambiguous_fallback"
-    );
-    assert!(shared.parent.is_none());
-    assert!(!shared.record_task_response);
-    assert!(unknown.owner_subagent_id.is_none());
-    assert_eq!(unknown.metadata["llm_correlation_status"], "agent_fallback");
-    assert!(!unknown.record_task_response);
-    let sessions = manager.inner.lock().await;
-    let session = &sessions[session_id];
-    assert!(session.background_subagents.is_empty());
-    assert!(session.root_turn.handle().is_none());
-    assert_eq!(session.turn_index, 1);
-    drop(sessions);
-    manager.close_all("test_shutdown").await.unwrap();
-}
-
-#[tokio::test]
-async fn claude_subagent_closed_by_relay_rejoins_the_background_on_late_work() {
-    let session_id = "background-after-agent-result";
-    let manager = SessionManager::new(session_test_config());
-    for mut hook in [
-        json!({"hook_event_name": "SessionStart"}),
-        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
-        json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
-        json!({"hook_event_name": "SubagentStart", "agent_id": "ended-worker", "agent_type": "Explore"}),
-        json!({
-            "hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_use_id": "agent-call",
-            "tool_input": {"subagent_type": "Explore"},
-            "tool_response": {
-                "status": "completed", "agentId": WORKER,
-                "content": [{"type": "text", "text": "worker answer"}]
-            }
-        }),
-        json!({"hook_event_name": "SubagentStop", "agent_id": "ended-worker", "agent_type": "Explore"}),
-        json!({"hook_event_name": "Stop"}),
-    ] {
-        hook["session_id"] = json!(session_id);
-        apply_claude_hook(&manager, hook).await.unwrap();
-    }
-    let closed_before_late_work = {
-        let sessions = manager.inner.lock().await;
-        let session = &sessions[session_id];
-        session.completed_subagents.contains(WORKER) && session.background_subagents.is_empty()
-    };
-
-    for worker in [WORKER, "ended-worker"] {
-        apply_claude_hook(
-            &manager,
-            json!({
-                "session_id": session_id, "hook_event_name": "PreToolUse",
-                "agent_id": worker, "agent_type": "Explore", "tool_name": "Bash",
-                "tool_use_id": format!("late-{worker}"), "tool_input": {"command": "ls"}
-            }),
-        )
-        .await
-        .unwrap();
-    }
-    let labeled = unattributed_call(&manager, session_id, Some("subagent")).await;
-
-    assert!(closed_before_late_work);
-    assert_eq!(labeled.owner_subagent_id.as_deref(), Some(WORKER));
-    let sessions = manager.inner.lock().await;
-    assert_eq!(
-        sessions[session_id].background_subagents,
-        HashSet::from([WORKER.to_owned()])
-    );
-    drop(sessions);
-    manager.close_all("test_shutdown").await.unwrap();
-}
-
-#[tokio::test]
-async fn claude_stop_that_fails_after_closing_a_worker_keeps_it_in_the_background() {
-    let session_id = "background-after-failed-stop";
-    let manager = SessionManager::new(session_test_config());
-    for mut hook in [
-        json!({"hook_event_name": "SessionStart"}),
-        json!({"hook_event_name": "UserPromptSubmit", "prompt": "delegate the work"}),
-        json!({"hook_event_name": "SubagentStart", "agent_id": WORKER, "agent_type": "Explore"}),
-    ] {
-        hook["session_id"] = json!(session_id);
-        apply_claude_hook(&manager, hook).await.unwrap();
-    }
-    let worker_scope = manager.inner.lock().await[session_id].subagents[WORKER]
-        .work_scope()
+        .unwrap()
         .uuid;
-    let stop = json!({"session_id": session_id, "hook_event_name": "Stop"});
 
-    let failed = RETIREMENT_PUBLICATION_FAILURE
-        .scope(worker_scope, apply_claude_hook(&manager, stop.clone()))
-        .await;
-    apply_claude_hook(&manager, stop).await.unwrap();
-    let labeled = unattributed_call(&manager, session_id, Some("subagent")).await;
+    for request_class in [None, Some("subagent"), Some("workflow")] {
+        let (headers, mut start) = finished_worker_request(session_id, request_class);
+        start.subagent_id = Some("unknown-worker".into());
+        let prep = manager.prepare_gateway_call(&headers, start).await.unwrap();
+        manager
+            .finish_gateway_call(&prep.context, prep.session_finish)
+            .await;
 
-    assert!(failed.is_err());
-    assert_eq!(labeled.owner_subagent_id.as_deref(), Some(WORKER));
-    let sessions = manager.inner.lock().await;
-    let session = &sessions[session_id];
-    assert!(session.root_turn.handle().is_none());
-    assert!(session.completed_subagents.contains(WORKER));
-    assert!(session.background_subagents.contains(WORKER));
-    drop(sessions);
+        assert_eq!(
+            prep.owner_subagent_id.as_deref(),
+            Some("unknown-worker"),
+            "{request_class:?}"
+        );
+        assert_eq!(
+            prep.parent.as_ref().unwrap().uuid,
+            turn,
+            "{request_class:?}"
+        );
+        assert!(!prep.record_task_response, "{request_class:?}");
+    }
+    assert!(
+        manager.inner.lock().await[session_id]
+            .root_turn
+            .model_output()
+            .is_none()
+    );
     manager.close_all("test_shutdown").await.unwrap();
 }
 

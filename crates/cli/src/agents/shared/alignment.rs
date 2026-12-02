@@ -651,6 +651,7 @@ pub(crate) fn gateway_subagent_id(
     route: GatewayRouteKind,
 ) -> Option<String> {
     header_string(headers, "x-nemo-relay-subagent-id")
+        .or_else(|| claude_code::subagent_id_from_headers(headers))
         .or_else(|| codex::responses_subagent_id(body, route))
 }
 

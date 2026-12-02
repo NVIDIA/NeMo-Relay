@@ -73,6 +73,10 @@ pub(crate) fn session_id_from_headers(headers: &HeaderMap) -> Option<String> {
     header_string(headers, "x-claude-code-session-id")
 }
 
+pub(crate) fn subagent_id_from_headers(headers: &HeaderMap) -> Option<String> {
+    header_string(headers, "x-claude-code-agent-id")
+}
+
 // Claude's `Agent` tool can report either an asynchronous launch acknowledgement or a terminal
 // worker result. Only the terminal result should close the subagent scope; otherwise parallel
 // workers that launch in the background are closed before their later tool/LLM hooks arrive.

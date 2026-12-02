@@ -2506,8 +2506,9 @@ impl Session {
                     self.internal_llm_owner(&start)
                 } else if request_class == RequestClass::Main {
                     self.main_llm_owner(&start)
-                } else if request_class == RequestClass::Subagent {
-                    self.subagent_llm_owner(&start)
+                } else if claude_request && let Some(subagent_id) = start.subagent_id.as_deref() {
+                    self.explicit_llm_owner(&start)
+                        .unwrap_or_else(|| self.unscoped_subagent_llm_owner(subagent_id))
                 } else {
                     self.resolve_llm_owner(&start)
                 };
@@ -4120,15 +4121,19 @@ impl Session {
     fn finished_llm_owner(&self, subagent_id: &str) -> Option<LlmOwnerResolution> {
         self.completed_subagents
             .contains(subagent_id)
-            .then(|| LlmOwnerResolution {
-                parent: self.root_work_scope(),
-                decision: OwnershipDecision::finished(
-                    subagent_id.to_owned(),
-                    OwnershipEvidence::GatewayHeader,
-                ),
-                hint: None,
-                metadata: Value::Null,
-            })
+            .then(|| self.unscoped_subagent_llm_owner(subagent_id))
+    }
+
+    fn unscoped_subagent_llm_owner(&self, subagent_id: &str) -> LlmOwnerResolution {
+        LlmOwnerResolution {
+            parent: self.root_work_scope(),
+            decision: OwnershipDecision::finished(
+                subagent_id.to_owned(),
+                OwnershipEvidence::GatewayHeader,
+            ),
+            hint: None,
+            metadata: Value::Null,
+        }
     }
 
     // Consumes a sole pending hint without scoring. A single hint is unambiguous even when it only
@@ -4254,37 +4259,6 @@ impl Session {
             parent: self.root_work_scope(),
             decision: OwnershipDecision::new(None, OwnershipEvidence::MainRequestClass),
             hint: self.correlation.take_root_llm_hint(start),
-            metadata: Value::Null,
-        }
-    }
-
-    fn subagent_llm_owner(&mut self, start: &LlmGatewayStart) -> LlmOwnerResolution {
-        if !self.subagents.is_empty() {
-            return self.resolve_llm_owner(start);
-        }
-        if let Some(resolution) = self.explicit_llm_owner(start) {
-            return resolution;
-        }
-        let mut background = self.background_subagents.iter();
-        let decision = match (&start.subagent_id, background.next(), background.next()) {
-            (Some(subagent_id), _, _) => {
-                OwnershipDecision::finished(subagent_id.clone(), OwnershipEvidence::GatewayHeader)
-            }
-            (None, Some(subagent_id), None) => OwnershipDecision::finished(
-                subagent_id.clone(),
-                OwnershipEvidence::SoleActiveSubagent,
-            ),
-            (None, Some(_), Some(_)) => {
-                OwnershipDecision::finished_subagents(OwnershipEvidence::AmbiguousFallback)
-            }
-            (None, None, _) => {
-                OwnershipDecision::finished_subagents(OwnershipEvidence::AgentFallback)
-            }
-        };
-        LlmOwnerResolution {
-            parent: self.root_work_scope(),
-            decision,
-            hint: None,
             metadata: Value::Null,
         }
     }
