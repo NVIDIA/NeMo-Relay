@@ -7,13 +7,16 @@
 
 #![allow(deprecated)] // Generated GenAI constants are retained for the pinned v1.42-era schema.
 
+use crate::manual;
 use crate::normalization::EventView;
 use nemo_relay_types::Json;
 use nemo_relay_types::api::scope::ScopeType;
 use nemo_relay_types::codec::request::{
     ApiSpecificRequest, ContentPart, Message, MessageContent, tool_definition_identities,
 };
-use nemo_relay_types::codec::response::{AnnotatedLlmResponse, ApiSpecificResponse, FinishReason};
+use nemo_relay_types::codec::response::{
+    AnnotatedLlmResponse, ApiSpecificResponse, FinishReason, Usage,
+};
 use opentelemetry::KeyValue;
 use opentelemetry::trace::SpanKind;
 use opentelemetry_semantic_conventions::attribute as semconv;
@@ -493,6 +496,7 @@ pub(crate) fn push_llm_response_attributes(attributes: &mut Vec<KeyValue>, event
         ));
     }
     let Some(response) = event.normalized_llm_response() else {
+        push_manual_usage_attributes(attributes, event);
         return;
     };
     let response = response.as_ref();
@@ -524,21 +528,44 @@ pub(crate) fn push_llm_response_attributes(attributes: &mut Vec<KeyValue>, event
         attributes.push(KeyValue::new(semconv::GEN_AI_USAGE_OUTPUT_TOKENS, value));
     }
     if let Some(usage) = response.usage.as_ref() {
-        if let Some(value) = usage.cache_read_tokens.and_then(to_i64) {
-            attributes.push(KeyValue::new(
-                semconv::GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
-                value,
-            ));
-        }
-        if let Some(value) = usage.cache_write_total().and_then(to_i64) {
-            attributes.push(KeyValue::new(GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS, value));
-        }
+        push_cache_usage_attributes(attributes, usage);
     }
     if let Some(value) = reasoning_output_tokens(event, response) {
         attributes.push(KeyValue::new(
             semconv::GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
             value,
         ));
+    }
+}
+
+// A manual lifecycle end, such as a replayed agent-hook turn, can carry usage in
+// a response that matches no built-in provider shape. Read it with the shared
+// manual scraper, as the ATIF, OpenInference, and full OTel projections do.
+fn push_manual_usage_attributes(attributes: &mut Vec<KeyValue>, event: &EventView<'_>) {
+    let Some(usage) = manual::usage_from_manual_llm_output(event.output()) else {
+        return;
+    };
+    let provider = provider_name(event);
+    if let Some(value) =
+        super::input_tokens_including_cache(provider.as_deref(), None, &usage).and_then(to_i64)
+    {
+        attributes.push(KeyValue::new(semconv::GEN_AI_USAGE_INPUT_TOKENS, value));
+    }
+    if let Some(value) = usage.completion_tokens.and_then(to_i64) {
+        attributes.push(KeyValue::new(semconv::GEN_AI_USAGE_OUTPUT_TOKENS, value));
+    }
+    push_cache_usage_attributes(attributes, &usage);
+}
+
+fn push_cache_usage_attributes(attributes: &mut Vec<KeyValue>, usage: &Usage) {
+    if let Some(value) = usage.cache_read_tokens.and_then(to_i64) {
+        attributes.push(KeyValue::new(
+            semconv::GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
+            value,
+        ));
+    }
+    if let Some(value) = usage.cache_write_total().and_then(to_i64) {
+        attributes.push(KeyValue::new(GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS, value));
     }
 }
 

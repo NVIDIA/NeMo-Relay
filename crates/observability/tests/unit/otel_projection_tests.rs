@@ -1669,6 +1669,88 @@ fn gen_ai_projection_emits_normalized_response_attributes() {
     );
 }
 
+#[test]
+fn gen_ai_projection_reads_usage_from_manual_llm_output() {
+    // Manual lifecycle ends, such as OpenClaw hook replay, carry usage in a
+    // response that matches no built-in provider shape.
+    let event = make_scope_event_with_profile(
+        ScopeCategory::End,
+        Uuid::now_v7(),
+        None,
+        "openai",
+        ScopeType::Llm,
+        Some(json!({
+            "role": "assistant",
+            "assistant_texts_count": 1,
+            "usage": {
+                "prompt_tokens": 42,
+                "completion_tokens": 7,
+                "total_tokens": 49,
+                "cache_read_tokens": 5,
+                "cache_write_tokens": 3
+            },
+            "openclaw": {"outcome": "completed"}
+        })),
+        None,
+    );
+
+    let attributes = attr_map(&crate::test_support::otel_genai::end_attributes(&event));
+    assert_eq!(attributes["gen_ai.usage.input_tokens"], "42");
+    assert_eq!(attributes["gen_ai.usage.output_tokens"], "7");
+    assert_eq!(attributes["gen_ai.usage.cache_read.input_tokens"], "5");
+    assert_eq!(attributes["gen_ai.usage.cache_write.input_tokens"], "3");
+    assert!(!attributes.contains_key("gen_ai.output.messages"));
+}
+
+#[test]
+fn gen_ai_projection_adds_anthropic_cache_counts_to_manual_input_tokens() {
+    // Without a declared API shape, an Anthropic provider's prompt count excludes
+    // cache reads and writes, as on the normalized path.
+    let event = make_scope_event_with_profile(
+        ScopeCategory::End,
+        Uuid::now_v7(),
+        None,
+        "anthropic",
+        ScopeType::Llm,
+        Some(json!({
+            "role": "assistant",
+            "usage": {
+                "input_tokens": 10,
+                "output_tokens": 2,
+                "cache_read_input_tokens": 5,
+                "cache_creation_input_tokens": 3
+            }
+        })),
+        None,
+    );
+
+    let attributes = attr_map(&crate::test_support::otel_genai::end_attributes(&event));
+    assert_eq!(attributes["gen_ai.usage.input_tokens"], "18");
+    assert_eq!(attributes["gen_ai.usage.output_tokens"], "2");
+    assert_eq!(attributes["gen_ai.usage.cache_read.input_tokens"], "5");
+    assert_eq!(attributes["gen_ai.usage.cache_write.input_tokens"], "3");
+}
+
+#[test]
+fn gen_ai_projection_omits_usage_when_manual_llm_output_has_none() {
+    let event = make_scope_event_with_profile(
+        ScopeCategory::End,
+        Uuid::now_v7(),
+        None,
+        "openai",
+        ScopeType::Llm,
+        Some(json!({"role": "assistant", "assistant_texts_count": 1})),
+        None,
+    );
+
+    let attributes = attr_map(&crate::test_support::otel_genai::end_attributes(&event));
+    assert!(
+        !attributes
+            .keys()
+            .any(|key| key.starts_with("gen_ai.usage."))
+    );
+}
+
 fn gemini_thinking_response(response: Json) -> AnnotatedLlmResponse {
     serde_json::from_value(response).unwrap()
 }
