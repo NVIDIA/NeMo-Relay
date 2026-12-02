@@ -313,19 +313,12 @@ fn test_callable_extra_trampoline_and_helper_paths() {
     };
     assert!(stream_err.to_string().contains("stream next failed"));
 
-    let (_, finalizer, error) =
+    let (_, finalizer, _) =
         wrap_stream_callbacks(None, Some(finalizer_null_cb), std::ptr::null_mut(), None);
     let failure = finalizer().unwrap_err().to_string();
     assert_eq!(failure, "internal error: stream finalizer callback failed");
-    assert_eq!(
-        error
-            .take_failure()
-            .map(|error| error.to_string())
-            .as_deref(),
-        Some(failure.as_str())
-    );
 
-    let (_, finalizer, error) = wrap_stream_callbacks(
+    let (_, finalizer, _) = wrap_stream_callbacks(
         None,
         Some(finalizer_invalid_json_cb),
         std::ptr::null_mut(),
@@ -336,17 +329,9 @@ fn test_callable_extra_trampoline_and_helper_paths() {
         failure,
         "internal error: stream finalizer callback failed: invalid JSON: expected ident at line 1 column 2"
     );
-    assert_eq!(
-        error
-            .take_failure()
-            .map(|error| error.to_string())
-            .as_deref(),
-        Some(failure.as_str())
-    );
 
-    let (_, finalizer, error) = wrap_stream_callbacks(None, None, std::ptr::null_mut(), None);
+    let (_, finalizer, _) = wrap_stream_callbacks(None, None, std::ptr::null_mut(), None);
     assert_eq!(finalizer().unwrap(), Json::Null);
-    assert!(error.take_failure().is_none());
 }
 
 #[test]
@@ -520,12 +505,11 @@ fn finalizer_failure_retains_callback_cause_ids() {
         }
         std::ptr::null_mut()
     }
-    let (_, finalizer, state) = wrap_stream_callbacks(None, Some(fail), std::ptr::null_mut(), None);
+    let (_, finalizer, _) = wrap_stream_callbacks(None, Some(fail), std::ptr::null_mut(), None);
     let failure = finalizer().unwrap_err();
     assert_eq!(failure.to_string(), "finalizer cause");
-    let captured = state.take_failure().unwrap();
     clear_last_error();
-    assert_eq!(status_from_error(&captured), NemoRelayStatus::Internal);
+    assert_eq!(status_from_error(&failure), NemoRelayStatus::Internal);
     let mut count = 0;
     let ids = unsafe { nemo_relay_last_error_cause_ids(&mut count) };
     assert_eq!(unsafe { std::slice::from_raw_parts(ids, count) }, &[41, 42]);

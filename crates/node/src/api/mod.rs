@@ -873,12 +873,7 @@ pub(crate) fn llm_stream_from_rust_stream(
     rust_stream: LlmJsonStream,
     publication: PublicationContext,
 ) -> LlmStream {
-    LlmStream::new(
-        rust_stream,
-        Default::default(),
-        Default::default(),
-        publication,
-    )
+    LlmStream::new(rust_stream, Default::default(), publication)
 }
 
 struct ScopedJsonCall {
@@ -1618,8 +1613,7 @@ pub fn test_closed_finalizer_callback(
     clear_recorded_callback_error();
     let callback = callable::JsStreamCallback::<callable::JsFinalizerCall>::new(&env, &callback)?;
     callback.abort_tsfn()?;
-    let LlmFinalizer::Async(wrapped) = callable::wrap_js_finalizer_fn(callback, Default::default())
-    else {
+    let LlmFinalizer::Async(wrapped) = callable::wrap_js_finalizer_fn(callback) else {
         return Err(Error::generic_failure("JS finalizers are asynchronous"));
     };
     Ok(Json(settled_now(wrapped())?.unwrap_or(Value::Null)))
@@ -2506,12 +2500,8 @@ pub fn llm_stream_call_execute<'env>(
         None => LlmCollector::from(|_: Value| Ok(())),
     };
 
-    let finalizer_error = callable::FinalizerError::default();
     let wrapped_finalizer = match finalizer {
-        Some(cb) => callable::wrap_js_finalizer_fn(
-            callable::JsStreamCallback::new(env, &cb)?,
-            finalizer_error.clone(),
-        ),
+        Some(cb) => callable::wrap_js_finalizer_fn(callable::JsStreamCallback::new(env, &cb)?),
         None => LlmFinalizer::from(|| Value::Null),
     };
 
@@ -2543,12 +2533,7 @@ pub fn llm_stream_call_execute<'env>(
             let rust_stream = Box::pin(core_llm_api::llm_stream_call_execute(params))
                 .await
                 .map_err(Error::from)?;
-            Ok::<_, Error>(LlmStream::new(
-                rust_stream,
-                finalizer_error,
-                producers,
-                publication,
-            ))
+            Ok::<_, Error>(LlmStream::new(rust_stream, producers, publication))
         }),
         js_value,
     )

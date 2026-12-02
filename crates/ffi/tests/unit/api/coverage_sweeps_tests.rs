@@ -1898,7 +1898,13 @@ fn test_ffi_stream_next_reports_error_items() {
         pending: std::sync::Mutex::new(None),
         receiver: tokio::sync::Mutex::new(rx),
         cancel: tokio::sync::watch::channel(false).0,
-        closed: tokio::sync::watch::channel(Some(Ok(()))).1,
+        closed: tokio::sync::watch::channel(Some(
+            nemo_relay_runtime::api::runtime::LlmStreamCloseOutcome {
+                cleanup: Ok(()),
+                finalizer: Ok(()),
+            },
+        ))
+        .1,
         callbacks: std::sync::Arc::new(crate::callable::StreamCallbackState::default()),
         close_result: tokio::sync::Mutex::new(None),
     }));
@@ -4428,14 +4434,16 @@ fn stream_close_reports_undelivered_error_once() {
         .expect("expected error payload to be queued");
     drop(tx);
     let callbacks = std::sync::Arc::new(crate::callable::StreamCallbackState::default());
-    callbacks.record_failure(callback_error("finalizer failed", &[2]));
     let stream = Box::into_raw(Box::new(FfiStream {
         pending: std::sync::Mutex::new(None),
         receiver: tokio::sync::Mutex::new(rx),
         cancel: tokio::sync::watch::channel(false).0,
-        closed: tokio::sync::watch::channel(Some(Err(
-            callback_error("cleanup failed", &[3]).into()
-        )))
+        closed: tokio::sync::watch::channel(Some(
+            nemo_relay_runtime::api::runtime::LlmStreamCloseOutcome {
+                cleanup: Err(callback_error("cleanup failed", &[3])),
+                finalizer: Err(callback_error("finalizer failed", &[2])),
+            },
+        ))
         .1,
         callbacks,
         close_result: tokio::sync::Mutex::new(None),

@@ -451,7 +451,9 @@ pub(crate) async fn forward_stream_to_channel(
     tx: tokio::sync::mpsc::Sender<FlowResult<serde_json::Value>>,
     mut cancel: tokio::sync::watch::Receiver<bool>,
     closed: tokio::sync::watch::Sender<Option<Result<(), String>>>,
+    finalizer_error: Arc<std::sync::Mutex<Option<FlowError>>>,
 ) {
+    let mut stream_failed = false;
     loop {
         if *cancel.borrow() {
             break;
@@ -463,18 +465,22 @@ pub(crate) async fn forward_stream_to_channel(
         let Some(item) = item else {
             break;
         };
+        let failed = item.is_err();
         tokio::select! {
             _ = cancel.changed() => break,
             result = tx.send(item) => {
                 if result.is_err() {
                     break;
                 }
+                stream_failed |= failed;
             }
         }
     }
-    closed.send_replace(Some(
-        stream.close().await.map_err(|error| error.to_string()),
-    ));
+    let outcome = stream.close_outcome().await;
+    if !stream_failed {
+        *finalizer_error.lock().expect("stream finalizer error") = outcome.finalizer.err();
+    }
+    closed.send_replace(Some(outcome.cleanup.map_err(|error| error.to_string())));
 }
 
 // ---------------------------------------------------------------------------
@@ -1528,7 +1534,7 @@ fn llm_stream_call_execute<'py>(
     let exec_fn = py_callable::wrap_py_llm_stream_exec_fn(func);
     let default_fn: LlmStreamExecutionNextFn = Arc::new(move |req| exec_fn(req));
     let collector_fn = py_callable::wrap_py_collector_fn(collector);
-    let (finalizer_fn, finalizer_error) = py_callable::wrap_py_finalizer_fn(finalizer);
+    let finalizer_fn = py_callable::wrap_py_finalizer_fn(finalizer);
     let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
     let codec_arc = py_llm_codec(codec);
     let response_codec_arc = py_llm_response_codec(response_codec);
@@ -1574,11 +1580,18 @@ fn llm_stream_call_execute<'py>(
                             tokio::sync::mpsc::channel::<FlowResult<serde_json::Value>>(32);
                         let (cancel, cancel_rx) = tokio::sync::watch::channel(false);
                         let (closed, closed_rx) = tokio::sync::watch::channel(None);
+                        let finalizer_error = Arc::default();
                         py_callable::spawn_stream_pump(with_task_nested_publication_buffer(
                             stream_publication_buffer,
                             with_task_publication_context(
                                 stream_publication_context,
-                                forward_stream_to_channel(rust_stream, tx, cancel_rx, closed),
+                                forward_stream_to_channel(
+                                    rust_stream,
+                                    tx,
+                                    cancel_rx,
+                                    closed,
+                                    Arc::clone(&finalizer_error),
+                                ),
                             ),
                         ))
                         .await?;
@@ -1587,7 +1600,7 @@ fn llm_stream_call_execute<'py>(
                             receiver: Arc::new(tokio::sync::Mutex::new(rx)),
                             cancel,
                             closed: closed_rx,
-                            finalizer_error: Some(finalizer_error),
+                            finalizer_error,
                         })
                     }),
                 ),

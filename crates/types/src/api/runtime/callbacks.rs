@@ -644,6 +644,11 @@ impl LlmJsonStream {
         self.inner.as_mut().close().await
     }
 
+    /// Close the stream and return cleanup and finalizer results apart.
+    pub async fn close_outcome(&mut self) -> LlmStreamCloseOutcome {
+        self.inner.as_mut().close_outcome().await
+    }
+
     /// Record that the consumer stopped reading before the stream ended.
     pub fn cancel(&mut self) {
         self.inner.as_mut().cancel();
@@ -674,6 +679,34 @@ pub trait LlmStreamInner: Stream<Item = Result<Json>> + Send {
 
     /// Stop the producer and wait for cleanup. Implementations must be idempotent.
     fn close(self: Pin<&mut Self>) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>>;
+
+    /// Close the stream and return cleanup and finalizer results apart.
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> {
+        Box::pin(async move {
+            LlmStreamCloseOutcome {
+                cleanup: self.close().await,
+                finalizer: Ok(()),
+            }
+        })
+    }
+}
+
+/// Results of closing a managed stream.
+#[derive(Clone, Debug)]
+pub struct LlmStreamCloseOutcome {
+    /// Unreported stream error, or producer cleanup failure.
+    pub cleanup: Result<()>,
+    /// Finalizer failure.
+    pub finalizer: Result<()>,
+}
+
+impl LlmStreamCloseOutcome {
+    /// Returns the cleanup error first, then the finalizer error.
+    pub fn into_result(self) -> Result<()> {
+        self.cleanup.and(self.finalizer)
+    }
 }
 
 struct DefaultLlmStream<S> {

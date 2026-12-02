@@ -41,7 +41,13 @@ fn managed_cancellation_prevents_selecting_a_late_foreign_read_error() {
             pending: std::sync::Mutex::new(None),
             receiver: tokio::sync::Mutex::new(receiver),
             cancel: tokio::sync::watch::channel(false).0,
-            closed: tokio::sync::watch::channel(Some(Ok(()))).1,
+            closed: tokio::sync::watch::channel(Some(
+                nemo_relay_runtime::api::runtime::LlmStreamCloseOutcome {
+                    cleanup: Ok(()),
+                    finalizer: Ok(()),
+                },
+            ))
+            .1,
             callbacks,
             close_result: tokio::sync::Mutex::new(None),
         };
