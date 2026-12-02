@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -177,12 +178,9 @@ def build_native_package(
     return destination
 
 
-def build_metapackage(node_dir: Path, version: str, output: Path) -> Path:
-    """Build the portable Node.js metapackage."""
+def metapackage_members(node_dir: Path, version: str) -> list[tuple[str, bytes]]:
     source_manifest = json.loads((node_dir / "package.json").read_text())
     files = metapackage_files(node_dir, source_manifest)
-    contents = [(filename, (node_dir / filename).read_bytes()) for filename in files]
-    license_text = (ROOT / "LICENSE").read_bytes()
     manifest = {
         "name": PACKAGE_NAME,
         "version": version,
@@ -194,12 +192,19 @@ def build_metapackage(node_dir: Path, version: str, output: Path) -> Path:
         "files": files,
         "optionalDependencies": {platform.package_name: version for platform in PLATFORMS.values()},
     }
+    return [
+        ("package/package.json", json.dumps(manifest, indent=2).encode() + b"\n"),
+        *((f"package/{filename}", (node_dir / filename).read_bytes()) for filename in files),
+        ("package/LICENSE", (ROOT / "LICENSE").read_bytes()),
+    ]
+
+
+def build_metapackage(members: Sequence[tuple[str, bytes]], version: str, output: Path) -> Path:
+    """Build the portable Node.js metapackage."""
     destination = output / f"nemo-relay-node-npm-{version}.tgz"
     with tarfile.open(destination, "w:gz") as archive:
-        add_tar_bytes(archive, "package/package.json", json.dumps(manifest, indent=2).encode() + b"\n")
-        for filename, content in contents:
-            add_tar_bytes(archive, f"package/{filename}", content)
-        add_tar_bytes(archive, "package/LICENSE", license_text)
+        for name, content in members:
+            add_tar_bytes(archive, name, content)
     return destination
 
 
@@ -228,6 +233,7 @@ def main() -> None:
         return
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    metapackage = metapackage_members(args.node_dir, args.version) if args.metapackage else None
     artifacts = [
         build_native_package(
             args.node_dir,
@@ -237,8 +243,8 @@ def main() -> None:
             max_glibc_version=args.max_glibc_version,
         ),
     ]
-    if args.metapackage:
-        artifacts.append(build_metapackage(args.node_dir, args.version, args.output_dir))
+    if metapackage is not None:
+        artifacts.append(build_metapackage(metapackage, args.version, args.output_dir))
     for artifact in artifacts:
         print(artifact)
 

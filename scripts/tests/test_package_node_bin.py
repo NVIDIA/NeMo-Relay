@@ -138,7 +138,9 @@ class PackageNodeBinTests(unittest.TestCase):
                 native = PACKAGE_NODE_BIN.build_native_package(
                     node_dir, platform, "0.7.0-rc.1", output, max_glibc_version="2.17"
                 )
-            metapackage = PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0-rc.1", output)
+            metapackage = PACKAGE_NODE_BIN.build_metapackage(
+                PACKAGE_NODE_BIN.metapackage_members(node_dir, "0.7.0-rc.1"), "0.7.0-rc.1", output
+            )
 
             self.assertEqual(native.name, "nemo-relay-node-npm-linux-x64-0.7.0-rc.1.tgz")
             with tarfile.open(native) as archive:
@@ -186,7 +188,9 @@ class PackageNodeBinTests(unittest.TestCase):
                 self.assertEqual(required_member(archive, "package/ts/typed.ts").read(), b"ts/typed.ts")
                 self.assertFalse(any(name.endswith(".node") for name in archive.getnames()))
 
-            development = PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0+deadbeef", output)
+            development = PACKAGE_NODE_BIN.build_metapackage(
+                PACKAGE_NODE_BIN.metapackage_members(node_dir, "0.7.0+deadbeef"), "0.7.0+deadbeef", output
+            )
             with tarfile.open(development) as archive:
                 manifest = json.load(required_member(archive, "package/package.json"))
                 self.assertEqual(manifest["version"], "0.7.0+deadbeef")
@@ -194,11 +198,25 @@ class PackageNodeBinTests(unittest.TestCase):
                     all(version == "0.7.0+deadbeef" for version in manifest["optionalDependencies"].values())
                 )
 
-            existing = metapackage.read_bytes()
             (node_dir / "ts/typed.ts").unlink()
-            with self.assertRaises(FileNotFoundError):
-                PACKAGE_NODE_BIN.build_metapackage(node_dir, "0.7.0-rc.1", output)
-            self.assertEqual(metapackage.read_bytes(), existing)
+            for archive_path in (native, metapackage):
+                archive_path.write_bytes(archive_path.name.encode())
+            argv = [
+                "package-node-bin.py",
+                "--node-dir",
+                str(node_dir),
+                "--platform",
+                "linux-amd64",
+                "--version",
+                "0.7.0-rc.1",
+                "--output-dir",
+                str(output),
+                "--metapackage",
+            ]
+            with patch.object(sys, "argv", argv), self.assertRaises(FileNotFoundError):
+                PACKAGE_NODE_BIN.main()
+            self.assertEqual(native.read_bytes(), native.name.encode())
+            self.assertEqual(metapackage.read_bytes(), metapackage.name.encode())
 
     def test_rejects_incompatible_gnu_addon_before_packing(self) -> None:
         symbols = """Symbol table '.dynsym' contains 4 entries:
