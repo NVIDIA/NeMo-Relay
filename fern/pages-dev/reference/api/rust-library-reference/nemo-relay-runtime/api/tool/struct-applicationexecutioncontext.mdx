@@ -32,7 +32,7 @@ Its contents grant no authority by themselves and are never interpreted as built
 
 #### `validate_json`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn validate_json(\n    value: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, ApplicationExecutionContextError&gt;"}} /></pre>
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn validate_json(\n    value: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"../../../nemo-relay-types/api/tool/application_context/enum-applicationexecutioncontexterror\">ApplicationExecutionContextError</a>&gt;"}} /></pre>
 
 Validate the concrete envelope, JSON data and shared resource limits.
 
@@ -40,7 +40,7 @@ A bounded preflight runs before schema traversal or recursive serialization. Err
 
 #### `into_validated`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn into_validated(\n    self,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-applicationexecutioncontext\">ApplicationExecutionContext</a>, ApplicationExecutionContextError&gt;"}} /></pre>
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn into_validated(\n    self,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-applicationexecutioncontext\">ApplicationExecutionContext</a>, <a href=\"../../../nemo-relay-types/api/tool/application_context/enum-applicationexecutioncontexterror\">ApplicationExecutionContextError</a>&gt;"}} /></pre>
 
 Validate owned context and release rejected application values without recursion.
 
@@ -52,7 +52,7 @@ Return the concrete JSON envelope, including application-owned data.
 
 #### `validate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn validate(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, ApplicationExecutionContextError&gt;"}} /></pre>
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn validate(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"../../../nemo-relay-types/api/tool/application_context/enum-applicationexecutioncontexterror\">ApplicationExecutionContextError</a>&gt;"}} /></pre>
 
 Revalidate programmatically supplied data before managed execution.
 
@@ -120,7 +120,7 @@ Revalidate programmatically supplied data before managed execution.
 
 #### `Error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a> = ApplicationExecutionContextError"}} /></pre>
+<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a> = <a href=\"../../../nemo-relay-types/api/tool/application_context/enum-applicationexecutioncontexterror\">ApplicationExecutionContextError</a>"}} /></pre>
 
 #### `try_from`
 
