@@ -171,6 +171,37 @@ impl LlmStreamInner for SplitCloseStream {
     }
 }
 
+struct FinalizerFailedStream;
+
+impl FinalizerFailedStream {
+    fn outcome() -> LlmStreamCloseOutcome {
+        LlmStreamCloseOutcome {
+            cleanup: Ok(()),
+            finalizer: Err(FlowError::Internal("finalizer failed".into())),
+        }
+    }
+}
+
+impl Stream for FinalizerFailedStream {
+    type Item = Result<Json>;
+
+    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Poll::Ready(None)
+    }
+}
+
+impl LlmStreamInner for FinalizerFailedStream {
+    fn close(self: Pin<&mut Self>) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>> {
+        Box::pin(async { Self::outcome().into_result() })
+    }
+
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> {
+        Box::pin(async { Self::outcome() })
+    }
+}
+
 struct DropTrackingStream {
     drops: Arc<AtomicUsize>,
 }
@@ -3122,7 +3153,7 @@ async fn intercepted_streams_keep_cleanup_and_finalizer_failures_apart() {
         .unwrap();
     }
 
-    let stream = llm_stream_call_execute(
+    let mut stream = llm_stream_call_execute(
         LlmStreamCallExecuteParams::builder()
             .name("split-close")
             .request(LlmRequest {
@@ -3139,10 +3170,11 @@ async fn intercepted_streams_keep_cleanup_and_finalizer_failures_apart() {
     )
     .await
     .unwrap();
-    drop(stream);
+    let returned = stream.close_outcome().await;
 
-    let outcomes = outcomes.lock().unwrap().clone();
+    let mut outcomes = outcomes.lock().unwrap().clone();
     assert_eq!(outcomes.len(), 2);
+    outcomes.push(returned);
     for outcome in outcomes {
         assert_eq!(
             outcome.cleanup.unwrap_err().to_string(),
@@ -3155,6 +3187,57 @@ async fn intercepted_streams_keep_cleanup_and_finalizer_failures_apart() {
     }
     assert!(deregister_llm_stream_execution_intercept("split-close-outer").unwrap());
     assert!(deregister_llm_stream_execution_intercept("split-close-inner").unwrap());
+}
+
+#[tokio::test]
+async fn producer_close_failures_are_returned_when_the_finalizer_also_fails() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let mut wrapper = LlmStreamWrapper::new(
+        LlmJsonStream::from_closeable(SplitCloseStream),
+        make_llm_handle("producer-and-finalizer-failed"),
+        Box::new(|_| Ok(())),
+        LlmFinalizer::Fallible(Box::new(|| {
+            Err(FlowError::Internal("outer finalizer failed".into()))
+        })),
+        None,
+        None,
+        None,
+    );
+
+    let outcome = Pin::new(&mut wrapper).close_outcome().await;
+    assert_eq!(
+        outcome.cleanup.unwrap_err().to_string(),
+        "internal error: cleanup failed"
+    );
+    assert_eq!(
+        outcome.finalizer.unwrap_err().to_string(),
+        "internal error: finalizer failed"
+    );
+}
+
+#[tokio::test]
+async fn producer_finalizer_failure_is_not_returned_as_a_cleanup_failure() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+
+    let mut wrapper = LlmStreamWrapper::new(
+        LlmJsonStream::from_closeable(FinalizerFailedStream),
+        make_llm_handle("producer-finalizer-failed"),
+        Box::new(|_| Ok(())),
+        LlmFinalizer::Sync(Box::new(|| Json::Null)),
+        None,
+        None,
+        None,
+    );
+
+    let outcome = Pin::new(&mut wrapper).close_outcome().await;
+    assert!(outcome.cleanup.is_ok());
+    assert_eq!(
+        outcome.finalizer.unwrap_err().to_string(),
+        "internal error: finalizer failed"
+    );
 }
 
 #[tokio::test]

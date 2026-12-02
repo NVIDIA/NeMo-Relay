@@ -714,7 +714,7 @@ impl LlmStreamInner for LlmStreamWrapper {
             if let Some(outcome) = &this.close_outcome {
                 return outcome.clone();
             }
-            let cleanup = this.inner.close().await;
+            let closed = this.inner.close_outcome().await;
             // Close the producer first so a collector waiting on its abort can settle.
             if let Some((_, collecting)) = this.pending_collector.take()
                 && let Err(error) = collecting.await
@@ -727,7 +727,7 @@ impl LlmStreamInner for LlmStreamWrapper {
                 this.finalizer_error = pending_end.await.ok().flatten();
                 this.pending_end = None;
             }
-            let cleanup = match (this.undelivered_error.take(), cleanup) {
+            let cleanup = match (this.undelivered_error.take(), closed.cleanup) {
                 (Some(error), cleanup) => {
                     if let Err(cleanup) = cleanup {
                         log::warn!(
@@ -740,10 +740,20 @@ impl LlmStreamInner for LlmStreamWrapper {
                 }
                 (None, cleanup) => cleanup,
             };
-            let outcome = LlmStreamCloseOutcome {
-                cleanup,
-                finalizer: this.finalizer_error.take().map_or(Ok(()), Err),
+            let finalizer = match (closed.finalizer, this.finalizer_error.take()) {
+                (Err(error), finalizer_error) => {
+                    if let Some(finalizer_error) = finalizer_error {
+                        log::warn!(
+                            target: "nemo_relay.runtime",
+                            event = "stream_finalizer_failed";
+                            "LLM stream finalizer failed after the producer finalizer failed: {finalizer_error}"
+                        );
+                    }
+                    Err(error)
+                }
+                (Ok(()), finalizer_error) => finalizer_error.map_or(Ok(()), Err),
             };
+            let outcome = LlmStreamCloseOutcome { cleanup, finalizer };
             this.close_outcome = Some(outcome.clone());
             outcome
         })
