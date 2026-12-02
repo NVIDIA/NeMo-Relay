@@ -777,8 +777,21 @@ struct PendingToolHint {
 // session gate is held, without holding the directory lock shared by all sessions.
 struct PreparedGatewayResponse {
     hints: Vec<ToolHint>,
-    turn_output: Option<Value>,
+    turn_output: PreparedTurnOutput,
     collect_hints: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TurnOutputPolicy {
+    Keep,
+    Replace,
+    Discard,
+}
+
+enum PreparedTurnOutput {
+    Keep,
+    Replace(Value),
+    Discard,
 }
 
 impl PreparedGatewayResponse {
@@ -786,7 +799,7 @@ impl PreparedGatewayResponse {
         response: Cow<'_, Value>,
         owner_subagent_id: Option<&str>,
         owner_ambiguous: bool,
-        retain_turn_output: bool,
+        turn_output: TurnOutputPolicy,
         collect_hints: bool,
     ) -> Self {
         let mut hints = if collect_hints {
@@ -799,7 +812,11 @@ impl PreparedGatewayResponse {
         }
         Self {
             hints,
-            turn_output: retain_turn_output.then(|| response.into_owned()),
+            turn_output: match turn_output {
+                TurnOutputPolicy::Keep => PreparedTurnOutput::Keep,
+                TurnOutputPolicy::Replace => PreparedTurnOutput::Replace(response.into_owned()),
+                TurnOutputPolicy::Discard => PreparedTurnOutput::Discard,
+            },
             collect_hints,
         }
     }
@@ -1617,17 +1634,17 @@ impl SessionManager {
                 .get(session_id)
                 .map(|session| session.gateway_response_policy(context))
         };
-        let Some((retain_output, collect_hints)) = policy else {
+        let Some((turn_output, collect_hints)) = policy else {
             return;
         };
-        if !retain_output && !collect_hints {
+        if turn_output == TurnOutputPolicy::Keep && !collect_hints {
             return;
         }
         let prepared = PreparedGatewayResponse::new(
             response,
             owner_subagent_id,
             !context.candidate_workers.is_empty(),
-            retain_output,
+            turn_output,
             collect_hints,
         );
         let previous_output = {
@@ -1678,17 +1695,17 @@ impl SessionManager {
                 .get(session_id)
                 .map(|session| session.gateway_response_policy(context))
         };
-        let Some((retain_output, collect_hints)) = policy else {
+        let Some((turn_output, collect_hints)) = policy else {
             return true;
         };
-        if !retain_output && !collect_hints {
+        if turn_output == TurnOutputPolicy::Keep && !collect_hints {
             return true;
         }
         let prepared = PreparedGatewayResponse::new(
             Cow::Borrowed(response),
             owner_subagent_id,
             !context.candidate_workers.is_empty(),
-            retain_output,
+            turn_output,
             collect_hints,
         );
         let Ok(mut sessions) = self.inner.try_lock() else {
@@ -4172,11 +4189,9 @@ impl Session {
             })
     }
 
-    fn gateway_response_policy(&self, context: &GatewayCallContext) -> (bool, bool) {
-        if self.session_instance_identifier != context.session_instance_identifier
-            || !self.gateway_worker_is_current(context)
-        {
-            return (false, false);
+    fn gateway_response_policy(&self, context: &GatewayCallContext) -> (TurnOutputPolicy, bool) {
+        if self.session_instance_identifier != context.session_instance_identifier {
+            return (TurnOutputPolicy::Keep, false);
         }
         let owner_subagent_id = context.owner_subagent_identifier.as_deref();
         if owner_subagent_id.is_none()
@@ -4184,14 +4199,21 @@ impl Session {
                 || self.root_turn.handle().map(|turn| turn.uuid)
                     != context.original_parent_identifier)
         {
-            return (false, false);
+            return (TurnOutputPolicy::Keep, false);
         }
-        let retain_output = owner_subagent_id.is_none()
-            && context.candidate_workers.is_empty()
-            && self.root_turn.is_open();
+        let turn_output = if owner_subagent_id.is_some() {
+            TurnOutputPolicy::Keep
+        } else if context.candidate_workers.is_empty() {
+            TurnOutputPolicy::Replace
+        } else {
+            TurnOutputPolicy::Discard
+        };
+        if !self.gateway_worker_is_current(context) {
+            return (turn_output, false);
+        }
         let collect_hints = !(self.agent_kind == AgentKind::Codex
             && owner_subagent_id.is_some_and(|id| self.completed_subagents.contains(id)));
-        (retain_output, collect_hints)
+        (turn_output, collect_hints)
     }
 
     fn record_prepared_gateway_response(
@@ -4210,9 +4232,11 @@ impl Session {
                     .map(|hint| PendingToolHint { hint, inserted_at }),
             );
         }
-        prepared
-            .turn_output
-            .and_then(|output| self.root_turn.replace_model_output(output))
+        match prepared.turn_output {
+            PreparedTurnOutput::Keep => None,
+            PreparedTurnOutput::Replace(output) => self.root_turn.replace_model_output(output),
+            PreparedTurnOutput::Discard => self.root_turn.take_model_output(),
+        }
     }
 
     // Remembers the latest completed LLM response owned by the turn or root Agent scope so the

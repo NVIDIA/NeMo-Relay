@@ -4868,7 +4868,7 @@ async fn unhinted_llm_stays_on_turn_when_subagent_starts_beside_sibling() {
 }
 
 #[tokio::test]
-async fn ambiguous_llm_response_does_not_replace_turn_output() {
+async fn ambiguous_llm_response_discards_retained_turn_output() {
     for method in ["immediate", "deferred"] {
         let manager = SessionManager::new(session_test_config());
         let session_identifier = format!("ambiguous-output-{method}");
@@ -4943,7 +4943,7 @@ async fn ambiguous_llm_response_does_not_replace_turn_output() {
             manager.inner.lock().await[&session_identifier]
                 .root_turn
                 .model_output(),
-            Some(&parent_response),
+            None,
             "{method}"
         );
         manager
@@ -4951,6 +4951,133 @@ async fn ambiguous_llm_response_does_not_replace_turn_output() {
             .await;
         manager.close_all("test_shutdown").await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn turn_end_output_supersedes_root_response_retained_before_ambiguous_final_call() {
+    let session_identifier = "ambiguous-final-output";
+    let subscriber_name = "cli-turn-output-ambiguous-final-test";
+    let _ = deregister_subscriber(subscriber_name);
+    let captured_output = Arc::new(StdMutex::new(None::<Value>));
+    let captured = captured_output.clone();
+    register_subscriber(
+        subscriber_name,
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End)
+                && event.name() == "claude-code-turn"
+                && event
+                    .metadata()
+                    .and_then(|metadata| metadata.get("session_id"))
+                    .and_then(Value::as_str)
+                    == Some(session_identifier)
+            {
+                *captured.lock().unwrap() = event.output().cloned();
+            }
+        }),
+    )
+    .unwrap();
+
+    let manager = SessionManager::new(session_test_config());
+    let headers = HeaderMap::new();
+    let claude_event = |event_name: &str, payload: Value| SessionEvent {
+        session_id: session_identifier.into(),
+        agent_kind: AgentKind::ClaudeCode,
+        event_name: event_name.into(),
+        payload,
+        metadata: json!({}),
+    };
+    manager
+        .apply_events(
+            &headers,
+            vec![
+                NormalizedEvent::AgentStarted(session_event(session_identifier, "SessionStart")),
+                NormalizedEvent::PromptSubmitted(claude_event(
+                    "UserPromptSubmit",
+                    json!({ "prompt": "delegate the work" }),
+                )),
+            ],
+        )
+        .await
+        .unwrap();
+    let start = || LlmGatewayStart {
+        session_id: Some(session_identifier.into()),
+        provider: "anthropic.messages".into(),
+        ..llm_start()
+    };
+
+    let intermediate_call = manager
+        .prepare_gateway_call(&headers, start())
+        .await
+        .unwrap();
+    let intermediate_response = json!({ "output_text": "intermediate answer" });
+    manager
+        .record_gateway_response_hints(
+            &intermediate_call.context,
+            Cow::Borrowed(&intermediate_response),
+        )
+        .await;
+    manager
+        .finish_gateway_call(&intermediate_call.context, intermediate_call.session_finish)
+        .await;
+    assert_eq!(
+        manager.inner.lock().await[session_identifier]
+            .root_turn
+            .model_output(),
+        Some(&intermediate_response)
+    );
+
+    manager
+        .apply_events(
+            &headers,
+            ["worker-1", "worker-2"]
+                .map(|subagent_id| {
+                    NormalizedEvent::SubagentStarted(SubagentEvent {
+                        session_id: session_identifier.into(),
+                        agent_kind: AgentKind::ClaudeCode,
+                        event_name: "SubagentStart".into(),
+                        subagent_id: subagent_id.into(),
+                        payload: json!({}),
+                        metadata: json!({}),
+                    })
+                })
+                .into(),
+        )
+        .await
+        .unwrap();
+    let final_call = manager
+        .prepare_gateway_call(&headers, start())
+        .await
+        .unwrap();
+    assert_eq!(
+        final_call.metadata["llm_correlation_status"],
+        json!("ambiguous_fallback")
+    );
+    manager
+        .record_gateway_response_hints(
+            &final_call.context,
+            Cow::Owned(json!({ "output_text": "final answer" })),
+        )
+        .await;
+    manager
+        .finish_gateway_call(&final_call.context, final_call.session_finish)
+        .await;
+
+    let completion = json!({ "last_assistant_message": "final answer" });
+    manager
+        .apply_events(
+            &headers,
+            vec![NormalizedEvent::TurnEnded(claude_event(
+                "Stop",
+                completion.clone(),
+            ))],
+        )
+        .await
+        .unwrap();
+
+    flush_subscribers().unwrap();
+    assert_eq!(*captured_output.lock().unwrap(), Some(completion));
+    deregister_subscriber(subscriber_name).unwrap();
+    manager.close_all("test_shutdown").await.unwrap();
 }
 
 #[tokio::test]
