@@ -1790,6 +1790,56 @@ async fn claude_unknown_subagent_hooks_after_turn_end_open_no_turn() {
 }
 
 #[tokio::test]
+async fn cancelled_late_tool_start_still_drops_later_work_after_session_end() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const GUARDRAIL: &str = "cli-session-cancelled-late-tool-start";
+    const TOOL: &str = "cancelled-late-tool";
+    let session_id = "cancelled-late-tool-start";
+    let manager = SessionManager::new(session_test_config());
+    end_claude_turn(&manager, session_id).await;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let (entering, releasing) = (Arc::clone(&entered), Arc::clone(&release));
+    let _ = deregister_tool_conditional_execution_guardrail(GUARDRAIL);
+    register_tool_conditional_execution_guardrail(
+        GUARDRAIL,
+        1,
+        Arc::new(move |name, _| {
+            let blocked = (name == TOOL).then(|| (Arc::clone(&entering), Arc::clone(&releasing)));
+            Box::pin(async move {
+                if let Some((entering, releasing)) = blocked {
+                    entering.notify_one();
+                    releasing.notified().await;
+                }
+                Ok(None)
+            })
+        }),
+    )
+    .unwrap();
+    let _guardrail_cleanup = ToolGuardrailCleanup(GUARDRAIL);
+
+    tokio::select! {
+        _ = apply_claude_hook(&manager, late_worker_hook(session_id, "PreToolUse", TOOL)) => {
+            panic!("the late tool start must wait for the guardrail");
+        }
+        () = entered.notified() => {}
+    }
+    release.notify_one();
+    apply_claude_hook(
+        &manager,
+        json!({"session_id": session_id, "hook_event_name": "SessionEnd"}),
+    )
+    .await
+    .unwrap();
+    apply_claude_hook(&manager, late_worker_hook(session_id, "PreToolUse", "Bash"))
+        .await
+        .unwrap();
+
+    assert!(!manager.inner.lock().await.contains_key(session_id));
+    manager.close_all("test_shutdown").await.unwrap();
+}
+
+#[tokio::test]
 async fn claude_unknown_subagent_model_calls_after_turn_end_open_no_turn() {
     let session_id = "unknown-worker-calls";
     let captured = Arc::new(StdMutex::new(Vec::<Event>::new()));
