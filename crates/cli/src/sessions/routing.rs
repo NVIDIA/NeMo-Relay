@@ -48,14 +48,23 @@ struct SubagentClosures {
     owner: Option<String>,
     agent_kind: AgentKind,
     tracked_identifiers: Vec<String>,
+    unrecorded_child: Option<String>,
 }
 
 impl SubagentClosures {
-    async fn remember(&self, session_id: &str, closed: &[String], ended: Option<&str>) {
+    async fn remember(
+        &self,
+        session_id: &str,
+        closed: &[String],
+        finished_unrecorded_child: Option<&str>,
+        ended: Option<&str>,
+    ) {
         let mut completions = self.completions.lock().await;
         for identifier in closed
             .iter()
-            .filter(|identifier| ended != Some(identifier.as_str()))
+            .map(String::as_str)
+            .filter(|identifier| ended != Some(*identifier))
+            .chain(finished_unrecorded_child)
         {
             completions.record_closed_child(
                 self.owner.as_deref(),
@@ -106,6 +115,7 @@ impl InFlightSession {
         completions: &Arc<Mutex<CompletionCache>>,
         owner: Option<&str>,
         agent_kind: AgentKind,
+        unrecorded_child: Option<&str>,
     ) {
         let session = self.session_mut();
         let tracked_identifiers: Vec<String> = session
@@ -114,7 +124,13 @@ impl InFlightSession {
             .chain(session.retiring_subagents.keys())
             .cloned()
             .collect();
-        if tracked_identifiers.is_empty() {
+        let unrecorded_child = unrecorded_child
+            .filter(|child| {
+                !session.subagents.contains_key(*child)
+                    && !session.retiring_subagents.contains_key(*child)
+            })
+            .map(str::to_owned);
+        if tracked_identifiers.is_empty() && unrecorded_child.is_none() {
             return;
         }
         self.subagent_closures = Some(SubagentClosures {
@@ -123,6 +139,7 @@ impl InFlightSession {
             owner: owner.map(str::to_owned),
             agent_kind,
             tracked_identifiers,
+            unrecorded_child,
         });
     }
 
@@ -141,12 +158,30 @@ impl InFlightSession {
             .collect()
     }
 
+    fn finished_unrecorded_child(&self) -> Option<String> {
+        let (Some(session), Some(closures)) = (&self.session, &self.subagent_closures) else {
+            return None;
+        };
+        closures
+            .unrecorded_child
+            .clone()
+            .filter(|child| session.completed_subagents.contains(child))
+    }
+
     pub(super) async fn remember_closed_subagents(&mut self, ended: Option<&str>) -> Vec<String> {
         let closed = self.closed_subagent_identifiers();
+        let finished_unrecorded_child = self.finished_unrecorded_child();
         if let Some(closures) = &self.subagent_closures
-            && !closed.is_empty()
+            && (!closed.is_empty() || finished_unrecorded_child.is_some())
         {
-            closures.remember(&self.session_id, &closed, ended).await;
+            closures
+                .remember(
+                    &self.session_id,
+                    &closed,
+                    finished_unrecorded_child.as_deref(),
+                    ended,
+                )
+                .await;
         }
         closed
     }
@@ -213,6 +248,7 @@ impl InFlightSession {
 impl Drop for InFlightSession {
     fn drop(&mut self) {
         let closed_subagent_identifiers = self.closed_subagent_identifiers();
+        let finished_unrecorded_child = self.finished_unrecorded_child();
         let subagent_closures = self.subagent_closures.take();
         let Some(mut session) = self.session.take() else {
             return;
@@ -245,10 +281,15 @@ impl Drop for InFlightSession {
             }
             drop(directory);
             if let Some(closures) = subagent_closures
-                && !closed_subagent_identifiers.is_empty()
+                && (!closed_subagent_identifiers.is_empty() || finished_unrecorded_child.is_some())
             {
                 closures
-                    .remember(&session_id, &closed_subagent_identifiers, None)
+                    .remember(
+                        &session_id,
+                        &closed_subagent_identifiers,
+                        finished_unrecorded_child.as_deref(),
+                        None,
+                    )
                     .await;
                 let mut alignment = closures.alignment.lock().await;
                 for identifier in closed_subagent_identifiers {
@@ -344,7 +385,18 @@ impl<'a> SessionEventApplier<'a> {
         child_completion: Option<ChildCompletion>,
         finished_child: bool,
     ) -> Dispatch {
-        if let (Some(ChildCompletion::Closed), Some(child)) = (&child_completion, child) {
+        let work_between_turns = session.turn_end_reported
+            && matches!(
+                event,
+                NormalizedEvent::ToolStarted(_)
+                    | NormalizedEvent::LlmHint(_)
+                    | NormalizedEvent::Compaction(_)
+                    | NormalizedEvent::Notification(_)
+                    | NormalizedEvent::HookMark(_)
+            );
+        if let Some(child) = child
+            && (work_between_turns || matches!(child_completion, Some(ChildCompletion::Closed)))
+        {
             session.recall_finished_subagent(child);
         }
         // Finished children may deliver delayed hooks, including the hint preceding Stop.
@@ -433,7 +485,16 @@ impl<'a> SessionEventApplier<'a> {
         let finished_child = self
             .is_finished_child_session(in_flight.session_mut(), event_kind)
             .await;
-        in_flight.track_subagent_closures(self.alignment, self.completions, self.owner, event_kind);
+        let child_recorded = child_completion.is_some();
+        in_flight.track_subagent_closures(
+            self.alignment,
+            self.completions,
+            self.owner,
+            event_kind,
+            child
+                .as_deref()
+                .filter(|_| !child_recorded && !is_completion),
+        );
         let ended_child = ended_subagent(&event, completion_key.is_some());
         let held = in_flight.session_mut().holds_only_gateway_calls();
         let Dispatch {
