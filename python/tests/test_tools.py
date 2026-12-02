@@ -7,6 +7,9 @@ import asyncio
 import contextvars
 import gc
 import json
+import subprocess
+import sys
+import textwrap
 import traceback
 import warnings
 from collections import UserDict, UserList
@@ -101,6 +104,46 @@ class TestTools:
         assert isinstance(handle, ToolHandle)
         assert handle.name == "my_tool"
         tools.call_end(handle, ToolExecutionResult({"output": "result"}))
+
+    def test_interpreter_exit_waits_for_result_delivery(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import threading
+            import time
+
+            from nemo_relay import ToolExecutionResult, tools
+
+            MAIN_THREAD = threading.get_ident()
+
+            class SlowDeliveryLoop(asyncio.SelectorEventLoop):
+                def call_soon_threadsafe(self, callback, *args, context=None):
+                    handle = super().call_soon_threadsafe(callback, *args, context=context)
+                    if threading.get_ident() != MAIN_THREAD:
+                        time.sleep(0.5)
+                        print("delivered", flush=True)
+                    return handle
+
+            async def lookup(_args):
+                return ToolExecutionResult({"ok": True})
+
+            async def main():
+                await tools.execute("lookup_ticket", {"id": "x"}, lookup)
+
+            with asyncio.Runner(loop_factory=SlowDeliveryLoop) as runner:
+                runner.run(main())
+            print("main done", flush=True)
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines()[-1] == "delivered"
 
     def test_call_end_preserves_result_annotation(self, subscribed_events: list[Event]) -> None:
         handle = tools.call("manual_annotated_tool", {"input": "data"})

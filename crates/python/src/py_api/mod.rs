@@ -58,6 +58,7 @@ use crate::convert::{
     flow_error_to_py_err, json_to_py, opt_py_to_json, opt_py_to_timestamp,
     py_application_execution_context, py_to_json, py_tool_arguments_to_json,
 };
+use crate::py_attach::{attach, try_attach};
 use crate::py_callable;
 use crate::py_types::{
     PyAnnotatedLLMResponse, PyAnthropicMessagesCodec, PyExecutionOptions,
@@ -87,7 +88,7 @@ fn py_collect_resource_metrics(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
             .map_err(flow_error_to_py_err)?;
         let value = serde_json::to_value(snapshot)
             .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?;
-        Python::attach(|py| json_to_py(py, &value))
+        attach(|py| json_to_py(py, &value))
     })
 }
 
@@ -115,14 +116,14 @@ fn register_conditional_middleware_guardrail(
         kinds,
         registration_name,
         Arc::new(move |kinds, effective_name| {
-            Python::attach(|py| {
+            attach(|py| {
                 let python_kinds = PySet::new(py, kinds.iter().map(|kind| kind.as_str()))?;
                 guardrail
                     .call1(py, (python_kinds, effective_name))?
                     .extract::<Option<String>>(py)
             })
             .unwrap_or_else(|error| {
-                Python::attach(|py| error.print(py));
+                try_attach(|py| error.print(py));
                 None
             })
         }),
@@ -287,7 +288,7 @@ where
             },
         };
         let Some(result) = result else { return };
-        Python::attach(|py| {
+        try_attach(|py| {
             let loop_is_closed = event_loop
                 .bind(py)
                 .call_method0("is_closed")
@@ -365,7 +366,7 @@ where
         )
         .await
         .map_err(flow_error_to_py_err)?;
-        Python::attach(|py| convert(py, result))
+        attach(|py| convert(py, result))
     })
 }
 
@@ -1188,7 +1189,7 @@ fn tool_call_execute<'py>(
                     )
                     .await
                     .map_err(flow_error_to_py_err)?;
-                    Python::attach(|py| {
+                    attach(|py| {
                         Py::new(py, PyToolExecutionResult::from_inner(py, result)?)
                             .map(Py::into_any)
                     })
@@ -1449,7 +1450,7 @@ fn llm_call_execute<'py>(
                     let result = Box::pin(core_llm_api::llm_call_execute(params))
                         .await
                         .map_err(flow_error_to_py_err)?;
-                    Python::attach(|py| json_to_py(py, &result))
+                    attach(|py| json_to_py(py, &result))
                 }),
             ),
         )

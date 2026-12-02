@@ -21,13 +21,15 @@ use pyo3::{intern, prelude::*};
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
 
+use crate::py_attach::{InterpreterShutdown, try_attach};
+
 const SERDE_JSON_RAW_VALUE_KEY: &str = "$serde_json::private::RawValue";
 
 /// Convert a [`FlowError`] into Python exception the caller sees.
 ///
 /// A callback exception is re-raised as the original object, all others as `RuntimeError`.
 pub(crate) fn flow_error_to_py_err(error: FlowError) -> PyErr {
-    Python::attach(move |py| {
+    try_attach(move |py| {
         let original = match &error {
             FlowError::CallbackException {
                 source: Some(source),
@@ -47,6 +49,7 @@ pub(crate) fn flow_error_to_py_err(error: FlowError) -> PyErr {
             None => PyRuntimeError::new_err(error.to_string()),
         }
     })
+    .unwrap_or_else(|| InterpreterShutdown.into())
 }
 
 fn validate_context_container_length(

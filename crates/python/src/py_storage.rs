@@ -26,8 +26,14 @@ use nemo_relay_adaptive::types::plan::ExecutionPlan;
 use nemo_relay_adaptive::types::records::RunRecord;
 
 use crate::convert::{json_to_py, py_to_json};
+use crate::py_attach::{InterpreterShutdown, attach, try_attach};
 
 type PyAsyncResult = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>;
+
+fn python_error(operation: &str, error: PyErr) -> AdaptiveError {
+    try_attach(|_| AdaptiveError::Internal(format!("Python {operation}: {error}")))
+        .unwrap_or_else(|| InterpreterShutdown.into())
+}
 
 /// Wraps a Python object implementing `StorageBackendProtocol` and bridges
 /// it to the Rust `StorageBackendDyn` trait. Each method acquires the GIL,
@@ -97,7 +103,7 @@ impl StorageBackendDyn for PyStorageBackend {
             .map_err(|e| AdaptiveError::Internal(format!("serialize RunRecord: {e}")));
         Box::pin(async move {
             let record_json = record_json?;
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let dict = json_to_py(py, &record_json)
                     .map_err(|e| AdaptiveError::Internal(format!("json_to_py: {e}")))?;
                 let coro = inner
@@ -105,8 +111,7 @@ impl StorageBackendDyn for PyStorageBackend {
                     .map_err(|e| AdaptiveError::Internal(format!("call store_run: {e}")))?;
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
-            fut.await
-                .map_err(|e| AdaptiveError::Internal(format!("Python store_run: {e}")))?;
+            fut.await.map_err(|e| python_error("store_run", e))?;
             Ok(())
         })
     }
@@ -119,16 +124,14 @@ impl StorageBackendDyn for PyStorageBackend {
         let task_locals = self.task_locals.clone();
         let agent_id = agent_id.to_string();
         Box::pin(async move {
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let coro = inner
                     .call_method1(py, "load_plan", (agent_id.as_str(),))
                     .map_err(|e| AdaptiveError::Internal(format!("call load_plan: {e}")))?;
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
-            let result = fut
-                .await
-                .map_err(|e| AdaptiveError::Internal(format!("Python load_plan: {e}")))?;
-            Python::attach(|py| {
+            let result = fut.await.map_err(|e| python_error("load_plan", e))?;
+            attach(|py| {
                 let obj = result.bind(py);
                 if obj.is_none() {
                     return Ok(None);
@@ -151,16 +154,14 @@ impl StorageBackendDyn for PyStorageBackend {
         let task_locals = self.task_locals.clone();
         let agent_id = agent_id.to_string();
         Box::pin(async move {
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let coro = inner
                     .call_method1(py, "list_runs", (agent_id.as_str(),))
                     .map_err(|e| AdaptiveError::Internal(format!("call list_runs: {e}")))?;
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
-            let result = fut
-                .await
-                .map_err(|e| AdaptiveError::Internal(format!("Python list_runs: {e}")))?;
-            Python::attach(|py| {
+            let result = fut.await.map_err(|e| python_error("list_runs", e))?;
+            attach(|py| {
                 let obj = result.bind(py);
                 let json_val = py_to_json(obj)
                     .map_err(|e| AdaptiveError::Internal(format!("py_to_json: {e}")))?;
@@ -184,7 +185,7 @@ impl StorageBackendDyn for PyStorageBackend {
             .map_err(|e| AdaptiveError::Internal(format!("serialize TrieEnvelope: {e}")));
         Box::pin(async move {
             let envelope_json = envelope_json?;
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let dict = json_to_py(py, &envelope_json)
                     .map_err(|e| AdaptiveError::Internal(format!("json_to_py: {e}")))?;
                 let coro = inner
@@ -192,8 +193,7 @@ impl StorageBackendDyn for PyStorageBackend {
                     .map_err(|e| AdaptiveError::Internal(format!("call store_trie: {e}")))?;
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
-            fut.await
-                .map_err(|e| AdaptiveError::Internal(format!("Python store_trie: {e}")))?;
+            fut.await.map_err(|e| python_error("store_trie", e))?;
             Ok(())
         })
     }
@@ -206,16 +206,14 @@ impl StorageBackendDyn for PyStorageBackend {
         let task_locals = self.task_locals.clone();
         let agent_id = agent_id.to_string();
         Box::pin(async move {
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let coro = inner
                     .call_method1(py, "load_trie", (agent_id.as_str(),))
                     .map_err(|e| AdaptiveError::Internal(format!("call load_trie: {e}")))?;
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
-            let result = fut
-                .await
-                .map_err(|e| AdaptiveError::Internal(format!("Python load_trie: {e}")))?;
-            Python::attach(|py| {
+            let result = fut.await.map_err(|e| python_error("load_trie", e))?;
+            attach(|py| {
                 let obj = result.bind(py);
                 if obj.is_none() {
                     return Ok(None);
@@ -242,7 +240,7 @@ impl StorageBackendDyn for PyStorageBackend {
             .map_err(|e| AdaptiveError::Internal(format!("serialize AccumulatorState: {e}")));
         Box::pin(async move {
             let state_json = state_json?;
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let dict = json_to_py(py, &state_json)
                     .map_err(|e| AdaptiveError::Internal(format!("json_to_py: {e}")))?;
                 let coro = inner
@@ -253,7 +251,7 @@ impl StorageBackendDyn for PyStorageBackend {
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
             fut.await
-                .map_err(|e| AdaptiveError::Internal(format!("Python store_accumulators: {e}")))?;
+                .map_err(|e| python_error("store_accumulators", e))?;
             Ok(())
         })
     }
@@ -266,7 +264,7 @@ impl StorageBackendDyn for PyStorageBackend {
         let task_locals = self.task_locals.clone();
         let agent_id = agent_id.to_string();
         Box::pin(async move {
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let coro = inner
                     .call_method1(py, "load_accumulators", (agent_id.as_str(),))
                     .map_err(|e| AdaptiveError::Internal(format!("call load_accumulators: {e}")))?;
@@ -274,8 +272,8 @@ impl StorageBackendDyn for PyStorageBackend {
             })?;
             let result = fut
                 .await
-                .map_err(|e| AdaptiveError::Internal(format!("Python load_accumulators: {e}")))?;
-            Python::attach(|py| {
+                .map_err(|e| python_error("load_accumulators", e))?;
+            attach(|py| {
                 let obj = result.bind(py);
                 if obj.is_none() {
                     return Ok(None);
@@ -302,7 +300,7 @@ impl StorageBackendDyn for PyStorageBackend {
             .map_err(|e| AdaptiveError::Internal(format!("serialize observations: {e}")));
         Box::pin(async move {
             let obs_json = obs_json?;
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let data = json_to_py(py, &obs_json)
                     .map_err(|e| AdaptiveError::Internal(format!("json_to_py: {e}")))?;
                 let coro = inner
@@ -313,7 +311,7 @@ impl StorageBackendDyn for PyStorageBackend {
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
             fut.await
-                .map_err(|e| AdaptiveError::Internal(format!("Python store_observations: {e}")))?;
+                .map_err(|e| python_error("store_observations", e))?;
             Ok(())
         })
     }
@@ -326,7 +324,7 @@ impl StorageBackendDyn for PyStorageBackend {
         let task_locals = self.task_locals.clone();
         let agent_id = agent_id.to_string();
         Box::pin(async move {
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let coro = inner
                     .call_method1(py, "load_observations", (agent_id.as_str(),))
                     .map_err(|e| AdaptiveError::Internal(format!("call load_observations: {e}")))?;
@@ -334,8 +332,8 @@ impl StorageBackendDyn for PyStorageBackend {
             })?;
             let result = fut
                 .await
-                .map_err(|e| AdaptiveError::Internal(format!("Python load_observations: {e}")))?;
-            Python::attach(|py| {
+                .map_err(|e| python_error("load_observations", e))?;
+            attach(|py| {
                 let obj = result.bind(py);
                 if obj.is_none() {
                     return Ok(None);
@@ -362,7 +360,7 @@ impl StorageBackendDyn for PyStorageBackend {
             .map_err(|e| AdaptiveError::Internal(format!("serialize stability: {e}")));
         Box::pin(async move {
             let result_json = result_json?;
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let data = json_to_py(py, &result_json)
                     .map_err(|e| AdaptiveError::Internal(format!("json_to_py: {e}")))?;
                 let coro = inner
@@ -370,8 +368,7 @@ impl StorageBackendDyn for PyStorageBackend {
                     .map_err(|e| AdaptiveError::Internal(format!("call store_stability: {e}")))?;
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
-            fut.await
-                .map_err(|e| AdaptiveError::Internal(format!("Python store_stability: {e}")))?;
+            fut.await.map_err(|e| python_error("store_stability", e))?;
             Ok(())
         })
     }
@@ -384,16 +381,14 @@ impl StorageBackendDyn for PyStorageBackend {
         let task_locals = self.task_locals.clone();
         let agent_id = agent_id.to_string();
         Box::pin(async move {
-            let fut = Python::attach(|py| -> std::result::Result<_, AdaptiveError> {
+            let fut = attach(|py| -> std::result::Result<_, AdaptiveError> {
                 let coro = inner
                     .call_method1(py, "load_stability", (agent_id.as_str(),))
                     .map_err(|e| AdaptiveError::Internal(format!("call load_stability: {e}")))?;
                 Self::into_python_future(task_locals.as_ref(), py, coro.into_bound(py))
             })?;
-            let result = fut
-                .await
-                .map_err(|e| AdaptiveError::Internal(format!("Python load_stability: {e}")))?;
-            Python::attach(|py| {
+            let result = fut.await.map_err(|e| python_error("load_stability", e))?;
+            attach(|py| {
                 let obj = result.bind(py);
                 if obj.is_none() {
                     return Ok(None);

@@ -290,6 +290,73 @@ class TestSubscribers:
         )
         assert completed.returncode == 0, completed.stderr
 
+    def test_interpreter_exit_waits_for_running_subscriber(self) -> None:
+        script = textwrap.dedent(
+            """
+            import threading
+            import time
+
+            from nemo_relay import scope, subscribers
+
+            started = threading.Event()
+
+            def slow(_event):
+                started.set()
+                time.sleep(0.5)
+                print("delivered", flush=True)
+
+            subscribers.register("exit-slow-sink", slow)
+            scope.event("exit-while-delivering")
+            assert started.wait(5)
+            print("main done", flush=True)
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["main done", "delivered"]
+
+    @pytest.mark.skipif(not hasattr(os, "fork"), reason="requires os.fork")
+    def test_forked_child_exit_ignores_parent_running_subscriber(self) -> None:
+        script = textwrap.dedent(
+            """
+            import os
+            import threading
+
+            from nemo_relay import scope, subscribers
+
+            started = threading.Event()
+            release = threading.Event()
+
+            def blocked(_event):
+                started.set()
+                release.wait(5)
+
+            subscribers.register("fork-exit-sink", blocked)
+            scope.event("fork-while-delivering")
+            assert started.wait(5)
+            child = os.fork()
+            if child == 0:
+                raise SystemExit(0)
+            _, status = os.waitpid(child, 0)
+            release.set()
+            raise SystemExit(os.waitstatus_to_exitcode(status))
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+
 
 class TestSubscriberEventDetails:
     def test_scope_events_have_correct_types(self) -> None:

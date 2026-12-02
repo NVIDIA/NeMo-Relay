@@ -51,6 +51,7 @@ use {
 };
 
 use crate::convert::{json_to_py, py_to_json};
+use crate::py_attach::{InterpreterShutdown, attach, try_attach};
 use crate::py_callable::{
     wrap_py_event_metadata_injector_fn, wrap_py_event_sanitize_fn, wrap_py_event_subscriber,
     wrap_py_llm_conditional_fn, wrap_py_llm_exec_intercept_fn, wrap_py_llm_request_intercept_fn,
@@ -282,7 +283,7 @@ impl PyPluginContext {
                     kinds,
                     &registration_name,
                     Arc::new(move |kinds, effective_name| {
-                        Python::attach(|py| {
+                        attach(|py| {
                             let registration_kind = py
                                 .import("nemo_relay.runtime_registrations")?
                                 .getattr("RuntimeRegistrationKind")?;
@@ -295,7 +296,7 @@ impl PyPluginContext {
                                 .extract::<Option<String>>(py)
                         })
                         .unwrap_or_else(|error| {
-                            Python::attach(|py| error.print(py));
+                            try_attach(|py| error.print(py));
                             None
                         })
                     }),
@@ -659,7 +660,7 @@ impl Plugin for PyPlugin {
     }
 
     fn validate(&self, plugin_config: &Map<String, Json>) -> Vec<ConfigDiagnostic> {
-        Python::attach(|py| {
+        try_attach(|py| {
             let plugin = self.plugin.bind(py);
             let Ok(method) = plugin.getattr("validate") else {
                 return vec![];
@@ -720,6 +721,16 @@ impl Plugin for PyPlugin {
                 )],
             }
         })
+        .unwrap_or_else(|| {
+            vec![plugin_callback_diag(
+                &self.plugin_kind,
+                "plugin.validate_failed",
+                format!(
+                    "plugin '{}' validate failed: {InterpreterShutdown}",
+                    self.plugin_kind
+                ),
+            )]
+        })
     }
 
     fn register<'a>(
@@ -730,17 +741,20 @@ impl Plugin for PyPlugin {
         let namespace_prefix = ctx.qualify_name("");
         let plugin_config = plugin_config.clone();
         Box::pin(async move {
-            let registrations = Python::attach(|py| -> PyResult<Vec<PluginRegistration>> {
-                let register_fn = self.plugin.getattr(py, "register")?.into_bound(py);
-                invoke_python_plugin_register(
-                    py,
-                    &self.plugin_kind,
-                    &register_fn,
-                    &plugin_config,
-                    namespace_prefix,
-                )
-            })
-            .map_err(|err| PluginError::RegistrationFailed(err.to_string()))?;
+            let registrations = attach(|py| {
+                self.plugin
+                    .getattr(py, "register")
+                    .and_then(|register_fn| {
+                        invoke_python_plugin_register(
+                            py,
+                            &self.plugin_kind,
+                            register_fn.bind(py),
+                            &plugin_config,
+                            namespace_prefix,
+                        )
+                    })
+                    .map_err(|err| PluginError::RegistrationFailed(err.to_string()))
+            })?;
 
             ctx.extend_registrations(registrations);
             Ok(())
@@ -1098,7 +1112,7 @@ fn initialize_py<'py>(
         let activation = initialize(config, additional_plugins_toml.map(Into::into))
             .await
             .map_err(plugin_error_to_py_err)?;
-        Python::attach(|py| {
+        attach(|py| {
             Py::new(
                 py,
                 PyPluginHostActivation {
