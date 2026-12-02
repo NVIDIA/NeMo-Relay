@@ -8,7 +8,9 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import operator
+import sys
 from functools import partial
+from types import ModuleType
 from typing import TYPE_CHECKING, Annotated, Any, Union, cast
 from uuid import uuid4
 
@@ -503,6 +505,13 @@ def test_create_tool_node_preserves_selective_error_handling(
         "typed_unresolved_return",
         "unresolved_keyword",
         "uninspectable",
+        "self_parameter",
+        "cls_parameter",
+        "bound_self_parameter",
+        pytest.param(
+            "deferred_annotations",
+            marks=pytest.mark.skipif(sys.version_info < (3, 14), reason="Requires Python 3.14 deferred annotations"),
+        ),
     ],
 )
 @pytest.mark.parametrize("error_type", [ValueError, KeyError, RuntimeError])
@@ -532,12 +541,17 @@ def test_create_tool_node_preserves_callable_error_handling(
         return f"handled: {error}"
 
     class Handler:
-        def handle(self, error: ValueError) -> str:
+        Error = ValueError
+
+        def handle(self, error: Error) -> str:
             return handle_value_error(error)
 
-        def __call__(self, error: ValueError, *, prefix: str = "handled") -> str:
+        def __call__(self, error: Error, *, prefix: str = "handled") -> str:
             calls.append(error)
             return f"{prefix}: {error}"
+
+        def named_self(owner, self: ValueError, context=None) -> str:
+            return handle_value_error(self)
 
     def handle_untyped(error) -> str:
         calls.append(error)
@@ -574,6 +588,12 @@ def test_create_tool_node_preserves_callable_error_handling(
 
     handle_unresolved_keyword.__annotations__["context"] = "UnknownContext"
 
+    def handle_self(self: ValueError, context=None) -> str:
+        return handle_value_error(self)
+
+    def handle_cls(cls: ValueError, context=None) -> str:
+        return handle_value_error(cls)
+
     handlers = {
         "single": handle_value_error,
         "union": handle_union,
@@ -590,7 +610,28 @@ def test_create_tool_node_preserves_callable_error_handling(
         "typed_unresolved_return": handle_typed_unresolved_return,
         "unresolved_keyword": handle_unresolved_keyword,
         "uninspectable": str,
+        "self_parameter": handle_self,
+        "cls_parameter": handle_cls,
+        "bound_self_parameter": Handler().named_self,
     }
+    if handler_kind == "deferred_annotations":
+        module = ModuleType("deferred_error_policy")
+        module.__dict__["calls"] = calls
+        exec(
+            compile(
+                "from typing import TYPE_CHECKING\n"
+                "if TYPE_CHECKING:\n"
+                "    from collections.abc import Iterator as ErrorResult\n"
+                "def handler(error: ValueError) -> ErrorResult:\n"
+                "    calls.append(error)\n"
+                "    return f'handled: {error}'\n",
+                "<deferred_error_policy>",
+                "exec",
+                dont_inherit=True,
+            ),
+            module.__dict__,
+        )
+        handlers[handler_kind] = module.handler
     error = error_type("tool failure")
 
     @tool
