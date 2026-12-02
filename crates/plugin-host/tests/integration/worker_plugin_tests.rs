@@ -2443,6 +2443,8 @@ fn unsupported_worker_relay_requirement_reports_compatibility_error() {
         Err(error) => error.to_string(),
     };
     assert!(error.contains("requires relay"), "{error}");
+    assert!(error.contains("fixture_worker"), "{error}");
+    assert!(error.contains("install a plugin build"), "{error}");
 }
 
 #[test]

@@ -1366,6 +1366,8 @@ fn native_loader_rejects_unsupported_relay_requirement_before_loading() {
         "unsupported relay requirement should fail",
     );
     assert!(error.contains("requires relay"), "{error}");
+    assert!(error.contains("fixture_native"), "{error}");
+    assert!(error.contains("install a plugin build"), "{error}");
 }
 
 #[test]
@@ -2669,11 +2671,6 @@ fn native_activation_rejects_legacy_and_future_contracts_before_opening() {
                 &fixture.library_path.to_string_lossy().to_string(),
                 "/missing/native/library",
             );
-        let text = if api == "1" {
-            text.replace("relay = \">=1.0.0,<2.0\"", "relay = \">=0.8,<1.0\"")
-        } else {
-            text
-        };
         std::fs::write(&manifest, text).unwrap();
         let error = expect_native_load_error(
             load_spec("fixture_native", &manifest),
