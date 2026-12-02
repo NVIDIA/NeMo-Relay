@@ -498,6 +498,11 @@ def test_create_tool_node_preserves_selective_error_handling(
         "untyped_partial",
         "positional_partial",
         "unresolved_return",
+        "instance",
+        "partial_instance",
+        "typed_unresolved_return",
+        "unresolved_keyword",
+        "uninspectable",
     ],
 )
 @pytest.mark.parametrize("error_type", [ValueError, KeyError, RuntimeError])
@@ -530,6 +535,10 @@ def test_create_tool_node_preserves_callable_error_handling(
         def handle(self, error: ValueError) -> str:
             return handle_value_error(error)
 
+        def __call__(self, error: ValueError, *, prefix: str = "handled") -> str:
+            calls.append(error)
+            return f"{prefix}: {error}"
+
     def handle_untyped(error) -> str:
         calls.append(error)
         return f"handled: {error}"
@@ -555,6 +564,16 @@ def test_create_tool_node_preserves_callable_error_handling(
 
     handle_unresolved_return.__annotations__["return"] = "UnknownErrorResult"
 
+    def handle_typed_unresolved_return(error: ValueError) -> str:
+        return handle_value_error(error)
+
+    handle_typed_unresolved_return.__annotations__["return"] = "UnknownErrorResult"
+
+    def handle_unresolved_keyword(error: ValueError, *, context=None) -> str:
+        return handle_value_error(error)
+
+    handle_unresolved_keyword.__annotations__["context"] = "UnknownContext"
+
     handlers = {
         "single": handle_value_error,
         "union": handle_union,
@@ -566,6 +585,11 @@ def test_create_tool_node_preserves_callable_error_handling(
         "untyped_partial": partial(format_untyped, prefix="handled"),
         "positional_partial": partial(format_positional, "handled"),
         "unresolved_return": handle_unresolved_return,
+        "instance": Handler(),
+        "partial_instance": partial(Handler(), prefix="handled"),
+        "typed_unresolved_return": handle_typed_unresolved_return,
+        "unresolved_keyword": handle_unresolved_keyword,
+        "uninspectable": str,
     }
     error = error_type("tool failure")
 
@@ -588,15 +612,15 @@ def test_create_tool_node_preserves_callable_error_handling(
         return asyncio.run(graph.ainvoke(graph_input)) if use_async else graph.invoke(graph_input)
 
     handled = (
-        handler_kind in {"untyped", "broad", "untyped_partial", "unresolved_return"}
+        handler_kind in {"untyped", "broad", "untyped_partial", "unresolved_return", "uninspectable"}
         or error_type is ValueError
         or (handler_kind in {"union", "typing_union"} and error_type is KeyError)
     )
     if handled:
         message = invoke()["messages"][-1]
         assert message.status == "error"
-        assert message.content == f"handled: {error}"
-        assert calls == [error]
+        assert message.content == (str(error) if handler_kind == "uninspectable" else f"handled: {error}")
+        assert calls == ([] if handler_kind == "uninspectable" else [error])
     else:
         with pytest.raises(error_type, match="tool failure"):
             invoke()

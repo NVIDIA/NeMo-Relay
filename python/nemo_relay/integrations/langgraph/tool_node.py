@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from functools import partial
-from inspect import Parameter, signature
-from types import UnionType
+from inspect import Parameter, isroutine, signature, unwrap
+from types import SimpleNamespace, UnionType
 from typing import Any, Union, cast, get_args, get_origin, get_type_hints
 
 from langchain_core.messages import ToolMessage
@@ -49,7 +49,11 @@ def _handle_tool_error(error: Exception, policy: object) -> str:
         return policy
     if callable(policy):
         # ToolNode's wrapper-error path does not filter callable policies by type.
-        parameters = list(signature(policy).parameters.values())
+        try:
+            parameters = list(signature(policy).parameters.values())
+        except (TypeError, ValueError):
+            # Some untyped callables, including str, have no inspectable signature.
+            parameters = []
         if parameters:
             parameter = (
                 parameters[1] if parameters[0].name in {"self", "cls"} and len(parameters) == 2 else parameters[0]
@@ -59,7 +63,14 @@ def _handle_tool_error(error: Exception, policy: object) -> str:
                 hint_source = policy
                 while isinstance(hint_source, partial):
                     hint_source = hint_source.func
-                annotation = get_type_hints(hint_source)[parameter.name]
+                if not isroutine(hint_source):
+                    hint_source = hint_source.__call__
+                # Resolve only the error parameter in the defining function's globals.
+                # Return types and other parameters may only exist under TYPE_CHECKING.
+                annotation = get_type_hints(
+                    SimpleNamespace(__annotations__={parameter.name: parameter.annotation}),
+                    globalns=getattr(unwrap(hint_source), "__globals__", {}),
+                )[parameter.name]
             handled_types = get_args(annotation) if get_origin(annotation) in {Union, UnionType} else (annotation,)
             if not all(isinstance(kind, type) and issubclass(kind, Exception) for kind in handled_types):
                 raise ValueError("Error handler annotations must be Exception types or a union of Exception types")
