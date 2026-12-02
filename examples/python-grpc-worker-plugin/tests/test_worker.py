@@ -292,13 +292,25 @@ def test_runtime_registration_does_not_depend_on_request_configuration(example: 
     callback(context, "register_tool_execution_intercept", "documentation_runtime_events")
 
 
-async def test_subscriber_emits_observation_mark(example: Any) -> None:
+async def test_subscriber_observes_only_external_scope_starts_in_order(example: Any) -> None:
     context, runtime = register_example(example)
     subscriber = callback(context, "register_subscriber")
 
-    await subscriber({"name": "tool.start"})
+    for event in [
+        {"name": "safe_tool", "scope_category": "start"},
+        {"name": "example.python_worker.scope", "scope_category": "start"},
+        {"name": "example.python_worker.subscriber.seen"},
+        {"name": "application.mark"},
+        {"name": "safe_tool", "scope_category": "end"},
+        {"name": "model_call", "scope_category": "start"},
+        {"name": "model_call", "scope_category": "end"},
+    ]:
+        await subscriber(event)
 
-    runtime.emit_mark.assert_awaited_once()
+    assert [call.args for call in runtime.emit_mark.await_args_list] == [
+        ("example.python_worker.subscriber.seen", {"event": "safe_tool", "tag": "documentation"}),
+        ("example.python_worker.subscriber.seen", {"event": "model_call", "tag": "documentation"}),
+    ]
 
 
 def test_event_sanitizer_redacts_and_tags_fields(example: Any) -> None:

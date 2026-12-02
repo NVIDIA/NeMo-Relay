@@ -2521,6 +2521,7 @@ dependencies = [
  "futures-util",
  "nemo-relay-plugin-host",
  "nemo-relay-runtime",
+ "nemo-relay-types",
  "nemo-relay-worker",
  "serde",
  "serde_json",
