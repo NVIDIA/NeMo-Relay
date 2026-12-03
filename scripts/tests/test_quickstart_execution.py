@@ -452,6 +452,35 @@ class QuickstartExecutionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown Quick Starts"):
             RUNNER.select_cases("made-up", cases)
 
+    def test_provider_handler_patches_stay_with_their_fixture(self):
+        first = provider.Fixture(self.root, self.root / "first.jsonl")
+        first.start()
+        self.addCleanup(first.close)
+        handler_class = first.server.RequestHandlerClass
+        original_post = handler_class.do_POST
+        recorded_ports = []
+
+        def capture(handler):
+            recorded_ports.append(handler.server.server_port)
+            original_post(handler)
+
+        with patch.object(handler_class, "do_POST", capture):
+            second = provider.Fixture(self.root, self.root / "second.jsonl")
+            second.start()
+            self.addCleanup(second.close)
+            for fixture in (first, second, first):
+                request = urllib.request.Request(
+                    fixture.url + "/v1/chat/completions",
+                    json.dumps({"messages": [{"role": "user", "content": "Health check"}]}).encode(),
+                    {"Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+                    response.read()
+
+        self.assertEqual(recorded_ports, [first.server.server_port, first.server.server_port])
+        self.assertEqual((first.requests, second.requests), (2, 1))
+
     def test_provider_json_escapes_html_without_changing_model_values(self):
         fixture = provider.Fixture(self.root, self.root / "requests.jsonl")
         fixture.start()

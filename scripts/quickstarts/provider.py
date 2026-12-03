@@ -372,7 +372,8 @@ class Fixture:
         self.completions = 0
         self.diagnostics = 0
         self.errors: list[str] = []
-        self.server = _FixtureServer(("127.0.0.1", 0), _FixtureHandler)
+        handler_class = type("FixtureHandler", (_FixtureHandler,), {})
+        self.server = _FixtureServer(("127.0.0.1", 0), handler_class)
         self.server.fixture = self
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
