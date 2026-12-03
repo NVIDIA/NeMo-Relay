@@ -72,11 +72,13 @@ The wrapper waits up to three seconds for gateway shutdown. If exporter cleanup
 exceeds that limit, Relay stops waiting and exits; pending telemetry can be lost.
 
 When `HTTPS_PROXY`, `HTTP_PROXY`, or `ALL_PROXY` is set, in either case, Relay
-adds `127.0.0.1`, `localhost`, and `::1` to `NO_PROXY` and `no_proxy` for the
-launched agent so that requests to the local gateway bypass the proxy. Existing
-entries are preserved, and the gateway still uses the proxy for provider
-requests. Relay cannot see proxy variables that an agent's own settings file
-defines; add the loopback entries to `NO_PROXY` there yourself.
+adds the local gateway's address and port, for example `127.0.0.1:49152`, to
+`NO_PROXY` and `no_proxy` for the launched agent so that requests to the gateway
+bypass the proxy. Existing entries are preserved, and the gateway still uses the
+proxy for provider requests. Claude Code honors the port-scoped entry. Codex
+ignores `NO_PROXY` entries that include a port, so add `127.0.0.1` to `NO_PROXY`
+yourself when you run Codex behind a proxy. Relay cannot see proxy variables
+that an agent's own settings file defines; add the entry there yourself.
 
 Use an explicit executable after `--`:
 

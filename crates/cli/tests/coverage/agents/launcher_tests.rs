@@ -1426,54 +1426,44 @@ fn launch_env<'a>(prepared: &'a PreparedAgentLaunch, name: &str) -> Option<&'a s
 }
 
 fn no_proxy_for(values: &[(&'static str, &'static str)]) -> Vec<(&'static str, String)> {
-    crate::agents::loopback_no_proxy(|name| {
+    crate::agents::gateway_no_proxy("http://127.0.0.1:1234", |name| {
         values
             .iter()
             .find_map(|(key, value)| (*key == name).then(|| OsString::from(*value)))
     })
 }
 
-#[cfg(unix)]
 type ProxyCase = (
     &'static [(&'static str, &'static str)],
     &'static str,
     &'static str,
 );
 
-#[cfg(unix)]
 #[test]
-fn launch_adds_loopback_to_no_proxy_when_a_proxy_is_set() {
-    const LOOPBACK: &str = "127.0.0.1,localhost,::1";
-    let cases: [ProxyCase; 7] = [
+fn launch_adds_the_gateway_to_no_proxy_when_a_proxy_is_set() {
+    const GATEWAY: &str = "127.0.0.1:1234";
+    let cases: [ProxyCase; 6] = [
         (
             &[("HTTPS_PROXY", "http://proxy.example:8080")],
-            LOOPBACK,
-            LOOPBACK,
-        ),
-        (
-            &[
-                ("HTTP_PROXY", "http://proxy.example:8080"),
-                ("NO_PROXY", "localhost"),
-            ],
-            "localhost,127.0.0.1,::1",
-            "localhost,127.0.0.1,::1",
+            GATEWAY,
+            GATEWAY,
         ),
         (
             &[
                 ("http_proxy", "http://proxy.example:8080"),
-                ("no_proxy", ".corp.example, LOCALHOST"),
+                ("no_proxy", ".corp.example, localhost"),
             ],
-            ".corp.example, LOCALHOST,127.0.0.1,::1",
-            ".corp.example, LOCALHOST,127.0.0.1,::1",
+            ".corp.example, localhost,127.0.0.1:1234",
+            ".corp.example, localhost,127.0.0.1:1234",
         ),
         (
             &[
                 ("all_proxy", "socks5://proxy.example:1080"),
                 ("NO_PROXY", "a.example"),
-                ("no_proxy", "b.example,127.0.0.1,localhost,[::1]"),
+                ("no_proxy", "b.example,127.0.0.1"),
             ],
-            "a.example,127.0.0.1,localhost,::1",
-            "b.example,127.0.0.1,localhost,[::1]",
+            "a.example,127.0.0.1:1234",
+            "b.example,127.0.0.1",
         ),
         (
             &[
@@ -1485,20 +1475,19 @@ fn launch_adds_loopback_to_no_proxy_when_a_proxy_is_set() {
         ),
         (
             &[
-                ("ALL_PROXY", "http://proxy.example:8080"),
-                ("NO_PROXY", ""),
-                ("no_proxy", "b.example"),
+                ("HTTPS_PROXY", "http://proxy.example:8080"),
+                ("NO_PROXY", "a.example,127.0.0.1:1234"),
             ],
-            LOOPBACK,
-            "b.example,127.0.0.1,localhost,::1",
+            "a.example,127.0.0.1:1234",
+            "a.example,127.0.0.1:1234",
         ),
         (
             &[
                 ("HTTPS_PROXY", "http://proxy.example:8080"),
-                ("NO_PROXY", "a.example,"),
+                ("NO_PROXY", "a.example,127.0.0.1:9999,"),
             ],
-            "a.example,127.0.0.1,localhost,::1",
-            "a.example,127.0.0.1,localhost,::1",
+            "a.example,127.0.0.1:9999,127.0.0.1:1234",
+            "a.example,127.0.0.1:9999,127.0.0.1:1234",
         ),
     ];
     for (values, upper, lower) in cases {
