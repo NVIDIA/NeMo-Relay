@@ -962,6 +962,39 @@ fn codex_preserves_profiles_and_prompt_arguments_without_temporary_config() {
 }
 
 #[test]
+fn shutdown_trace_endpoint_origins_omit_secrets_and_disabled_components() {
+    let mut gateway = GatewayConfig {
+        plugin_config: Some(json!({
+            "version": 1,
+            "components": [{
+                "kind": OBSERVABILITY_PLUGIN_KIND,
+                "enabled": true,
+                "config": {
+                    "version": 4,
+                    "opentelemetry": {
+                        "enabled": true,
+                        "endpoints": [{
+                            "type": "openinference",
+                            "endpoint": "https://user:password@[::1]:4318/private?token=secret#fragment"
+                        }]
+                    }
+                }
+            }]
+        })),
+        ..GatewayConfig::default()
+    };
+    assert_eq!(trace_endpoint_origins(&gateway), ["https://[::1]:4318"]);
+    gateway.plugin_config.as_mut().unwrap()["components"][0]["config"]["opentelemetry"]["enabled"] =
+        json!(false);
+    assert!(trace_endpoint_origins(&gateway).is_empty());
+    gateway.plugin_config.as_mut().unwrap()["components"][0]["config"]["opentelemetry"]["enabled"] =
+        json!(true);
+    gateway.plugin_config.as_mut().unwrap()["components"][0]["enabled"] = json!(false);
+    assert!(trace_endpoint_origins(&gateway).is_empty());
+    assert!(trace_endpoint_origins(&GatewayConfig::default()).is_empty());
+}
+
+#[test]
 fn exporter_destinations_describe_observability_outputs() {
     let gateway = GatewayConfig {
         plugin_config: Some(json!({
@@ -2376,7 +2409,11 @@ async fn gateway_failure_terminates_the_agent_and_restores_private_state() {
         ))
     });
     let (shutdown_tx, _shutdown_rx) = oneshot::channel();
-    let running_server = RunningGateway { shutdown_tx, task };
+    let running_server = RunningGateway {
+        shutdown_tx,
+        task,
+        trace_endpoints: Vec::new(),
+    };
 
     let error = tokio::time::timeout(
         Duration::from_secs(10),
@@ -2437,7 +2474,15 @@ async fn gateway_teardown_failure_keeps_agent_exit_code_and_restores_private_sta
         });
         let result = tokio::time::timeout(
             Duration::from_secs(5),
-            supervise_prepared_run(&prepared, RunningGateway { shutdown_tx, task }, false),
+            supervise_prepared_run(
+                &prepared,
+                RunningGateway {
+                    shutdown_tx,
+                    task,
+                    trace_endpoints: Vec::new(),
+                },
+                false,
+            ),
         )
         .await
         .expect("agent supervision did not finish")
@@ -2459,7 +2504,11 @@ async fn gateway_stop_aborts_a_task_that_exceeds_the_grace_period() {
         std::future::pending::<Result<(), CliError>>().await
     });
     started_rx.await.unwrap();
-    let gateway = RunningGateway { shutdown_tx, task };
+    let gateway = RunningGateway {
+        shutdown_tx,
+        task,
+        trace_endpoints: Vec::new(),
+    };
 
     tokio::time::timeout(
         Duration::from_secs(1),
@@ -2485,7 +2534,11 @@ async fn gateway_stop_interrupt_aborts_a_stuck_task() {
         std::future::pending::<Result<(), CliError>>().await
     });
     started_rx.await.unwrap();
-    let gateway = RunningGateway { shutdown_tx, task };
+    let gateway = RunningGateway {
+        shutdown_tx,
+        task,
+        trace_endpoints: Vec::new(),
+    };
 
     tokio::time::timeout(
         Duration::from_secs(1),
@@ -2864,7 +2917,11 @@ async fn resource_metrics_target_failure_terminates_child_and_stops_gateway() {
         Duration::from_secs(10),
         supervise_prepared_run_with_target(
             &prepared,
-            RunningGateway { shutdown_tx, task },
+            RunningGateway {
+                shutdown_tx,
+                task,
+                trace_endpoints: Vec::new(),
+            },
             true,
             |child| {
                 process_id.store(child.process_id().unwrap(), Ordering::SeqCst);
@@ -2964,7 +3021,15 @@ async fn supervised_resource_metrics_selects_the_owned_child_and_restores_target
     let (shutdown_tx, _shutdown_rx) = oneshot::channel();
     let error = tokio::time::timeout(
         Duration::from_secs(15),
-        supervise_prepared_run(&prepared, RunningGateway { shutdown_tx, task }, true),
+        supervise_prepared_run(
+            &prepared,
+            RunningGateway {
+                shutdown_tx,
+                task,
+                trace_endpoints: Vec::new(),
+            },
+            true,
+        ),
     )
     .await
     .unwrap()
