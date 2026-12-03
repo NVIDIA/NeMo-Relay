@@ -20,6 +20,7 @@ include checks for a coding agent.
 | Requests reach the wrong endpoint | Check [Provider Connections](/nemo-relay-cli/provider-upstreams), including the route-to-upstream table. |
 | Authentication or helper execution fails | Check [Provider Authentication](/nemo-relay-cli/authentication), including credential precedence and helper failure behavior. |
 | Export files are missing or an exporter check fails | Read [Check Configuration and Exporters](#check-configuration-and-exporters), then the exporter configuration named by doctor. |
+| OTLP exports succeed but telemetry is missing in the collector | Enable warning logs on the process that runs the exporter. Look for `otel_partial_success`. Refer to [Collector Rejections](#collector-rejections). |
 | Gateway startup or hook delivery fails | Check [Shared Gateway Lifecycle](/nemo-relay-cli/plugin-installation#shared-gateway-lifecycle) and [Hook Forwarding](/nemo-relay-cli/gateway-reference#hook-forwarding). Inspect [operational logs](/operate-and-troubleshoot/operational-logging); use [runtime diagnostics](/operate-and-troubleshoot/diagnostics/cli) for an existing process. |
 
 ## Check Configuration and Exporters
@@ -75,3 +76,24 @@ the same non-activating validation exposed by
 in Python: it reports per-plugin policy, integrity, authenticity, and
 configuration-schema failures. A dynamic validation failure makes doctor fail;
 live exporter and backend health checks remain separate doctor probes.
+
+## Collector Rejections
+
+An OTLP/HTTP collector can return success while rejecting spans, log records,
+or metric data points. Relay records these rejections and logs the operational
+warning event `otel_partial_success`. The default log level, `error`, hides it.
+Start the gateway with warning logs enabled to show the warning on stderr:
+
+```bash
+NEMO_RELAY_LOG=warn nemo-relay --bind 127.0.0.1:4040 gateway start
+```
+
+Apply the setting to the process that runs the exporter. Restart an existing
+gateway with the new setting to change its log level. Changing a client's
+environment does not change the gateway's log level. For daemon workers,
+refer to [Find Logs](/daemon/operations#find-logs).
+
+Neither `nemo-relay doctor` nor `nemo-relay diagnostics` reports these rejection
+counts. Relay limits repeated warnings, so use the collector's rejection metrics
+for totals. Refer to [OpenTelemetry](/configure-plugins/observability/opentelemetry)
+for exporter runtime diagnostics and the OTLP/gRPC partial-success limitation.

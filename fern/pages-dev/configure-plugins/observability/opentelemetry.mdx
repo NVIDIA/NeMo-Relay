@@ -789,6 +789,34 @@ own error message is not included, because it can contain payload data. The
 export still counts as successful, so `force_flush()` and `shutdown()` can
 succeed.
 
+For CLI gateways, coding-agent sessions, and daemon workers, inspect
+[operational logs](/operate-and-troubleshoot/operational-logging) for the
+warning event `otel_partial_success` from `nemo_relay.observability`. The default
+minimum log level is `error`, which hides this warning. Start the process that
+runs the exporter with `NEMO_RELAY_LOG=warn` or `--log-level warn`.
+For example, start a gateway with warning logs enabled:
+
+```bash
+NEMO_RELAY_LOG=warn nemo-relay --bind 127.0.0.1:4040 gateway start
+```
+
+For `nemo-relay claude` or `nemo-relay pi`, use the same setting when you start
+the process that runs the gateway. To change an existing gateway's log level,
+restart it with the new setting. For daemon workers, refer to
+[Find Logs](/daemon/operations#find-logs) for log settings and output locations.
+
+The warning message names the telemetry type, endpoint origin, and number of
+items rejected in that export. Relay limits repeated warnings. It logs the
+first rejection. It logs again when the total number of rejected items reaches
+or passes a power of two, such as 2, 4, or 8. The logs do not include every
+rejection. For totals, use exporter runtime diagnostics from SDK code or the
+collector's rejection metrics.
+
+`nemo-relay doctor` checks configuration. Without `--offline`, it also checks
+whether endpoints respond. It does not inspect export responses. Neither
+`nemo-relay doctor` nor `nemo-relay diagnostics` reports these exporter rejection
+counts. A passing check does not mean that the collector accepted every item.
+
 In Node.js, `runtimeDiagnostics()` and the plugin activation report cap each
 diagnostic count at `Number.MAX_SAFE_INTEGER` (2^53 − 1). The counts remain
 safe integers and serialize with `JSON.stringify()`.
