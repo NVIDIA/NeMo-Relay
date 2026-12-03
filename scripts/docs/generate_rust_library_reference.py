@@ -6,12 +6,10 @@
 from __future__ import annotations
 
 import argparse
-import json
-import posixpath
 import re
 import subprocess
+from copy import copy
 from dataclasses import dataclass
-from html import escape as html_escape
 from pathlib import Path
 from urllib.parse import urldefrag
 
@@ -136,14 +134,6 @@ def _inline_code(value: str) -> str:
 def _rust_fence(value: str) -> str:
     code = _mdx_safe_code(value)
     return f"```rust\n{code}\n```\n\n" if code else ""
-
-
-def _html_text(value: str) -> str:
-    return html_escape(_ascii(value), quote=False).replace("{", "&#123;").replace("}", "&#125;")
-
-
-def _html_attr(value: str) -> str:
-    return html_escape(_ascii(value), quote=True)
 
 
 def _slug_part(value: str) -> str:
@@ -302,45 +292,30 @@ def _heading_text(node: Tag) -> str:
     return re.sub(r"_\s+", "_", text)
 
 
-def _signature_link_target(page: Page, href: str, pages_by_html: dict[Path, Page]) -> str | None:
-    if not href or href.startswith("#"):
-        return None
-    target = _resolve_href(page, href, pages_by_html)
-    if target is None or not target.startswith("/"):
-        return target
-    return posixpath.relpath(target, start=posixpath.dirname(page.url))
-
-
-def _linked_signature_html(node: PageElement, page: Page, pages_by_html: dict[Path, Page]) -> str:
-    if isinstance(node, NavigableString):
-        return _html_text(str(node))
-    if not isinstance(node, Tag):
-        return ""
-
-    classes = _tag_classes(node)
-    if classes & {"anchor", "doc-anchor", "src"} or node.name in {"script", "style", "wbr", "button"}:
-        return ""
-    if node.name == "br":
-        return "\n"
-    if node.name == "a":
-        label = "".join(_linked_signature_html(child, page, pages_by_html) for child in node.children)
-        if not label:
-            return ""
-        target = _signature_link_target(page, _tag_href(node), pages_by_html)
-        if target is None:
-            return label
-        return f'<a href="{_html_attr(target)}">{label}</a>'
-    return "".join(_linked_signature_html(child, page, pages_by_html) for child in node.children)
-
-
 def _linked_signature_block(node: Tag, page: Page, pages_by_html: dict[Path, Page]) -> str:
-    signature = _linked_signature_html(node, page, pages_by_html).strip()
-    while "\n\n" in signature:
-        signature = signature.replace("\n\n", "\n&#8203;\n")
+    # Fern's Markdown export cannot recover content stored in JSX props such as
+    # dangerouslySetInnerHTML. Keep signatures in ordinary Markdown code fences.
+    signature_node = copy(node)
+    for removable in signature_node.select(".anchor, .doc-anchor, .src, button, script, style"):
+        removable.decompose()
+    for line_break in signature_node.find_all("br"):
+        line_break.replace_with("\n")
+    signature = _rust_fence(_plain_code(signature_node))
     if not signature:
         return ""
-    payload = json.dumps({"__html": signature})
-    return f'<pre className="rust-signature"><code dangerouslySetInnerHTML={{{payload}}} /></pre>\n\n'
+
+    # Code fences cannot contain clickable links; retain type navigation below.
+    links: list[str] = []
+    for link in signature_node.find_all("a", href=True):
+        target = _resolve_href(page, _tag_href(link), pages_by_html)
+        label = _clean_text(link.get_text("", strip=False))
+        if target is not None and label:
+            rendered = f"[{_escape_text(label)}]({target})"
+            if rendered not in links:
+                links.append(rendered)
+    if links:
+        signature += "Referenced types: " + ", ".join(links) + "\n\n"
+    return signature
 
 
 def _code_header_label(node: Tag) -> str:

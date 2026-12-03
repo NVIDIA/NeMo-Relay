@@ -457,6 +457,30 @@ impl PyScopeAttributes {
 // ToolAttributes (bitflag wrapper)
 // ---------------------------------------------------------------------------
 
+/// Internal flag that marks a managed tool call as interrupted instead of failed.
+///
+/// Relay-owned integrations create one per call and call ``interrupt()`` before
+/// re-raising a framework exception that pauses execution, such as a LangGraph
+/// interrupt. The tool span then ends as ``UNSET`` instead of ``ERROR``.
+#[pyclass(name = "_ToolInterruption", from_py_object)]
+#[derive(Clone, Default)]
+pub struct PyToolInterruption {
+    pub inner: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[pymethods]
+impl PyToolInterruption {
+    #[new]
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Mark the call as interrupted.
+    pub(crate) fn interrupt(&self) {
+        self.inner.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// Bitflag attributes for tool handles.
 ///
 /// Class attributes:

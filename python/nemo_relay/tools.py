@@ -33,15 +33,16 @@ from nemo_relay._native import (
     ToolAttributes,
     ToolExecutionResult,
     ToolHandle,
+    _ToolInterruption,
+)
+from nemo_relay._native import (
+    _tool_call_execute_with_interruption as _native_tool_call_execute_with_interruption,
 )
 from nemo_relay._native import (
     tool_call as _native_tool_call,
 )
 from nemo_relay._native import (
     tool_call_end as _native_tool_call_end,
-)
-from nemo_relay._native import (
-    tool_call_execute as _native_tool_call_execute,
 )
 from nemo_relay._native import (
     tool_conditional_execution as _native_tool_conditional_execution,
@@ -243,8 +244,7 @@ def execute(
         )
         assert result.result["count"] == 3
     """
-    ensure_scope_stack()
-    return _native_tool_call_execute(
+    return _execute_with_interruption(
         name,
         args,
         func,
@@ -255,6 +255,38 @@ def execute(
         tool_call_id=tool_call_id,
         execution_options=execution_options,
         execution_context=execution_context,
+        interruption=None,
+    )
+
+
+def _execute_with_interruption(
+    name: str,
+    args: Json,
+    func: Callable[[Json], ToolExecutionResult[Json] | Awaitable[ToolExecutionResult[Json]]],
+    *,
+    handle: ScopeHandle | None = None,
+    attributes: ToolAttributes | None = None,
+    data: Json | None = None,
+    metadata: Json | None = None,
+    tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
+    interruption: _ToolInterruption | None = None,
+) -> Awaitable[ToolExecutionResult[Json]]:
+    """Run ``execute``, recording a call paused by ``interruption`` as ``UNSET``."""
+    ensure_scope_stack()
+    return _native_tool_call_execute_with_interruption(
+        name,
+        args,
+        func,
+        handle=handle,
+        attributes=attributes,
+        data=data,
+        metadata=metadata,
+        tool_call_id=tool_call_id,
+        execution_options=execution_options,
+        execution_context=execution_context,
+        interruption=interruption,
     )
 
 

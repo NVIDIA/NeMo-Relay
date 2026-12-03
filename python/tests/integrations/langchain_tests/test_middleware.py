@@ -885,6 +885,109 @@ def test_langchain_request_codec_preserves_bare_strings_after_name_edit() -> Non
     assert rebuilt[0].content == ["first"]
 
 
+def test_langchain_request_codec_round_trips_unedited_messages_unchanged() -> None:
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, messages_to_dict
+
+    from nemo_relay.integrations.langchain._serialization import LangChainCodec
+
+    original_messages = messages_to_dict(
+        [
+            SystemMessage(content="system", id="system-1"),
+            HumanMessage(content="hello", id="human-1", additional_kwargs={"client": "cli"}),
+            AIMessage(
+                content="",
+                id="ai-1",
+                tool_calls=[{"id": "call-1", "name": "lookup", "args": {"q": "x"}, "type": "tool_call"}],
+                additional_kwargs={"reasoning": {"id": "rs_1"}},
+                response_metadata={"model_provider": "openai", "id": "resp_1"},
+                usage_metadata={"input_tokens": 1, "output_tokens": 2, "total_tokens": 3},
+            ),
+            ToolMessage(
+                content="lookup failed",
+                tool_call_id="call-1",
+                name="lookup",
+                id="tool-1",
+                status="error",
+                artifact={"raw": 1},
+            ),
+        ]
+    )
+    request = nemo_relay.LLMRequest({}, {"messages": copy.deepcopy(original_messages)})
+
+    codec = LangChainCodec()
+    encoded = codec.encode(codec.decode(request), request)
+
+    assert encoded.content["messages"] == original_messages
+
+
+def test_langchain_request_codec_keeps_message_fields_after_tool_call_edit() -> None:
+    from langchain_core.messages import AIMessage, messages_from_dict, messages_to_dict
+
+    from nemo_relay.integrations.langchain._serialization import LangChainCodec
+
+    request = nemo_relay.LLMRequest(
+        {},
+        {
+            "messages": messages_to_dict(
+                [
+                    AIMessage(
+                        content="",
+                        id="ai-1",
+                        tool_calls=[{"id": "call-1", "name": "lookup", "args": {"q": "x"}, "type": "tool_call"}],
+                        additional_kwargs={"reasoning": {"id": "rs_1"}},
+                        response_metadata={"model_provider": "openai"},
+                    )
+                ]
+            )
+        },
+    )
+
+    codec = LangChainCodec()
+    annotated = codec.decode(request)
+    message = cast(dict[str, Any], copy.deepcopy(dict(annotated.messages[0])))
+    message["tool_calls"][0]["function"]["arguments"] = '{"q":"y"}'
+    annotated.messages = [message]
+    rebuilt = messages_from_dict(cast(list[dict[str, Any]], codec.encode(annotated, request).content["messages"]))[0]
+    assert isinstance(rebuilt, AIMessage)
+
+    assert rebuilt.tool_calls == [{"id": "call-1", "name": "lookup", "args": {"q": "y"}, "type": "tool_call"}]
+    assert rebuilt.id == "ai-1"
+    assert rebuilt.response_metadata == {"model_provider": "openai"}
+    assert rebuilt.additional_kwargs["reasoning"] == {"id": "rs_1"}
+    assert rebuilt.additional_kwargs["tool_calls"][0]["function"]["arguments"] == '{"q":"y"}'
+
+
+def test_langchain_request_codec_keeps_each_assistant_fields_after_swapping_tool_exchanges() -> None:
+    from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict, messages_to_dict
+
+    from nemo_relay.integrations.langchain._serialization import LangChainCodec
+
+    def exchange(label: str) -> list[AIMessage | ToolMessage]:
+        return [
+            AIMessage(
+                content="",
+                id=f"ai-{label}",
+                tool_calls=[{"id": f"call-{label}", "name": "lookup", "args": {"q": label}, "type": "tool_call"}],
+                additional_kwargs={"reasoning": {"id": f"rs-{label}"}},
+            ),
+            ToolMessage(content=f"result-{label}", tool_call_id=f"call-{label}", id=f"tool-{label}"),
+        ]
+
+    request = nemo_relay.LLMRequest({}, {"messages": messages_to_dict([*exchange("a"), *exchange("b")])})
+
+    codec = LangChainCodec()
+    annotated = codec.decode(request)
+    first_assistant, first_tool, second_assistant, second_tool = annotated.messages
+    annotated.messages = [second_assistant, second_tool, first_assistant, first_tool]
+    rebuilt = messages_from_dict(cast(list[dict[str, Any]], codec.encode(annotated, request).content["messages"]))
+
+    assert [message.id for message in rebuilt] == ["ai-b", "tool-b", "ai-a", "tool-a"]
+    for assistant, label in ((rebuilt[0], "b"), (rebuilt[2], "a")):
+        assert isinstance(assistant, AIMessage)
+        assert assistant.tool_calls[0]["id"] == f"call-{label}"
+        assert assistant.additional_kwargs == {"reasoning": {"id": f"rs-{label}"}}
+
+
 def test_langchain_request_codec_does_not_guess_bare_string_shape_for_ambiguous_messages() -> None:
     from langchain_core.messages import HumanMessage, messages_from_dict, messages_to_dict
 

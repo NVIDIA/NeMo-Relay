@@ -158,6 +158,10 @@ pub(crate) fn js_value<T: ToNapiValue>(env: &Env, value: T) -> napi::Result<JsAr
     })
 }
 
+pub(crate) fn json_js_value(env: &Env, value: serde_json::Value) -> napi::Result<JsArg> {
+    js_value(env, crate::json::Json(value))
+}
+
 pub(crate) fn detach<'env>(env: &Env, value: &impl JsValue<'env>) -> JsArg {
     JsArg {
         env: env.raw(),

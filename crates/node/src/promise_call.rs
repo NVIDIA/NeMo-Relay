@@ -551,7 +551,7 @@ fn continue_call(ctx: FunctionCallContext) -> Result<JsArg> {
                         .invoke(move || async move { next(arg).await.map_err(Error::from) })
                         .await
                 }),
-                js_value,
+                crate::convert::json_js_value,
             )
         }
         NextFn::Stream(next) => {
@@ -628,7 +628,7 @@ fn build_promise_args(
 
 fn build_invoke_args(env: &Env, call: InvokeArgs, undefined: JsArg) -> napi::Result<PromiseArgs> {
     let arg0 = match call.invocation.arg0 {
-        PrimaryArg::Json(value) => js_value(env, value)?,
+        PrimaryArg::Json(value) => js_value(env, Json(value))?,
         PrimaryArg::Build(build) => build(env)?,
     };
     let next = match call.next {

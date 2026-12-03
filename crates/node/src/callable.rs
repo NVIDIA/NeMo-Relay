@@ -248,7 +248,7 @@ impl JsCall for Value {
     type Args = JsArg;
 
     fn args(self, env: &Env) -> napi::Result<JsArg> {
-        js_value(env, self)
+        js_value(env, Json(self))
     }
 }
 
@@ -682,7 +682,7 @@ fn js_llm_execution_invocation(request: LlmRequest, context: LlmExecutionContext
         let mut args = env.create_array(2)?;
         let request = serde_json::to_value(request)
             .map_err(|error| napi::Error::from_reason(error.to_string()))?;
-        args.set(0, js_value(env, request)?)?;
+        args.set(0, js_value(env, Json(request))?)?;
 
         let request_codec = context.request_codec();
         let mut execution = Object::new(env)?;
@@ -759,7 +759,11 @@ impl StreamCall for JsCollectorCall {
     const ERROR_PREFIX: &'static str = "JS collector callback failed";
 
     fn args(self, env: &Env, complete: JsArg, direct: JsArg) -> napi::Result<JsArgs3> {
-        Ok(FnArgs::from((js_value(env, self.chunk)?, complete, direct)))
+        Ok(FnArgs::from((
+            js_value(env, Json(self.chunk))?,
+            complete,
+            direct,
+        )))
     }
 }
 
@@ -949,7 +953,7 @@ pub(crate) fn wrap_js_event_subscriber(
         &callback,
         |ctx: ThreadsafeCallContext<JsSubscriberCallbackCall>| {
             let JsSubscriberCallbackCall { event, callback_id } = ctx.value;
-            let args = js_value(&ctx.env, event).and_then(|event| {
+            let args = js_value(&ctx.env, Json(event)).and_then(|event| {
                 Ok(FnArgs::from((
                     event,
                     js_value(&ctx.env, callback_id as f64)?,
@@ -1124,61 +1128,6 @@ impl LlmResponseCodec for NapiResponseCodec {
     }
 }
 
-/// Convert only host execution context using own data properties. The generic
-/// JSON bridge uses setters, which reinterpret a JSON `__proto__` key. Names
-/// are JavaScript strings rather than C strings, preserving embedded NULs.
-fn tool_execution_context_value(env: &Env, value: &Value) -> napi::Result<JsArg> {
-    match value {
-        Value::Object(fields) => {
-            let mut object = Object::new(env)?;
-            let mut properties = Vec::with_capacity(fields.len());
-            for (name, value) in fields {
-                let value = tool_execution_context_value(env, value)?;
-                // SAFETY: recursion creates every handle in this live callback's environment.
-                let value = unsafe { value.into_unknown(env) };
-                properties.push(
-                    Property::new()
-                        .with_name(env, name.as_str())?
-                        .with_value(&value)
-                        .with_property_attributes(
-                            PropertyAttributes::Writable
-                                | PropertyAttributes::Enumerable
-                                | PropertyAttributes::Configurable,
-                        ),
-                );
-            }
-            object.define_properties(&properties)?;
-            js_value(env, object)
-        }
-        Value::Array(values) => {
-            // The runtime's context size limit also bounds array length below u32::MAX.
-            let array = env.create_array(u32::try_from(values.len()).map_err(|_| {
-                napi::Error::from_reason("execution context array exceeds the supported length")
-            })?)?;
-            let mut object = array.coerce_to_object()?;
-            let mut properties = Vec::with_capacity(values.len());
-            for (index, value) in values.iter().enumerate() {
-                let value = tool_execution_context_value(env, value)?;
-                // SAFETY: the value was created above in this callback's live environment.
-                let value = unsafe { value.into_unknown(env) };
-                properties.push(
-                    Property::new()
-                        .with_name(env, index.to_string())?
-                        .with_value(&value)
-                        .with_property_attributes(
-                            PropertyAttributes::Writable
-                                | PropertyAttributes::Enumerable
-                                | PropertyAttributes::Configurable,
-                        ),
-                );
-            }
-            object.define_properties(&properties)?;
-            js_value(env, object)
-        }
-        _ => js_value(env, value.clone()),
-    }
-}
-
 pub(crate) fn wrap_js_tool_exec_intercept_fn(
     env: &Env,
     func: &Function<JsArg, JsArg>,
@@ -1190,16 +1139,17 @@ pub(crate) fn wrap_js_tool_exec_intercept_fn(
             let invocation = Invocation::built(move |env| {
                 let mut object = Object::new(env)?;
                 object.set_named_property("toolName", context.tool_name())?;
-                // Keep the existing business-argument conversion contract unchanged.
-                object.set_named_property("args", context.args().clone())?;
+                object.set_named_property("args", Json(context.args().clone()))?;
                 object
                     .set_named_property("toolCallId", serde_json::json!(context.tool_call_id()))?;
-                let host_context = tool_execution_context_value(
+                let host_context = js_value(
                     env,
-                    &context
-                        .execution_context()
-                        .map(|value| value.to_json())
-                        .unwrap_or(Value::Null),
+                    Json(
+                        context
+                            .execution_context()
+                            .map(|value| value.to_json())
+                            .unwrap_or(Value::Null),
+                    ),
                 )?;
                 // SAFETY: the host context was created in this callback's live environment.
                 let host_context = unsafe { host_context.into_unknown(env) };

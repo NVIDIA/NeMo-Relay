@@ -34,14 +34,14 @@ pub(crate) fn prepare(
         crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_HEADER,
         proxy_credential.expose()
     );
-    let custom_headers = std::env::var("ANTHROPIC_CUSTOM_HEADERS")
+    let custom_headers = std::env::var(CUSTOM_HEADERS)
         .ok()
         .filter(|value| !value.trim().is_empty())
         .map_or_else(
             || proxy_header.clone(),
             |value| replace_custom_header(&value, &proxy_header),
         );
-    launch.set_secret_env("ANTHROPIC_CUSTOM_HEADERS", custom_headers);
+    launch.set_secret_env(CUSTOM_HEADERS, custom_headers);
     let hook_integrity_risk = HookIntegrityRisk::detect(&launch.argv, launch.host_index);
     if dry_run {
         insert_after_host(
@@ -94,7 +94,12 @@ pub(crate) fn prepare(
         generated_policy_hooks(CodingAgent::ClaudeCode, &hook_commands),
     )?;
     let settings_path = root.join("settings.json");
-    let settings = settings_overlay(&launch.argv, launch.host_index, gateway_url)?;
+    let mut settings = settings_overlay(&launch.argv, launch.host_index, gateway_url)?;
+    add_proxy_header_to_settings(
+        &mut settings,
+        &proxy_header,
+        claude_arguments(&launch.argv, launch.host_index),
+    );
     let settings_bytes = serde_json::to_vec_pretty(&settings)
         .map_err(|error| CliError::Launch(error.to_string()))?;
     crate::filesystem::atomic_write_private(&settings_path, &settings_bytes)
@@ -123,6 +128,7 @@ fn set_process_default(launch: &mut PreparedAgentLaunch, name: &str, value: &str
     }
 }
 /// Not a credential: the gateway replaces it with the one Relay owns.
+const CUSTOM_HEADERS: &str = "ANTHROPIC_CUSTOM_HEADERS";
 const PLACEHOLDER_API_KEY: &str = "nemo-relay-supplies-this-credential";
 
 /// An inherited value, an empty one included, stays the child's to keep.
@@ -257,6 +263,100 @@ fn replace_custom_header(existing: &str, replacement: &str) -> String {
         .chain(std::iter::once(replacement))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+pub(crate) fn add_proxy_header_to_settings(
+    settings: &mut Value,
+    proxy_header: &str,
+    arguments: &[String],
+) {
+    let Some(environment) = settings.get_mut("env").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let configured = match environment.get(CUSTOM_HEADERS) {
+        Some(Value::String(value)) => Some(value.clone()),
+        Some(_) => return,
+        None => claude_settings_custom_headers(arguments, std::env::current_dir().ok().as_deref()),
+    };
+    if let Some(configured) = configured {
+        environment.insert(
+            CUSTOM_HEADERS.into(),
+            Value::String(replace_custom_header(&configured, proxy_header)),
+        );
+    }
+}
+
+fn setting_source_enabled(arguments: &[String], source: &str) -> bool {
+    let selected = arguments.iter().enumerate().find_map(|(index, argument)| {
+        if argument == "--setting-sources" {
+            arguments.get(index + 1).map(String::as_str)
+        } else {
+            argument.strip_prefix("--setting-sources=")
+        }
+    });
+    selected.is_none_or(|sources| sources.split(',').any(|name| name.trim() == source))
+}
+
+fn repository_roots(start: &Path) -> Vec<PathBuf> {
+    let Some(checkout) = start
+        .ancestors()
+        .find(|directory| directory.join(".git").exists())
+    else {
+        return Vec::new();
+    };
+    let mut roots = vec![checkout.to_path_buf()];
+    roots.extend(main_checkout_root(checkout));
+    roots
+}
+
+fn main_checkout_root(worktree: &Path) -> Option<PathBuf> {
+    let pointer = std::fs::read_to_string(worktree.join(".git")).ok()?;
+    let git_directory = worktree.join(pointer.strip_prefix("gitdir:")?.trim());
+    let common = std::fs::read_to_string(git_directory.join("commondir")).ok()?;
+    let common_directory = git_directory.join(common.trim()).canonicalize().ok()?;
+    if common_directory.file_name()? != ".git" {
+        return None;
+    }
+    common_directory.parent().map(Path::to_path_buf)
+}
+
+fn user_settings_path() -> Option<PathBuf> {
+    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|value| !value.is_empty()) {
+        Some(directory) => Some(PathBuf::from(directory).join("settings.json")),
+        None => super::host::claude_settings_path().ok(),
+    }
+}
+
+pub(crate) fn claude_settings_custom_headers(
+    arguments: &[String],
+    launch_directory: Option<&Path>,
+) -> Option<String> {
+    let mut candidates = Vec::new();
+    if let Some(directory) = launch_directory {
+        if setting_source_enabled(arguments, "local") {
+            candidates.push(directory.join(".claude/settings.local.json"));
+            candidates.extend(
+                repository_roots(directory)
+                    .into_iter()
+                    .filter(|root| root != directory)
+                    .map(|root| root.join(".claude/settings.local.json")),
+            );
+        }
+        if setting_source_enabled(arguments, "project") {
+            candidates.push(directory.join(".claude/settings.json"));
+        }
+    }
+    if setting_source_enabled(arguments, "user") {
+        candidates.extend(user_settings_path());
+    }
+    candidates.into_iter().find_map(|path| {
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        settings
+            .get("env")?
+            .get(CUSTOM_HEADERS)?
+            .as_str()
+            .map(ToOwned::to_owned)
+    })
 }
 
 pub(crate) fn settings_overlay(

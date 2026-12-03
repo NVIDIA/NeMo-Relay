@@ -986,6 +986,36 @@ describe('Tool intercepts', () => {
     }
   });
 
+  it('passes __proto__ keys in tool arguments to callbacks and intercepts as own data', async () => {
+    const supplied = JSON.parse('{"__proto__":{"injected":true},"nested":[{"__proto__":"text","kept":1}]}');
+    const assertOwnData = (value) => {
+      assert.deepEqual(value, supplied);
+      assert.equal(Object.hasOwn(value, '__proto__'), true);
+      assert.equal(Object.getPrototypeOf(value), Object.prototype);
+      assert.equal(Object.hasOwn(value.nested[0], '__proto__'), true);
+      assert.equal(value.injected, undefined);
+    };
+    let interceptArgs;
+    let callbackArgs;
+    registerToolExecutionIntercept('node_args_proto_keys', 1, async (context, next) => {
+      interceptArgs = context.args;
+      const downstream = await next(context.args);
+      return { result: downstream.result };
+    });
+    try {
+      const outcome = await toolCallExecuteAsync('proto_keys', supplied, (args) => {
+        callbackArgs = args;
+        return { result: args };
+      });
+      assertOwnData(interceptArgs);
+      assertOwnData(callbackArgs);
+      assertOwnData(outcome.result);
+      assert.equal({}.injected, undefined);
+    } finally {
+      deregisterToolExecutionIntercept('node_args_proto_keys');
+    }
+  });
+
   it('preserves opaque prototype-like, NUL and Unicode execution-context keys as own data', async () => {
     const supplied = JSON.parse(
       '{"__proto__":{"injected":true},"constructor":{"label":"opaque"},"nested":[{"__proto__":{"nested":true},"nul\\u0000key":1,"雪":2}]}',

@@ -11,6 +11,8 @@ use std::fs::File;
 use std::io;
 use std::path::Path;
 
+const CREATE_RACE_ATTEMPTS: usize = 8;
+
 pub(crate) struct ConfinedDir(OwnedFd);
 
 impl ConfinedDir {
@@ -53,6 +55,18 @@ impl ConfinedDir {
         )?))
     }
 
+    fn create_or_open(&self, name: &OsStr, flags: OFlags, attempts: usize) -> io::Result<OwnedFd> {
+        let mut attempts_left = attempts;
+        loop {
+            match openat(&self.0, name, flags, Mode::RUSR | Mode::WUSR) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound && attempts_left > 1 => {
+                    attempts_left -= 1;
+                }
+                result => return Ok(result?),
+            }
+        }
+    }
+
     pub(crate) fn open_private_file(&self, name: &OsStr, append: bool) -> io::Result<File> {
         self.reject_unsafe_target(name)?;
         let mut flags =
@@ -62,7 +76,8 @@ impl ConfinedDir {
         } else {
             OFlags::TRUNC
         };
-        let descriptor = openat(&self.0, name, flags, Mode::RUSR | Mode::WUSR)?;
+        let attempts = if append { CREATE_RACE_ATTEMPTS } else { 1 };
+        let descriptor = self.create_or_open(name, flags, attempts)?;
         let metadata = fstat(&descriptor)?;
         if !FileType::from_raw_mode(metadata.st_mode).is_file() {
             return Err(io::Error::other(format!(
