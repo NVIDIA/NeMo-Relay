@@ -8,8 +8,6 @@ async fn daemon_fixture(
     worker_status: axum::http::StatusCode,
     workers: serde_json::Value,
 ) -> (String, tokio::task::JoinHandle<()>) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
     let version = version.to_owned();
     let app = axum::Router::new()
         .route("/healthz", axum::routing::get(move || {
@@ -22,6 +20,12 @@ async fn daemon_fixture(
             let workers = workers.clone();
             async move { (worker_status, axum::Json(workers)) }
         }));
+    serve_daemon_app(app).await
+}
+
+async fn serve_daemon_app(app: axum::Router) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (address, server)
 }
@@ -138,4 +142,177 @@ async fn offline_skips_daemon_network_probes() {
     let checks = collect_checks("http://127.0.0.1:1", DoctorProbeMode::Offline).await;
     assert_eq!(checks[0].status, Status::Info);
     assert!(checks[0].details.contains("skipped"));
+}
+
+fn raw_status_body(body: Vec<u8>, chunked: bool) -> axum::body::Body {
+    if chunked {
+        let chunks = body
+            .chunks(1024)
+            .map(|chunk| Ok::<_, std::convert::Infallible>(bytes::Bytes::copy_from_slice(chunk)))
+            .collect::<Vec<_>>();
+        axum::body::Body::from_stream(futures_util::stream::iter(chunks))
+    } else {
+        axum::body::Body::from(body)
+    }
+}
+
+async fn raw_daemon_fixture(
+    health: Vec<u8>,
+    workers: Vec<u8>,
+    chunked: bool,
+) -> (String, tokio::task::JoinHandle<()>) {
+    let app = axum::Router::new()
+        .route(
+            "/healthz",
+            axum::routing::get(move || {
+                let body = raw_status_body(health.clone(), chunked);
+                async move { body }
+            }),
+        )
+        .route(
+            "/_nemo_relay/v1/workers/status",
+            axum::routing::get(move || {
+                let body = raw_status_body(workers.clone(), chunked);
+                async move { body }
+            }),
+        );
+    serve_daemon_app(app).await
+}
+
+fn healthy_body() -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({
+        "service": "nemo-relay-daemon", "version": env!("CARGO_PKG_VERSION"), "instance_id": "daemon"
+    })).unwrap()
+}
+
+fn empty_workers_body() -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({"instance_id": "daemon", "workers": []})).unwrap()
+}
+
+#[tokio::test]
+async fn health_response_limit_rejects_declared_and_chunked_oversized_bodies() {
+    for chunked in [false, true] {
+        let mut health = healthy_body();
+        health.resize(MAX_HEALTH_RESPONSE_BYTES + 1, b' ');
+        let (address, server) = raw_daemon_fixture(health, empty_workers_body(), chunked).await;
+        let checks = collect_checks(&address, DoctorProbeMode::Live).await;
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0].status, Status::Warn);
+        assert!(
+            checks[0]
+                .details
+                .contains(&format!("{MAX_HEALTH_RESPONSE_BYTES}-byte limit"))
+        );
+        server.abort();
+    }
+}
+
+#[tokio::test]
+async fn worker_response_limit_preserves_the_daemon_check() {
+    for chunked in [false, true] {
+        let mut workers = empty_workers_body();
+        workers.resize(MAX_WORKER_RESPONSE_BYTES + 1, b' ');
+        let (address, server) = raw_daemon_fixture(healthy_body(), workers, chunked).await;
+        let checks = collect_checks(&address, DoctorProbeMode::Live).await;
+        assert_eq!(checks.len(), 2);
+        assert_eq!(checks[0].name, "Daemon version");
+        assert_eq!(checks[0].status, Status::Pass);
+        assert_eq!(checks[1].name, "Worker versions");
+        assert_eq!(checks[1].status, Status::Warn);
+        assert!(
+            checks[1]
+                .details
+                .contains(&format!("{MAX_WORKER_RESPONSE_BYTES}-byte limit"))
+        );
+        server.abort();
+    }
+}
+
+#[tokio::test]
+async fn response_limits_accept_exactly_sized_json_bodies() {
+    for chunked in [false, true] {
+        let mut health = healthy_body();
+        health.resize(MAX_HEALTH_RESPONSE_BYTES, b' ');
+        let mut workers = empty_workers_body();
+        workers.resize(MAX_WORKER_RESPONSE_BYTES, b' ');
+        let (address, server) = raw_daemon_fixture(health, workers, chunked).await;
+        let checks = collect_checks(&address, DoctorProbeMode::Live).await;
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0].status, Status::Pass);
+        server.abort();
+    }
+}
+
+#[tokio::test]
+async fn chunked_response_over_limit_does_not_wait_for_the_response_to_end() {
+    use futures_util::StreamExt;
+    let app = axum::Router::new().route(
+        "/healthz",
+        axum::routing::get(|| async {
+            let first = futures_util::stream::once(async {
+                Ok::<_, std::convert::Infallible>(bytes::Bytes::from(vec![
+                    b' ';
+                    MAX_HEALTH_RESPONSE_BYTES
+                        + 1
+                ]))
+            });
+            axum::body::Body::from_stream(first.chain(futures_util::stream::pending()))
+        }),
+    );
+    let (address, server) = serve_daemon_app(app).await;
+    let checks = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        collect_checks(&address, DoctorProbeMode::Live),
+    )
+    .await
+    .expect("oversized response must be rejected without waiting for EOF");
+    assert_eq!(checks[0].status, Status::Warn);
+    assert!(
+        checks[0]
+            .details
+            .contains(&format!("{MAX_HEALTH_RESPONSE_BYTES}-byte limit"))
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn worker_checks_are_capped_and_incomplete_results_warn() {
+    for count in [MAX_WORKER_CHECKS, MAX_WORKER_CHECKS + 1] {
+        let workers = (0..count).map(|index| serde_json::json!({
+            "worker_id": format!("worker-{index}"), "binary_version": env!("CARGO_PKG_VERSION")
+        })).collect::<Vec<_>>();
+        let (address, server) = daemon_fixture(
+            env!("CARGO_PKG_VERSION"),
+            axum::http::StatusCode::OK,
+            serde_json::json!({"instance_id": "daemon", "workers": workers}),
+        )
+        .await;
+        let checks = collect_checks(&address, DoctorProbeMode::Live).await;
+        assert_eq!(
+            checks
+                .iter()
+                .filter(|check| check.name == "Worker version")
+                .count(),
+            MAX_WORKER_CHECKS
+        );
+        if count > MAX_WORKER_CHECKS {
+            assert_eq!(checks.len(), MAX_WORKER_CHECKS + 2);
+            let warning = checks.last().unwrap();
+            assert_eq!(warning.status, Status::Warn);
+            assert!(
+                warning
+                    .details
+                    .contains(&format!("first {MAX_WORKER_CHECKS} of {count}"))
+            );
+            assert!(
+                warning
+                    .details
+                    .contains("remaining workers were not checked")
+            );
+        } else {
+            assert_eq!(checks.len(), MAX_WORKER_CHECKS + 1);
+            assert!(checks.iter().all(|check| check.status == Status::Pass));
+        }
+        server.abort();
+    }
 }
