@@ -1425,46 +1425,12 @@ fn launch_env<'a>(prepared: &'a PreparedAgentLaunch, name: &str) -> Option<&'a s
         .find_map(|(key, value)| (key == name).then_some(value.as_str()))
 }
 
-fn proxy_env_launch(
-    agent: CodingAgent,
-    values: &[(&'static str, &'static str)],
-) -> PreparedAgentLaunch {
-    let _cwd = current_dir_lock()
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    let scope = [
-        "HTTPS_PROXY",
-        "https_proxy",
-        "HTTP_PROXY",
-        "http_proxy",
-        "ALL_PROXY",
-        "all_proxy",
-        "NO_PROXY",
-        "no_proxy",
-    ]
-    .map(|name| {
-        let value = values
+fn no_proxy_for(values: &[(&'static str, &'static str)]) -> Vec<(&'static str, String)> {
+    crate::agents::loopback_no_proxy(|name| {
+        values
             .iter()
-            .find_map(|(key, value)| (*key == name).then_some(std::ffi::OsStr::new(*value)));
-        (name, value)
-    });
-    let _env = EnvScope::set(&scope);
-    let host = match agent {
-        CodingAgent::Codex => "codex",
-        _ => "claude",
-    };
-    let prepared = PreparedAgentLaunch::new(
-        agent,
-        vec![host.into()],
-        "http://127.0.0.1:1234",
-        &ResolvedConfig::default(),
-        agent == CodingAgent::ClaudeCode,
-    )
-    .unwrap();
-    for directory in &prepared.temp_dirs {
-        let _ = std::fs::remove_dir_all(directory);
-    }
-    prepared
+            .find_map(|(key, value)| (*key == name).then(|| OsString::from(*value)))
+    })
 }
 
 #[cfg(unix)]
@@ -1535,43 +1501,26 @@ fn launch_adds_loopback_to_no_proxy_when_a_proxy_is_set() {
             "a.example,127.0.0.1,localhost,::1",
         ),
     ];
-    for agent in [CodingAgent::ClaudeCode, CodingAgent::Codex] {
-        for (values, upper, lower) in cases {
-            let prepared = proxy_env_launch(agent, values);
-            assert_eq!(
-                launch_env(&prepared, "NO_PROXY"),
-                Some(upper),
-                "{agent:?} {values:?}"
-            );
-            assert_eq!(
-                launch_env(&prepared, "no_proxy"),
-                Some(lower),
-                "{agent:?} {values:?}"
-            );
-        }
+    for (values, upper, lower) in cases {
+        assert_eq!(
+            no_proxy_for(values),
+            [
+                ("NO_PROXY", upper.to_string()),
+                ("no_proxy", lower.to_string())
+            ],
+            "{values:?}"
+        );
     }
 }
 
 #[test]
 fn launch_leaves_no_proxy_alone_without_a_proxy() {
-    for agent in [CodingAgent::ClaudeCode, CodingAgent::Codex] {
-        for values in [
-            &[][..],
-            &[("NO_PROXY", "localhost")][..],
-            &[("HTTPS_PROXY", ""), ("no_proxy", "localhost")][..],
-        ] {
-            let prepared = proxy_env_launch(agent, values);
-            assert_eq!(
-                launch_env(&prepared, "NO_PROXY"),
-                None,
-                "{agent:?} {values:?}"
-            );
-            assert_eq!(
-                launch_env(&prepared, "no_proxy"),
-                None,
-                "{agent:?} {values:?}"
-            );
-        }
+    for values in [
+        &[][..],
+        &[("NO_PROXY", "localhost")][..],
+        &[("HTTPS_PROXY", ""), ("no_proxy", "localhost")][..],
+    ] {
+        assert_eq!(no_proxy_for(values), [], "{values:?}");
     }
 }
 

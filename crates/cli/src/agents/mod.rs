@@ -509,27 +509,37 @@ const NO_PROXY_ENV: [&str; 2] = ["NO_PROXY", "no_proxy"];
 const LOOPBACK_NO_PROXY: [&str; 3] = ["127.0.0.1", "localhost", "::1"];
 
 fn bypass_proxy_for_loopback(launch: &mut crate::process::PreparedAgentLaunch) {
+    for (name, value) in loopback_no_proxy(|name| std::env::var_os(name)) {
+        launch.set_secret_env(name, value);
+    }
+}
+
+pub(crate) fn loopback_no_proxy(
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Vec<(&'static str, String)> {
     let proxied = PROXY_ENV
         .into_iter()
-        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
+        .any(|name| var(name).is_some_and(|value| !value.is_empty()));
     if !proxied {
-        return;
+        return Vec::new();
     }
-    let inherited = NO_PROXY_ENV.map(std::env::var_os);
+    let inherited = NO_PROXY_ENV.map(&var);
     if inherited
         .iter()
         .flatten()
         .any(|value| value.to_str().is_none())
     {
-        return;
+        return Vec::new();
     }
     let fallback = inherited.iter().flatten().next().cloned();
-    for (name, value) in NO_PROXY_ENV.into_iter().zip(inherited) {
-        let current = value.or_else(|| fallback.clone()).unwrap_or_default();
-        let extended = with_loopback_no_proxy(&current.to_string_lossy());
-        launch.env.retain(|(existing, _)| existing != name);
-        launch.env.push((name.into(), extended));
-    }
+    NO_PROXY_ENV
+        .into_iter()
+        .zip(inherited)
+        .map(|(name, value)| {
+            let current = value.or_else(|| fallback.clone()).unwrap_or_default();
+            (name, with_loopback_no_proxy(&current.to_string_lossy()))
+        })
+        .collect()
 }
 
 fn with_loopback_no_proxy(value: &str) -> String {
