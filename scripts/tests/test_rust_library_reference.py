@@ -33,6 +33,49 @@ class RustReferenceTests(unittest.TestCase):
         self.assertIn("## Methods from Deref &lt;Target = Event &gt;", rendered)
         self.assertNotIn("<Target", rendered)
 
+    def test_signatures_are_markdown_code_with_type_links(self) -> None:
+        from markdown_it import MarkdownIt
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source = root / "struct.Sample.html"
+            target = root / "struct.Event.html"
+            source.write_text(
+                '<main id="main-content">'
+                '<pre class="item-decl"><code>pub struct Sample&lt;T&gt; {\n'
+                '    pub event: <a href="struct.Event.html">Event</a>,\n'
+                "}<button>Copy</button></code></pre>"
+                '<h3 class="code-header">impl&lt;T&gt; Sample&lt;T&gt;</h3>'
+                '<h4 class="code-header">pub async fn '
+                '<a class="fn" href="#method.get">get</a>(&amp;self, value: &amp;str) '
+                '-&gt; Result&lt;<a href="struct.Event.html">Event</a>, '
+                '<a href="https://doc.rust-lang.org/std/io/struct.Error.html">Error</a>&gt;'
+                '<a class="src" href="../src/sample.rs.html">Source</a></h4>'
+                "</main>",
+                encoding="utf-8",
+            )
+            page = REFERENCE.Page(source, root / "sample.mdx", "/sample", "sample", "sample")
+            event = REFERENCE.Page(target, root / "event.mdx", "/event", "sample", "sample")
+            rendered = REFERENCE._render_page(page, {source: page, target: event}, 1)
+
+        signatures = [
+            token.content.rstrip()
+            for token in MarkdownIt().parse(rendered)
+            if token.type == "fence" and token.info == "rust"
+        ]
+        self.assertEqual(
+            signatures,
+            [
+                "pub struct Sample<T> {\n    pub event: Event,\n}",
+                "impl<T> Sample<T>",
+                "pub async fn get(&self, value: &str) -> Result<Event, Error>",
+            ],
+        )
+        self.assertIn("[Event](/event)", rendered)
+        self.assertIn("[Error](https://doc.rust-lang.org/std/io/struct.Error.html)", rendered)
+        self.assertNotIn("dangerouslySetInnerHTML", rendered)
+        self.assertNotIn("Source", rendered)
+
     def test_only_symbol_pages_linked_by_their_parent_are_noindexed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -94,6 +94,20 @@ entry points change. The `agents` settings in `docs.yml` select this file and
 provide the page directive; Fern also supplies product and version context.
 The existing versioned Overview remains the documentation entrance.
 
+### Rust Signatures in Markdown Exports
+
+`scripts/docs/generate_rust_library_reference.py` emits Rust declarations and
+implementation and method signatures as fenced `rust` code blocks. Type links
+appear immediately below each signature because code fences do not support
+clickable links.
+
+Previously, linked signatures used a self-closing `<code>` element with the
+signature HTML stored in a React `dangerouslySetInnerHTML` prop. The website
+could render that HTML, but Fern's `.md` export omitted the signatures: the
+text was in a JavaScript prop rather than Markdown content. Native code fences
+keep the signature text available to Markdown readers and agents without
+requiring React execution. Keep API content in Markdown rather than JSX props.
+
 ### Checks
 
 Run the normal docs check from the repository root:
