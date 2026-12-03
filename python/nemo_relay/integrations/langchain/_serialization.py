@@ -297,6 +297,13 @@ class LangChainCodec(LlmCodec):
         return all(message.get(key) == original_message.get(key) for key in ("role", "content", "tool_call_id"))
 
     @classmethod
+    def _message_matches_with_tool_calls(cls, message: dict[str, Any], original_message: dict[str, Any]) -> bool:
+        """Return whether two messages also request the same tool calls."""
+        return cls._message_content_matches(message, original_message) and (message.get("tool_calls") or []) == (
+            original_message.get("tool_calls") or []
+        )
+
+    @classmethod
     def _original_messages_for_annotated(
         cls,
         messages: list[dict[str, Any]],
@@ -306,8 +313,25 @@ class LangChainCodec(LlmCodec):
         matches: list[BaseMessage | None] = [None] * len(messages)
         matched_original_indexes: set[int] = set()
 
+        for index, message in enumerate(messages):
+            identical_original_indexes = [
+                original_index
+                for original_index, (original_annotated_message, _) in enumerate(original_messages)
+                if cls._message_matches_with_tool_calls(message, original_annotated_message)
+            ]
+            identical_message_count = sum(
+                1 for candidate in messages if cls._message_matches_with_tool_calls(candidate, message)
+            )
+            if len(identical_original_indexes) != 1 or identical_message_count != 1:
+                continue
+            original_index = identical_original_indexes[0]
+            matches[index] = original_messages[original_index][1]
+            matched_original_indexes.add(original_index)
+
         if len(messages) == len(original_messages):
             for index, message in enumerate(messages):
+                if matches[index] is not None or index in matched_original_indexes:
+                    continue
                 original_annotated_message, original_langchain_message = original_messages[index]
                 if cls._message_content_matches(message, original_annotated_message):
                     matches[index] = original_langchain_message
