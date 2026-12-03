@@ -886,7 +886,7 @@ impl callable::JsCall for ScopedJsonCall {
 
     fn args(self, env: &Env) -> napi::Result<JsArgs2> {
         Ok(FnArgs::from((
-            js_value(env, self.value)?,
+            js_value(env, Json(self.value))?,
             self.scope.into_js(env)?,
         )))
     }
@@ -1650,7 +1650,7 @@ pub fn test_closed_promise_aware_call<'env>(
             };
             promise_aware.call(invocation).await.map_err(Error::from)
         },
-        js_value,
+        crate::convert::json_js_value,
     )
 }
 
@@ -1828,7 +1828,7 @@ pub fn with_scope<'env>(
                 }
             }
         }),
-        js_value,
+        crate::convert::json_js_value,
     )
 }
 
@@ -2356,7 +2356,7 @@ fn execute_llm_call<'env>(
                 .await
                 .map_err(Error::from)
         }),
-        js_value,
+        crate::convert::json_js_value,
     )
 }
 
@@ -3248,7 +3248,7 @@ pub fn tool_request_intercepts<'env>(
                 .await
                 .map_err(Error::from)
         }),
-        js_value,
+        crate::convert::json_js_value,
     )
 }
 
@@ -3306,7 +3306,7 @@ pub fn llm_request_intercepts<'env>(
                 })
                 .map_err(Error::from)
         }),
-        js_value,
+        crate::convert::json_js_value,
     )
 }
 
