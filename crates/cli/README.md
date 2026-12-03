@@ -50,8 +50,8 @@ The CLI provides these capabilities:
 - **Agent shortcuts**: `nemo-relay claude` and `nemo-relay codex` start
   observed agent runs.
 - **Configuration inspection**: `nemo-relay config show --origin` shows the settings
-  Relay uses and where each value comes from. It hides credential values. Settings
-  written directly in the system file take priority over environment variables
+  Relay uses and where each value comes from. It hides credential values and URL
+  paths. Settings written directly in the system file take priority over environment variables
   and CLI flags.
 - **Config-driven launch**: `nemo-relay run` resolves config, environment, and
   CLI overrides for deterministic non-interactive use.

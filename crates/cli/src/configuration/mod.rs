@@ -1847,7 +1847,10 @@ pub(crate) fn direct_system_config() -> Result<toml::Value, CliError> {
 }
 
 // System credentials must not inherit a destination controlled by a lower file layer.
-fn validate_system_credential_destinations(system: &toml::Value) -> Result<(), CliError> {
+fn validate_system_credential_destinations(
+    system: &toml::Value,
+    path: &Path,
+) -> Result<(), CliError> {
     if let Some(upstream) = system.get("upstream").and_then(toml::Value::as_table) {
         for provider in ["openai", "anthropic"] {
             let has_credential = ["api_key", "auth_header", "api_key_helper", "oidc"]
@@ -1855,7 +1858,8 @@ fn validate_system_credential_destinations(system: &toml::Value) -> Result<(), C
                 .any(|field| upstream.contains_key(&format!("{provider}_{field}")));
             if has_credential && !upstream.contains_key(&format!("{provider}_base_url")) {
                 return Err(CliError::Config(format!(
-                    "system upstream.{provider} credentials require upstream.{provider}_base_url written directly in the system file"
+                    "system upstream.{provider} credentials require upstream.{provider}_base_url written directly in the system file {}. Ask the administrator to add the URL or remove these credentials",
+                    path.display()
                 )));
             }
         }
@@ -1905,7 +1909,7 @@ fn read_shared_documents_for_startup(
         let origin = inspection::file_origin(&path, required);
         if origin.is_system() {
             system = presets::explicit_layer(parsed.clone())?;
-            validate_system_credential_destinations(&system)?;
+            validate_system_credential_destinations(&system, &path)?;
         }
         layers.push((parsed, origin));
     }

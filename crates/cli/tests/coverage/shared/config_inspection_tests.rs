@@ -396,6 +396,8 @@ fn config_inspection_system_credentials_require_a_system_destination() {
             .to_string();
         assert!(error.contains("upstream.openai_base_url written directly in the system file"));
         assert!(!error.contains("dummy-key"));
+        assert!(error.contains(system.join("config.toml").to_str().unwrap()));
+        assert!(error.contains("Ask the administrator to add the URL or remove these credentials"));
         assert!(resolve_server_config(&overrides).is_err());
         assert!(resolve_run_config(&run, Some(&overrides)).is_err());
         fs::write(system.join("config.toml"), format!("[upstream]\nopenai_base_url='https://system.example/openai'\nanthropic_{suffix}={value}\n")).unwrap();

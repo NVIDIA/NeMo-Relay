@@ -263,6 +263,26 @@ pub(crate) fn execute(command: &ConfigShowCommand, cli: &Cli) -> Result<ExitCode
     Ok(ExitCode::SUCCESS)
 }
 
+fn display_value(setting: &inspection::Setting) -> serde_json::Value {
+    if matches!(
+        setting.setting.as_str(),
+        "upstream.openai_base_url"
+            | "upstream.anthropic_base_url"
+            | "upstream.chatgpt_codex_base_url"
+    ) && let Some(value) = setting.value.as_str()
+    {
+        return match reqwest::Url::parse(value) {
+            Ok(url) if url.path() == "/" => setting.value.clone(),
+            Ok(url) => serde_json::Value::String(format!(
+                "{}/<redacted>",
+                url.origin().ascii_serialization()
+            )),
+            Err(_) => serde_json::Value::String("<redacted>".into()),
+        };
+    }
+    setting.value.clone()
+}
+
 fn render(report: &inspection::Inspection, origin: bool, json: bool) -> Result<String, CliError> {
     if json {
         let values: Vec<_> = report
@@ -270,9 +290,9 @@ fn render(report: &inspection::Inspection, origin: bool, json: bool) -> Result<S
             .values()
             .map(|setting| {
                 if origin {
-                    serde_json::json!(setting)
+                    serde_json::json!({"setting": setting.setting, "value": display_value(setting), "origin": setting.origin})
                 } else {
-                    serde_json::json!({"setting": setting.setting, "value": setting.value})
+                    serde_json::json!({"setting": setting.setting, "value": display_value(setting)})
                 }
             })
             .collect();
@@ -286,10 +306,12 @@ fn render(report: &inspection::Inspection, origin: bool, json: bool) -> Result<S
             if origin {
                 format!(
                     "{} = {}  # {}",
-                    setting.setting, setting.value, setting.origin
+                    setting.setting,
+                    display_value(setting),
+                    setting.origin
                 )
             } else {
-                format!("{} = {}", setting.setting, setting.value)
+                format!("{} = {}", setting.setting, display_value(setting))
             }
         })
         .collect::<Vec<_>>()

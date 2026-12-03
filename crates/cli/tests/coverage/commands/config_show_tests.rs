@@ -290,10 +290,22 @@ fn config_show_separate_logging_replaces_personal_fields_but_keeps_system_sinks(
             has_system_sink
         );
         if has_system_sink {
-            let origins = serde_json::to_string(&report.settings["logging.sinks"].origin).unwrap();
-            assert!(!origins.contains(personal.to_str().unwrap()));
-            assert!(origins.contains(selected.to_str().unwrap()));
-            assert!(origins.contains(system.join("config.toml").to_str().unwrap()));
+            assert_eq!(
+                report.settings["logging.sinks"].origin,
+                Origin::Merged {
+                    sources: vec![
+                        Origin::LoggingFile {
+                            path: selected.clone(),
+                            selection: Box::new(Origin::Flag {
+                                name: "--log-config-path".into()
+                            })
+                        },
+                        Origin::SystemFile {
+                            path: system.join("config.toml")
+                        },
+                    ],
+                }
+            );
         }
     }
 }
@@ -483,10 +495,29 @@ fn config_show_daemon_logging_matches_selected_logger_and_system_policy() {
         for (key, value) in inspection::logging_values(&logging) {
             assert_eq!(report.settings[&format!("daemon.{key}")].value, value);
         }
-        let origin =
-            serde_json::to_string(&report.settings["daemon.logging.sinks"].origin).unwrap();
-        assert!(origin.contains(selected.to_str().unwrap()));
-        assert!(origin.contains(system.join("config.toml").to_str().unwrap()));
+        let selection = if environment {
+            Origin::Environment {
+                variable: "NEMO_RELAY_LOG_CONFIG_PATH".into(),
+            }
+        } else {
+            Origin::Flag {
+                name: "--log-config-path".into(),
+            }
+        };
+        assert_eq!(
+            report.settings["daemon.logging.sinks"].origin,
+            Origin::Merged {
+                sources: vec![
+                    Origin::LoggingFile {
+                        path: selected.clone(),
+                        selection: Box::new(selection)
+                    },
+                    Origin::SystemFile {
+                        path: system.join("config.toml")
+                    },
+                ],
+            }
+        );
     }
 }
 
@@ -554,6 +585,75 @@ fn config_show_selected_logging_uses_one_snapshot_for_both_views() {
                 report.settings[&format!("{prefix}.level")].origin,
                 Origin::LoggingFile { .. }
             ));
+        }
+    }
+}
+
+#[test]
+fn config_show_hides_provider_url_paths_in_every_output_format() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("config.toml");
+    let _env = EnvScope::set(&[
+        (
+            "NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG",
+            Some(std::ffi::OsStr::new("1")),
+        ),
+        ("NEMO_RELAY_OPENAI_BASE_URL", None),
+        ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        ("NEMO_RELAY_CHATGPT_CODEX_BASE_URL", None),
+        ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+        ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+        ("OPENAI_API_KEY", None),
+        ("ANTHROPIC_API_KEY", None),
+        ("NEMO_RELAY_LOG_CONFIG_PATH", None),
+        ("NEMO_RELAY_LOG", None),
+        ("NEMO_RELAY_LOG_STDERR", None),
+        ("NEMO_RELAY_LOG_STDERR_FORMAT", None),
+    ]);
+    for url in [
+        "https://gateway.example:8443/opaque-path-canary",
+        "http://127.0.0.1:4040/v1/nemo-relay/hmac-sha256:capability-canary",
+        "https://gateway.example/encoded%2Fpath-canary",
+    ] {
+        std::fs::write(&file, format!("[upstream]\nopenai_base_url={url:?}\nanthropic_base_url={url:?}\nchatgpt_codex_base_url={url:?}\n")).unwrap();
+        let parsed = cli(&[
+            "nemo-relay",
+            "--config",
+            file.to_str().unwrap(),
+            "config",
+            "show",
+        ]);
+        let report = collect(&parsed).unwrap();
+        assert_eq!(report.settings["upstream.openai_base_url"].value, url);
+        for origin in [false, true] {
+            for json in [false, true] {
+                let output = render(&report, origin, json).unwrap();
+                assert!(!output.contains("canary"));
+                assert!(output.contains("<redacted>"));
+                assert!(
+                    output.contains(
+                        reqwest::Url::parse(url)
+                            .unwrap()
+                            .origin()
+                            .ascii_serialization()
+                            .as_str()
+                    )
+                );
+                if json {
+                    let rows: serde_json::Value = serde_json::from_str(&output).unwrap();
+                    let urls: Vec<_> = rows
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|row| row["setting"].as_str().unwrap().ends_with("_base_url"))
+                        .collect();
+                    assert_eq!(urls.len(), 3);
+                    assert!(
+                        urls.iter()
+                            .all(|row| row["value"].as_str().unwrap().ends_with("/<redacted>"))
+                    );
+                }
+            }
         }
     }
 }

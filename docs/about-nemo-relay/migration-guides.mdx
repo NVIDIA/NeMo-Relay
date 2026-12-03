@@ -46,6 +46,11 @@ need to change those settings, ask the administrator to move the values to a
 user file or a preset. Keep required settings directly in the system file.
 Remove environment variables and flags that no longer apply.
 
+An incomplete system credential pair blocks normal startup, even when the
+launch uses the other provider. Ask the administrator to add the matching URL
+or remove the credentials from the system file. A user file, environment
+variable, or CLI flag cannot repair the pair.
+
 Keep each provider URL and its credentials together. For system credentials,
 write both directly in the system file. If an environment URL is
 blocked by system settings, remove that URL override. Only supply environment
@@ -59,7 +64,8 @@ nemo-relay config show --origin
 ```
 
 Check the source of each provider URL, credential, gateway limit, logging
-setting, and diagnostic setting. Credential values appear as `<redacted>`.
+setting, and diagnostic setting. Credential values and URL paths appear as
+`<redacted>`. Check the source file locally to confirm the full provider URL.
 The command doesn't start a gateway or run credential helpers. Restart the
 service and confirm that it uses the expected destinations and log files.
 Refer to [Inspect Effective Settings](/nemo-relay-cli/configuration#inspect-effective-settings).
