@@ -1,0 +1,245 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+use crate::commands::root::Cli;
+use crate::configuration::inspection::{self, Origin};
+use crate::error::CliError;
+use clap::Args;
+use std::process::ExitCode;
+
+#[derive(Debug, Clone, Args)]
+pub(crate) struct ConfigShowCommand {
+    /// Include the source of each effective setting.
+    #[arg(long)]
+    pub(crate) origin: bool,
+    /// Print settings as JSON (origins are included with --origin).
+    #[arg(long)]
+    pub(crate) json: bool,
+}
+
+fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
+    let mut report = inspection::inspect(
+        &cli.server.to_runtime(),
+        &cli.server.setting_sources,
+        cli.logging.config_path.is_some()
+            || std::env::var_os("NEMO_RELAY_LOG_CONFIG_PATH").is_some(),
+    )?;
+    let logging_file = cli
+        .logging
+        .config_path
+        .clone()
+        .map(|path| {
+            (
+                path,
+                Origin::Flag {
+                    name: "--log-config-path".into(),
+                },
+            )
+        })
+        .or_else(|| {
+            std::env::var_os("NEMO_RELAY_LOG_CONFIG_PATH").map(|path| {
+                (
+                    std::path::PathBuf::from(path),
+                    Origin::Environment {
+                        variable: "NEMO_RELAY_LOG_CONFIG_PATH".into(),
+                    },
+                )
+            })
+        });
+    let selected_document = logging_file
+        .as_ref()
+        .map(|(path, _)| {
+            let raw = std::fs::read_to_string(path).map_err(|_| {
+                CliError::Config(format!(
+                    "could not read logging configuration {}",
+                    path.display()
+                ))
+            })?;
+            crate::configuration::parse_shared_document(&raw, path)
+        })
+        .transpose()?;
+    let mut logging = cli
+        .logging
+        .resolve_with_base(|| {
+            crate::configuration::resolve_logging_from_document(&report.document, &["logging"])
+        })
+        .map_err(|_| {
+            CliError::Config("invalid logging configuration; check field names and types".into())
+        })?;
+    inspection::enforce_system_logging_document(&mut logging, &report.system_document, "logging")
+        .map_err(|_| {
+        CliError::Config("invalid system logging configuration; check field names and types".into())
+    })?;
+    let logging_values = inspection::logging_values(&logging);
+    if let Some((path, selection)) = logging_file {
+        // The same selected document supplies its source metadata and syntax errors.
+        let document = selected_document.expect("selected logging file was parsed");
+        for key in logging_values.keys() {
+            let field = key.strip_prefix("logging.").unwrap_or(key);
+            let source = if document
+                .get("logging")
+                .and_then(|value| value.get(field))
+                .is_some()
+            {
+                Origin::LoggingFile {
+                    path: path.clone(),
+                    selection: Box::new(selection.clone()),
+                }
+            } else {
+                Origin::Default
+            };
+            let policy = report
+                .system_document
+                .get("logging")
+                .and_then(|value| value.get(field));
+            let source = if let Some(policy) = policy {
+                let system = Origin::SystemFile {
+                    path: crate::configuration::system_config_dir().join("config.toml"),
+                };
+                if field == "sinks" && policy.as_array().is_some_and(Vec::is_empty) {
+                    source
+                } else if field == "sinks"
+                    && document
+                        .get("logging")
+                        .and_then(|value| value.get("sinks"))
+                        .and_then(toml::Value::as_array)
+                        .is_some_and(|sinks| !sinks.is_empty())
+                {
+                    Origin::Merged {
+                        sources: vec![source, system],
+                    }
+                } else {
+                    system
+                }
+            } else {
+                source
+            };
+            report.origins.insert(key.clone(), source);
+        }
+    }
+    for (key, variable, flag) in [
+        (
+            "logging.level",
+            "NEMO_RELAY_LOG",
+            cli.logging.level.is_some().then_some("--log-level"),
+        ),
+        ("logging.stderr_enabled", "NEMO_RELAY_LOG_STDERR", None),
+        (
+            "logging.stderr_format",
+            "NEMO_RELAY_LOG_STDERR_FORMAT",
+            cli.logging
+                .stderr_format
+                .is_some()
+                .then_some("--log-stderr-format"),
+        ),
+    ] {
+        if report.origins.get(key).is_some_and(Origin::is_system) {
+            continue;
+        }
+        if cli.logging.config_path.is_none() && std::env::var_os(variable).is_some() {
+            report.origins.insert(
+                key.into(),
+                Origin::Environment {
+                    variable: variable.into(),
+                },
+            );
+        }
+        if let Some(name) = flag {
+            report
+                .origins
+                .insert(key.into(), Origin::Flag { name: name.into() });
+        }
+    }
+    for (key, value) in logging_values {
+        report.insert(&key, value);
+    }
+    for (key, value) in [
+        ("diagnostics.enabled", cli.diagnostics),
+        ("diagnostics.http_read", cli.diagnostics_http),
+    ] {
+        if !report.origins.get(key).is_some_and(Origin::is_system)
+            && let Some(value) = value
+        {
+            report.insert(key, serde_json::json!(value));
+        }
+    }
+    // Daemon-only sections use their own defaults, not user-process logging defaults.
+    let daemon_logging = crate::configuration::resolve_logging_from_document(
+        &report.document,
+        &["daemon", "logging"],
+    )
+    .map_err(|_| {
+        CliError::Config("invalid daemon logging configuration; check field names and types".into())
+    })?;
+    for (key, value) in inspection::logging_values(&daemon_logging) {
+        report.insert(&format!("daemon.{key}"), value);
+    }
+    let collector: crate::daemon::diagnostics::CollectorConfig = report
+        .document
+        .get("daemon")
+        .and_then(|value| value.get("diagnostics"))
+        .cloned()
+        .map(toml::Value::try_into)
+        .transpose()
+        .map_err(|_| CliError::Config("invalid daemon diagnostics configuration".into()))?
+        .unwrap_or_default();
+    collector.validate()?;
+    report.insert(
+        "daemon.diagnostics.collect_workers",
+        serde_json::json!(collector.collect_workers),
+    );
+    report.insert(
+        "daemon.diagnostics.max_owned_bytes",
+        serde_json::json!(collector.max_owned_bytes),
+    );
+    Ok(report)
+}
+
+pub(crate) fn execute(command: &ConfigShowCommand, cli: &Cli) -> Result<ExitCode, CliError> {
+    let report = collect(cli)?;
+    if !report.unknown_keys.is_empty() {
+        crate::commands::print_warning(&format!(
+            "Unknown configuration keys ignored: {}",
+            report.unknown_keys.join(", ")
+        ));
+    }
+    println!("{}", render(&report, command.origin, command.json)?);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn render(report: &inspection::Inspection, origin: bool, json: bool) -> Result<String, CliError> {
+    if json {
+        let values: Vec<_> = report
+            .settings
+            .values()
+            .map(|setting| {
+                if origin {
+                    serde_json::json!(setting)
+                } else {
+                    serde_json::json!({"setting": setting.setting, "value": setting.value})
+                }
+            })
+            .collect();
+        return serde_json::to_string_pretty(&values)
+            .map_err(|_| CliError::Config("could not serialize effective configuration".into()));
+    }
+    Ok(report
+        .settings
+        .values()
+        .map(|setting| {
+            if origin {
+                format!(
+                    "{} = {}  # {}",
+                    setting.setting, setting.value, setting.origin
+                )
+            } else {
+                format!("{} = {}", setting.setting, setting.value)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+#[cfg(test)]
+#[path = "../../../tests/coverage/commands/config_show_tests.rs"]
+mod tests;

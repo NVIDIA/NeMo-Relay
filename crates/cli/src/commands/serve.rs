@@ -9,6 +9,8 @@ use clap::Args;
 #[derive(Debug, Clone, Default, Args)]
 pub(crate) struct ServerArgs {
     #[arg(skip)]
+    pub(crate) setting_sources: crate::configuration::inspection::Origins,
+    #[arg(skip)]
     pub(crate) prepared: Option<std::sync::Arc<crate::configuration::PreparedConfig>>,
     /// Path replacing the user config layer; system config still applies
     #[arg(long)]

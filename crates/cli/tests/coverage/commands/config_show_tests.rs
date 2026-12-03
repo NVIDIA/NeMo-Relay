@@ -1,0 +1,400 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+use super::*;
+use crate::test_support::EnvScope;
+use clap::{CommandFactory, FromArgMatches};
+
+fn cli(args: &[&str]) -> Cli {
+    let matches = Cli::command().try_get_matches_from(args).unwrap();
+    let mut cli = Cli::from_arg_matches(&matches).unwrap();
+    cli.record_setting_sources(&matches);
+    cli
+}
+
+#[test]
+fn config_show_distinguishes_equal_environment_and_flag_values_and_output_formats() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join("config.toml");
+    std::fs::write(&config, "[upstream]\nopenai_base_url = 'https://same.example/v1'\n[upstream.anthropic_api_key_helper]\ncommand = 'never-run-secret-command'\nargs = ['secret-argument']\n").unwrap();
+    let _environment = EnvScope::set(&[
+        (
+            "NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG",
+            Some(std::ffi::OsStr::new("1")),
+        ),
+        (
+            "NEMO_RELAY_OPENAI_BASE_URL",
+            Some(std::ffi::OsStr::new("https://same.example/v1")),
+        ),
+        ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+    ]);
+    let path = config.to_str().unwrap();
+    let environment = cli(&["nemo-relay", "--config", path, "config", "show", "--origin"]);
+    let report = collect(&environment).unwrap();
+    assert!(matches!(
+        report.settings["upstream.openai_base_url"].origin,
+        Origin::Environment { .. }
+    ));
+    let command_line = cli(&[
+        "nemo-relay",
+        "--config",
+        path,
+        "--openai-base-url",
+        "https://same.example/v1",
+        "config",
+        "show",
+        "--origin",
+        "--json",
+    ]);
+    let report = collect(&command_line).unwrap();
+    assert!(matches!(
+        report.settings["upstream.openai_base_url"].origin,
+        Origin::Flag { .. }
+    ));
+    for json in [false, true] {
+        let output = render(&report, true, json).unwrap();
+        assert!(!output.contains("never-run-secret-command"));
+        assert!(!output.contains("secret-argument"));
+        assert!(output.contains("<redacted>"));
+        assert!(output.contains("--openai-base-url"));
+    }
+    let values: serde_json::Value =
+        serde_json::from_str(&render(&report, false, true).unwrap()).unwrap();
+    assert!(
+        values
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|setting| setting.get("origin").is_none())
+    );
+}
+
+#[test]
+fn config_show_matches_system_logging_and_diagnostics_at_startup() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    std::fs::write(
+        system.join("config.toml"),
+        "[logging]\nlevel = 'warn'\n[diagnostics]\nenabled = false\nhttp_read = false\n",
+    )
+    .unwrap();
+    let config = directory.path().join("user.toml");
+    std::fs::write(
+        &config,
+        "[logging]\nlevel = 'info'\n[diagnostics]\nenabled = true\nhttp_read = true\n",
+    )
+    .unwrap();
+    let _environment = EnvScope::set(&[
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(system.as_os_str()),
+        ),
+        ("NEMO_RELAY_LOG", Some(std::ffi::OsStr::new("debug"))),
+        ("NEMO_RELAY_LOG_CONFIG_PATH", None),
+        ("NEMO_RELAY_DIAGNOSTICS", Some(std::ffi::OsStr::new("true"))),
+        (
+            "NEMO_RELAY_DIAGNOSTICS_HTTP",
+            Some(std::ffi::OsStr::new("true")),
+        ),
+    ]);
+    struct RestoreSystem(Option<std::path::PathBuf>);
+    impl Drop for RestoreSystem {
+        fn drop(&mut self) {
+            crate::configuration::set_test_system_config_dir(self.0.take());
+        }
+    }
+    let _restore = RestoreSystem(crate::configuration::set_test_system_config_dir(Some(
+        system,
+    )));
+    let inspection_cli = cli(&[
+        "nemo-relay",
+        "--config",
+        config.to_str().unwrap(),
+        "--log-level",
+        "trace",
+        "--diagnostics",
+        "--diagnostics-http",
+        "config",
+        "show",
+        "--origin",
+    ]);
+    let mut repair = inspection_cli.clone();
+    let diagnostic = crate::commands::prepare_diagnostic_configuration(&mut repair)
+        .unwrap()
+        .unwrap();
+    assert!(!diagnostic.enabled);
+    assert!(!diagnostic.http_read);
+    assert!(repair.server.prepared.is_none());
+    let mut startup = inspection_cli.clone();
+    startup.command = cli(&["nemo-relay", "doctor", "--offline"]).command;
+    let diagnostics = crate::commands::prepare_diagnostic_configuration(&mut startup)
+        .unwrap()
+        .unwrap();
+    assert!(!diagnostics.enabled);
+    assert!(!diagnostics.http_read);
+    let (logging, _) = crate::commands::resolve_command_logging_config(&startup).unwrap();
+    assert_eq!(logging.level, nemo_relay_logging::LogLevel::Warn);
+    let report = collect(&inspection_cli).unwrap();
+    assert_eq!(report.settings["logging.level"].value, "warn");
+    assert_eq!(report.settings["diagnostics.enabled"].value, false);
+    for key in [
+        "logging.level",
+        "diagnostics.enabled",
+        "diagnostics.http_read",
+    ] {
+        assert!(report.settings[key].origin.is_system());
+    }
+}
+
+#[test]
+fn config_show_hides_credentials_in_malformed_toml_errors() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("bad.toml");
+    std::fs::write(
+        &path,
+        "[upstream]\nopenai_api_key='redaction-canary' invalid\n",
+    )
+    .unwrap();
+    let _env = EnvScope::set(&[(
+        "NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG",
+        Some(std::ffi::OsStr::new("1")),
+    )]);
+    let inspection_cli = cli(&[
+        "nemo-relay",
+        "--config",
+        path.to_str().unwrap(),
+        "config",
+        "show",
+        "--json",
+    ]);
+    let error = match collect(&inspection_cli) {
+        Ok(_) => panic!("invalid TOML accepted"),
+        Err(error) => error.to_string(),
+    };
+    assert!(!error.contains("redaction-canary"));
+    assert!(error.contains(path.to_str().unwrap()));
+    assert!(error.contains("line 2, column"));
+    let valid = directory.path().join("valid.toml");
+    std::fs::write(&valid, "").unwrap();
+    let selected = cli(&[
+        "nemo-relay",
+        "--config",
+        valid.to_str().unwrap(),
+        "--log-config-path",
+        path.to_str().unwrap(),
+        "config",
+        "show",
+        "--json",
+    ]);
+    let error = match collect(&selected) {
+        Ok(_) => panic!("invalid logging TOML accepted"),
+        Err(error) => error.to_string(),
+    };
+    assert!(!error.contains("redaction-canary"));
+    assert!(error.contains(path.to_str().unwrap()));
+    assert!(error.contains("line 2, column"));
+}
+
+#[test]
+fn config_show_separate_logging_replaces_personal_fields_but_keeps_system_sinks() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    let personal = directory.path().join("personal.toml");
+    let selected = directory.path().join("selected.toml");
+    let personal_sink = directory.path().join("personal.jsonl");
+    let system_sink = directory.path().join("system.jsonl");
+    let selected_sink = directory.path().join("selected.jsonl");
+    std::fs::write(
+        &personal,
+        format!(
+            "[logging]\nlevel='invalid-personal-level'\n[[logging.sinks]]\npath={:?}\n",
+            personal_sink.to_str().unwrap()
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        &selected,
+        format!(
+            "[logging]\nlevel='warn'\n[[logging.sinks]]\npath={:?}\nformat='human'\n",
+            selected_sink.to_str().unwrap()
+        ),
+    )
+    .unwrap();
+    let _env = EnvScope::set(&[
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(system.as_os_str()),
+        ),
+        ("NEMO_RELAY_LOG_CONFIG_PATH", None),
+    ]);
+    struct Restore(Option<std::path::PathBuf>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            crate::configuration::set_test_system_config_dir(self.0.take());
+        }
+    }
+    let _restore = Restore(crate::configuration::set_test_system_config_dir(Some(
+        system.clone(),
+    )));
+    for system_logging in [
+        "".to_string(),
+        "[logging]\nstderr_enabled=false\n".to_string(),
+        format!(
+            "[logging]\nstderr_enabled=false\n[[logging.sinks]]\npath={:?}\n",
+            system_sink.to_str().unwrap()
+        ),
+    ] {
+        std::fs::write(system.join("config.toml"), system_logging).unwrap();
+        let inspect = cli(&[
+            "nemo-relay",
+            "--config",
+            personal.to_str().unwrap(),
+            "--log-config-path",
+            selected.to_str().unwrap(),
+            "config",
+            "show",
+            "--origin",
+        ]);
+        let report = collect(&inspect).unwrap();
+        let sinks = report.settings["logging.sinks"].value.as_array().unwrap();
+        assert!(
+            sinks
+                .iter()
+                .any(|sink| sink["path"] == selected_sink.to_str().unwrap())
+        );
+        assert!(
+            !sinks
+                .iter()
+                .any(|sink| sink["path"] == personal_sink.to_str().unwrap())
+        );
+        assert_eq!(report.settings["logging.level"].value, "warn");
+        let mut startup = inspect.clone();
+        startup.command = cli(&["nemo-relay", "agents", "--json"]).command;
+        crate::commands::prepare_diagnostic_configuration(&mut startup).unwrap();
+        let (logging, _) = crate::commands::resolve_command_logging_config(&startup).unwrap();
+        assert_eq!(
+            inspection::logging_values(&logging)["logging.sinks"],
+            report.settings["logging.sinks"].value
+        );
+        if sinks.len() == 2 {
+            let origins = serde_json::to_string(&report.settings["logging.sinks"].origin).unwrap();
+            assert!(!origins.contains(personal.to_str().unwrap()));
+            assert!(origins.contains(selected.to_str().unwrap()));
+        }
+    }
+}
+
+#[test]
+fn config_show_reports_only_eligible_fallback_credentials() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    std::fs::write(system.join("config.toml"), "[upstream]\nopenai_base_url='https://system.example/v1'\nanthropic_base_url='https://system.example/v1'\n").unwrap();
+    let personal = directory.path().join("personal.toml");
+    struct Restore(Option<std::path::PathBuf>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            crate::configuration::set_test_system_config_dir(self.0.take());
+        }
+    }
+    let _restore = Restore(crate::configuration::set_test_system_config_dir(Some(
+        system.clone(),
+    )));
+    for destination in [
+        None,
+        Some("https://system.example/v1"),
+        Some("https://other.example/v1"),
+    ] {
+        for token in [None, Some("  "), Some("dummy-fallback-canary")] {
+            let _env = EnvScope::set(&[
+                ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+                (
+                    "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                    Some(system.as_os_str()),
+                ),
+                (
+                    "NEMO_RELAY_OPENAI_BASE_URL",
+                    destination.map(std::ffi::OsStr::new),
+                ),
+                (
+                    "NEMO_RELAY_ANTHROPIC_BASE_URL",
+                    destination.map(std::ffi::OsStr::new),
+                ),
+                ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+                ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+                ("OPENAI_API_KEY", token.map(std::ffi::OsStr::new)),
+                ("ANTHROPIC_API_KEY", token.map(std::ffi::OsStr::new)),
+            ]);
+            for credential in [
+                None,
+                Some(("api_key", "'dummy-file-key'")),
+                Some(("auth_header", "'Bearer dummy-file-header'")),
+                Some(("api_key_helper", "{ command='never-run-this-helper' }")),
+                Some((
+                    "oidc",
+                    "{ issuer='https://issuer.example', client_id='dummy-client' }",
+                )),
+            ] {
+                let mut document = String::from(
+                    "[upstream]\nopenai_base_url='https://system.example/v1'\nanthropic_base_url='https://system.example/v1'\n",
+                );
+                if let Some((field, value)) = credential {
+                    for provider in ["openai", "anthropic"] {
+                        document.push_str(&format!("{provider}_{field}={value}\n"));
+                    }
+                }
+                std::fs::write(&personal, document).unwrap();
+                let parsed = cli(&[
+                    "nemo-relay",
+                    "--config",
+                    personal.to_str().unwrap(),
+                    "config",
+                    "show",
+                    "--origin",
+                    "--json",
+                ]);
+                let report = collect(&parsed).unwrap();
+                let fallback = credential.is_none()
+                    && token == Some("dummy-fallback-canary")
+                    && destination != Some("https://other.example/v1");
+                assert_fallback_report(
+                    &report,
+                    fallback,
+                    matches!(credential, Some(("api_key", _))),
+                );
+            }
+        }
+    }
+}
+
+fn assert_fallback_report(report: &inspection::Inspection, fallback: bool, file_key: bool) {
+    for provider in ["openai", "anthropic"] {
+        let setting = &report.settings[&format!("upstream.{provider}_api_key")];
+        assert_eq!(
+            matches!(setting.origin, Origin::Environment { .. }),
+            fallback
+        );
+        if fallback {
+            assert_eq!(setting.value, "<redacted>");
+            assert_eq!(
+                setting.origin,
+                Origin::Environment {
+                    variable: format!("{}_API_KEY", provider.to_uppercase())
+                }
+            );
+        } else if !file_key {
+            assert!(setting.value.is_null());
+        }
+    }
+    for json in [false, true] {
+        let output = render(report, true, json).unwrap();
+        assert!(!output.contains("dummy-fallback-canary"));
+        assert!(!output.contains("dummy-file-key"));
+        assert!(!output.contains("dummy-file-header"));
+        assert!(!output.contains("never-run-this-helper"));
+    }
+}

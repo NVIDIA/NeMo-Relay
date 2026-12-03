@@ -38,7 +38,9 @@ fn preparation_preserves_existing_merge_order_and_reuses_parsed_inputs() {
     let prepared = PreparedConfig {
         document: std::sync::Mutex::new(Some(PreparedSharedDocument {
             merged: document,
+            system: toml::Value::Table(Default::default()),
             legacy_sources: vec![],
+            origins: Default::default(),
         })),
         diagnostics,
         collector: Default::default(),

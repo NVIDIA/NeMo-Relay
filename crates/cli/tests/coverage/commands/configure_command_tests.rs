@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::test_support::EnvScope;
+use clap::Parser;
 
 #[tokio::test]
 async fn config_execute_resets_the_whole_file_or_one_agent_block() {
@@ -19,7 +20,7 @@ async fn config_execute_resets_the_whole_file_or_one_agent_block() {
         "[agents.codex]\ncommand = \"codex\"\n\n[agents.claude]\ncommand = \"claude\"\n",
     )
     .unwrap();
-    let server = ServerArgs::default();
+    let cli = Cli::try_parse_from(["nemo-relay", "config"]).unwrap();
 
     let status = execute(
         ConfigCommand {
@@ -27,7 +28,7 @@ async fn config_execute_resets_the_whole_file_or_one_agent_block() {
             agent: Some(AgentArg::Codex),
             reset: true,
         },
-        &server,
+        &cli,
     )
     .await
     .expect("agent reset");
@@ -42,7 +43,7 @@ async fn config_execute_resets_the_whole_file_or_one_agent_block() {
             agent: None,
             reset: true,
         },
-        &server,
+        &cli,
     )
     .await
     .expect("whole reset");

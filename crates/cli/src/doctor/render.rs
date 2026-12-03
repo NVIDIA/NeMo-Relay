@@ -164,7 +164,7 @@ pub(super) fn format_human_configuration(out: &mut String, report: &DoctorReport
         out.push_str(&format!("    {label:<11}{}\n", format_layer(layer)));
     }
     out.push_str(&format!(
-        "    Upstream   openai={} anthropic={}\n",
+        "    Upstream credentials  openai={} anthropic={}\n",
         report.configuration.upstream_auth.openai.as_str(),
         report.configuration.upstream_auth.anthropic.as_str()
     ));

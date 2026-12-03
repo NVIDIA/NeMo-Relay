@@ -19,23 +19,27 @@ pub(super) struct LoggingArgs {
         value_parser = ["error", "warn", "info", "debug", "trace"],
         conflicts_with = "config_path"
     )]
-    level: Option<String>,
+    pub(super) level: Option<String>,
     /// Format for the mandatory stderr logging sink.
     #[arg(
         long = "log-stderr-format",
         value_parser = ["human", "jsonl"],
         conflicts_with = "config_path"
     )]
-    stderr_format: Option<String>,
+    pub(super) stderr_format: Option<String>,
     /// Absolute path to a TOML document containing a `[logging]` section.
     #[arg(
         long = "log-config-path",
         conflicts_with_all = ["level", "stderr_format"]
     )]
-    config_path: Option<PathBuf>,
+    pub(super) config_path: Option<PathBuf>,
 }
 
 impl LoggingArgs {
+    pub(super) fn has_file_selection(&self) -> bool {
+        self.config_path.is_some() || std::env::var_os("NEMO_RELAY_LOG_CONFIG_PATH").is_some()
+    }
+
     /// Returns whether direct command-line, log-file, or environment settings are present.
     pub(super) fn has_explicit_configuration(&self) -> Result<bool, CliError> {
         if self.config_path.is_some() || self.level.is_some() || self.stderr_format.is_some() {
@@ -51,7 +55,10 @@ impl LoggingArgs {
         &self,
         explicit_config: Option<&Path>,
     ) -> Result<LoggingConfig, CliError> {
-        self.resolve_with_base(|| crate::configuration::resolve_logging_config(explicit_config))
+        let mut config = self
+            .resolve_with_base(|| crate::configuration::resolve_logging_config(explicit_config))?;
+        crate::configuration::inspection::enforce_system_logging(&mut config, false)?;
+        Ok(config)
     }
 
     /// Loads `[daemon.logging]`, then applies environment and CLI overrides.
@@ -59,9 +66,11 @@ impl LoggingArgs {
         &self,
         explicit_config: Option<&Path>,
     ) -> Result<LoggingConfig, CliError> {
-        self.resolve_with_base(|| {
+        let mut config = self.resolve_with_base(|| {
             crate::configuration::resolve_daemon_logging_config(explicit_config)
-        })
+        })?;
+        crate::configuration::inspection::enforce_system_logging(&mut config, true)?;
+        Ok(config)
     }
 
     /// Uses default logging settings plus explicit overrides. Skips config files found

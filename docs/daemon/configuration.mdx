@@ -39,8 +39,11 @@ On Windows, `HOME` takes precedence over `USERPROFILE`. Check the environment of
 the actual daemon or client process before backing up its keys and trust pins.
 The service runbooks set an explicit `XDG_CONFIG_HOME` for the daemon. It does
 not change the managed worker's system configuration path. The worker also
-loads the user configuration and plugins from the resolved user directory;
-system settings retain higher precedence when the layers merge.
+loads user configuration and plugins from the user directory. Settings written
+directly in the system file take priority over user settings, environment
+variables, and CLI flags. Provider credentials from the environment apply only
+when the system file doesn't set them. Relay ignores a paired environment
+authorization header when its URL differs from the worker's URL.
 </Note>
 
 Client identities stay with the user and must not be shared or copied into a

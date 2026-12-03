@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod http_model_hosts;
+pub(crate) mod inspection;
 mod logging;
 mod presets;
 mod runtime_diagnostics;
-pub(crate) use runtime_diagnostics::{PreparedConfig, RuntimeDiagnosticsConfig};
+pub(crate) use runtime_diagnostics::{
+    PreparedConfig, RuntimeDiagnosticsConfig, apply_system_diagnostics,
+};
 mod types;
 
 pub(crate) use http_model_hosts::{HttpModelHosts, remote_http};
@@ -81,9 +84,17 @@ struct FileConfig {
 impl FileConfig {
     /// Unknown root keys and dotted names of unknown daemon, gateway, upstream, and agent keys.
     fn unknown_keys(&self) -> Vec<String> {
-        let mut keys: Vec<String> = self.unknown.keys().cloned().collect();
+        let mut keys: Vec<String> = self
+            .unknown
+            .keys()
+            .map(|key| inspection::key_component(key))
+            .collect();
         let mut collect = |section: &str, unknown: &BTreeMap<String, toml::Value>| {
-            keys.extend(unknown.keys().map(|key| format!("{section}.{key}")));
+            keys.extend(
+                unknown
+                    .keys()
+                    .map(|key| format!("{section}.{}", inspection::key_component(key))),
+            );
         };
         if let Some(gateway) = &self.gateway {
             collect("gateway", &gateway.unknown);
@@ -336,7 +347,7 @@ fn resolve_logging_config_section(
     resolve_logging_from_document(&merged, section)
 }
 
-fn resolve_logging_from_document(
+pub(crate) fn resolve_logging_from_document(
     document: &toml::Value,
     section: &[&str],
 ) -> Result<LoggingConfig, CliError> {
@@ -1531,7 +1542,8 @@ pub(crate) fn resolve_dynamic_plugin_policy_from_paths(
 
 /// Resolves transparent `run` configuration and switches the gateway to an ephemeral bind address.
 ///
-/// Explicit run arguments override inherited top-level server flags, which override shared config.
+/// Explicit run arguments override inherited top-level flags and user settings; explicit system
+/// settings remain authoritative.
 /// Session metadata and plugin config are parsed as JSON here so malformed CLI values fail before
 /// the child agent is spawned.
 pub(crate) fn resolve_run_config(
@@ -1600,7 +1612,9 @@ fn apply_run_url_overrides(
     config: &mut GatewayConfig,
     command: &RunOverrides,
 ) -> Result<(), CliError> {
-    if let Some(value) = &command.openai_base_url {
+    if let Some(value) = &command.openai_base_url
+        && config.accepts_override("upstream.openai_base_url")
+    {
         if config.openai_base_url != *value {
             config.openai_api_key = None;
             config.openai_api_key_helper = None;
@@ -1616,7 +1630,9 @@ fn apply_run_url_overrides(
             )?,
         );
     }
-    if let Some(value) = &command.anthropic_base_url {
+    if let Some(value) = &command.anthropic_base_url
+        && config.accepts_override("upstream.anthropic_base_url")
+    {
         if config.anthropic_base_url != *value {
             config.anthropic_api_key = None;
             config.anthropic_api_key_helper = None;
@@ -1632,7 +1648,11 @@ fn apply_run_url_overrides(
             )?,
         );
     }
-    if let Some(value) = &command.chatgpt_codex_base_url {
+    if let Some(value) = &command.chatgpt_codex_base_url
+        && !config
+            .system_settings
+            .contains("upstream.chatgpt_codex_base_url")
+    {
         config.chatgpt_codex_base_url = Some(validate_chatgpt_codex_base_url(
             "--chatgpt-codex-base-url",
             value.clone(),
@@ -1660,10 +1680,14 @@ fn apply_server_overrides(
     config: &mut GatewayConfig,
     args: &GatewayOverrides,
 ) -> Result<(), CliError> {
-    if let Some(value) = args.bind {
+    if let Some(value) = args.bind
+        && !config.system_settings.contains("gateway.bind")
+    {
         config.bind = value;
     }
-    if let Some(value) = &args.openai_base_url {
+    if let Some(value) = &args.openai_base_url
+        && config.accepts_override("upstream.openai_base_url")
+    {
         if config.openai_base_url != *value {
             config.openai_api_key = None;
             config.openai_api_key_helper = None;
@@ -1679,7 +1703,9 @@ fn apply_server_overrides(
             )?,
         );
     }
-    if let Some(value) = &args.anthropic_base_url {
+    if let Some(value) = &args.anthropic_base_url
+        && config.accepts_override("upstream.anthropic_base_url")
+    {
         if config.anthropic_base_url != *value {
             config.anthropic_api_key = None;
             config.anthropic_api_key_helper = None;
@@ -1695,16 +1721,28 @@ fn apply_server_overrides(
             )?,
         );
     }
-    if let Some(value) = &args.chatgpt_codex_base_url {
+    if let Some(value) = &args.chatgpt_codex_base_url
+        && !config
+            .system_settings
+            .contains("upstream.chatgpt_codex_base_url")
+    {
         config.chatgpt_codex_base_url = Some(validate_chatgpt_codex_base_url(
             "--chatgpt-codex-base-url",
             value.clone(),
         )?);
     }
-    if let Some(value) = args.max_hook_payload_bytes {
+    if let Some(value) = args.max_hook_payload_bytes
+        && !config
+            .system_settings
+            .contains("gateway.max_hook_payload_bytes")
+    {
         config.max_hook_payload_bytes = validate_body_limit("max hook payload bytes", value)?;
     }
-    if let Some(value) = args.max_passthrough_body_bytes {
+    if let Some(value) = args.max_passthrough_body_bytes
+        && !config
+            .system_settings
+            .contains("gateway.max_passthrough_body_bytes")
+    {
         config.max_passthrough_body_bytes =
             validate_body_limit("max passthrough body bytes", value)?;
     }
@@ -1716,7 +1754,8 @@ pub(crate) const PLUGINS_TOML: &str = "plugins.toml";
 
 // Loads config from the ordered shared locations, deep-merges TOML tables, maps the typed file
 // shape onto runtime structs, applies a sibling/discovered plugins.toml when present, then lets
-// environment variables override file values. Invalid TOML or typed shapes fail closed because
+// environment variables override settings not fixed by the system file. Invalid TOML or typed
+// shapes fail closed because
 // they indicate an operator configuration error.
 fn load_shared_config(
     explicit: Option<&PathBuf>,
@@ -1774,7 +1813,37 @@ struct LegacyConfigSource {
 #[derive(Debug)]
 struct PreparedSharedDocument {
     merged: toml::Value,
+    system: toml::Value,
     legacy_sources: Vec<LegacyConfigSource>,
+    origins: inspection::Origins,
+}
+
+pub(crate) fn parse_shared_document(raw: &str, path: &Path) -> Result<toml::Value, CliError> {
+    raw.parse::<toml::Table>()
+        .map(toml::Value::Table)
+        .map_err(|error| {
+            let offset = error.span().map_or(0, |span| span.start).min(raw.len());
+            let prefix = &raw.as_bytes()[..offset];
+            let line = prefix.iter().filter(|byte| **byte == b'\n').count() + 1;
+            let column = prefix
+                .iter()
+                .rposition(|byte| *byte == b'\n')
+                .map_or(offset + 1, |newline| offset - newline);
+            CliError::Config(format!(
+                "invalid TOML in {} at line {line}, column {column}",
+                path.display()
+            ))
+        })
+}
+
+pub(crate) fn direct_system_config() -> Result<toml::Value, CliError> {
+    let path = system_config_dir().join("config.toml");
+    if !skip_implicit_config()
+        && let Some(raw) = read_config_file(&path, false, "system configuration")?
+    {
+        return presets::explicit_layer(parse_shared_document(&raw, &path)?);
+    }
+    Ok(toml::Value::Table(Default::default()))
 }
 
 fn read_shared_documents_for_startup(
@@ -1782,17 +1851,13 @@ fn read_shared_documents_for_startup(
     validate_runtime: bool,
 ) -> Result<PreparedSharedDocument, CliError> {
     let mut layers = Vec::new();
+    let mut system = toml::Value::Table(Default::default());
     let mut legacy_sources = Vec::new();
     for (path, required) in config_paths {
         let Some(raw) = read_config_file(&path, required, "configuration")? else {
             continue;
         };
-        let parsed = raw
-            .parse::<toml::Table>()
-            .map(toml::Value::Table)
-            .map_err(|error| {
-                CliError::Config(format!("invalid TOML in {}: {error}", path.display()))
-            })?;
+        let parsed = parse_shared_document(&raw, &path)?;
         let legacy_observability = legacy_observability_sections(&parsed);
         if validate_runtime && !legacy_observability.is_empty() {
             return Err(CliError::Config(format!(
@@ -1814,12 +1879,19 @@ fn read_shared_documents_for_startup(
                 sections.push("plugins");
             }
             if !sections.is_empty() {
-                legacy_sources.push(LegacyConfigSource { path, sections });
+                legacy_sources.push(LegacyConfigSource {
+                    path: path.clone(),
+                    sections,
+                });
             }
         }
-        layers.push(parsed);
+        let origin = inspection::file_origin(&path, required);
+        if origin.is_system() {
+            system = presets::explicit_layer(parsed.clone())?;
+        }
+        layers.push((parsed, origin));
     }
-    let merged = presets::resolve(layers)?;
+    let (merged, origins) = presets::resolve_with_origins(layers)?;
     if validate_runtime
         && (merged.get("plugins").is_some() || !legacy_observability_sections(&merged).is_empty())
     {
@@ -1830,7 +1902,9 @@ fn read_shared_documents_for_startup(
     }
     Ok(PreparedSharedDocument {
         merged,
+        system,
         legacy_sources,
+        origins,
     })
 }
 
@@ -1866,6 +1940,18 @@ fn finish_shared_config(
     };
     apply_file_config(&mut resolved, shared.merged)?;
     apply_plugin_toml_config(&mut resolved, plugin_toml);
+    resolved.gateway.system_settings = shared
+        .origins
+        .iter()
+        .filter(|(key, origin)| {
+            origin.is_system()
+                && !resolved
+                    .unknown_config_keys
+                    .iter()
+                    .any(|unknown| *key == unknown || key.starts_with(&format!("{unknown}.")))
+        })
+        .map(|(key, _)| key.clone())
+        .collect();
     apply_environment(&mut resolved.gateway)?;
     Ok(resolved)
 }
@@ -2484,12 +2570,15 @@ fn apply_file_agents_config(agents: &mut AgentConfigs, file_agents: Option<FileA
 // Applies environment variables after file configuration. Invalid bind values are ignored here to
 // preserve existing startup behavior, while string values replace earlier layers when present.
 fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
-    if let Ok(value) = std::env::var("NEMO_RELAY_GATEWAY_BIND")
+    if !config.system_settings.contains("gateway.bind")
+        && let Ok(value) = std::env::var("NEMO_RELAY_GATEWAY_BIND")
         && let Ok(value) = value.parse()
     {
         config.bind = value;
     }
-    if let Ok(value) = std::env::var("NEMO_RELAY_OPENAI_BASE_URL") {
+    if config.accepts_override("upstream.openai_base_url")
+        && let Ok(value) = std::env::var("NEMO_RELAY_OPENAI_BASE_URL")
+    {
         if config.openai_base_url != value {
             config.openai_api_key = None;
             config.openai_api_key_helper = None;
@@ -2505,13 +2594,16 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
             )?,
         );
     }
+    let allow_header = config.accepts_environment_header(false);
     apply_environment_auth_header(
         "NEMO_RELAY_OPENAI_AUTH_HEADER",
         &mut config.openai_auth_header,
         &mut config.openai_api_key,
-        config.openai_api_key_helper.is_some() || config.openai_oidc.is_some(),
+        !allow_header,
     )?;
-    if let Ok(value) = std::env::var("NEMO_RELAY_ANTHROPIC_BASE_URL") {
+    if config.accepts_override("upstream.anthropic_base_url")
+        && let Ok(value) = std::env::var("NEMO_RELAY_ANTHROPIC_BASE_URL")
+    {
         if config.anthropic_base_url != value {
             config.anthropic_api_key = None;
             config.anthropic_api_key_helper = None;
@@ -2527,23 +2619,36 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
             )?,
         );
     }
+    let allow_header = config.accepts_environment_header(true);
     apply_environment_auth_header(
         "NEMO_RELAY_ANTHROPIC_AUTH_HEADER",
         &mut config.anthropic_auth_header,
         &mut config.anthropic_api_key,
-        config.anthropic_api_key_helper.is_some() || config.anthropic_oidc.is_some(),
+        !allow_header,
     )?;
-    if let Ok(value) = std::env::var("NEMO_RELAY_CHATGPT_CODEX_BASE_URL") {
+    if !config
+        .system_settings
+        .contains("upstream.chatgpt_codex_base_url")
+        && let Ok(value) = std::env::var("NEMO_RELAY_CHATGPT_CODEX_BASE_URL")
+    {
         config.chatgpt_codex_base_url = Some(validate_chatgpt_codex_base_url(
             "NEMO_RELAY_CHATGPT_CODEX_BASE_URL",
             value,
         )?);
     }
-    if let Ok(value) = std::env::var("NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES") {
+    if !config
+        .system_settings
+        .contains("gateway.max_hook_payload_bytes")
+        && let Ok(value) = std::env::var("NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES")
+    {
         config.max_hook_payload_bytes =
             parse_env_body_limit("NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES", &value)?;
     }
-    if let Ok(value) = std::env::var("NEMO_RELAY_MAX_PASSTHROUGH_BODY_BYTES") {
+    if !config
+        .system_settings
+        .contains("gateway.max_passthrough_body_bytes")
+        && let Ok(value) = std::env::var("NEMO_RELAY_MAX_PASSTHROUGH_BODY_BYTES")
+    {
         config.max_passthrough_body_bytes =
             parse_env_body_limit("NEMO_RELAY_MAX_PASSTHROUGH_BODY_BYTES", &value)?;
     }
@@ -2555,30 +2660,32 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
 // user's environment to change administrator-selected endpoints, limits, or listener settings.
 // Provider environment credentials are ignored when that provider has an API key helper.
 fn apply_managed_worker_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
+    let allow_header = config.accepts_environment_header(false);
     apply_environment_auth_header(
         "NEMO_RELAY_OPENAI_AUTH_HEADER",
         &mut config.openai_auth_header,
         &mut config.openai_api_key,
-        config.openai_api_key_helper.is_some() || config.openai_oidc.is_some(),
+        !allow_header,
     )?;
+    let allow_header = config.accepts_environment_header(true);
     apply_environment_auth_header(
         "NEMO_RELAY_ANTHROPIC_AUTH_HEADER",
         &mut config.anthropic_auth_header,
         &mut config.anthropic_api_key,
-        config.anthropic_api_key_helper.is_some() || config.anthropic_oidc.is_some(),
+        !allow_header,
     )?;
     crate::upstream_auth::validate_config(config)?;
     Ok(())
 }
 
-/// Helpers own provider authentication. Otherwise an environment header replaces a file key.
+/// Credential owners and destination policy can block an environment header.
 fn apply_environment_auth_header(
     name: &str,
     header: &mut Option<String>,
     key: &mut Option<String>,
-    helper_enabled: bool,
+    protected: bool,
 ) -> Result<(), CliError> {
-    if !helper_enabled && let Ok(value) = std::env::var(name) {
+    if !protected && let Ok(value) = std::env::var(name) {
         *header = Some(validate_auth_header(name, value)?);
         *key = None;
     }

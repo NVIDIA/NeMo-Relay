@@ -810,7 +810,7 @@ fn format_human_reports_effective_upstream_auth_presence() {
 
     let rendered = format_human(&report);
 
-    assert!(rendered.contains("Upstream   openai=configured anthropic=unset"));
+    assert!(rendered.contains("Upstream credentials  openai=configured anthropic=unset"));
 }
 
 #[test]
@@ -820,7 +820,7 @@ fn format_human_reports_unknown_upstream_auth_presence() {
 
     let rendered = format_human(&report);
 
-    assert!(rendered.contains("Upstream   openai=unknown anthropic=unknown"));
+    assert!(rendered.contains("Upstream credentials  openai=unknown anthropic=unknown"));
 }
 
 #[test]

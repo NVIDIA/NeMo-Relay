@@ -3,13 +3,18 @@
 
 //! Configuration-defined defaults, resolved before explicit file layers are applied.
 
-use super::{CliError, merge_gateway_config_toml};
+use super::{
+    CliError,
+    inspection::{Origin, Origins, merge_with_origins},
+};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
 struct Scope {
     selected: Option<String>,
     definitions: toml::Table,
+    definition_origins: BTreeMap<String, Origin>,
+    selection_origin: Option<Origin>,
 }
 
 /// Source tables that can supply the runtime's root `[upstream]`, including inactive presets.
@@ -54,25 +59,51 @@ pub(crate) fn upstream_table_paths(document: &dyn toml_edit::TableLike) -> Vec<V
 
 /// Collect metadata across file layers, expand selected defaults, then replay explicit layers.
 /// Named definitions replace whole definitions; explicit settings retain the normal merge rules.
+#[cfg(test)]
 pub(super) fn resolve(layers: Vec<toml::Value>) -> Result<toml::Value, CliError> {
+    resolve_layers(
+        layers
+            .into_iter()
+            .map(|value| (value, Origin::Default))
+            .collect(),
+        true,
+    )
+    .map(|(value, _)| value)
+}
+
+pub(super) fn resolve_with_origins(
+    layers: Vec<(toml::Value, Origin)>,
+) -> Result<(toml::Value, Origins), CliError> {
     resolve_layers(layers, true)
+}
+
+/// Remove preset metadata without applying defaults from any selected preset.
+pub(super) fn explicit_layer(mut value: toml::Value) -> Result<toml::Value, CliError> {
+    collect(
+        &mut value,
+        &mut Vec::new(),
+        &mut BTreeMap::new(),
+        &Origin::Default,
+    )?;
+    Ok(value)
 }
 
 /// A doctor/editor layer may select definitions supplied by another file. Validate available
 /// definitions here; the shared loader checks missing names against all files at startup.
 pub(super) fn validate_layer(value: toml::Value) -> Result<toml::Value, CliError> {
-    resolve_layers(vec![value], false)
+    resolve_layers(vec![(value, Origin::Default)], false).map(|(value, _)| value)
 }
 
 fn resolve_layers(
-    mut layers: Vec<toml::Value>,
+    mut layers: Vec<(toml::Value, Origin)>,
     require_selected: bool,
-) -> Result<toml::Value, CliError> {
+) -> Result<(toml::Value, Origins), CliError> {
     let mut scopes = BTreeMap::new();
-    for layer in layers.iter_mut() {
-        collect(layer, &mut Vec::new(), &mut scopes)?;
+    for (layer, origin) in layers.iter_mut() {
+        collect(layer, &mut Vec::new(), &mut scopes, origin)?;
     }
     let mut merged = toml::Value::Table(toml::Table::new());
+    let mut origins = Origins::new();
     for (path, scope) in &scopes {
         let Some(name) = &scope.selected else {
             continue;
@@ -125,12 +156,17 @@ fn resolve_layers(
         for key in path.iter().rev() {
             defaults = toml::Value::Table([(key.clone(), defaults)].into_iter().collect());
         }
-        merge_gateway_config_toml(&mut merged, defaults);
+        let origin = Origin::Preset {
+            name: name.clone(),
+            definition: Box::new(scopes[&path[..depth]].definition_origins[name].clone()),
+            selection: Box::new(scope.selection_origin.clone().unwrap_or_default()),
+        };
+        merge_with_origins(&mut merged, &mut origins, defaults, &origin);
     }
-    for layer in layers {
-        merge_gateway_config_toml(&mut merged, layer);
+    for (layer, origin) in layers {
+        merge_with_origins(&mut merged, &mut origins, layer, &origin);
     }
-    Ok(merged)
+    Ok((merged, origins))
 }
 
 fn format_available_presets(scopes: &BTreeMap<Vec<String>, Scope>, path: &[String]) -> String {
@@ -189,6 +225,7 @@ fn collect(
     value: &mut toml::Value,
     path: &mut Vec<String>,
     scopes: &mut BTreeMap<Vec<String>, Scope>,
+    origin: &Origin,
 ) -> Result<bool, CliError> {
     let Some(table) = value.as_table_mut() else {
         return Ok(false);
@@ -208,6 +245,11 @@ fn collect(
             scopes
                 .entry(path.clone())
                 .or_default()
+                .definition_origins
+                .insert(name.clone(), origin.clone());
+            scopes
+                .entry(path.clone())
+                .or_default()
                 .definitions
                 .insert(name.clone(), definition.clone());
         }
@@ -219,12 +261,14 @@ fn collect(
             .ok_or_else(|| {
                 CliError::Config(format!("{}preset must be a non-empty string", prefix(path)))
             })?;
-        scopes.entry(path.clone()).or_default().selected = Some(name.into());
+        let scope = scopes.entry(path.clone()).or_default();
+        scope.selected = Some(name.into());
+        scope.selection_origin = Some(origin.clone());
     }
     let mut empty = Vec::new();
     for (key, child) in table.iter_mut() {
         path.push(key.clone());
-        if collect(child, path, scopes)? {
+        if collect(child, path, scopes, origin)? {
             empty.push(key.clone());
         }
         path.pop();

@@ -793,6 +793,7 @@ fn provider_route_names_round_trip_through_alignment_routes() {
 #[test]
 fn provider_routes_preserve_path_query_and_choose_upstream() {
     let config = GatewayConfig {
+        system_settings: Default::default(),
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -854,6 +855,7 @@ fn chatgpt_shaped_responses_path_is_a_responses_route() {
 #[test]
 fn openai_upstream_url_accepts_origin_or_v1_base() {
     let mut config = GatewayConfig {
+        system_settings: Default::default(),
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -900,6 +902,7 @@ fn openai_upstream_url_accepts_origin_or_v1_base() {
 #[test]
 fn anthropic_upstream_url_accepts_origin_or_v1_base() {
     let mut config = GatewayConfig {
+        system_settings: Default::default(),
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2685,6 +2688,7 @@ fn chatgpt_backend_url_omits_v1_prefix() {
 #[tokio::test]
 async fn passthrough_rejects_unsupported_provider_path_directly() {
     let config = GatewayConfig {
+        system_settings: Default::default(),
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -2743,6 +2747,7 @@ async fn passthrough_rejects_unsupported_provider_path_directly() {
 #[tokio::test]
 async fn models_rejects_non_get_requests_directly() {
     let config = GatewayConfig {
+        system_settings: Default::default(),
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -4049,6 +4054,7 @@ fn a_refused_named_upstream_is_rejected_rather_than_rerouted() {
 #[tokio::test]
 async fn models_refuses_an_unusable_named_upstream() {
     let config = GatewayConfig {
+        system_settings: Default::default(),
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
         bind: "127.0.0.1:0".parse().unwrap(),

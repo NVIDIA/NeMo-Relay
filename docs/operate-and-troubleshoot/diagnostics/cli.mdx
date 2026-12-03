@@ -29,14 +29,18 @@ and HTTP reads with default limits:
 nemo-relay --diagnostics=true --diagnostics-http=true --bind 127.0.0.1:4040 gateway start
 ```
 
-Settings follow this precedence:
+Relay chooses diagnostic settings in this order:
 
-1. An explicit file replaces the user configuration file. System configuration
-   keeps its existing precedence. For `run`, `--config` overrides an inherited path.
-2. `NEMO_RELAY_DIAGNOSTICS` and `NEMO_RELAY_DIAGNOSTICS_HTTP` override the matching
+1. Read the user file, or the file selected with `--config`. For `run`, a
+   `--config` flag after `run` replaces a path from the top-level `--config` flag.
+2. Apply `NEMO_RELAY_DIAGNOSTICS` and `NEMO_RELAY_DIAGNOSTICS_HTTP` to the matching
    enabled and HTTP-read settings.
-3. `--diagnostics=true|false` and `--diagnostics-http=true|false` override those
-   environment values. Limits still come from the merged files.
+3. Apply `--diagnostics=true|false` and `--diagnostics-http=true|false` in place of
+   those environment values.
+4. Keep any settings written directly in the system file. These settings take
+   priority over environment variables and CLI flags.
+
+Diagnostic limits come from the combined file settings.
 
 Environment variables and flags also accept `1`/`0`, `yes`/`no`, and `on`/`off`,
 without case sensitivity. A bare flag enables its setting. Use `=` for a flag value.
@@ -47,8 +51,8 @@ logging only.
 
 Startup checks diagnostic settings before configuring logging or activating
 plugins. It reuses the parsed inputs for runtime configuration. Repair and
-inspection commands keep their existing rules for ignoring ambient configuration.
-Daemon settings follow the rules below.
+inspection commands skip personal configuration but still read system diagnostic
+settings. Daemon settings follow the rules below.
 
 For an explicit local view after command completion and logging teardown, use
 `--diagnostics-final`. It writes one bounded canonical JSON page to stderr and

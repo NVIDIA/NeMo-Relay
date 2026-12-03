@@ -124,7 +124,12 @@ fn resolve_command_logging_config(
 ) -> Result<(nemo_relay_logging::LoggingConfig, Option<error::CliError>), error::CliError> {
     let mut fallback_error = None;
     let config = if let Some(prepared) = &cli.server.prepared {
-        cli.logging.resolve_with_base(|| prepared.logging())
+        cli.logging
+            .resolve_with_base(|| prepared.logging())
+            .and_then(|mut config| {
+                prepared.enforce_system_logging(&mut config)?;
+                Ok(config)
+            })
     } else {
         match cli.command.as_ref() {
             // Persistent integration maintenance uses saved integration state, not Relay runtime
@@ -191,11 +196,12 @@ async fn dispatch(
         "CLI command started"
     );
 
-    let result = match cli.command {
+    let command = cli.command.take();
+    let result = match command {
         Some(command) => {
             run_command(
                 command,
-                &cli.server,
+                &cli,
                 logging.fallback_error.as_ref(),
                 bootstrap_shutdown_token,
             )
@@ -338,7 +344,23 @@ fn prepare_diagnostic_configuration(
     if !managed_worker && let Some(http_read) = cli.diagnostics_http {
         selected.http_read = http_read;
     }
-    if let Err(error) = selected.validate() {
+    let policy = (|| {
+        if let Some(prepared) = &cli.server.prepared {
+            prepared.enforce_system_diagnostics(&mut selected)?;
+        } else {
+            runtime_configuration::apply_system_diagnostics(
+                &mut selected,
+                &runtime_configuration::direct_system_config()?,
+            )?;
+        }
+        selected.validate()
+    })();
+    if let Err(error) = policy {
+        if no_ambient {
+            return Ok(Some(
+                runtime_configuration::RuntimeDiagnosticsConfig::default(),
+            ));
+        }
         if matches!(cli.command, Some(Command::Doctor(_))) {
             cli.server.prepared = None;
             return Ok(None);
@@ -357,25 +379,30 @@ fn prepare_startup_inputs(
         Some(Command::Mcp) => None,
         _ => cli.server.config.as_deref(),
     };
-    if managed_worker {
+    let mut prepared = if managed_worker {
         runtime_configuration::PreparedConfig::load_managed_worker()
     } else if matches!(&cli.command, Some(Command::Daemon(command)) if command.command.is_none()) {
         runtime_configuration::PreparedConfig::load_daemon(explicit)
     } else {
         runtime_configuration::PreparedConfig::load(explicit)
+    }?;
+    if cli.logging.has_file_selection() {
+        prepared.use_separate_logging_file();
     }
+    Ok(prepared)
 }
 
-fn print_auth_warning(warning: &str) {
+fn print_warning(warning: &str) {
     eprintln!("Warning: {warning}");
 }
 
 async fn run_command(
     command: Command,
-    server: &ServerArgs,
+    cli: &Cli,
     logging_fallback_error: Option<&error::CliError>,
     bootstrap_shutdown_token: Option<String>,
 ) -> Result<ExitCode, error::CliError> {
+    let server = &cli.server;
     match command {
         Command::Diagnostics(command) => runtime_diagnostics::inspect(command).await,
         Command::Auth(command) => auth::execute(command, server).await,
@@ -395,7 +422,7 @@ async fn run_command(
         Command::Gateway(command) => {
             gateway::execute(command, server, bootstrap_shutdown_token).await
         }
-        Command::Config(command) => configure::execute(command, server).await,
+        Command::Config(command) => configure::execute(command, cli).await,
         Command::Plugins(command) => plugins::execute(command, server),
         Command::ModelPricing(command) => model_pricing::execute(command),
         Command::Doctor(command) => doctor::execute(command, server, logging_fallback_error).await,

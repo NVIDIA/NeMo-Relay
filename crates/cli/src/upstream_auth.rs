@@ -358,14 +358,7 @@ pub(crate) async fn apply(
                     AuthScheme::Bearer
                 },
             )?
-        } else if let Some(key) = std::env::var(if anthropic {
-            "ANTHROPIC_API_KEY"
-        } else {
-            "OPENAI_API_KEY"
-        })
-        .ok()
-        .filter(|key| !key.trim().is_empty())
-        {
+        } else if let Some(key) = fallback_api_key(config, anthropic) {
             token_header(
                 &key,
                 if anthropic {
@@ -384,6 +377,34 @@ pub(crate) async fn apply(
     value.set_sensitive(true);
     headers.insert(name, value);
     Ok(())
+}
+
+/// Returns the environment key used when no provider credential is configured.
+pub(crate) fn fallback_api_key(config: &GatewayConfig, anthropic: bool) -> Option<String> {
+    let (key, header, variable) = if anthropic {
+        (
+            &config.anthropic_api_key,
+            &config.anthropic_auth_header,
+            "ANTHROPIC_API_KEY",
+        )
+    } else {
+        (
+            &config.openai_api_key,
+            &config.openai_auth_header,
+            "OPENAI_API_KEY",
+        )
+    };
+    if key.is_some()
+        || header.is_some()
+        || helper(config, anthropic).is_some()
+        || oidc(config, anthropic).is_some()
+        || !config.environment_destination_matches(anthropic)
+    {
+        return None;
+    }
+    std::env::var(variable)
+        .ok()
+        .filter(|key| !key.trim().is_empty())
 }
 
 /// Validate configured keys with the same token rules used at request dispatch.

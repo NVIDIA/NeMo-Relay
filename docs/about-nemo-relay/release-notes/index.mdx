@@ -66,6 +66,12 @@ Review these changes for the features you use.
   `**`. Custom codecs must opt in to normalized redaction edits.
 - Review OpenTelemetry GenAI attribute mappings. The exporter now applies
   mappings that earlier versions skipped.
+- **Breaking change:** CLI settings written directly in the system file now
+  take priority over environment variables and CLI flags. This includes provider
+  settings, gateway limits, logging, and diagnostics. System credentials keep
+  their provider URL. Presets still supply defaults. Review scripts that rely
+  on overrides. Refer to
+  [Review CLI Configuration Priority](/about-nemo-relay/migration-guides#review-cli-configuration-priority).
 - Claude Code, Codex, and Pi managed bundles need replacement. Relay
   requires Codex 0.150.0 or later and Pi 1.6.0 or later.
 
@@ -144,6 +150,11 @@ Review these changes for the features you use.
 
 ### CLI, Coding Agents, and Configuration
 
+- `nemo-relay config show --origin` shows effective CLI settings and their
+  sources. Add `--json` for JSON output. The command hides credential values
+  and doesn't start a gateway or run credential helpers. The doctor summary
+  now labels credential status as **Upstream credentials**. Refer to
+  [Inspect Effective Settings](/nemo-relay-cli/configuration#inspect-effective-settings).
 - The CLI supports OpenID Connect sign-in through a browser or a device code.
   Logout tries to revoke tokens at the issuer. Relay protects the sign-in
   lock and shows the remaining token lifetime. Refer to

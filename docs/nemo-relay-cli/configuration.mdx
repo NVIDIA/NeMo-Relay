@@ -26,11 +26,21 @@ System files are `/etc/nemo-relay/config.toml` and
 `%ProgramData%\nemo-relay\config.toml` and
 `%ProgramData%\nemo-relay\plugins.toml` on Windows.
 
-Shared TOML config is optional. The gateway loads defaults, then the explicit
-file when supplied or the XDG user file otherwise, and finally the system file.
-System config has the highest file-level priority. CLI flags and environment
-variables override file config. Repository-local `.nemo-relay/config.toml`
-files are ignored unless selected explicitly.
+Shared TOML configuration is optional. Relay starts with built-in defaults. It
+then reads the user file, or the file you select with `--config`. It reads the
+system file last.
+
+Settings written directly in the system file take priority over environment
+variables and CLI flags. When the system file doesn't set a value, CLI flags
+override environment variables. Both can override settings in the user file or
+the file selected with `--config`.
+
+System credentials also keep their current provider URL. Environment variables
+and CLI flags cannot change it. The same priority rules apply to logging and
+diagnostics settings.
+
+Relay ignores repository-local `.nemo-relay/config.toml` files unless you select
+one with `--config`.
 
 Relay ignores unknown top-level settings and reports them as warnings. Other
 valid settings still apply.
@@ -125,7 +135,9 @@ Relay applies these rules when settings overlap:
   available.
 - A preset selected for a child table overrides preset defaults from a parent
   table.
-- Environment variables and CLI flags override file settings as usual.
+- Environment variables and CLI flags can override preset defaults and settings
+  in the user file or the file selected with `--config`. Settings written directly
+  in the system file take priority over both.
 
 Changing an upstream URL clears credentials for the old URL. An OIDC section
 written directly in a file replaces the preset's entire OIDC section. Include
@@ -142,6 +154,67 @@ Keep these rules in mind when defining and selecting presets:
 - `preset` and `presets` are reserved keys in configuration tables. Relay
   removes them after it resolves the presets.
 - Presets apply to `config.toml`. Configure plugins in `plugins.toml`.
+
+### Inspect Effective Settings
+
+Run the following command to show the CLI settings Relay uses and their sources:
+
+```bash
+nemo-relay config show --origin
+```
+
+The output shows gateway limits, provider URLs, and whether credentials are set.
+It also shows agent command overrides, logging, diagnostics, and daemon settings.
+When Relay can use `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` as a fallback, the
+output names that environment variable as the key's source. It hides the key's
+value. Relay ignores a fallback key when another provider credential is set.
+It also ignores the key when the environment URL differs from the URL Relay uses.
+
+Each setting lists its source. The source can be a built-in default, a file, an
+environment variable, or a CLI flag. For a file source, the output shows the
+file path and how Relay selected it.
+
+For a preset, the output shows its name, the file that defines it, and the file
+that selects it. If several configuration files list log files, the output
+names their sources. The `daemon.logging` entries show settings from
+`[daemon.logging]`. The `logging` entries show CLI logging settings.
+
+To read a different user file, put `--config` before `config show`:
+
+```bash
+nemo-relay --config ./config.toml config show --origin
+```
+
+To check a URL override, put its flag before `config show`:
+
+```bash
+nemo-relay --openai-base-url https://gateway.example/v1 config show --origin
+```
+
+To get JSON output, add `--json`:
+
+```bash
+nemo-relay config show --origin --json
+```
+
+Settings written directly in the system file still take priority. Presets
+provide defaults, even when the system file defines them.
+
+Omit `--origin` to show values only. Relay replaces credential values with
+`<redacted>`. It also hides the full credential helper and OIDC sections. A
+`null` value means no value is set for that option. If a URL override clears
+credentials, the source names the override. Relay leaves out unknown settings
+and presets that aren't selected. TOML syntax errors show the file, line, and
+column without quoting the file contents.
+
+The command reads configuration without starting a gateway, loading plugins,
+running credential helpers, or reading saved sign-in tokens. It shows shared
+CLI settings. It leaves out request credentials, session metadata, and
+agent-specific `run` overrides. Use `nemo-relay doctor --offline` to check plugin
+configuration.
+
+The **Upstream credentials** line in `nemo-relay doctor` shows whether credentials
+are set. Use `nemo-relay config show --origin` to check provider URLs.
 
 ### Interactive Setup
 

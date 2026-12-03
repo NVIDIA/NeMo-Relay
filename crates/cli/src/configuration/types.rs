@@ -30,6 +30,8 @@ pub(crate) struct LaunchedAgent {
 #[derive(Debug, Clone)]
 pub(crate) struct GatewayConfig {
     pub(crate) bind: SocketAddr,
+    /// Explicit system settings cannot be replaced by environment or command-line overrides.
+    pub(crate) system_settings: std::collections::BTreeSet<String>,
     pub(crate) openai_base_url: String,
     pub(crate) insecure_http_model_hosts: super::HttpModelHosts,
     pub(crate) openai_auth_header: Option<String>,
@@ -87,6 +89,51 @@ pub(crate) struct LauncherTraceContext {
 }
 
 impl GatewayConfig {
+    pub(crate) fn system_provider_credentials(&self, anthropic: bool) -> bool {
+        let provider = if anthropic { "anthropic" } else { "openai" };
+        ["api_key", "auth_header", "api_key_helper", "oidc"]
+            .iter()
+            .any(|field| {
+                let root = format!("upstream.{provider}_{field}");
+                self.system_settings
+                    .iter()
+                    .any(|key| key == &root || key.starts_with(&format!("{root}.")))
+            })
+    }
+
+    pub(crate) fn accepts_override(&self, key: &str) -> bool {
+        !self.system_settings.contains(key)
+            && match key {
+                "upstream.openai_base_url" => !self.system_provider_credentials(false),
+                "upstream.anthropic_base_url" => !self.system_provider_credentials(true),
+                _ => true,
+            }
+    }
+
+    pub(crate) fn accepts_environment_header(&self, anthropic: bool) -> bool {
+        let owned = if anthropic {
+            self.anthropic_api_key_helper.is_some() || self.anthropic_oidc.is_some()
+        } else {
+            self.openai_api_key_helper.is_some() || self.openai_oidc.is_some()
+        };
+        !owned
+            && !self.system_provider_credentials(anthropic)
+            && self.environment_destination_matches(anthropic)
+    }
+
+    pub(crate) fn environment_destination_matches(&self, anthropic: bool) -> bool {
+        let (variable, url) = if anthropic {
+            ("NEMO_RELAY_ANTHROPIC_BASE_URL", &self.anthropic_base_url)
+        } else {
+            ("NEMO_RELAY_OPENAI_BASE_URL", &self.openai_base_url)
+        };
+        match std::env::var(variable) {
+            Ok(selected) => selected.trim() == url,
+            Err(std::env::VarError::NotPresent) => true,
+            Err(std::env::VarError::NotUnicode(_)) => false,
+        }
+    }
+
     pub(crate) fn response_timeout(&self) -> Option<Duration> {
         (self.response_timeout_secs > 0).then(|| Duration::from_secs(self.response_timeout_secs))
     }
@@ -189,6 +236,7 @@ pub(crate) struct AgentCommandConfig {
 impl Default for GatewayConfig {
     fn default() -> Self {
         Self {
+            system_settings: Default::default(),
             bind: "127.0.0.1:4040"
                 .parse()
                 .expect("valid default bind address"),

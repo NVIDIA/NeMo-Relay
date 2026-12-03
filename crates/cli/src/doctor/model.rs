@@ -125,18 +125,14 @@ impl UpstreamAuthInfo {
                 gateway.openai_api_key.is_some()
                     || gateway.openai_api_key_helper.is_some()
                     || gateway.openai_oidc.is_some()
-                    || std::env::var("OPENAI_API_KEY")
-                        .ok()
-                        .is_some_and(|key| !key.trim().is_empty()),
+                    || crate::upstream_auth::fallback_api_key(gateway, false).is_some(),
             ),
             anthropic: SecretPresence::from_effective_provider_auth(
                 gateway.anthropic_auth_header.as_deref(),
                 gateway.anthropic_api_key.is_some()
                     || gateway.anthropic_api_key_helper.is_some()
                     || gateway.anthropic_oidc.is_some()
-                    || std::env::var("ANTHROPIC_API_KEY")
-                        .ok()
-                        .is_some_and(|key| !key.trim().is_empty()),
+                    || crate::upstream_auth::fallback_api_key(gateway, true).is_some(),
             ),
             checks: Vec::new(),
         };
@@ -193,9 +189,8 @@ impl UpstreamAuthInfo {
                 "Static API key configured.".into()
             } else if header {
                 "Custom authorization header configured.".into()
-            } else if std::env::var(environment[0])
-                .ok()
-                .is_some_and(|key| !key.trim().is_empty())
+            } else if crate::upstream_auth::fallback_api_key(gateway, name.starts_with("Anthropic"))
+                .is_some()
             {
                 format!("{} supplies the fallback API key.", environment[0])
             } else {

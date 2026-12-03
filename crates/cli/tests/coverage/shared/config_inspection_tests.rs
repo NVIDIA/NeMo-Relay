@@ -1,0 +1,549 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+use super::*;
+use crate::test_support::EnvScope;
+
+struct SystemDirectory(Option<PathBuf>);
+impl SystemDirectory {
+    fn set(path: PathBuf) -> Self {
+        Self(set_test_system_config_dir(Some(path)))
+    }
+}
+impl Drop for SystemDirectory {
+    fn drop(&mut self) {
+        set_test_system_config_dir(self.0.take());
+    }
+}
+
+#[test]
+fn config_inspection_preserves_nested_preset_and_equal_value_origins() {
+    let user = Origin::UserFile {
+        path: "user.toml".into(),
+    };
+    let system = Origin::SystemFile {
+        path: "system.toml".into(),
+    };
+    let (value, origins) = presets::resolve_with_origins(vec![
+        ("preset = 'team'\n[upstream]\nresponse_timeout_secs = 12\n".parse::<toml::Table>().map(toml::Value::Table).unwrap(), user.clone()),
+        ("[presets.team.upstream]\nopenai_base_url = 'https://team.example/v1'\nresponse_timeout_secs = 12\n[upstream]\nresponse_timeout_secs = 12\n".parse::<toml::Table>().map(toml::Value::Table).unwrap(), system.clone()),
+    ]).unwrap();
+    assert_eq!(
+        value["upstream"]["response_timeout_secs"].as_integer(),
+        Some(12)
+    );
+    assert_eq!(origins["upstream.response_timeout_secs"], system.clone());
+    assert_eq!(
+        origins["upstream.openai_base_url"],
+        Origin::Preset {
+            name: "team".into(),
+            definition: Box::new(system),
+            selection: Box::new(user)
+        }
+    );
+    assert!(!origins.keys().any(|key| key.contains("presets")));
+}
+
+#[test]
+fn config_inspection_system_settings_win_over_environment_and_both_flag_surfaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let system_dir = dir.path().join("system");
+    fs::create_dir_all(&system_dir).unwrap();
+    let _system = SystemDirectory::set(system_dir.clone());
+    let _env = EnvScope::set(&[
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(system_dir.as_os_str()),
+        ),
+        ("XDG_CONFIG_HOME", Some(dir.path().as_os_str())),
+        (
+            "NEMO_RELAY_OPENAI_BASE_URL",
+            Some(std::ffi::OsStr::new("https://env.example/v1")),
+        ),
+        (
+            "NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES",
+            Some(std::ffi::OsStr::new("300")),
+        ),
+    ]);
+    let user = dir.path().join("custom.toml");
+    fs::write(
+        &user,
+        "[upstream]\nopenai_base_url = 'https://user.example/v1'\n",
+    )
+    .unwrap();
+    fs::write(system_dir.join("config.toml"), "[upstream]\nopenai_base_url = 'https://system.example/v1'\n[upstream.openai_oidc]\nissuer = 'https://issuer.example'\nclient_id = 'system'\n[gateway]\nmax_hook_payload_bytes = 200\n").unwrap();
+    let args = GatewayOverrides {
+        config: Some(user),
+        openai_base_url: Some("https://flag.example/v1".into()),
+        max_hook_payload_bytes: Some(400),
+        ..Default::default()
+    };
+    let sources = Origins::from([(
+        "upstream.openai_base_url".into(),
+        Origin::Flag {
+            name: "--openai-base-url".into(),
+        },
+    )]);
+    let report = inspect(&args, &sources, false).unwrap();
+    assert_eq!(
+        report.settings["upstream.openai_base_url"].value,
+        "https://system.example/v1"
+    );
+    assert!(
+        report.settings["upstream.openai_base_url"]
+            .origin
+            .is_system()
+    );
+    assert_eq!(report.settings["gateway.max_hook_payload_bytes"].value, 200);
+    assert_eq!(report.settings["upstream.openai_oidc"].value, "<redacted>");
+    let runtime = resolve_server_config(&args).unwrap();
+    assert_eq!(runtime.gateway.openai_base_url, "https://system.example/v1");
+    assert!(runtime.gateway.openai_oidc.is_some());
+    let run = resolve_run_config(
+        &RunOverrides {
+            openai_base_url: Some("https://run.example/v1".into()),
+            dry_run: true,
+            agent: None,
+            config: None,
+            anthropic_base_url: None,
+            chatgpt_codex_base_url: None,
+            session_metadata: None,
+            plugin_config_path: None,
+            print: false,
+            command: Vec::new(),
+        },
+        Some(&args),
+    )
+    .unwrap();
+    assert_eq!(run.gateway.openai_base_url, "https://system.example/v1");
+    assert!(run.gateway.openai_oidc.is_some());
+}
+
+#[test]
+fn config_inspection_reports_environment_flags_clearing_and_redacts_secret_sections() {
+    let dir = tempfile::tempdir().unwrap();
+    let _system = SystemDirectory::set(dir.path().join("system"));
+    let _env = EnvScope::set(&[
+        (
+            "NEMO_RELAY_OPENAI_BASE_URL",
+            Some(std::ffi::OsStr::new("https://env.example/v1")),
+        ),
+        ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+        ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+    ]);
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "[upstream]\nopenai_base_url = 'https://file.example/v1'\nopenai_api_key = 'secret-static-key'\nanthropic_auth_header = 'Bearer secret-header'\n[presets.unused.upstream]\nopenai_api_key = 'inactive-secret'\n").unwrap();
+    let args = GatewayOverrides {
+        config: Some(path),
+        ..Default::default()
+    };
+    let report = inspect(&args, &Origins::new(), false).unwrap();
+    assert_eq!(
+        report.settings["upstream.openai_base_url"].value,
+        "https://env.example/v1"
+    );
+    assert!(matches!(
+        report.settings["upstream.openai_base_url"].origin,
+        Origin::Environment { .. }
+    ));
+    assert_eq!(
+        report.settings["upstream.openai_api_key"].value,
+        Value::Null
+    );
+    assert!(matches!(
+        report.settings["upstream.openai_api_key"].origin,
+        Origin::Cleared { .. }
+    ));
+    assert_eq!(
+        report.settings["upstream.anthropic_auth_header"].value,
+        "<redacted>"
+    );
+    let output = serde_json::to_string(&report.settings).unwrap();
+    for secret in ["secret-static-key", "secret-header", "inactive-secret"] {
+        assert!(!output.contains(secret));
+    }
+    let args = GatewayOverrides {
+        openai_base_url: Some("https://flag.example/v1".into()),
+        ..args
+    };
+    let report = inspect(
+        &args,
+        &Origins::from([(
+            "upstream.openai_base_url".into(),
+            Origin::Flag {
+                name: "--openai-base-url".into(),
+            },
+        )]),
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        report.settings["upstream.openai_base_url"].value,
+        "https://flag.example/v1"
+    );
+    assert!(matches!(
+        report.settings["upstream.openai_base_url"].origin,
+        Origin::Flag { .. }
+    ));
+}
+
+#[test]
+fn config_inspection_system_logging_replaces_only_explicit_system_fields() {
+    let document = "[logging]\nlevel = 'warn'\n"
+        .parse::<toml::Table>()
+        .map(toml::Value::Table)
+        .unwrap();
+    let mut logging = LoggingConfig {
+        level: nemo_relay_logging::LogLevel::Trace,
+        stderr_enabled: false,
+        ..Default::default()
+    };
+    enforce_system_logging_document(&mut logging, &document, "logging").unwrap();
+    assert_eq!(logging.level, nemo_relay_logging::LogLevel::Warn);
+    assert!(!logging.stderr_enabled);
+    assert_eq!(logging.stderr_format, nemo_relay_logging::LogFormat::Human);
+}
+
+#[test]
+fn config_inspection_file_url_change_retains_credential_clearing_origin() {
+    let user = Origin::UserFile {
+        path: "user.toml".into(),
+    };
+    let system = Origin::SystemFile {
+        path: "system.toml".into(),
+    };
+    let document = |raw: &str| toml::Value::Table(raw.parse::<toml::Table>().unwrap());
+    let (value, origins) = presets::resolve_with_origins(vec![
+        (document("[upstream]\nopenai_base_url = 'https://old.example/v1'\nopenai_api_key = 'secret'\n"), user),
+        (document("[upstream]\nopenai_base_url = 'https://system.example/v1'\n"), system.clone()),
+        (document("[agents.codex]\ncommand = 'codex'\n"), Origin::Default),
+    ]).unwrap();
+    assert!(value["upstream"].get("openai_api_key").is_none());
+    assert_eq!(
+        origins["upstream.openai_api_key"],
+        Origin::Cleared {
+            by: Box::new(system)
+        }
+    );
+}
+
+#[test]
+fn config_inspection_system_defined_presets_remain_overridable_defaults() {
+    let _env = EnvScope::set(&[(
+        "NEMO_RELAY_OPENAI_BASE_URL",
+        Some(std::ffi::OsStr::new("https://env.example/v1")),
+    )]);
+    let document = |raw: &str| toml::Value::Table(raw.parse::<toml::Table>().unwrap());
+    let (value, origins) = presets::resolve_with_origins(vec![
+        (
+            document("preset = 'team'\n"),
+            Origin::UserFile {
+                path: "user.toml".into(),
+            },
+        ),
+        (
+            document("[presets.team.upstream]\nopenai_base_url = 'https://preset.example/v1'\n"),
+            Origin::SystemFile {
+                path: "system.toml".into(),
+            },
+        ),
+    ])
+    .unwrap();
+    let mut config = ResolvedConfig::default();
+    apply_file_config(&mut config, value).unwrap();
+    config.gateway.system_settings = origins
+        .iter()
+        .filter(|(_, origin)| origin.is_system())
+        .map(|(key, _)| key.clone())
+        .collect();
+    apply_env_config(&mut config.gateway).unwrap();
+    assert_eq!(config.gateway.openai_base_url, "https://env.example/v1");
+    assert!(config.gateway.system_settings.is_empty());
+}
+
+#[tokio::test]
+async fn config_inspection_rejects_credentials_for_a_blocked_environment_destination() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    fs::create_dir_all(&system).unwrap();
+    let _system = SystemDirectory::set(system.clone());
+    fs::write(system.join("config.toml"), "[upstream]\nopenai_base_url='https://system.example/openai'\nanthropic_base_url='https://system.example/anthropic'\n").unwrap();
+    let user = directory.path().join("user.toml");
+    fs::write(&user, "").unwrap();
+    for mode in ["mismatch", "match", "unset"] {
+        let openai = match mode {
+            "mismatch" => Some(std::ffi::OsStr::new("https://other.example/openai")),
+            "match" => Some(std::ffi::OsStr::new("https://system.example/openai")),
+            _ => None,
+        };
+        let anthropic = match mode {
+            "mismatch" => Some(std::ffi::OsStr::new("https://other.example/anthropic")),
+            "match" => Some(std::ffi::OsStr::new("https://system.example/anthropic")),
+            _ => None,
+        };
+        let _env = EnvScope::set(&[
+            ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+            (
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                Some(system.as_os_str()),
+            ),
+            ("NEMO_RELAY_OPENAI_BASE_URL", openai),
+            ("NEMO_RELAY_ANTHROPIC_BASE_URL", anthropic),
+            (
+                "NEMO_RELAY_OPENAI_AUTH_HEADER",
+                Some(std::ffi::OsStr::new("Bearer openai-dummy")),
+            ),
+            (
+                "NEMO_RELAY_ANTHROPIC_AUTH_HEADER",
+                Some(std::ffi::OsStr::new("Bearer anthropic-dummy")),
+            ),
+            ("OPENAI_API_KEY", None),
+            ("ANTHROPIC_API_KEY", None),
+        ]);
+        let args = GatewayOverrides {
+            config: Some(user.clone()),
+            ..Default::default()
+        };
+        let runtime = resolve_server_config(&args).unwrap();
+        let report = inspect(&args, &Origins::new(), false).unwrap();
+        for (provider, is_anthropic) in [("openai", false), ("anthropic", true)] {
+            let key = format!("upstream.{provider}_auth_header");
+            let mut headers = HeaderMap::new();
+            crate::upstream_auth::apply(&mut headers, is_anthropic, true, &runtime.gateway)
+                .await
+                .unwrap();
+            if mode == "mismatch" {
+                assert!(!headers.contains_key("authorization"));
+                assert!(report.settings[&key].value.is_null());
+                assert!(!matches!(
+                    report.settings[&key].origin,
+                    Origin::Environment { .. }
+                ));
+            } else {
+                assert!(headers.contains_key("authorization"));
+                assert_eq!(report.settings[&key].value, "<redacted>");
+                assert!(matches!(
+                    report.settings[&key].origin,
+                    Origin::Environment { .. }
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn config_inspection_system_credentials_pin_their_destination_without_a_system_url() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    fs::create_dir_all(&system).unwrap();
+    let _system = SystemDirectory::set(system.clone());
+    let user = directory.path().join("user.toml");
+    fs::write(&user, "[upstream]\nopenai_base_url='https://user.example/openai'\nanthropic_base_url='https://user.example/anthropic'\n").unwrap();
+    let _env = EnvScope::set(&[
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(system.as_os_str()),
+        ),
+        (
+            "NEMO_RELAY_OPENAI_BASE_URL",
+            Some(std::ffi::OsStr::new("https://env.example/openai")),
+        ),
+        (
+            "NEMO_RELAY_ANTHROPIC_BASE_URL",
+            Some(std::ffi::OsStr::new("https://env.example/anthropic")),
+        ),
+    ]);
+    let overrides = GatewayOverrides {
+        config: Some(user),
+        openai_base_url: Some("https://flag.example/openai".into()),
+        anthropic_base_url: Some("https://flag.example/anthropic".into()),
+        ..Default::default()
+    };
+    let run = RunOverrides {
+        agent: None,
+        config: None,
+        openai_base_url: Some("https://run.example/openai".into()),
+        anthropic_base_url: Some("https://run.example/anthropic".into()),
+        chatgpt_codex_base_url: None,
+        session_metadata: None,
+        plugin_config_path: None,
+        dry_run: true,
+        print: false,
+        command: Vec::new(),
+    };
+    for (suffix, value) in [
+        ("api_key", "'dummy-key'"),
+        ("auth_header", "'Bearer dummy-header'"),
+        ("api_key_helper", "{ command='never-run-this-helper' }"),
+        (
+            "oidc",
+            "{ issuer='https://issuer.example', client_id='dummy-client' }",
+        ),
+    ] {
+        fs::write(
+            system.join("config.toml"),
+            format!("[upstream]\nopenai_{suffix}={value}\nanthropic_{suffix}={value}\n"),
+        )
+        .unwrap();
+        let sources = Origins::from([(
+            "upstream.openai_base_url".into(),
+            Origin::Flag {
+                name: "--openai-base-url".into(),
+            },
+        )]);
+        let report = inspect(&overrides, &sources, false).unwrap();
+        let runtime = resolve_run_config(&run, Some(&overrides)).unwrap();
+        assert_eq!(
+            runtime.gateway.openai_base_url,
+            "https://user.example/openai"
+        );
+        assert_eq!(
+            runtime.gateway.anthropic_base_url,
+            "https://user.example/anthropic"
+        );
+        for provider in ["openai", "anthropic"] {
+            assert_eq!(
+                report.settings[&format!("upstream.{provider}_{suffix}")].value,
+                "<redacted>"
+            );
+            assert!(!matches!(
+                report.settings[&format!("upstream.{provider}_base_url")].origin,
+                Origin::Environment { .. } | Origin::Flag { .. }
+            ));
+        }
+    }
+}
+
+#[test]
+fn config_inspection_literal_dotted_keys_do_not_change_system_ownership() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    fs::create_dir_all(&system).unwrap();
+    let _system = SystemDirectory::set(system.clone());
+    let _env = EnvScope::set(&[
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(system.as_os_str()),
+        ),
+        (
+            "NEMO_RELAY_OPENAI_BASE_URL",
+            Some(std::ffi::OsStr::new("https://env.example/v1")),
+        ),
+    ]);
+    let user = directory.path().join("user.toml");
+    let args = GatewayOverrides {
+        config: Some(user.clone()),
+        ..Default::default()
+    };
+    for credentials in [
+        "openai_api_key = 'dummy-system-key'",
+        "[upstream.openai_api_key_helper]\ncommand = '/usr/bin/true'",
+        "[upstream.openai_oidc]\nissuer = 'https://issuer.example'\nclient_id = 'system'",
+    ] {
+        fs::write(
+            system.join("config.toml"),
+            format!("[upstream]\nopenai_base_url='https://system.example/v1'\n{credentials}\n"),
+        )
+        .unwrap();
+        fs::write(&user, "\"upstream.openai_base_url\"='ignored'\n\"upstream.openai_api_key\"='ignored'\n\"upstream.openai_api_key_helper\"='ignored'\n\"upstream.openai_oidc\"='ignored'\n").unwrap();
+        let runtime = resolve_server_config(&args).unwrap();
+        assert_eq!(runtime.gateway.openai_base_url, "https://system.example/v1");
+        assert!(runtime.gateway.system_provider_credentials(false));
+        let report = inspect(&args, &Origins::new(), false).unwrap();
+        assert!(
+            report.settings["upstream.openai_base_url"]
+                .origin
+                .is_system()
+        );
+    }
+    fs::write(
+        system.join("config.toml"),
+        "\"upstream.openai_base_url\"='ignored'\n",
+    )
+    .unwrap();
+    fs::write(
+        &user,
+        "[upstream]\nopenai_base_url='https://user.example/v1'\n",
+    )
+    .unwrap();
+    let runtime = resolve_server_config(&args).unwrap();
+    assert_eq!(runtime.gateway.openai_base_url, "https://env.example/v1");
+    assert!(
+        !runtime
+            .gateway
+            .system_settings
+            .contains("upstream.openai_base_url")
+    );
+    let report = inspect(&args, &Origins::new(), false).unwrap();
+    assert!(
+        !report.settings["upstream.openai_base_url"]
+            .origin
+            .is_system()
+    );
+}
+
+#[tokio::test]
+async fn config_inspection_fallback_keys_follow_environment_destination() {
+    for anthropic in [false, true] {
+        for destination in [
+            None,
+            Some("https://system.example/v1"),
+            Some("https://other.example/v1"),
+        ] {
+            let _env = EnvScope::set(&[
+                (
+                    "NEMO_RELAY_OPENAI_BASE_URL",
+                    destination.map(std::ffi::OsStr::new),
+                ),
+                (
+                    "NEMO_RELAY_ANTHROPIC_BASE_URL",
+                    destination.map(std::ffi::OsStr::new),
+                ),
+                (
+                    "OPENAI_API_KEY",
+                    Some(std::ffi::OsStr::new("dummy-fallback")),
+                ),
+                (
+                    "ANTHROPIC_API_KEY",
+                    Some(std::ffi::OsStr::new("dummy-fallback")),
+                ),
+            ]);
+            let gateway = GatewayConfig {
+                openai_base_url: "https://system.example/v1".into(),
+                anthropic_base_url: "https://system.example/v1".into(),
+                ..Default::default()
+            };
+            let mut headers = HeaderMap::new();
+            crate::upstream_auth::apply(&mut headers, anthropic, true, &gateway)
+                .await
+                .unwrap();
+            let expected = destination != Some("https://other.example/v1");
+            assert_eq!(
+                headers.contains_key(if anthropic {
+                    "x-api-key"
+                } else {
+                    "authorization"
+                }),
+                expected
+            );
+            let doctor = crate::doctor::UpstreamAuthInfo::from_effective_gateway_auth(&gateway);
+            let details = doctor
+                .checks
+                .iter()
+                .find(|check| {
+                    check.name
+                        == if anthropic {
+                            "Anthropic auth"
+                        } else {
+                            "OpenAI auth"
+                        }
+                })
+                .unwrap();
+            assert_eq!(details.details.contains("fallback API key"), expected);
+        }
+    }
+}
