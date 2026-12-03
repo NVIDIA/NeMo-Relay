@@ -120,6 +120,8 @@ For a tool that returns several result types, set `allowed_types` and
 adds the JSON wrapper described in
 [Normalized Tool Results](/instrument-applications/middleware/tool-execution-intercepts#normalized-tool-results).
 
+If JSON conversion changes a tuple to a list or converts dictionary keys to strings, the codec marks the tool result as non-replayable. This also applies to nested values.
+
 For example, a search tool can return a `SearchResult` object with matches or
 plain text when it finds none. Both results use the same codec:
 

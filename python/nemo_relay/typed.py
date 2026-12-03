@@ -125,6 +125,22 @@ def _json_safe_dataclass_data(data: Json) -> tuple[Json | None, bool]:
         return None, True
 
 
+def _has_plain_json_types(value: object) -> bool:
+    """Check that JSON can preserve the types of all values and dictionary keys."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if type(item) is list:
+            pending.extend(item)
+        elif type(item) is dict:
+            if any(type(key) is not str for key in item):
+                return False
+            pending.extend(item.values())
+        elif item is not None and type(item) not in (str, bool, int, float):
+            return False
+    return True
+
+
 class _RestrictedUnpickler(pickle.Unpickler):
     """Unpickle only the builtin containers used by the fallback codec."""
 
@@ -400,10 +416,10 @@ class BestEffortAnyCodec(Codec[object]):
 
     def _is_replayable_value(self, value: object, encoded: Json, coerced: bool) -> bool:
         """Require tagged values to round-trip with their original type and value."""
+        if coerced:
+            return False
         if not isinstance(encoded, dict) or "data" not in encoded:
             return True
-        if "__nv_dataclass__" in encoded and coerced:
-            return False
         if any(tag in encoded for tag in ("__nv_pydantic__", "__nv_dataclass__", "__nv_pickle__")):
             try:
                 restored = self.from_json(encoded)
@@ -415,7 +431,7 @@ class BestEffortAnyCodec(Codec[object]):
         return "__nv_fallback_str__" not in encoded
 
     def _encode_value(self, value: object) -> tuple[Json, bool]:
-        """Encode the value and report whether dataclass data was coerced."""
+        """Encode the value and report whether replay would use coerced data."""
         try:
             if hasattr(value, "model_dump"):
                 dumped = cast(_SupportsModelDump, value).model_dump(mode="json")
@@ -453,7 +469,8 @@ class BestEffortAnyCodec(Codec[object]):
 
         # Try JSON encoding directly
         try:
-            return cast(Json, json.loads(json.dumps(value))), False
+            encoded = cast(Json, json.loads(json.dumps(value)))
+            return encoded, self._tool_result and not _has_plain_json_types(value)
         except Exception:
             # Fallback: pickle
             try:
