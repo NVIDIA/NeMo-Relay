@@ -863,6 +863,13 @@ continues to report the error.
 If cleanup finishes but trace delivery fails, closing the plugin reports the
 error. You can start a new plugin without closing the old one again.
 
+When you run an agent through `nemo-relay`, Relay keeps the agent's exit
+code even if exporter cleanup fails. Relay waits up to three seconds for
+gateway shutdown. If shutdown takes longer, Relay logs an error. The error
+says that Relay cannot confirm telemetry delivery. It warns that pending
+exports can be lost and names the configured trace endpoints. It omits URL
+credentials, paths, queries, and fragments.
+
 `subscribers.flush_async()` waits for callbacks. It does not confirm trace
 delivery. For direct subscribers, use `force_flush()` to check for export
 errors.

@@ -461,6 +461,7 @@ fn configured_command(agent: CodingAgent, agents: &AgentConfigs) -> Option<Vec<S
 struct RunningGateway {
     shutdown_tx: oneshot::Sender<()>,
     task: JoinHandle<Result<(), CliError>>,
+    trace_endpoints: Vec<String>,
 }
 
 impl RunningGateway {
@@ -473,6 +474,7 @@ impl RunningGateway {
         bootstrap_fingerprint: String,
         proxy_credential: crate::provider_auth::TransparentProxyCredential,
     ) -> Self {
+        let trace_endpoints = trace_endpoint_origins(&config);
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let task = tokio::spawn(async move {
             server::serve_transparent_listener_with_dynamic(
@@ -485,7 +487,11 @@ impl RunningGateway {
             )
             .await
         });
-        Self { shutdown_tx, task }
+        Self {
+            shutdown_tx,
+            task,
+            trace_endpoints,
+        }
     }
 
     async fn wait(&mut self) -> Result<(), CliError> {
@@ -532,11 +538,13 @@ impl RunningGateway {
                 }
             }
             _ = &mut timeout_sleep => {
-                log::info!(
+                let trace_endpoints = self.trace_endpoints.join(", ");
+                log::error!(
                     target: "nemo_relay.server",
                     event = "transparent_gateway_shutdown_timed_out",
-                    timeout_ms = timeout_duration.as_millis();
-                    "Transparent gateway shutdown timed out; aborting task"
+                    timeout_ms = timeout_duration.as_millis(),
+                    trace_endpoints = trace_endpoints.as_str();
+                    "Transparent gateway shutdown timed out; aborting cleanup. Telemetry delivery is unconfirmed; pending exports can be lost"
                 );
                 self.task.abort();
                 match self.task.await {
@@ -784,6 +792,31 @@ pub(crate) fn render_status_frame(lines: &[String], color: bool) -> String {
     push_status_border(&mut output, '╰', '╯', inner, color);
     output.push('\n');
     output
+}
+
+// Keep only HTTP(S) origins: endpoint paths, credentials, queries, and fragments
+// can contain secrets and must not appear in operational shutdown errors.
+fn trace_endpoint_origins(config: &GatewayConfig) -> Vec<String> {
+    let Some(plugin_config) = config.plugin_config.as_ref() else {
+        return Vec::new();
+    };
+    let Ok(plugin_config) = serde_json::from_value::<PluginConfig>(plugin_config.clone()) else {
+        return Vec::new();
+    };
+    plugin_config
+        .components
+        .iter()
+        .filter(|component| component.enabled && component.kind == OBSERVABILITY_PLUGIN_KIND)
+        .filter_map(|component| {
+            serde_json::from_value::<ObservabilityConfig>(Value::Object(component.config.clone()))
+                .ok()
+        })
+        .filter_map(|config| config.opentelemetry.filter(|section| section.enabled))
+        .flat_map(|section| section.endpoints)
+        .filter_map(|endpoint| reqwest::Url::parse(&endpoint.endpoint).ok())
+        .filter(|url| matches!(url.scheme(), "http" | "https"))
+        .map(|url| url.origin().ascii_serialization())
+        .collect()
 }
 
 pub(crate) fn exporter_destinations(config: &GatewayConfig) -> Vec<String> {

@@ -5796,6 +5796,117 @@ fn cli_run_rejects_zero_body_limit_env() {
     assert!(stderr.contains("greater than 0"));
 }
 
+// Exercise both an immediate connection failure and an export that outlives
+// the launcher deadline. Neither may silently discard a completed session.
+#[cfg(unix)]
+#[test]
+fn cli_transparent_run_reports_undelivered_traces_and_preserves_agent_exit_code() {
+    for stalled in [false, true] {
+        for (level, code) in [(None, 0), (Some("warn"), 7), (Some("debug"), 0)] {
+            let temp = tempfile::tempdir().unwrap();
+            let collector = TcpListener::bind("127.0.0.1:0").unwrap();
+            let origin = format!("http://{}", collector.local_addr().unwrap());
+            let collector = stalled.then_some(collector);
+            let program = base64::engine::general_purpose::STANDARD.encode(format!(
+                r#"import json, os, sys, urllib.request
+if sys.argv[-1] == "--version":
+    print("2.1.121 (Claude Code)")
+    sys.exit(0)
+headers = dict(line.split(": ", 1) for line in os.environ["ANTHROPIC_CUSTOM_HEADERS"].splitlines())
+headers["Content-Type"] = "application/json"
+for event in ["SessionStart", "SessionEnd"]:
+    payload = json.dumps(dict(session_id="otel-export-test", hook_event_name=event)).encode()
+    request = urllib.request.Request(os.environ["ANTHROPIC_BASE_URL"] + "/hooks/claude-code", data=payload, headers=headers)
+    urllib.request.urlopen(request, timeout=5).read()
+sys.exit({code})
+"#
+            ));
+            let config = temp.path().join("config.toml");
+            std::fs::write(
+                &config,
+                format!(
+                    "[agents.claude]\ncommand = {}\n",
+                    toml_basic_string(&format!(
+                        "python3 -c exec(__import__('base64').b64decode('{program}')) claude"
+                    ))
+                ),
+            )
+            .unwrap();
+            let plugins = temp.path().join("plugins.toml");
+            std::fs::write(
+                &plugins,
+                format!(
+                    r#"version = 1
+[[components]]
+kind = "observability"
+enabled = true
+[components.config]
+version = 4
+[components.config.opentelemetry]
+enabled = true
+[[components.config.opentelemetry.endpoints]]
+type = "openinference"
+endpoint = "{origin}/private-path?token=query-secret#fragment-secret"
+transport = "http_binary"
+timeout_millis = 30000
+"#
+                ),
+            )
+            .unwrap();
+            let mut command = Command::new(gateway_bin());
+            command
+                .current_dir(temp.path())
+                .env_clear()
+                .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+                .env("HOME", temp.path())
+                .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+                .arg("--config")
+                .arg(&config)
+                .arg("--plugin-config-path")
+                .arg(&plugins);
+            if let Some(level) = level {
+                command.args(["--log-level", level]);
+            }
+            let started = Instant::now();
+            let output = wait_child_with_output_timeout(
+                command
+                    .arg("claude")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .unwrap(),
+                Duration::from_secs(15),
+            );
+            drop(collector);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(code), "{stderr}");
+            let event = if stalled {
+                "transparent_gateway_shutdown_timed_out"
+            } else {
+                "otel_traces_export_failed"
+            };
+            assert_eq!(
+                stderr.matches(event).count(),
+                1,
+                "stalled={stalled} level={level:?} elapsed={:?}: {stderr}",
+                started.elapsed()
+            );
+            assert!(stderr.contains(&origin), "{stderr}");
+            if stalled {
+                assert!(
+                    stderr.contains("Telemetry delivery is unconfirmed"),
+                    "{stderr}"
+                );
+                for secret in ["private-path", "query-secret", "fragment-secret"] {
+                    assert!(!stderr.contains(secret), "{stderr}");
+                }
+            }
+        }
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn cli_transparent_run_preserves_interactive_terminal_job_control() {
