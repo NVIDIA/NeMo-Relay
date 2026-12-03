@@ -218,8 +218,8 @@ def execute(
         On Unix, Python-managed forks cannot reuse an async runtime initialized
         in the parent. Calls requiring that runtime raise ``RuntimeError`` in
         the child. Use the ``spawn`` multiprocessing start method, or fork
-        before the first Relay runtime call. Forks made directly by native code
-        do not invoke Python's fork hooks and are not detected by this check.
+        before the first Relay runtime call. Forks that bypass native fork
+        hooks are not detected by this check.
 
         Sanitize guardrails affect emitted event payloads only. They do not
         mutate the arguments passed to ``func`` or the value returned to the

@@ -29,7 +29,7 @@ def test_runtime_after_fork(tmp_path: Path, method: str, initialize_parent: bool
 
             callback_results = []
             if sys.argv[1] == "early-callback":
-                # Register before importing Relay so this runs before its child hook.
+                # Exercise application-first Python child-callback ordering.
                 os.register_at_fork(after_in_child=lambda: callback_results.append(job(0)))
 
             from nemo_relay import LLMRequest, ToolExecutionResult, llm, tools
@@ -98,6 +98,80 @@ def test_runtime_after_fork(tmp_path: Path, method: str, initialize_parent: bool
     )
     completed = subprocess.run(
         [sys.executable, str(script), method, str(initialize_parent), api],
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="requires Python fork hooks")
+def test_overlapping_forks_keep_earlier_child_callbacks_guarded() -> None:
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            textwrap.dedent(
+                """
+                import asyncio
+                import os
+                import signal
+                import threading
+                import traceback
+
+                waiting = threading.Event()
+                release = threading.Event()
+                statuses = []
+
+                def before_fork():
+                    if threading.current_thread().name == "delayed-fork":
+                        waiting.set()
+                        assert release.wait(timeout=15)
+
+                def after_child():
+                    signal.alarm(10)
+                    try:
+                        asyncio.run(execute())
+                    except RuntimeError as error:
+                        if "after fork" in str(error):
+                            os._exit(0)
+                    except BaseException:
+                        traceback.print_exc()
+                    os._exit(1)
+
+                # Register before Relay so a Python-only child guard would run last.
+                os.register_at_fork(before=before_fork, after_in_child=after_child)
+
+                from nemo_relay import ToolExecutionResult, tools
+
+                async def execute():
+                    await tools.execute("overlapping-fork", {}, lambda args: ToolExecutionResult(args))
+
+                def fork_and_wait():
+                    child = os.fork()
+                    if child == 0:
+                        os._exit(2)
+                    _, status = os.waitpid(child, 0)
+                    return os.waitstatus_to_exitcode(status)
+
+                asyncio.run(execute())
+                delayed = threading.Thread(
+                    name="delayed-fork", target=lambda: statuses.append(fork_and_wait())
+                )
+                delayed.start()
+                try:
+                    assert waiting.wait(timeout=10)
+                    # Finish another fork while the first before callback is waiting.
+                    assert fork_and_wait() == 0
+                finally:
+                    release.set()
+                    delayed.join(timeout=20)
+                assert not delayed.is_alive()
+                assert statuses == [0], statuses
+                asyncio.run(execute())
+                """
+            ),
+        ],
         capture_output=True,
         text=True,
         timeout=40,
