@@ -1389,8 +1389,16 @@ target to sanitize matching strings throughout the normalized message history.
 On the response, select tool calls separately because the codec stores them
 under `tool_calls`, alongside `message`.
 
-The following `plugins.toml` profile redacts strings that match the example
-pattern. Replace the pattern with the one you use to identify sensitive data.
+The following `plugins.toml` configuration redacts strings that match the example
+pattern. Replace the pattern in both profiles with the one you use to identify
+sensitive data.
+
+Claude Code also sends the user prompt through its `UserPromptSubmit` hook.
+Relay records this prompt in the turn-start scope payload. Its path is `/prompt`.
+This payload is separate from managed LLM documents. The second profile below
+uses `builtin` mode to select `/prompt`. It redacts matching text before
+subscribers and exporters receive the event. A targeted LLM profile alone does
+not cover this hook payload.
 
 ```toml
 version = 1
@@ -1413,6 +1421,14 @@ globs = ["/message/**", "/reasoning_parts/*/text", "/tool_calls/**"]
 [[components.config.profiles.targets]]
 document = "llm.request.normalized"
 globs = ["/messages/**"]
+
+[[components.config.profiles]]
+mode = "builtin"
+
+[components.config.profiles.builtin]
+action = "redact"
+pattern = "FAKE-SECRET-[0-9]+"
+target_paths = ["/prompt"]
 ```
 
 To verify this profile with Anthropic Messages, use a test response that
@@ -1423,6 +1439,11 @@ contains `think FAKE-SECRET-71` in a thinking block.
    LLM start event. Its recorded history also reads `think [REDACTED]`.
 3. Check the request at the provider and the response at the client. Both
    carry the original thinking text.
+
+For Claude Code, also submit `my account is FAKE-SECRET-61` through the
+`UserPromptSubmit` hook. In the ATOF output and the Full and OpenInference
+OTLP exports, verify that the turn-start prompt reads
+`my account is [REDACTED]`. Check this hook payload as well as the LLM events.
 
 The model proposes tool calls in its response. The `/tool_calls/**` selector
 covers matching strings anywhere in those calls, including arguments. To
