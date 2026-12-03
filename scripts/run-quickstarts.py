@@ -101,6 +101,111 @@ def install_command(block: dict[str, Any], name: str, assets: Assets, resolved: 
     return content
 
 
+def _run_command_block(block, name, assets, resolved, work, folder, fixture, environment, result, outputs):
+    cwd = work / block["cwd"]
+    if "background" in block:
+        raise ValueError("Background blocks require a dedicated unattended adapter")
+    content, adaptation = agents.command(block, name, work, fixture) if fixture else (block["content"], "verbatim")
+    if block["role"] != "run" and adaptation == "verbatim":
+        raise ValueError(f"Unattended setup is missing for {block['id']} ({block['role']})")
+    if content is not None and block["id"] == "install" and name in agents.PYTHON_CASES | {"nodejs", "rust"}:
+        content = install_command(block, name, assets, resolved)
+        adaptation = "selected-assets"
+    result["commands"].append(
+        {
+            "id": block["id"],
+            "cwd": block["cwd"],
+            "original": block["content"],
+            "executed": content,
+            "adaptation": adaptation,
+        }
+    )
+    if content is None:
+        return
+    # Shell exports persist across blocks in the same declared session.
+    state = work / (
+        ".session-" + str(len(outputs)) + ".json" if shell.WINDOWS else ".session-" + str(len(outputs)) + ".sh"
+    )
+    previous = outputs.get("session:" + block["session"])
+    command = shell.session(content, cwd, state, previous, adaptation == "diagnostic")
+    out, err = folder / (block["id"] + ".stdout.log"), folder / (block["id"] + ".stderr.log")
+    try:
+        execute(command, cwd, environment, out, err, block.get("timeout_seconds", 180))
+    except ValueError:
+        if adaptation != "diagnostic":
+            raise
+        result["doctor_exit_nonzero"] = True
+    outputs[block["id"]] = out
+    outputs["session:" + block["session"]] = state
+
+
+def _run_scenario_blocks(scenario, name, assets, resolved, work, folder, fixture, environment, result):
+    outputs = {}
+    for block in scenario["blocks"]:
+        result["block"] = block["id"]
+        cwd = work / block["cwd"]
+        if block["role"] == "file":
+            path = cwd / block["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            content = block["content"]
+            if fixture and block["id"] == "config":
+                content = agents.gateway_config(content, fixture)
+            path.write_text(content, encoding="utf-8")
+            result["samples"][str(path.relative_to(work))] = sha256(path)
+        elif block["role"] in {"run", "manual", "input"}:
+            _run_command_block(block, name, assets, resolved, work, folder, fixture, environment, result, outputs)
+        elif block["role"] != "expected":
+            raise ValueError(f"Unattended setup is missing for {block['id']} ({block['role']})")
+    return outputs
+
+
+def _verify_installed_version(name, scenario, assets, work, folder, environment):
+    project = work / scenario["cwd"]
+    if name in agents.PYTHON_CASES | {"hermes"}:
+        python = shell.python(work / "hermes-venv" if name == "hermes" else project / ".venv")
+        command = [str(python), "-c", "import importlib.metadata as m; print(m.version('nemo-relay'))"]
+        installed = subprocess.check_output(command, text=True, timeout=30, env=environment).strip()
+        if Version(installed) != Version(assets.version):
+            raise ValueError(f"Installed Python version {installed} differs from requested {assets.version}")
+        dependencies = subprocess.check_output(
+            ["uv", "pip", "list", "--python", str(python), "--format", "json"],
+            text=True,
+            timeout=60,
+            env=environment,
+        )
+        write_json(folder / "dependencies.json", json.loads(dependencies))
+    elif name == "nodejs":
+        installed = json.loads((project / "node_modules/nemo-relay-node/package.json").read_text())["version"]
+        if installed != assets.version:
+            raise ValueError("Installed Node package version differs from the requested version")
+    elif name == "rust":
+        lock = project / "Cargo.lock"
+        import tomllib
+
+        packages = tomllib.loads(lock.read_text())["package"]
+        relay = next(package for package in packages if package["name"] == "nemo-relay")
+        if relay["version"] != assets.version:
+            raise ValueError("Installed Rust crate version differs from the requested version")
+        assets.records["Cargo.lock"] = {
+            "location": str(folder / "workspace" / scenario["cwd"] / "Cargo.lock"),
+            "sha256": sha256(lock),
+        }
+
+
+def _collect_case_evidence(scenario, work, folder, result):
+    evidence = set(result["samples"])
+    evidence.update(str(Path(scenario["cwd"]) / check["path"]) for check in scenario["checks"])
+    evidence.update(str(Path(scenario["cwd"]) / name) for name in ("uv.lock", "package-lock.json", "Cargo.lock"))
+    for relative in evidence:
+        path = work / relative
+        if path.is_file() and path.resolve().is_relative_to(work.resolve()):
+            destination = folder / "workspace" / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+            if relative in result["samples"]:
+                result.setdefault("final_samples", {})[relative] = sha256(destination)
+
+
 def run_case(
     name: str,
     scenario: dict[str, Any],
@@ -155,63 +260,7 @@ def run_case(
         for path in scenario["fresh"]:
             if CONTRACTS.artifact_path(path, scenario, work, {}).exists():
                 raise ValueError(f"Stale artifact: {path}")
-        outputs = {}
-        for block in scenario["blocks"]:
-            result["block"] = block["id"]
-            cwd = work / block["cwd"]
-            if block["role"] == "file":
-                path = cwd / block["path"]
-                path.parent.mkdir(parents=True, exist_ok=True)
-                content = block["content"]
-                if fixture and block["id"] == "config":
-                    content = agents.gateway_config(content, fixture)
-                path.write_text(content, encoding="utf-8")
-                result["samples"][str(path.relative_to(work))] = sha256(path)
-            elif block["role"] in {"run", "manual", "input"}:
-                if "background" in block:
-                    raise ValueError("Background blocks require a dedicated unattended adapter")
-                content, adaptation = (
-                    agents.command(block, name, work, fixture) if fixture else (block["content"], "verbatim")
-                )
-                if block["role"] != "run" and adaptation == "verbatim":
-                    raise ValueError(f"Unattended setup is missing for {block['id']} ({block['role']})")
-                if (
-                    content is not None
-                    and block["id"] == "install"
-                    and name in agents.PYTHON_CASES | {"nodejs", "rust"}
-                ):
-                    content = install_command(block, name, assets, resolved)
-                    adaptation = "selected-assets"
-                result["commands"].append(
-                    {
-                        "id": block["id"],
-                        "cwd": block["cwd"],
-                        "original": block["content"],
-                        "executed": content,
-                        "adaptation": adaptation,
-                    }
-                )
-                if content is None:
-                    continue
-                # Shell exports persist across blocks in the same declared session.
-                state = work / (
-                    ".session-" + str(len(outputs)) + ".json"
-                    if shell.WINDOWS
-                    else ".session-" + str(len(outputs)) + ".sh"
-                )
-                previous = outputs.get("session:" + block["session"])
-                command = shell.session(content, cwd, state, previous, adaptation == "diagnostic")
-                out, err = folder / (block["id"] + ".stdout.log"), folder / (block["id"] + ".stderr.log")
-                try:
-                    execute(command, cwd, environment, out, err, block.get("timeout_seconds", 180))
-                except ValueError:
-                    if adaptation != "diagnostic":
-                        raise
-                    result["doctor_exit_nonzero"] = True
-                outputs[block["id"]] = out
-                outputs["session:" + block["session"]] = state
-            elif block["role"] not in {"expected"}:
-                raise ValueError(f"Unattended setup is missing for {block['id']} ({block['role']})")
+        outputs = _run_scenario_blocks(scenario, name, assets, resolved, work, folder, fixture, environment, result)
         result["block"] = "verify"
         expected = next(block for block in scenario["blocks"] if block["role"] == "expected")
         CONTRACTS.verify(scenario, work, outputs[expected["from"]].read_text(encoding="utf-8-sig"), {})
@@ -219,36 +268,7 @@ def run_case(
             fixture.verify()
             if "RELAY_QUICKSTART_RESPONSE_OK" not in outputs["run"].read_text(encoding="utf-8-sig"):
                 raise ValueError("The agent did not print the final provider response marker")
-        project = work / scenario["cwd"]
-        if name in agents.PYTHON_CASES | {"hermes"}:
-            python = shell.python(work / "hermes-venv" if name == "hermes" else project / ".venv")
-            command = [str(python), "-c", "import importlib.metadata as m; print(m.version('nemo-relay'))"]
-            installed = subprocess.check_output(command, text=True, timeout=30, env=environment).strip()
-            if Version(installed) != Version(assets.version):
-                raise ValueError(f"Installed Python version {installed} differs from requested {assets.version}")
-            dependencies = subprocess.check_output(
-                ["uv", "pip", "list", "--python", str(python), "--format", "json"],
-                text=True,
-                timeout=60,
-                env=environment,
-            )
-            write_json(folder / "dependencies.json", json.loads(dependencies))
-        elif name == "nodejs":
-            installed = json.loads((project / "node_modules/nemo-relay-node/package.json").read_text())["version"]
-            if installed != assets.version:
-                raise ValueError("Installed Node package version differs from the requested version")
-        elif name == "rust":
-            lock = project / "Cargo.lock"
-            import tomllib
-
-            packages = tomllib.loads(lock.read_text())["package"]
-            relay = next(package for package in packages if package["name"] == "nemo-relay")
-            if relay["version"] != assets.version:
-                raise ValueError("Installed Rust crate version differs from the requested version")
-            assets.records["Cargo.lock"] = {
-                "location": str(folder / "workspace" / scenario["cwd"] / "Cargo.lock"),
-                "sha256": sha256(lock),
-            }
+        _verify_installed_version(name, scenario, assets, work, folder, environment)
         result.update(status="passed", block="complete")
     except KeyboardInterrupt as error:
         result["error"] = str(error) or "Quick Start run interrupted"
@@ -280,17 +300,7 @@ def run_case(
                 "diagnostics": fixture.diagnostics,
                 "errors": fixture.errors,
             }
-        evidence = set(result["samples"])
-        evidence.update(str(Path(scenario["cwd"]) / check["path"]) for check in scenario["checks"])
-        evidence.update(str(Path(scenario["cwd"]) / name) for name in ("uv.lock", "package-lock.json", "Cargo.lock"))
-        for relative in evidence:
-            path = work / relative
-            if path.is_file() and path.resolve().is_relative_to(work.resolve()):
-                destination = folder / "workspace" / relative
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, destination)
-                if relative in result["samples"]:
-                    result.setdefault("final_samples", {})[relative] = sha256(destination)
+        _collect_case_evidence(scenario, work, folder, result)
         try:
             temporary.cleanup()
         except OSError as error:

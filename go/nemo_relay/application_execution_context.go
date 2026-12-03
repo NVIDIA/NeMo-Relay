@@ -70,12 +70,35 @@ func cloneContextFields(fields map[string]json.RawMessage) map[string]json.RawMe
 
 const maximumApplicationContextBytes = 16_384
 
+const toolContextBytesExceeded = "tool execution context exceeds 16384 serialized bytes"
+
 func contextBudgetCharge(remaining *int, amount int) error {
 	if amount > *remaining {
-		return fmt.Errorf("tool execution context exceeds 16384 serialized bytes")
+		return fmt.Errorf(toolContextBytesExceeded)
 	}
 	*remaining -= amount
 	return nil
+}
+
+// contextQuotedInput measures one quoted character without materializing a token.
+func contextQuotedInput(input []byte, index int) (int, int, bool) {
+	switch input[index] {
+	case '"':
+		return index, 0, false
+	case '\\':
+		if index+1 < len(input) {
+			index++
+			switch input[index] {
+			case 'u':
+				return index + 4, 1, true
+			case '/':
+				return index, 1, true
+			default:
+				return index, 2, true
+			}
+		}
+	}
+	return index, 1, true
 }
 
 // Reject large strings and containers before encoding/json materializes tokens.
@@ -85,23 +108,7 @@ func checkContextInputBudget(input []byte, parentDepth int) error {
 	for index := 0; index < len(input); index++ {
 		character, amount := input[index], 1
 		if quoted {
-			switch character {
-			case '"':
-				quoted, amount = false, 0
-			case '\\':
-				if index+1 < len(input) {
-					index++
-					switch input[index] {
-					case 'u':
-						index += 4
-						amount = 1
-					case '/':
-						amount = 1
-					default:
-						amount = 2
-					}
-				}
-			}
+			index, amount, quoted = contextQuotedInput(input, index)
 		} else {
 			switch character {
 			case ' ', '\n', '\r', '\t':
@@ -132,7 +139,7 @@ func checkContextInputBudget(input []byte, parentDepth int) error {
 
 func chargeContextString(value string, remaining *int) error {
 	if len(value) > *remaining {
-		return fmt.Errorf("tool execution context exceeds 16384 serialized bytes")
+		return fmt.Errorf(toolContextBytesExceeded)
 	}
 	if failure := contextBudgetCharge(remaining, 2); failure != nil {
 		return failure
@@ -218,66 +225,7 @@ func chargeContextValue(decoder *json.Decoder, parentDepth int, remaining *int) 
 	case bool:
 		return contextBudgetCharge(remaining, len(strconv.FormatBool(value)))
 	case json.Delim:
-		depth := parentDepth + 1
-		if depth > 64 {
-			return fmt.Errorf("tool execution context exceeds 64 container levels")
-		}
-		if failure := contextBudgetCharge(remaining, 2); failure != nil {
-			return failure
-		}
-		closingDelimiter := json.Delim(']')
-		var fieldSizes map[string]int
-		if value == '{' {
-			closingDelimiter = '}'
-			fieldSizes = make(map[string]int)
-		} else if value != '[' {
-			return fmt.Errorf("invalid application execution context")
-		}
-		for index := 0; decoder.More(); index++ {
-			fieldStart := *remaining
-			key := ""
-			if fieldSizes != nil {
-				token, failure := decoder.Token()
-				if failure != nil {
-					return failure
-				}
-				var valid bool
-				key, valid = token.(string)
-				if !valid {
-					return fmt.Errorf("invalid application execution context key")
-				}
-				if previousSize, duplicate := fieldSizes[key]; duplicate {
-					// Both JSON decoders retain the last duplicate key.
-					*remaining += previousSize
-				} else if len(fieldSizes) > 0 {
-					if failure := contextBudgetCharge(remaining, 1); failure != nil {
-						return failure
-					}
-				}
-				fieldStart = *remaining
-				if failure := chargeContextString(key, remaining); failure != nil {
-					return failure
-				}
-				if failure := contextBudgetCharge(remaining, 1); failure != nil {
-					return failure
-				}
-			} else if index > 0 {
-				if failure := contextBudgetCharge(remaining, 1); failure != nil {
-					return failure
-				}
-			}
-			if failure := chargeContextValue(decoder, depth, remaining); failure != nil {
-				return failure
-			}
-			if fieldSizes != nil {
-				fieldSizes[key] = fieldStart - *remaining
-			}
-		}
-		closing, failure := decoder.Token()
-		if failure != nil || closing != closingDelimiter {
-			return fmt.Errorf("invalid application execution context container")
-		}
-		return nil
+		return chargeContextContainer(decoder, value, parentDepth, remaining)
 	}
 	return fmt.Errorf("invalid application execution context")
 }
@@ -304,17 +252,9 @@ func marshalApplicationContext(context ApplicationExecutionContext) ([]byte, err
 	}
 	remaining := maximumApplicationContextBytes - len(`{"data":{}}`)
 	if len(context.Data) > remaining {
-		return nil, fmt.Errorf("tool execution context exceeds 16384 serialized bytes")
+		return nil, fmt.Errorf(toolContextBytesExceeded)
 	}
-	rawRemaining := maximumApplicationContextBytes
-	normalizeValues := false
-	for _, value := range context.Data {
-		if len(value) > rawRemaining {
-			normalizeValues = true
-			break
-		}
-		rawRemaining -= len(value)
-	}
+	normalizeValues := contextValuesNeedNormalization(context.Data)
 	var normalizedFields map[string]json.RawMessage
 	if normalizeValues {
 		normalizedFields = make(map[string]json.RawMessage, len(context.Data))
@@ -339,11 +279,8 @@ func marshalApplicationContext(context ApplicationExecutionContext) ([]byte, err
 			value = json.RawMessage("null")
 		}
 		if normalizeValues {
-			if failure := checkContextInputBudget(value, 2); failure != nil {
-				return nil, failure
-			}
 			var failure error
-			value, failure = normalizeApplicationContextValue(value, remaining)
+			value, failure = normalizeBudgetedContextValue(value, remaining)
 			if failure != nil {
 				return nil, failure
 			}
@@ -359,4 +296,93 @@ func marshalApplicationContext(context ApplicationExecutionContext) ([]byte, err
 	}
 	// Copy only after validation, retaining bounded raw numbers and nilness.
 	return json.Marshal(map[string]any{"data": cloneContextFields(context.Data)})
+}
+
+func chargeContextContainer(decoder *json.Decoder, value json.Delim, parentDepth int, remaining *int) error {
+	depth := parentDepth + 1
+	if depth > 64 {
+		return fmt.Errorf("tool execution context exceeds 64 container levels")
+	}
+	if failure := contextBudgetCharge(remaining, 2); failure != nil {
+		return failure
+	}
+	closingDelimiter := json.Delim(']')
+	var fieldSizes map[string]int
+	if value == '{' {
+		closingDelimiter = '}'
+		fieldSizes = make(map[string]int)
+	} else if value != '[' {
+		return fmt.Errorf("invalid application execution context")
+	}
+	for index := 0; decoder.More(); index++ {
+		fieldStart := *remaining
+		key := ""
+		if fieldSizes != nil {
+			var failure error
+			key, fieldStart, failure = chargeContextField(decoder, fieldSizes, remaining)
+			if failure != nil {
+				return failure
+			}
+		} else if index > 0 {
+			if failure := contextBudgetCharge(remaining, 1); failure != nil {
+				return failure
+			}
+		}
+		if failure := chargeContextValue(decoder, depth, remaining); failure != nil {
+			return failure
+		}
+		if fieldSizes != nil {
+			fieldSizes[key] = fieldStart - *remaining
+		}
+	}
+	closing, failure := decoder.Token()
+	if failure != nil || closing != closingDelimiter {
+		return fmt.Errorf("invalid application execution context container")
+	}
+	return nil
+}
+
+func chargeContextField(decoder *json.Decoder, fieldSizes map[string]int, remaining *int) (string, int, error) {
+	token, failure := decoder.Token()
+	if failure != nil {
+		return "", 0, failure
+	}
+	key, valid := token.(string)
+	if !valid {
+		return "", 0, fmt.Errorf("invalid application execution context key")
+	}
+	if previousSize, duplicate := fieldSizes[key]; duplicate {
+		// Both JSON decoders retain the last duplicate key.
+		*remaining += previousSize
+	} else if len(fieldSizes) > 0 {
+		if failure := contextBudgetCharge(remaining, 1); failure != nil {
+			return "", 0, failure
+		}
+	}
+	fieldStart := *remaining
+	if failure := chargeContextString(key, remaining); failure != nil {
+		return "", 0, failure
+	}
+	if failure := contextBudgetCharge(remaining, 1); failure != nil {
+		return "", 0, failure
+	}
+	return key, fieldStart, nil
+}
+
+func contextValuesNeedNormalization(fields map[string]json.RawMessage) bool {
+	rawRemaining := maximumApplicationContextBytes
+	for _, value := range fields {
+		if len(value) > rawRemaining {
+			return true
+		}
+		rawRemaining -= len(value)
+	}
+	return false
+}
+
+func normalizeBudgetedContextValue(value json.RawMessage, remaining int) (json.RawMessage, error) {
+	if failure := checkContextInputBudget(value, 2); failure != nil {
+		return nil, failure
+	}
+	return normalizeApplicationContextValue(value, remaining)
 }

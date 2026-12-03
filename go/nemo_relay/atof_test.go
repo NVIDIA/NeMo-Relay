@@ -258,11 +258,15 @@ func mustReadFile(t *testing.T, path string) []byte {
 	return content
 }
 
-func requireNoError(t *testing.T, err error, message string) {
+func requireNoError(t *testing.T, err error, message ...string) {
 	t.Helper()
-	if err != nil {
-		t.Fatalf("%s: %v", message, err)
+	if err == nil {
+		return
 	}
+	if len(message) > 0 {
+		t.Fatalf("%s: %v", message[0], err)
+	}
+	t.Fatal(err)
 }
 
 func requireEqual[T comparable](t *testing.T, got T, want T, message string, args ...any) {

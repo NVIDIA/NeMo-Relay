@@ -47,6 +47,8 @@ import { typedLlmExecute, typedToolExecute, type LlmCodec, type LlmResponseCodec
 
 type AssertEqual<T, U> = (<V>() => V extends T ? 1 : 2) extends <V>() => V extends U ? 1 : 2 ? true : false;
 
+const collectedChunks: unknown[] = [];
+
 interface SdkParams {
   model: string;
   messages: { role: string; content: string }[];
@@ -69,7 +71,7 @@ interface ToolDefinition {
 }
 interface InputSchema {
   type: 'object';
-  properties?: unknown | null;
+  properties?: unknown;
   [key: string]: unknown;
 }
 interface SdkParamsWithTools extends SdkParams {
@@ -239,7 +241,9 @@ llmStreamCallExecute(
   'stream-json',
   shape,
   async () => chunks(),
-  (chunk) => void chunk,
+  (chunk) => {
+    collectedChunks.push(chunk);
+  },
   async () => json,
 );
 registerToolExecutionIntercept('outcome', 1, async (context, next) => ({
@@ -451,11 +455,11 @@ plugin.ComponentSpec('example.add-tag', [1]);
 // @ts-expect-error an open kind rejects functions
 plugin.ComponentSpec('example.add-tag', () => 1);
 // @ts-expect-error headers must be an object
-new LlmRequest('x', null);
+const invalidHeaders = new LlmRequest('x', null);
 // @ts-expect-error content must be JSON
-new LlmRequest({}, new Map());
+const invalidContent = new LlmRequest({}, new Map());
 // @ts-expect-error a union with an array member is not a JSON object
-new LlmRequest(paramsOrList, null);
+const invalidUnionHeaders = new LlmRequest(paramsOrList, null);
 // @ts-expect-error a union with an array member is not a JSON object
 plugin.ComponentSpec('example.add-tag', paramsOrList);
 // @ts-expect-error log fields must be a JSON object
@@ -464,6 +468,10 @@ info('array-fields', null, [1]);
 info('string-fields', null, 'x');
 
 export const checked = [
+  collectedChunks,
+  invalidHeaders,
+  invalidContent,
+  invalidUnionHeaders,
   jsonRoundTrip,
   shapeRoundTrip,
   executed,

@@ -254,7 +254,9 @@ describe('OpenTelemetrySubscriber', () => {
           const diagnostics = subscriber.runtimeDiagnostics();
           const entry = diagnostics.find(({ code }) => code === 'otel.partial_success');
           assert.equal(entry?.count, expected);
+          // SONAR_IGNORE_START: round-trip JSON serialization is the behavior under test.
           assert.deepEqual(JSON.parse(JSON.stringify(diagnostics)), diagnostics);
+          // SONAR_IGNORE_END
         } finally {
           subscriber.deregister(name);
           subscriber.shutdown();

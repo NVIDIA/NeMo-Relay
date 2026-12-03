@@ -224,7 +224,7 @@ it('execution options are read through getters and non-enumerable fields', async
 });
 
 it('binding declarations keep the ExecutionOptions interface', () => {
-  const declarations = readFileSync(new URL('../binding.d.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const declarations = readFileSync(new URL('../binding.d.ts', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.match(
     declarations,
     /export interface ExecutionOptions \{\n {2}conditionalExecution\?: boolean;\n {2}requestIntercepts\?: boolean;\n {2}executionIntercepts\?: boolean;\n\}/,

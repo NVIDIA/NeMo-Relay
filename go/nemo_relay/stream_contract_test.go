@@ -97,16 +97,12 @@ func TestTrueStreamingAndDeferredOptimizationRecorder(t *testing.T) {
 			}
 			return &contractMappedSource{open: next, request: request, recorder: recorder}, nil
 		})
-		if err := RegisterLlmStreamExecutionIntercept("true-stream-intercept", 0, intercept); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, RegisterLlmStreamExecutionIntercept("true-stream-intercept", 0, intercept))
 		defer DeregisterLlmStreamExecutionIntercept("true-stream-intercept")
 		var opened atomic.Int32
 		source := &contractSource{chunks: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(`2`), json.RawMessage(`3`)}}
 		stream, err := LlmStreamCallExecute("true-stream", requestForTest(makeRequest()), LLMStreamExecutionFunc(func(context.Context, json.RawMessage) (LLMStreamSource, error) { opened.Add(1); return source, nil }), nil, func() (json.RawMessage, error) { return json.RawMessage(`{"model":"stream-model","choices":[]}`), nil }, WithLLMResponseCodec(NewOpenAIChatCodec()))
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
 		defer stream.Close()
 		if opened.Load() != 0 {
 			t.Fatal("provider opened before the first read")
@@ -117,26 +113,20 @@ func TestTrueStreamingAndDeferredOptimizationRecorder(t *testing.T) {
 		defer recorder.Close()
 		for _, want := range []string{`{"wrapped":1}`, `{"wrapped":2}`, `{"wrapped":3}`} {
 			got, err := stream.Next()
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireNoError(t, err)
 			assertSemanticJSONEqual(t, []byte(want), got)
 		}
 		if _, err := stream.Next(); !errors.Is(err, io.EOF) {
 			t.Fatalf("expected EOF, got %v", err)
 		}
-		if err := stream.Close(); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, stream.Close())
 		if source.closed.Load() != 1 {
 			t.Fatalf("source closed %d times", source.closed.Load())
 		}
 		if accepted, err := recorder.RecordOptimizationContribution(LLMOptimizationContribution{Producer: "late", Kind: "custom"}); err != nil || accepted {
 			t.Fatalf("late record: %v %v", accepted, err)
 		}
-		if err := FlushSubscribers(); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, FlushSubscribers())
 		mu.Lock()
 		defer mu.Unlock()
 		if !strings.Contains(string(end), "deferred-stream") {

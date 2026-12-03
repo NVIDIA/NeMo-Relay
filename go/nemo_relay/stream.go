@@ -59,18 +59,20 @@ import (
 type LlmStream struct {
 	sources        *streamSources
 	cancelProvider context.CancelFunc
-	callContext    context.Context
-	stopContext    func() bool
-	mu             sync.Mutex
-	ptr            *C.FfiStream
-	callbacks      *streamCallbacks
-	cleanup        runtime.Cleanup
-	closed         bool
-	closing        bool
-	inFlight       int
-	idle           chan struct{}
-	closeDone      chan struct{}
-	closeErr       error
+	// SONAR_IGNORE_START: The stream owns its invocation context until Close or native cleanup cancels it.
+	callContext context.Context
+	// SONAR_IGNORE_END
+	stopContext func() bool
+	mu          sync.Mutex
+	ptr         *C.FfiStream
+	callbacks   *streamCallbacks
+	cleanup     runtime.Cleanup
+	closed      bool
+	closing     bool
+	inFlight    int
+	idle        chan struct{}
+	closeDone   chan struct{}
+	closeErr    error
 }
 
 type streamCallbacks struct {

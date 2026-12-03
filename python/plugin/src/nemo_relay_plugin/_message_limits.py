@@ -144,6 +144,33 @@ def _callback_name(details: Any) -> str | None:
         return None
 
 
+def _request_deserializer(handler: Any, paired: bool, transport_limit: int, limit: int) -> Any:
+    def deserialize(raw: bytes) -> Any:
+        if len(raw) > transport_limit:
+            return _OversizedRequest(len(raw))
+        request = handler.request_deserializer(raw)
+        size = len(raw)
+        if paired and request.HasField("llm_request_intercept"):
+            payload = request.llm_request_intercept
+            size = _request_representation_size(size, payload.request, payload.annotated_request)
+        return _OversizedRequest(size) if size > limit else request
+
+    return deserialize
+
+
+def _paired_response_size(response: Any, size: int, paired: bool) -> int:
+    if paired and response.HasField("llm_request_outcome"):
+        outcome = response.llm_request_outcome
+        return _request_representation_size(size, outcome.request, outcome.annotated_request)
+    return size
+
+
+def _callback_registration_mismatch(callback: str | None, request: Any, limits: dict[str, int]) -> bool:
+    return (callback is not None and callback != request.registration_name) or (
+        callback is None and request.registration_name in limits
+    )
+
+
 class MessageLimitInterceptor(grpc.aio.ServerInterceptor):
     """Reject over-limit bytes before protobuf decoding, and bound each reply/chunk."""
 
@@ -165,15 +192,7 @@ class MessageLimitInterceptor(grpc.aio.ServerInterceptor):
 
         transport_limit = paired_request_transport_limit(limit) if paired else limit
 
-        def deserialize(raw: bytes) -> Any:
-            if len(raw) > transport_limit:
-                return _OversizedRequest(len(raw))
-            request = handler.request_deserializer(raw)
-            size = len(raw)
-            if paired and request.HasField("llm_request_intercept"):
-                payload = request.llm_request_intercept
-                size = _request_representation_size(size, payload.request, payload.annotated_request)
-            return _OversizedRequest(size) if size > limit else request
+        deserialize = _request_deserializer(handler, paired, transport_limit, limit)
 
         async def reject(context: Any, size: int) -> None:
             await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, _size_error(size, limit))
@@ -181,10 +200,7 @@ class MessageLimitInterceptor(grpc.aio.ServerInterceptor):
         async def validate(request: Any, context: Any) -> None:
             if isinstance(request, _OversizedRequest):
                 await reject(context, request.size)
-            if invocation and (
-                (callback is not None and callback != request.registration_name)
-                or (callback is None and request.registration_name in self._by_name)
-            ):
+            if invocation and _callback_registration_mismatch(callback, request, self._by_name):
                 await context.abort(
                     grpc.StatusCode.INVALID_ARGUMENT, "callback metadata does not match registration_name"
                 )
@@ -193,10 +209,7 @@ class MessageLimitInterceptor(grpc.aio.ServerInterceptor):
             await validate(request, context)
             response = await handler.unary_unary(request, context)
             wire_size = response.ByteSize()
-            size = wire_size
-            if paired and response.HasField("llm_request_outcome"):
-                outcome = response.llm_request_outcome
-                size = _request_representation_size(size, outcome.request, outcome.annotated_request)
+            size = _paired_response_size(response, wire_size, paired)
             if size > limit:
                 await reject(context, size)
             if wire_size > transport_limit:

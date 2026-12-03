@@ -46,76 +46,7 @@ func TestProviderCleanupEventsPreserveScope(t *testing.T) {
 			name = "cancelled"
 		}
 		t.Run(name, func(t *testing.T) {
-			runWithTestScopeStack(t, func() {
-				owner, err := PushScope("cleanup-owner", ScopeTypeAgent)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() {
-					if err := PopScope(owner); err != nil {
-						t.Error(err)
-					}
-				}()
-				if err := ScopeRegisterMarkSanitizeGuardrail(owner.UUID(), "cleanup-sanitizer", 0, func(event Event, fields EventSanitizeFields) EventSanitizeFields {
-					if event.Name() == "provider-cleanup" {
-						fields.Data = json.RawMessage(`{"redacted":true}`)
-					}
-					return fields
-				}); err != nil {
-					t.Fatal(err)
-				}
-				var mu sync.Mutex
-				var llmID string
-				var mark Event
-				if err := RegisterSubscriber("cleanup-events", func(event Event) {
-					mu.Lock()
-					defer mu.Unlock()
-					if event.Name() == "cleanup-stream" && event.ScopeCategory() == "start" {
-						llmID = event.UUID()
-					}
-					if event.Name() == "provider-cleanup" {
-						mark = event
-					}
-				}); err != nil {
-					t.Fatal(err)
-				}
-				defer DeregisterSubscriber("cleanup-events")
-				source := &scopedCleanupSource{early: early, blocked: make(chan struct{})}
-				stream, err := LlmStreamCallExecute("cleanup-stream", requestForTest(makeRequest()), func(context.Context, json.RawMessage) (LLMStreamSource, error) {
-					return source, nil
-				}, nil, nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer stream.Close()
-				if early {
-					if _, err := stream.Next(); err != nil {
-						t.Fatal(err)
-					}
-					select {
-					case <-source.blocked:
-					case <-time.After(5 * time.Second):
-						t.Fatal("source read did not block")
-					}
-				} else {
-					drainStream(t, stream)
-				}
-				if err := stream.Close(); err != nil {
-					t.Fatal(err)
-				}
-				if err := FlushSubscribers(); err != nil {
-					t.Fatal(err)
-				}
-				mu.Lock()
-				defer mu.Unlock()
-				if mark == nil || llmID == "" || mark.ParentUUID() != llmID {
-					t.Fatalf("cleanup mark lost LLM parent: expected=%q event=%v", llmID, mark)
-				}
-				assertSemanticJSONEqual(t, json.RawMessage(`{"redacted":true}`), mark.Data())
-				if source.closed.Load() != 1 {
-					t.Fatalf("cleanup ran %d times", source.closed.Load())
-				}
-			})
+			runWithTestScopeStack(t, func() { testProviderCleanupScope(t, early) })
 		})
 	}
 }
@@ -169,9 +100,7 @@ func TestStreamAdapterJoinsInterceptorAndCleanupErrors(t *testing.T) {
 func TestDeferredContinuationKeepsExitedChildScope(t *testing.T) {
 	runWithTestScopeStack(t, func() {
 		owner, err := PushScope("deferred-owner", ScopeTypeAgent)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
 		if err := ScopeRegisterMarkSanitizeGuardrail(owner.UUID(), "deferred-sanitizer", 0, func(event Event, fields EventSanitizeFields) EventSanitizeFields {
 			if event.Name() == "deferred-open-mark" {
 				fields.Data = json.RawMessage(`{"redacted":true}`)
@@ -204,26 +133,82 @@ func TestDeferredContinuationKeepsExitedChildScope(t *testing.T) {
 			}
 			return &contractSource{chunks: []json.RawMessage{json.RawMessage(`1`)}}, nil
 		}, nil, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
 		defer stream.Close()
-		if err := PopScope(owner); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, PopScope(owner))
 		if _, err := stream.Next(); err != nil {
 			t.Fatal(err)
 		}
-		if err := stream.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := FlushSubscribers(); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, stream.Close())
+		requireNoError(t, FlushSubscribers())
 		mu.Lock()
 		defer mu.Unlock()
 		if string(mark.Data()) != `{"redacted":true}` {
 			t.Fatalf("captured scope sanitizer lost: %s", mark.Data())
 		}
 	})
+}
+
+func testProviderCleanupScope(t *testing.T, early bool) {
+	t.Helper()
+	owner, err := PushScope("cleanup-owner", ScopeTypeAgent)
+	requireNoError(t, err)
+	defer func() {
+		if err := PopScope(owner); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := ScopeRegisterMarkSanitizeGuardrail(owner.UUID(), "cleanup-sanitizer", 0, func(event Event, fields EventSanitizeFields) EventSanitizeFields {
+		if event.Name() == "provider-cleanup" {
+			fields.Data = json.RawMessage(`{"redacted":true}`)
+		}
+		return fields
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var llmID string
+	var mark Event
+	if err := RegisterSubscriber("cleanup-events", func(event Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		if event.Name() == "cleanup-stream" && event.ScopeCategory() == "start" {
+			llmID = event.UUID()
+		}
+		if event.Name() == "provider-cleanup" {
+			mark = event
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer DeregisterSubscriber("cleanup-events")
+	source := &scopedCleanupSource{early: early, blocked: make(chan struct{})}
+	stream, err := LlmStreamCallExecute("cleanup-stream", requestForTest(makeRequest()), func(context.Context, json.RawMessage) (LLMStreamSource, error) {
+		return source, nil
+	}, nil, nil)
+	requireNoError(t, err)
+	defer stream.Close()
+	if early {
+		if _, err := stream.Next(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-source.blocked:
+		case <-time.After(5 * time.Second):
+			t.Fatal("source read did not block")
+		}
+	} else {
+		drainStream(t, stream)
+	}
+	requireNoError(t, stream.Close())
+	requireNoError(t, FlushSubscribers())
+	mu.Lock()
+	defer mu.Unlock()
+	if mark == nil || llmID == "" || mark.ParentUUID() != llmID {
+		t.Fatalf("cleanup mark lost LLM parent: expected=%q event=%v", llmID, mark)
+	}
+	assertSemanticJSONEqual(t, json.RawMessage(`{"redacted":true}`), mark.Data())
+	if source.closed.Load() != 1 {
+		t.Fatalf("cleanup ran %d times", source.closed.Load())
+	}
 }

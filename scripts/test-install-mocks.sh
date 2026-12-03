@@ -361,6 +361,8 @@ test_release_lookup() {
             not-found) MOCK_API_STATUS=404 ;;
             server-error) MOCK_API_STATUS=500 ;;
             transport) MOCK_API_TRANSPORT_ERROR=1 ;;
+            success) ;; # Keep the default successful mock response.
+            *) fail "unknown release lookup scenario: $scenario" ;;
         esac
         run_installer
         case "$scenario" in

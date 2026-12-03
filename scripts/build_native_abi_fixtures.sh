@@ -91,6 +91,8 @@ if [[ -z "${1:-}" ]]; then
     case "$helper" in
         *.dylib) image_args+=(-C "link-arg=-Wl,-install_name,@rpath/$image_helper") ;;
         *.so.1) image_args+=(-C "link-arg=-Wl,-soname,$image_helper") ;;
+        *.dll) ;; # PE images do not use an install name or SONAME.
+        *) echo "unsupported native fixture library: $helper" >&2; exit 1 ;;
     esac
     rustc "$source" "${compiler_args[@]}" --crate-name relay_resident_image \
         --cfg native_sidecar "${image_args[@]}" -o "$image_directory/$image_helper"

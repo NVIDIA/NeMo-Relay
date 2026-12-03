@@ -87,14 +87,18 @@ func (sources *streamSources) remove(state *foreignSourceState) {
 
 type streamFactory struct {
 	sources *streamSources
-	ctx     context.Context
-	fn      LLMStreamExecutionFunc
+	// SONAR_IGNORE_START: Provider source state owns the invocation context across asynchronous reads.
+	ctx context.Context
+	// SONAR_IGNORE_END
+	fn LLMStreamExecutionFunc
 }
 type foreignSourceState struct {
 	owner  weak.Pointer[streamSources]
 	readMu sync.Mutex
 	source LLMStreamSource
-	ctx    context.Context
+	// SONAR_IGNORE_START: Provider source state owns the invocation context across asynchronous reads.
+	ctx context.Context
+	// SONAR_IGNORE_END
 	cancel context.CancelFunc
 	once   sync.Once
 	err    error

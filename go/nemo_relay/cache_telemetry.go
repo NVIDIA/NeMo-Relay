@@ -71,7 +71,10 @@ func (r *CacheMissReason) UnmarshalJSON(data []byte) error {
 
 // CacheMissEvidence holds one of the four evidence types below.
 // Use a type switch to inspect decoded evidence.
+// SONAR_IGNORE_START: The public name describes the sealed evidence sum type and remains source-compatible.
 type CacheMissEvidence interface{ cacheMissEvidence() }
+
+// SONAR_IGNORE_END
 
 // CacheMissPrefixMismatchEvidence carries prefix mismatch evidence.
 type CacheMissPrefixMismatchEvidence struct {
@@ -81,7 +84,9 @@ type CacheMissPrefixMismatchEvidence struct {
 	ActualHashPrefix    string `json:"actual_hash_prefix"`
 }
 
-func (CacheMissPrefixMismatchEvidence) cacheMissEvidence() {}
+func (CacheMissPrefixMismatchEvidence) cacheMissEvidence() {
+	// Marker method seals the evidence interface.
+}
 
 // MarshalJSON adds the native evidence kind tag.
 func (e CacheMissPrefixMismatchEvidence) MarshalJSON() ([]byte, error) {
@@ -99,7 +104,9 @@ type CacheMissBelowMinimumThresholdEvidence struct {
 	EstimationSource     string `json:"estimation_source"`
 }
 
-func (CacheMissBelowMinimumThresholdEvidence) cacheMissEvidence() {}
+func (CacheMissBelowMinimumThresholdEvidence) cacheMissEvidence() {
+	// Marker method seals the evidence interface.
+}
 
 // MarshalJSON adds the native evidence kind tag.
 func (e CacheMissBelowMinimumThresholdEvidence) MarshalJSON() ([]byte, error) {
@@ -117,7 +124,9 @@ type CacheMissRetentionExpiredEvidence struct {
 	ProviderSemantics   string  `json:"provider_semantics"`
 }
 
-func (CacheMissRetentionExpiredEvidence) cacheMissEvidence() {}
+func (CacheMissRetentionExpiredEvidence) cacheMissEvidence() {
+	// Marker method seals the evidence interface.
+}
 
 // MarshalJSON adds the native evidence kind tag.
 func (e CacheMissRetentionExpiredEvidence) MarshalJSON() ([]byte, error) {
@@ -133,7 +142,9 @@ type CacheMissUnknownEvidence struct {
 	MissingFacts []string `json:"missing_facts"`
 }
 
-func (CacheMissUnknownEvidence) cacheMissEvidence() {}
+func (CacheMissUnknownEvidence) cacheMissEvidence() {
+	// Marker method seals the evidence interface.
+}
 
 // MarshalJSON adds the native evidence kind tag.
 func (e CacheMissUnknownEvidence) MarshalJSON() ([]byte, error) {

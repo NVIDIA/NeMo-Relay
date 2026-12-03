@@ -17,7 +17,9 @@ import (
 // Hide the underlying context's private values so cancellation uses the
 // documented AfterFunc hook, allowing registrations to be counted directly.
 type registrationCountingContext struct {
+	// SONAR_IGNORE_START: This context decorator forwards the context.Context contract while counting registrations.
 	context.Context
+	// SONAR_IGNORE_END
 	registrations atomic.Int32
 }
 

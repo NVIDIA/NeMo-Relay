@@ -186,34 +186,37 @@ class DocsRetentionTests(unittest.TestCase):
             docs = SYNC.read_yaml(self.target / "fern" / "docs.yml")
             self.assertEqual(docs["redirects"], config["redirects"])
             entries = {entry["slug"]: entry for entry in docs["products"][0]["versions"]}
-            for redirect in docs["redirects"]:
-                destination = redirect["destination"].removeprefix("/nemo/relay/")
-                version, _, route = destination.partition("/")
-                if SYNC.SNAPSHOT_RE.fullmatch(version) or version in {"dev", "latest"}:
-                    with self.subTest(sync_dev=sync_dev, source=redirect["source"]):
-                        self.assertIn(version, entries, redirect["destination"])
-                        if ":slug*" in route:
-                            example = (
-                                "cli"
-                                if "/diagnostics/" in route
-                                else "trace-incident-runbook"
-                                if "/troubleshooting/" in route
-                                else "langchain/callbacks"
-                                if "python-library-reference" in route
-                                else "enum-cachereadaccounting"
-                                if "/codec/" in route
-                                else "constant-pricing-plugin-kind"
-                            )
-                            route = route.replace(":slug*", example)
-                        nav_path = self.target / "fern" / entries[version]["path"]
-                        pages = {page["slug"]: page["path"] for page in SYNC.read_yaml(nav_path)["navigation"]}
-                        self.assertIn(route, pages, redirect["destination"])
-                        page_path = (nav_path.parent / pages[route]).resolve()
-                        snapshot = nav_path.stem
-                        self.assertTrue(
-                            page_path.is_relative_to((self.target / "fern" / f"pages-{snapshot}").resolve())
-                        )
-                        self.assertTrue(page_path.is_file(), redirect["destination"])
+            self.assert_redirect_destinations(docs, entries, sync_dev)
+
+    def assert_redirect_destinations(self, docs, entries, sync_dev):
+        for redirect in docs["redirects"]:
+            destination = redirect["destination"].removeprefix("/nemo/relay/")
+            version, _, route = destination.partition("/")
+            if SYNC.SNAPSHOT_RE.fullmatch(version) or version in {"dev", "latest"}:
+                with self.subTest(sync_dev=sync_dev, source=redirect["source"]):
+                    self.assertIn(version, entries, redirect["destination"])
+                    if ":slug*" in route:
+                        example = self._redirect_wildcard_example(route)
+                        route = route.replace(":slug*", example)
+                    nav_path = self.target / "fern" / entries[version]["path"]
+                    pages = {page["slug"]: page["path"] for page in SYNC.read_yaml(nav_path)["navigation"]}
+                    self.assertIn(route, pages, redirect["destination"])
+                    page_path = (nav_path.parent / pages[route]).resolve()
+                    snapshot = nav_path.stem
+                    self.assertTrue(page_path.is_relative_to((self.target / "fern" / f"pages-{snapshot}").resolve()))
+                    self.assertTrue(page_path.is_file(), redirect["destination"])
+
+    @staticmethod
+    def _redirect_wildcard_example(route):
+        for pattern, example in (
+            ("/diagnostics/", "cli"),
+            ("/troubleshooting/", "trace-incident-runbook"),
+            ("python-library-reference", "langchain/callbacks"),
+            ("/codec/", "enum-cachereadaccounting"),
+        ):
+            if pattern in route:
+                return example
+        return "constant-pricing-plugin-kind"
 
     def test_dev_sync_prunes_existing_layout_and_orphaned_snapshots(self) -> None:
         # Assemble the legacy layout, which retained every patch and minor.

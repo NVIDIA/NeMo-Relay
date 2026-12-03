@@ -312,25 +312,7 @@ impl<E: ContextError> ContextSnapshot<E> {
             return Ok(number);
         }
         if let Ok(text) = value.cast::<PyString>() {
-            // Check character length before creating a UTF-8 representation.
-            self.validate_length(value.len()?)?;
-            let text = text.to_cow().map_err(|error| {
-                if error.is_instance_of::<PyUnicodeEncodeError>(value.py()) {
-                    context_error(E::INVALID_SCHEMA)
-                } else {
-                    error
-                }
-            })?;
-            self.charge(2)?;
-            for character in text.chars() {
-                let encoded_bytes = match character {
-                    '"' | '\\' | '\u{0008}' | '\u{000c}' | '\n' | '\r' | '\t' => 2,
-                    '\u{0000}'..='\u{001f}' => 6,
-                    _ => character.len_utf8(),
-                };
-                self.charge(encoded_bytes)?;
-            }
-            return Ok(Json::String(text.into_owned()));
+            return self.capture_text(value, text);
         }
         if value.is_instance_of::<PyBytes>() || value.is_instance_of::<PyByteArray>() {
             self.validate_length(value.len()?)?;
@@ -342,18 +324,7 @@ impl<E: ContextError> ContextSnapshot<E> {
         }
         self.charge(2)?;
         if let Ok(mapping) = value.cast::<PyMapping>() {
-            self.validate_length(value.len()?)?;
-            let mut fields = serde_json::Map::new();
-            for (index, key) in mapping.keys()?.iter().enumerate() {
-                self.charge(1 + usize::from(index > 0))?;
-                let Json::String(key) = self.capture(&key, depth)? else {
-                    return Err(context_error(E::INVALID_SCHEMA));
-                };
-                let child = mapping.get_item(&key)?;
-                let child = self.capture(&child, depth)?;
-                fields.insert(key, child);
-            }
-            return Ok(Json::Object(fields));
+            return self.capture_mapping(value, mapping, depth);
         }
         if let Ok(sequence) = value.cast::<PySequence>() {
             let length = sequence.len()?;
@@ -389,23 +360,77 @@ impl<E: ContextError> ContextSnapshot<E> {
             .ok()
             .flatten()
         {
-            self.validate_length(fields.len()?)?;
-            let attributes = value.getattr(intern!(value.py(), "__dict__"))?;
-            let attributes = attributes.cast::<PyDict>()?;
-            let mut snapshot = serde_json::Map::new();
-            for (index, key) in fields.cast::<PyDict>()?.keys().iter().enumerate() {
-                self.charge(1 + usize::from(index > 0))?;
-                let Json::String(key) = self.capture(&key, depth)? else {
-                    return Err(context_error(E::INVALID_SCHEMA));
-                };
-                let child = attributes
-                    .get_item(&key)?
-                    .ok_or_else(|| context_error(E::INVALID_SCHEMA))?;
-                snapshot.insert(key, self.capture(&child, depth)?);
-            }
-            return Ok(Json::Object(snapshot));
+            return self.capture_dataclass(value, &fields, depth);
         }
         Err(context_error(E::INVALID_SCHEMA))
+    }
+    fn capture_text(
+        &mut self,
+        value: &Bound<'_, PyAny>,
+        text: &Bound<'_, PyString>,
+    ) -> PyResult<Json> {
+        // Check character length before creating a UTF-8 representation.
+        self.validate_length(value.len()?)?;
+        let text = text.to_cow().map_err(|error| {
+            if error.is_instance_of::<PyUnicodeEncodeError>(value.py()) {
+                context_error(E::INVALID_SCHEMA)
+            } else {
+                error
+            }
+        })?;
+        self.charge(2)?;
+        for character in text.chars() {
+            let encoded_bytes = match character {
+                '"' | '\\' | '\u{0008}' | '\u{000c}' | '\n' | '\r' | '\t' => 2,
+                '\u{0000}'..='\u{001f}' => 6,
+                _ => character.len_utf8(),
+            };
+            self.charge(encoded_bytes)?;
+        }
+        Ok(Json::String(text.into_owned()))
+    }
+
+    fn capture_mapping(
+        &mut self,
+        value: &Bound<'_, PyAny>,
+        mapping: &Bound<'_, PyMapping>,
+        depth: usize,
+    ) -> PyResult<Json> {
+        self.validate_length(value.len()?)?;
+        let mut fields = serde_json::Map::new();
+        for (index, key) in mapping.keys()?.iter().enumerate() {
+            self.charge(1 + usize::from(index > 0))?;
+            let Json::String(key) = self.capture(&key, depth)? else {
+                return Err(context_error(E::INVALID_SCHEMA));
+            };
+            let child = mapping.get_item(&key)?;
+            let child = self.capture(&child, depth)?;
+            fields.insert(key, child);
+        }
+        Ok(Json::Object(fields))
+    }
+
+    fn capture_dataclass(
+        &mut self,
+        value: &Bound<'_, PyAny>,
+        fields: &Bound<'_, PyAny>,
+        depth: usize,
+    ) -> PyResult<Json> {
+        self.validate_length(fields.len()?)?;
+        let attributes = value.getattr(intern!(value.py(), "__dict__"))?;
+        let attributes = attributes.cast::<PyDict>()?;
+        let mut snapshot = serde_json::Map::new();
+        for (index, key) in fields.cast::<PyDict>()?.keys().iter().enumerate() {
+            self.charge(1 + usize::from(index > 0))?;
+            let Json::String(key) = self.capture(&key, depth)? else {
+                return Err(context_error(E::INVALID_SCHEMA));
+            };
+            let child = attributes
+                .get_item(&key)?
+                .ok_or_else(|| context_error(E::INVALID_SCHEMA))?;
+            snapshot.insert(key, self.capture(&child, depth)?);
+        }
+        Ok(Json::Object(snapshot))
     }
 }
 

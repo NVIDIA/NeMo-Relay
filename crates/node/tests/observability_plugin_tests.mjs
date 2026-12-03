@@ -419,7 +419,9 @@ it('serializes the plugin activation report after a large OTLP partial success',
   const report = activation.report;
   const entry = report.config.runtime_diagnostics?.find(({ code }) => code === 'otel.partial_success');
   assert.equal(entry?.count, Number.MAX_SAFE_INTEGER);
+  // SONAR_IGNORE_START: round-trip JSON serialization is the behavior under test.
   assert.deepEqual(JSON.parse(JSON.stringify(report)), report);
+  // SONAR_IGNORE_END
 });
 
 describe('opentelemetry file sinks', () => {

@@ -187,7 +187,8 @@ export class MessageView {
     for (;;) {
       const part = cursor.nextEntry();
       if (part == null) return;
-      yield entry(part, part.metadata() as unknown as EntryMetadata);
+      const metadata: unknown = part.metadata();
+      yield entry(part, metadata as EntryMetadata);
     }
   }
 
@@ -221,10 +222,7 @@ export class MessageView {
       if (messages.length === 0) return null;
       messageIndex = messages.length - 1;
     } else if (selection === 'message') {
-      if (index === undefined || !Number.isSafeInteger(index))
-        throw new RangeError('Message index must be a safe integer');
-      messageIndex = index < 0 ? messages.length + index : index;
-      if (messageIndex < 0 || messageIndex >= messages.length) throw new RangeError('Message index out of range');
+      messageIndex = positionalMessageIndex(messages.length, index);
     } else {
       const selected = _ContentSnapshot.selectRequest(selection, {
         messages: Array.from({ length: messages.length }, (_, i) => selectionMetadata(historyItem(messages, i))),
@@ -241,6 +239,15 @@ export class MessageView {
   static _output(value: JsonValue): MessageView {
     return new MessageView(new _ContentSnapshot('response', value));
   }
+}
+
+function positionalMessageIndex(length: number, index: number | undefined): number {
+  if (index === undefined || !Number.isSafeInteger(index)) {
+    throw new RangeError('Message index must be a safe integer');
+  }
+  const selected = index < 0 ? length + index : index;
+  if (selected < 0 || selected >= length) throw new RangeError('Message index out of range');
+  return selected;
 }
 
 function object(value: unknown): Record<string, unknown> {

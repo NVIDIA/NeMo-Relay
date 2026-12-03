@@ -73,52 +73,7 @@ func TestStreamSetupDeadlineReachesInterceptorSources(t *testing.T) {
 
 func TestManagedCallsPreserveOutcomeWhenProviderCancels(t *testing.T) {
 	for _, fail := range []bool{false, true} {
-		t.Run(map[bool]string{false: "success", true: "provider error"}[fail], func(t *testing.T) {
-			for _, tool := range []bool{false, true} {
-				ctx, cancel := context.WithCancel(context.Background())
-				var calls atomic.Int32
-				providerErr := errors.New("selected provider failure")
-				var err error
-				if tool {
-					var result ToolExecutionResult
-					result, err = ToolCallExecuteContext(ctx, "completed-tool", json.RawMessage(`{}`), func(context.Context, json.RawMessage) (ToolExecutionResult, error) {
-						calls.Add(1)
-						cancel()
-						if fail {
-							return ToolExecutionResult{}, providerErr
-						}
-						return ToolExecutionResult{Result: json.RawMessage(`42`)}, nil
-					})
-					if !fail && string(result.Result) != `42` {
-						t.Errorf("tool result = %s", result.Result)
-					}
-				} else {
-					var result json.RawMessage
-					result, err = LlmCallExecuteContext(ctx, "completed-llm", requestForTest(makeRequest()), func(context.Context, json.RawMessage) (json.RawMessage, error) {
-						calls.Add(1)
-						cancel()
-						if fail {
-							return nil, providerErr
-						}
-						return json.RawMessage(`42`), nil
-					})
-					if !fail && string(result) != `42` {
-						t.Errorf("LLM result = %s", result)
-					}
-				}
-				cancel()
-				if calls.Load() != 1 {
-					t.Fatalf("provider calls = %d", calls.Load())
-				}
-				if fail {
-					if err == nil || !strings.Contains(err.Error(), providerErr.Error()) || !errors.Is(err, providerErr) || errors.Is(err, context.Canceled) {
-						t.Errorf("provider failure replaced: %v", err)
-					}
-				} else if err != nil {
-					t.Errorf("success replaced: %v", err)
-				}
-			}
-		})
+		t.Run(map[bool]string{false: "success", true: "provider error"}[fail], func(t *testing.T) { testManagedProviderCancellation(t, fail) })
 	}
 }
 
@@ -132,6 +87,7 @@ func TestProviderContextPreservesCancellationCauses(t *testing.T) {
 		} else {
 			var cancelCause context.CancelCauseFunc
 			parent, cancelCause = context.WithCancelCause(context.Background())
+			defer cancelCause(cause)
 			cancel = func() { cancelCause(cause) }
 		}
 		provider, stop := newProviderContext(parent)
@@ -253,54 +209,15 @@ func TestProviderRetriesPreserveSelectedFailure(t *testing.T) {
 
 func TestStreamIterationPreservesProviderCause(t *testing.T) {
 	for _, intercept := range []bool{false, true} {
-		t.Run(fmt.Sprint(intercept), func(t *testing.T) {
-			sentinel := errors.New("provider read failure")
-			var upstreamInspected atomic.Bool
-			if intercept {
-				if err := RegisterLlmStreamExecutionIntercept("read-error-identity", 0, func(request json.RawMessage, _ LLMExecutionContext, next func(json.RawMessage) (LLMStreamSource, error)) (LLMStreamSource, error) {
-					upstream, err := next(request)
-					if err != nil {
-						return nil, err
-					}
-					return &inspectingStreamSource{LLMStreamSource: upstream, onReadError: func(err error) {
-						upstreamInspected.Store(errors.Is(err, sentinel))
-					}}, nil
-				}); err != nil {
-					t.Fatal(err)
-				}
-				defer DeregisterLlmStreamExecutionIntercept("read-error-identity")
-			}
-			var calls atomic.Int32
-			stream, err := LlmStreamCallExecuteContext(context.Background(), "read-error-identity", requestForTest(makeRequest()), func(context.Context, json.RawMessage) (LLMStreamSource, error) {
-				return &contractSource{next: func(context.Context) (json.RawMessage, error) {
-					if calls.Add(1) == 1 {
-						return json.RawMessage(`1`), nil
-					}
-					return nil, sentinel
-				}}, nil
-			}, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer stream.Close()
-			if _, err := stream.Next(); err != nil {
-				t.Fatal(err)
-			}
-			_, err = stream.Next()
-			var native *RelayError
-			if !errors.Is(err, sentinel) || !errors.As(err, &native) || native.Code != StatusUnknown {
-				t.Fatalf("read error = %v", err)
-			}
-			if intercept && !upstreamInspected.Load() {
-				t.Fatal("interceptor lost upstream cause")
-			}
-		})
+		t.Run(fmt.Sprint(intercept), func(t *testing.T) { testStreamProviderCause(t, intercept) })
 	}
 }
 
 // Keep parent delivery pending until cleanup has run.
 type delayedCancellationParent struct {
+	// SONAR_IGNORE_START: This test context decorator delays cancellation notification while preserving context values.
 	context.Context
+	// SONAR_IGNORE_END
 	done chan struct{}
 }
 
@@ -320,6 +237,7 @@ func TestProviderCleanupPreservesPendingParentCancellation(t *testing.T) {
 			} else {
 				var cancelCause context.CancelCauseFunc
 				carrier, cancelCause = context.WithCancelCause(context.Background())
+				defer cancelCause(cause)
 				cancel = func() { cancelCause(cause) }
 			}
 			defer cancel()
@@ -410,23 +328,19 @@ func TestManagedStreamClosePreservesProviderCause(t *testing.T) {
 			sentinel := errors.New("provider cleanup failure")
 			var upstreamInspected atomic.Bool
 			if intercept {
-				if err := RegisterLlmStreamExecutionIntercept("close-error-identity", 0, func(request json.RawMessage, _ LLMExecutionContext, next func(json.RawMessage) (LLMStreamSource, error)) (LLMStreamSource, error) {
+				requireNoError(t, RegisterLlmStreamExecutionIntercept("close-error-identity", 0, func(request json.RawMessage, _ LLMExecutionContext, next func(json.RawMessage) (LLMStreamSource, error)) (LLMStreamSource, error) {
 					upstream, err := next(request)
 					if err != nil {
 						return nil, err
 					}
 					return &inspectingStreamSource{LLMStreamSource: upstream, onCloseError: func(err error) { upstreamInspected.Store(errors.Is(err, sentinel)) }}, nil
-				}); err != nil {
-					t.Fatal(err)
-				}
+				}))
 				defer DeregisterLlmStreamExecutionIntercept("close-error-identity")
 			}
 			stream, err := LlmStreamCallExecute("close-error-identity", requestForTest(makeRequest()), func(context.Context, json.RawMessage) (LLMStreamSource, error) {
 				return &contractSource{closeErr: sentinel}, nil
 			}, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireNoError(t, err)
 			defer stream.Close()
 			for range 2 {
 				if err := stream.Close(); !errors.Is(err, sentinel) || !errors.Is(err, ErrInternal) {
@@ -542,5 +456,98 @@ func TestStreamClosePreservesFinalizerCause(t *testing.T) {
 	defer stream.Close()
 	if err := stream.Close(); !errors.Is(err, cause) || !errors.Is(err, ErrInternal) {
 		t.Fatalf("close error = %v", err)
+	}
+}
+
+func testManagedProviderCancellation(t *testing.T, fail bool) {
+	t.Helper()
+	for _, tool := range []bool{false, true} {
+		testManagedProviderOutcome(t, fail, tool)
+	}
+}
+
+func testManagedProviderOutcome(t *testing.T, fail, tool bool) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls atomic.Int32
+	providerErr := errors.New("selected provider failure")
+	var err error
+	if tool {
+		var result ToolExecutionResult
+		result, err = ToolCallExecuteContext(ctx, "completed-tool", json.RawMessage(`{}`), func(context.Context, json.RawMessage) (ToolExecutionResult, error) {
+			calls.Add(1)
+			cancel()
+			if fail {
+				return ToolExecutionResult{}, providerErr
+			}
+			return ToolExecutionResult{Result: json.RawMessage(`42`)}, nil
+		})
+		if !fail && string(result.Result) != `42` {
+			t.Errorf("tool result = %s", result.Result)
+		}
+	} else {
+		var result json.RawMessage
+		result, err = LlmCallExecuteContext(ctx, "completed-llm", requestForTest(makeRequest()), func(context.Context, json.RawMessage) (json.RawMessage, error) {
+			calls.Add(1)
+			cancel()
+			if fail {
+				return nil, providerErr
+			}
+			return json.RawMessage(`42`), nil
+		})
+		if !fail && string(result) != `42` {
+			t.Errorf("LLM result = %s", result)
+		}
+	}
+	cancel()
+	if calls.Load() != 1 {
+		t.Fatalf("provider calls = %d", calls.Load())
+	}
+	if fail {
+		if err == nil || !strings.Contains(err.Error(), providerErr.Error()) || !errors.Is(err, providerErr) || errors.Is(err, context.Canceled) {
+			t.Errorf("provider failure replaced: %v", err)
+		}
+	} else if err != nil {
+		t.Errorf("success replaced: %v", err)
+	}
+}
+
+func testStreamProviderCause(t *testing.T, intercept bool) {
+	t.Helper()
+	sentinel := errors.New("provider read failure")
+	var upstreamInspected atomic.Bool
+	if intercept {
+		requireNoError(t, RegisterLlmStreamExecutionIntercept("read-error-identity", 0, func(request json.RawMessage, _ LLMExecutionContext, next func(json.RawMessage) (LLMStreamSource, error)) (LLMStreamSource, error) {
+			upstream, err := next(request)
+			if err != nil {
+				return nil, err
+			}
+			return &inspectingStreamSource{LLMStreamSource: upstream, onReadError: func(err error) {
+				upstreamInspected.Store(errors.Is(err, sentinel))
+			}}, nil
+		}))
+		defer DeregisterLlmStreamExecutionIntercept("read-error-identity")
+	}
+	var calls atomic.Int32
+	stream, err := LlmStreamCallExecuteContext(context.Background(), "read-error-identity", requestForTest(makeRequest()), func(context.Context, json.RawMessage) (LLMStreamSource, error) {
+		return &contractSource{next: func(context.Context) (json.RawMessage, error) {
+			if calls.Add(1) == 1 {
+				return json.RawMessage(`1`), nil
+			}
+			return nil, sentinel
+		}}, nil
+	}, nil, nil)
+	requireNoError(t, err)
+	defer stream.Close()
+	if _, err := stream.Next(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = stream.Next()
+	var native *RelayError
+	if !errors.Is(err, sentinel) || !errors.As(err, &native) || native.Code != StatusUnknown {
+		t.Fatalf("read error = %v", err)
+	}
+	if intercept && !upstreamInspected.Load() {
+		t.Fatal("interceptor lost upstream cause")
 	}
 }

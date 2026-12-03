@@ -28,9 +28,10 @@ const requestAsJson: Json = request;
 llmCall('provider', request, null, null, null, null, null);
 llmCall('provider', { headers: {}, content: null });
 toolCall('search', { query: 'weather' });
+const observedNames: JsonValue[] = [];
 registerSubscriber('typed', (event) => {
   const name: JsonValue = event.name;
-  void name;
+  observedNames.push(name);
 });
 
 const scoped: Promise<{ ok: boolean }> = withScope('run', ScopeType.Agent, (handle: ScopeHandle) => ({
@@ -40,7 +41,7 @@ const voided: Promise<null> = withScope('run', ScopeType.Agent, async () => {});
 const passthrough: Promise<string> = withScopeStack(createScopeStack(), async () => 'done');
 
 // @ts-expect-error Request headers must be a JSON object.
-new LlmRequest('headers', null);
+const invalidHeaders = new LlmRequest('headers', null);
 
 // @ts-expect-error A request needs headers and content.
 llmCall('provider', { content: {} });
@@ -52,6 +53,8 @@ toolCall('search', () => 'weather');
 withScope('run', ScopeType.Agent, () => new Map());
 
 export const checked = [
+  observedNames,
+  invalidHeaders,
   jsonIsJsonValue,
   typedSharesJson,
   requestShapeIsJson,

@@ -36,13 +36,7 @@ function fencedExamples(relativePath, markdown = readFileSync(path.join(reposito
   let fenceMarker = '';
   let body = [];
   for (const line of markdown.split(/\r?\n/)) {
-    if (language !== null) {
-      const closing = /^ {0,3}(`+|~+)[ \t]*$/.exec(line);
-      if (closing && closing[1][0] === fenceMarker[0] && closing[1].length >= fenceMarker.length) {
-        result.push({ headings: hierarchy.map(([, title]) => title), language, source: `${body.join('\n')}\n` });
-        language = null;
-      } else body.push(line);
-    } else {
+    if (language === null) {
       const opening = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
       if (opening) {
         fenceMarker = opening[1];
@@ -56,6 +50,12 @@ function fencedExamples(relativePath, markdown = readFileSync(path.join(reposito
           hierarchy.push([match[1].length, match[2]]);
         }
       }
+    } else {
+      const closing = /^ {0,3}(`+|~+)[ \t]*$/.exec(line);
+      if (closing && closing[1][0] === fenceMarker[0] && closing[1].length >= fenceMarker.length) {
+        result.push({ headings: hierarchy.map(([, title]) => title), language, source: `${body.join('\n')}\n` });
+        language = null;
+      } else body.push(line);
     }
   }
   assert.equal(language, null, `Unclosed code fence in ${relativePath}`);
@@ -100,9 +100,8 @@ async function exerciseExample(name) {
   try {
     // Native promises keep the event loop alive while the original example runs.
     // Waiting for beforeExit also covers examples whose top-level IIFE uses void.
-    const completed = name === 'resource_metrics'
-      ? new Promise((resolve) => process.once('beforeExit', resolve))
-      : null;
+    const completed =
+      name === 'resource_metrics' ? new Promise((resolve) => process.once('beforeExit', resolve)) : null;
     new vm.Script(displayedSource(name), { filename: examples.get(name)[0] }).runInContext(context);
     if (['opentelemetry', 'openinference'].includes(name)) subscriber = vm.runInContext('subscriber', context);
     if (completed) await completed;
@@ -161,20 +160,20 @@ if (process.argv[2] === '--example') {
   });
   it('extracts identical displayed examples with LF and CRLF line endings', () => {
     for (const relativePath of [observability, adaptive, resourceMetrics]) {
-      const markdown = readFileSync(path.join(repositoryRoot, relativePath), 'utf8').replace(/\r\n/g, '\n');
+      const markdown = readFileSync(path.join(repositoryRoot, relativePath), 'utf8').replaceAll('\r\n', '\n');
       const expected = fencedExamples(relativePath, markdown);
-      assert.deepEqual(fencedExamples(relativePath, markdown.replace(/\n/g, '\r\n')), expected);
+      assert.deepEqual(fencedExamples(relativePath, markdown.replaceAll('\n', '\r\n')), expected);
     }
   });
   it('registers every displayed Node.js snippet for coverage', () => {
     for (const relativePath of [observability, adaptive, resourceMetrics]) {
       const actual = fencedExamples(relativePath)
         .map((example) => JSON.stringify(example.headings))
-        .sort();
+        .sort((left, right) => left.localeCompare(right));
       const expected = [...examples.values()]
         .filter(([page]) => page === relativePath)
         .map(([, headings]) => JSON.stringify(headings))
-        .sort();
+        .sort((left, right) => left.localeCompare(right));
       assert.deepEqual(actual, expected);
     }
   });

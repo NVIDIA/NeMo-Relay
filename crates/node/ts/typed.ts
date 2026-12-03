@@ -3,12 +3,12 @@
 
 /** Typed wrappers for the execute APIs, converting values with a `Codec<T>`. */
 
-import type { ExecutionOptions, LlmApplicationExecutionContext } from '../binding.js';
 import type {
+  ExecutionOptions,
+  LlmApplicationExecutionContext,
   Json,
   JsonCompatible,
   JsonValue,
-  JsonObject,
   ApplicationExecutionContext,
   LlmCodec,
   LlmRequestCompatible,

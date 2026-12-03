@@ -2892,6 +2892,31 @@ fn responses_history_projection_recognizes_native_user_and_instruction_roles() {
     }
 }
 
+fn expected_llm_option_stages(
+    options: crate::api::execution::ExecutionOptions,
+    streaming: bool,
+) -> Vec<&'static str> {
+    let mut expected_stages = vec![];
+    if options.conditional_execution {
+        expected_stages.push("conditional");
+    }
+    if options.request_intercepts {
+        expected_stages.push("request");
+    }
+    if options.execution_intercepts {
+        expected_stages.push(if streaming {
+            "stream execution"
+        } else {
+            "unary execution"
+        });
+    }
+    expected_stages.push("callback");
+    if streaming {
+        expected_stages.extend(["collector", "finalizer"]);
+    }
+    expected_stages
+}
+
 /// Check stage order, returned values, and lifecycle events for every LLM option combination.
 #[test]
 fn execution_options_select_llm_stages_and_preserve_results_and_lifecycle() {
@@ -3045,24 +3070,7 @@ fn execution_options_select_llm_stages_and_preserve_results_and_lifecycle() {
                     .unwrap();
                     assert_eq!(result, expected_result);
                 }
-                let mut expected_stages = vec![];
-                if options.conditional_execution {
-                    expected_stages.push("conditional");
-                }
-                if options.request_intercepts {
-                    expected_stages.push("request");
-                }
-                if options.execution_intercepts {
-                    expected_stages.push(if streaming {
-                        "stream execution"
-                    } else {
-                        "unary execution"
-                    });
-                }
-                expected_stages.push("callback");
-                if streaming {
-                    expected_stages.extend(["collector", "finalizer"]);
-                }
+                let expected_stages = expected_llm_option_stages(options, streaming);
                 assert_eq!(
                     *stages.lock().unwrap(),
                     expected_stages,

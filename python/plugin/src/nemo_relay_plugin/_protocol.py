@@ -196,8 +196,7 @@ def validate_json_object_keys(value: Any, ancestors: set[int] | None = None) -> 
         ancestors.remove(object_id)
 
 
-def _shape(cls: Any, value: Any) -> dict[str, Any]:
-    name = cls.DESCRIPTOR.name
+def _validate_shape(name: str, value: Any) -> None:
     if name == "MessageContent":
         if not isinstance(value, (str, list, tuple)):
             raise ValueError("MessageContent must be a string or array")
@@ -209,14 +208,23 @@ def _shape(cls: Any, value: Any) -> dict[str, Any]:
             raise ValueError(f"{name} must be a string or object")
     elif not (name == "MemoryLimitEventSlot" and value is None) and not isinstance(value, dict):
         raise ValueError(f"{name} must be an object")
+
+
+def _shape_tagged(name: str, value: Any) -> dict[str, Any]:
+    body = dict(value)
+    if not isinstance(body.get(_TAGS[name]), str):
+        raise ValueError(f"{name}.{_TAGS[name]} must be a string")
+    tag = body.pop(_TAGS[name])
+    return {tag: body}
+
+
+def _shape(cls: Any, value: Any) -> dict[str, Any]:
+    name = cls.DESCRIPTOR.name
+    _validate_shape(name, value)
     if name == "MessageContent":
         return {"text": value} if isinstance(value, str) else {"parts": value}
     if name in _TAGS:
-        body = dict(value)
-        if not isinstance(body.get(_TAGS[name]), str):
-            raise ValueError(f"{name}.{_TAGS[name]} must be a string")
-        tag = body.pop(_TAGS[name])
-        return {tag: body}
+        return _shape_tagged(name, value)
     if name == "ReasoningPart":
         if value.get("type") not in {"text", "summary"} or set(value) != {"type", "text"}:
             raise ValueError("ReasoningPart requires a text or summary type and text value")
@@ -241,6 +249,11 @@ def _shape(cls: Any, value: Any) -> dict[str, Any]:
         return {"values": value}
     if name == "MemoryLimitEventSlot":
         return {"absent": {}} if value is None else {"value": value}
+    return _shape_fields(cls, value)
+
+
+def _shape_fields(cls: Any, value: Any) -> dict[str, Any]:
+    name = cls.DESCRIPTOR.name
     if name in {"ResourceMemoryNumber", "ResourceMemoryUnit"}:
         return (
             {value["kind"]: value.get("value", {})} if name.endswith("Number") else {value["dimension"]: value["name"]}
@@ -308,6 +321,106 @@ def _normalize_usage_cache_writes(body: dict[str, Any]) -> None:
         body["cache_write_tokens"] = writes
 
 
+def _pack_field(result: Any, field: Any, item: Any, name: str, source_name: str) -> None:
+    target = getattr(result, field.name)
+    if field.message_type and field.message_type.GetOptions().map_entry:
+        _pack_map(target, field, item, name, source_name)
+    elif field.is_repeated:
+        _pack_repeated(target, field, item, name, source_name)
+    elif field.message_type:
+        _pack_message(target, field, item, name)
+    else:
+        _pack_scalar(result, field, item, name, source_name)
+
+
+def _pack_map(target: Any, field: Any, item: Any, name: str, source_name: str) -> None:
+    if not isinstance(item, dict):
+        raise ValueError(f"{name}.{source_name} must be an object")
+    value_field = field.message_type.fields_by_name["value"]
+    for key, child in item.items():
+        if not isinstance(key, str):
+            raise ValueError("JSON object keys must be strings")
+        if value_field.message_type:
+            target[key].CopyFrom(pack(GetMessageClass(value_field.message_type), child))
+        else:
+            target[key] = child
+
+
+def _pack_repeated(target: Any, field: Any, item: Any, name: str, source_name: str) -> None:
+    if not isinstance(item, (list, tuple)):
+        raise ValueError(f"{name}.{source_name} must be an array")
+    if field.message_type:
+        target.extend(pack(GetMessageClass(field.message_type), child) for child in item)
+    elif field.enum_type:
+        prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", field.enum_type.name).upper() + "_"
+        for child in item:
+            if not isinstance(child, str):
+                raise ValueError(f"{name}.{source_name} elements must be strings")
+            member = field.enum_type.values_by_name.get(prefix + child.upper())
+            if member is None:
+                raise ValueError(f"{name}.{source_name} has unknown value {child!r}")
+            target.append(member.number)
+    else:
+        if field.type == field.TYPE_STRING and any(not isinstance(child, str) for child in item):
+            raise ValueError(f"{name}.{source_name} elements must be strings")
+        target.extend(item)
+
+
+def _pack_message(target: Any, field: Any, item: Any, name: str) -> None:
+    if field.message_type.full_name == "google.protobuf.Timestamp":
+        target.FromJsonString(item)
+    elif field.message_type.full_name == "google.protobuf.Empty":
+        target.SetInParent()
+    else:
+        target.CopyFrom(
+            pack(
+                GetMessageClass(field.message_type),
+                item,
+                _field_names=_CONTENT_PART_FIELDS.get(field.name) if name == "ContentPart" else None,
+            )
+        )
+
+
+def _pack_integer(field: Any, item: Any, name: str, source_name: str) -> int:
+    decimal_string = field.type == field.TYPE_UINT64 and (
+        (field.containing_type.file.name in _DIAGNOSTIC_FILES and name not in _NUMERIC_DIAGNOSTICS)
+        or (name == "ResourceMemoryNumber" and field.name == "integer")
+    )
+    if type(item) is not int:
+        if decimal_string and isinstance(item, str) and re.fullmatch(r"0|[1-9][0-9]*", item):
+            item = int(item)
+        else:
+            raise ValueError(f"{name}.{source_name} must be an integer")
+    return item
+
+
+def _pack_scalar(result: Any, field: Any, item: Any, name: str, source_name: str) -> None:
+    if field.enum_type:
+        if not isinstance(item, str):
+            raise ValueError(f"{name}.{source_name} must be a string")
+        prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", field.enum_type.name).upper() + "_"
+        member = field.enum_type.values_by_name.get(prefix + item.upper())
+        if member is None:
+            raise ValueError(f"{name}.{source_name} has unknown value {item!r}")
+        setattr(result, field.name, member.number)
+    elif field.type in (field.TYPE_UINT64, field.TYPE_INT64, field.TYPE_UINT32, field.TYPE_INT32):
+        setattr(result, field.name, _pack_integer(field, item, name, source_name))
+    elif field.type == field.TYPE_BOOL:
+        if type(item) is not bool:
+            raise ValueError(f"{name}.{source_name} must be a boolean")
+        setattr(result, field.name, item)
+    elif field.type in (field.TYPE_DOUBLE, field.TYPE_FLOAT):
+        if type(item) not in (int, float):
+            raise ValueError(f"{name}.{source_name} must be a number")
+        setattr(result, field.name, item)
+    elif field.type == field.TYPE_STRING:
+        if not isinstance(item, str):
+            raise ValueError(f"{name}.{source_name} must be a string")
+        setattr(result, field.name, item)
+    else:
+        setattr(result, field.name, item)
+
+
 def pack(cls: Any, value: Any, *, _field_names: dict[str, str] | None = None) -> Any:
     """Encode domain data into a concrete typed protobuf message."""
     name = cls.DESCRIPTOR.name
@@ -333,87 +446,42 @@ def pack(cls: Any, value: Any, *, _field_names: dict[str, str] | None = None) ->
             and (field.message_type is None or field.message_type.name != "JsonValue")
         ):
             continue
-        target = getattr(result, field.name)
-        if field.message_type and field.message_type.GetOptions().map_entry:
-            if not isinstance(item, dict):
-                raise ValueError(f"{name}.{source_name} must be an object")
-            value_field = field.message_type.fields_by_name["value"]
-            for key, child in item.items():
-                if not isinstance(key, str):
-                    raise ValueError("JSON object keys must be strings")
-                if value_field.message_type:
-                    target[key].CopyFrom(pack(GetMessageClass(value_field.message_type), child))
-                else:
-                    target[key] = child
-        elif field.is_repeated:
-            if not isinstance(item, (list, tuple)):
-                raise ValueError(f"{name}.{source_name} must be an array")
-            if field.message_type:
-                target.extend(pack(GetMessageClass(field.message_type), child) for child in item)
-            elif field.enum_type:
-                prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", field.enum_type.name).upper() + "_"
-                for child in item:
-                    if not isinstance(child, str):
-                        raise ValueError(f"{name}.{source_name} elements must be strings")
-                    member = field.enum_type.values_by_name.get(prefix + child.upper())
-                    if member is None:
-                        raise ValueError(f"{name}.{source_name} has unknown value {child!r}")
-                    target.append(member.number)
-            else:
-                if field.type == field.TYPE_STRING and any(not isinstance(child, str) for child in item):
-                    raise ValueError(f"{name}.{source_name} elements must be strings")
-                target.extend(item)
-        elif field.message_type:
-            if field.message_type.full_name == "google.protobuf.Timestamp":
-                target.FromJsonString(item)
-            elif field.message_type.full_name == "google.protobuf.Empty":
-                target.SetInParent()
-            else:
-                target.CopyFrom(
-                    pack(
-                        GetMessageClass(field.message_type),
-                        item,
-                        _field_names=_CONTENT_PART_FIELDS.get(field.name) if name == "ContentPart" else None,
-                    )
-                )
-        elif field.enum_type:
-            if not isinstance(item, str):
-                raise ValueError(f"{name}.{source_name} must be a string")
-            prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", field.enum_type.name).upper() + "_"
-            member = field.enum_type.values_by_name.get(prefix + item.upper())
-            if member is None:
-                raise ValueError(f"{name}.{source_name} has unknown value {item!r}")
-            setattr(result, field.name, member.number)
-        elif field.type in (field.TYPE_UINT64, field.TYPE_INT64, field.TYPE_UINT32, field.TYPE_INT32):
-            decimal_string = field.type == field.TYPE_UINT64 and (
-                (field.containing_type.file.name in _DIAGNOSTIC_FILES and name not in _NUMERIC_DIAGNOSTICS)
-                or (name == "ResourceMemoryNumber" and field.name == "integer")
-            )
-            if type(item) is not int:
-                if decimal_string and isinstance(item, str) and re.fullmatch(r"0|[1-9][0-9]*", item):
-                    item = int(item)
-                else:
-                    raise ValueError(f"{name}.{source_name} must be an integer")
-            setattr(result, field.name, item)
-        elif field.type == field.TYPE_BOOL:
-            if type(item) is not bool:
-                raise ValueError(f"{name}.{source_name} must be a boolean")
-            setattr(result, field.name, item)
-        elif field.type in (field.TYPE_DOUBLE, field.TYPE_FLOAT):
-            if type(item) not in (int, float):
-                raise ValueError(f"{name}.{source_name} must be a number")
-            setattr(result, field.name, item)
-        elif field.type == field.TYPE_STRING:
-            if not isinstance(item, str):
-                raise ValueError(f"{name}.{source_name} must be a string")
-            setattr(result, field.name, item)
-        else:
-            setattr(result, field.name, item)
+        _pack_field(result, field, item, name, source_name)
     if body:
         raise ValueError(f"unknown {name} fields: {sorted(body)}")
     if name == "Usage":
         _project_usage_cache_writes(result)
     return result
+
+
+def _unpack_enum(field: Any, item: Any) -> str:
+    member = field.enum_type.values_by_number.get(item)
+    if member is None:
+        raise ValueError(f"unknown {field.enum_type.name}")
+    prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", field.enum_type.name).upper() + "_"
+    return member.name.removeprefix(prefix).lower()
+
+
+def _unpack_field(value: Any, field: Any, name: str) -> Any:
+    item = getattr(value, field.name)
+    if field.message_type and field.message_type.GetOptions().map_entry:
+        item = {k: unpack(v) if hasattr(v, "DESCRIPTOR") else v for k, v in item.items()}
+    elif field.is_repeated:
+        if field.enum_type:
+            item = [_unpack_enum(field, raw) for raw in item]
+        else:
+            item = [unpack(v) if hasattr(v, "DESCRIPTOR") else v for v in item]
+    elif field.message_type:
+        item = unpack(item, _field_names=_CONTENT_PART_FIELDS.get(field.name) if name == "ContentPart" else None)
+    elif field.enum_type:
+        item = _unpack_enum(field, item)
+    if (
+        field.containing_type.file.name in _DIAGNOSTIC_FILES
+        and name not in _NUMERIC_DIAGNOSTICS
+        and field.type == field.TYPE_UINT64
+    ):
+        item = str(item)
+    return item
 
 
 def unpack(value: Any, *, _field_names: dict[str, str] | None = None) -> Any:
@@ -432,35 +500,7 @@ def unpack(value: Any, *, _field_names: dict[str, str] | None = None) -> Any:
             if field.name in _NULLABLE_EVENT_FIELDS.get(name, ()) or _diagnostic_nullable(field):
                 body[field_names.get(field.name, field.name)] = None
             continue
-        item = getattr(value, field.name)
-        if field.message_type and field.message_type.GetOptions().map_entry:
-            item = {k: unpack(v) if hasattr(v, "DESCRIPTOR") else v for k, v in item.items()}
-        elif field.is_repeated:
-            if field.enum_type:
-                prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", field.enum_type.name).upper() + "_"
-                converted = []
-                for raw in item:
-                    member = field.enum_type.values_by_number.get(raw)
-                    if member is None:
-                        raise ValueError(f"unknown {field.enum_type.name}")
-                    converted.append(member.name.removeprefix(prefix).lower())
-                item = converted
-            else:
-                item = [unpack(v) if hasattr(v, "DESCRIPTOR") else v for v in item]
-        elif field.message_type:
-            item = unpack(item, _field_names=_CONTENT_PART_FIELDS.get(field.name) if name == "ContentPart" else None)
-        elif field.enum_type:
-            member = field.enum_type.values_by_number.get(item)
-            if member is None:
-                raise ValueError(f"unknown {field.enum_type.name}")
-            prefix = re.sub(r"(?<!^)(?=[A-Z])", "_", field.enum_type.name).upper() + "_"
-            item = member.name.removeprefix(prefix).lower()
-        if (
-            field.containing_type.file.name in _DIAGNOSTIC_FILES
-            and name not in _NUMERIC_DIAGNOSTICS
-            and field.type == field.TYPE_UINT64
-        ):
-            item = str(item)
+        item = _unpack_field(value, field, name)
         body[field_names.get(field.name, field.name)] = item
     extra = body.pop("extra", {})
     if extra and set(extra) & {
@@ -468,6 +508,11 @@ def unpack(value: Any, *, _field_names: dict[str, str] | None = None) -> Any:
     }:
         raise ValueError("extension fields shadow modeled fields")
     body.update(extra)
+    return _unpack_shape(value, body)
+
+
+def _unpack_shape(value: Any, body: dict[str, Any]) -> Any:
+    name = value.DESCRIPTOR.name
     if name in _TAGS:
         selected = value.WhichOneof(next(iter(value.DESCRIPTOR.oneofs_by_name)))
         if selected is None:
@@ -502,6 +547,11 @@ def unpack(value: Any, *, _field_names: dict[str, str] | None = None) -> Any:
         return body["fields"]
     if name.endswith("List") or name == "JsonArray":
         return body["values"]
+    return _unpack_record(value, body)
+
+
+def _unpack_record(value: Any, body: dict[str, Any]) -> Any:
+    name = value.DESCRIPTOR.name
     if name in {"ScopeEvent", "MarkEvent"}:
         base = body.pop("base")
         return {**base, **body}
@@ -555,16 +605,7 @@ def _preflight_context_json(input_bytes: bytes, remaining: int) -> int:
         index += 1
         amount = 1
         if quoted:
-            if character == 34:
-                quoted, amount = False, 0
-            elif character == 92 and index < len(input_bytes):
-                escaped = input_bytes[index]
-                index += 1
-                if escaped == 117:
-                    index += 4
-                    amount = 1
-                elif escaped != 47:
-                    amount = 2
+            index, quoted, amount = _preflight_quoted_character(input_bytes, index, character)
         elif character in (32, 10, 13, 9):
             amount = 0
         elif character == 34:
@@ -582,3 +623,15 @@ def _preflight_context_json(input_bytes: bytes, remaining: int) -> int:
         if remaining < 0:
             raise ValueError("tool execution context exceeds 16384 serialized bytes")
     return remaining
+
+
+def _preflight_quoted_character(input_bytes: bytes, index: int, character: int) -> tuple[int, bool, int]:
+    if character == 34:
+        return index, False, 0
+    if character != 92 or index >= len(input_bytes):
+        return index, True, 1
+    escaped = input_bytes[index]
+    index += 1
+    if escaped == 117:
+        return index + 4, True, 1
+    return index, True, 1 if escaped == 47 else 2

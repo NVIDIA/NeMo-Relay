@@ -104,12 +104,7 @@ async def test_execution_stage_combinations(conditional, requests, execution, ki
                     name, request_arg, stream, chunks.append, lambda: chunks, codec, codec, execution_options=opts
                 )
             assert [chunk async for chunk in result] == [expected]
-        if is_tool:
-            assert isinstance(result, ToolExecutionResult)
-            assert result.result == expected
-            assert result.annotation == {"opaque": True}
-        elif not kind.endswith("stream"):
-            assert result == expected
+        _assert_execution_stage_result(result, expected, kind)
         assert calls == (["conditional"] if conditional else []) + (["request"] if requests else []) + (
             ["execution"] if execution else []
         ) + ["callback"]
@@ -124,6 +119,15 @@ async def test_execution_stage_combinations(conditional, requests, execution, ki
         conditional_remove(name)
         request_remove(name)
         execution_remove(name)
+
+
+def _assert_execution_stage_result(result, expected, kind):
+    if kind.endswith("tool"):
+        assert isinstance(result, ToolExecutionResult)
+        assert result.result == expected
+        assert result.annotation == {"opaque": True}
+    elif not kind.endswith("stream"):
+        assert result == expected
 
 
 async def test_options_do_not_inherit_into_nested_or_concurrent_calls():
