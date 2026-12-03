@@ -564,7 +564,6 @@ pub(crate) fn list_scoped(
                 server.config.as_ref(),
                 server.plugin_config_path.as_ref(),
             ),
-            false,
         )?
     };
     let host_config_by_id = host_config_by_id(&resolved);
@@ -608,7 +607,6 @@ fn hydrate_selected_scopes(
     mut scopes: Vec<ScopedRegistry>,
     requested_scope: crate::plugins::ConfigurationScope,
     effective_policy_paths: Vec<PathBuf>,
-    persist: bool,
 ) -> Result<(Vec<ScopedRegistry>, ResolvedConfig), CliError> {
     scopes.retain(|scope| scope_matches(scope.scope, requested_scope));
     let mut resolved = resolve_plugin_config_from_paths(
@@ -617,12 +615,7 @@ fn hydrate_selected_scopes(
     resolved.dynamic_plugin_policy =
         resolve_dynamic_plugin_policy_from_paths(effective_policy_paths)?;
     crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
-    let touched = hydrate_scoped_registries(&mut scopes, &resolved)?;
-    if persist {
-        for index in touched {
-            scopes[index].save()?;
-        }
-    }
+    hydrate_scoped_registries(&mut scopes, &resolved)?;
     Ok((scopes, resolved))
 }
 
@@ -725,7 +718,6 @@ pub(crate) fn remove_scoped(
                         server.config.as_ref(),
                         server.plugin_config_path.as_ref(),
                     ),
-                    true,
                 )?;
                 scopes = selected_scopes;
                 resolved

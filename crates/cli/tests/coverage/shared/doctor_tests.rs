@@ -2705,25 +2705,40 @@ async fn collect_observability_covers_absent_invalid_and_componentless_configs()
     assert_eq!(invalid[0].status, Status::Fail);
     assert!(invalid[0].details.contains("invalid plugin config"));
 
-    let no_observability = collect_live_observability(&GatewayConfig {
-        plugin_config: Some(serde_json::json!({
-            "version": 1,
-            "components": []
-        })),
-        ..GatewayConfig::default()
-    })
-    .await;
-    assert!(
-        no_observability
+    for config in [
+        json!({"version": 1}),
+        json!({"version": 1, "components": []}),
+    ] {
+        let no_observability = collect_live_observability(&GatewayConfig {
+            plugin_config: Some(config),
+            ..GatewayConfig::default()
+        })
+        .await;
+        let validation = no_observability
             .iter()
-            .any(|check| check.name == "Observability plugin"
-                && check.details.contains("component not configured"))
-    );
-    assert!(
-        no_observability
-            .iter()
-            .any(|check| check.name == "Model pricing" && check.details.contains("not configured"))
-    );
+            .filter(|check| check.name == "Plugin validation")
+            .collect::<Vec<_>>();
+        assert_eq!(validation.len(), 1);
+        assert_eq!(validation[0].status, absent[0].status);
+        assert_eq!(validation[0].details, absent[0].details);
+        assert!(
+            no_observability
+                .iter()
+                .any(|check| check.name == "Observability plugin"
+                    && check.details.contains("component not configured"))
+        );
+        assert!(
+            no_observability
+                .iter()
+                .any(|check| check.name == "Model pricing"
+                    && check.details.contains("not configured"))
+        );
+        assert!(
+            no_observability
+                .iter()
+                .any(|check| check.name == "PII redaction")
+        );
+    }
 }
 
 #[tokio::test]

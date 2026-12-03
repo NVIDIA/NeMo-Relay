@@ -467,7 +467,7 @@ fn scoped_list_applies_global_policy_without_loading_its_manifest() {
     })
     .collect();
     let (scopes, _) =
-        hydrate_selected_scopes(scopes, ConfigurationScope::User, policy_paths, false).unwrap();
+        hydrate_selected_scopes(scopes, ConfigurationScope::User, policy_paths).unwrap();
     assert_eq!(scopes.len(), 1);
     assert!(!scopes[0].state_path.exists());
     assert_eq!(
@@ -515,13 +515,9 @@ fn scoped_global_list_reads_without_writing_global_state() {
         state_path: state_path.clone(),
         registry: nemo_relay_plugin_host::dynamic::DynamicPluginRegistry::new(),
     };
-    let (scopes, _) = hydrate_selected_scopes(
-        vec![scope],
-        ConfigurationScope::Global,
-        vec![global_config],
-        false,
-    )
-    .unwrap();
+    let (scopes, _) =
+        hydrate_selected_scopes(vec![scope], ConfigurationScope::Global, vec![global_config])
+            .unwrap();
     assert!(
         find_record_by_id(&scopes, "acme.global-read")
             .unwrap()
@@ -4762,6 +4758,50 @@ fn hydrate_applies_host_policy_status_to_discovered_dynamic_plugins() {
                 .message
                 .contains("integrity.signature")
     );
+}
+
+#[test]
+fn missing_scoped_removal_does_not_persist_unrelated_policy_results() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let plugin_dir = temp.path().join("plugin");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    write_dynamic_manifest(&plugin_dir, "acme.keep");
+    let server = GatewayOverrides::default();
+    add(
+        PluginsAddRequest {
+            scope: ConfigurationScope::User,
+            path: plugin_dir,
+        },
+        &server,
+    )
+    .unwrap();
+    enable(
+        PluginsEnableRequest {
+            id: "acme.keep".into(),
+        },
+        &server,
+    )
+    .unwrap();
+    let config_dir = temp.path().join("xdg/nemo-relay");
+    let state_path = config_dir.join(".dynamic-plugins.json");
+    let config_path = config_dir.join("plugins.toml");
+    let state_before = std::fs::read(&state_path).unwrap();
+    let config_before = std::fs::read(&config_path).unwrap();
+
+    let error = remove_scoped(
+        PluginsRemoveRequest {
+            id: "acme.missing".into(),
+        },
+        ConfigurationScope::User,
+        &server,
+    )
+    .unwrap_err();
+
+    assert!(error.to_string().contains("acme.missing"), "{error}");
+    assert_eq!(std::fs::read(&state_path).unwrap(), state_before);
+    assert_eq!(std::fs::read(&config_path).unwrap(), config_before);
 }
 
 #[test]
