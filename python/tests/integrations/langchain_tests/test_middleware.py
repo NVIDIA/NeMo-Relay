@@ -944,7 +944,7 @@ def test_langchain_request_codec_keeps_message_fields_after_tool_call_edit() -> 
 
     codec = LangChainCodec()
     annotated = codec.decode(request)
-    message = copy.deepcopy(dict(annotated.messages[0]))
+    message = cast(dict[str, Any], copy.deepcopy(dict(annotated.messages[0])))
     message["tool_calls"][0]["function"]["arguments"] = '{"q":"y"}'
     annotated.messages = [message]
     rebuilt = messages_from_dict(cast(list[dict[str, Any]], codec.encode(annotated, request).content["messages"]))[0]
