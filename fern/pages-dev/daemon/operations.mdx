@@ -47,6 +47,21 @@ Confirm that the expected worker UUID appears with `state = "ready"` and
 `control_available = true`. Use
 `/_nemo_relay/v1/workers/<instance_uuid>/status` to inspect that worker alone.
 
+After an upgrade, a restarted daemon can reuse a worker that is still running
+another release. The daemon and worker must use compatible daemon protocols.
+Requests can still use this worker. If their binary versions differ, the daemon
+logs `worker_added` at warning level. The log includes `worker_version` and
+`daemon_version`. If the versions match, the event uses info level.
+
+Run `nemo-relay doctor --daemon-address http://127.0.0.1:47632` to compare the
+versions of the CLI, daemon, and its workers. For a remote daemon or a different
+port, use that daemon's URL. Include the scheme, host, and port. Version warnings
+alone return exit code 0. Use `--offline` to skip these network checks.
+
+After upgrading the client binaries, close all affected harnesses. Wait for
+their workers to exit before you start the harnesses again. This wait includes
+any configured [worker idle retention](/daemon/configuration#worker-idle-timeout).
+
 </Step>
 
 <Step title="Check Worker Reachability">

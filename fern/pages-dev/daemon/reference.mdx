@@ -119,6 +119,12 @@ The following example shows a managed daemon with one ready worker:
 
 <EndpointResponseSnippet endpoint="GET /_nemo_relay/v1/workers/status" />
 
+`binary_version` shows the worker's binary version. The daemon reads this value
+from the worker's authenticated handshake. The value is `null` if the version
+is unknown. The daemon keeps a known version while the worker is recovering or
+draining. The daemon allows different binary versions if their daemon protocols
+are compatible.
+
 `state` is the broker's lifecycle state for the worker assignment. It can be
 `ready`, `draining`, or `recovering`. `control_available` is the broker's
 last-known control-channel state. It is not an active process probe. The
