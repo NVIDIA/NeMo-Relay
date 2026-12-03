@@ -2781,7 +2781,11 @@ fn cli_legacy_plugin_compatibility_is_visible_at_startup_and_fails_validation() 
 
     let mut config: toml::Value =
         toml::from_str(&std::fs::read_to_string(&plugin_config).unwrap()).unwrap();
-    config["plugins"]["policy"]["defaults"]["startup"] = toml::Value::String("required".into());
+    // Omitted startup policy must use the same required default as validation.
+    config["plugins"]["policy"]["defaults"]
+        .as_table_mut()
+        .unwrap()
+        .remove("startup");
     std::fs::write(&plugin_config, toml::to_string(&config).unwrap()).unwrap();
     let output = wait_child_with_output(
         cli()
@@ -3136,6 +3140,61 @@ allowed = false
 }
 
 #[test]
+fn cli_doctor_reports_dynamic_only_plugin_configuration_consistently() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config.toml");
+    std::fs::write(&config, "").unwrap();
+    write_dynamic_plugin_manifest(&temp.path().join("plugin"), "acme.doctor-dynamic");
+    std::fs::write(
+        temp.path().join("plugins.toml"),
+        r#"
+[plugins.policy.defaults]
+startup = "optional"
+attestation = "integrity_only"
+
+[[plugins.dynamic]]
+manifest = "plugin/relay-plugin.toml"
+"#,
+    )
+    .unwrap();
+
+    for json in [false, true] {
+        let mut command = Command::new(gateway_bin());
+        command
+            .current_dir(temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .arg("--config")
+            .arg(&config)
+            .args(["doctor", "--offline"]);
+        if json {
+            command.arg("--json");
+        }
+        let output = command.output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(!stdout.contains("plugins.toml not configured"), "{stdout}");
+        assert!(
+            stdout.contains("no static plugin components configured"),
+            "{stdout}"
+        );
+        assert!(
+            stdout.contains("core plugin-host validation passed for 1 dynamic plugin(s)"),
+            "{stdout}"
+        );
+        if json {
+            let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                report["configuration"]["dynamic_plugins"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
 fn cli_plugins_validate_applies_secure_defaults_when_policy_omits_them() {
     let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
@@ -3169,7 +3228,7 @@ fn cli_plugins_validate_applies_secure_defaults_when_policy_omits_them() {
 }
 
 #[test]
-fn cli_plugins_validate_applies_secure_defaults_for_installed_id_target() {
+fn cli_plugin_diagnostics_apply_secure_defaults_for_installed_id_target() {
     let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
@@ -3215,6 +3274,37 @@ fn cli_plugins_validate_applies_secure_defaults_for_installed_id_target() {
             .unwrap()
             .contains("requires integrity.signature")
     );
+
+    for args in [
+        vec!["plugins", "list", "--json"],
+        vec!["plugins", "list", "--user", "--json"],
+        vec!["plugins", "inspect", "acme.cli-unsigned-id", "--json"],
+    ] {
+        let output = Command::new(gateway_bin())
+            .current_dir(&cwd)
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let data = if args[1] == "list" {
+            &response["data"][0]
+        } else {
+            &response["data"]
+        };
+        assert_eq!(data["startup_class"], "required", "{response}");
+        assert_eq!(data["attestation_mode"], "signature_required", "{response}");
+        if args[1] == "list" {
+            assert_eq!(data["validation_state"], "invalid", "{response}");
+        } else {
+            assert_eq!(
+                data["status"]["validation"]["authenticity"], "invalid",
+                "{response}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -3532,6 +3622,7 @@ fn cli_plugins_validate_json_reports_blocked_policy_for_installed_id_target() {
 
 #[test]
 fn cli_plugins_inspect_json_emits_installed_plugin_details() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
     let plugin_dir = cwd.join("plugins").join("acme");
@@ -3574,8 +3665,8 @@ fn cli_plugins_inspect_json_emits_installed_plugin_details() {
     assert_eq!(parsed["data"]["kind"], "worker");
     assert_eq!(parsed["data"]["scope"], "user");
     assert_eq!(parsed["data"]["policy_state"], "valid");
-    assert_eq!(parsed["data"]["startup_class"], "optional");
-    assert_eq!(parsed["data"]["attestation_mode"], "integrity_only");
+    assert_eq!(parsed["data"]["startup_class"], "required");
+    assert_eq!(parsed["data"]["attestation_mode"], "signature_required");
     assert_eq!(parsed["data"]["host_config_status"], "absent");
     assert!(parsed["data"]["source"]["manifest_ref"].is_string());
 }

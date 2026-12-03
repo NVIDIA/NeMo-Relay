@@ -1073,7 +1073,7 @@ async fn collect_observability(gateway: &GatewayConfig, probe_mode: DoctorProbeM
         checks.push(Check {
             name: "Plugin validation",
             status: Status::Info,
-            details: "plugins.toml not configured".into(),
+            details: "no static plugin components configured".into(),
         });
         checks.push(Check {
             name: "PII redaction",

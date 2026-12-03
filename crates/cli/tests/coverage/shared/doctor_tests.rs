@@ -2695,7 +2695,7 @@ async fn collect_observability_probes_atof_streaming_endpoint() {
 async fn collect_observability_covers_absent_invalid_and_componentless_configs() {
     let absent = collect_live_observability(&GatewayConfig::default()).await;
     assert_eq!(absent[0].status, Status::Info);
-    assert!(absent[0].details.contains("not configured"));
+    assert_eq!(absent[0].details, "no static plugin components configured");
 
     let invalid = collect_live_observability(&GatewayConfig {
         plugin_config: Some(serde_json::json!({"version": "bad"})),
