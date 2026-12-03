@@ -1425,6 +1425,156 @@ fn launch_env<'a>(prepared: &'a PreparedAgentLaunch, name: &str) -> Option<&'a s
         .find_map(|(key, value)| (key == name).then_some(value.as_str()))
 }
 
+fn proxy_env_launch(
+    agent: CodingAgent,
+    values: &[(&'static str, &'static str)],
+) -> PreparedAgentLaunch {
+    let _cwd = current_dir_lock()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let scope = [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+        "NO_PROXY",
+        "no_proxy",
+    ]
+    .map(|name| {
+        let value = values
+            .iter()
+            .find_map(|(key, value)| (*key == name).then_some(std::ffi::OsStr::new(*value)));
+        (name, value)
+    });
+    let _env = EnvScope::set(&scope);
+    let host = match agent {
+        CodingAgent::Codex => "codex",
+        _ => "claude",
+    };
+    let prepared = PreparedAgentLaunch::new(
+        agent,
+        vec![host.into()],
+        "http://127.0.0.1:1234",
+        &ResolvedConfig::default(),
+        agent == CodingAgent::ClaudeCode,
+    )
+    .unwrap();
+    for directory in &prepared.temp_dirs {
+        let _ = std::fs::remove_dir_all(directory);
+    }
+    prepared
+}
+
+#[cfg(unix)]
+type ProxyCase = (
+    &'static [(&'static str, &'static str)],
+    &'static str,
+    &'static str,
+);
+
+#[cfg(unix)]
+#[test]
+fn launch_adds_loopback_to_no_proxy_when_a_proxy_is_set() {
+    const LOOPBACK: &str = "127.0.0.1,localhost,::1";
+    let cases: [ProxyCase; 7] = [
+        (
+            &[("HTTPS_PROXY", "http://proxy.example:8080")],
+            LOOPBACK,
+            LOOPBACK,
+        ),
+        (
+            &[
+                ("HTTP_PROXY", "http://proxy.example:8080"),
+                ("NO_PROXY", "localhost"),
+            ],
+            "localhost,127.0.0.1,::1",
+            "localhost,127.0.0.1,::1",
+        ),
+        (
+            &[
+                ("http_proxy", "http://proxy.example:8080"),
+                ("no_proxy", ".corp.example, LOCALHOST"),
+            ],
+            ".corp.example, LOCALHOST,127.0.0.1,::1",
+            ".corp.example, LOCALHOST,127.0.0.1,::1",
+        ),
+        (
+            &[
+                ("all_proxy", "socks5://proxy.example:1080"),
+                ("NO_PROXY", "a.example"),
+                ("no_proxy", "b.example,127.0.0.1,localhost,[::1]"),
+            ],
+            "a.example,127.0.0.1,localhost,::1",
+            "b.example,127.0.0.1,localhost,[::1]",
+        ),
+        (
+            &[
+                ("https_proxy", "http://proxy.example:8080"),
+                ("NO_PROXY", "*"),
+            ],
+            "*",
+            "*",
+        ),
+        (
+            &[
+                ("ALL_PROXY", "http://proxy.example:8080"),
+                ("NO_PROXY", ""),
+                ("no_proxy", "b.example"),
+            ],
+            LOOPBACK,
+            "b.example,127.0.0.1,localhost,::1",
+        ),
+        (
+            &[
+                ("HTTPS_PROXY", "http://proxy.example:8080"),
+                ("NO_PROXY", "a.example,"),
+            ],
+            "a.example,127.0.0.1,localhost,::1",
+            "a.example,127.0.0.1,localhost,::1",
+        ),
+    ];
+    for agent in [CodingAgent::ClaudeCode, CodingAgent::Codex] {
+        for (values, upper, lower) in cases {
+            let prepared = proxy_env_launch(agent, values);
+            assert_eq!(
+                launch_env(&prepared, "NO_PROXY"),
+                Some(upper),
+                "{agent:?} {values:?}"
+            );
+            assert_eq!(
+                launch_env(&prepared, "no_proxy"),
+                Some(lower),
+                "{agent:?} {values:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn launch_leaves_no_proxy_alone_without_a_proxy() {
+    for agent in [CodingAgent::ClaudeCode, CodingAgent::Codex] {
+        for values in [
+            &[][..],
+            &[("NO_PROXY", "localhost")][..],
+            &[("HTTPS_PROXY", ""), ("no_proxy", "localhost")][..],
+        ] {
+            let prepared = proxy_env_launch(agent, values);
+            assert_eq!(
+                launch_env(&prepared, "NO_PROXY"),
+                None,
+                "{agent:?} {values:?}"
+            );
+            assert_eq!(
+                launch_env(&prepared, "no_proxy"),
+                None,
+                "{agent:?} {values:?}"
+            );
+        }
+    }
+}
+
 fn relay_oidc_gateway() -> GatewayConfig {
     GatewayConfig {
         anthropic_oidc: Some(crate::oidc::OidcSource::new(

@@ -71,6 +71,13 @@ reports an exporter delivery failure. Relay logs shutdown failures separately.
 The wrapper waits up to three seconds for gateway shutdown. If exporter cleanup
 exceeds that limit, Relay stops waiting and exits; pending telemetry can be lost.
 
+When `HTTPS_PROXY`, `HTTP_PROXY`, or `ALL_PROXY` is set, in either case, Relay
+adds `127.0.0.1`, `localhost`, and `::1` to `NO_PROXY` and `no_proxy` for the
+launched agent so that requests to the local gateway bypass the proxy. Existing
+entries are preserved, and the gateway still uses the proxy for provider
+requests. Relay cannot see proxy variables that an agent's own settings file
+defines; add the loopback entries to `NO_PROXY` there yourself.
+
 Use an explicit executable after `--`:
 
 ```bash

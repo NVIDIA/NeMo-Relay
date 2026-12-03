@@ -480,6 +480,7 @@ pub(crate) fn prepare_launch(
         crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_ENV,
         proxy_credential.expose(),
     );
+    bypass_proxy_for_loopback(launch);
     match agent {
         CodingAgent::Codex => codex::launch::prepare(launch, gateway_url),
         CodingAgent::ClaudeCode => claude::launch::prepare(
@@ -493,6 +494,73 @@ pub(crate) fn prepare_launch(
         // extension redirects model traffic only when the selected model already targets that
         // upstream. See `pi::launch::prepare`.
         CodingAgent::Pi => pi::launch::prepare(launch, gateway_url, &resolved.gateway),
+    }
+}
+
+const PROXY_ENV: [&str; 6] = [
+    "HTTPS_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+];
+const NO_PROXY_ENV: [&str; 2] = ["NO_PROXY", "no_proxy"];
+const LOOPBACK_NO_PROXY: [&str; 3] = ["127.0.0.1", "localhost", "::1"];
+
+fn bypass_proxy_for_loopback(launch: &mut crate::process::PreparedAgentLaunch) {
+    let proxied = PROXY_ENV
+        .into_iter()
+        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
+    if !proxied {
+        return;
+    }
+    let inherited = NO_PROXY_ENV.map(std::env::var_os);
+    if inherited
+        .iter()
+        .flatten()
+        .any(|value| value.to_str().is_none())
+    {
+        return;
+    }
+    let fallback = inherited.iter().flatten().next().cloned();
+    for (name, value) in NO_PROXY_ENV.into_iter().zip(inherited) {
+        let current = value.or_else(|| fallback.clone()).unwrap_or_default();
+        let extended = with_loopback_no_proxy(&current.to_string_lossy());
+        launch.env.retain(|(existing, _)| existing != name);
+        launch.env.push((name.into(), extended));
+    }
+}
+
+fn with_loopback_no_proxy(value: &str) -> String {
+    let entries = value
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .collect::<Vec<_>>();
+    if entries.contains(&"*") {
+        return value.to_string();
+    }
+    let missing = LOOPBACK_NO_PROXY
+        .into_iter()
+        .filter(|loopback| {
+            !entries.iter().any(|entry| {
+                entry
+                    .trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .eq_ignore_ascii_case(loopback)
+            })
+        })
+        .collect::<Vec<_>>();
+    if missing.is_empty() {
+        return value.to_string();
+    }
+    let kept =
+        value.trim_end_matches(|character: char| character == ',' || character.is_whitespace());
+    if kept.is_empty() {
+        missing.join(",")
+    } else {
+        format!("{kept},{}", missing.join(","))
     }
 }
 
