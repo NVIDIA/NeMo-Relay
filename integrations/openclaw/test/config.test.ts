@@ -20,7 +20,7 @@ import {
 } from '../src/modules.js';
 import { registerNemoRelayPlugin } from '../src/runtime-state.js';
 import type { PluginAgentToolCallMiddlewareContext } from '../src/openclaw-hook-types.js';
-import type { OpenClawPluginApi, PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { OpenClawPluginApi, OpenClawPluginService, PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
 import { callGatewayStatus, type TestGatewayMethodHandler } from './gateway-status.js';
 
 const liveSmokeEnabled = process.env.NEMO_RELAY_OPENCLAW_LIVE_SMOKE === '1';
@@ -628,7 +628,10 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     await service.start({ stateDir: '/tmp/openclaw-state', config: {} as never, logger: api.logger });
     await sessionStart.handler({ sessionId: 'new-session' }, { sessionId: 'new-session' });
     assert.equal(modules.pluginHost.calls.initialize.length, 1);
-    assert.deepEqual(modules.nf.calls.event.map((event) => event.name), ['openclaw.session_start']);
+    assert.deepEqual(
+      modules.nf.calls.event.map((event) => event.name),
+      ['openclaw.session_start'],
+    );
     await service.stop?.({ stateDir: '/tmp/openclaw-state', config: {} as never, logger: api.logger });
   });
 
@@ -814,7 +817,7 @@ type TestApi = {
   ) => void;
   registerGatewayMethod: (method: string, handler: TestGatewayMethodHandler, opts?: { scope?: string }) => void;
   calls: {
-    services: Parameters<OpenClawPluginApi['registerService']>[0][];
+    services: OpenClawPluginService[];
     lifecycle: Parameters<OpenClawPluginApi['registerRuntimeLifecycle']>[0][];
     gatewayMethods: Array<{
       method: string;
@@ -863,7 +866,10 @@ function createApi(
       },
     } as unknown as OpenClawPluginApi['runtime'],
     resolvePath: (input) => input,
-    registerService: (service) => calls.services.push(service),
+    registerService: (service) => {
+      assert(service.apiVersion === undefined || service.apiVersion === 1);
+      calls.services.push(service);
+    },
     registerRuntimeLifecycle: (lifecycle) => calls.lifecycle.push(lifecycle),
     on: (hookName: string, handler: HookHandler) => calls.hooks.push({ hookName, handler }),
     registerAgentToolCallMiddleware: (handler, options) =>

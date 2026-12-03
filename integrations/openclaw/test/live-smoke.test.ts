@@ -12,7 +12,7 @@ import { it } from 'node:test';
 
 import { registerNemoRelayPlugin } from '../src/runtime-state.js';
 import { defaultNemoRelayModuleLoader, type NemoRelayModuleLoader, type NemoRelayModules } from '../src/modules.js';
-import type { OpenClawPluginApi, PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { OpenClawPluginApi, OpenClawPluginService, PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
 import { callGatewayStatus, type TestGatewayMethodHandler } from './gateway-status.js';
 
 const liveSmokeEnabled = process.env.NEMO_RELAY_OPENCLAW_LIVE_SMOKE === '1';
@@ -175,16 +175,22 @@ it(
       assert.equal(stoppedStatus.status.state, 'stopped');
       const eventFile = path.join(outputDir, 'events.jsonl');
       const eventsBeforeLateHooks = await fs.readFile(eventFile, 'utf8');
-      const records = eventsBeforeLateHooks.trim().split('\n').map((line) => JSON.parse(line));
+      const records = eventsBeforeLateHooks
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
       for (const category of ['agent', 'tool', 'llm']) {
-        const starts = records.filter((record) =>
-          record.kind === 'scope' && record.category === category && record.scope_category === 'start',
+        const starts = records.filter(
+          (record) => record.kind === 'scope' && record.category === category && record.scope_category === 'start',
         );
-        const ends = records.filter((record) =>
-          record.kind === 'scope' && record.category === category && record.scope_category === 'end',
+        const ends = records.filter(
+          (record) => record.kind === 'scope' && record.category === category && record.scope_category === 'end',
         );
         assert.equal(starts.length, category === 'agent' ? 2 : 1, `expected paired ${category} scopes`);
-        assert.deepEqual(ends.map((record) => record.uuid), starts.map((record) => record.uuid));
+        assert.deepEqual(
+          ends.map((record) => record.uuid),
+          starts.map((record) => record.uuid),
+        );
       }
 
       await sessionEnd.handler(
@@ -340,8 +346,7 @@ it(
         .split('\n')
         .map((line) => JSON.parse(line));
       const starts = records.filter(
-        (record) =>
-          record.kind === 'scope' && record.category === 'agent' && record.scope_category === 'start',
+        (record) => record.kind === 'scope' && record.category === 'agent' && record.scope_category === 'start',
       );
       const ends = records.filter(
         (record) => record.kind === 'scope' && record.category === 'agent' && record.scope_category === 'end',
@@ -376,7 +381,7 @@ type TestApi = {
   on: (hookName: string, handler: HookHandler) => void;
   registerGatewayMethod: (method: string, handler: TestGatewayMethodHandler, opts?: { scope?: string }) => void;
   calls: {
-    services: Parameters<OpenClawPluginApi['registerService']>[0][];
+    services: OpenClawPluginService[];
     lifecycle: Parameters<OpenClawPluginApi['registerRuntimeLifecycle']>[0][];
     gatewayMethods: Array<{
       method: string;
@@ -406,7 +411,10 @@ function createApi(params: { pluginConfig: Record<string, unknown> }): TestApi {
     pluginConfig: params.pluginConfig,
     logger,
     resolvePath: (input) => input,
-    registerService: (service) => calls.services.push(service),
+    registerService: (service) => {
+      assert(service.apiVersion === undefined || service.apiVersion === 1);
+      calls.services.push(service);
+    },
     registerRuntimeLifecycle: (lifecycle) => calls.lifecycle.push(lifecycle),
     on: (hookName: string, handler: HookHandler) => calls.hooks.push({ hookName, handler }),
     registerGatewayMethod: (method, handler) => calls.gatewayMethods.push({ method, handler }),
