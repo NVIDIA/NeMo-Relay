@@ -1141,7 +1141,57 @@ fn tool_call_execute<'py>(
     execution_options: Option<PyExecutionOptions>,
     execution_context: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
+    tool_call_execute_with_interruption(
+        py,
+        name,
+        args,
+        func,
+        handle,
+        attributes,
+        data,
+        metadata,
+        tool_call_id,
+        execution_options,
+        execution_context,
+        None,
+    )
+}
+
+/// Execute a tool, recording a call paused by ``interruption`` as ``UNSET``.
+///
+/// Internal: used by Relay-owned integrations. Public callers use ``tool_call_execute``.
+#[pyfunction(name = "_tool_call_execute_with_interruption")]
+#[pyo3(signature = (
+    name: "str",
+    args: "object",
+    func: "object",
+    *,
+    handle: "ScopeHandle | None"=None,
+    attributes: "ToolAttributes | None"=None,
+    data: "object | None"=None,
+    metadata: "object | None"=None,
+    tool_call_id: "str | None"=None,
+    execution_options: "ExecutionOptions | None"=None,
+    execution_context: "ApplicationExecutionContext | None"=None,
+    interruption: "_ToolInterruption | None"=None
+) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, execution_options: ExecutionOptions | None = None, execution_context: ApplicationExecutionContext | None = None, interruption: _ToolInterruption | None = None) -> object")]
+#[allow(clippy::too_many_arguments)]
+fn tool_call_execute_with_interruption<'py>(
+    py: Python<'py>,
+    name: String,
+    args: &Bound<'py, PyAny>,
+    func: Py<PyAny>,
+    handle: Option<PyScopeHandle>,
+    attributes: Option<PyToolAttributes>,
+    data: Option<&Bound<'py, PyAny>>,
+    metadata: Option<&Bound<'py, PyAny>>,
+    tool_call_id: Option<String>,
+    execution_options: Option<PyExecutionOptions>,
+    execution_context: Option<&Bound<'py, PyAny>>,
+    interruption: Option<crate::py_types::PyToolInterruption>,
+) -> PyResult<Bound<'py, PyAny>> {
     let args_json = py_tool_arguments_to_json(args)?;
+    let interrupted = interruption.map(|interruption| interruption.inner);
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = attributes
         .map(|a| a.inner)
@@ -1162,7 +1212,7 @@ fn tool_call_execute<'py>(
             with_task_publication_context(
                 publication_context,
                 TASK_SCOPE_STACK.scope(scope_stack, async move {
-                    let result = core_tool_api::tool_call_execute(
+                    let result = core_tool_api::tool_call_execute_with_interruption(
                         core_tool_api::ToolCallExecuteParams::builder()
                             .name(name)
                             .args(args_json)
@@ -1175,6 +1225,7 @@ fn tool_call_execute<'py>(
                             .tool_call_id_opt(tool_call_id)
                             .execution_context_opt(execution_context_json)
                             .build(),
+                        interrupted,
                     )
                     .await
                     .map_err(flow_error_to_py_err)?;
@@ -2548,6 +2599,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tool_call, m)?)?;
     m.add_function(wrap_pyfunction!(tool_call_end, m)?)?;
     m.add_function(wrap_pyfunction!(tool_call_execute, m)?)?;
+    m.add_function(wrap_pyfunction!(tool_call_execute_with_interruption, m)?)?;
 
     // LLM lifecycle
     m.add_function(wrap_pyfunction!(llm_call, m)?)?;

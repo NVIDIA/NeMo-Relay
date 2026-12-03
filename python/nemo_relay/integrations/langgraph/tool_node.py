@@ -20,6 +20,7 @@ from langgraph.prebuilt.tool_node import ToolCallRequest, ToolInvocationError
 from langgraph.types import Command
 
 import nemo_relay
+from nemo_relay._native import _ToolInterruption
 from nemo_relay.integrations.langchain._tool_codec import LangChainToolResultCodec
 from nemo_relay.typed import Codec
 from nemo_relay.utils import run_sync
@@ -121,19 +122,21 @@ def wrap_tool_call(
     args_codec = cast(Codec[dict[str, Any]], nemo_relay.typed.JsonPassthrough())
     result_codec = cast(Codec[ToolMessage | Command[Any]], LangChainToolResultCodec(tool_call_id))
     graph_bubble: GraphBubbleUp | None = None
+    interruption = _ToolInterruption()
 
     def _call(args: dict[str, Any]) -> nemo_relay.ToolExecutionResult[ToolMessage | Command[Any]]:
         nonlocal graph_bubble
         try:
             result = execute(request.override(tool_call={**request.tool_call, "args": args}))
         except GraphBubbleUp as error:
+            interruption.interrupt()
             graph_bubble = error
             raise
         return nemo_relay.ToolExecutionResult(result)
 
     try:
         outcome = run_sync(
-            nemo_relay.typed.tool_execute(
+            nemo_relay.typed._tool_execute(
                 name=tool_name,
                 args=tool_args,
                 func=_call,
@@ -141,6 +144,7 @@ def wrap_tool_call(
                 result_codec=result_codec,
                 handle=parent,
                 tool_call_id=tool_call_id,
+                interruption=interruption,
             )
         )
     except Exception:
@@ -169,18 +173,20 @@ async def awrap_tool_call(
     args_codec = cast(Codec[dict[str, Any]], nemo_relay.typed.JsonPassthrough())
     result_codec = cast(Codec[ToolMessage | Command[Any]], LangChainToolResultCodec(tool_call_id))
     graph_bubble: GraphBubbleUp | None = None
+    interruption = _ToolInterruption()
 
     async def _call(args: dict[str, Any]) -> nemo_relay.ToolExecutionResult[ToolMessage | Command[Any]]:
         nonlocal graph_bubble
         try:
             result = await execute(request.override(tool_call={**request.tool_call, "args": args}))
         except GraphBubbleUp as error:
+            interruption.interrupt()
             graph_bubble = error
             raise
         return nemo_relay.ToolExecutionResult(result)
 
     try:
-        outcome = await nemo_relay.typed.tool_execute(
+        outcome = await nemo_relay.typed._tool_execute(
             name=tool_name,
             args=tool_args,
             func=_call,
@@ -188,6 +194,7 @@ async def awrap_tool_call(
             result_codec=result_codec,
             handle=parent,
             tool_call_id=tool_call_id,
+            interruption=interruption,
         )
     except Exception:
         if graph_bubble is not None:
