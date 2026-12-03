@@ -796,3 +796,22 @@ fn config_inspection_doctor_keeps_invalid_fallback_failure_with_ignored_oidc() {
         assert!(!serde_json::to_string(&info).unwrap().contains("canary"));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn config_inspection_origin_paths_serialize_without_unicode_panics() {
+    use std::os::unix::ffi::OsStringExt;
+    let path = PathBuf::from(std::ffi::OsString::from_vec(b"config-\xff.toml".to_vec()));
+    for origin in [
+        Origin::UserFile { path: path.clone() },
+        Origin::ExplicitFile { path: path.clone() },
+        Origin::SystemFile { path: path.clone() },
+        Origin::LoggingFile {
+            path: path.clone(),
+            selection: Box::new(Origin::Default),
+        },
+    ] {
+        let value = serde_json::to_value(origin).unwrap();
+        assert_eq!(value["path"], path.to_string_lossy().as_ref());
+    }
+}

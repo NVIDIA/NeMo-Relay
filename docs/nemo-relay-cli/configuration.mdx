@@ -177,7 +177,8 @@ Malformed fallback keys cause a validation error. The error hides the key.
 
 Each setting lists its source. The source can be a built-in default, a file, an
 environment variable, or a CLI flag. For a file source, the output shows the
-file path and how Relay selected it.
+file path and how Relay selected it. The output uses replacement characters
+for file paths that aren't valid UTF-8.
 
 For a preset, the output shows its name, the file that defines it, and the file
 that selects it. If several configuration files list log files, the output
@@ -211,6 +212,7 @@ provide defaults, even when the system file defines them.
 
 For a URL with a path beyond `/`, Relay replaces the path with `<redacted>`.
 A path can contain a token. The output keeps the URL's scheme, host, and port.
+Relay also hides path text removed by the URL parser.
 Check the source file locally when you need the full path.
 
 Omit `--origin` to show values only. Relay replaces credential values with

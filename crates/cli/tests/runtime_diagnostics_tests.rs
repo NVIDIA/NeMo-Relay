@@ -421,3 +421,120 @@ fn config_inspection_repair_survives_unreadable_system_diagnostics() {
         }
     }
 }
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn final_inspection_retains_early_configuration_and_logging_failures() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("config.toml");
+    for (contents, codes) in [
+        (
+            "[upstream]\nopenai_api_key='parse-canary' invalid\n",
+            vec!["cli.configuration_failed", "cli.command_failed"],
+        ),
+        (
+            "[logging]\nlevel='invalid-log-level'\n",
+            vec!["cli.command_failed"],
+        ),
+    ] {
+        std::fs::write(&file, contents).unwrap();
+        let output = command(directory.path())
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .args([
+                "--config",
+                file.to_str().unwrap(),
+                "--diagnostics=true",
+                "--diagnostics-final",
+                "agents",
+                "--json",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("parse-canary"));
+        let page = snapshot(&output.stderr);
+        for code in codes {
+            assert!(
+                page.events.iter().any(|event| event.code() == code),
+                "missing {code}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn early_configuration_failure_respects_system_diagnostic_policy() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    let file = directory.path().join("config.toml");
+    std::fs::write(&file, "malformed[").unwrap();
+    for policy in ["[diagnostics]\nenabled=false\n", "malformed["] {
+        std::fs::write(system.join("config.toml"), policy).unwrap();
+        let output = command(directory.path())
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "0")
+            .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", &system)
+            .args([
+                "--config",
+                file.to_str().unwrap(),
+                "--diagnostics=true",
+                "--diagnostics-final",
+                "agents",
+                "--json",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(
+            !String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .any(|line| serde_json::from_str::<DiagnosticSnapshot>(line).is_ok())
+        );
+    }
+}
+
+// macOS filesystems reject these filenames before the CLI can inspect them.
+#[cfg(all(target_os = "linux", feature = "__skip-implicit-config"))]
+#[test]
+fn config_inspection_json_handles_non_unicode_source_files() {
+    use std::os::unix::ffi::OsStringExt;
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory
+        .path()
+        .join(std::ffi::OsString::from_vec(b"config-\xff.toml".to_vec()));
+    let logging = directory
+        .path()
+        .join(std::ffi::OsString::from_vec(b"logging-\xfe.toml".to_vec()));
+    std::fs::write(&file, "preset='profile'\n[presets.profile.upstream]\nresponse_timeout_secs=17\n[agents.codex]\ncommand='codex'\n").unwrap();
+    std::fs::write(&logging, "[logging]\nlevel='warn'\n").unwrap();
+    let output = command(directory.path())
+        .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+        .arg("--config")
+        .arg(&file)
+        .arg("--log-config-path")
+        .arg(&logging)
+        .args(["config", "show", "--origin", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rows: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let rows = rows.as_array().unwrap();
+    let setting = |name: &str| rows.iter().find(|row| row["setting"] == name).unwrap();
+    assert_eq!(
+        setting("agents.codex.command")["origin"]["path"],
+        file.to_string_lossy().as_ref()
+    );
+    assert_eq!(
+        setting("upstream.response_timeout_secs")["origin"]["definition"]["path"],
+        file.to_string_lossy().as_ref()
+    );
+    assert_eq!(
+        setting("logging.level")["origin"]["path"],
+        logging.to_string_lossy().as_ref()
+    );
+}

@@ -272,7 +272,9 @@ fn display_value(setting: &inspection::Setting) -> serde_json::Value {
     ) && let Some(value) = setting.value.as_str()
     {
         return match reqwest::Url::parse(value) {
-            Ok(url) if url.path() == "/" => setting.value.clone(),
+            Ok(url) if url.path() == "/" => {
+                serde_json::Value::String(format!("{}/", url.origin().ascii_serialization()))
+            }
             Ok(url) => serde_json::Value::String(format!(
                 "{}/<redacted>",
                 url.origin().ascii_serialization()

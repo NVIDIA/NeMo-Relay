@@ -180,10 +180,18 @@ async fn dispatch(
         .map(Command::log_name)
         .unwrap_or("default");
 
-    let diagnostic_setup = prepare_diagnostics(&mut cli)?;
+    let diagnostic_setup = match prepare_diagnostics(&mut cli) {
+        Ok(installed) => installed,
+        Err(error) => {
+            capture_startup_configuration_failure(&cli, &error);
+            render_final_diagnostics(cli.diagnostics_final);
+            return Err(error);
+        }
+    };
     let logging = match configure_logging(&cli) {
         Ok(logging) => logging,
         Err(error) => {
+            record_command_failure(&error);
             render_final_diagnostics(cli.diagnostics_final);
             return Err(error);
         }
@@ -270,6 +278,61 @@ async fn dispatch(
     result
 }
 
+fn record_command_failure(error: &error::CliError) {
+    use crate::runtime_diagnostics::{self as diag, CliErrorClassifier, Operation};
+    use nemo_relay_diagnostics::{CliFailureCode, DiagnosticClassifier};
+    diag::record(
+        Operation::Command,
+        CliErrorClassifier(CliFailureCode::Command).classify(error),
+    );
+}
+
+// Recover only the explicitly selected collection policy after normal setup fails.
+// No observations are recorded before readable system policy has been applied.
+fn capture_startup_configuration_failure(cli: &Cli, error: &error::CliError) {
+    if !cli.diagnostics_final {
+        return;
+    }
+    let managed_worker = matches!(&cli.command, Some(Command::Daemon(command)) if matches!(command.command, Some(daemon::DaemonSubcommand::Worker(_))));
+    let mut config = runtime_configuration::RuntimeDiagnosticsConfig {
+        enabled: !managed_worker && cli.diagnostics == Some(true),
+        ..Default::default()
+    };
+    let policy = runtime_configuration::direct_system_config().and_then(|system| {
+        runtime_configuration::apply_system_diagnostics(&mut config, &system)?;
+        config.validate()
+    });
+    if policy.is_err() || !config.enabled {
+        return;
+    }
+    // This is a failed startup, so HTTP reads and daemon collection stay unavailable.
+    config.http_read = false;
+    if crate::runtime_diagnostics::install_role(config, diagnostic_role(cli), Default::default())
+        .is_err()
+    {
+        return;
+    }
+    use crate::runtime_diagnostics::{self as diag, CliErrorClassifier, Operation};
+    use nemo_relay_diagnostics::{CliFailureCode, DiagnosticClassifier};
+    diag::record(
+        Operation::Configuration,
+        CliErrorClassifier(CliFailureCode::Configuration).classify(error),
+    );
+    record_command_failure(error);
+}
+
+fn diagnostic_role(cli: &Cli) -> &'static str {
+    match cli.command.as_ref() {
+        Some(Command::Daemon(command)) if command.command.is_none() => "daemon_broker",
+        Some(Command::Daemon(command))
+            if matches!(command.command, Some(daemon::DaemonSubcommand::Worker(_))) =>
+        {
+            "daemon_worker"
+        }
+        _ => "cli",
+    }
+}
+
 fn render_final_diagnostics(requested: bool) {
     if !requested {
         return;
@@ -284,6 +347,10 @@ fn render_final_diagnostics(requested: bool) {
             }
             Err(error) => eprintln!("Diagnostic inspection unavailable: {error}"),
         }
+    } else {
+        eprintln!(
+            "Diagnostic inspection unavailable: startup diagnostics is disabled or could not be configured"
+        );
     }
 }
 
@@ -291,15 +358,7 @@ fn prepare_diagnostics(cli: &mut Cli) -> Result<bool, error::CliError> {
     let Some(config) = prepare_diagnostic_configuration(cli)? else {
         return Ok(false);
     };
-    let role = match cli.command.as_ref() {
-        Some(Command::Daemon(command)) if command.command.is_none() => "daemon_broker",
-        Some(Command::Daemon(command))
-            if matches!(command.command, Some(daemon::DaemonSubcommand::Worker(_))) =>
-        {
-            "daemon_worker"
-        }
-        _ => "cli",
-    };
+    let role = diagnostic_role(cli);
     let collector = cli
         .server
         .prepared

@@ -657,3 +657,131 @@ fn config_show_hides_provider_url_paths_in_every_output_format() {
         }
     }
 }
+
+#[test]
+fn config_show_normalized_root_urls_do_not_reveal_original_paths() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("config.toml");
+    let _env = EnvScope::set(&[
+        (
+            "NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG",
+            Some(std::ffi::OsStr::new("1")),
+        ),
+        ("NEMO_RELAY_OPENAI_BASE_URL", None),
+        ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+        ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+        ("OPENAI_API_KEY", None),
+        ("ANTHROPIC_API_KEY", None),
+        ("NEMO_RELAY_LOG_CONFIG_PATH", None),
+        ("NEMO_RELAY_LOG", None),
+    ]);
+    for path in ["/path-canary/..", "/path-canary/%2e%2e"] {
+        std::fs::write(&file, format!("[upstream]\nopenai_base_url='https://gateway.example:8443{path}'\nanthropic_base_url='https://gateway.example:8443{path}'\n")).unwrap();
+        let report = collect(&cli(&[
+            "nemo-relay",
+            "--config",
+            file.to_str().unwrap(),
+            "config",
+            "show",
+        ]))
+        .unwrap();
+        for origin in [false, true] {
+            for json in [false, true] {
+                let output = render(&report, origin, json).unwrap();
+                assert!(!output.contains("path-canary"));
+                assert!(output.contains("https://gateway.example:8443/"));
+            }
+        }
+    }
+}
+
+#[test]
+fn config_show_environment_logging_file_flags_keep_correct_sources() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    let personal = directory.path().join("personal.toml");
+    let selected = directory.path().join("selected.toml");
+    std::fs::write(&personal, "").unwrap();
+    std::fs::write(
+        &selected,
+        "[logging]\nlevel='trace'\nstderr_format='jsonl'\n",
+    )
+    .unwrap();
+    struct Restore(Option<std::path::PathBuf>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            crate::configuration::set_test_system_config_dir(self.0.take());
+        }
+    }
+    let _restore = Restore(crate::configuration::set_test_system_config_dir(Some(
+        system.clone(),
+    )));
+    let _env = EnvScope::set(&[
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(system.as_os_str()),
+        ),
+        ("NEMO_RELAY_LOG_CONFIG_PATH", Some(selected.as_os_str())),
+        ("NEMO_RELAY_LOG", None),
+        ("NEMO_RELAY_LOG_STDERR", None),
+        ("NEMO_RELAY_LOG_STDERR_FORMAT", None),
+        ("OPENAI_API_KEY", None),
+        ("ANTHROPIC_API_KEY", None),
+    ]);
+    for (policy, system_level, system_format) in [
+        ("", false, false),
+        ("stderr_enabled=false\n", false, false),
+        ("level='warn'\n", true, false),
+        ("stderr_format='jsonl'\n", false, true),
+    ] {
+        std::fs::write(
+            system.join("config.toml"),
+            format!("[logging]\n{policy}[daemon.logging]\n{policy}"),
+        )
+        .unwrap();
+        let report = collect(&cli(&[
+            "nemo-relay",
+            "--config",
+            personal.to_str().unwrap(),
+            "--log-level",
+            "error",
+            "--log-stderr-format",
+            "human",
+            "config",
+            "show",
+        ]))
+        .unwrap();
+        for prefix in ["logging", "daemon.logging"] {
+            for (field, locked, expected, flag) in [
+                (
+                    "level",
+                    system_level,
+                    if system_level { "warn" } else { "error" },
+                    "--log-level",
+                ),
+                (
+                    "stderr_format",
+                    system_format,
+                    if system_format { "jsonl" } else { "human" },
+                    "--log-stderr-format",
+                ),
+            ] {
+                let setting = &report.settings[&format!("{prefix}.{field}")];
+                assert_eq!(setting.value, expected);
+                assert_eq!(
+                    setting.origin,
+                    if locked {
+                        Origin::SystemFile {
+                            path: system.join("config.toml"),
+                        }
+                    } else {
+                        Origin::Flag { name: flag.into() }
+                    }
+                );
+            }
+        }
+    }
+}

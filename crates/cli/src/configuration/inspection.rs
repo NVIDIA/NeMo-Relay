@@ -14,15 +14,19 @@ pub(crate) enum Origin {
     #[default]
     Default,
     UserFile {
+        #[serde(serialize_with = "serialize_origin_path")]
         path: PathBuf,
     },
     ExplicitFile {
+        #[serde(serialize_with = "serialize_origin_path")]
         path: PathBuf,
     },
     SystemFile {
+        #[serde(serialize_with = "serialize_origin_path")]
         path: PathBuf,
     },
     LoggingFile {
+        #[serde(serialize_with = "serialize_origin_path")]
         path: PathBuf,
         selection: Box<Origin>,
     },
@@ -43,6 +47,13 @@ pub(crate) enum Origin {
     Merged {
         sources: Vec<Origin>,
     },
+}
+
+fn serialize_origin_path<S: serde::Serializer>(
+    path: &Path,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(&path.display())
 }
 
 impl Origin {
