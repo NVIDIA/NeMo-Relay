@@ -1744,6 +1744,7 @@ fn claude_transparent_proxy_header_joins_custom_headers_from_cli_settings() {
         CodingAgent::ClaudeCode,
         vec![
             "claude".into(),
+            "--setting-sources=user".into(),
             "--settings={\"env\":{\"ANTHROPIC_CUSTOM_HEADERS\":\"x-team: a\"}}".into(),
         ],
         "http://127.0.0.1:1234",
@@ -1786,7 +1787,7 @@ fn claude_transparent_proxy_header_joins_custom_headers_from_user_settings() {
 
     let prepared = PreparedAgentLaunch::new(
         CodingAgent::ClaudeCode,
-        vec!["claude".into()],
+        vec!["claude".into(), "--setting-sources=user".into()],
         "http://127.0.0.1:1234",
         &resolved,
         false,
@@ -1835,7 +1836,7 @@ fn claude_transparent_proxy_header_honors_config_dir_and_setting_sources() {
         .unwrap()
     };
 
-    let with_user_source = launch(vec!["claude".into()]);
+    let with_user_source = launch(vec!["claude".into(), "--setting-sources=user".into()]);
     assert_eq!(
         claude_overlay_custom_headers(&with_user_source),
         format!(
@@ -1849,10 +1850,47 @@ fn claude_transparent_proxy_header_honors_config_dir_and_setting_sources() {
     let without_user_source = launch(vec![
         "claude".into(),
         "--setting-sources".into(),
-        "project,local".into(),
+        "project".into(),
     ]);
     assert!(claude_overlay_custom_headers(&without_user_source).is_null());
     without_user_source.restore().unwrap();
+}
+
+#[test]
+fn claude_transparent_proxy_header_joins_custom_headers_from_main_checkout_of_worktree() {
+    let home = tempfile::tempdir().unwrap();
+    let checkouts = tempfile::tempdir().unwrap();
+    let main = checkouts.path().join("main");
+    let worktree = checkouts.path().join("worktree");
+    let git_directory = main.join(".git/worktrees/worktree");
+    std::fs::create_dir_all(&git_directory).unwrap();
+    std::fs::write(git_directory.join("commondir"), "../..\n").unwrap();
+    std::fs::create_dir_all(main.join(".claude")).unwrap();
+    std::fs::write(
+        main.join(".claude/settings.local.json"),
+        br#"{"env":{"ANTHROPIC_CUSTOM_HEADERS":"x-team: a"}}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(worktree.join("nested")).unwrap();
+    std::fs::write(
+        worktree.join(".git"),
+        format!("gitdir: {}\n", git_directory.display()),
+    )
+    .unwrap();
+    let _env = EnvScope::set(&[
+        ("CLAUDE_CONFIG_DIR", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+    ]);
+
+    let found = |arguments: &[String]| {
+        crate::agents::claude::launch::claude_settings_custom_headers(
+            arguments,
+            Some(&worktree.join("nested")),
+        )
+    };
+    assert_eq!(found(&[]).as_deref(), Some("x-team: a"));
+    assert_eq!(found(&["--setting-sources=user,project".into()]), None);
 }
 
 #[test]
@@ -1872,7 +1910,7 @@ fn claude_transparent_overlay_leaves_custom_headers_unset_without_settings_value
 
     let prepared = PreparedAgentLaunch::new(
         CodingAgent::ClaudeCode,
-        vec!["claude".into()],
+        vec!["claude".into(), "--setting-sources=user".into()],
         "http://127.0.0.1:1234",
         &resolved,
         false,

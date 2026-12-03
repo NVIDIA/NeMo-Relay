@@ -276,7 +276,7 @@ pub(crate) fn add_proxy_header_to_settings(
     let configured = match environment.get(CUSTOM_HEADERS) {
         Some(Value::String(value)) => Some(value.clone()),
         Some(_) => return,
-        None => claude_settings_custom_headers(arguments),
+        None => claude_settings_custom_headers(arguments, std::env::current_dir().ok().as_deref()),
     };
     if let Some(configured) = configured {
         environment.insert(
@@ -297,10 +297,24 @@ fn setting_source_enabled(arguments: &[String], source: &str) -> bool {
     selected.is_none_or(|sources| sources.split(',').any(|name| name.trim() == source))
 }
 
-fn repository_root(start: &Path) -> Option<&Path> {
-    start
+fn repository_roots(start: &Path) -> Vec<PathBuf> {
+    let Some(checkout) = start
         .ancestors()
         .find(|directory| directory.join(".git").exists())
+    else {
+        return Vec::new();
+    };
+    let mut roots = vec![checkout.to_path_buf()];
+    roots.extend(main_checkout_root(checkout));
+    roots
+}
+
+fn main_checkout_root(worktree: &Path) -> Option<PathBuf> {
+    let pointer = std::fs::read_to_string(worktree.join(".git")).ok()?;
+    let git_directory = worktree.join(pointer.strip_prefix("gitdir:")?.trim());
+    let common = std::fs::read_to_string(git_directory.join("commondir")).ok()?;
+    let common_directory = git_directory.join(common.trim()).canonicalize().ok()?;
+    common_directory.parent().map(Path::to_path_buf)
 }
 
 fn user_settings_path() -> Option<PathBuf> {
@@ -310,15 +324,20 @@ fn user_settings_path() -> Option<PathBuf> {
     }
 }
 
-fn claude_settings_custom_headers(arguments: &[String]) -> Option<String> {
-    let launch_directory = std::env::current_dir().ok();
+pub(crate) fn claude_settings_custom_headers(
+    arguments: &[String],
+    launch_directory: Option<&Path>,
+) -> Option<String> {
     let mut candidates = Vec::new();
-    if let Some(directory) = &launch_directory {
+    if let Some(directory) = launch_directory {
         if setting_source_enabled(arguments, "local") {
             candidates.push(directory.join(".claude/settings.local.json"));
-            if let Some(root) = repository_root(directory).filter(|root| root != directory) {
-                candidates.push(root.join(".claude/settings.local.json"));
-            }
+            candidates.extend(
+                repository_roots(directory)
+                    .into_iter()
+                    .filter(|root| root != directory)
+                    .map(|root| root.join(".claude/settings.local.json")),
+            );
         }
         if setting_source_enabled(arguments, "project") {
             candidates.push(directory.join(".claude/settings.json"));
