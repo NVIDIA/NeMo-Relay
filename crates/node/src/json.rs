@@ -5,7 +5,7 @@ use napi::bindgen_prelude::{
     FromNapiValue, JsObjectValue, JsValue, Object, ToNapiValue, TypeName, Unknown,
     ValidateNapiValue,
 };
-use napi::{Env, Status, ValueType, sys};
+use napi::{Env, Property, PropertyAttributes, Status, ValueType, sys};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
 
@@ -45,8 +45,48 @@ impl ValidateNapiValue for Json {}
 
 impl ToNapiValue for Json {
     unsafe fn to_napi_value(env: sys::napi_env, value: Self) -> napi::Result<sys::napi_value> {
+        json_to_js(&Env::from_raw(env), value.0)
+    }
+}
+
+fn own_data_property(env: &Env, name: impl AsRef<str>, value: Value) -> napi::Result<Property> {
+    let value = json_to_js(env, value)?;
+    let value = unsafe { Unknown::from_raw_unchecked(env.raw(), value) };
+    Ok(Property::new()
+        .with_name(env, name.as_ref())?
+        .with_value(&value)
+        .with_property_attributes(
+            PropertyAttributes::Writable
+                | PropertyAttributes::Enumerable
+                | PropertyAttributes::Configurable,
+        ))
+}
+
+fn json_to_js(env: &Env, value: Value) -> napi::Result<sys::napi_value> {
+    match value {
+        Value::Object(fields) => {
+            let mut object = Object::new(env)?;
+            let properties = fields
+                .into_iter()
+                .map(|(name, value)| own_data_property(env, name, value))
+                .collect::<napi::Result<Vec<_>>>()?;
+            object.define_properties(&properties)?;
+            Ok(object.raw())
+        }
+        Value::Array(values) => {
+            let length = u32::try_from(values.len())
+                .map_err(|_| invalid_argument("JSON array exceeds the supported length"))?;
+            let mut object = env.create_array(length)?.coerce_to_object()?;
+            let properties = values
+                .into_iter()
+                .enumerate()
+                .map(|(index, value)| own_data_property(env, index.to_string(), value))
+                .collect::<napi::Result<Vec<_>>>()?;
+            object.define_properties(&properties)?;
+            Ok(object.raw())
+        }
         // SAFETY: `env` is live for this call.
-        unsafe { Value::to_napi_value(env, value.0) }
+        scalar => unsafe { Value::to_napi_value(env.raw(), scalar) },
     }
 }
 

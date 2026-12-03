@@ -22,6 +22,7 @@ use crate::convert::{
 };
 use crate::environment::{Liveness, PendingPromise, create_promise, spawn_promise};
 use crate::error::{Error, Result};
+use crate::json::Json;
 use crate::promise_call::{PublicationContext, StreamCancellation};
 
 type CloseFuture = BoxFuture<LlmStreamCloseOutcome>;
@@ -91,7 +92,7 @@ impl From<CloseFailure> for JsBuilder {
 }
 
 fn settle_with(pending: PendingPromise, value: Value) {
-    pending.resolve_with(Box::new(move |env| js_value(env, value)));
+    pending.resolve_with(Box::new(move |env| js_value(env, Json(value))));
 }
 
 enum WakeState {
@@ -575,7 +576,7 @@ impl LlmStream {
             this,
             StreamStep::Next,
             |forwarded| async move { forwarded.next().await.map_err(Error::from) },
-            js_value,
+            |env, value: Option<Value>| js_value(env, value.map(Json)),
         )
     }
 
@@ -654,7 +655,7 @@ fn poll_step(env: &Env, shared: &Shared, close: bool) -> Result<JsArg> {
                 state.next_wake = None;
             }
             Ok(match result {
-                Ok(Some(chunk)) => js_value(env, chunk)?,
+                Ok(Some(chunk)) => js_value(env, Json(chunk))?,
                 Ok(None) if close => js_value(env, ())?,
                 Ok(None) => js_value(env, Null)?,
                 Err(failure) => return Err(Error::Napi(failure.throw_into(env))),
