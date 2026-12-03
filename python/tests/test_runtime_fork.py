@@ -13,7 +13,7 @@ import pytest
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="requires Python fork hooks")
-@pytest.mark.parametrize("method", ["direct", "fork", "spawn"])
+@pytest.mark.parametrize("method", ["direct", "fork", "spawn", "early-callback"])
 @pytest.mark.parametrize("initialize_parent", [False, True])
 @pytest.mark.parametrize("api", ["async", "sync", "stream"])
 def test_runtime_after_fork(tmp_path: Path, method: str, initialize_parent: bool, api: str) -> None:
@@ -26,6 +26,11 @@ def test_runtime_after_fork(tmp_path: Path, method: str, initialize_parent: bool
             import os
             import signal
             import sys
+
+            callback_results = []
+            if sys.argv[1] == "early-callback":
+                # Register before importing Relay so this runs before its child hook.
+                os.register_at_fork(after_in_child=lambda: callback_results.append(job(0)))
 
             from nemo_relay import LLMRequest, ToolExecutionResult, llm, tools
 
@@ -67,10 +72,12 @@ def test_runtime_after_fork(tmp_path: Path, method: str, initialize_parent: bool
                 if initialize == "True":
                     call()
                 expected = "rejected" if initialize == "True" and method != "spawn" else "ok"
-                if method == "direct":
+                if method in ("direct", "early-callback"):
                     child = os.fork()
                     if child == 0:
                         try:
+                            if method == "early-callback":
+                                assert callback_results == [expected], callback_results
                             result = job(0)
                             os._exit(0 if result == expected else 1)
                         except BaseException:
@@ -91,6 +98,52 @@ def test_runtime_after_fork(tmp_path: Path, method: str, initialize_parent: bool
     )
     completed = subprocess.run(
         [sys.executable, str(script), method, str(initialize_parent), api],
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="requires Python fork hooks")
+def test_plugin_close_after_fork_rejects_before_teardown() -> None:
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            textwrap.dedent(
+                """
+                import asyncio
+                import os
+                import signal
+                import traceback
+
+                from nemo_relay import plugin
+
+                activation = asyncio.run(plugin.initialize(plugin.PluginConfig()))
+                child = os.fork()
+                if child == 0:
+                    signal.alarm(15)
+                    try:
+                        for _ in range(2):
+                            try:
+                                asyncio.run(activation.close())
+                            except RuntimeError as error:
+                                assert "after fork" in str(error), str(error)
+                            else:
+                                raise AssertionError("inherited runtime was accepted")
+                            assert activation.is_active
+                        os._exit(0)
+                    except BaseException:
+                        traceback.print_exc()
+                        os._exit(1)
+                _, status = os.waitpid(child, 0)
+                assert os.waitstatus_to_exitcode(status) == 0, status
+                asyncio.run(activation.close())
+                assert not activation.is_active
+                """
+            ),
+        ],
         capture_output=True,
         text=True,
         timeout=40,

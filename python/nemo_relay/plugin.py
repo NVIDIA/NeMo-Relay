@@ -430,7 +430,11 @@ class PluginHostActivation:
         return self._native.is_active
 
     async def close(self) -> None:
-        """Clear callbacks and unload plugins; repeated calls are safe."""
+        """Clear callbacks and unload plugins; repeated calls are safe.
+
+        Raises ``RuntimeError`` before starting teardown if the async runtime
+        was inherited through a Python-managed fork.
+        """
         await self._native.close()
 
     async def __aenter__(self) -> Self:
