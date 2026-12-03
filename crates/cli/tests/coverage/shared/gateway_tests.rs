@@ -5644,7 +5644,7 @@ async fn upstream_failures_record_provider_classification_and_reason() {
             "provider-forbidden-buffered",
             false,
             403,
-            "{\"error\":{\"type\":\"key_model_access_denied\",\"message\":\"Access denied\"}}"
+            "{\"error\":{\"type\":\"key_model_access_denied\",\"message\":\"Access denied\",\"request\":\"private-provider-field\",\"api_key\":\"private-provider-field\"},\"debug\":\"private-provider-field\"}"
                 .to_string(),
             false,
             "authentication",
@@ -5654,7 +5654,7 @@ async fn upstream_failures_record_provider_classification_and_reason() {
             "provider-forbidden-streaming",
             true,
             403,
-            "{\"error\":{\"type\":\"key_model_access_denied\",\"message\":\"Access denied\"}}"
+            "{\"error\":{\"type\":\"key_model_access_denied\",\"message\":\"Access denied\",\"request\":\"private-provider-field\",\"api_key\":\"private-provider-field\"},\"debug\":\"private-provider-field\"}"
                 .to_string(),
             false,
             "authentication",
@@ -5668,6 +5668,24 @@ async fn upstream_failures_record_provider_classification_and_reason() {
             false,
             "model_unavailable",
             "model unavailable",
+        ),
+        (
+            "provider-unstructured-error",
+            false,
+            403,
+            "<html>private-provider-field</html>".to_string(),
+            false,
+            "authentication",
+            "upstream returned an error response",
+        ),
+        (
+            "provider-malformed-first-event",
+            true,
+            200,
+            "data: {invalid\n\n".to_string(),
+            false,
+            "upstream_error",
+            "SSE",
         ),
         (
             "provider-mid-stream",
@@ -5770,10 +5788,11 @@ async fn upstream_failures_record_provider_classification_and_reason() {
         if status != 200 {
             assert_eq!(body.as_ref(), payload.as_bytes(), "{session}");
         } else {
-            assert!(
-                !String::from_utf8_lossy(&body).contains("data: [DONE]"),
-                "{session}"
-            );
+            let text = String::from_utf8_lossy(&body);
+            assert!(!text.contains("data: [DONE]"), "{session}");
+            if session == "provider-malformed-first-event" {
+                assert!(text.contains("\"stream_error\""), "{session}: {text}");
+            }
         }
         server.await.unwrap();
         nemo_relay_runtime::api::subscriber::flush_subscribers().unwrap();
@@ -5784,6 +5803,10 @@ async fn upstream_failures_record_provider_classification_and_reason() {
         );
         assert_eq!(metadata["error.type"], error_type, "{session}: {metadata}");
         assert!(
+            !metadata.to_string().contains("private-provider-field"),
+            "{session}: provider response fields leaked into telemetry: {metadata}"
+        );
+        assert!(
             metadata["otel.status_description"]
                 .as_str()
                 .unwrap()
@@ -5791,5 +5814,36 @@ async fn upstream_failures_record_provider_classification_and_reason() {
             "{session}: {metadata}"
         );
         nemo_relay_runtime::api::subscriber::deregister_subscriber(session).unwrap();
+    }
+}
+
+#[test]
+fn ordinary_provider_error_reasons_exclude_arbitrary_response_data() {
+    for (body, expected) in [
+        (
+            json!({"error": {"code": 403, "type": "permission_error", "message": "Access denied",
+                "request": {"prompt": "private-provider-field"}, "api_key": "private-provider-field"},
+                "debug": "private-provider-field"}),
+            json!({"code": 403, "type": "permission_error", "message": "Access denied"}),
+        ),
+        (
+            json!({"code": "model_not_found", "message": "Model unavailable",
+                "request": "private-provider-field"}),
+            json!({"code": "model_not_found", "message": "Model unavailable"}),
+        ),
+    ] {
+        let reason = provider_error_reason(body.to_string().as_bytes());
+        assert_eq!(serde_json::from_str::<Value>(&reason).unwrap(), expected);
+        assert!(!reason.contains("private-provider-field"));
+    }
+    for body in [
+        b"private-provider-field".to_vec(),
+        br#"{"error":{"message":{"api_key":"private-provider-field"}}}"#.to_vec(),
+        vec![b'x'; MAX_UPSTREAM_ERROR_BODY_BYTES + 1],
+    ] {
+        assert_eq!(
+            provider_error_reason(&body),
+            "upstream returned an error response"
+        );
     }
 }

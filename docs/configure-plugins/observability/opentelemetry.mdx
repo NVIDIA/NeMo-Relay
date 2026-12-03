@@ -1485,7 +1485,10 @@ For managed LLM, tool, and stream failures, NeMo Relay maps structured
 
 The CLI gateway uses these error types for buffered and streaming requests.
 For HTTP 401 and 403 responses, it records `authentication`. The status
-description includes details from the provider's response.
+description includes the provider's reason. For ordinary HTTP failures, the
+gateway selects only the `code`, `type`, and `message` fields from the JSON error
+object. It does not include other response fields or non-JSON error bodies.
+The client still receives the original HTTP response.
 
 The gateway records `upstream_error` for stream error events, malformed events,
 and streams that end before completion. Stream transport failures use
@@ -1493,8 +1496,11 @@ and streams that end before completion. Stream transport failures use
 upstream URL.
 
 This mapping does not add retries after the gateway sends stream output.
-If the provider's stream fails validation before the first event, the gateway
-returns HTTP 502.
+If a response codec rejects the provider's stream before the first event, the gateway
+returns HTTP 502. For example, an empty stream can fail this check.
+If the first server-sent event (SSE) frame contains invalid JSON, the gateway keeps
+HTTP 200 and sends an error event in the response body. The LLM span still records
+the upstream error.
 
 Application callback failures emit `application_error`, with the plain error
 message in `otel.status_description`. Relay does not add an `internal error:`

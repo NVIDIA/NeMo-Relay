@@ -490,7 +490,9 @@ impl CapturedUpstreamFailures {
             } => FlowError::Upstream(if status.is_success() {
                 invalid_json_failure(headers)
             } else {
-                http_failure(*status, headers, bytes)
+                let mut failure = http_failure(*status, headers, bytes);
+                failure.body = provider_error_reason(bytes);
+                failure
             }),
             CapturedUpstreamFailure::Transport(error) => {
                 FlowError::Upstream(transport_failure(error))
@@ -2381,6 +2383,35 @@ fn http_failure(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Upstrea
         body,
         headers: failure_headers(headers),
         class,
+    }
+}
+
+// Ordinary attempts retain the full response for the client, but telemetry only
+// needs provider reason fields. Never fall back to exporting an arbitrary body.
+fn provider_error_reason(body: &[u8]) -> String {
+    let fallback = "upstream returned an error response";
+    if body.len() > MAX_UPSTREAM_ERROR_BODY_BYTES {
+        return fallback.into();
+    }
+    let Ok(payload) = serde_json::from_slice::<Value>(body) else {
+        return fallback.into();
+    };
+    let error = payload
+        .get("error")
+        .filter(|error| error.is_object())
+        .unwrap_or(&payload);
+    let mut reason = serde_json::Map::new();
+    for field in ["code", "type", "message"] {
+        if let Some(value) = error.get(field)
+            && (value.is_string() || (field == "code" && value.is_number()))
+        {
+            reason.insert(field.into(), value.clone());
+        }
+    }
+    if reason.is_empty() {
+        fallback.into()
+    } else {
+        bounded_error_body(Value::Object(reason).to_string().as_bytes())
     }
 }
 
