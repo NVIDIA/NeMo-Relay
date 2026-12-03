@@ -176,3 +176,24 @@ def test_validation_compatible_serialization_round_trips(kind, nested_dataclass)
     restored = LangChainStructuredResponseCodec([schema]).from_json(encoded)
     assert type(restored) is schema
     assert restored == value
+
+
+def test_unedited_response_restores_the_encoded_object():
+    from pydantic import BaseModel, field_validator
+
+    from nemo_relay.integrations.langchain._structured_codec import LangChainStructuredResponseCodec
+
+    class Invoice(BaseModel):
+        total_cents: int
+
+        @field_validator("total_cents", mode="before")
+        @classmethod
+        def dollars_to_cents(cls, value):
+            return round(float(value) * 100)
+
+    answer = Invoice(total_cents=12.5)
+    codec = LangChainStructuredResponseCodec([Invoice])
+    encoded = cast(dict[str, Any], codec.to_json(answer))
+    assert codec.from_json(encoded) is answer
+    encoded["data"] = {"total_cents": 3}
+    assert codec.from_json(encoded) == Invoice(total_cents=3)

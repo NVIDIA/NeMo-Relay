@@ -25,7 +25,7 @@ from nemo_relay.integrations.langchain._serialization import (
     payload_to_model_request,
 )
 from nemo_relay.integrations.langchain._structured_codec import LangChainStructuredResponseCodec
-from nemo_relay.integrations.langchain._tool_codec import LangChainToolResultCodec
+from nemo_relay.integrations.langchain._tool_codec import LangChainToolArgumentsCodec, LangChainToolResultCodec
 from nemo_relay.utils import run_sync
 
 if TYPE_CHECKING:
@@ -105,9 +105,11 @@ class NemoRelayMiddleware(AgentMiddleware):
     ) -> ModelResponse[Any]:
         """Wrap a sync LangChain agent model call in NeMo Relay LLM execution."""
         (object_codec, llm_request, model_name, model_codec) = self._prepare_model_call(request)
+        produced: list[ModelResponse[Any]] = []
 
         async def _call(req: nemo_relay.LLMRequest) -> Any:
             response = handler(payload_to_model_request(request, req))
+            produced.append(response)
             return model_response_to_json(response, object_codec)
 
         result = run_sync(
@@ -119,7 +121,7 @@ class NemoRelayMiddleware(AgentMiddleware):
                 response_codec=model_codec,
             )
         )
-        return model_response_from_json(result, object_codec)
+        return model_response_from_json(result, object_codec, produced)
 
     async def awrap_model_call(
         self,
@@ -128,9 +130,11 @@ class NemoRelayMiddleware(AgentMiddleware):
     ) -> ModelResponse[Any]:
         """Wrap an async LangChain agent model call in NeMo Relay LLM execution."""
         (object_codec, llm_request, model_name, model_codec) = self._prepare_model_call(request)
+        produced: list[ModelResponse[Any]] = []
 
         async def _call(req: nemo_relay.LLMRequest) -> Any:
             response = await handler(payload_to_model_request(request, req))
+            produced.append(response)
             return model_response_to_json(response, object_codec)
 
         result = await self._llm_execute(
@@ -140,7 +144,7 @@ class NemoRelayMiddleware(AgentMiddleware):
             codec=model_codec,
             response_codec=model_codec,
         )
-        return model_response_from_json(result, object_codec)
+        return model_response_from_json(result, object_codec, produced)
 
     def _prepare_tool_call(self, request: ToolCallRequest) -> tuple:
         """Boilerplate code common to both wrap_tool_call and awrap_tool_call"""
@@ -179,7 +183,7 @@ class NemoRelayMiddleware(AgentMiddleware):
                     name=tool_name,
                     args=tool_args,
                     func=_call,
-                    args_codec=nemo_relay.typed.JsonPassthrough(),
+                    args_codec=LangChainToolArgumentsCodec(),
                     result_codec=codec,
                     handle=parent,
                     tool_call_id=tool_call_id,
@@ -219,7 +223,7 @@ class NemoRelayMiddleware(AgentMiddleware):
                 name=tool_name,
                 args=tool_args,
                 func=_call,
-                args_codec=nemo_relay.typed.JsonPassthrough(),
+                args_codec=LangChainToolArgumentsCodec(),
                 result_codec=codec,
                 handle=parent,
                 tool_call_id=tool_call_id,

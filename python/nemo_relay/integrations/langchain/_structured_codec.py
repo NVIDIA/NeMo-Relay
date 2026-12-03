@@ -12,6 +12,7 @@ from typing import Any, cast
 from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from nemo_relay import Json
+from nemo_relay.integrations._json_values import canonical
 from nemo_relay.typed import Codec
 
 
@@ -25,17 +26,20 @@ class LangChainStructuredResponseCodec(Codec[object]):
             if isinstance(schema, type) and (issubclass(schema, BaseModel) or dataclasses.is_dataclass(schema))
         ]
         self._json = TypeAdapter(JsonValue)
+        self._produced: dict[str, object] = {}
 
     def to_json(self, value: object) -> Json:
         """Store the schema position so overlapping union members stay distinct."""
         for index, (schema, adapter) in enumerate(self._schemas):
             if type(value) is schema:
-                return {
+                encoded: Json = {
                     "schema_index": index,
                     "data": cast(
                         Json, adapter.dump_python(value, mode="json", warnings="error", by_alias=False, round_trip=True)
                     ),
                 }
+                self._produced[canonical(encoded)] = value
+                return encoded
         return {"schema_index": None, "data": cast(Json, self._json.validate_python(value, strict=True))}
 
     def from_json(self, data: Json) -> object:
@@ -43,6 +47,9 @@ class LangChainStructuredResponseCodec(Codec[object]):
         if not isinstance(data, dict) or set(data) != {"schema_index", "data"}:
             raise ValueError("Invalid structured response payload")
         index = data["schema_index"]
+        key = canonical(data)
+        if key in self._produced:
+            return self._produced[key]
         if index is None:
             return self._json.validate_python(data["data"], strict=True)
         if type(index) is not int or not 0 <= index < len(self._schemas):

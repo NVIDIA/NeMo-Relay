@@ -9,7 +9,7 @@ import copy
 import functools
 import importlib
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from langchain.agents.middleware import ModelResponse
 from langchain_core.messages import (
@@ -27,6 +27,8 @@ from pydantic import BaseModel
 
 from nemo_relay import AnnotatedLLMRequest, AnnotatedLLMResponse, LLMRequest
 from nemo_relay.codecs import LlmCodec
+from nemo_relay.integrations._json_values import paired_items, same_json
+from nemo_relay.integrations.langchain._tool_codec import _display
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -492,6 +494,29 @@ def _langchain_messages(raw_messages: Sequence[Json]) -> list[BaseMessage]:
     return messages_from_dict(raw_messages)
 
 
+def _projected_messages(messages: Sequence[BaseMessage]) -> list[Json]:
+    return cast("list[Json]", _display(messages_to_dict(messages)))
+
+
+def _restored_messages(raw_messages: Sequence[Json], originals: Sequence[BaseMessage]) -> list[BaseMessage]:
+    messages = _langchain_messages(raw_messages)
+    projected = _projected_messages(originals)
+    restored: list[BaseMessage] = []
+    for raw, message, position in zip(raw_messages, messages, paired_items(raw_messages, projected), strict=True):
+        edited = cast("dict[str, Any]", raw)
+        shown = cast("dict[str, Any]", projected[position]) if position is not None else {}
+        if position is None or edited["type"] != shown["type"]:
+            restored.append(message)
+            continue
+        update = {
+            key: getattr(message, key)
+            for key, value in edited["data"].items()
+            if key not in shown["data"] or not same_json(value, shown["data"][key])
+        }
+        restored.append(originals[position].model_copy(update=update) if update else originals[position])
+    return restored
+
+
 def _model_tool_schemas(tools: list[BaseTool | dict[str, Any]]) -> list[dict[str, Any]]:
     """Create editable Relay views without changing the original tools."""
     schemas: list[dict[str, Any]] = []
@@ -614,7 +639,7 @@ def model_request_to_payload(model_name: str | None, request: ModelRequest[Any])
     messages.extend(request.messages)
 
     payload: dict[str, Any] = {
-        "messages": messages_to_dict(messages),
+        "messages": _projected_messages(messages),
     }
     if model_name:
         payload["model"] = model_name
@@ -691,7 +716,11 @@ def payload_to_model_request(
     raw_messages = payload.get("messages")
     if isinstance(raw_messages, list) and len(raw_messages) > 0:
         try:
-            system_message, messages = split_system_message(_langchain_messages(raw_messages))
+            originals = [
+                *([original.system_message] if original.system_message is not None else []),
+                *original.messages,
+            ]
+            system_message, messages = split_system_message(_restored_messages(raw_messages, originals))
             overrides["system_message"] = system_message
             overrides["messages"] = messages
         except Exception:
@@ -733,7 +762,7 @@ def payload_to_model_request(
 
 def _model_response_payload(response: ModelResponse[Any], codec: Any) -> dict[str, Any]:
     payload: dict[str, Any] = {
-        "messages": messages_to_dict(response.result),
+        "messages": _projected_messages(response.result),
     }
     if response.structured_response is not None:
         payload["structured_response"] = codec.to_json(response.structured_response)
@@ -751,7 +780,9 @@ def _model_response_payload_from_json(payload: Any) -> dict[str, Any]:
     return response_payload
 
 
-def _model_response_from_payload(payload: Any, codec: Any) -> ModelResponse[Any] | None:
+def _model_response_from_payload(
+    payload: Any, codec: Any, produced: Sequence[ModelResponse[Any]]
+) -> ModelResponse[Any] | None:
     if not isinstance(payload, dict):
         return None
 
@@ -763,7 +794,7 @@ def _model_response_from_payload(payload: Any, codec: Any) -> ModelResponse[Any]
     if "structured_response" in payload:
         structured_response = codec.from_json(payload["structured_response"])
     return ModelResponse(
-        result=messages_from_dict(raw_messages),
+        result=_restored_messages(raw_messages, produced[-1].result if produced else []),
         structured_response=structured_response,
     )
 
@@ -873,10 +904,12 @@ def _model_response_to_annotated(payload: dict[str, Any]) -> AnnotatedLLMRespons
     )
 
 
-def model_response_from_json(payload: Any, codec: Any) -> ModelResponse[Any]:
+def model_response_from_json(
+    payload: Any, codec: Any, produced: Sequence[ModelResponse[Any]] = ()
+) -> ModelResponse[Any]:
     """Deserialize a ``ModelResponse`` serialized by ``best_effort_model_response_to_json``."""
     if isinstance(payload, dict) and LANGCHAIN_MODEL_RESPONSE_KEY in payload:
-        decoded = _model_response_from_payload(payload[LANGCHAIN_MODEL_RESPONSE_KEY], codec)
+        decoded = _model_response_from_payload(payload[LANGCHAIN_MODEL_RESPONSE_KEY], codec, produced)
         if decoded is not None:
             return decoded
     decoded = codec.from_json(payload)
