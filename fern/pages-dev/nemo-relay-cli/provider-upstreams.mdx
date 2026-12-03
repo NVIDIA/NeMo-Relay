@@ -34,6 +34,10 @@ such as `localhost`, `127.0.0.1`, and `::1`. Relay validates TOML values,
 environment variables, and command-line overrides at startup. Base URLs must not
 include user information, query strings, or fragments.
 
+Settings written directly in the system file take priority over environment
+variables and CLI flags. Use `nemo-relay config show --origin` to check the URLs
+Relay uses and where each value comes from.
+
 ## Credential-Free HTTP Model Upstreams
 
 For a personal gateway or managed worker connected to an unauthenticated HTTP inference gateway,
