@@ -1124,11 +1124,58 @@ fn tool_call_end(
     metadata: "object | None"=None,
     tool_call_id: "str | None"=None,
     execution_options: "ExecutionOptions | None"=None,
-    execution_context: "ApplicationExecutionContext | None"=None,
-    interruption: "ToolInterruption | None"=None
-) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, execution_options: ExecutionOptions | None = None, execution_context: ApplicationExecutionContext | None = None, interruption: ToolInterruption | None = None) -> object")]
+    execution_context: "ApplicationExecutionContext | None"=None
+) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, execution_options: ExecutionOptions | None = None, execution_context: ApplicationExecutionContext | None = None) -> object")]
 #[allow(clippy::too_many_arguments)]
 fn tool_call_execute<'py>(
+    py: Python<'py>,
+    name: String,
+    args: &Bound<'py, PyAny>,
+    func: Py<PyAny>,
+    handle: Option<PyScopeHandle>,
+    attributes: Option<PyToolAttributes>,
+    data: Option<&Bound<'py, PyAny>>,
+    metadata: Option<&Bound<'py, PyAny>>,
+    tool_call_id: Option<String>,
+    execution_options: Option<PyExecutionOptions>,
+    execution_context: Option<&Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    tool_call_execute_with_interruption(
+        py,
+        name,
+        args,
+        func,
+        handle,
+        attributes,
+        data,
+        metadata,
+        tool_call_id,
+        execution_options,
+        execution_context,
+        None,
+    )
+}
+
+/// Execute a tool, recording a call paused by ``interruption`` as ``UNSET``.
+///
+/// Internal: used by Relay-owned integrations. Public callers use ``tool_call_execute``.
+#[pyfunction(name = "_tool_call_execute_with_interruption")]
+#[pyo3(signature = (
+    name: "str",
+    args: "object",
+    func: "object",
+    *,
+    handle: "ScopeHandle | None"=None,
+    attributes: "ToolAttributes | None"=None,
+    data: "object | None"=None,
+    metadata: "object | None"=None,
+    tool_call_id: "str | None"=None,
+    execution_options: "ExecutionOptions | None"=None,
+    execution_context: "ApplicationExecutionContext | None"=None,
+    interruption: "_ToolInterruption | None"=None
+) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, execution_options: ExecutionOptions | None = None, execution_context: ApplicationExecutionContext | None = None, interruption: _ToolInterruption | None = None) -> object")]
+#[allow(clippy::too_many_arguments)]
+fn tool_call_execute_with_interruption<'py>(
     py: Python<'py>,
     name: String,
     args: &Bound<'py, PyAny>,
@@ -2551,6 +2598,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tool_call, m)?)?;
     m.add_function(wrap_pyfunction!(tool_call_end, m)?)?;
     m.add_function(wrap_pyfunction!(tool_call_execute, m)?)?;
+    m.add_function(wrap_pyfunction!(tool_call_execute_with_interruption, m)?)?;
 
     // LLM lifecycle
     m.add_function(wrap_pyfunction!(llm_call, m)?)?;

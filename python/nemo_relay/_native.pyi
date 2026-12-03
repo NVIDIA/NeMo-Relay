@@ -2225,12 +2225,28 @@ def tool_call_end(
     """
     ...
 
-class ToolInterruption:
+class _ToolInterruption:
     """Internal flag that marks a managed tool call as interrupted instead of failed."""
 
     def __init__(self) -> None: ...
     def interrupt(self) -> None:
         """Mark the call as interrupted."""
+
+def _tool_call_execute_with_interruption(
+    name: str,
+    args: _Json,
+    func: Callable[[_Json], ToolExecutionResult[_Json] | Awaitable[ToolExecutionResult[_Json]]],
+    *,
+    handle: ScopeHandle | None = None,
+    attributes: ToolAttributes | None = None,
+    data: _Json | None = None,
+    metadata: _Json | None = None,
+    tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
+    interruption: _ToolInterruption | None = None,
+) -> Awaitable[ToolExecutionResult[_Json]]:
+    """Execute a tool, recording a call paused by ``interruption`` as ``UNSET``."""
 
 def tool_call_execute(
     name: str,
@@ -2244,7 +2260,6 @@ def tool_call_execute(
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
     execution_context: ApplicationExecutionContext | None = None,
-    interruption: ToolInterruption | None = None,
 ) -> Awaitable[ToolExecutionResult[_Json]]:
     """Execute a tool through the managed native middleware pipeline.
 

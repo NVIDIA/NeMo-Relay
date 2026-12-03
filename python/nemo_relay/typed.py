@@ -54,7 +54,7 @@ from nemo_relay._native import (
     ScopeHandle,
     ToolAttributes,
     ToolExecutionResult,
-    ToolInterruption,
+    _ToolInterruption,
 )
 from nemo_relay._tool_result import TOOL_RESULT_SCHEMA, projected_tool_result
 from nemo_relay.codecs import LlmCodec, LlmResponseCodec
@@ -526,7 +526,6 @@ async def tool_execute(
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
     execution_context: ApplicationExecutionContext | None = None,
-    _interruption: ToolInterruption | None = None,
 ) -> ToolExecutionResult[TResult]: ...
 
 
@@ -545,7 +544,6 @@ async def tool_execute(
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
     execution_context: ApplicationExecutionContext | None = None,
-    _interruption: ToolInterruption | None = None,
 ) -> ToolExecutionResult[TResult]: ...
 
 
@@ -563,7 +561,6 @@ async def tool_execute(
     tool_call_id: str | None = None,
     execution_options: ExecutionOptions | None = None,
     execution_context: ApplicationExecutionContext | None = None,
-    _interruption: ToolInterruption | None = None,
 ) -> ToolExecutionResult[TResult]:
     """Run ``nemo_relay.tools.execute`` with typed arguments and results.
 
@@ -625,6 +622,39 @@ async def tool_execute(
             metadata={"request_id": "req-1"},
         )
     """
+    return await _tool_execute(
+        name,
+        args,
+        func,
+        args_codec,
+        result_codec,
+        handle=handle,
+        attributes=attributes,
+        data=data,
+        metadata=metadata,
+        tool_call_id=tool_call_id,
+        execution_options=execution_options,
+        execution_context=execution_context,
+    )
+
+
+async def _tool_execute(
+    name: str,
+    args: TArgs,
+    func: Callable[[TArgs], ToolExecutionResult[TResult]] | Callable[[TArgs], Awaitable[ToolExecutionResult[TResult]]],
+    args_codec: Codec[TArgs],
+    result_codec: Codec[TResult],
+    *,
+    handle: ScopeHandle | None = None,
+    attributes: ToolAttributes | None = None,
+    data: Json | None = None,
+    metadata: Json | None = None,
+    tool_call_id: str | None = None,
+    execution_options: ExecutionOptions | None = None,
+    execution_context: ApplicationExecutionContext | None = None,
+    interruption: _ToolInterruption | None = None,
+) -> ToolExecutionResult[TResult]:
+    """Run ``tool_execute``, recording a call paused by ``interruption`` as ``UNSET``."""
     json_args = args_codec.to_json(args)
 
     async def _json_func(json_args_inner: Json) -> ToolExecutionResult[Json]:
@@ -636,7 +666,7 @@ async def tool_execute(
             raise TypeError("typed tool callback must return ToolExecutionResult")
         return ToolExecutionResult(result_codec.to_json(result.result), result.annotation)
 
-    json_result = await tools.execute(
+    json_result = await tools._execute_with_interruption(
         name,
         json_args,
         _json_func,
@@ -647,7 +677,7 @@ async def tool_execute(
         tool_call_id=tool_call_id,
         execution_options=execution_options,
         execution_context=execution_context,
-        _interruption=_interruption,
+        interruption=interruption,
     )
     return ToolExecutionResult(result_codec.from_json(json_result.result), json_result.annotation)
 

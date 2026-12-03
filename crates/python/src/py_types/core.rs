@@ -462,7 +462,7 @@ impl PyScopeAttributes {
 /// Relay-owned integrations create one per call and call ``interrupt()`` before
 /// re-raising a framework exception that pauses execution, such as a LangGraph
 /// interrupt. The tool span then ends as ``UNSET`` instead of ``ERROR``.
-#[pyclass(name = "ToolInterruption", from_py_object)]
+#[pyclass(name = "_ToolInterruption", from_py_object)]
 #[derive(Clone, Default)]
 pub struct PyToolInterruption {
     pub inner: Arc<std::sync::atomic::AtomicBool>,
