@@ -257,7 +257,7 @@ where
         },),
     )?;
     let completion_future = python_future.clone_ref(py);
-    pyo3_async_runtimes::tokio::get_runtime().spawn(async move {
+    crate::py_runtime::get_runtime()?.spawn(async move {
         let mut task = tokio::spawn(pyo3_async_runtimes::tokio::scope(locals, future));
         let result = tokio::select! {
             result = &mut task => Some(
@@ -307,7 +307,8 @@ where
     F: Future<Output = FlowResult<T>> + Send,
     T: Send,
 {
-    let runtime = pyo3_async_runtimes::tokio::get_runtime();
+    let runtime =
+        crate::py_runtime::get_runtime().map_err(|error| FlowError::Internal(error.to_string()))?;
     // Poll on a Rust helper thread even outside Tokio: constructing boxed
     // child futures while polling can still exceed Python's small thread stack.
     // The caller waits synchronously, and reentrant Tokio calls stay supported.

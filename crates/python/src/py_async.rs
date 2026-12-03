@@ -193,7 +193,7 @@ impl EventLoopFuture {
             queued,
         }));
         let mut context = Context::from_waker(&waker);
-        let runtime = pyo3_async_runtimes::tokio::get_runtime();
+        let runtime = crate::py_runtime::get_runtime()?;
         let _runtime = runtime.enter();
         let slot = self.future.get_mut().expect("stream future lock poisoned");
         if !*self
