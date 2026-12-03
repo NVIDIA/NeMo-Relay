@@ -2386,9 +2386,26 @@ fn http_failure(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Upstrea
     }
 }
 
-// Ordinary attempts retain the full response for the client, but telemetry only
-// needs provider reason fields. Never fall back to exporting an arbitrary body.
+// Ordinary attempts retain the full response for the client. Telemetry emits
+// only fixed public identifiers, never arbitrary provider-authored string values.
 fn provider_error_reason(body: &[u8]) -> String {
+    const KNOWN_IDENTIFIERS: &[&str] = &[
+        "key_model_access_denied",
+        "invalid_api_key",
+        "authentication_error",
+        "permission_error",
+        "context_length_exceeded",
+        "model_not_found",
+        "model_overloaded",
+        "rate_limit_exceeded",
+        "rate_limit_error",
+        "insufficient_quota",
+        "invalid_request_error",
+        "server_error",
+        "overloaded_error",
+        "not_found_error",
+        "api_error",
+    ];
     let fallback = "upstream returned an error response";
     if body.len() > MAX_UPSTREAM_ERROR_BODY_BYTES {
         return fallback.into();
@@ -2401,11 +2418,16 @@ fn provider_error_reason(body: &[u8]) -> String {
         .filter(|error| error.is_object())
         .unwrap_or(&payload);
     let mut reason = serde_json::Map::new();
-    for field in ["code", "type", "message"] {
-        if let Some(value) = error.get(field)
-            && (value.is_string() || (field == "code" && value.is_number()))
+    for field in ["code", "type"] {
+        let Some(value) = error.get(field).and_then(Value::as_str) else {
+            continue;
+        };
+        if let Some(identifier) = KNOWN_IDENTIFIERS
+            .iter()
+            .copied()
+            .find(|known| *known == value)
         {
-            reason.insert(field.into(), value.clone());
+            reason.insert(field.into(), Value::String(identifier.into()));
         }
     }
     if reason.is_empty() {

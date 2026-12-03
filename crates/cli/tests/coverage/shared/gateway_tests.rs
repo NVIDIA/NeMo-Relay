@@ -5644,7 +5644,7 @@ async fn upstream_failures_record_provider_classification_and_reason() {
             "provider-forbidden-buffered",
             false,
             403,
-            "{\"error\":{\"type\":\"key_model_access_denied\",\"message\":\"Access denied\",\"request\":\"private-provider-field\",\"api_key\":\"private-provider-field\"},\"debug\":\"private-provider-field\"}"
+            "{\"error\":{\"type\":\"key_model_access_denied\",\"code\":\"private-provider-field\",\"message\":\"private-provider-field\",\"request\":\"private-provider-field\",\"api_key\":\"private-provider-field\"},\"debug\":\"private-provider-field\"}"
                 .to_string(),
             false,
             "authentication",
@@ -5654,11 +5654,11 @@ async fn upstream_failures_record_provider_classification_and_reason() {
             "provider-forbidden-streaming",
             true,
             403,
-            "{\"error\":{\"type\":\"key_model_access_denied\",\"message\":\"Access denied\",\"request\":\"private-provider-field\",\"api_key\":\"private-provider-field\"},\"debug\":\"private-provider-field\"}"
+            "{\"error\":{\"type\":\"key_model_access_denied\",\"code\":\"private-provider-field\",\"message\":\"private-provider-field\",\"request\":\"private-provider-field\",\"api_key\":\"private-provider-field\"},\"debug\":\"private-provider-field\"}"
                 .to_string(),
             false,
             "authentication",
-            "Access denied",
+            "key_model_access_denied",
         ),
         (
             "provider-model-unavailable",
@@ -5667,7 +5667,17 @@ async fn upstream_failures_record_provider_classification_and_reason() {
             "{\"error\":{\"message\":\"model unavailable\"}}".to_string(),
             false,
             "model_unavailable",
-            "model unavailable",
+            "upstream returned an error response",
+        ),
+        (
+            "provider-private-error-values",
+            false,
+            403,
+            json!({"error": {"code": "private-provider-field", "type": "private-provider-field",
+                "message": "private-provider-field"}}).to_string(),
+            false,
+            "authentication",
+            "upstream returned an error response",
         ),
         (
             "provider-unstructured-error",
@@ -5821,15 +5831,15 @@ async fn upstream_failures_record_provider_classification_and_reason() {
 fn ordinary_provider_error_reasons_exclude_arbitrary_response_data() {
     for (body, expected) in [
         (
-            json!({"error": {"code": 403, "type": "permission_error", "message": "Access denied",
+            json!({"error": {"code": 403, "type": "permission_error", "message": "private-provider-field",
                 "request": {"prompt": "private-provider-field"}, "api_key": "private-provider-field"},
                 "debug": "private-provider-field"}),
-            json!({"code": 403, "type": "permission_error", "message": "Access denied"}),
+            json!({"type": "permission_error"}),
         ),
         (
-            json!({"code": "model_not_found", "message": "Model unavailable",
+            json!({"code": "model_not_found", "message": "private-provider-field",
                 "request": "private-provider-field"}),
-            json!({"code": "model_not_found", "message": "Model unavailable"}),
+            json!({"code": "model_not_found"}),
         ),
     ] {
         let reason = provider_error_reason(body.to_string().as_bytes());
@@ -5839,6 +5849,9 @@ fn ordinary_provider_error_reasons_exclude_arbitrary_response_data() {
     for body in [
         b"private-provider-field".to_vec(),
         br#"{"error":{"message":{"api_key":"private-provider-field"}}}"#.to_vec(),
+        br#"{"error":{"code":"private-provider-field","type":"private-provider-field","message":"private-provider-field"}}"#.to_vec(),
+        br#"{"error":{"code":"invalid_api_key_private-provider-field","type":"permission_error private-provider-field","message":"private-provider-field"}}"#.to_vec(),
+        br#"{"error":{"code":1234567890123456,"message":"private-provider-field"}}"#.to_vec(),
         vec![b'x'; MAX_UPSTREAM_ERROR_BODY_BYTES + 1],
     ] {
         assert_eq!(
