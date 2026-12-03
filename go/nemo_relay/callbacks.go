@@ -320,11 +320,13 @@ type LLMResponseContext = LLMSanitizeResponseContext
 // All capabilities expire when the callback returns.
 type LLMExecutionContext struct {
 	ExecutionContext *LLMApplicationExecutionContext
-	callContext      context.Context
-	recorder         unsafe.Pointer
-	invocation       *llmSanitizeCodecInvocation
-	RequestCodec     LLMRequestContext
-	ResponseCodec    *LLMResponseContext
+	// SONAR_IGNORE_START: Callback capabilities retain the invocation context only until the callback expires.
+	callContext context.Context
+	// SONAR_IGNORE_END
+	recorder      unsafe.Pointer
+	invocation    *llmSanitizeCodecInvocation
+	RequestCodec  LLMRequestContext
+	ResponseCodec *LLMResponseContext
 }
 
 // ResolveCodec returns the active callback-scoped response codec, if any.

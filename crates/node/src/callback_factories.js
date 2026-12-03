@@ -195,7 +195,10 @@
     if (!(step instanceof Promise)) {
       return step;
     }
-    return step.then((settled) => (settled === null ? driveStream(poll, close) : close ? undefined : null));
+    return step.then((settled) => {
+      if (settled === null) return driveStream(poll, close);
+      return close ? undefined : null;
+    });
   }
 
   function pinStream(handle, run) {
@@ -284,8 +287,8 @@
         state.reported = true;
         try {
           await this.close(downstream);
-        } catch (cleanup) {
-          failure = { error: failure === undefined ? cleanup : cleanupFailure(failure.error, cleanup) };
+        } catch (error_) {
+          failure = { error: failure === undefined ? error_ : cleanupFailure(failure.error, error_) };
         }
       }
       return failure;
@@ -323,45 +326,35 @@
     }
   }
 
-  function callPromise(
-    fn,
-    settle,
-    calls,
-    callId,
-    arg0,
-    spread,
-    nextState,
-    publication,
-    publicationContextId,
-    scope,
-    streamResult,
-  ) {
+  function callPromise(fn, settle, calls, options) {
+    const { callId, arg0, spread, nextState, publication, publicationContextId, scope, streamResult } = options;
     const call = new PromiseCall(calls, callId, publication, publicationContextId, scope, streamResult);
     const { controller, downstreams } = call;
     const invokeNext = (value) => settle.next(nextState, resultJson(value), eventSanitizerContext.getStore()?.scope);
-    const safeNext =
-      nextState === undefined
-        ? undefined
-        : !streamResult
-          ? invokeNext
-          : async (value) => {
-              const downstream = await invokeNext(value);
-              const state = downstreams.track(downstream, controller.signal.aborted);
-              return {
-                async *[Symbol.asyncIterator]() {
-                  try {
-                    for (;;) {
-                      const chunk = await downstream.next();
-                      if (chunk === null) return;
-                      yield chunk;
-                    }
-                  } finally {
-                    state.reported = true;
-                    await downstreams.close(downstream);
-                  }
-                },
-              };
-            };
+    let safeNext;
+    if (nextState !== undefined) {
+      safeNext = invokeNext;
+      if (streamResult) {
+        safeNext = async (value) => {
+          const downstream = await invokeNext(value);
+          const state = downstreams.track(downstream, controller.signal.aborted);
+          return {
+            async *[Symbol.asyncIterator]() {
+              try {
+                for (;;) {
+                  const chunk = await downstream.next();
+                  if (chunk === null) return;
+                  yield chunk;
+                }
+              } finally {
+                state.reported = true;
+                await downstreams.close(downstream);
+              }
+            },
+          };
+        };
+      }
+    }
     const invoke = () => {
       const args = spread ? [...arg0] : [arg0];
       if (safeNext !== undefined) {
@@ -403,8 +396,8 @@
           if (!finished && typeof iterator.return === 'function') {
             try {
               await iterator.return();
-            } catch (cleanup) {
-              failure = { error: failure === undefined ? cleanup : cleanupFailure(failure.error, cleanup) };
+            } catch (error_) {
+              failure = { error: failure === undefined ? error_ : cleanupFailure(failure.error, error_) };
             }
           }
           failure = await downstreams.settle(failure);
@@ -497,25 +490,13 @@
     promise(fn, resolve, reject, streamPush, streamEnd, next) {
       const settle = { resolve, reject, streamPush, streamEnd, next };
       const calls = new Map();
-      return function __nemo_relay_promise_wrapper(
-        abort,
-        callId,
-        arg0,
-        spread,
-        nextState,
-        publication,
-        publicationContextId,
-        scope,
-        streamResult,
-      ) {
+      return function __nemo_relay_promise_wrapper(abort, callId, ...args) {
+        const [arg0, spread, nextState, publication, publicationContextId, scope, streamResult] = args;
         if (abort) {
           calls.get(callId)?.abort();
           return;
         }
-        callPromise(
-          fn,
-          settle,
-          calls,
+        callPromise(fn, settle, calls, {
           callId,
           arg0,
           spread,
@@ -524,7 +505,7 @@
           publicationContextId,
           scope,
           streamResult,
-        );
+        });
       };
     },
 

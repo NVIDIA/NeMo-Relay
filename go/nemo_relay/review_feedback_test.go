@@ -20,9 +20,7 @@ func TestJSONInputsRejectNULTrailers(t *testing.T) {
 	defer codec.Close()
 	request := requestForTest(makeRequest())
 	annotation, err := codec.Decode(request)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireNoError(t, err)
 	bad := func(value json.RawMessage) json.RawMessage {
 		return append(append(json.RawMessage(nil), value...), []byte("\x00trailer")...)
 	}
@@ -73,48 +71,14 @@ func TestJSONInputsRejectNULTrailers(t *testing.T) {
 				}
 			})
 		}
-		if err := RegisterLlmExecutionIntercept("borrowed-json-inputs", 0, func(input json.RawMessage, ctx LLMExecutionContext, next func(json.RawMessage) (json.RawMessage, error)) (json.RawMessage, error) {
-			reqCodec := ctx.RequestCodec.ResolveCodec()
-			if ctx.ResponseCodec == nil || reqCodec == nil {
-				return nil, errors.New("missing borrowed codec")
-			}
-			resCodec := ctx.ResponseCodec.ResolveCodec()
-			if resCodec == nil {
-				return nil, errors.New("missing response codec")
-			}
-			for name, check := range map[string]func() error{
-				"borrowed decode headers": func() error {
-					_, err := reqCodec.Decode(LLMRequest{Headers: bad(json.RawMessage(`{}`)), Content: request.Content})
-					return err
-				},
-				"borrowed decode content": func() error {
-					_, err := reqCodec.Decode(LLMRequest{Headers: request.Headers, Content: bad(request.Content)})
-					return err
-				},
-				"borrowed encode headers": func() error {
-					_, err := reqCodec.Encode(annotation, LLMRequest{Headers: bad(json.RawMessage(`{}`)), Content: request.Content})
-					return err
-				},
-				"borrowed encode content": func() error {
-					_, err := reqCodec.Encode(annotation, LLMRequest{Headers: request.Headers, Content: bad(request.Content)})
-					return err
-				},
-				"borrowed encode annotation": func() error { _, err := reqCodec.Encode(bad(annotation), request); return err },
-				"borrowed response":          func() error { _, err := resCodec.Decode(bad(json.RawMessage(`{}`))); return err },
-			} {
-				if err := check(); !errors.Is(err, ErrInvalidJSON) {
-					t.Errorf("%s: %v", name, err)
-				}
-			}
-			return next(input)
-		}); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, RegisterLlmExecutionIntercept("borrowed-json-inputs", 0, func(input json.RawMessage, ctx LLMExecutionContext, next func(json.RawMessage) (json.RawMessage, error)) (json.RawMessage, error) {
+			return checkBorrowedJSONInputs(input, ctx, next, t, request, annotation, bad)
+		}))
 		defer DeregisterLlmExecutionIntercept("borrowed-json-inputs")
 		if _, err := LlmCallExecute("borrowed-json-inputs", request, func(json.RawMessage) (json.RawMessage, error) { return json.RawMessage(`{}`), nil }, WithLLMCodec(codec), WithLLMResponseCodec(codec)); err != nil {
 			t.Fatal(err)
 		}
-		if err := RegisterLlmStreamExecutionIntercept("continuation-json-inputs", 0, func(input json.RawMessage, _ LLMExecutionContext, next func(json.RawMessage) (LLMStreamSource, error)) (LLMStreamSource, error) {
+		requireNoError(t, RegisterLlmStreamExecutionIntercept("continuation-json-inputs", 0, func(input json.RawMessage, _ LLMExecutionContext, next func(json.RawMessage) (LLMStreamSource, error)) (LLMStreamSource, error) {
 			source, err := next(bad(input))
 			if source != nil {
 				_ = source.Close()
@@ -123,27 +87,15 @@ func TestJSONInputsRejectNULTrailers(t *testing.T) {
 				t.Errorf("invalid continuation: %v", err)
 			}
 			return next(input)
-		}); err != nil {
-			t.Fatal(err)
-		}
+		}))
 		defer DeregisterLlmStreamExecutionIntercept("continuation-json-inputs")
 		stream, err := LlmStreamCallExecute("continuation-json-inputs", request, func(context.Context, json.RawMessage) (LLMStreamSource, error) { return &contractSource{}, nil }, nil, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := stream.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := EmitEvent("cleared-profile", WithEventCategoryProfile(bad(json.RawMessage(`{}`))), WithEventCategoryProfile(nil)); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
+		requireNoError(t, stream.Close())
+		requireNoError(t, EmitEvent("cleared-profile", WithEventCategoryProfile(bad(json.RawMessage(`{}`))), WithEventCategoryProfile(nil)))
 		handle, err := LlmCall("replaced-annotation", request, WithLLMAnnotatedRequest(bad(annotation)), WithLLMAnnotatedRequest(annotation))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := LlmCallEnd(handle, json.RawMessage(`{}`)); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
+		requireNoError(t, LlmCallEnd(handle, json.RawMessage(`{}`)))
 	})
 }
 
@@ -154,12 +106,8 @@ func TestHeaderlessLifecycleRequestsUseDefaults(t *testing.T) {
 		for _, headers := range []json.RawMessage{nil, json.RawMessage(`{}`)} {
 			request := LLMRequest{Headers: headers, Content: json.RawMessage(`{"model":"example","messages":[]}`)}
 			handle, err := LlmCall("header-defaults", request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := LlmCallEnd(handle, json.RawMessage(`{}`)); err != nil {
-				t.Fatal(err)
-			}
+			requireNoError(t, err)
+			requireNoError(t, LlmCallEnd(handle, json.RawMessage(`{}`)))
 			if _, err := codec.Decode(request); err != nil {
 				t.Fatal(err)
 			}
@@ -182,15 +130,11 @@ func TestHeaderlessLifecycleRequestsUseDefaults(t *testing.T) {
 				t.Fatal(err)
 			}
 			stream, err := LlmStreamCallExecute("stream-defaults", request, LLMExecutionFunc(check).AsStream(), nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireNoError(t, err)
 			if _, err := stream.Next(); err != nil {
 				t.Fatal(err)
 			}
-			if err := stream.Close(); err != nil {
-				t.Fatal(err)
-			}
+			requireNoError(t, stream.Close())
 		}
 	})
 }
@@ -304,4 +248,40 @@ func TestProviderContextPreservesDeadlineAndRunsHooks(t *testing.T) {
 	if child.Err() != context.DeadlineExceeded {
 		t.Fatalf("deadline error = %v", child.Err())
 	}
+}
+
+func checkBorrowedJSONInputs(input json.RawMessage, ctx LLMExecutionContext, next func(json.RawMessage) (json.RawMessage, error), t *testing.T, request LLMRequest, annotation json.RawMessage, bad func(json.RawMessage) json.RawMessage) (json.RawMessage, error) {
+	reqCodec := ctx.RequestCodec.ResolveCodec()
+	if ctx.ResponseCodec == nil || reqCodec == nil {
+		return nil, errors.New("missing borrowed codec")
+	}
+	resCodec := ctx.ResponseCodec.ResolveCodec()
+	if resCodec == nil {
+		return nil, errors.New("missing response codec")
+	}
+	for name, check := range map[string]func() error{
+		"borrowed decode headers": func() error {
+			_, err := reqCodec.Decode(LLMRequest{Headers: bad(json.RawMessage(`{}`)), Content: request.Content})
+			return err
+		},
+		"borrowed decode content": func() error {
+			_, err := reqCodec.Decode(LLMRequest{Headers: request.Headers, Content: bad(request.Content)})
+			return err
+		},
+		"borrowed encode headers": func() error {
+			_, err := reqCodec.Encode(annotation, LLMRequest{Headers: bad(json.RawMessage(`{}`)), Content: request.Content})
+			return err
+		},
+		"borrowed encode content": func() error {
+			_, err := reqCodec.Encode(annotation, LLMRequest{Headers: request.Headers, Content: bad(request.Content)})
+			return err
+		},
+		"borrowed encode annotation": func() error { _, err := reqCodec.Encode(bad(annotation), request); return err },
+		"borrowed response":          func() error { _, err := resCodec.Decode(bad(json.RawMessage(`{}`))); return err },
+	} {
+		if err := check(); !errors.Is(err, ErrInvalidJSON) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	return next(input)
 }

@@ -133,12 +133,12 @@ for (const [name, register] of [
         }
         return run();
       });
-      if (!query) {
-        assert.deepEqual(received, []);
-      } else {
+      if (query) {
         assert.deepEqual(result.result, { query });
         assert.deepEqual(received, [argumentsValue]);
         if (name === 'combined') assert.equal(assertPair(events, 'tool', 'search').data.api_key, '<redacted>');
+      } else {
+        assert.deepEqual(received, []);
       }
     });
   }

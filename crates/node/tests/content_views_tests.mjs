@@ -185,7 +185,7 @@ describe('normalized content snapshots', () => {
       field: 'content',
       index: null,
     });
-    for (const index of [2, -3, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    for (const index of [2, -3, 0.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       assert.throws(() => codecs.message(request, index), RangeError);
     }
     assert.throws(() => codecs.message({}, 0), RangeError);
@@ -270,7 +270,7 @@ describe('normalized content snapshots', () => {
       'output',
     ],
   ]) {
-    it(`preserves whole ${message.role} payloads as ${kind}`, () => {
+    it(`preserves whole ${message.role} payloads as ${JSON.stringify(kind)}`, () => {
       const view = codecs.MessageView.fromMessage(message);
       const entry = [...view.parts()][0];
       assert.equal(entry.kind, 'tool_result');

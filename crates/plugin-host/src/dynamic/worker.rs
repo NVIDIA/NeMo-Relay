@@ -2168,6 +2168,40 @@ impl WorkerPluginCallback {
     }
 }
 
+fn worker_llm_stream_item(
+    item: Result<StreamChunk, tonic::Status>,
+    continuation_id: &str,
+    plugin_id: &str,
+    observer: &super::diagnostics::PluginDiagnostics,
+) -> FlowResult<Json> {
+    match item {
+        Ok(mut chunk) => {
+            if let Some(stream_chunk_item::Item::Error(error)) = &mut chunk.item {
+                let failed = is_worker_callback_failure(error, continuation_id);
+                if failed {
+                    observer.failure(
+                        DiagnosticOperation::WorkerCallback,
+                        DiagnosticFailureClass::Unknown,
+                        DiagnosticPhase::Runtime,
+                    );
+                }
+                report_worker_error(error, plugin_id, failed);
+            }
+            json_from_stream_chunk(chunk)
+        }
+        Err(err) => {
+            if !is_downstream_status(&err, continuation_id) {
+                observer.rpc_failure(
+                    DiagnosticOperation::WorkerTransport,
+                    &err,
+                    DiagnosticPhase::Runtime,
+                );
+            }
+            Err(worker_status_to_flow("worker stream transport failed", err))
+        }
+    }
+}
+
 struct WorkerInvocationGuard {
     runtime: tokio::runtime::Handle,
     client: PluginWorkerClient<Channel>,
@@ -2845,24 +2879,7 @@ impl WorkerPluginCallback {
                             let Some(item) = item else {
                                 break;
                             };
-                            let result = match item {
-                                Ok(mut chunk) => {
-                                    if let Some(stream_chunk_item::Item::Error(error)) = &mut chunk.item {
-                                        let failed = is_worker_callback_failure(error, &guard.continuation_id);
-                                        if failed {
-                                            observer.failure(DiagnosticOperation::WorkerCallback, DiagnosticFailureClass::Unknown, DiagnosticPhase::Runtime);
-                                        }
-                                        report_worker_error(error, &plugin_id, failed);
-                                    }
-                                    json_from_stream_chunk(chunk)
-                                }
-                                Err(err) => {
-                                    if !is_downstream_status(&err, &guard.continuation_id) {
-                                        observer.rpc_failure(DiagnosticOperation::WorkerTransport, &err, DiagnosticPhase::Runtime);
-                                    }
-                                    Err(worker_status_to_flow("worker stream transport failed", err))
-                                }
-                            };
+                            let result = worker_llm_stream_item(item, &guard.continuation_id, &plugin_id, &observer);
                             let terminal = result.is_err();
                             if tx.send(result).await.is_err() {
                                 guard.cancel_and_wait("host stopped consuming the worker stream").await?;

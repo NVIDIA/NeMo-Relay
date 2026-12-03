@@ -386,7 +386,7 @@ func (request LLMRequest) withDefaults() LLMRequest {
 //	if err != nil {
 //	    return err
 //	}
-func NewLLMRequest(headers json.RawMessage, content json.RawMessage) (LLMRequest, error) {
+func NewLLMRequest(headers, content json.RawMessage) (LLMRequest, error) {
 	headersJSON, err := jsonMarshal(headers)
 	if err != nil {
 		return LLMRequest{}, fmt.Errorf("marshal request headers: %w", err)

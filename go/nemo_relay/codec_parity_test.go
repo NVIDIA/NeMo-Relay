@@ -72,46 +72,28 @@ func TestLLMCodecParityManualAndManaged(t *testing.T) {
 		response := json.RawMessage(`{"id":"decoded","model":"response-model","choices":[]}`)
 		codec := NewOpenAIChatCodec()
 		h, err := LlmCall("manual-codec", requestForTest(req), WithLLMCodec(codec))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := LlmCallEnd(h, response, WithLLMResponseCodec(codec)); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
+		requireNoError(t, LlmCallEnd(h, response, WithLLMResponseCodec(codec)))
 		h, err = LlmCall("manual-annotation", requestForTest(req), WithLLMAnnotatedRequest(json.RawMessage(`{"model":"precomputed-request"}`)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := LlmCallEnd(h, response, WithLLMAnnotatedResponse(json.RawMessage(`{"model":"precomputed-response"}`))); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
+		requireNoError(t, LlmCallEnd(h, response, WithLLMAnnotatedResponse(json.RawMessage(`{"model":"precomputed-response"}`))))
 		h, err = LlmCall("manual-callback", requestForTest(req), WithLLMCodec(CodecFunc{
 			Decode: func(_, _ json.RawMessage) (json.RawMessage, error) {
 				return json.RawMessage(`{"model":"callback-request"}`), nil
 			},
-			Encode: func(_ json.RawMessage, _ json.RawMessage, content json.RawMessage) (json.RawMessage, error) {
+			Encode: func(_, _ json.RawMessage, content json.RawMessage) (json.RawMessage, error) {
 				return content, nil
 			},
 		}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := LlmCallEnd(h, response); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
+		requireNoError(t, LlmCallEnd(h, response))
 		custom, err := NewCustomResponseCodec(func(json.RawMessage) (json.RawMessage, error) {
 			return json.RawMessage(`{"model":"custom-response"}`), nil
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
 		_, err = LlmCallExecute("managed-codec", requestForTest(req), func(json.RawMessage) (json.RawMessage, error) { return response, nil }, WithLLMCodec(codec), WithLLMResponseCodec(custom))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := FlushSubscribers(); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
+		requireNoError(t, FlushSubscribers())
 		mu.Lock()
 		defer mu.Unlock()
 		for key, model := range map[string]string{
@@ -164,18 +146,14 @@ func TestLLMExecutionOptimizationRecorder(t *testing.T) {
 		_, err := LlmCallExecute("optimization-parity", requestForTest(makeRequest()), func(json.RawMessage) (json.RawMessage, error) {
 			return json.RawMessage(`{"model":"test","choices":[]}`), nil
 		}, WithLLMCodec(NewOpenAIChatCodec()), WithLLMResponseCodec(NewOpenAIChatCodec()))
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, err)
 		if calls != 1 {
 			t.Fatalf("expected interceptor: %d", calls)
 		}
 		if _, err := retained.RecordOptimizationContribution(LLMOptimizationContribution{Producer: "late", Kind: "custom"}); !errors.Is(err, ErrLLMCodecExpired) {
 			t.Fatalf("expected expired capability, got %v", err)
 		}
-		if err := FlushSubscribers(); err != nil {
-			t.Fatal(err)
-		}
+		requireNoError(t, FlushSubscribers())
 		mu.Lock()
 		defer mu.Unlock()
 		if !strings.Contains(string(end), `"go-test"`) {
@@ -233,7 +211,7 @@ func TestRequestCodecCallbackStateIsReleasedBeforeNativeEntryFailures(t *testing
 	baseline := count()
 	codec := CodecFunc{
 		Decode: func(_, _ json.RawMessage) (json.RawMessage, error) { return json.RawMessage(`{}`), nil },
-		Encode: func(_ json.RawMessage, _ json.RawMessage, content json.RawMessage) (json.RawMessage, error) {
+		Encode: func(_, _ json.RawMessage, content json.RawMessage) (json.RawMessage, error) {
 			return content, nil
 		},
 	}

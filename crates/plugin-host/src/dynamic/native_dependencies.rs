@@ -491,6 +491,116 @@ pub(super) fn capture(
     capture_with_tokens(library, manifest_root, bytes, None)
 }
 
+/// Mutable state for capturing each physical image once while retaining loader aliases.
+struct NativeDependencyCapture<'a> {
+    root: &'a Path,
+    target: Option<ElfTarget>,
+    is_macho: bool,
+    physical_files: BTreeMap<PathBuf, Vec<PathBuf>>,
+    budget: usize,
+    files: BTreeMap<PathBuf, Vec<u8>>,
+    path_qualified: BTreeSet<PathBuf>,
+    unqualified: BTreeSet<PathBuf>,
+    aliases: BTreeMap<PathBuf, PathBuf>,
+    symlinks: BTreeMap<PathBuf, PathBuf>,
+    layout: DirectoryLayout,
+}
+
+impl NativeDependencyCapture<'_> {
+    fn capture_dependency(
+        &mut self,
+        dependency: &Path,
+        name: &str,
+    ) -> Result<Option<PathBuf>, String> {
+        let physical = dependency
+            .canonicalize()
+            .map_err(|error| error.to_string())?;
+        // Use Windows' canonical spelling to deduplicate case-insensitive imports.
+        let staged = if cfg!(windows) {
+            physical.clone()
+        } else {
+            self.layout.file_path(self.root, dependency)?
+        };
+        let imported = staged
+            .strip_prefix(self.root)
+            .expect("checked package path")
+            .to_owned();
+        let relative = if self.is_macho {
+            macho_staged_path(
+                self.root,
+                &imported,
+                &physical,
+                &mut self.aliases,
+                &mut self.symlinks,
+            )?
+        } else {
+            imported
+        };
+        if name.contains('/') {
+            self.path_qualified.insert(relative.clone());
+        } else {
+            self.unqualified.insert(relative.clone());
+        }
+        if self.files.len()
+            + self.aliases.len()
+            + self.symlinks.len()
+            + self.layout.directories.len()
+            + self.layout.links.len()
+            > 4096
+        {
+            return Err("native dependency closure exceeds file budget".into());
+        }
+        if self.files.contains_key(&relative) {
+            return Ok(None);
+        }
+        if self.aliases.contains_key(&relative) {
+            return Ok(None);
+        }
+        if self.files.len()
+            + self.aliases.len()
+            + self.symlinks.len()
+            + self.layout.directories.len()
+            + self.layout.links.len()
+            >= 4096
+        {
+            return Err("native dependency closure exceeds file budget".into());
+        }
+        let mut alias_target = None;
+        if let Some(previous) = self.physical_files.get(&physical) {
+            for previous in previous {
+                if same_import_path(self.root, previous, &relative)? {
+                    alias_target = Some(previous.clone());
+                    break;
+                }
+            }
+        }
+        if let Some(alias) = alias_target {
+            self.aliases.insert(relative, alias);
+            return Ok(None);
+        }
+        self.physical_files
+            .entry(physical.clone())
+            .or_default()
+            .push(relative.clone());
+        let bytes = super::bounded::read_regular_file_with_limit(
+            &physical,
+            "native dependency",
+            (512 * 1024 * 1024usize).saturating_sub(self.budget) as u64,
+        )?;
+        if let Some(target) = self.target
+            && !target.accepts(&bytes)
+        {
+            return Err("native dependency changed ELF target while being captured".into());
+        }
+        if self.is_macho && !macho::compatible(&bytes)? {
+            return Err("native dependency changed Mach-O target while being captured".into());
+        }
+        self.budget += bytes.len();
+        self.files.insert(relative.clone(), bytes);
+        Ok(Some(relative))
+    }
+}
+
 /// Capture a package-local dependency closure with its loader paths, links, and optional ELF token values.
 fn capture_with_tokens(
     library: &Path,
@@ -531,20 +641,28 @@ fn capture_with_tokens(
     let physical = library.canonicalize().unwrap_or_else(|_| library.clone());
     let mut aliases = BTreeMap::new();
     let mut symlinks = BTreeMap::new();
-    let mut layout = DirectoryLayout::default();
+    let layout = DirectoryLayout::default();
     let main = if is_macho {
         macho_staged_path(&root, &relative, &physical, &mut aliases, &mut symlinks)?
     } else {
         relative.clone()
     };
-    let mut physical_files = BTreeMap::from([(physical, vec![main.clone()])]);
-    let mut budget = bytes.len();
-    let mut files = BTreeMap::from([(main.clone(), bytes)]);
-    let mut path_qualified = BTreeSet::from([main.clone()]);
-    let mut unqualified = BTreeSet::new();
+    let mut capture = NativeDependencyCapture {
+        root: &root,
+        target,
+        is_macho,
+        physical_files: BTreeMap::from([(physical, vec![main.clone()])]),
+        budget: bytes.len(),
+        files: BTreeMap::from([(main.clone(), bytes)]),
+        path_qualified: BTreeSet::from([main.clone()]),
+        unqualified: BTreeSet::new(),
+        aliases,
+        symlinks,
+        layout,
+    };
     let mut pending = VecDeque::from([(main, Vec::<String>::new())]);
     while let Some((path, inherited)) = pending.pop_front() {
-        let parsed = imports(&files[&path])?;
+        let parsed = imports(&capture.files[&path])?;
         let origin = root
             .join(&path)
             .parent()
@@ -571,86 +689,9 @@ fn capture_with_tokens(
             else {
                 continue;
             };
-            let physical = dependency
-                .canonicalize()
-                .map_err(|error| error.to_string())?;
-            // Use Windows' canonical spelling to deduplicate case-insensitive imports.
-            let staged = if cfg!(windows) {
-                physical.clone()
-            } else {
-                layout.file_path(&root, &dependency)?
-            };
-            let imported = staged
-                .strip_prefix(&root)
-                .expect("checked package path")
-                .to_owned();
-            let relative = if is_macho {
-                macho_staged_path(&root, &imported, &physical, &mut aliases, &mut symlinks)?
-            } else {
-                imported
-            };
-            if name.contains('/') {
-                path_qualified.insert(relative.clone());
-            } else {
-                unqualified.insert(relative.clone());
+            if let Some(relative) = capture.capture_dependency(&dependency, &name)? {
+                discovered.push((relative, child_search.clone()));
             }
-            if files.len()
-                + aliases.len()
-                + symlinks.len()
-                + layout.directories.len()
-                + layout.links.len()
-                > 4096
-            {
-                return Err("native dependency closure exceeds file budget".into());
-            }
-            if files.contains_key(&relative) {
-                continue;
-            }
-            if aliases.contains_key(&relative) {
-                continue;
-            }
-            if files.len()
-                + aliases.len()
-                + symlinks.len()
-                + layout.directories.len()
-                + layout.links.len()
-                >= 4096
-            {
-                return Err("native dependency closure exceeds file budget".into());
-            }
-            let mut alias_target = None;
-            if let Some(previous) = physical_files.get(&physical) {
-                for previous in previous {
-                    if same_import_path(&root, previous, &relative)? {
-                        alias_target = Some(previous.clone());
-                        break;
-                    }
-                }
-            }
-            if let Some(target) = alias_target {
-                aliases.insert(relative, target);
-                continue;
-            }
-            physical_files
-                .entry(physical.clone())
-                .or_default()
-                .push(relative.clone());
-            let bytes = super::bounded::read_regular_file_with_limit(
-                &physical,
-                "native dependency",
-                (512 * 1024 * 1024usize).saturating_sub(budget) as u64,
-            )?;
-            if let Some(target) = target
-                && !target.accepts(&bytes)
-            {
-                return Err("native dependency changed ELF target while being captured".into());
-            }
-            if is_macho && !macho::compatible(&bytes)? {
-                return Err("native dependency changed Mach-O target while being captured".into());
-            }
-            budget += bytes.len();
-            files.insert(relative.clone(), bytes);
-            discovered.push((relative, child_search.clone()));
         }
         // A shared image inherits paths from the importer that first discovers
         // it. Mach-O descends in import order; ELF maps siblings before children.
@@ -664,13 +705,17 @@ fn capture_with_tokens(
     }
     let mut artifact = NativeLibraryArtifact::new_with_layout(
         relative,
-        files,
-        aliases,
-        symlinks,
-        layout.directories,
-        layout.links,
+        capture.files,
+        capture.aliases,
+        capture.symlinks,
+        capture.layout.directories,
+        capture.layout.links,
     )?;
-    artifact.path_qualified_imports = path_qualified.difference(&unqualified).cloned().collect();
+    artifact.path_qualified_imports = capture
+        .path_qualified
+        .difference(&capture.unqualified)
+        .cloned()
+        .collect();
     Ok(artifact)
 }
 

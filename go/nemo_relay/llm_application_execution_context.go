@@ -34,9 +34,13 @@ const (
 	maximumLLMApplicationContextSpellingBytes = 6 * maximumLLMApplicationContextBytes
 )
 
+const llmContextDepthExceeded = "LLM execution context exceeds 64 container levels"
+
+const llmContextBytesExceeded = "LLM execution context exceeds 16384 serialized bytes"
+
 func llmContextBudgetCharge(remaining *int, amount int) error {
 	if amount > *remaining {
-		return fmt.Errorf("LLM execution context exceeds 16384 serialized bytes")
+		return fmt.Errorf(llmContextBytesExceeded)
 	}
 	*remaining -= amount
 	return nil
@@ -49,23 +53,7 @@ func checkLLMContextInputBudget(input []byte, parentDepth int, remaining *int) e
 	for index := 0; index < len(input); index++ {
 		character, amount := input[index], 1
 		if quoted {
-			switch character {
-			case '"':
-				quoted, amount = false, 0
-			case '\\':
-				if index+1 < len(input) {
-					index++
-					switch input[index] {
-					case 'u':
-						index += 4
-						amount = 1
-					case '/':
-						amount = 1
-					default:
-						amount = 2
-					}
-				}
-			}
+			index, amount, quoted = contextQuotedInput(input, index)
 		} else {
 			switch character {
 			case ' ', '\n', '\r', '\t':
@@ -75,7 +63,7 @@ func checkLLMContextInputBudget(input []byte, parentDepth int, remaining *int) e
 			case '{', '[':
 				depth++
 				if depth > 64 {
-					return fmt.Errorf("LLM execution context exceeds 64 container levels")
+					return fmt.Errorf(llmContextDepthExceeded)
 				}
 			case '}', ']':
 				depth--
@@ -99,7 +87,7 @@ func chargeLLMContextString(value string, remaining *int) error {
 		return fmt.Errorf("LLM execution context contains invalid UTF-8")
 	}
 	if len(value) > *remaining {
-		return fmt.Errorf("LLM execution context exceeds 16384 serialized bytes")
+		return fmt.Errorf(llmContextBytesExceeded)
 	}
 	if failure := llmContextBudgetCharge(remaining, 2); failure != nil {
 		return failure
@@ -263,7 +251,7 @@ func chargeLLMContextValue(value any, depth int, remaining *int) (any, error) {
 		return json.Number(number), llmContextBudgetCharge(remaining, len(number))
 	case []any:
 		if depth > 64 {
-			return nil, fmt.Errorf("LLM execution context exceeds 64 container levels")
+			return nil, fmt.Errorf(llmContextDepthExceeded)
 		}
 		if err := llmContextBudgetCharge(remaining, 2+max(0, len(value)-1)); err != nil {
 			return nil, err
@@ -277,26 +265,7 @@ func chargeLLMContextValue(value any, depth int, remaining *int) (any, error) {
 		}
 		return value, nil
 	case map[string]any:
-		if depth > 64 {
-			return nil, fmt.Errorf("LLM execution context exceeds 64 container levels")
-		}
-		if err := llmContextBudgetCharge(remaining, 2+max(0, len(value)-1)); err != nil {
-			return nil, err
-		}
-		for key, child := range value {
-			if err := chargeLLMContextString(key, remaining); err != nil {
-				return nil, err
-			}
-			if err := llmContextBudgetCharge(remaining, 1); err != nil {
-				return nil, err
-			}
-			normalized, err := chargeLLMContextValue(child, depth+1, remaining)
-			if err != nil {
-				return nil, err
-			}
-			value[key] = normalized
-		}
-		return value, nil
+		return chargeLLMContextObject(value, depth, remaining)
 	}
 	return nil, fmt.Errorf("invalid LLM application execution context")
 }
@@ -307,7 +276,7 @@ func marshalLLMApplicationContext(value LLMApplicationExecutionContext) ([]byte,
 	}
 	remaining := maximumLLMApplicationContextBytes - len(`{"data":{}}`) - max(0, len(value.Data)-1)
 	if remaining < 0 {
-		return nil, fmt.Errorf("LLM execution context exceeds 16384 serialized bytes")
+		return nil, fmt.Errorf(llmContextBytesExceeded)
 	}
 	// Charge original lengths before any content scan. Aliases and whitespace
 	// count on every occurrence, even when normalization retains very little.
@@ -357,4 +326,27 @@ func marshalLLMApplicationContext(value LLMApplicationExecutionContext) ([]byte,
 		return nil, err
 	}
 	return bytes.TrimSuffix(output.Bytes(), []byte("\n")), nil
+}
+
+func chargeLLMContextObject(value map[string]any, depth int, remaining *int) (any, error) {
+	if depth > 64 {
+		return nil, fmt.Errorf(llmContextDepthExceeded)
+	}
+	if err := llmContextBudgetCharge(remaining, 2+max(0, len(value)-1)); err != nil {
+		return nil, err
+	}
+	for key, child := range value {
+		if err := chargeLLMContextString(key, remaining); err != nil {
+			return nil, err
+		}
+		if err := llmContextBudgetCharge(remaining, 1); err != nil {
+			return nil, err
+		}
+		normalized, err := chargeLLMContextValue(child, depth+1, remaining)
+		if err != nil {
+			return nil, err
+		}
+		value[key] = normalized
+	}
+	return value, nil
 }

@@ -1360,21 +1360,28 @@ def _call_key(part: JsonObject) -> str | None:
     return _identifier(call, field="ADK function_call") or _name(call, field="ADK function_call")
 
 
-def _keep_call_fields(contents: Sequence[JsonObject], originals: Sequence[JsonObject], unaligned: set[int]) -> None:
-    """Merge each call part over original part with same call key.
-
-    Merge by a unique id or name. Reject ambiguous copies of source part metadata into newly rebuilt turns.
-    """
+def _original_call_fields(
+    originals: Sequence[JsonObject], retained: set[int]
+) -> tuple[dict[str, JsonObject | None], set[str]]:
     found: dict[str, JsonObject | None] = {}
     unclaimed_fields: set[str] = set()
-    # Unchanged turns are reused verbatim. Their signatures already have an owner.
-    retained = {id(content) for content in contents}
     for content in originals:
         for part in _objects(content.get("parts"), field="ADK content parts"):
             if (key := _call_key(part)) is not None:
                 found[key] = None if key in found else part
                 if id(content) not in retained and part.keys() - {"function_call"}:
                     unclaimed_fields.add(key)
+    return found, unclaimed_fields
+
+
+def _keep_call_fields(contents: Sequence[JsonObject], originals: Sequence[JsonObject], unaligned: set[int]) -> None:
+    """Merge each call part over original part with same call key.
+
+    Merge by a unique id or name. Reject ambiguous copies of source part metadata into newly rebuilt turns.
+    """
+    # Unchanged turns are reused verbatim. Their signatures already have an owner.
+    retained = {id(content) for content in contents}
+    found, unclaimed_fields = _original_call_fields(originals, retained)
     counts = Counter(
         key
         for content in contents

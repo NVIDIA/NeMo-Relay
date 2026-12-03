@@ -1018,7 +1018,7 @@ describe('Tool intercepts', () => {
 
   it('preserves opaque prototype-like, NUL and Unicode execution-context keys as own data', async () => {
     const supplied = JSON.parse(
-      '{"__proto__":{"injected":true},"constructor":{"label":"opaque"},"nested":[{"__proto__":{"nested":true},"nul\\u0000key":1,"雪":2}]}',
+      String.raw`{"__proto__":{"injected":true},"constructor":{"label":"opaque"},"nested":[{"__proto__":{"nested":true},"nul\u0000key":1,"雪":2}]}`,
     );
     let observed;
     registerToolExecutionIntercept('node_context_opaque_keys', 1, async (context, next) => {

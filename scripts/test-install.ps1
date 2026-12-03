@@ -102,6 +102,29 @@ function Assert-Failure {
     Assert-True ($RunStatus -ne 0) "expected failure: $RunOutput"
 }
 
+function Assert-ReleaseLookupResult {
+    param($scenario, $message, $resolvedVersion)
+    switch ($scenario) {
+        { $_ -in @('success', 'authenticated') } {
+            Assert-True ($message -eq '' -and $resolvedVersion -eq '1.0.0') "lookup failed: $message"
+        }
+        'pinned' {
+            Assert-True ($message -eq '' -and $resolvedVersion -eq '1.0.0-rc.1') "pinned lookup failed: $message"
+        }
+        'malformed' {
+            Assert-Contains $message 'latest release response did not contain a tag name'
+        }
+        { $_ -in @('primary', 'secondary', 'retry-after', 'too-many-requests') } {
+            Assert-Contains $message 'GitHub API rate limit reached'
+            Assert-Contains $message 'NEMO_RELAY_VERSION'
+            Assert-Contains $message 'GH_TOKEN'
+        }
+        default {
+            Assert-True ($message -eq 'nemo-relay installer: could not resolve the latest stable release') "unexpected error: $message"
+        }
+    }
+}
+
 function Test-ReleaseLookup {
     Add-Type -AssemblyName System.Net.Http
     # Load only the lookup and error functions, without running the installer or changing PATH.
@@ -119,7 +142,9 @@ function Test-ReleaseLookup {
     $GitHubApiUrl = 'https://api.github.com/repos/NVIDIA/NeMo-Relay'
     $originalToken = $env:GH_TOKEN
     $originalLookupVersion = $env:NEMO_RELAY_VERSION
+    # SONAR_IGNORE_START: a scoped test double must shadow the cmdlet called by the installer.
     function Invoke-RestMethod {
+        # SONAR_IGNORE_END
         param($Uri, $Headers, $TimeoutSec)
         Assert-True ($Uri -eq "$GitHubApiUrl/releases/latest") 'unexpected API URL'
         Assert-True ($TimeoutSec -eq 300) 'missing API timeout'
@@ -168,25 +193,7 @@ function Test-ReleaseLookup {
                 $message = ''
                 try { $resolvedVersion = Get-ReleaseVersion }
                 catch { $message = $_.Exception.Message }
-                switch ($scenario) {
-                    { $_ -in @('success', 'authenticated') } {
-                        Assert-True ($message -eq '' -and $resolvedVersion -eq '1.0.0') "lookup failed: $message"
-                    }
-                    'pinned' {
-                        Assert-True ($message -eq '' -and $resolvedVersion -eq '1.0.0-rc.1') "pinned lookup failed: $message"
-                    }
-                    'malformed' {
-                        Assert-Contains $message 'latest release response did not contain a tag name'
-                    }
-                    { $_ -in @('primary', 'secondary', 'retry-after', 'too-many-requests') } {
-                        Assert-Contains $message 'GitHub API rate limit reached'
-                        Assert-Contains $message 'NEMO_RELAY_VERSION'
-                        Assert-Contains $message 'GH_TOKEN'
-                    }
-                    default {
-                        Assert-True ($message -eq 'nemo-relay installer: could not resolve the latest stable release') "unexpected error: $message"
-                    }
-                }
+                Assert-ReleaseLookupResult $scenario $message $resolvedVersion
             }
         }
     }

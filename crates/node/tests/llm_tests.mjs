@@ -512,11 +512,7 @@ describe('LLM codec callback failures', () => {
       },
       /^decode boom$/,
     ],
-    [
-      'returns an unsupported value',
-      () => ({ messages: [], model: 1n }),
-      /unsupported bigint value/,
-    ],
+    ['returns an unsupported value', () => ({ messages: [], model: 1n }), /unsupported bigint value/],
     [
       'returns an invalid annotation',
       () => 'not an annotation',
@@ -4532,7 +4528,7 @@ describe('LLM context Unicode integrity', () => {
       const { typedLlmExecute, typedLlmStreamExecute } = require('../dist/typed.js');
       const identity = { toJson: (value) => value, fromJson: (value) => value };
       const supplied = JSON.parse(
-        '{"data":{"__proto__":{"approved":true},"nested":[{"__proto__":null,"nul\\u0000key":"value"}]}}',
+        String.raw`{"data":{"__proto__":{"approved":true},"nested":[{"__proto__":null,"nul\u0000key":"value"}]}}`,
       );
       const register = streaming ? registerLlmStreamExecutionIntercept : registerLlmExecutionIntercept;
       const deregister = streaming ? deregisterLlmStreamExecutionIntercept : deregisterLlmExecutionIntercept;

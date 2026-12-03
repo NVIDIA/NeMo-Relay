@@ -1221,7 +1221,9 @@ func EmitMetric(name string, measurements []MetricMeasurement, opts ...MetricOpt
 // ---------------------------------------------------------------------------
 
 type toolCallOptions struct {
-	ctx                   context.Context
+	// SONAR_IGNORE_START: Transient functional options carry the caller context into the managed invocation.
+	ctx context.Context
+	// SONAR_IGNORE_END
 	executionContextError error
 	executionContext      json.RawMessage
 	hasExecutionContext   bool
@@ -1591,26 +1593,28 @@ type llmCallOptions struct {
 	responseCodecErr     error
 	annotatedRequestErr  error
 	annotatedResponseErr error
-	ctx                  context.Context
-	executionOptions     ExecutionOptions
-	hasExecutionOptions  bool
-	parentHandle         *ScopeHandle // retains the borrowed native handle through the FFI call
-	parent               *C.FfiScopeHandle
-	attributes           uint32
-	data                 *C.char
-	metadata             *C.char
-	modelName            *C.char
-	timestamp            *C.int64_t
-	requestCodec         *C.FfiCodecHandle
-	requestCodecHandle   *CodecHandle
-	annotatedRequest     *C.char
-	annotatedResponse    *C.char
-	codecDecode          C.NemoRelayCodecDecodeFn
-	codecEncode          C.NemoRelayCodecEncodeFn
-	codecUserData        unsafe.Pointer
-	codecFreeFn          C.NemoRelayFreeFn
-	responseCodec        *C.FfiCodecHandle
-	responseCodecHandle  *CodecHandle // prevents GC of the CodecHandle during FFI calls
+	// SONAR_IGNORE_START: Transient functional options carry the caller context into the managed invocation.
+	ctx context.Context
+	// SONAR_IGNORE_END
+	executionOptions    ExecutionOptions
+	hasExecutionOptions bool
+	parentHandle        *ScopeHandle // retains the borrowed native handle through the FFI call
+	parent              *C.FfiScopeHandle
+	attributes          uint32
+	data                *C.char
+	metadata            *C.char
+	modelName           *C.char
+	timestamp           *C.int64_t
+	requestCodec        *C.FfiCodecHandle
+	requestCodecHandle  *CodecHandle
+	annotatedRequest    *C.char
+	annotatedResponse   *C.char
+	codecDecode         C.NemoRelayCodecDecodeFn
+	codecEncode         C.NemoRelayCodecEncodeFn
+	codecUserData       unsafe.Pointer
+	codecFreeFn         C.NemoRelayFreeFn
+	responseCodec       *C.FfiCodecHandle
+	responseCodecHandle *CodecHandle // prevents GC of the CodecHandle during FFI calls
 }
 
 // LLMCallOption is a functional option that configures optional parameters for
@@ -1681,7 +1685,10 @@ func WithLLMCodec(codec RequestCodec) LLMCallOption {
 }
 
 // RequestCodec is either a CodecFunc or an owned CodecHandle.
+// SONAR_IGNORE_START: The public name describes the sealed codec sum type and remains source-compatible.
 type RequestCodec interface{ applyRequestCodec(*llmCallOptions) }
+
+// SONAR_IGNORE_END
 
 func (codec CodecFunc) applyRequestCodec(o *llmCallOptions) {
 	o.requestCodecErr = nil
@@ -4753,12 +4760,14 @@ func LlmConditionalExecution(request json.RawMessage) error {
 	return callStatus(func() C.int32_t { return C.nemo_relay_llm_conditional_execution(cRequest) })
 }
 
+const nilContextMessage = "context is nil"
+
 func callCancellation(ctx context.Context) (*C.FfiCancellation, func(), error) {
 	if ctx == nil {
-		return nil, func() {}, nil
+		return nil, func() { /* No cancellation watcher was installed. */ }, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, func() {}, err
+		return nil, func() { /* No cancellation watcher was installed. */ }, err
 	}
 	signal := C.nemo_relay_cancellation_create()
 	stop := watchCancellation(ctx, func() { C.nemo_relay_cancellation_cancel(signal) })
@@ -4769,7 +4778,7 @@ func callCancellation(ctx context.Context) (*C.FfiCancellation, func(), error) {
 // cancellation. The provider must honor ctx. Relay waits for callback cleanup.
 func LlmCallExecuteContext(ctx context.Context, name string, request LLMRequest, fn func(context.Context, json.RawMessage) (json.RawMessage, error), opts ...LLMCallOption) (json.RawMessage, error) {
 	if ctx == nil {
-		return nil, errors.New("context is nil")
+		return nil, errors.New(nilContextMessage)
 	}
 	opts = append(opts[:len(opts):len(opts)], func(o *llmCallOptions) { o.ctx = ctx })
 	var capture providerErrorCapture
@@ -4783,7 +4792,7 @@ func LlmCallExecuteContext(ctx context.Context, name string, request LLMRequest,
 // ToolCallExecuteContext runs a managed tool call with cooperative cancellation.
 func ToolCallExecuteContext(ctx context.Context, name string, args json.RawMessage, fn func(context.Context, json.RawMessage) (ToolExecutionResult, error), opts ...ToolCallOption) (ToolExecutionResult, error) {
 	if ctx == nil {
-		return ToolExecutionResult{}, errors.New("context is nil")
+		return ToolExecutionResult{}, errors.New(nilContextMessage)
 	}
 	opts = append(opts[:len(opts):len(opts)], func(o *toolCallOptions) { o.ctx = ctx })
 	var capture providerErrorCapture
@@ -4798,7 +4807,7 @@ func ToolCallExecuteContext(ctx context.Context, name string, args json.RawMessa
 // Cancelling ctx closes the stream and unblocks a cooperative producer read.
 func LlmStreamCallExecuteContext(ctx context.Context, name string, request LLMRequest, fn LLMStreamExecutionFunc, collector CollectorFunc, finalizer FinalizerFunc, opts ...LLMCallOption) (*LlmStream, error) {
 	if ctx == nil {
-		return nil, errors.New("context is nil")
+		return nil, errors.New(nilContextMessage)
 	}
 	opts = append(opts[:len(opts):len(opts)], func(o *llmCallOptions) { o.ctx = ctx })
 	return LlmStreamCallExecute(name, request, fn, collector, finalizer, opts...)

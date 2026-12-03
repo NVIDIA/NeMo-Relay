@@ -67,7 +67,10 @@ describe('error propagation', () => {
   it('an async tool callback rejection is rejected as the thrown object', async () => {
     const thrown = new ToolFailure('async tool boom');
     await assert.rejects(
-      () => toolCallExecuteAsync('node_propagation_async_tool', { x: 1 }, async () => Promise.reject(thrown)),
+      () =>
+        toolCallExecuteAsync('node_propagation_async_tool', { x: 1 }, async () => {
+          throw thrown;
+        }),
       same(thrown),
     );
   });
@@ -99,7 +102,9 @@ describe('error propagation', () => {
 
   it('a primitive rejection is rejected as that primitive', async () => {
     await assert.rejects(
+      // SONAR_IGNORE_START: primitive rejection identity is the behavior under test.
       () => llmCallExecuteAsync('node_propagation_primitive', makeNative(), async () => Promise.reject(42)),
+      // SONAR_IGNORE_END
       same(42),
     );
   });
@@ -162,7 +167,9 @@ describe('error propagation', () => {
           yield { token: 'first' };
           await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
         } finally {
+          // SONAR_IGNORE_START: deliberately fail iterator cleanup to test aggregated errors.
           throw cleanupFailure;
+          // SONAR_IGNORE_END
         }
       },
       undefined,

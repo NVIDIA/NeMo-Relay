@@ -1937,29 +1937,21 @@ func TestLLMApplicationExecutionContext(t *testing.T) {
 				return next(request)
 			})
 			if streaming {
-				if err := RegisterLlmStreamExecutionIntercept("go-application", 1, callback.AsStream()); err != nil {
-					t.Fatal(err)
-				}
+				requireNoError(t, RegisterLlmStreamExecutionIntercept("go-application", 1, callback.AsStream()))
 				defer DeregisterLlmStreamExecutionIntercept("go-application")
 			} else {
-				if err := RegisterLlmExecutionIntercept("go-application", 1, callback); err != nil {
-					t.Fatal(err)
-				}
+				requireNoError(t, RegisterLlmExecutionIntercept("go-application", 1, callback))
 				defer DeregisterLlmExecutionIntercept("go-application")
 			}
 			option := WithLLMApplicationExecutionContext(&LLMApplicationExecutionContext{Data: map[string]json.RawMessage{"review": json.RawMessage(`"application"`)}})
 			provider := LLMExecutionFunc(func(json.RawMessage) (json.RawMessage, error) { return json.RawMessage(`{"ok":true}`), nil })
 			if streaming {
 				stream, err := LlmStreamCallExecute("context", requestForTest(makeRequest()), provider.AsStream(), nil, nil, option)
-				if err != nil {
-					t.Fatal(err)
-				}
+				requireNoError(t, err)
 				if _, err := stream.Next(); err != nil {
 					t.Fatal(err)
 				}
-				if err := stream.Close(); err != nil {
-					t.Fatal(err)
-				}
+				requireNoError(t, stream.Close())
 			} else {
 				if _, err := LlmCallExecute("context", requestForTest(makeRequest()), provider, option); err != nil {
 					t.Fatal(err)

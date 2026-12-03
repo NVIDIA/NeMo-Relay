@@ -87,6 +87,7 @@ describe('promise callback cancellation', () => {
         async *[Symbol.asyncIterator]() {
           try {
             await abortedThen(signal, started);
+            yield* [];
           } finally {
             cleanedUp = true;
           }
@@ -107,23 +108,23 @@ describe('promise callback cancellation', () => {
   });
 });
 
-describe('failure description', () => {
-  function rejectionOf(thrown) {
-    const rejected = Promise.withResolvers();
-    const wrapper = factories.promise(
-      () => {
-        throw thrown;
-      },
-      rejectSettle('resolve'),
-      (_callId, exception, message, exceptionType) => rejected.resolve({ exception, message, exceptionType }),
-      rejectSettle('streamPush'),
-      rejectSettle('streamEnd'),
-      rejectSettle('next'),
-    );
-    invoke(wrapper, 1);
-    return rejected.promise;
-  }
+function rejectionOf(thrown) {
+  const rejected = Promise.withResolvers();
+  const wrapper = factories.promise(
+    () => {
+      throw thrown;
+    },
+    rejectSettle('resolve'),
+    (_callId, exception, message, exceptionType) => rejected.resolve({ exception, message, exceptionType }),
+    rejectSettle('streamPush'),
+    rejectSettle('streamEnd'),
+    rejectSettle('next'),
+  );
+  invoke(wrapper, 1);
+  return rejected.promise;
+}
 
+describe('failure description', () => {
   it('uses the error name when the message cannot be read', async () => {
     const thrown = new Error('hidden');
     Object.defineProperties(thrown, {
@@ -198,16 +199,16 @@ describe('fork publication selection', { timeout: 3000 }, () => {
   }
 });
 
-describe('callback context boundary', () => {
-  function scopedResult(scope) {
-    assert.equal(factories.setCallbackScope(scope, null, true), true);
-    return {
-      get marker() {
-        return factories.callbackScope()?.marker;
-      },
-    };
-  }
+function scopedResult(scope) {
+  assert.equal(factories.setCallbackScope(scope, null, true), true);
+  return {
+    get marker() {
+      return factories.callbackScope()?.marker;
+    },
+  };
+}
 
+describe('callback context boundary', () => {
   it('encodes a synchronous finalizer result inside the callback context', () => {
     const envelope = factories.finalizer(() => scopedResult({ marker: 'sync finalizer' }))(
       () => assert.fail('direct settlement must not call complete'),
@@ -235,10 +236,12 @@ describe('callback context boundary', () => {
     const value = await factories.withCallbackScope(
       { marker: 'thenable' },
       () => ({
+        // SONAR_IGNORE_START: this test explicitly verifies adoption of a custom thenable.
         then(resolve) {
           observed.resolve(factories.callbackScope()?.marker);
           resolve('settled');
         },
+        // SONAR_IGNORE_END
       }),
       null,
       false,

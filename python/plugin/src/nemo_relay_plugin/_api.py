@@ -352,6 +352,21 @@ def _llm_context_number_size(number: int | float) -> int:
     return len(mantissa) + 1 + len(str(exponent)) + int(exponent >= 0)
 
 
+def _llm_context_scalar_size(child: Any) -> int:
+    if isinstance(child, (int, float)):
+        try:
+            finite = math.isfinite(child)
+        except OverflowError:
+            finite = False
+        if not finite:
+            raise WorkerSdkError("LLM execution context contains an out-of-range number")
+        return _llm_context_number_size(child)
+    try:
+        return len(json.dumps(child, ensure_ascii=False).encode("utf-8"))
+    except UnicodeEncodeError as error:
+        raise WorkerSdkError("LLM execution context contains an unpaired UTF-16 surrogate") from error
+
+
 def _llm_application_execution_context(invocation: Any) -> LlmApplicationExecutionContext | None:
     if not invocation.HasField("execution_context"):
         return None
@@ -382,19 +397,8 @@ def _llm_application_execution_context(invocation: Any) -> LlmApplicationExecuti
             size = 4
         elif isinstance(child, bool):
             size = 4 if child else 5
-        elif isinstance(child, (int, float)):
-            try:
-                finite = math.isfinite(child)
-            except OverflowError:
-                finite = False
-            if not finite:
-                raise WorkerSdkError("LLM execution context contains an out-of-range number")
-            size = _llm_context_number_size(child)
-        elif isinstance(child, str):
-            try:
-                size = len(json.dumps(child, ensure_ascii=False).encode("utf-8"))
-            except UnicodeEncodeError as error:
-                raise WorkerSdkError("LLM execution context contains an unpaired UTF-16 surrogate") from error
+        else:
+            size = _llm_context_scalar_size(child)
         remaining_bytes -= size
         if remaining_bytes < 0:
             raise WorkerSdkError("LLM execution context exceeds 16384 serialized bytes")
@@ -1044,6 +1048,51 @@ def _validate_application_execution_context(value: object) -> ApplicationExecuti
             raise WorkerSdkError("invalid application execution context") from error
         return str.__str__(text)
 
+    def snapshot_integer(item: int) -> int:
+        if (int.bit_length(item) + 3) // 4 > remaining_bytes:
+            raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
+        number = int.__int__(item)
+        try:
+            charge(len(str(number)))
+        except (ValueError, OverflowError) as error:
+            raise WorkerSdkError("invalid application execution context") from error
+        return number
+
+    def snapshot_float(item: Any) -> float:
+        number = float.__float__(item)
+        if not math.isfinite(number):
+            raise WorkerSdkError("invalid application execution context")
+        # Both serializers use shortest-roundtrip digits. Rust uses fixed
+        # notation at exponent -5 and unpadded scientific exponents elsewhere.
+        text = repr(number)
+        if "e" in text:
+            mantissa, exponent_text = text.split("e")
+            exponent = int(exponent_text)
+            if exponent == -5:
+                sign = "-" if mantissa.startswith("-") else ""
+                digits = mantissa.lstrip("-").replace(".", "")
+                text = sign + "0.0000" + digits
+            else:
+                text = f"{mantissa}e{exponent:+d}"
+        charge(len(text))
+        return number
+
+    def snapshot_container(item: dict | list, depth: int) -> Any:
+        if isinstance(item, dict):
+            result = {}
+            for index, (key, child) in enumerate(item.items()):
+                if not isinstance(key, str):
+                    raise WorkerSdkError("invalid application execution context")
+                charge(1 + (index > 0))
+                key = encoded_string(key)
+                result[key] = snapshot(child, depth)
+            return result
+        result_list = []
+        for index, child in enumerate(item):
+            charge(index > 0)
+            result_list.append(snapshot(child, depth))
+        return result_list
+
     def snapshot(item: object, parent_depth: int) -> Any:
         if isinstance(item, (dict, list)):
             depth = parent_depth + 1
@@ -1052,20 +1101,7 @@ def _validate_application_execution_context(value: object) -> ApplicationExecuti
             charge(2)
             if len(item) > remaining_bytes + 1:
                 raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
-            if isinstance(item, dict):
-                result = {}
-                for index, (key, child) in enumerate(item.items()):
-                    if not isinstance(key, str):
-                        raise WorkerSdkError("invalid application execution context")
-                    charge(1 + (index > 0))
-                    key = encoded_string(key)
-                    result[key] = snapshot(child, depth)
-                return result
-            result_list = []
-            for index, child in enumerate(item):
-                charge(index > 0)
-                result_list.append(snapshot(child, depth))
-            return result_list
+            return snapshot_container(item, depth)
         if isinstance(item, str):
             return encoded_string(item)
         if item is None:
@@ -1075,32 +1111,9 @@ def _validate_application_execution_context(value: object) -> ApplicationExecuti
             charge(4 if item else 5)
             return item
         if isinstance(item, int):
-            if (int.bit_length(item) + 3) // 4 > remaining_bytes:
-                raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
-            number = int.__int__(item)
-            try:
-                charge(len(str(number)))
-            except (ValueError, OverflowError) as error:
-                raise WorkerSdkError("invalid application execution context") from error
-            return number
+            return snapshot_integer(item)
         if isinstance(item, float):
-            number = float.__float__(item)
-            if not math.isfinite(number):
-                raise WorkerSdkError("invalid application execution context")
-            # Both serializers use shortest-roundtrip digits. Rust uses fixed
-            # notation at exponent -5 and unpadded scientific exponents elsewhere.
-            text = repr(number)
-            if "e" in text:
-                mantissa, exponent_text = text.split("e")
-                exponent = int(exponent_text)
-                if exponent == -5:
-                    sign = "-" if mantissa.startswith("-") else ""
-                    digits = mantissa.lstrip("-").replace(".", "")
-                    text = sign + "0.0000" + digits
-                else:
-                    text = f"{mantissa}e{exponent:+d}"
-            charge(len(text))
-            return number
+            return snapshot_float(item)
         raise WorkerSdkError("invalid application execution context")
 
     if not isinstance(value, dict):

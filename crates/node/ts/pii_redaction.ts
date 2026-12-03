@@ -3,10 +3,12 @@
 
 export type { ConfigDiagnostic, ConfigReport } from '../binding.js';
 
+type ConfigPolicyAction = 'ignore' | 'warn' | 'error' | (string & {});
+
 export interface ConfigPolicy {
-  unknown_component?: 'ignore' | 'warn' | 'error' | (string & {});
-  unknown_field?: 'ignore' | 'warn' | 'error' | (string & {});
-  unsupported_value?: 'ignore' | 'warn' | 'error' | (string & {});
+  unknown_component?: ConfigPolicyAction;
+  unknown_field?: ConfigPolicyAction;
+  unsupported_value?: ConfigPolicyAction;
 }
 
 export interface BuiltinConfig {

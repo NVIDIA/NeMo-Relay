@@ -64,7 +64,7 @@ func TestRequestSanitizerCodecNormalizesNilFields(t *testing.T) {
 		defer DeregisterSubscriber("nil-codec-fields")
 		codec, err := NewCustomCodec(&CodecFunc{
 			Decode: func(_, _ json.RawMessage) (json.RawMessage, error) { return json.RawMessage(`{"messages":[]}`), nil },
-			Encode: func(_ json.RawMessage, _ json.RawMessage, content json.RawMessage) (json.RawMessage, error) {
+			Encode: func(_, _ json.RawMessage, content json.RawMessage) (json.RawMessage, error) {
 				return content, nil
 			},
 		}, nil)

@@ -125,6 +125,7 @@ function loadIndexForTest({
   return { exports: module.exports, calls };
 }
 
+/** @type {Array<[string, string, string, object?]>} */
 const TUPLES = [
   ['android', 'arm64', 'android-arm64'],
   ['android', 'arm', 'android-arm-eabi'],
@@ -273,7 +274,7 @@ describe('index.js loader', () => {
         }),
       {
         message: new RegExp(
-          `failed to load 'nemo-relay-node-linux-x64-gnu'.*version mismatch, expected ${RegExp.escape(PACKAGE_VERSION)} but got 0\\.0\\.1`,
+          String.raw`failed to load 'nemo-relay-node-linux-x64-gnu'.*version mismatch, expected ${RegExp.escape(PACKAGE_VERSION)} but got 0\.0\.1`,
         ),
       },
     );
@@ -297,6 +298,7 @@ describe('index.js loader', () => {
   });
 
   it('reports when no compatible native package is published', () => {
+    /** @type {Array<[string, string, object?]>} */
     const cases = [
       ['linux', 'ppc64'],
       ['linux', 'mips'],
@@ -313,11 +315,13 @@ describe('index.js loader', () => {
   });
 
   it('names the missing published package and makes it the immediate cause', () => {
-    for (const [platform, arch, tuple, extra] of [
+    /** @type {Array<[string, string, string, object]>} */
+    const cases = [
       ['linux', 'x64', 'linux-x64-gnu', { lddFile: 'glibc' }],
       ['linux', 'x64', 'linux-x64-musl', { lddFile: 'musl libc' }],
       ['darwin', 'arm64', 'darwin-arm64', {}],
-    ]) {
+    ];
+    for (const [platform, arch, tuple, extra] of cases) {
       const specifier = `${PACKAGE}-${tuple}`;
       assert.throws(
         () => loadIndexForTest({ platform, arch, ...extra }),

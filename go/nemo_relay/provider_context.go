@@ -13,7 +13,9 @@ import (
 // Keep provider hooks separate from the cancellation signal. GC cleanup owns
 // the signal, but must not keep hooks that can refer back to the stream alive.
 type providerContext struct {
+	// SONAR_IGNORE_START: These context implementations forward values while controlling cancellation and GC ownership.
 	context.Context
+	// SONAR_IGNORE_END
 	signal      *providerSignal
 	hooks       *providerHooks
 	deadline    time.Time
@@ -31,7 +33,9 @@ type providerHooks struct {
 // the cause carrier. Children use AfterFunc instead, keeping GC cleanup free
 // of callbacks that can retain the managed stream.
 type providerSignal struct {
+	// SONAR_IGNORE_START: These context implementations forward values while controlling cancellation and GC ownership.
 	context.Context
+	// SONAR_IGNORE_END
 	done chan struct{}
 	once sync.Once
 	err  error
@@ -47,7 +51,9 @@ func (signal *providerSignal) Err() error {
 }
 
 func newProviderContext(parent context.Context) (context.Context, context.CancelFunc) {
+	// SONAR_IGNORE_START: The detached cause carrier avoids parent-to-stream retention; returned cleanup owns cancelCause.
 	carrier, cancelCause := context.WithCancelCause(context.Background())
+	// SONAR_IGNORE_END
 	signal := &providerSignal{Context: carrier, done: make(chan struct{})}
 	hooks := &providerHooks{callbacks: make(map[uint64]func())}
 	ref := weak.Make(hooks)

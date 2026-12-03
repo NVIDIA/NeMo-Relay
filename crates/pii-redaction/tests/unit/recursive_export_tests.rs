@@ -173,68 +173,8 @@ async fn recursive_selectors_reach_atif_and_otlp_without_changing_execution() {
         }
         assert!(canonical.contains("keep@example.com"));
         let trajectory = atif.export().unwrap();
-        let calls: Vec<_> = trajectory
-            .steps
-            .iter()
-            .flat_map(|s| s.tool_calls.iter().flatten())
-            .collect();
-        let observations: Vec<_> = trajectory
-            .steps
-            .iter()
-            .flat_map(|s| s.observation.iter().flat_map(|o| &o.results))
-            .collect();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(
-            calls
-                .iter()
-                .map(|c| c.tool_call_id.as_str())
-                .collect::<Vec<_>>(),
-            ["call-A", "call-B"]
-        );
-        assert_eq!(
-            observations
-                .iter()
-                .map(|o| o.source_call_id.as_deref().unwrap())
-                .collect::<Vec<_>>(),
-            ["call-B", "call-A"]
-        );
-        for call in &calls {
-            assert_eq!(call.arguments["note"], "keep@example.com");
-            if enabled {
-                assert_eq!(call.arguments["email"], "[REDACTED]");
-                assert_eq!(call.arguments["nested"]["email"], "[REDACTED]");
-            }
-        }
-        for observation in &observations {
-            let extra = observation.extra.as_ref().unwrap();
-            assert_eq!(extra["tool_result"]["note"], "keep@example.com");
-            assert_eq!(extra["tool_result_annotation"]["note"], "keep@example.com");
-            if enabled {
-                assert_eq!(extra["tool_result"]["email"], "[REDACTED]");
-                assert_eq!(
-                    extra["tool_result"]["rows"][0]["contact"]["email"],
-                    "[REDACTED]"
-                );
-                assert_eq!(
-                    extra["tool_result_annotation"]["contact"]["email"],
-                    "[REDACTED]"
-                );
-            }
-        }
-        let atif_json = serde_json::to_string(&trajectory).unwrap();
-        if enabled {
-            for secret in selected {
-                assert!(!atif_json.contains(secret), "ATIF: {secret}");
-            }
-        } else {
-            for secret in [
-                "arg-a@example.com",
-                "result-a@example.com",
-                "annotation-a@example.com",
-            ] {
-                assert!(atif_json.contains(secret), "ATIF control omitted {secret}");
-            }
-        }
+        let (call_count, observation_count) =
+            assert_recursive_trajectory(&trajectory, enabled, &selected);
         for (name, id_key, subscriber, receiver) in exporters {
             subscriber.force_flush().unwrap();
             subscriber.deregister(name).unwrap();
@@ -242,100 +182,191 @@ async fn recursive_selectors_reach_atif_and_otlp_without_changing_execution() {
             let request = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
             assert_eq!(request.path, "/v1/traces");
             let trace = ExportTraceServiceRequest::decode(request.body.as_slice()).unwrap();
-            let spans: Vec<_> = trace
-                .resource_spans
-                .iter()
-                .flat_map(|r| &r.scope_spans)
-                .flat_map(|s| &s.spans)
-                .collect();
-            let tools: Vec<_> = spans
-                .iter()
-                .filter(|s| s.attributes.iter().any(|a| a.key == id_key))
-                .collect();
-            assert_eq!(tools.len(), 2, "{name}");
-            for id in ["call-A", "call-B"] {
-                assert_eq!(
-                    tools
-                        .iter()
-                        .filter(|s| s.attributes.iter().any(|a| a.key == id_key
-                            && matches!(
-                                a.value.as_ref().and_then(|value| value.value.as_ref()),
-                                Some(OtlpValue::StringValue(value)) if value == id
-                            )))
-                        .count(),
-                    1,
-                    "{name}: {id}"
-                );
-            }
-            assert_ne!(tools[0].span_id, tools[1].span_id);
-            for tool in &tools {
-                let string_attr = |key: &str| {
-                    tool.attributes.iter().find(|a| a.key == key).and_then(|a| {
-                        match a.value.as_ref()?.value.as_ref()? {
-                            OtlpValue::StringValue(value) => Some(value.as_str()),
-                            _ => None,
-                        }
-                    })
-                };
-                if name == "recursive-export-genai" {
-                    let result: Json =
-                        serde_json::from_str(string_attr("gen_ai.tool.call.result").unwrap())
-                            .unwrap();
-                    assert_eq!(result["note"], "keep@example.com");
-                    if enabled {
-                        assert_eq!(result["email"], "[REDACTED]");
-                        assert_eq!(result["rows"][0]["contact"]["email"], "[REDACTED]");
-                    }
-                } else {
-                    assert_eq!(
-                        string_attr("nemo_relay.end.output.note"),
-                        Some("keep@example.com")
-                    );
-                    let annotation: Json = serde_json::from_str(
-                        string_attr("nemo_relay.tool.result.annotation").unwrap(),
-                    )
-                    .unwrap();
-                    assert_eq!(annotation["note"], "keep@example.com");
-                    if enabled {
-                        assert_eq!(
-                            string_attr("nemo_relay.end.output.email"),
-                            Some("[REDACTED]")
-                        );
-                        assert_eq!(annotation["contact"]["email"], "[REDACTED]");
-                    }
-                }
-            }
-            let wire = format!("{trace:?}");
-            assert!(
-                wire.contains("keep@example.com"),
-                "{name}: unselected value omitted"
-            );
-            if enabled {
-                assert!(wire.contains("[REDACTED]"), "{name}");
-                for secret in selected {
-                    assert!(!wire.contains(secret), "{name}: {secret}");
-                }
-            } else {
-                for secret in ["arg-a@example.com", "result-a@example.com"] {
-                    assert!(wire.contains(secret), "{name}: control omitted {secret}");
-                }
-            }
+            let (span_count, tool_count) =
+                assert_recursive_trace(&trace, name, id_key, enabled, &selected);
             println!(
                 "EXPORT_SMOKE enabled={enabled} projection={name} spans={} tool_spans={} bytes={}",
-                spans.len(),
-                tools.len(),
+                span_count,
+                tool_count,
                 request.body.len()
             );
         }
         println!(
             "EXPORT_SMOKE enabled={enabled} ATIF_calls={} ATIF_observations={} selected_values={} canonical_events={}",
-            calls.len(),
-            observations.len(),
+            call_count,
+            observation_count,
             selected.len(),
             events.len()
         );
         deregister_subscriber("recursive-export-events").unwrap();
         deregister_subscriber("recursive-export-atif").unwrap();
         test_close_plugin_host().unwrap();
+    }
+}
+
+fn assert_recursive_trajectory(
+    trajectory: &nemo_relay_observability::atif::AtifTrajectory,
+    enabled: bool,
+    selected: &[&str],
+) -> (usize, usize) {
+    let calls: Vec<_> = trajectory
+        .steps
+        .iter()
+        .flat_map(|s| s.tool_calls.iter().flatten())
+        .collect();
+    let observations: Vec<_> = trajectory
+        .steps
+        .iter()
+        .flat_map(|s| s.observation.iter().flat_map(|o| &o.results))
+        .collect();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(
+        calls
+            .iter()
+            .map(|c| c.tool_call_id.as_str())
+            .collect::<Vec<_>>(),
+        ["call-A", "call-B"]
+    );
+    assert_eq!(
+        observations
+            .iter()
+            .map(|o| o.source_call_id.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        ["call-B", "call-A"]
+    );
+    for call in &calls {
+        assert_eq!(call.arguments["note"], "keep@example.com");
+        if enabled {
+            assert_eq!(call.arguments["email"], "[REDACTED]");
+            assert_eq!(call.arguments["nested"]["email"], "[REDACTED]");
+        }
+    }
+    for observation in &observations {
+        assert_recursive_observation(observation.extra.as_ref().unwrap(), enabled);
+    }
+    let atif_json = serde_json::to_string(trajectory).unwrap();
+    if enabled {
+        for &secret in selected {
+            assert!(!atif_json.contains(secret), "ATIF: {secret}");
+        }
+    } else {
+        for secret in [
+            "arg-a@example.com",
+            "result-a@example.com",
+            "annotation-a@example.com",
+        ] {
+            assert!(atif_json.contains(secret), "ATIF control omitted {secret}");
+        }
+    }
+    (calls.len(), observations.len())
+}
+
+fn assert_recursive_trace(
+    trace: &ExportTraceServiceRequest,
+    name: &str,
+    id_key: &str,
+    enabled: bool,
+    selected: &[&str],
+) -> (usize, usize) {
+    let spans: Vec<_> = trace
+        .resource_spans
+        .iter()
+        .flat_map(|r| &r.scope_spans)
+        .flat_map(|s| &s.spans)
+        .collect();
+    let tools: Vec<_> = spans
+        .iter()
+        .filter(|s| s.attributes.iter().any(|a| a.key == id_key))
+        .collect();
+    assert_eq!(tools.len(), 2, "{name}");
+    for id in ["call-A", "call-B"] {
+        assert_eq!(
+            tools
+                .iter()
+                .filter(|s| s.attributes.iter().any(|a| a.key == id_key
+                    && matches!(
+                        a.value.as_ref().and_then(|value| value.value.as_ref()),
+                        Some(OtlpValue::StringValue(value)) if value == id
+                    )))
+                .count(),
+            1,
+            "{name}: {id}"
+        );
+    }
+    assert_ne!(tools[0].span_id, tools[1].span_id);
+    for tool in &tools {
+        assert_recursive_tool_span(tool, name, enabled);
+    }
+    let wire = format!("{trace:?}");
+    assert!(
+        wire.contains("keep@example.com"),
+        "{name}: unselected value omitted"
+    );
+    if enabled {
+        assert!(wire.contains("[REDACTED]"), "{name}");
+        for &secret in selected {
+            assert!(!wire.contains(secret), "{name}: {secret}");
+        }
+    } else {
+        for secret in ["arg-a@example.com", "result-a@example.com"] {
+            assert!(wire.contains(secret), "{name}: control omitted {secret}");
+        }
+    }
+    (spans.len(), tools.len())
+}
+
+fn assert_recursive_tool_span(
+    tool: &opentelemetry_proto::tonic::trace::v1::Span,
+    name: &str,
+    enabled: bool,
+) {
+    let string_attr = |key: &str| {
+        tool.attributes.iter().find(|a| a.key == key).and_then(|a| {
+            match a.value.as_ref()?.value.as_ref()? {
+                OtlpValue::StringValue(value) => Some(value.as_str()),
+                _ => None,
+            }
+        })
+    };
+    if name == "recursive-export-genai" {
+        let result: Json =
+            serde_json::from_str(string_attr("gen_ai.tool.call.result").unwrap()).unwrap();
+        assert_eq!(result["note"], "keep@example.com");
+        if enabled {
+            assert_eq!(result["email"], "[REDACTED]");
+            assert_eq!(result["rows"][0]["contact"]["email"], "[REDACTED]");
+        }
+    } else {
+        assert_eq!(
+            string_attr("nemo_relay.end.output.note"),
+            Some("keep@example.com")
+        );
+        let annotation: Json =
+            serde_json::from_str(string_attr("nemo_relay.tool.result.annotation").unwrap())
+                .unwrap();
+        assert_eq!(annotation["note"], "keep@example.com");
+        if enabled {
+            assert_eq!(
+                string_attr("nemo_relay.end.output.email"),
+                Some("[REDACTED]")
+            );
+            assert_eq!(annotation["contact"]["email"], "[REDACTED]");
+        }
+    }
+}
+
+fn assert_recursive_observation(extra: &Json, enabled: bool) {
+    assert_eq!(extra["tool_result"]["note"], "keep@example.com");
+    assert_eq!(extra["tool_result_annotation"]["note"], "keep@example.com");
+    if enabled {
+        assert_eq!(extra["tool_result"]["email"], "[REDACTED]");
+        assert_eq!(
+            extra["tool_result"]["rows"][0]["contact"]["email"],
+            "[REDACTED]"
+        );
+        assert_eq!(
+            extra["tool_result_annotation"]["contact"]["email"],
+            "[REDACTED]"
+        );
     }
 }

@@ -120,36 +120,7 @@ func TestCapturingProviderSourcesDoNotRootManagedStream(t *testing.T) {
 			} else {
 				name += "-unstarted"
 			}
-			t.Run(name, func(t *testing.T) {
-				parent, cancel := context.WithCancel(context.Background())
-				defer cancel()
-				var closed atomic.Int32
-				ref, providerContext, ids := abandonedCapturingSource(t, parent, read, intercepted, &closed)
-				deadline := time.Now().Add(5 * time.Second)
-				for time.Now().Before(deadline) {
-					runtime.GC()
-					if !streamStillReachable(ref) && providerContext.Err() != nil && streamTokensReleased(ids) {
-						break
-					}
-					time.Sleep(10 * time.Millisecond)
-				}
-				if streamStillReachable(ref) {
-					t.Fatal("provider callback retained its abandoned managed stream")
-				}
-				if providerContext.Err() != context.Canceled {
-					t.Fatalf("provider context was not cancelled: %v", providerContext.Err())
-				}
-				if !streamTokensReleased(ids) {
-					t.Fatal("native callback state was not released")
-				}
-				if parent.Err() != nil {
-					t.Fatalf("parent was cancelled: %v", parent.Err())
-				}
-				if closed.Load() > 1 {
-					t.Fatalf("provider closed %d times", closed.Load())
-				}
-				runtime.KeepAlive(parent)
-			})
+			t.Run(name, func(t *testing.T) { testCapturingProviderSourceOwnership(t, intercepted, read) })
 		}
 	}
 }
@@ -259,39 +230,74 @@ func TestBlockedProviderReadDoesNotRetainFactory(t *testing.T) {
 		if intercepted {
 			name = "lazy-interceptor"
 		}
-		t.Run(name, func(t *testing.T) {
-			if intercepted {
-				if err := RegisterLlmStreamExecutionIntercept("blocked-read-lazy", 0, func(request json.RawMessage, _ LLMExecutionContext, next func(json.RawMessage) (LLMStreamSource, error)) (LLMStreamSource, error) {
-					return &lazyOpenSource{request: request, open: next}, nil
-				}); err != nil {
-					t.Fatal(err)
-				}
-				defer DeregisterLlmStreamExecutionIntercept("blocked-read-lazy")
-			}
-			parent, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			ref, providerContext, ids := abandonedStreamWithBlockedRead(t, parent)
-			deadline := time.Now().Add(5 * time.Second)
-			for time.Now().Before(deadline) {
-				runtime.GC()
-				if !streamStillReachable(ref) && providerContext.Err() != nil && streamTokensReleased(ids) {
-					break
-				}
-				time.Sleep(10 * time.Millisecond)
-			}
-			if streamStillReachable(ref) {
-				t.Fatal("blocked read retained the provider factory and its abandoned stream")
-			}
-			if providerContext.Err() != context.Canceled {
-				t.Fatalf("provider context was not cancelled: %v", providerContext.Err())
-			}
-			if !streamTokensReleased(ids) {
-				t.Fatal("native callback tokens were not released after the blocked read ended")
-			}
-			if parent.Err() != nil {
-				t.Fatalf("parent context was cancelled: %v", parent.Err())
-			}
-			runtime.KeepAlive(parent)
-		})
+		t.Run(name, func(t *testing.T) { testBlockedProviderFactoryOwnership(t, intercepted) })
 	}
+}
+
+func testCapturingProviderSourceOwnership(t *testing.T, intercepted, read bool) {
+	t.Helper()
+	parent, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var closed atomic.Int32
+	ref, providerContext, ids := abandonedCapturingSource(t, parent, read, intercepted, &closed)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		runtime.GC()
+		if !streamStillReachable(ref) && providerContext.Err() != nil && streamTokensReleased(ids) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if streamStillReachable(ref) {
+		t.Fatal("provider callback retained its abandoned managed stream")
+	}
+	if providerContext.Err() != context.Canceled {
+		t.Fatalf("provider context was not cancelled: %v", providerContext.Err())
+	}
+	if !streamTokensReleased(ids) {
+		t.Fatal("native callback state was not released")
+	}
+	if parent.Err() != nil {
+		t.Fatalf("parent was cancelled: %v", parent.Err())
+	}
+	if closed.Load() > 1 {
+		t.Fatalf("provider closed %d times", closed.Load())
+	}
+	runtime.KeepAlive(parent)
+}
+
+func testBlockedProviderFactoryOwnership(t *testing.T, intercepted bool) {
+	t.Helper()
+	if intercepted {
+		if err := RegisterLlmStreamExecutionIntercept("blocked-read-lazy", 0, func(request json.RawMessage, _ LLMExecutionContext, next func(json.RawMessage) (LLMStreamSource, error)) (LLMStreamSource, error) {
+			return &lazyOpenSource{request: request, open: next}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		defer DeregisterLlmStreamExecutionIntercept("blocked-read-lazy")
+	}
+	parent, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ref, providerContext, ids := abandonedStreamWithBlockedRead(t, parent)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		runtime.GC()
+		if !streamStillReachable(ref) && providerContext.Err() != nil && streamTokensReleased(ids) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if streamStillReachable(ref) {
+		t.Fatal("blocked read retained the provider factory and its abandoned stream")
+	}
+	if providerContext.Err() != context.Canceled {
+		t.Fatalf("provider context was not cancelled: %v", providerContext.Err())
+	}
+	if !streamTokensReleased(ids) {
+		t.Fatal("native callback tokens were not released after the blocked read ended")
+	}
+	if parent.Err() != nil {
+		t.Fatalf("parent context was cancelled: %v", parent.Err())
+	}
+	runtime.KeepAlive(parent)
 }

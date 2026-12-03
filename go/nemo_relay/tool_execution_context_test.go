@@ -31,43 +31,23 @@ func TestToolExecutionContextRemainsSeparateAcrossMiddlewareAndSubsequentCalls(t
 	context := json.RawMessage(`{"data":{"approval":{"reference":"` + marker + `"}}}`)
 	var eventsMu sync.Mutex
 	var events []json.RawMessage
-	if err := RegisterSubscriber("execution-context-events", func(event Event) {
+	requireNoError(t, RegisterSubscriber("execution-context-events", func(event Event) {
 		if strings.HasPrefix(event.Name(), "execution-context-") {
 			eventsMu.Lock()
 			events = append(events, bytes.Clone(event.JSON()))
 			eventsMu.Unlock()
 		}
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
 	t.Cleanup(func() { _ = DeregisterSubscriber("execution-context-events") })
 
 	var subsequentCalls, businessCalls int
 	var outerInterceptOrder []string
-	if err := RegisterToolExecutionIntercept("execution-context-first", 1,
+	requireNoError(t, RegisterToolExecutionIntercept("execution-context-first", 1,
 		func(ctx ToolExecutionContext, next func(json.RawMessage) (ToolExecutionResult, error)) (ToolExecutionInterceptOutcome, error) {
-			if ctx.ToolName == "execution-context-subsequent" {
-				if ctx.ExecutionContext != nil {
-					return ToolExecutionInterceptOutcome{}, fmt.Errorf("subsequent call inherited execution context")
-				}
-				return toolExecutionOutcome(next(ctx.Args))
-			}
-			if !bytes.Equal(executionContextJSON(ctx.ExecutionContext), context) {
-				return ToolExecutionInterceptOutcome{}, fmt.Errorf("first middleware received wrong context: %v", ctx.ExecutionContext)
-			}
-			if ctx.ToolCallID == nil || *ctx.ToolCallID != "provider-context-call" {
-				return ToolExecutionInterceptOutcome{}, fmt.Errorf("context lost the provider tool call ID")
-			}
-			// This is callback-owned JSON, not a mutable reference to the context
-			// held by the runtime or supplied to the next middleware.
-			ctx.ExecutionContext.Data["approval"][0] = '!'
-			outerInterceptOrder = append(outerInterceptOrder, "first-mutated")
-			return toolExecutionOutcome(next(json.RawMessage(`{"value":2}`)))
-		}); err != nil {
-		t.Fatal(err)
-	}
+			return checkFirstToolContext(ctx, next, context, &outerInterceptOrder)
+		}))
 	t.Cleanup(func() { _ = DeregisterToolExecutionIntercept("execution-context-first") })
-	if err := RegisterToolExecutionIntercept("execution-context-second", 2,
+	requireNoError(t, RegisterToolExecutionIntercept("execution-context-second", 2,
 		func(ctx ToolExecutionContext, next func(json.RawMessage) (ToolExecutionResult, error)) (ToolExecutionInterceptOutcome, error) {
 			if ctx.ToolName == "execution-context-outer" {
 				outerInterceptOrder = append(outerInterceptOrder, "second")
@@ -76,9 +56,7 @@ func TestToolExecutionContextRemainsSeparateAcrossMiddlewareAndSubsequentCalls(t
 				return ToolExecutionInterceptOutcome{}, fmt.Errorf("earlier middleware changed held context: %v", ctx.ExecutionContext)
 			}
 			return toolExecutionOutcome(next(ctx.Args))
-		}); err != nil {
-		t.Fatal(err)
-	}
+		}))
 	t.Cleanup(func() { _ = DeregisterToolExecutionIntercept("execution-context-second") })
 
 	result, err := ToolCallExecute("execution-context-outer", json.RawMessage(`{"value":1}`),
@@ -89,9 +67,7 @@ func TestToolExecutionContextRemainsSeparateAcrossMiddlewareAndSubsequentCalls(t
 			}
 			return ToolExecutionResult{Result: args, Annotation: json.RawMessage(`{"reviewed":true}`)}, nil
 		}, WithToolExecutionContext(context), WithToolCallID("provider-context-call"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireNoError(t, err)
 	if !reflect.DeepEqual(outerInterceptOrder, []string{"first-mutated", "second"}) {
 		t.Fatalf("unexpected outer intercept order: %v", outerInterceptOrder)
 	}
@@ -105,9 +81,7 @@ func TestToolExecutionContextRemainsSeparateAcrossMiddlewareAndSubsequentCalls(t
 	if businessCalls != 1 || subsequentCalls != 1 || string(result.Annotation) != `{"reviewed":true}` {
 		t.Fatalf("unexpected effect counts or annotation: business=%d subsequent=%d result=%+v", businessCalls, subsequentCalls, result)
 	}
-	if err := FlushSubscribers(); err != nil {
-		t.Fatal(err)
-	}
+	requireNoError(t, FlushSubscribers())
 	eventsMu.Lock()
 	defer eventsMu.Unlock()
 	if len(events) == 0 {
@@ -462,57 +436,7 @@ func TestApplicationContextBudgetPreservesRawNumbers(test *testing.T) {
 
 func TestApplicationContextAndCancellationCompose(test *testing.T) {
 	for _, cancelDuringExecution := range []bool{false, true} {
-		test.Run(fmt.Sprintf("cancel=%t", cancelDuringExecution), func(test *testing.T) {
-			requestContext, cancelRequest := context.WithCancel(context.Background())
-			defer cancelRequest()
-			applicationContext := ApplicationExecutionContext{Data: map[string]json.RawMessage{
-				"decision": json.RawMessage(`"reviewed"`),
-			}}
-			middlewareCalls, implementationCalls := 0, 0
-			name := fmt.Sprintf("application-context-cancellation-%t", cancelDuringExecution)
-			if failure := RegisterToolExecutionIntercept(name, 1,
-				func(invocation ToolExecutionContext, next func(json.RawMessage) (ToolExecutionResult, error)) (ToolExecutionInterceptOutcome, error) {
-					middlewareCalls++
-					if invocation.ExecutionContext == nil || string(invocation.ExecutionContext.Data["decision"]) != `"reviewed"` {
-						return ToolExecutionInterceptOutcome{}, fmt.Errorf("application context did not reach middleware")
-					}
-					if string(invocation.Args) != `{"value":1}` {
-						return ToolExecutionInterceptOutcome{}, fmt.Errorf("application context changed tool arguments")
-					}
-					return toolExecutionOutcome(next(invocation.Args))
-				}); failure != nil {
-				test.Fatal(failure)
-			}
-			test.Cleanup(func() { _ = DeregisterToolExecutionIntercept(name) })
-			result, failure := ToolCallExecuteContext(requestContext, name, json.RawMessage(`{"value":1}`),
-				func(executionContext context.Context, arguments json.RawMessage) (ToolExecutionResult, error) {
-					implementationCalls++
-					if cancelDuringExecution {
-						cancelRequest()
-						<-executionContext.Done()
-						return ToolExecutionResult{}, executionContext.Err()
-					}
-					return ToolExecutionResult{Result: arguments}, nil
-				}, WithApplicationExecutionContext(&applicationContext))
-			if cancelDuringExecution {
-				if !errors.Is(failure, context.Canceled) {
-					test.Fatalf("cancellation was lost: %v", failure)
-				}
-			} else if failure != nil || string(result.Result) != `{"value":1}` {
-				test.Fatalf("valid context/cancellation composition failed: %s %v", result.Result, failure)
-			}
-			if middlewareCalls != 1 || implementationCalls != 1 {
-				test.Fatalf("unexpected execution counts: %d/%d", middlewareCalls, implementationCalls)
-			}
-			recovered, failure := ToolCallExecute(name+"-recovery", json.RawMessage(`{"value":1}`),
-				func(arguments json.RawMessage) (ToolExecutionResult, error) {
-					implementationCalls++
-					return ToolExecutionResult{Result: arguments}, nil
-				}, WithApplicationExecutionContext(&applicationContext))
-			if failure != nil || string(recovered.Result) != `{"value":1}` || middlewareCalls != 2 || implementationCalls != 2 {
-				test.Fatalf("valid recovery failed: %s %v, calls=%d/%d", recovered.Result, failure, middlewareCalls, implementationCalls)
-			}
-		})
+		test.Run(fmt.Sprintf("cancel=%t", cancelDuringExecution), func(test *testing.T) { testApplicationContextCancellation(test, cancelDuringExecution) })
 	}
 }
 
@@ -520,7 +444,7 @@ func TestToolExecutionContextDoesNotInheritContextDuringNestedCalls(test *testin
 	supplied := json.RawMessage(`{"data":{"marker":"outer-only"}}`)
 	outerIntercepts, innerIntercepts, outerCalls, innerCalls := 0, 0, 0, 0
 	name := "execution-context-nested-isolation"
-	if failure := RegisterToolExecutionIntercept(name, 1,
+	requireNoError(test, RegisterToolExecutionIntercept(name, 1,
 		func(invocation ToolExecutionContext, next func(json.RawMessage) (ToolExecutionResult, error)) (ToolExecutionInterceptOutcome, error) {
 			switch invocation.ToolName {
 			case "execution-context-nested-outer":
@@ -543,9 +467,7 @@ func TestToolExecutionContextDoesNotInheritContextDuringNestedCalls(test *testin
 				}
 			}
 			return toolExecutionOutcome(next(invocation.Args))
-		}); failure != nil {
-		test.Fatal(failure)
-	}
+		}))
 	test.Cleanup(func() { _ = DeregisterToolExecutionIntercept(name) })
 	result, failure := ToolCallExecute("execution-context-nested-outer", json.RawMessage(`{"outer":true}`),
 		func(arguments json.RawMessage) (ToolExecutionResult, error) {
@@ -563,9 +485,7 @@ func TestToolExecutionContextDoesNotInheritContextDuringNestedCalls(test *testin
 			}
 			return ToolExecutionResult{Result: arguments}, nil
 		}, WithToolExecutionContext(supplied))
-	if failure != nil {
-		test.Fatal(failure)
-	}
+	requireNoError(test, failure)
 	if string(result.Result) != `{"outer":true}` || outerIntercepts != 1 || innerIntercepts != 1 || outerCalls != 1 || innerCalls != 1 {
 		test.Fatalf("unexpected nested execution: result=%s outer intercepts/calls=%d/%d inner intercepts/calls=%d/%d", result.Result, outerIntercepts, outerCalls, innerIntercepts, innerCalls)
 	}
@@ -623,63 +543,14 @@ func TestApplicationContextTypedKeysRequireValidUTF8(test *testing.T) {
 
 func TestApplicationContextDuplicateKeysUseRetainedValueBudget(test *testing.T) {
 	oversized := `"` + strings.Repeat(`\u20ac`, 5_500) + `"`
-	for _, scenario := range []struct {
-		name     string
-		object   string
-		accepted bool
-	}{
+	for _, scenario := range []contextDuplicateScenario{
 		{"overwritten-string", `{"x":` + oversized + `,"x":null}`, true},
 		{"retained-string", `{"x":null,"x":` + oversized + `}`, false},
 		{"overwritten-object", `{"x":{"child":` + oversized + `},"x":null}`, true},
 		{"equivalent-escaped-key", `{"\u0078":` + oversized + `,"x":null}`, true},
 	} {
 		for _, typed := range []bool{false, true} {
-			test.Run(fmt.Sprintf("%s/typed=%t", scenario.name, typed), func(test *testing.T) {
-				interceptCalls, toolCalls := 0, 0
-				name := "execution-context-duplicate-budget"
-				if failure := RegisterToolExecutionIntercept(name, 1,
-					func(invocation ToolExecutionContext, next func(json.RawMessage) (ToolExecutionResult, error)) (ToolExecutionInterceptOutcome, error) {
-						interceptCalls++
-						if invocation.ExecutionContext == nil {
-							return ToolExecutionInterceptOutcome{}, fmt.Errorf("missing execution context")
-						}
-						observed := invocation.ExecutionContext.Data["x"]
-						if typed {
-							var retained map[string]json.RawMessage
-							if failure := json.Unmarshal(invocation.ExecutionContext.Data["nested"], &retained); failure != nil || len(retained) != 1 {
-								return ToolExecutionInterceptOutcome{}, fmt.Errorf("invalid retained object: %v", failure)
-							}
-							observed = retained["x"]
-						}
-						if string(observed) != "null" {
-							return ToolExecutionInterceptOutcome{}, fmt.Errorf("middleware did not receive retained null: %s", observed)
-						}
-						return toolExecutionOutcome(next(invocation.Args))
-					}); failure != nil {
-					test.Fatal(failure)
-				}
-				test.Cleanup(func() { _ = DeregisterToolExecutionIntercept(name) })
-				var option ToolCallOption
-				if typed {
-					context := ApplicationExecutionContext{Data: map[string]json.RawMessage{"nested": json.RawMessage(scenario.object)}}
-					option = WithApplicationExecutionContext(&context)
-				} else {
-					option = WithToolExecutionContext(json.RawMessage(`{"data":` + scenario.object + `}`))
-				}
-				result, failure := ToolCallExecute(name, json.RawMessage(`{}`), func(arguments json.RawMessage) (ToolExecutionResult, error) {
-					toolCalls++
-					return ToolExecutionResult{Result: arguments}, nil
-				}, option)
-				if !scenario.accepted {
-					if failure == nil || !strings.Contains(failure.Error(), "16384") || interceptCalls != 0 || toolCalls != 0 {
-						test.Fatalf("retained oversize value was not refused before callbacks: %v, %d/%d", failure, interceptCalls, toolCalls)
-					}
-					return
-				}
-				if failure != nil || string(result.Result) != `{}` || interceptCalls != 1 || toolCalls != 1 {
-					test.Fatalf("valid retained context did not execute: result=%s error=%v callbacks=%d/%d", result.Result, failure, interceptCalls, toolCalls)
-				}
-			})
+			test.Run(fmt.Sprintf("%s/typed=%t", scenario.name, typed), func(test *testing.T) { testApplicationContextDuplicateKeys(test, scenario, typed) })
 		}
 	}
 }
@@ -769,40 +640,7 @@ func TestApplicationContextPaddedConstructionAndApplicationAllocationsStayBounde
 			input := json.RawMessage(strings.Repeat(" ", 1_048_576) + `{}`)
 			construct = func() ToolCallOption { return WithToolExecutionContext(input) }
 		}
-		test.Run(name, func(test *testing.T) {
-			measured := testing.Benchmark(func(benchmark *testing.B) {
-				for benchmark.Loop() {
-					retainedReviewContextOption = construct()
-				}
-			})
-			if measured.AllocedBytesPerOp() > 64*1024 {
-				test.Fatalf("construction allocated %d bytes/op", measured.AllocedBytesPerOp())
-			}
-			option := construct()
-			var accepted toolCallOptions
-			option(&accepted)
-			if accepted.executionContextError != nil {
-				test.Fatal(accepted.executionContextError)
-			}
-			if len(accepted.executionContext) > maximumApplicationContextBytes {
-				test.Fatal("typed option retained oversized representation")
-			}
-			measured = testing.Benchmark(func(benchmark *testing.B) {
-				for benchmark.Loop() {
-					var options toolCallOptions
-					option(&options)
-					if options.executionContextError != nil {
-						benchmark.Fatal(options.executionContextError)
-					}
-					if len(options.executionContext) > maximumApplicationContextBytes {
-						benchmark.Fatal("unbounded application")
-					}
-				}
-			})
-			if measured.AllocedBytesPerOp() > 64*1024 {
-				test.Fatalf("application allocated %d bytes/op", measured.AllocedBytesPerOp())
-			}
-		})
+		test.Run(name, func(test *testing.T) { testApplicationContextAllocations(test, construct) })
 	}
 }
 
@@ -830,4 +668,160 @@ func TestApplicationContextOversizedNumericTokensFailWithoutGoCopies(test *testi
 			}
 		})
 	}
+}
+
+func testApplicationContextCancellation(test *testing.T, cancelDuringExecution bool) {
+	test.Helper()
+	requestContext, cancelRequest := context.WithCancel(context.Background())
+	defer cancelRequest()
+	applicationContext := ApplicationExecutionContext{Data: map[string]json.RawMessage{
+		"decision": json.RawMessage(`"reviewed"`),
+	}}
+	middlewareCalls, implementationCalls := 0, 0
+	name := fmt.Sprintf("application-context-cancellation-%t", cancelDuringExecution)
+	requireNoError(test, RegisterToolExecutionIntercept(name, 1,
+		func(invocation ToolExecutionContext, next func(json.RawMessage) (ToolExecutionResult, error)) (ToolExecutionInterceptOutcome, error) {
+			middlewareCalls++
+			if invocation.ExecutionContext == nil || string(invocation.ExecutionContext.Data["decision"]) != `"reviewed"` {
+				return ToolExecutionInterceptOutcome{}, fmt.Errorf("application context did not reach middleware")
+			}
+			if string(invocation.Args) != `{"value":1}` {
+				return ToolExecutionInterceptOutcome{}, fmt.Errorf("application context changed tool arguments")
+			}
+			return toolExecutionOutcome(next(invocation.Args))
+		}))
+	test.Cleanup(func() { _ = DeregisterToolExecutionIntercept(name) })
+	result, failure := ToolCallExecuteContext(requestContext, name, json.RawMessage(`{"value":1}`),
+		func(executionContext context.Context, arguments json.RawMessage) (ToolExecutionResult, error) {
+			implementationCalls++
+			if cancelDuringExecution {
+				cancelRequest()
+				<-executionContext.Done()
+				return ToolExecutionResult{}, executionContext.Err()
+			}
+			return ToolExecutionResult{Result: arguments}, nil
+		}, WithApplicationExecutionContext(&applicationContext))
+	if cancelDuringExecution {
+		if !errors.Is(failure, context.Canceled) {
+			test.Fatalf("cancellation was lost: %v", failure)
+		}
+	} else if failure != nil || string(result.Result) != `{"value":1}` {
+		test.Fatalf("valid context/cancellation composition failed: %s %v", result.Result, failure)
+	}
+	if middlewareCalls != 1 || implementationCalls != 1 {
+		test.Fatalf("unexpected execution counts: %d/%d", middlewareCalls, implementationCalls)
+	}
+	recovered, failure := ToolCallExecute(name+"-recovery", json.RawMessage(`{"value":1}`),
+		func(arguments json.RawMessage) (ToolExecutionResult, error) {
+			implementationCalls++
+			return ToolExecutionResult{Result: arguments}, nil
+		}, WithApplicationExecutionContext(&applicationContext))
+	if failure != nil || string(recovered.Result) != `{"value":1}` || middlewareCalls != 2 || implementationCalls != 2 {
+		test.Fatalf("valid recovery failed: %s %v, calls=%d/%d", recovered.Result, failure, middlewareCalls, implementationCalls)
+	}
+}
+
+func testApplicationContextAllocations(test *testing.T, construct func() ToolCallOption) {
+	test.Helper()
+	measured := testing.Benchmark(func(benchmark *testing.B) {
+		for benchmark.Loop() {
+			retainedReviewContextOption = construct()
+		}
+	})
+	if measured.AllocedBytesPerOp() > 64*1024 {
+		test.Fatalf("construction allocated %d bytes/op", measured.AllocedBytesPerOp())
+	}
+	option := construct()
+	var accepted toolCallOptions
+	option(&accepted)
+	requireNoError(test, accepted.executionContextError)
+	if len(accepted.executionContext) > maximumApplicationContextBytes {
+		test.Fatal("typed option retained oversized representation")
+	}
+	measured = testing.Benchmark(func(benchmark *testing.B) {
+		for benchmark.Loop() {
+			var options toolCallOptions
+			option(&options)
+			if options.executionContextError != nil {
+				benchmark.Fatal(options.executionContextError)
+			}
+			if len(options.executionContext) > maximumApplicationContextBytes {
+				benchmark.Fatal("unbounded application")
+			}
+		}
+	})
+	if measured.AllocedBytesPerOp() > 64*1024 {
+		test.Fatalf("application allocated %d bytes/op", measured.AllocedBytesPerOp())
+	}
+}
+
+func testApplicationContextDuplicateKeys(test *testing.T, scenario contextDuplicateScenario, typed bool) {
+	test.Helper()
+	interceptCalls, toolCalls := 0, 0
+	name := "execution-context-duplicate-budget"
+	requireNoError(test, RegisterToolExecutionIntercept(name, 1,
+		func(invocation ToolExecutionContext, next func(json.RawMessage) (ToolExecutionResult, error)) (ToolExecutionInterceptOutcome, error) {
+			interceptCalls++
+			if invocation.ExecutionContext == nil {
+				return ToolExecutionInterceptOutcome{}, fmt.Errorf("missing execution context")
+			}
+			observed := invocation.ExecutionContext.Data["x"]
+			if typed {
+				var retained map[string]json.RawMessage
+				if failure := json.Unmarshal(invocation.ExecutionContext.Data["nested"], &retained); failure != nil || len(retained) != 1 {
+					return ToolExecutionInterceptOutcome{}, fmt.Errorf("invalid retained object: %v", failure)
+				}
+				observed = retained["x"]
+			}
+			if string(observed) != "null" {
+				return ToolExecutionInterceptOutcome{}, fmt.Errorf("middleware did not receive retained null: %s", observed)
+			}
+			return toolExecutionOutcome(next(invocation.Args))
+		}))
+	test.Cleanup(func() { _ = DeregisterToolExecutionIntercept(name) })
+	var option ToolCallOption
+	if typed {
+		context := ApplicationExecutionContext{Data: map[string]json.RawMessage{"nested": json.RawMessage(scenario.object)}}
+		option = WithApplicationExecutionContext(&context)
+	} else {
+		option = WithToolExecutionContext(json.RawMessage(`{"data":` + scenario.object + `}`))
+	}
+	result, failure := ToolCallExecute(name, json.RawMessage(`{}`), func(arguments json.RawMessage) (ToolExecutionResult, error) {
+		toolCalls++
+		return ToolExecutionResult{Result: arguments}, nil
+	}, option)
+	if !scenario.accepted {
+		if failure == nil || !strings.Contains(failure.Error(), "16384") || interceptCalls != 0 || toolCalls != 0 {
+			test.Fatalf("retained oversize value was not refused before callbacks: %v, %d/%d", failure, interceptCalls, toolCalls)
+		}
+		return
+	}
+	if failure != nil || string(result.Result) != `{}` || interceptCalls != 1 || toolCalls != 1 {
+		test.Fatalf("valid retained context did not execute: result=%s error=%v callbacks=%d/%d", result.Result, failure, interceptCalls, toolCalls)
+	}
+}
+
+func checkFirstToolContext(ctx ToolExecutionContext, next func(json.RawMessage) (ToolExecutionResult, error), context json.RawMessage, outerInterceptOrder *[]string) (ToolExecutionInterceptOutcome, error) {
+	if ctx.ToolName == "execution-context-subsequent" {
+		if ctx.ExecutionContext != nil {
+			return ToolExecutionInterceptOutcome{}, fmt.Errorf("subsequent call inherited execution context")
+		}
+		return toolExecutionOutcome(next(ctx.Args))
+	}
+	if !bytes.Equal(executionContextJSON(ctx.ExecutionContext), context) {
+		return ToolExecutionInterceptOutcome{}, fmt.Errorf("first middleware received wrong context: %v", ctx.ExecutionContext)
+	}
+	if ctx.ToolCallID == nil || *ctx.ToolCallID != "provider-context-call" {
+		return ToolExecutionInterceptOutcome{}, fmt.Errorf("context lost the provider tool call ID")
+	}
+	// This is callback-owned JSON, not a mutable reference to the context
+	// held by the runtime or supplied to the next middleware.
+	ctx.ExecutionContext.Data["approval"][0] = '!'
+	*outerInterceptOrder = append(*outerInterceptOrder, "first-mutated")
+	return toolExecutionOutcome(next(json.RawMessage(`{"value":2}`)))
+}
+
+type contextDuplicateScenario struct {
+	name, object string
+	accepted     bool
 }
