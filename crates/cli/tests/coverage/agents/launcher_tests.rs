@@ -1894,6 +1894,39 @@ fn claude_transparent_proxy_header_joins_custom_headers_from_main_checkout_of_wo
 }
 
 #[test]
+fn claude_transparent_proxy_header_ignores_parent_of_bare_repository() {
+    let home = tempfile::tempdir().unwrap();
+    let checkouts = tempfile::tempdir().unwrap();
+    let bare = checkouts.path().join("repo.git");
+    let worktree = checkouts.path().join("worktree");
+    let git_directory = bare.join("worktrees/worktree");
+    std::fs::create_dir_all(&git_directory).unwrap();
+    std::fs::write(git_directory.join("commondir"), "../..\n").unwrap();
+    std::fs::create_dir_all(checkouts.path().join(".claude")).unwrap();
+    std::fs::write(
+        checkouts.path().join(".claude/settings.local.json"),
+        br#"{"env":{"ANTHROPIC_CUSTOM_HEADERS":"x-team: a"}}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(&worktree).unwrap();
+    std::fs::write(
+        worktree.join(".git"),
+        format!("gitdir: {}\n", git_directory.display()),
+    )
+    .unwrap();
+    let _env = EnvScope::set(&[
+        ("CLAUDE_CONFIG_DIR", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+    ]);
+
+    assert_eq!(
+        crate::agents::claude::launch::claude_settings_custom_headers(&[], Some(&worktree)),
+        None
+    );
+}
+
+#[test]
 fn claude_transparent_overlay_leaves_custom_headers_unset_without_settings_value() {
     let home = tempfile::tempdir().unwrap();
     let _env = EnvScope::set(&[

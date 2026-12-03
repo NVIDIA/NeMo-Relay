@@ -314,6 +314,9 @@ fn main_checkout_root(worktree: &Path) -> Option<PathBuf> {
     let git_directory = worktree.join(pointer.strip_prefix("gitdir:")?.trim());
     let common = std::fs::read_to_string(git_directory.join("commondir")).ok()?;
     let common_directory = git_directory.join(common.trim()).canonicalize().ok()?;
+    if common_directory.file_name()? != ".git" {
+        return None;
+    }
     common_directory.parent().map(Path::to_path_buf)
 }
 
