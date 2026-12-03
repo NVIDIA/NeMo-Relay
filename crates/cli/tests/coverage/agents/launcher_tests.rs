@@ -1730,6 +1730,7 @@ fn claude_transparent_proxy_header_joins_custom_headers_from_cli_settings() {
     let home = tempfile::tempdir().unwrap();
     let _env = EnvScope::set(&[
         ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("CLAUDE_CONFIG_DIR", None),
         ("HOME", Some(home.path().as_os_str())),
         ("USERPROFILE", Some(home.path().as_os_str())),
     ]);
@@ -1773,6 +1774,7 @@ fn claude_transparent_proxy_header_joins_custom_headers_from_user_settings() {
     .unwrap();
     let _env = EnvScope::set(&[
         ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("CLAUDE_CONFIG_DIR", None),
         ("HOME", Some(home.path().as_os_str())),
         ("USERPROFILE", Some(home.path().as_os_str())),
     ]);
@@ -1803,10 +1805,62 @@ fn claude_transparent_proxy_header_joins_custom_headers_from_user_settings() {
 }
 
 #[test]
+fn claude_transparent_proxy_header_honors_config_dir_and_setting_sources() {
+    let home = tempfile::tempdir().unwrap();
+    let config_dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        config_dir.path().join("settings.json"),
+        br#"{"env":{"ANTHROPIC_CUSTOM_HEADERS":"x-team: a"}}"#,
+    )
+    .unwrap();
+    let _env = EnvScope::set(&[
+        ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+        ("CLAUDE_CONFIG_DIR", Some(config_dir.path().as_os_str())),
+    ]);
+    let resolved = ResolvedConfig {
+        gateway: GatewayConfig::default(),
+        agents: AgentConfigs::default(),
+        ..ResolvedConfig::default()
+    };
+    let launch = |argv: Vec<String>| {
+        PreparedAgentLaunch::new(
+            CodingAgent::ClaudeCode,
+            argv,
+            "http://127.0.0.1:1234",
+            &resolved,
+            false,
+        )
+        .unwrap()
+    };
+
+    let with_user_source = launch(vec!["claude".into()]);
+    assert_eq!(
+        claude_overlay_custom_headers(&with_user_source),
+        format!(
+            "x-team: a\n{}: {}",
+            crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_HEADER,
+            with_user_source.proxy_credential.expose()
+        )
+    );
+    with_user_source.restore().unwrap();
+
+    let without_user_source = launch(vec![
+        "claude".into(),
+        "--setting-sources".into(),
+        "project,local".into(),
+    ]);
+    assert!(claude_overlay_custom_headers(&without_user_source).is_null());
+    without_user_source.restore().unwrap();
+}
+
+#[test]
 fn claude_transparent_overlay_leaves_custom_headers_unset_without_settings_value() {
     let home = tempfile::tempdir().unwrap();
     let _env = EnvScope::set(&[
         ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("CLAUDE_CONFIG_DIR", None),
         ("HOME", Some(home.path().as_os_str())),
         ("USERPROFILE", Some(home.path().as_os_str())),
     ]);

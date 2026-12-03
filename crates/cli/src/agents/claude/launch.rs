@@ -95,7 +95,11 @@ pub(crate) fn prepare(
     )?;
     let settings_path = root.join("settings.json");
     let mut settings = settings_overlay(&launch.argv, launch.host_index, gateway_url)?;
-    add_proxy_header_to_settings(&mut settings, &proxy_header);
+    add_proxy_header_to_settings(
+        &mut settings,
+        &proxy_header,
+        claude_arguments(&launch.argv, launch.host_index),
+    );
     let settings_bytes = serde_json::to_vec_pretty(&settings)
         .map_err(|error| CliError::Launch(error.to_string()))?;
     crate::filesystem::atomic_write_private(&settings_path, &settings_bytes)
@@ -261,14 +265,18 @@ fn replace_custom_header(existing: &str, replacement: &str) -> String {
         .join("\n")
 }
 
-pub(crate) fn add_proxy_header_to_settings(settings: &mut Value, proxy_header: &str) {
+pub(crate) fn add_proxy_header_to_settings(
+    settings: &mut Value,
+    proxy_header: &str,
+    arguments: &[String],
+) {
     let Some(environment) = settings.get_mut("env").and_then(Value::as_object_mut) else {
         return;
     };
     let configured = match environment.get(CUSTOM_HEADERS) {
         Some(Value::String(value)) => Some(value.clone()),
         Some(_) => return,
-        None => claude_settings_custom_headers(),
+        None => claude_settings_custom_headers(arguments),
     };
     if let Some(configured) = configured {
         environment.insert(
@@ -278,17 +286,48 @@ pub(crate) fn add_proxy_header_to_settings(settings: &mut Value, proxy_header: &
     }
 }
 
-fn claude_settings_custom_headers() -> Option<String> {
-    let project = std::env::current_dir().ok().map(|dir| dir.join(".claude"));
-    let user = super::host::claude_settings_path().ok();
-    [
-        project.as_ref().map(|dir| dir.join("settings.local.json")),
-        project.as_ref().map(|dir| dir.join("settings.json")),
-        user,
-    ]
-    .into_iter()
-    .flatten()
-    .find_map(|path| {
+fn setting_source_enabled(arguments: &[String], source: &str) -> bool {
+    let selected = arguments.iter().enumerate().find_map(|(index, argument)| {
+        if argument == "--setting-sources" {
+            arguments.get(index + 1).map(String::as_str)
+        } else {
+            argument.strip_prefix("--setting-sources=")
+        }
+    });
+    selected.is_none_or(|sources| sources.split(',').any(|name| name.trim() == source))
+}
+
+fn repository_root(start: &Path) -> Option<&Path> {
+    start
+        .ancestors()
+        .find(|directory| directory.join(".git").exists())
+}
+
+fn user_settings_path() -> Option<PathBuf> {
+    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|value| !value.is_empty()) {
+        Some(directory) => Some(PathBuf::from(directory).join("settings.json")),
+        None => super::host::claude_settings_path().ok(),
+    }
+}
+
+fn claude_settings_custom_headers(arguments: &[String]) -> Option<String> {
+    let launch_directory = std::env::current_dir().ok();
+    let mut candidates = Vec::new();
+    if let Some(directory) = &launch_directory {
+        if setting_source_enabled(arguments, "local") {
+            candidates.push(directory.join(".claude/settings.local.json"));
+            if let Some(root) = repository_root(directory).filter(|root| root != directory) {
+                candidates.push(root.join(".claude/settings.local.json"));
+            }
+        }
+        if setting_source_enabled(arguments, "project") {
+            candidates.push(directory.join(".claude/settings.json"));
+        }
+    }
+    if setting_source_enabled(arguments, "user") {
+        candidates.extend(user_settings_path());
+    }
+    candidates.into_iter().find_map(|path| {
         let settings: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
         settings
             .get("env")?
