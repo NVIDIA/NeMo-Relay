@@ -24,6 +24,52 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
         cli.logging.config_path.is_some()
             || std::env::var_os("NEMO_RELAY_LOG_CONFIG_PATH").is_some(),
     )?;
+    collect_logging(cli, &mut report, false)?;
+    for (key, value) in [
+        ("diagnostics.enabled", cli.diagnostics),
+        ("diagnostics.http_read", cli.diagnostics_http),
+    ] {
+        if !report.origins.get(key).is_some_and(Origin::is_system)
+            && let Some(value) = value
+        {
+            report.insert(key, serde_json::json!(value));
+        }
+    }
+    collect_logging(cli, &mut report, true)?;
+    let collector: crate::daemon::diagnostics::CollectorConfig = report
+        .document
+        .get("daemon")
+        .and_then(|value| value.get("diagnostics"))
+        .cloned()
+        .map(toml::Value::try_into)
+        .transpose()
+        .map_err(|_| CliError::Config("invalid daemon diagnostics configuration".into()))?
+        .unwrap_or_default();
+    collector.validate()?;
+    report.insert(
+        "daemon.diagnostics.collect_workers",
+        serde_json::json!(collector.collect_workers),
+    );
+    report.insert(
+        "daemon.diagnostics.max_owned_bytes",
+        serde_json::json!(collector.max_owned_bytes),
+    );
+    Ok(report)
+}
+
+fn collect_logging(
+    cli: &Cli,
+    report: &mut inspection::Inspection,
+    daemon: bool,
+) -> Result<(), CliError> {
+    let (prefix, section) = if daemon {
+        ("daemon.logging", vec!["daemon", "logging"])
+    } else {
+        ("logging", vec!["logging"])
+    };
+    let system_logging = section
+        .iter()
+        .try_fold(&report.system_document, |value, key| value.get(*key));
     let logging_file = cli
         .logging
         .config_path
@@ -61,15 +107,17 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
     let mut logging = cli
         .logging
         .resolve_with_base(|| {
-            crate::configuration::resolve_logging_from_document(&report.document, &["logging"])
+            crate::configuration::resolve_logging_from_document(&report.document, &section)
         })
         .map_err(|_| {
             CliError::Config("invalid logging configuration; check field names and types".into())
         })?;
-    inspection::enforce_system_logging_document(&mut logging, &report.system_document, "logging")
+    inspection::enforce_system_logging_document(&mut logging, &report.system_document, prefix)
         .map_err(|_| {
-        CliError::Config("invalid system logging configuration; check field names and types".into())
-    })?;
+            CliError::Config(
+                "invalid system logging configuration; check field names and types".into(),
+            )
+        })?;
     let logging_values = inspection::logging_values(&logging);
     if let Some((path, selection)) = logging_file {
         // The same selected document supplies its source metadata and syntax errors.
@@ -88,10 +136,7 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
             } else {
                 Origin::Default
             };
-            let policy = report
-                .system_document
-                .get("logging")
-                .and_then(|value| value.get(field));
+            let policy = system_logging.and_then(|value| value.get(field));
             let source = if let Some(policy) = policy {
                 let system = Origin::SystemFile {
                     path: crate::configuration::system_config_dir().join("config.toml"),
@@ -114,7 +159,7 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
             } else {
                 source
             };
-            report.origins.insert(key.clone(), source);
+            report.origins.insert(format!("{prefix}.{field}"), source);
         }
     }
     for (key, variable, flag) in [
@@ -133,12 +178,13 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
                 .then_some("--log-stderr-format"),
         ),
     ] {
-        if report.origins.get(key).is_some_and(Origin::is_system) {
+        let key = format!("{prefix}.{}", key.strip_prefix("logging.").unwrap());
+        if report.origins.get(&key).is_some_and(Origin::is_system) {
             continue;
         }
         if cli.logging.config_path.is_none() && std::env::var_os(variable).is_some() {
             report.origins.insert(
-                key.into(),
+                key.clone(),
                 Origin::Environment {
                     variable: variable.into(),
                 },
@@ -147,52 +193,16 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
         if let Some(name) = flag {
             report
                 .origins
-                .insert(key.into(), Origin::Flag { name: name.into() });
+                .insert(key, Origin::Flag { name: name.into() });
         }
     }
     for (key, value) in logging_values {
-        report.insert(&key, value);
+        report.insert(
+            &format!("{prefix}.{}", key.strip_prefix("logging.").unwrap()),
+            value,
+        );
     }
-    for (key, value) in [
-        ("diagnostics.enabled", cli.diagnostics),
-        ("diagnostics.http_read", cli.diagnostics_http),
-    ] {
-        if !report.origins.get(key).is_some_and(Origin::is_system)
-            && let Some(value) = value
-        {
-            report.insert(key, serde_json::json!(value));
-        }
-    }
-    // Daemon-only sections use their own defaults, not user-process logging defaults.
-    let daemon_logging = crate::configuration::resolve_logging_from_document(
-        &report.document,
-        &["daemon", "logging"],
-    )
-    .map_err(|_| {
-        CliError::Config("invalid daemon logging configuration; check field names and types".into())
-    })?;
-    for (key, value) in inspection::logging_values(&daemon_logging) {
-        report.insert(&format!("daemon.{key}"), value);
-    }
-    let collector: crate::daemon::diagnostics::CollectorConfig = report
-        .document
-        .get("daemon")
-        .and_then(|value| value.get("diagnostics"))
-        .cloned()
-        .map(toml::Value::try_into)
-        .transpose()
-        .map_err(|_| CliError::Config("invalid daemon diagnostics configuration".into()))?
-        .unwrap_or_default();
-    collector.validate()?;
-    report.insert(
-        "daemon.diagnostics.collect_workers",
-        serde_json::json!(collector.collect_workers),
-    );
-    report.insert(
-        "daemon.diagnostics.max_owned_bytes",
-        serde_json::json!(collector.max_owned_bytes),
-    );
-    Ok(report)
+    Ok(())
 }
 
 pub(crate) fn execute(command: &ConfigShowCommand, cli: &Cli) -> Result<ExitCode, CliError> {

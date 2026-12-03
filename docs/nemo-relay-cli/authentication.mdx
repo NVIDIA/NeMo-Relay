@@ -67,8 +67,9 @@ environment variables and CLI flags.
 System credentials keep their current provider URL. Environment variables and
 CLI flags cannot change that URL or clear those credentials. If the system file
 sets neither the URL nor its credentials, you can change the URL with
-`--openai-base-url` or `--anthropic-base-url`. Relay keeps an environment header
-only when the flag and environment variable set the same URL. If the flag
+`--openai-base-url` or `--anthropic-base-url`. A flag keeps an eligible environment header
+when it leaves the effective URL unchanged. This also applies when the URL
+comes from a file and only the header comes from the environment. If the flag
 changes the URL, Relay clears the header. Use the paired environment variables
 when the new endpoint requires custom authentication.
 

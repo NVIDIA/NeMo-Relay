@@ -312,6 +312,10 @@ fn config_inspection_separate_logging_matches_runtime_dry_run() {
     std::fs::write(&logger, "[logging]\nlevel='warn'\n").unwrap();
     for environment in [false, true] {
         for preview in [false, true] {
+            let sink = directory.path().join("required.jsonl");
+            if sink.exists() {
+                std::fs::remove_file(&sink).unwrap();
+            }
             let mut cmd = command(directory.path());
             cmd.env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "0")
                 .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", &system)
@@ -340,9 +344,31 @@ fn config_inspection_separate_logging_matches_runtime_dry_run() {
                 "{}",
                 String::from_utf8_lossy(&output.stderr)
             );
+            if preview {
+                let rows: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+                let settings = rows.as_array().unwrap();
+                assert_eq!(
+                    settings
+                        .iter()
+                        .find(|entry| entry["setting"] == "logging.level")
+                        .unwrap()["value"],
+                    "warn"
+                );
+                assert!(
+                    settings
+                        .iter()
+                        .find(|entry| entry["setting"] == "logging.sinks")
+                        .unwrap()["value"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|entry| entry["path"] == sink.to_str().unwrap())
+                );
+            } else {
+                assert!(sink.exists());
+            }
         }
     }
-    assert!(directory.path().join("required.jsonl").exists());
 }
 
 #[cfg(feature = "__skip-implicit-config")]

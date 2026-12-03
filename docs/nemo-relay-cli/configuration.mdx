@@ -169,6 +169,7 @@ When Relay can use `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` as a fallback, the
 output names that environment variable as the key's source. It hides the key's
 value. Relay ignores a fallback key when another provider credential is set.
 It also ignores the key when the environment URL differs from the URL Relay uses.
+Malformed fallback keys cause a validation error. The error hides the key.
 
 Each setting lists its source. The source can be a built-in default, a file, an
 environment variable, or a CLI flag. For a file source, the output shows the
@@ -176,8 +177,10 @@ file path and how Relay selected it.
 
 For a preset, the output shows its name, the file that defines it, and the file
 that selects it. If several configuration files list log files, the output
-names their sources. The `daemon.logging` entries show settings from
-`[daemon.logging]`. The `logging` entries show CLI logging settings.
+names their sources. The `daemon.logging` entries show effective
+logging settings for the primary daemon. They include logging-file, environment,
+and flag overrides, followed by system settings from `[daemon.logging]`.
+The `logging` entries show CLI logging settings.
 
 To read a different user file, put `--config` before `config show`:
 
@@ -203,13 +206,13 @@ provide defaults, even when the system file defines them.
 Omit `--origin` to show values only. Relay replaces credential values with
 `<redacted>`. It also hides the full credential helper and OIDC sections. A
 `null` value means no value is set for that option. If a URL override clears
-credentials, the source names the override. Relay leaves out unknown settings
+credentials, the source names the override. Relay omits unknown settings
 and presets that aren't selected. TOML syntax errors show the file, line, and
 column without quoting the file contents.
 
 The command reads configuration without starting a gateway, loading plugins,
 running credential helpers, or reading saved sign-in tokens. It shows shared
-CLI settings. It leaves out request credentials, session metadata, and
+CLI settings. It omits request credentials, session metadata, and
 agent-specific `run` overrides. Use `nemo-relay doctor --offline` to check plugin
 configuration.
 

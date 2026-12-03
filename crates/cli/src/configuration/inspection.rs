@@ -221,10 +221,17 @@ impl Inspection {
             .get(key)
             .cloned()
             .or_else(|| {
-                self.origins
-                    .iter()
-                    .find(|(path, _)| path.starts_with(&format!("{key}.")))
-                    .map(|(_, origin)| origin.clone())
+                let mut sources = Vec::new();
+                for (path, origin) in &self.origins {
+                    if path.starts_with(&format!("{key}.")) && !sources.contains(origin) {
+                        sources.push(origin.clone());
+                    }
+                }
+                match sources.len() {
+                    0 => None,
+                    1 => sources.pop(),
+                    _ => Some(Origin::Merged { sources }),
+                }
             })
             .unwrap_or_default();
         self.settings.insert(
@@ -430,7 +437,7 @@ pub(crate) fn inspect(
         ("openai", false, "OPENAI_API_KEY"),
         ("anthropic", true, "ANTHROPIC_API_KEY"),
     ] {
-        if crate::upstream_auth::fallback_api_key(g, anthropic).is_some() {
+        if crate::upstream_auth::fallback_api_key(g, anthropic)?.is_some() {
             let key = format!("upstream.{provider}_api_key");
             report.origins.insert(
                 key.clone(),

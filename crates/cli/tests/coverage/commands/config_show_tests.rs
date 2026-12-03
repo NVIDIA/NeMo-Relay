@@ -240,12 +240,15 @@ fn config_show_separate_logging_replaces_personal_fields_but_keeps_system_sinks(
     let _restore = Restore(crate::configuration::set_test_system_config_dir(Some(
         system.clone(),
     )));
-    for system_logging in [
-        "".to_string(),
-        "[logging]\nstderr_enabled=false\n".to_string(),
-        format!(
-            "[logging]\nstderr_enabled=false\n[[logging.sinks]]\npath={:?}\n",
-            system_sink.to_str().unwrap()
+    for (has_system_sink, system_logging) in [
+        (false, "".to_string()),
+        (false, "[logging]\nstderr_enabled=false\n".to_string()),
+        (
+            true,
+            format!(
+                "[logging]\nstderr_enabled=false\n[[logging.sinks]]\npath={:?}\n",
+                system_sink.to_str().unwrap()
+            ),
         ),
     ] {
         std::fs::write(system.join("config.toml"), system_logging).unwrap();
@@ -280,10 +283,17 @@ fn config_show_separate_logging_replaces_personal_fields_but_keeps_system_sinks(
             inspection::logging_values(&logging)["logging.sinks"],
             report.settings["logging.sinks"].value
         );
-        if sinks.len() == 2 {
+        assert_eq!(
+            sinks
+                .iter()
+                .any(|sink| sink["path"] == system_sink.to_str().unwrap()),
+            has_system_sink
+        );
+        if has_system_sink {
             let origins = serde_json::to_string(&report.settings["logging.sinks"].origin).unwrap();
             assert!(!origins.contains(personal.to_str().unwrap()));
             assert!(origins.contains(selected.to_str().unwrap()));
+            assert!(origins.contains(system.join("config.toml").to_str().unwrap()));
         }
     }
 }
@@ -396,5 +406,86 @@ fn assert_fallback_report(report: &inspection::Inspection, fallback: bool, file_
         assert!(!output.contains("dummy-file-key"));
         assert!(!output.contains("dummy-file-header"));
         assert!(!output.contains("never-run-this-helper"));
+    }
+}
+
+#[test]
+fn config_show_daemon_logging_matches_selected_logger_and_system_policy() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    let personal = directory.path().join("personal.toml");
+    let selected = directory.path().join("selected.toml");
+    let required_sink = directory.path().join("required.jsonl");
+    let selected_sink = directory.path().join("selected.jsonl");
+    std::fs::write(
+        &personal,
+        "[daemon.logging]\nlevel='invalid-replaced-level'\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &selected,
+        format!(
+            "[logging]\nlevel='trace'\n[[logging.sinks]]\npath={:?}\n",
+            selected_sink.to_str().unwrap()
+        ),
+    )
+    .unwrap();
+    std::fs::write(system.join("config.toml"), format!("[logging]\nlevel='warn'\n[daemon.logging]\nlevel='error'\n[[daemon.logging.sinks]]\npath={:?}\n", required_sink.to_str().unwrap())).unwrap();
+    struct Restore(Option<std::path::PathBuf>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            crate::configuration::set_test_system_config_dir(self.0.take());
+        }
+    }
+    let _restore = Restore(crate::configuration::set_test_system_config_dir(Some(
+        system.clone(),
+    )));
+    for environment in [false, true] {
+        let _env = EnvScope::set(&[
+            ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+            (
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                Some(system.as_os_str()),
+            ),
+            (
+                "NEMO_RELAY_LOG_CONFIG_PATH",
+                environment.then_some(selected.as_os_str()),
+            ),
+            ("NEMO_RELAY_LOG", None),
+            ("NEMO_RELAY_LOG_STDERR", None),
+            ("NEMO_RELAY_LOG_STDERR_FORMAT", None),
+        ]);
+        let mut args = vec!["nemo-relay", "--config", personal.to_str().unwrap()];
+        if !environment {
+            args.extend(["--log-config-path", selected.to_str().unwrap()]);
+        }
+        args.extend(["config", "show", "--origin"]);
+        let inspection_cli = cli(&args);
+        let report = collect(&inspection_cli).unwrap();
+        assert_eq!(report.settings["daemon.logging.level"].value, "error");
+        assert_eq!(report.settings["logging.level"].value, "warn");
+        let sinks = report.settings["daemon.logging.sinks"]
+            .value
+            .as_array()
+            .unwrap();
+        for expected in [&required_sink, &selected_sink] {
+            assert!(
+                sinks
+                    .iter()
+                    .any(|sink| sink["path"] == expected.to_str().unwrap())
+            );
+        }
+        let mut startup = inspection_cli;
+        startup.command = cli(&["nemo-relay", "daemon"]).command;
+        crate::commands::prepare_diagnostic_configuration(&mut startup).unwrap();
+        let (logging, _) = crate::commands::resolve_command_logging_config(&startup).unwrap();
+        for (key, value) in inspection::logging_values(&logging) {
+            assert_eq!(report.settings[&format!("daemon.{key}")].value, value);
+        }
+        let origin =
+            serde_json::to_string(&report.settings["daemon.logging.sinks"].origin).unwrap();
+        assert!(origin.contains(selected.to_str().unwrap()));
+        assert!(origin.contains(system.join("config.toml").to_str().unwrap()));
     }
 }

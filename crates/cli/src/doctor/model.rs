@@ -119,24 +119,26 @@ pub(crate) struct UpstreamAuthInfo {
 
 impl UpstreamAuthInfo {
     pub(crate) fn from_effective_gateway_auth(gateway: &GatewayConfig) -> Self {
+        let openai_fallback = crate::upstream_auth::fallback_api_key(gateway, false);
+        let anthropic_fallback = crate::upstream_auth::fallback_api_key(gateway, true);
         let mut info = Self {
             openai: SecretPresence::from_effective_provider_auth(
                 gateway.openai_auth_header.as_deref(),
                 gateway.openai_api_key.is_some()
                     || gateway.openai_api_key_helper.is_some()
                     || gateway.openai_oidc.is_some()
-                    || crate::upstream_auth::fallback_api_key(gateway, false).is_some(),
+                    || matches!(openai_fallback, Ok(Some(_))),
             ),
             anthropic: SecretPresence::from_effective_provider_auth(
                 gateway.anthropic_auth_header.as_deref(),
                 gateway.anthropic_api_key.is_some()
                     || gateway.anthropic_api_key_helper.is_some()
                     || gateway.anthropic_oidc.is_some()
-                    || crate::upstream_auth::fallback_api_key(gateway, true).is_some(),
+                    || matches!(anthropic_fallback, Ok(Some(_))),
             ),
             checks: Vec::new(),
         };
-        for (name, helper, key, header, environment, default_scheme) in [
+        for (name, helper, key, header, environment, default_scheme, fallback) in [
             (
                 "OpenAI auth",
                 gateway.openai_api_key_helper.as_ref(),
@@ -144,6 +146,7 @@ impl UpstreamAuthInfo {
                 gateway.openai_auth_header.is_some(),
                 &["OPENAI_API_KEY", "NEMO_RELAY_OPENAI_AUTH_HEADER"][..],
                 AuthScheme::Bearer,
+                &openai_fallback,
             ),
             (
                 "Anthropic auth",
@@ -156,6 +159,7 @@ impl UpstreamAuthInfo {
                     "NEMO_RELAY_ANTHROPIC_AUTH_HEADER",
                 ][..],
                 AuthScheme::ApiKey,
+                &anthropic_fallback,
             ),
         ] {
             let mut status = Status::Info;
@@ -189,9 +193,10 @@ impl UpstreamAuthInfo {
                 "Static API key configured.".into()
             } else if header {
                 "Custom authorization header configured.".into()
-            } else if crate::upstream_auth::fallback_api_key(gateway, name.starts_with("Anthropic"))
-                .is_some()
-            {
+            } else if let Err(error) = fallback {
+                status = Status::Fail;
+                format!("{} is invalid: {error}", environment[0])
+            } else if matches!(fallback, Ok(Some(_))) {
                 format!("{} supplies the fallback API key.", environment[0])
             } else {
                 "No gateway credential configured. Requests can use client credentials.".into()

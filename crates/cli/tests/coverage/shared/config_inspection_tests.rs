@@ -132,6 +132,8 @@ fn config_inspection_reports_environment_flags_clearing_and_redacts_secret_secti
         ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
         ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
         ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+        ("OPENAI_API_KEY", None),
+        ("ANTHROPIC_API_KEY", None),
     ]);
     let path = dir.path().join("config.toml");
     fs::write(&path, "[upstream]\nopenai_base_url = 'https://file.example/v1'\nopenai_api_key = 'secret-static-key'\nanthropic_auth_header = 'Bearer secret-header'\n[presets.unused.upstream]\nopenai_api_key = 'inactive-secret'\n").unwrap();
@@ -545,5 +547,193 @@ async fn config_inspection_fallback_keys_follow_environment_destination() {
                 .unwrap();
             assert_eq!(details.details.contains("fallback API key"), expected);
         }
+    }
+}
+
+#[test]
+fn config_inspection_opaque_tables_collect_distinct_origins() {
+    let user = Origin::UserFile {
+        path: "user.toml".into(),
+    };
+    let system = Origin::SystemFile {
+        path: "system.toml".into(),
+    };
+    let mut report = Inspection {
+        settings: BTreeMap::new(),
+        origins: Origins::from([
+            ("upstream.openai_oidc.client_id".into(), user.clone()),
+            ("upstream.openai_oidc.scopes".into(), user.clone()),
+            ("upstream.openai_oidc.issuer".into(), system.clone()),
+        ]),
+        document: toml::Value::Table(Default::default()),
+        system_document: toml::Value::Table(Default::default()),
+        unknown_keys: Vec::new(),
+    };
+    report.insert("upstream.openai_oidc", Value::String("<redacted>".into()));
+    assert_eq!(
+        report.settings["upstream.openai_oidc"].origin,
+        Origin::Merged {
+            sources: vec![user.clone(), system]
+        }
+    );
+    report
+        .origins
+        .insert("upstream.openai_oidc.issuer".into(), user.clone());
+    report.insert("upstream.openai_oidc", Value::String("<redacted>".into()));
+    assert_eq!(report.settings["upstream.openai_oidc"].origin, user);
+}
+
+#[tokio::test]
+async fn config_inspection_fallback_keys_match_transport_policy() {
+    let directory = tempfile::tempdir().unwrap();
+    let _system = SystemDirectory::set(directory.path().join("system"));
+    let file = directory.path().join("config.toml");
+    let _env = EnvScope::set(&[
+        ("NEMO_RELAY_OPENAI_BASE_URL", None),
+        ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+        ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+        (
+            "OPENAI_API_KEY",
+            Some(std::ffi::OsStr::new("dummy-fallback")),
+        ),
+        (
+            "ANTHROPIC_API_KEY",
+            Some(std::ffi::OsStr::new("dummy-fallback")),
+        ),
+    ]);
+    for url in [
+        "https://model.example/v1",
+        "http://localhost:8000/v1",
+        "http://127.0.0.1:8000/v1",
+        "http://[::1]:8000/v1",
+        "http://model.internal:8000/v1",
+    ] {
+        fs::write(&file, format!("[upstream]\nopenai_base_url={url:?}\nanthropic_base_url={url:?}\ninsecure_http_model_hosts=['model.internal']\n")).unwrap();
+        let args = GatewayOverrides {
+            config: Some(file.clone()),
+            ..Default::default()
+        };
+        let runtime = resolve_server_config(&args).unwrap();
+        let report = inspect(&args, &Origins::new(), false).unwrap();
+        let doctor = crate::doctor::UpstreamAuthInfo::from_effective_gateway_auth(&runtime.gateway);
+        let eligible = !url.contains("model.internal");
+        for (provider, anthropic, check) in [
+            ("openai", false, "OpenAI auth"),
+            ("anthropic", true, "Anthropic auth"),
+        ] {
+            let mut headers = HeaderMap::new();
+            crate::upstream_auth::apply_for_destination(
+                &mut headers,
+                url,
+                anthropic,
+                true,
+                &runtime.gateway,
+            )
+            .await
+            .unwrap();
+            assert_eq!(!headers.is_empty(), eligible);
+            assert_eq!(
+                !report.settings[&format!("upstream.{provider}_api_key")]
+                    .value
+                    .is_null(),
+                eligible
+            );
+            assert_eq!(
+                doctor
+                    .checks
+                    .iter()
+                    .find(|entry| entry.name == check)
+                    .unwrap()
+                    .details
+                    .contains("fallback API key"),
+                eligible
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn config_inspection_invalid_fallback_keys_fail_without_exposing_the_key() {
+    let directory = tempfile::tempdir().unwrap();
+    let _system = SystemDirectory::set(directory.path().join("system"));
+    let file = directory.path().join("config.toml");
+    fs::write(&file, "").unwrap();
+    let _env = EnvScope::set(&[
+        ("NEMO_RELAY_OPENAI_BASE_URL", None),
+        ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+        ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+        (
+            "OPENAI_API_KEY",
+            Some(std::ffi::OsStr::new("dummy-invalid canary")),
+        ),
+        (
+            "ANTHROPIC_API_KEY",
+            Some(std::ffi::OsStr::new("dummy-invalid canary")),
+        ),
+    ]);
+    let args = GatewayOverrides {
+        config: Some(file),
+        ..Default::default()
+    };
+    let runtime = resolve_server_config(&args).unwrap();
+    let error = inspect(&args, &Origins::new(), false)
+        .err()
+        .expect("invalid fallback must fail inspection")
+        .to_string();
+    assert!(!error.contains("dummy-invalid"));
+    let doctor = crate::doctor::UpstreamAuthInfo::from_effective_gateway_auth(&runtime.gateway);
+    for anthropic in [false, true] {
+        let mut headers = HeaderMap::new();
+        let error = crate::upstream_auth::apply(&mut headers, anthropic, true, &runtime.gateway)
+            .await
+            .unwrap_err();
+        assert!(!error.to_string().contains("dummy-invalid"));
+        assert!(headers.is_empty());
+    }
+    assert!(
+        doctor
+            .checks
+            .iter()
+            .filter(|check| check.name.ends_with(" auth"))
+            .all(|check| check.status == crate::doctor::Status::Fail)
+    );
+    assert!(
+        !serde_json::to_string(&doctor)
+            .unwrap()
+            .contains("dummy-invalid")
+    );
+}
+
+#[test]
+fn config_inspection_same_url_flag_keeps_header_without_environment_url() {
+    let directory = tempfile::tempdir().unwrap();
+    let _system = SystemDirectory::set(directory.path().join("system"));
+    let file = directory.path().join("config.toml");
+    fs::write(&file, "[upstream]\nopenai_base_url='https://file.example/v1'\nanthropic_base_url='https://file.example/v1'\n").unwrap();
+    let _env = EnvScope::set(&[
+        ("NEMO_RELAY_OPENAI_BASE_URL", None),
+        ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        (
+            "NEMO_RELAY_OPENAI_AUTH_HEADER",
+            Some(std::ffi::OsStr::new("Bearer dummy-header")),
+        ),
+        (
+            "NEMO_RELAY_ANTHROPIC_AUTH_HEADER",
+            Some(std::ffi::OsStr::new("Bearer dummy-header")),
+        ),
+    ]);
+    for url in ["https://file.example/v1", "https://other.example/v1"] {
+        let args = GatewayOverrides {
+            config: Some(file.clone()),
+            openai_base_url: Some(url.into()),
+            anthropic_base_url: Some(url.into()),
+            ..Default::default()
+        };
+        let runtime = resolve_server_config(&args).unwrap();
+        let retained = url == "https://file.example/v1";
+        assert_eq!(runtime.gateway.openai_auth_header.is_some(), retained);
+        assert_eq!(runtime.gateway.anthropic_auth_header.is_some(), retained);
     }
 }
