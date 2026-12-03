@@ -160,9 +160,9 @@ if (process.argv[2] === '--example') {
   });
   it('extracts identical displayed examples with LF and CRLF line endings', () => {
     for (const relativePath of [observability, adaptive, resourceMetrics]) {
-      const markdown = readFileSync(path.join(repositoryRoot, relativePath), 'utf8').replaceAll(/\r\n/g, '\n');
+      const markdown = readFileSync(path.join(repositoryRoot, relativePath), 'utf8').replaceAll('\r\n', '\n');
       const expected = fencedExamples(relativePath, markdown);
-      assert.deepEqual(fencedExamples(relativePath, markdown.replaceAll(/\n/g, '\r\n')), expected);
+      assert.deepEqual(fencedExamples(relativePath, markdown.replaceAll('\n', '\r\n')), expected);
     }
   });
   it('registers every displayed Node.js snippet for coverage', () => {

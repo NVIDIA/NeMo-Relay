@@ -353,6 +353,10 @@ def _llm_context_number_size(number: int | float) -> int:
 
 
 def _llm_context_scalar_size(child: Any) -> int:
+    if child is None:
+        return 4
+    if isinstance(child, bool):
+        return 4 if child else 5
     if isinstance(child, (int, float)):
         try:
             finite = math.isfinite(child)
@@ -365,6 +369,17 @@ def _llm_context_scalar_size(child: Any) -> int:
         return len(json.dumps(child, ensure_ascii=False).encode("utf-8"))
     except UnicodeEncodeError as error:
         raise WorkerSdkError("LLM execution context contains an unpaired UTF-16 surrogate") from error
+
+
+def _llm_context_container_size(child: dict | list, depth: int, pending: list[tuple[Any, int]]) -> int:
+    if depth > 64:
+        raise WorkerSdkError("LLM execution context exceeds 64 container levels")
+    if isinstance(child, dict):
+        pending.extend((key, depth + 1) for key in child)
+    size = 2 + max(0, len(child) - 1) + (len(child) if isinstance(child, dict) else 0)
+    children = child.values() if isinstance(child, dict) else child
+    pending.extend((item, depth + 1) for item in children)
+    return size
 
 
 def _llm_application_execution_context(invocation: Any) -> LlmApplicationExecutionContext | None:
@@ -386,17 +401,7 @@ def _llm_application_execution_context(invocation: Any) -> LlmApplicationExecuti
     while pending:
         child, depth = pending.pop()
         if isinstance(child, (dict, list)):
-            if depth > 64:
-                raise WorkerSdkError("LLM execution context exceeds 64 container levels")
-            if isinstance(child, dict):
-                pending.extend((key, depth + 1) for key in child)
-            size = 2 + max(0, len(child) - 1) + (len(child) if isinstance(child, dict) else 0)
-            children = child.values() if isinstance(child, dict) else child
-            pending.extend((item, depth + 1) for item in children)
-        elif child is None:
-            size = 4
-        elif isinstance(child, bool):
-            size = 4 if child else 5
+            size = _llm_context_container_size(child, depth, pending)
         else:
             size = _llm_context_scalar_size(child)
         remaining_bytes -= size
@@ -1029,36 +1034,37 @@ class LlmRequestInterceptOutcome:
         }
 
 
-def _validate_application_execution_context(value: object) -> ApplicationExecutionContext:
-    """Validate and snapshot context using the Rust serializer's byte budget."""
-    remaining_bytes = 16_384
+class _ApplicationExecutionContextSnapshot:
+    """Copy one tool context while sharing its serialized-byte budget."""
 
-    def charge(amount: int) -> None:
-        nonlocal remaining_bytes
-        remaining_bytes -= amount
-        if remaining_bytes < 0:
+    def __init__(self) -> None:
+        self._remaining_bytes = 16_384
+
+    def _charge(self, amount: int) -> None:
+        self._remaining_bytes -= amount
+        if self._remaining_bytes < 0:
             raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
 
-    def encoded_string(text: str) -> str:
-        if len(text) > remaining_bytes:
+    def _encoded_string(self, text: str) -> str:
+        if len(text) > self._remaining_bytes:
             raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
         try:
-            charge(len(json.dumps(text, ensure_ascii=False).encode("utf-8")))
+            self._charge(len(json.dumps(text, ensure_ascii=False).encode("utf-8")))
         except UnicodeError as error:
             raise WorkerSdkError("invalid application execution context") from error
         return str.__str__(text)
 
-    def snapshot_integer(item: int) -> int:
-        if (int.bit_length(item) + 3) // 4 > remaining_bytes:
+    def _snapshot_integer(self, item: int) -> int:
+        if (int.bit_length(item) + 3) // 4 > self._remaining_bytes:
             raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
         number = int.__int__(item)
         try:
-            charge(len(str(number)))
+            self._charge(len(str(number)))
         except (ValueError, OverflowError) as error:
             raise WorkerSdkError("invalid application execution context") from error
         return number
 
-    def snapshot_float(item: Any) -> float:
+    def _snapshot_float(self, item: Any) -> float:
         number = float.__float__(item)
         if not math.isfinite(number):
             raise WorkerSdkError("invalid application execution context")
@@ -1074,51 +1080,54 @@ def _validate_application_execution_context(value: object) -> ApplicationExecuti
                 text = sign + "0.0000" + digits
             else:
                 text = f"{mantissa}e{exponent:+d}"
-        charge(len(text))
+        self._charge(len(text))
         return number
 
-    def snapshot_container(item: dict | list, depth: int) -> Any:
+    def _snapshot_container(self, item: dict | list, depth: int) -> Any:
         if isinstance(item, dict):
             result = {}
             for index, (key, child) in enumerate(item.items()):
                 if not isinstance(key, str):
                     raise WorkerSdkError("invalid application execution context")
-                charge(1 + (index > 0))
-                key = encoded_string(key)
-                result[key] = snapshot(child, depth)
+                self._charge(1 + (index > 0))
+                key = self._encoded_string(key)
+                result[key] = self.snapshot(child, depth)
             return result
         result_list = []
         for index, child in enumerate(item):
-            charge(index > 0)
-            result_list.append(snapshot(child, depth))
+            self._charge(index > 0)
+            result_list.append(self.snapshot(child, depth))
         return result_list
 
-    def snapshot(item: object, parent_depth: int) -> Any:
+    def snapshot(self, item: object, parent_depth: int) -> Any:
         if isinstance(item, (dict, list)):
             depth = parent_depth + 1
             if depth > 64:
                 raise WorkerSdkError("tool execution context exceeds 64 container levels")
-            charge(2)
-            if len(item) > remaining_bytes + 1:
+            self._charge(2)
+            if len(item) > self._remaining_bytes + 1:
                 raise WorkerSdkError("tool execution context exceeds 16384 serialized bytes")
-            return snapshot_container(item, depth)
+            return self._snapshot_container(item, depth)
         if isinstance(item, str):
-            return encoded_string(item)
+            return self._encoded_string(item)
         if item is None:
-            charge(4)
+            self._charge(4)
             return None
         if isinstance(item, bool):
-            charge(4 if item else 5)
+            self._charge(4 if item else 5)
             return item
         if isinstance(item, int):
-            return snapshot_integer(item)
+            return self._snapshot_integer(item)
         if isinstance(item, float):
-            return snapshot_float(item)
+            return self._snapshot_float(item)
         raise WorkerSdkError("invalid application execution context")
 
+
+def _validate_application_execution_context(value: object) -> ApplicationExecutionContext:
+    """Validate and snapshot context using the Rust serializer's byte budget."""
     if not isinstance(value, dict):
         raise WorkerSdkError("tool execution context must be an object")
-    copied = snapshot(value, 0)
+    copied = _ApplicationExecutionContextSnapshot().snapshot(value, 0)
     if any(key != "data" for key in copied) or ("data" in copied and not isinstance(copied["data"], dict)):
         raise WorkerSdkError("invalid application execution context")
     return cast(ApplicationExecutionContext, copied)

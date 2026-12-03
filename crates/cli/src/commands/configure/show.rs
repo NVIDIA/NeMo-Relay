@@ -59,6 +59,53 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
     Ok(report)
 }
 
+fn selected_logging_origin(
+    field: &str,
+    selected: &SelectedLoggingFile,
+    system_logging: Option<&toml::Value>,
+) -> Origin {
+    let SelectedLoggingFile {
+        path,
+        selection,
+        document,
+        ..
+    } = selected;
+    let source = if document
+        .get("logging")
+        .and_then(|value| value.get(field))
+        .is_some()
+    {
+        Origin::LoggingFile {
+            path: path.clone(),
+            selection: Box::new(selection.clone()),
+        }
+    } else {
+        Origin::Default
+    };
+    let policy = system_logging.and_then(|value| value.get(field));
+    if let Some(policy) = policy {
+        let system = Origin::SystemFile {
+            path: crate::configuration::system_config_dir().join("config.toml"),
+        };
+        if field == "sinks" && policy.as_array().is_some_and(Vec::is_empty) {
+            source
+        } else if field == "sinks"
+            && document
+                .get("logging")
+                .and_then(|value| value.get("sinks"))
+                .is_some_and(|sinks| inspection::selected_sinks_contribute(sinks, policy))
+        {
+            Origin::Merged {
+                sources: vec![source, system],
+            }
+        } else {
+            system
+        }
+    } else {
+        source
+    }
+}
+
 fn collect_logging(
     cli: &Cli,
     report: &mut inspection::Inspection,
@@ -93,48 +140,9 @@ fn collect_logging(
     }
     let logging_values = inspection::logging_values(&logging);
     if let Some(selected) = selected_logging {
-        let SelectedLoggingFile {
-            path,
-            selection,
-            document,
-            ..
-        } = selected;
         for key in logging_values.keys() {
             let field = key.strip_prefix("logging.").unwrap_or(key);
-            let source = if document
-                .get("logging")
-                .and_then(|value| value.get(field))
-                .is_some()
-            {
-                Origin::LoggingFile {
-                    path: path.clone(),
-                    selection: Box::new(selection.clone()),
-                }
-            } else {
-                Origin::Default
-            };
-            let policy = system_logging.and_then(|value| value.get(field));
-            let source = if let Some(policy) = policy {
-                let system = Origin::SystemFile {
-                    path: crate::configuration::system_config_dir().join("config.toml"),
-                };
-                if field == "sinks" && policy.as_array().is_some_and(Vec::is_empty) {
-                    source
-                } else if field == "sinks"
-                    && document
-                        .get("logging")
-                        .and_then(|value| value.get("sinks"))
-                        .is_some_and(|sinks| inspection::selected_sinks_contribute(sinks, policy))
-                {
-                    Origin::Merged {
-                        sources: vec![source, system],
-                    }
-                } else {
-                    system
-                }
-            } else {
-                source
-            };
+            let source = selected_logging_origin(field, selected, system_logging);
             report.origins.insert(format!("{prefix}.{field}"), source);
         }
     }

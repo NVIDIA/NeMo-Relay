@@ -101,12 +101,16 @@ class _FixtureHandler(BaseHTTPRequestHandler):
         pass
 
     def send_json(self, value: Any, status: int = 200) -> None:
-        payload = json.dumps(value).encode()
+        # Preserve JSON values while keeping HTML delimiters out of the wire body.
+        payload = json.dumps(value).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026").encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
+        # SONAR_IGNORE_START: escaped JSON is served as application/json with nosniff, never HTML.
         self.wfile.write(payload)
+        # SONAR_IGNORE_END
 
     def do_GET(self) -> None:
         self.send_json(

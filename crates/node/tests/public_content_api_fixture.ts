@@ -30,8 +30,7 @@ for (const entry of history.parts()) {
     case 'refusal': {
       const text: string = entry.text;
       // @ts-expect-error Text entries have no tool invocation.
-      checked.push(entry.toolCall);
-      checked.push(text);
+      checked.push(entry.toolCall, text);
       break;
     }
     case 'tool_call': {
@@ -54,15 +53,13 @@ for (const entry of history.parts()) {
       const result: codecs.ToolResultView = entry.toolResult;
       const value: JsonValue = result.payload.value;
       // @ts-expect-error Tool results are excluded from explicit text entries.
-      checked.push(entry.text);
-      checked.push(value);
+      checked.push(entry.text, value);
       break;
     }
     case 'provider_native': {
       const provider: string = entry.provider;
       const nativeKind: string = entry.nativeKind;
-      checked.push(provider);
-      checked.push(nativeKind);
+      checked.push(provider, nativeKind);
       break;
     }
     default: {
@@ -78,6 +75,8 @@ for (const text of output.textParts()) {
 }
 // @ts-expect-error Content accepts JSON-compatible values, not functions.
 codecs.MessageView.fromContent(() => 'invalid');
-// @ts-expect-error Message views are selected through factories.
-checked.push(new codecs.MessageView());
-checked.push([selected, instructions, system, user, response, standalone, item]);
+checked.push(
+  // @ts-expect-error Message views are selected through factories.
+  new codecs.MessageView(),
+  [selected, instructions, system, user, response, standalone, item],
+);

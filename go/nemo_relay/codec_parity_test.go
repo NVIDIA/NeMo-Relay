@@ -116,17 +116,7 @@ func TestLLMExecutionOptimizationRecorder(t *testing.T) {
 		if err := RegisterLlmExecutionIntercept("record-optimization", 0, func(request json.RawMessage, context LLMExecutionContext, next func(json.RawMessage) (json.RawMessage, error)) (json.RawMessage, error) {
 			retained = context
 			calls++
-			if context.RequestCodec.Codec.CodecKind != LLMCodecBuiltin {
-				return nil, errors.New("built-in request codec identity was lost")
-			}
-			accepted, err := context.RecordOptimizationContribution(LLMOptimizationContribution{Producer: "go-test", Kind: "custom", Applied: true})
-			if err != nil {
-				return nil, err
-			}
-			if !accepted {
-				return nil, errors.New("optimization evidence rejected")
-			}
-			return next(request)
+			return recordTestOptimizationContribution(request, context, next)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -160,6 +150,24 @@ func TestLLMExecutionOptimizationRecorder(t *testing.T) {
 			t.Fatalf("missing recorded contribution in End annotation: %s", end)
 		}
 	})
+}
+
+func recordTestOptimizationContribution(
+	request json.RawMessage,
+	invocation LLMExecutionContext,
+	next func(json.RawMessage) (json.RawMessage, error),
+) (json.RawMessage, error) {
+	if invocation.RequestCodec.Codec.CodecKind != LLMCodecBuiltin {
+		return nil, errors.New("built-in request codec identity was lost")
+	}
+	accepted, err := invocation.RecordOptimizationContribution(LLMOptimizationContribution{Producer: "go-test", Kind: "custom", Applied: true})
+	if err != nil {
+		return nil, err
+	}
+	if !accepted {
+		return nil, errors.New("optimization evidence rejected")
+	}
+	return next(request)
 }
 
 func TestForkScopeStackPreservesParentAndIsolatesChild(t *testing.T) {

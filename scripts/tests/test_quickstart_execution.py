@@ -452,6 +452,25 @@ class QuickstartExecutionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown Quick Starts"):
             RUNNER.select_cases("made-up", cases)
 
+    def test_provider_json_escapes_html_without_changing_model_values(self):
+        fixture = provider.Fixture(self.root, self.root / "requests.jsonl")
+        fixture.start()
+        self.addCleanup(fixture.close)
+        model = '<script>alert("fixture")</script>&model'
+        payload = {"model": model, "messages": [{"role": "user", "content": "Health check"}]}
+        request = urllib.request.Request(
+            fixture.url + "/v1/chat/completions", json.dumps(payload).encode(), {"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(request, timeout=5) as response:
+            body = response.read()
+            self.assertEqual(response.headers["Content-Type"], "application/json")
+            self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(int(response.headers["Content-Length"]), len(body))
+        self.assertEqual(json.loads(body)["model"], model)
+        self.assertNotIn(b"<", body)
+        self.assertNotIn(b">", body)
+        self.assertNotIn(b"&", body)
+
     def test_provider_requires_a_real_protocol_tool_result(self):
         fixture = provider.Fixture(self.root, self.root / "requests.jsonl")
         fixture.start()
