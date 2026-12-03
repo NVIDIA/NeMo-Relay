@@ -20,17 +20,37 @@ Select a generated tonic server's codec limits before decoding each RPC body.
 
 ### `impl<S> CallbackMessageLimitService<S>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;S&gt; <a href=\"struct-callbackmessagelimitservice\">CallbackMessageLimitService</a>&lt;S&gt;"}} /></pre>
+```rust
+impl<S> CallbackMessageLimitService<S>
+```
+
+Referenced types: [CallbackMessageLimitService](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-callbackmessagelimitservice)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(\n    inner: S,\n    limits: <a href=\"struct-workercallbackmessagelimits\">WorkerCallbackMessageLimits</a>,\n    configure: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.fn.html\">fn</a>(S, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>) -&gt; S,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn new(
+    inner: S,
+    limits: WorkerCallbackMessageLimits,
+    configure: fn(S, usize) -> S,
+) -> Self
+```
+
+Referenced types: [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits), [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Wrap a generated tonic server with its send/receive configuration function.
 
 #### `with_paired_llm_requests`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_paired_llm_requests(\n    inner: S,\n    limits: <a href=\"struct-workercallbackmessagelimits\">WorkerCallbackMessageLimits</a>,\n    configure: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.fn.html\">fn</a>(S, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>) -&gt; S,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn with_paired_llm_requests(
+    inner: S,
+    limits: WorkerCallbackMessageLimits,
+    configure: fn(S, usize, usize) -> S,
+) -> Self
+```
+
+Referenced types: [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits), [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Allow paired LLM request representations on `Invoke` and `EncodeLlmCodecRequest`. Handlers must enforce the representation-aware checks on decoded messages.
 
@@ -38,44 +58,81 @@ Allow paired LLM request representations on `Invoke` and `EncodeLlmCodecRequest`
 
 ### `impl<S: Clone> Clone for CallbackMessageLimitService<S>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;S: <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a>&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-callbackmessagelimitservice\">CallbackMessageLimitService</a>&lt;S&gt;"}} /></pre>
+```rust
+impl<S: Clone> Clone for CallbackMessageLimitService<S>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [CallbackMessageLimitService](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-callbackmessagelimitservice)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-callbackmessagelimitservice\">CallbackMessageLimitService</a>&lt;S&gt;"}} /></pre>
+```rust
+fn clone(&self) -> CallbackMessageLimitService<S>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [CallbackMessageLimitService](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-callbackmessagelimitservice)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<S: NamedService> NamedService for CallbackMessageLimitService<S>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;S: NamedService&gt; NamedService for <a href=\"struct-callbackmessagelimitservice\">CallbackMessageLimitService</a>&lt;S&gt;"}} /></pre>
+```rust
+impl<S: NamedService> NamedService for CallbackMessageLimitService<S>
+```
+
+Referenced types: [CallbackMessageLimitService](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-callbackmessagelimitservice)
 
 #### `NAME`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const NAME: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = S::NAME"}} /></pre>
+```rust
+const NAME: &'static str = S::NAME
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 ### `impl<S, B> Service<Request<B>> for CallbackMessageLimitService<S>where S: Service<Request<B>> + Clone + NamedService,`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;S, B&gt; Service&lt;Request&lt;B&gt;&gt; for <a href=\"struct-callbackmessagelimitservice\">CallbackMessageLimitService</a>&lt;S&gt;where\n    S: Service&lt;Request&lt;B&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> + NamedService,"}} /></pre>
+```rust
+impl<S, B> Service<Request<B>> for CallbackMessageLimitService<S>where
+    S: Service<Request<B>> + Clone + NamedService,
+```
+
+Referenced types: [CallbackMessageLimitService](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-callbackmessagelimitservice), [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html)
 
 #### `Response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type Response = &lt;S as Service&lt;Request&lt;B&gt;&gt;&gt;::Response"}} /></pre>
+```rust
+type Response = <S as Service<Request<B>>>::Response
+```
 
 #### `Error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type Error = &lt;S as Service&lt;Request&lt;B&gt;&gt;&gt;::Error"}} /></pre>
+```rust
+type Error = <S as Service<Request<B>>>::Error
+```
 
 #### `Future`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type Future = &lt;S as Service&lt;Request&lt;B&gt;&gt;&gt;::Future"}} /></pre>
+```rust
+type Future = <S as Service<Request<B>>>::Future
+```
 
 #### `poll_ready`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn poll_ready(&amp;mut self, cx: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/task/wake/struct.Context.html\">Context</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/task/poll/enum.Poll.html\">Poll</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, Self::Error&gt;&gt;"}} /></pre>
+```rust
+fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>>
+```
+
+Referenced types: [Context](https://doc.rust-lang.org/1.96.1/core/task/wake/struct.Context.html), [Poll](https://doc.rust-lang.org/1.96.1/core/task/poll/enum.Poll.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `call`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn call(&amp;mut self, request: Request&lt;B&gt;) -&gt; Self::Future"}} /></pre>
+```rust
+fn call(&mut self, request: Request<B>) -> Self::Future
+```

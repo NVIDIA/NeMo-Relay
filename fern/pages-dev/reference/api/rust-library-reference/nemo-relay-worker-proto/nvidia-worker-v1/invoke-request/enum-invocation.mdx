@@ -11,7 +11,28 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Invocation &#123;\nShow 16 variants    Subscriber(<a href=\"../struct-event\">Event</a>),\n    EventMetadataInjector(<a href=\"../struct-event\">Event</a>),\n    MarkSanitizeGuardrail(<a href=\"../struct-event\">Event</a>),\n    ScopeSanitizeStartGuardrail(<a href=\"../struct-event\">Event</a>),\n    ScopeSanitizeEndGuardrail(<a href=\"../struct-event\">Event</a>),\n    ToolSanitizeRequestGuardrail(<a href=\"../struct-toolvalueinvocation\">ToolValueInvocation</a>),\n    ToolSanitizeResponseGuardrail(<a href=\"../struct-toolvalueinvocation\">ToolValueInvocation</a>),\n    ToolConditionalExecutionGuardrail(<a href=\"../struct-toolvalueinvocation\">ToolValueInvocation</a>),\n    ToolRequestIntercept(<a href=\"../struct-toolvalueinvocation\">ToolValueInvocation</a>),\n    ToolExecutionIntercept(<a href=\"../struct-toolexecutioninvocation\">ToolExecutionInvocation</a>),\n    LlmSanitizeRequestGuardrail(<a href=\"../struct-llmsanitizerequestinvocation\">LlmSanitizeRequestInvocation</a>),\n    LlmSanitizeResponseGuardrail(<a href=\"../struct-llmsanitizeresponseinvocation\">LlmSanitizeResponseInvocation</a>),\n    LlmConditionalExecutionGuardrail(<a href=\"../struct-llmconditionalinvocation\">LlmConditionalInvocation</a>),\n    LlmRequestIntercept(<a href=\"../struct-llmrequestinvocation\">LlmRequestInvocation</a>),\n    LlmExecutionIntercept(<a href=\"../struct-llmexecutioninvocation\">LlmExecutionInvocation</a>),\n    ConditionalMiddlewareGuardrail(<a href=\"../struct-conditionalmiddlewareinvocation\">ConditionalMiddlewareInvocation</a>),\n&#125;"}} /></pre>
+```rust
+pub enum Invocation {
+Show 16 variants    Subscriber(Event),
+    EventMetadataInjector(Event),
+    MarkSanitizeGuardrail(Event),
+    ScopeSanitizeStartGuardrail(Event),
+    ScopeSanitizeEndGuardrail(Event),
+    ToolSanitizeRequestGuardrail(ToolValueInvocation),
+    ToolSanitizeResponseGuardrail(ToolValueInvocation),
+    ToolConditionalExecutionGuardrail(ToolValueInvocation),
+    ToolRequestIntercept(ToolValueInvocation),
+    ToolExecutionIntercept(ToolExecutionInvocation),
+    LlmSanitizeRequestGuardrail(LlmSanitizeRequestInvocation),
+    LlmSanitizeResponseGuardrail(LlmSanitizeResponseInvocation),
+    LlmConditionalExecutionGuardrail(LlmConditionalInvocation),
+    LlmRequestIntercept(LlmRequestInvocation),
+    LlmExecutionIntercept(LlmExecutionInvocation),
+    ConditionalMiddlewareGuardrail(ConditionalMiddlewareInvocation),
+}
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event), [ToolValueInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolvalueinvocation), [ToolExecutionInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutioninvocation), [LlmSanitizeRequestInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmsanitizerequestinvocation), [LlmSanitizeResponseInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmsanitizeresponseinvocation), [LlmConditionalInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmconditionalinvocation), [LlmRequestInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequestinvocation), [LlmExecutionInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmexecutioninvocation), [ConditionalMiddlewareInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-conditionalmiddlewareinvocation)
 
 Exactly one recognized alternative is required when this message is present.
 
@@ -19,97 +40,161 @@ Exactly one recognized alternative is required when this message is present.
 
 ### `Subscriber(Event)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Subscriber(<a href=\"../struct-event\">Event</a>)"}} /></pre>
+```rust
+Subscriber(Event)
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event)
 
 Observes an event and completes without returning a rewritten value.
 
 ### `EventMetadataInjector(Event)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "EventMetadataInjector(<a href=\"../struct-event\">Event</a>)"}} /></pre>
+```rust
+EventMetadataInjector(Event)
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event)
 
 Produces open metadata additions for an observed event.
 
 ### `MarkSanitizeGuardrail(Event)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "MarkSanitizeGuardrail(<a href=\"../struct-event\">Event</a>)"}} /></pre>
+```rust
+MarkSanitizeGuardrail(Event)
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event)
 
 Replaces sanitizable fields of a mark before publication.
 
 ### `ScopeSanitizeStartGuardrail(Event)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ScopeSanitizeStartGuardrail(<a href=\"../struct-event\">Event</a>)"}} /></pre>
+```rust
+ScopeSanitizeStartGuardrail(Event)
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event)
 
 Replaces sanitizable fields of a scope-start event before publication.
 
 ### `ScopeSanitizeEndGuardrail(Event)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ScopeSanitizeEndGuardrail(<a href=\"../struct-event\">Event</a>)"}} /></pre>
+```rust
+ScopeSanitizeEndGuardrail(Event)
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event)
 
 Replaces sanitizable fields of a scope-end event before publication.
 
 ### `ToolSanitizeRequestGuardrail(ToolValueInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolSanitizeRequestGuardrail(<a href=\"../struct-toolvalueinvocation\">ToolValueInvocation</a>)"}} /></pre>
+```rust
+ToolSanitizeRequestGuardrail(ToolValueInvocation)
+```
+
+Referenced types: [ToolValueInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolvalueinvocation)
 
 Rewrites tool request arguments before execution.
 
 ### `ToolSanitizeResponseGuardrail(ToolValueInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolSanitizeResponseGuardrail(<a href=\"../struct-toolvalueinvocation\">ToolValueInvocation</a>)"}} /></pre>
+```rust
+ToolSanitizeResponseGuardrail(ToolValueInvocation)
+```
+
+Referenced types: [ToolValueInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolvalueinvocation)
 
 Rewrites the application tool result after execution.
 
 ### `ToolConditionalExecutionGuardrail(ToolValueInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolConditionalExecutionGuardrail(<a href=\"../struct-toolvalueinvocation\">ToolValueInvocation</a>)"}} /></pre>
+```rust
+ToolConditionalExecutionGuardrail(ToolValueInvocation)
+```
+
+Referenced types: [ToolValueInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolvalueinvocation)
 
 Allows or blocks execution of a tool request.
 
 ### `ToolRequestIntercept(ToolValueInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolRequestIntercept(<a href=\"../struct-toolvalueinvocation\">ToolValueInvocation</a>)"}} /></pre>
+```rust
+ToolRequestIntercept(ToolValueInvocation)
+```
+
+Referenced types: [ToolValueInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolvalueinvocation)
 
 Rewrites a tool request within the ordered interceptor chain.
 
 ### `ToolExecutionIntercept(ToolExecutionInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolExecutionIntercept(<a href=\"../struct-toolexecutioninvocation\">ToolExecutionInvocation</a>)"}} /></pre>
+```rust
+ToolExecutionIntercept(ToolExecutionInvocation)
+```
+
+Referenced types: [ToolExecutionInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutioninvocation)
 
 Executes or delegates a managed tool call and may schedule marks.
 
 ### `LlmSanitizeRequestGuardrail(LlmSanitizeRequestInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmSanitizeRequestGuardrail(<a href=\"../struct-llmsanitizerequestinvocation\">LlmSanitizeRequestInvocation</a>)"}} /></pre>
+```rust
+LlmSanitizeRequestGuardrail(LlmSanitizeRequestInvocation)
+```
+
+Referenced types: [LlmSanitizeRequestInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmsanitizerequestinvocation)
 
 Rewrites a provider LLM request using its codec context.
 
 ### `LlmSanitizeResponseGuardrail(LlmSanitizeResponseInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmSanitizeResponseGuardrail(<a href=\"../struct-llmsanitizeresponseinvocation\">LlmSanitizeResponseInvocation</a>)"}} /></pre>
+```rust
+LlmSanitizeResponseGuardrail(LlmSanitizeResponseInvocation)
+```
+
+Referenced types: [LlmSanitizeResponseInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmsanitizeresponseinvocation)
 
 Rewrites a provider LLM response using its codec context.
 
 ### `LlmConditionalExecutionGuardrail(LlmConditionalInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmConditionalExecutionGuardrail(<a href=\"../struct-llmconditionalinvocation\">LlmConditionalInvocation</a>)"}} /></pre>
+```rust
+LlmConditionalExecutionGuardrail(LlmConditionalInvocation)
+```
+
+Referenced types: [LlmConditionalInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmconditionalinvocation)
 
 Allows or blocks execution of an LLM request.
 
 ### `LlmRequestIntercept(LlmRequestInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmRequestIntercept(<a href=\"../struct-llmrequestinvocation\">LlmRequestInvocation</a>)"}} /></pre>
+```rust
+LlmRequestIntercept(LlmRequestInvocation)
+```
+
+Referenced types: [LlmRequestInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequestinvocation)
 
 Rewrites a provider request or normalized annotation and may contribute evidence.
 
 ### `LlmExecutionIntercept(LlmExecutionInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmExecutionIntercept(<a href=\"../struct-llmexecutioninvocation\">LlmExecutionInvocation</a>)"}} /></pre>
+```rust
+LlmExecutionIntercept(LlmExecutionInvocation)
+```
+
+Referenced types: [LlmExecutionInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmexecutioninvocation)
 
 Executes or delegates a unary LLM call with request and response codec access.
 
 ### `ConditionalMiddlewareGuardrail(ConditionalMiddlewareInvocation)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ConditionalMiddlewareGuardrail(<a href=\"../struct-conditionalmiddlewareinvocation\">ConditionalMiddlewareInvocation</a>)"}} /></pre>
+```rust
+ConditionalMiddlewareGuardrail(ConditionalMiddlewareInvocation)
+```
+
+Referenced types: [ConditionalMiddlewareInvocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-conditionalmiddlewareinvocation)
 
 Allows or blocks selected middleware registrations before they execute.
 
@@ -117,23 +202,43 @@ Allows or blocks selected middleware registrations before they execute.
 
 ### `impl Invocation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-invocation\">Invocation</a>"}} /></pre>
+```rust
+impl Invocation
+```
+
+Referenced types: [Invocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/invoke_request/enum-invocation)
 
 #### `encode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encode(&amp;self, buf: &amp;mut impl BufMut)"}} /></pre>
+```rust
+pub fn encode(&self, buf: &mut impl BufMut)
+```
 
 Encodes the message to a buffer.
 
 #### `merge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn merge(\n    field: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-invocation\">Invocation</a>&gt;,\n    tag: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    wire_type: WireType,\n    buf: &amp;mut impl Buf,\n    ctx: DecodeContext,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;"}} /></pre>
+```rust
+pub fn merge(
+    field: &mut Option<Invocation>,
+    tag: u32,
+    wire_type: WireType,
+    buf: &mut impl Buf,
+    ctx: DecodeContext,
+) -> Result<(), DecodeError>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Invocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/invoke_request/enum-invocation), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
 
 Decodes an instance of the message from a buffer, and merges it into self.
 
 #### `encoded_len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encoded_len(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+pub fn encoded_len(&self) -> usize
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Returns the encoded length of the message without a length delimiter.
 
@@ -141,36 +246,72 @@ Returns the encoded length of the message without a length delimiter.
 
 ### `impl Clone for Invocation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-invocation\">Invocation</a>"}} /></pre>
+```rust
+impl Clone for Invocation
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Invocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/invoke_request/enum-invocation)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-invocation\">Invocation</a>"}} /></pre>
+```rust
+fn clone(&self) -> Invocation
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Invocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/invoke_request/enum-invocation)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Invocation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-invocation\">Invocation</a>"}} /></pre>
+```rust
+impl Debug for Invocation
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Invocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/invoke_request/enum-invocation)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for Invocation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-invocation\">Invocation</a>"}} /></pre>
+```rust
+impl PartialEq for Invocation
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Invocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/invoke_request/enum-invocation)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-invocation\">Invocation</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &Invocation) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Invocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/invoke_request/enum-invocation), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for Invocation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-invocation\">Invocation</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for Invocation
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Invocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/invoke_request/enum-invocation)

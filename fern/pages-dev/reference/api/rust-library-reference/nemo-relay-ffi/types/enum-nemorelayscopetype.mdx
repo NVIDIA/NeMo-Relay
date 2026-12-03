@@ -32,67 +32,89 @@ The type of scope in the agent execution hierarchy.
 
 ### `Agent = 0`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Agent = 0"}} /></pre>
+```rust
+Agent = 0
+```
 
 Top-level agent scope.
 
 ### `Function = 1`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Function = 1"}} /></pre>
+```rust
+Function = 1
+```
 
 Generic function scope.
 
 ### `Tool = 2`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Tool = 2"}} /></pre>
+```rust
+Tool = 2
+```
 
 Tool invocation scope.
 
 ### `Llm = 3`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Llm = 3"}} /></pre>
+```rust
+Llm = 3
+```
 
 LLM call scope.
 
 ### `Retriever = 4`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Retriever = 4"}} /></pre>
+```rust
+Retriever = 4
+```
 
 Retriever scope (e.g., RAG lookup).
 
 ### `Embedder = 5`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Embedder = 5"}} /></pre>
+```rust
+Embedder = 5
+```
 
 Embedder scope.
 
 ### `Reranker = 6`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Reranker = 6"}} /></pre>
+```rust
+Reranker = 6
+```
 
 Reranker scope.
 
 ### `Guardrail = 7`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Guardrail = 7"}} /></pre>
+```rust
+Guardrail = 7
+```
 
 Guardrail evaluation scope.
 
 ### `Evaluator = 8`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Evaluator = 8"}} /></pre>
+```rust
+Evaluator = 8
+```
 
 Evaluator scope.
 
 ### `Custom = 9`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Custom = 9"}} /></pre>
+```rust
+Custom = 9
+```
 
 User-defined custom scope.
 
 ### `Unknown = 10`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unknown = 10"}} /></pre>
+```rust
+Unknown = 10
+```
 
 Unknown or unspecified scope type.
 
@@ -100,40 +122,80 @@ Unknown or unspecified scope type.
 
 ### `impl Clone for NemoRelayScopeType`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-nemorelayscopetype\">NemoRelayScopeType</a>"}} /></pre>
+```rust
+impl Clone for NemoRelayScopeType
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-nemorelayscopetype\">NemoRelayScopeType</a>"}} /></pre>
+```rust
+fn clone(&self) -> NemoRelayScopeType
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for NemoRelayScopeType`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-nemorelayscopetype\">NemoRelayScopeType</a>"}} /></pre>
+```rust
+impl Debug for NemoRelayScopeType
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl From<NemoRelayScopeType> for ScopeType`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"enum-nemorelayscopetype\">NemoRelayScopeType</a>&gt; for <a href=\"../../nemo-relay-types/api/scope/enum-scopetype\">ScopeType</a>"}} /></pre>
+```rust
+impl From<NemoRelayScopeType> for ScopeType
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(v: <a href=\"enum-nemorelayscopetype\">NemoRelayScopeType</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(v: NemoRelayScopeType) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
 
 ### `impl From<ScopeType> for NemoRelayScopeType`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"../../nemo-relay-types/api/scope/enum-scopetype\">ScopeType</a>&gt; for <a href=\"enum-nemorelayscopetype\">NemoRelayScopeType</a>"}} /></pre>
+```rust
+impl From<ScopeType> for NemoRelayScopeType
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(v: <a href=\"../../nemo-relay-types/api/scope/enum-scopetype\">ScopeType</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(v: ScopeType) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
 
 ### `impl Copy for NemoRelayScopeType`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-nemorelayscopetype\">NemoRelayScopeType</a>"}} /></pre>
+```rust
+impl Copy for NemoRelayScopeType
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)

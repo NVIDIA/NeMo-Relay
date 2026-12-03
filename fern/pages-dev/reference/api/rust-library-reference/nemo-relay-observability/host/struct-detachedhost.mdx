@@ -18,80 +18,189 @@ pub struct DetachedHost;
 
 ### `impl LlmNormalizer for DetachedHost`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">LlmNormalizer</a> for <a href=\"struct-detachedhost\">DetachedHost</a>"}} /></pre>
+```rust
+impl LlmNormalizer for DetachedHost
+```
+
+Referenced types: [LlmNormalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [DetachedHost](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-detachedhost)
 
 #### `normalize_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">normalize_request</a>(\n    &amp;self,\n    _: &amp;<a href=\"../../nemo-relay-types/api/llm/struct-llmrequest\">LlmRequest</a>,\n    _: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;"}} /></pre>
+```rust
+fn normalize_request(
+    &self,
+    _: &LlmRequest,
+    _: Option<&str>,
+) -> Option<AnnotatedLlmRequest>
+```
+
+Referenced types: [normalize_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `normalize_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">normalize_response</a>(&amp;self, _: &amp;<a href=\"../../nemo-relay-types/type-json\">Json</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../nemo-relay-types/codec/response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;"}} /></pre>
+```rust
+fn normalize_response(&self, _: &Json) -> Option<AnnotatedLlmResponse>
+```
+
+Referenced types: [normalize_response](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `telemetry_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">telemetry_request</a>&lt;'a&gt;(\n    &amp;self,\n    request: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;"}} /></pre>
+```rust
+fn telemetry_request<'a>(
+    &self,
+    request: Cow<'a, AnnotatedLlmRequest>,
+) -> Cow<'a, AnnotatedLlmRequest>
+```
+
+Referenced types: [telemetry_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `telemetry_tool_calls`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">telemetry_tool_calls</a>(\n    &amp;self,\n    _annotation: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../../nemo-relay-types/codec/response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;,\n    _output: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../nemo-relay-types/codec/normalization/struct-telemetrytoolcall\">TelemetryToolCall</a>&gt;&gt;"}} /></pre>
+```rust
+fn telemetry_tool_calls(
+    &self,
+    _annotation: Option<&AnnotatedLlmResponse>,
+    _output: Option<&Value>,
+) -> Option<Vec<TelemetryToolCall>>
+```
+
+Referenced types: [telemetry_tool_calls](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
 
 ### `impl ObservabilityHost for DetachedHost`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-observabilityhost\">ObservabilityHost</a> for <a href=\"struct-detachedhost\">DetachedHost</a>"}} /></pre>
+```rust
+impl ObservabilityHost for DetachedHost
+```
+
+Referenced types: [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [DetachedHost](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-detachedhost)
 
 #### `pricing_snapshot`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">pricing_snapshot</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../../nemo-relay-types/codec/pricing/trait-costestimator\">CostEstimator</a>&gt;"}} /></pre>
+```rust
+fn pricing_snapshot(&self) -> Arc<dyn CostEstimator>
+```
+
+Referenced types: [pricing_snapshot](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [CostEstimator](/reference/api/rust-library-reference/nemo-relay-types/codec/pricing/trait-costestimator)
 
 #### `register_subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">register_subscriber</a>(&amp;self, _: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>, _: <a href=\"type-eventsubscriberfn\">EventSubscriberFn</a>) -&gt; <a href=\"../../nemo-relay-types/error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_subscriber(&self, _: &str, _: EventSubscriberFn) -> Result<()>
+```
+
+Referenced types: [register_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `deregister_subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">deregister_subscriber</a>(&amp;self, _: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../../nemo-relay-types/error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+fn deregister_subscriber(&self, _: &str) -> Result<bool>
+```
+
+Referenced types: [deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `flush_subscribers`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">flush_subscribers</a>(&amp;self) -&gt; <a href=\"../../nemo-relay-types/error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn flush_subscribers(&self) -> Result<()>
+```
+
+Referenced types: [flush_subscribers](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `w3c_span_context`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">w3c_span_context</a>(\n    &amp;self,\n    _: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n    _: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;SpanContext&gt;"}} /></pre>
+```rust
+fn w3c_span_context(
+    &self,
+    _: Option<&str>,
+    _: Option<&str>,
+) -> Option<SpanContext>
+```
+
+Referenced types: [w3c_span_context](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `record_runtime_diagnostic`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">record_runtime_diagnostic</a>(\n    &amp;self,\n    _: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    _: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    _: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    _: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>,\n)"}} /></pre>
+```rust
+fn record_runtime_diagnostic(
+    &self,
+    _: &str,
+    _: Option<String>,
+    _: String,
+    _: u64,
+)
+```
+
+Referenced types: [record_runtime_diagnostic](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
 
 #### `set_full_payloads_enabled`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">set_full_payloads_enabled</a>(&amp;self, _: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>) -&gt; <a href=\"../../nemo-relay-types/error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn set_full_payloads_enabled(&self, _: bool) -> Result<()>
+```
+
+Referenced types: [set_full_payloads_enabled](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `try_scope_register_subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">try_scope_register_subscriber</a>(\n    &amp;self,\n    _: &amp;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>,\n    _: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    _: <a href=\"type-eventsubscriberfn\">EventSubscriberFn</a>,\n) -&gt; <a href=\"../../nemo-relay-types/error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn try_scope_register_subscriber(
+    &self,
+    _: &Uuid,
+    _: &str,
+    _: EventSubscriberFn,
+) -> Result<()>
+```
+
+Referenced types: [try_scope_register_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `try_scope_deregister_subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">try_scope_deregister_subscriber</a>(&amp;self, _: &amp;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>, _: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../../nemo-relay-types/error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+fn try_scope_deregister_subscriber(&self, _: &Uuid, _: &str) -> Result<bool>
+```
+
+Referenced types: [try_scope_deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `scope_deregister_subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">scope_deregister_subscriber</a>(&amp;self, _: &amp;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>, _: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../../nemo-relay-types/error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+fn scope_deregister_subscriber(&self, _: &Uuid, _: &str) -> Result<bool>
+```
+
+Referenced types: [scope_deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `is_trajectory_parent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">is_trajectory_parent</a>(&amp;self, _: <a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_trajectory_parent(&self, _: Uuid) -> bool
+```
+
+Referenced types: [is_trajectory_parent](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `is_implicit_root`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">is_implicit_root</a>(&amp;self, _: <a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_implicit_root(&self, _: Uuid) -> bool
+```
+
+Referenced types: [is_implicit_root](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `record_plugin_diagnostic`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">record_plugin_diagnostic</a>(&amp;self, _: RuntimeDiagnostic)"}} /></pre>
+```rust
+fn record_plugin_diagnostic(&self, _: RuntimeDiagnostic)
+```
+
+Referenced types: [record_plugin_diagnostic](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 #### `prepare_delivery`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-observabilityhost\">prepare_delivery</a>(\n    &amp;self,\n    work: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;"}} /></pre>
+```rust
+fn prepare_delivery(
+    &self,
+    work: Box<dyn FnOnce() + Send>,
+) -> Box<dyn FnOnce() + Send>
+```
+
+Referenced types: [prepare_delivery](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)

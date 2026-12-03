@@ -29,17 +29,32 @@ let trie = builder.build();
 
 ### `impl PredictionTrieBuilder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-predictiontriebuilder\">PredictionTrieBuilder</a>"}} /></pre>
+```rust
+impl PredictionTrieBuilder
+```
+
+Referenced types: [PredictionTrieBuilder](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/builder/struct-predictiontriebuilder)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(sensitivity_config: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-sensitivityconfig\">SensitivityConfig</a>&gt;) -&gt; Self"}} /></pre>
+```rust
+pub fn new(sensitivity_config: Option<SensitivityConfig>) -> Self
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [SensitivityConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/builder/struct-sensitivityconfig)
 
 Creates a new builder with optional sensitivity scoring.
 
 #### `with_accumulators`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_accumulators(\n    accumulators: <a href=\"../accumulator/struct-accumulatorstate\">AccumulatorState</a>,\n    sensitivity_config: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-sensitivityconfig\">SensitivityConfig</a>&gt;,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn with_accumulators(
+    accumulators: AccumulatorState,
+    sensitivity_config: Option<SensitivityConfig>,
+) -> Self
+```
+
+Referenced types: [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [SensitivityConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/builder/struct-sensitivityconfig)
 
 Creates a builder seeded with pre-existing accumulators.
 
@@ -47,7 +62,11 @@ Used by the learner pipeline to resume incremental learning from a stored [`Accu
 
 #### `add_run`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn add_run(&amp;mut self, run: &amp;<a href=\"../../types/records/struct-runrecord\">RunRecord</a>)"}} /></pre>
+```rust
+pub fn add_run(&mut self, run: &RunRecord)
+```
+
+Referenced types: [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord)
 
 Processes a single [`RunRecord`](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord) and updates accumulators.
 
@@ -55,7 +74,11 @@ Extracts LLM call contexts, optionally computes sensitivity scores, and updates 
 
 #### `build`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn build(&amp;self) -&gt; <a href=\"../data_models/struct-predictiontrienode\">PredictionTrieNode</a>"}} /></pre>
+```rust
+pub fn build(&self) -> PredictionTrieNode
+```
+
+Referenced types: [PredictionTrieNode](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/data_models/struct-predictiontrienode)
 
 Constructs the prediction trie from accumulated data.
 
@@ -63,6 +86,10 @@ Iterates all accumulated nodes, navigates/creates the trie path, and populates p
 
 #### `accumulators`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn accumulators(&amp;self) -&gt; &amp;<a href=\"../accumulator/struct-accumulatorstate\">AccumulatorState</a>"}} /></pre>
+```rust
+pub fn accumulators(&self) -> &AccumulatorState
+```
+
+Referenced types: [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate)
 
 Returns a reference to the underlying accumulator state.

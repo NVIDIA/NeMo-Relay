@@ -10,7 +10,18 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct DynamicPluginRecord &#123;\n    pub metadata: <a href=\"struct-dynamicpluginmetadata\">DynamicPluginMetadata</a>,\n    pub source: <a href=\"struct-dynamicpluginsource\">DynamicPluginSource</a>,\n    pub spec: <a href=\"struct-dynamicpluginspec\">DynamicPluginSpec</a>,\n    pub compatibility: <a href=\"enum-dynamicplugincompatibility\">DynamicPluginCompatibility</a>,\n    pub load: <a href=\"enum-dynamicpluginloadcontract\">DynamicPluginLoadContract</a>,\n    pub status: <a href=\"struct-dynamicpluginstatus\">DynamicPluginStatus</a>,\n&#125;"}} /></pre>
+```rust
+pub struct DynamicPluginRecord {
+    pub metadata: DynamicPluginMetadata,
+    pub source: DynamicPluginSource,
+    pub spec: DynamicPluginSpec,
+    pub compatibility: DynamicPluginCompatibility,
+    pub load: DynamicPluginLoadContract,
+    pub status: DynamicPluginStatus,
+}
+```
+
+Referenced types: [DynamicPluginMetadata](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmetadata), [DynamicPluginSource](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginsource), [DynamicPluginSpec](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginspec), [DynamicPluginCompatibility](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugincompatibility), [DynamicPluginLoadContract](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginloadcontract), [DynamicPluginStatus](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginstatus)
 
 Durable control-plane record for a dynamic plugin.
 
@@ -44,17 +55,29 @@ Observed state.
 
 ### `impl DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl DynamicPluginRecord
+```
+
+Referenced types: [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 #### `is_reconciled`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_reconciled(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_reconciled(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Returns `true` when the runtime has observed the current desired-state generation.
 
 #### `is_tombstoned`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_tombstoned(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_tombstoned(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Returns `true` when the record is tombstoned.
 
@@ -62,76 +85,152 @@ Returns `true` when the record is tombstoned.
 
 ### `impl Clone for DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl Clone for DynamicPluginRecord
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+fn clone(&self) -> DynamicPluginRecord
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl Debug for DynamicPluginRecord
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for DynamicPluginRecord
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl JsonSchema for DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl JsonSchema for <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl JsonSchema for DynamicPluginRecord
+```
+
+Referenced types: [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 #### `schema_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_name() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn schema_name() -> String
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `schema_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_id() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'static, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+fn schema_id() -> Cow<'static, str>
+```
+
+Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `json_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn json_schema(generator: &amp;mut SchemaGenerator) -&gt; Schema"}} /></pre>
+```rust
+fn json_schema(generator: &mut SchemaGenerator) -> Schema
+```
 
 #### `is_referenceable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn is_referenceable() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_referenceable() -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialEq for DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl PartialEq for DynamicPluginRecord
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DynamicPluginRecord) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl Serialize for DynamicPluginRecord
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl Eq for DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl Eq for DynamicPluginRecord
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 ### `impl StructuralPartialEq for DynamicPluginRecord`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DynamicPluginRecord
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)

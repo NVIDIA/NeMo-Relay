@@ -10,7 +10,24 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Error &#123;\n    AlreadyExists(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    NotFound(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    InvalidArgument(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    ScopeStackEmpty,\n    GuardrailRejected(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    Upstream(<a href=\"../nemo-relay-types/error/struct-upstreamfailure\">UpstreamFailure</a>),\n    Internal(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    CallbackException &#123;\n        message: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        exception_type: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        source: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;&gt;,\n    &#125;,\n&#125;"}} /></pre>
+```rust
+pub enum Error {
+    AlreadyExists(String),
+    NotFound(String),
+    InvalidArgument(String),
+    ScopeStackEmpty,
+    GuardrailRejected(String),
+    Upstream(UpstreamFailure),
+    Internal(String),
+    CallbackException {
+        message: String,
+        exception_type: String,
+        source: Option<Arc<dyn Error + Sync + Send>>,
+    },
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [UpstreamFailure](/reference/api/rust-library-reference/nemo-relay-types/error/struct-upstreamfailure), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Collection errors use the shared Relay runtime error contract. The error type for all NeMo Relay runtime operations.
 
@@ -20,7 +37,11 @@ Each variant represents a distinct failure mode that callers can match on to det
 
 ### `AlreadyExists(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "AlreadyExists(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+AlreadyExists(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 A resource with the given name is already registered.
 
@@ -28,7 +49,11 @@ Returned when attempting to register a guardrail, intercept, or subscriber with 
 
 ### `NotFound(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "NotFound(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+NotFound(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 The requested resource was not found.
 
@@ -36,7 +61,11 @@ Returned when attempting to remove a scope handle by UUID that does not exist in
 
 ### `InvalidArgument(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidArgument(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+InvalidArgument(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 A function argument was invalid for the requested operation.
 
@@ -44,7 +73,9 @@ Returned when a provided value is well-formed but violates an API precondition, 
 
 ### `ScopeStackEmpty`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ScopeStackEmpty"}} /></pre>
+```rust
+ScopeStackEmpty
+```
 
 The scope stack is empty.
 
@@ -52,7 +83,11 @@ This should not occur under normal operation because the root scope is always pr
 
 ### `GuardrailRejected(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "GuardrailRejected(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+GuardrailRejected(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 A conditional execution guardrail rejected the operation.
 
@@ -60,19 +95,29 @@ The contained string is the rejection reason provided by the guardrail. This is 
 
 ### `Upstream(UpstreamFailure)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Upstream(<a href=\"../nemo-relay-types/error/struct-upstreamfailure\">UpstreamFailure</a>)"}} /></pre>
+```rust
+Upstream(UpstreamFailure)
+```
+
+Referenced types: [UpstreamFailure](/reference/api/rust-library-reference/nemo-relay-types/error/struct-upstreamfailure)
 
 Structured upstream provider failure from retry-aware gateway dispatch.
 
 ### `Internal(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Internal(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+Internal(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 An internal runtime error (e.g., lock poisoning).
 
 ### `CallbackException`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "CallbackException"}} /></pre>
+```rust
+CallbackException
+```
 
 An application failure returned by Rust code or raised by a binding callback.
 
@@ -98,11 +143,22 @@ Formatting with `{:?}` or formatting the value returned by `Error::source()` may
 
 ### `impl FlowError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-error\">FlowError</a>"}} /></pre>
+```rust
+impl FlowError
+```
+
+Referenced types: [FlowError](/reference/api/rust-library-reference/nemo-relay-resource-metrics/enum-error)
 
 #### `application`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn application(\n    message: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    exception_type: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"enum-error\">FlowError</a>"}} /></pre>
+```rust
+pub fn application(
+    message: impl Into<String>,
+    exception_type: impl Into<String>,
+) -> FlowError
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-resource-metrics/enum-error)
 
 Construct an application failure for a managed tool, LLM, or middleware callback.
 
@@ -112,48 +168,96 @@ The message becomes the trace status description verbatim. The error type is rec
 
 ### `impl Clone for FlowError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-error\">FlowError</a>"}} /></pre>
+```rust
+impl Clone for FlowError
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-resource-metrics/enum-error)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-error\">FlowError</a>"}} /></pre>
+```rust
+fn clone(&self) -> FlowError
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [FlowError](/reference/api/rust-library-reference/nemo-relay-resource-metrics/enum-error)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for FlowError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-error\">FlowError</a>"}} /></pre>
+```rust
+impl Debug for FlowError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-resource-metrics/enum-error)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Display for FlowError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a> for <a href=\"enum-error\">FlowError</a>"}} /></pre>
+```rust
+impl Display for FlowError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-resource-metrics/enum-error)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt\">fmt</a>(&amp;self, __formatter: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Error for FlowError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> for <a href=\"enum-error\">FlowError</a>"}} /></pre>
+```rust
+impl Error for FlowError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-resource-metrics/enum-error)
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source\">source</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;(dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> + 'static)&gt;"}} /></pre>
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `description`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description\">description</a>(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `cause`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause\">cause</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `provide`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide\">provide</a>&lt;'a&gt;(&amp;'a self, request: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html\">Request</a>&lt;'a&gt;)"}} /></pre>
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)

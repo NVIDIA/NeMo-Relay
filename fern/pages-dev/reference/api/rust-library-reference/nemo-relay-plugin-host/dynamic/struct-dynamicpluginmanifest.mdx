@@ -10,7 +10,22 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct DynamicPluginManifest &#123;\n    pub manifest_version: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    pub plugin: <a href=\"struct-dynamicpluginmanifestplugin\">DynamicPluginManifestPlugin</a>,\n    pub compat: <a href=\"struct-dynamicpluginmanifestcompat\">DynamicPluginManifestCompat</a>,\n    pub defaults: <a href=\"struct-dynamicpluginmanifestdefaults\">DynamicPluginManifestDefaults</a>,\n    pub capabilities: <a href=\"struct-dynamicpluginmanifestcapabilities\">DynamicPluginManifestCapabilities</a>,\n    pub config_schema: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-dynamicpluginmanifestconfigschema\">DynamicPluginManifestConfigSchema</a>&gt;,\n    pub load: <a href=\"enum-dynamicpluginmanifestload\">DynamicPluginManifestLoad</a>,\n    pub source: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-dynamicpluginmanifestsource\">DynamicPluginManifestSource</a>&gt;,\n    pub integrity: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-dynamicpluginmanifestintegrity\">DynamicPluginManifestIntegrity</a>&gt;,\n    pub description: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct DynamicPluginManifest {
+    pub manifest_version: u32,
+    pub plugin: DynamicPluginManifestPlugin,
+    pub compat: DynamicPluginManifestCompat,
+    pub defaults: DynamicPluginManifestDefaults,
+    pub capabilities: DynamicPluginManifestCapabilities,
+    pub config_schema: Option<DynamicPluginManifestConfigSchema>,
+    pub load: DynamicPluginManifestLoad,
+    pub source: Option<DynamicPluginManifestSource>,
+    pub integrity: Option<DynamicPluginManifestIntegrity>,
+    pub description: Option<String>,
+}
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [DynamicPluginManifestPlugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifestplugin), [DynamicPluginManifestCompat](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifestcompat), [DynamicPluginManifestDefaults](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifestdefaults), [DynamicPluginManifestCapabilities](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifestcapabilities), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DynamicPluginManifestConfigSchema](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifestconfigschema), [DynamicPluginManifestLoad](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginmanifestload), [DynamicPluginManifestSource](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifestsource), [DynamicPluginManifestIntegrity](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifestintegrity), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Authored `relay-plugin.toml` manifest.
 
@@ -60,17 +75,29 @@ Optional human-oriented description.
 
 ### `impl DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl DynamicPluginManifest
+```
+
+Referenced types: [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 #### `parse_toml`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn parse_toml(toml_source: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn parse_toml(toml_source: &str) -> Result<Self>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result)
 
 Parses a `relay-plugin.toml` manifest from TOML text.
 
 #### `parse_toml_for_inspection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn parse_toml_for_inspection(toml_source: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn parse_toml_for_inspection(toml_source: &str) -> Result<Self>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result)
 
 Parses a structurally valid manifest for inspection, including incompatible releases or protocols.
 
@@ -78,19 +105,34 @@ This does not authorize registration or activation. Use [`Self::validate`](/refe
 
 #### `load_from_path`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn load_from_path(path: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.AsRef.html\">AsRef</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html\">Path</a>&gt;) -&gt; <a href=\"../type-result\">Result</a>&lt;(Self, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)&gt;"}} /></pre>
+```rust
+pub fn load_from_path(path: impl AsRef<Path>) -> Result<(Self, String)>
+```
+
+Referenced types: [AsRef](https://doc.rust-lang.org/1.96.1/core/convert/trait.AsRef.html), [Path](https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Loads and validates a `relay-plugin.toml` manifest from a file path or directory.
 
 #### `validate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn validate(&amp;self) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn validate(&self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Validates the authored manifest against the v1 contract.
 
 #### `resolve_config_schema_path`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn resolve_config_schema_path(\n    &amp;self,\n    canonical_manifest_path: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.AsRef.html\">AsRef</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html\">Path</a>&gt;,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn resolve_config_schema_path(
+    &self,
+    canonical_manifest_path: impl AsRef<Path>,
+) -> Result<Option<PathBuf>>
+```
+
+Referenced types: [AsRef](https://doc.rust-lang.org/1.96.1/core/convert/trait.AsRef.html), [Path](https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html)
 
 Resolves the declared configuration schema path without accessing it.
 
@@ -98,13 +140,27 @@ Relative schema paths are resolved from the parent directory of the canonical `r
 
 #### `into_record`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn into_record(\n    self,\n    manifest_ref: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>&gt;"}} /></pre>
+```rust
+pub fn into_record(
+    self,
+    manifest_ref: Option<String>,
+) -> Result<DynamicPluginRecord>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 Converts the authored manifest into a durable control-plane record.
 
 #### `into_record_for_inspection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn into_record_for_inspection(\n    self,\n    manifest_ref: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>&gt;"}} /></pre>
+```rust
+pub fn into_record_for_inspection(
+    self,
+    manifest_ref: Option<String>,
+) -> Result<DynamicPluginRecord>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 Converts a structurally valid manifest into an inspectable control-plane record.
 
@@ -112,7 +168,11 @@ Unsupported Relay releases or worker protocols remain visible with invalid compa
 
 #### `validation_status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn validation_status(&amp;self) -&gt; <a href=\"struct-dynamicpluginvalidationstatus\">DynamicPluginValidationStatus</a>"}} /></pre>
+```rust
+pub fn validation_status(&self) -> DynamicPluginValidationStatus
+```
+
+Referenced types: [DynamicPluginValidationStatus](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginvalidationstatus)
 
 Produces the initial validation status for a successfully validated manifest.
 
@@ -120,76 +180,152 @@ Produces the initial validation status for a successfully validated manifest.
 
 ### `impl Clone for DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl Clone for DynamicPluginManifest
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+fn clone(&self) -> DynamicPluginManifest
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl Debug for DynamicPluginManifest
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for DynamicPluginManifest
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl JsonSchema for DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl JsonSchema for <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl JsonSchema for DynamicPluginManifest
+```
+
+Referenced types: [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 #### `schema_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_name() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn schema_name() -> String
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `schema_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_id() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'static, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+fn schema_id() -> Cow<'static, str>
+```
+
+Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `json_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn json_schema(generator: &amp;mut SchemaGenerator) -&gt; Schema"}} /></pre>
+```rust
+fn json_schema(generator: &mut SchemaGenerator) -> Schema
+```
 
 #### `is_referenceable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn is_referenceable() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_referenceable() -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialEq for DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl PartialEq for DynamicPluginManifest
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DynamicPluginManifest) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl Serialize for DynamicPluginManifest
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl Eq for DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl Eq for DynamicPluginManifest
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)
 
 ### `impl StructuralPartialEq for DynamicPluginManifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DynamicPluginManifest
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest)

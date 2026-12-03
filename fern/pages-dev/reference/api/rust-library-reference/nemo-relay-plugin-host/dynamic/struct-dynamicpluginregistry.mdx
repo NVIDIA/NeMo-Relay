@@ -20,17 +20,27 @@ In-memory dynamic plugin registry used by the control plane.
 
 ### `impl DynamicPluginRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-dynamicpluginregistry\">DynamicPluginRegistry</a>"}} /></pre>
+```rust
+impl DynamicPluginRegistry
+```
+
+Referenced types: [DynamicPluginRegistry](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginregistry)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Creates an empty dynamic plugin registry.
 
 #### `from_records`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_records(records: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>&gt;) -&gt; <a href=\"../type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn from_records(records: Vec<DynamicPluginRecord>) -> Result<Self>
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result)
 
 Reconstructs a registry from previously persisted durable records.
 
@@ -38,25 +48,47 @@ Unsupported worker protocols remain readable for inspection and removal, with in
 
 #### `get`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn get(&amp;self, plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>&gt;"}} /></pre>
+```rust
+pub fn get(&self, plugin_id: &str) -> Option<&DynamicPluginRecord>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 Returns the registered record for `plugin_id`, if present.
 
 #### `list`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn list(&amp;self, include_tombstoned: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;&amp;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>&gt;"}} /></pre>
+```rust
+pub fn list(&self, include_tombstoned: bool) -> Vec<&DynamicPluginRecord>
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 Lists records, hiding tombstones unless requested.
 
 #### `cloned_records`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn cloned_records(\n    &amp;self,\n    include_tombstoned: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>&gt;"}} /></pre>
+```rust
+pub fn cloned_records(
+    &self,
+    include_tombstoned: bool,
+) -> Vec<DynamicPluginRecord>
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 Clones records for serialization or higher-level projection.
 
 #### `add`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn add(\n    &amp;mut self,\n    record: <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;&amp;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>&gt;"}} /></pre>
+```rust
+pub fn add(
+    &mut self,
+    record: DynamicPluginRecord,
+) -> Result<&DynamicPluginRecord>
+```
+
+Referenced types: [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result)
 
 Adds a new dynamic plugin record.
 
@@ -64,61 +96,133 @@ This is a trusted internal control-plane API. Callers that start from an authore
 
 #### `add_manifest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn add_manifest(\n    &amp;mut self,\n    manifest: <a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>,\n    manifest_ref: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;&amp;<a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>&gt;"}} /></pre>
+```rust
+pub fn add_manifest(
+    &mut self,
+    manifest: DynamicPluginManifest,
+    manifest_ref: Option<String>,
+) -> Result<&DynamicPluginRecord>
+```
+
+Referenced types: [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord)
 
 Validates an authored manifest and registers the resulting dynamic plugin record.
 
 #### `enable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn enable(&amp;mut self, plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+pub fn enable(&mut self, plugin_id: &str) -> Result<bool>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Marks the plugin enabled in desired state.
 
 #### `disable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn disable(&amp;mut self, plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+pub fn disable(&mut self, plugin_id: &str) -> Result<bool>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Marks the plugin disabled in desired state.
 
 #### `remove`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn remove(&amp;mut self, plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+pub fn remove(&mut self, plugin_id: &str) -> Result<bool>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Tombstones the plugin record and disables desired runtime realization.
 
 #### `update_validation_status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn update_validation_status(\n    &amp;mut self,\n    plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    validation: <a href=\"struct-dynamicpluginvalidationstatus\">DynamicPluginValidationStatus</a>,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn update_validation_status(
+    &mut self,
+    plugin_id: &str,
+    validation: DynamicPluginValidationStatus,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [DynamicPluginValidationStatus](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginvalidationstatus), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Replaces the current validation status without mutating desired state.
 
 #### `update_runtime_status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn update_runtime_status(\n    &amp;mut self,\n    plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    runtime: <a href=\"struct-dynamicpluginruntimestatus\">DynamicPluginRuntimeStatus</a>,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn update_runtime_status(
+    &mut self,
+    plugin_id: &str,
+    runtime: DynamicPluginRuntimeStatus,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [DynamicPluginRuntimeStatus](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginruntimestatus), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Replaces the current runtime status without mutating desired state.
 
 #### `update_last_error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn update_last_error(\n    &amp;mut self,\n    plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    last_error: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-dynamicpluginfailure\">DynamicPluginFailure</a>&gt;,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn update_last_error(
+    &mut self,
+    plugin_id: &str,
+    last_error: Option<DynamicPluginFailure>,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DynamicPluginFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginfailure), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Records the most recent dynamic-plugin failure summary.
 
 #### `update_environment`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn update_environment(\n    &amp;mut self,\n    plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    environment_ref: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    environment: <a href=\"enum-dynamicplugincheckstate\">DynamicPluginCheckState</a>,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn update_environment(
+    &mut self,
+    plugin_id: &str,
+    environment_ref: Option<String>,
+    environment: DynamicPluginCheckState,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [DynamicPluginCheckState](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugincheckstate), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Replaces the resolved worker environment and its validation state.
 
 #### `update_policy_status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn update_policy_status(\n    &amp;mut self,\n    plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    policy_satisfied: <a href=\"enum-dynamicplugincheckstate\">DynamicPluginCheckState</a>,\n    startup_class: <a href=\"enum-dynamicpluginstartupclass\">DynamicPluginStartupClass</a>,\n    attestation_mode: <a href=\"enum-dynamicpluginattestationmode\">DynamicPluginAttestationMode</a>,\n    last_error: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-dynamicpluginfailure\">DynamicPluginFailure</a>&gt;,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn update_policy_status(
+    &mut self,
+    plugin_id: &str,
+    policy_satisfied: DynamicPluginCheckState,
+    startup_class: DynamicPluginStartupClass,
+    attestation_mode: DynamicPluginAttestationMode,
+    last_error: Option<DynamicPluginFailure>,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [DynamicPluginCheckState](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugincheckstate), [DynamicPluginStartupClass](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginstartupclass), [DynamicPluginAttestationMode](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginattestationmode), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DynamicPluginFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginfailure), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Replaces the current host-policy outcome without mutating desired state.
 
 #### `replace_declaration`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn replace_declaration(\n    &amp;mut self,\n    plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    replacement: <a href=\"struct-dynamicpluginrecord\">DynamicPluginRecord</a>,\n) -&gt; <a href=\"../type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn replace_declaration(
+    &mut self,
+    plugin_id: &str,
+    replacement: DynamicPluginRecord,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [DynamicPluginRecord](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginrecord), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Replaces declaration-owned fields while preserving lifecycle-owned state.
 
@@ -128,16 +232,32 @@ The replacement must describe the same plugin ID. Desired state, runtime state, 
 
 ### `impl Debug for DynamicPluginRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-dynamicpluginregistry\">DynamicPluginRegistry</a>"}} /></pre>
+```rust
+impl Debug for DynamicPluginRegistry
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DynamicPluginRegistry](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginregistry)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for DynamicPluginRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-dynamicpluginregistry\">DynamicPluginRegistry</a>"}} /></pre>
+```rust
+impl Default for DynamicPluginRegistry
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DynamicPluginRegistry](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginregistry)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-dynamicpluginregistry\">DynamicPluginRegistry</a>"}} /></pre>
+```rust
+fn default() -> DynamicPluginRegistry
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [DynamicPluginRegistry](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginregistry)

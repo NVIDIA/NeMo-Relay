@@ -20,52 +20,88 @@ ATOF exporter whose constructors bind the SDK runtime automatically.
 
 ### `impl AtofExporter`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-atofexporter\">AtofExporter</a>"}} /></pre>
+```rust
+impl AtofExporter
+```
+
+Referenced types: [AtofExporter](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporter)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(config: <a href=\"struct-atofexporterconfig\">AtofExporterConfig</a>) -&gt; <a href=\"type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn new(config: AtofExporterConfig) -> Result<Self>
+```
+
+Referenced types: [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig), [Result](/reference/api/rust-library-reference/nemo-relay/exporter/atof/type-result)
 
 Open configured destinations and bind the SDK runtime.
 
 #### `path`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn path(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html\">Path</a>&gt;"}} /></pre>
+```rust
+pub fn path(&self) -> Option<&Path>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Path](https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html)
 
 Return the configured file destination, when present.
 
 #### `subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn subscriber(&amp;self) -&gt; <a href=\"../../middleware/type-eventsubscriberfn\">EventSubscriberFn</a>"}} /></pre>
+```rust
+pub fn subscriber(&self) -> EventSubscriberFn
+```
+
+Referenced types: [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay/middleware/type-eventsubscriberfn)
 
 Return the callback for global or scope-local subscriber registration.
 
 #### `runtime_diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn runtime_diagnostics(&amp;self) -&gt; <a href=\"../struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+pub fn runtime_diagnostics(&self) -> ExporterRuntimeDiagnostics
+```
+
+Referenced types: [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 Read a bounded snapshot of exporter diagnostics.
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register(&self, name: &str) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay/exporter/atof/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Register with the runtime used by the Rust SDK.
 
 #### `deregister`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn deregister(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+pub fn deregister(&self, name: &str) -> Result<bool>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay/exporter/atof/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Remove a global registration from the runtime.
 
 #### `force_flush`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn force_flush(&amp;self) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn force_flush(&self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay/exporter/atof/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Wait for accepted events and flush the exporter's pending output.
 
 #### `shutdown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn shutdown(&amp;self) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn shutdown(&self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay/exporter/atof/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Flush pending output and shut down the exporter.

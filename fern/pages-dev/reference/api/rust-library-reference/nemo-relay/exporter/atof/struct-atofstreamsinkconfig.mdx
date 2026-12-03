@@ -10,7 +10,20 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct AtofStreamSinkConfig &#123;\n    pub url: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub transport: <a href=\"enum-atofendpointtransport\">AtofEndpointTransport</a>,\n    pub headers: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub header_env: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub header_file: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub timeout_millis: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>,\n    pub field_name_policy: <a href=\"enum-atofendpointfieldnamepolicy\">AtofEndpointFieldNamePolicy</a>,\n    pub allow_insecure: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n&#125;"}} /></pre>
+```rust
+pub struct AtofStreamSinkConfig {
+    pub url: String,
+    pub transport: AtofEndpointTransport,
+    pub headers: HashMap<String, String>,
+    pub header_env: HashMap<String, String>,
+    pub header_file: HashMap<String, String>,
+    pub timeout_millis: u64,
+    pub field_name_policy: AtofEndpointFieldNamePolicy,
+    pub allow_insecure: bool,
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AtofEndpointTransport](/reference/api/rust-library-reference/nemo-relay/exporter/atof/enum-atofendpointtransport), [HashMap](https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [AtofEndpointFieldNamePolicy](/reference/api/rust-library-reference/nemo-relay/exporter/atof/enum-atofendpointfieldnamepolicy), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Streaming sink for raw ATOF events.
 
@@ -52,47 +65,97 @@ Allow `http://` or `ws://` to any host; events and configured headers travel une
 
 ### `impl AtofStreamSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+impl AtofStreamSinkConfig
+```
+
+Referenced types: [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(\n    url: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    transport: <a href=\"enum-atofendpointtransport\">AtofEndpointTransport</a>,\n) -&gt; <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+pub fn new(
+    url: impl Into<String>,
+    transport: AtofEndpointTransport,
+) -> AtofStreamSinkConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AtofEndpointTransport](/reference/api/rust-library-reference/nemo-relay/exporter/atof/enum-atofendpointtransport), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 Create a streaming endpoint with defaults.
 
 #### `with_allow_insecure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_allow_insecure(self, allow_insecure: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>) -&gt; <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+pub fn with_allow_insecure(self, allow_insecure: bool) -> AtofStreamSinkConfig
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 Allow `http://` or `ws://` to any host; events and configured headers travel unencrypted.
 
 #### `with_header`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_header(\n    self,\n    key: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    value: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+pub fn with_header(
+    self,
+    key: impl Into<String>,
+    value: impl Into<String>,
+) -> AtofStreamSinkConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 Add a header to this endpoint config.
 
 #### `with_header_env`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_header_env(\n    self,\n    key: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    environment_variable: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+pub fn with_header_env(
+    self,
+    key: impl Into<String>,
+    environment_variable: impl Into<String>,
+) -> AtofStreamSinkConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 Add a header whose value is resolved from an environment variable at activation.
 
 #### `with_header_file`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_header_file(\n    self,\n    key: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    path: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+pub fn with_header_file(
+    self,
+    key: impl Into<String>,
+    path: impl Into<String>,
+) -> AtofStreamSinkConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 Add a header whose value is read from a file when the destination exports.
 
 #### `with_timeout_millis`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_timeout_millis(self, timeout_millis: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>) -&gt; <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+pub fn with_timeout_millis(self, timeout_millis: u64) -> AtofStreamSinkConfig
+```
+
+Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 Override the endpoint timeout.
 
 #### `with_field_name_policy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_field_name_policy(\n    self,\n    field_name_policy: <a href=\"enum-atofendpointfieldnamepolicy\">AtofEndpointFieldNamePolicy</a>,\n) -&gt; <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+pub fn with_field_name_policy(
+    self,
+    field_name_policy: AtofEndpointFieldNamePolicy,
+) -> AtofStreamSinkConfig
+```
+
+Referenced types: [AtofEndpointFieldNamePolicy](/reference/api/rust-library-reference/nemo-relay/exporter/atof/enum-atofendpointfieldnamepolicy), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 Override the endpoint field name policy.
 
@@ -100,56 +163,119 @@ Override the endpoint field name policy.
 
 ### `impl Clone for AtofStreamSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+impl Clone for AtofStreamSinkConfig
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+fn clone(&self) -> AtofStreamSinkConfig
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AtofStreamSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+impl Debug for AtofStreamSinkConfig
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for AtofStreamSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for AtofStreamSinkConfig
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<AtofStreamSinkConfig, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl PartialEq for AtofStreamSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+impl PartialEq for AtofStreamSinkConfig
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &AtofStreamSinkConfig) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for AtofStreamSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+impl Serialize for AtofStreamSinkConfig
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl Eq for AtofStreamSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+impl Eq for AtofStreamSinkConfig
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)
 
 ### `impl StructuralPartialEq for AtofStreamSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-atofstreamsinkconfig\">AtofStreamSinkConfig</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for AtofStreamSinkConfig
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [AtofStreamSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofstreamsinkconfig)

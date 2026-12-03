@@ -10,7 +10,19 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct AtifStepExtra &#123;\n    pub ancestry: <a href=\"struct-atifancestry\">AtifAncestry</a>,\n    pub invocation: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-atifinvocationinfo\">AtifInvocationInfo</a>&gt;,\n    pub llm_request: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    pub llm_response: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    pub event_payload: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    pub tool_ancestry: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-atifancestry\">AtifAncestry</a>&gt;,\n    pub tool_invocations: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-atifinvocationinfo\">AtifInvocationInfo</a>&gt;&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct AtifStepExtra {
+    pub ancestry: AtifAncestry,
+    pub invocation: Option<AtifInvocationInfo>,
+    pub llm_request: Option<Value>,
+    pub llm_response: Option<Value>,
+    pub event_payload: Option<Value>,
+    pub tool_ancestry: Vec<AtifAncestry>,
+    pub tool_invocations: Option<Vec<AtifInvocationInfo>>,
+}
+```
+
+Referenced types: [AtifAncestry](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifancestry), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AtifInvocationInfo](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifinvocationinfo), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Lineage payload serialized into ATIF `Step.extra`.
 
@@ -52,36 +64,79 @@ Per-tool invocation timing, aligned with `tool_calls`.
 
 ### `impl Clone for AtifStepExtra`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-atifstepextra\">AtifStepExtra</a>"}} /></pre>
+```rust
+impl Clone for AtifStepExtra
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AtifStepExtra](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifstepextra)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-atifstepextra\">AtifStepExtra</a>"}} /></pre>
+```rust
+fn clone(&self) -> AtifStepExtra
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AtifStepExtra](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifstepextra)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AtifStepExtra`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-atifstepextra\">AtifStepExtra</a>"}} /></pre>
+```rust
+impl Debug for AtifStepExtra
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AtifStepExtra](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifstepextra)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for AtifStepExtra`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-atifstepextra\">AtifStepExtra</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for AtifStepExtra
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [AtifStepExtra](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifstepextra)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-atifstepextra\">AtifStepExtra</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<AtifStepExtra, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AtifStepExtra](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifstepextra), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl Serialize for AtifStepExtra`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-atifstepextra\">AtifStepExtra</a>"}} /></pre>
+```rust
+impl Serialize for AtifStepExtra
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [AtifStepExtra](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifstepextra)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)

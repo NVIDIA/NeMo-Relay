@@ -11,7 +11,13 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct ToolChoice &#123;\n    pub choice: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"tool_choice/enum-choice\">Choice</a>&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct ToolChoice {
+    pub choice: Option<Choice>,
+}
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Choice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/tool_choice/enum-choice)
 
 Explicit automatic, disabled, required, named, or provider-native tool selection.
 
@@ -25,136 +31,285 @@ Exactly one recognized alternative is required when this message is present.
 
 ### `impl Clone for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl Clone for ToolChoice
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+fn clone(&self) -> ToolChoice
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl Debug for ToolChoice
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl Default for ToolChoice
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Hash for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl Hash for ToolChoice
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Message for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html\">Message</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl Message for ToolChoice
+```
+
+Referenced types: [Message](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `encoded_len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len\">encoded_len</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+fn encoded_len(&self) -> usize
+```
+
+Referenced types: [encoded_len](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 #### `clear`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.clear\">clear</a>(&amp;mut self)"}} /></pre>
+```rust
+fn clear(&mut self)
+```
+
+Referenced types: [clear](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.clear)
 
 #### `encode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode\">encode</a>(&amp;self, buf: &amp;mut impl BufMut) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html\">EncodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode(&self, buf: &mut impl BufMut) -> Result<(), EncodeError>where
+    Self: Sized,
+```
+
+Referenced types: [encode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_to_vec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec\">encode_to_vec</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u8.html\">u8</a>&gt; where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_to_vec(&self) -> Vec<u8> where
+    Self: Sized,
+```
+
+Referenced types: [encode_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited\">encode_length_delimited</a>(\n    &amp;self,\n    buf: &amp;mut impl BufMut,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html\">EncodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_length_delimited(
+    &self,
+    buf: &mut impl BufMut,
+) -> Result<(), EncodeError>where
+    Self: Sized,
+```
+
+Referenced types: [encode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited_to_vec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec\">encode_length_delimited_to_vec</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u8.html\">u8</a>&gt; where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_length_delimited_to_vec(&self) -> Vec<u8> where
+    Self: Sized,
+```
+
+Referenced types: [encode_length_delimited_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `decode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode\">decode</a>(buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a>,"}} /></pre>
+```rust
+fn decode(buf: impl Buf) -> Result<Self, DecodeError>where
+    Self: Default,
+```
+
+Referenced types: [decode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
 
 #### `decode_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited\">decode_length_delimited</a>(buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a>,"}} /></pre>
+```rust
+fn decode_length_delimited(buf: impl Buf) -> Result<Self, DecodeError>where
+    Self: Default,
+```
+
+Referenced types: [decode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
 
 #### `merge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge\">merge</a>(&amp;mut self, buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn merge(&mut self, buf: impl Buf) -> Result<(), DecodeError>where
+    Self: Sized,
+```
+
+Referenced types: [merge](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `merge_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited\">merge_length_delimited</a>(&amp;mut self, buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn merge_length_delimited(&mut self, buf: impl Buf) -> Result<(), DecodeError>where
+    Self: Sized,
+```
+
+Referenced types: [merge_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Name for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html\">Name</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl Name for ToolChoice
+```
+
+Referenced types: [Name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `NAME`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME\">NAME</a>: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = \"ToolChoice\""}} /></pre>
+```rust
+const NAME: &'static str = "ToolChoice"
+```
+
+Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `PACKAGE`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE\">PACKAGE</a>: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = \"nvidia.nemo.relay.worker.v1\""}} /></pre>
+```rust
+const PACKAGE: &'static str = "nvidia.nemo.relay.worker.v1"
+```
+
+Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `full_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name\">full_name</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn full_name() -> String
+```
+
+Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `type_url`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url\">type_url</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn type_url() -> String
+```
+
+Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 ### `impl PartialEq for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl PartialEq for ToolChoice
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-toolchoice\">ToolChoice</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ToolChoice) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl WireValue<ToolChoice> for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"struct-toolchoice\">ToolChoice</a>&gt; for <a href=\"../../nemo-relay-types/codec/request/enum-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl WireValue<ToolChoice> for ToolChoice
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-toolchoice)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"../conversions/type-result\">Result</a>&lt;<a href=\"struct-toolchoice\">ToolChoice</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<ToolChoice>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../conversions/trait-wirevalue\">from_wire</a>(value: <a href=\"struct-toolchoice\">ToolChoice</a>) -&gt; <a href=\"../conversions/type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+fn from_wire(value: ToolChoice) -> Result<Self>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
 ### `impl Eq for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl Eq for ToolChoice
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
 
 ### `impl StructuralPartialEq for ToolChoice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-toolchoice\">ToolChoice</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ToolChoice
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)

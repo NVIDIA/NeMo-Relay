@@ -22,41 +22,65 @@ This is intentionally a string-backed newtype rather than a closed enum: third-p
 
 ### `impl LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl LlmOptimizationKind
+```
+
+Referenced types: [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `INPUT_COMPRESSION`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const INPUT_COMPRESSION: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = \"input_compression\""}} /></pre>
+```rust
+pub const INPUT_COMPRESSION: &'static str = "input_compression"
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 A request transformation that reduces input tokens.
 
 #### `MODEL_ROUTING`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const MODEL_ROUTING: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = \"model_routing\""}} /></pre>
+```rust
+pub const MODEL_ROUTING: &'static str = "model_routing"
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 A routing decision that changes the model serving a request.
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(value: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;) -&gt; Self"}} /></pre>
+```rust
+pub fn new(value: impl Into<String>) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Preserve an arbitrary producer-defined kind on the wire.
 
 #### `as_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn as_str(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn as_str(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the exact wire value.
 
 #### `input_compression`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn input_compression() -&gt; Self"}} /></pre>
+```rust
+pub fn input_compression() -> Self
+```
 
 Construct the standard input-compression kind.
 
 #### `model_routing`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn model_routing() -&gt; Self"}} /></pre>
+```rust
+pub fn model_routing() -> Self
+```
 
 Construct the standard model-routing kind.
 
@@ -64,128 +88,263 @@ Construct the standard model-routing kind.
 
 ### `impl Clone for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl Clone for LlmOptimizationKind
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+fn clone(&self) -> LlmOptimizationKind
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl Debug for LlmOptimizationKind
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for LlmOptimizationKind
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl From<&str> for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt; for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl From<&str> for LlmOptimizationKind
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(value: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(value: &str) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 ### `impl From<String> for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt; for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl From<String> for LlmOptimizationKind
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(value: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(value: String) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 ### `impl Hash for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl Hash for LlmOptimizationKind
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Ord for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html\">Ord</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl Ord for LlmOptimizationKind
+```
+
+Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp\">cmp</a>(&amp;self, other: &amp;<a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>"}} /></pre>
+```rust
+fn cmp(&self, other: &LlmOptimizationKind) -> Ordering
+```
+
+Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `max`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max\">max</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn max(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `min`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min\">min</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn min(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `clamp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp\">clamp</a>(self, min: Self, max: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn clamp(self, min: Self, max: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl PartialEq for LlmOptimizationKind
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &LlmOptimizationKind) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialOrd for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html\">PartialOrd</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl PartialOrd for LlmOptimizationKind
+```
+
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `partial_cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp\">partial_cmp</a>(&amp;self, other: &amp;<a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>&gt;"}} /></pre>
+```rust
+fn partial_cmp(&self, other: &LlmOptimizationKind) -> Option<Ordering>
+```
+
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt\">lt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn lt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `le`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le\">le</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn le(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `gt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt\">gt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn gt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge\">ge</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ge(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl Serialize for LlmOptimizationKind
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl Eq for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl Eq for LlmOptimizationKind
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 ### `impl StructuralPartialEq for LlmOptimizationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-llmoptimizationkind\">LlmOptimizationKind</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for LlmOptimizationKind
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)

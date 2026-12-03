@@ -10,7 +10,20 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct CreateLlmHandleParams&lt;'a&gt; &#123;\n    pub name: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    pub uuid: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>&gt;,\n    pub parent_uuid: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>&gt;,\n    pub attributes: <a href=\"struct-llmattributes\">LlmAttributes</a>,\n    pub data: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../json/type-json\">Json</a>&gt;,\n    pub metadata: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../json/type-json\">Json</a>&gt;,\n    pub model_name: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub timestamp: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html\">DateTime</a>&lt;<a href=\"https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html\">Utc</a>&gt;&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct CreateLlmHandleParams<'a> {
+    pub name: &'a str,
+    pub uuid: Option<Uuid>,
+    pub parent_uuid: Option<Uuid>,
+    pub attributes: LlmAttributes,
+    pub data: Option<Json>,
+    pub metadata: Option<Json>,
+    pub model_name: Option<String>,
+    pub timestamp: Option<DateTime<Utc>>,
+}
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmattributes), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html)
 
 Builder parameters for [`NemoRelayContextState::create_llm_handle`](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/state/struct-nemorelaycontextstate).
 
@@ -52,11 +65,19 @@ Optional timestamp captured as the handle start time and reused by the emitted s
 
 ### `impl<'a> CreateLlmHandleParams<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"struct-createllmhandleparams\">CreateLlmHandleParams</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> CreateLlmHandleParams<'a>
+```
+
+Referenced types: [CreateLlmHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-createllmhandleparams)
 
 #### `builder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn builder() -&gt; CreateLlmHandleParamsBuilder&lt;'a, (<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)&gt;"}} /></pre>
+```rust
+pub fn builder() -> CreateLlmHandleParamsBuilder<'a, ((), (), (), (), (), (), (), ())>
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Create a builder for building `CreateLlmHandleParams`. On the builder, call `.name(...)`, `.uuid(...)`(optional), `.parent_uuid(...)`(optional), `.attributes(...)`(optional), `.data(...)`(optional), `.metadata(...)`(optional), `.model_name(...)`(optional), `.timestamp(...)`(optional) to set the values of the fields. Finally, call `.build()` to create the instance of `CreateLlmHandleParams`.
 
@@ -64,20 +85,40 @@ Create a builder for building `CreateLlmHandleParams`. On the builder, call `.na
 
 ### `impl<'a> Clone for CreateLlmHandleParams<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-createllmhandleparams\">CreateLlmHandleParams</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Clone for CreateLlmHandleParams<'a>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [CreateLlmHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-createllmhandleparams)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-createllmhandleparams\">CreateLlmHandleParams</a>&lt;'a&gt;"}} /></pre>
+```rust
+fn clone(&self) -> CreateLlmHandleParams<'a>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [CreateLlmHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-createllmhandleparams)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Debug for CreateLlmHandleParams<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-createllmhandleparams\">CreateLlmHandleParams</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Debug for CreateLlmHandleParams<'a>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [CreateLlmHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-createllmhandleparams)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)

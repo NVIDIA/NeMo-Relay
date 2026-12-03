@@ -20,11 +20,19 @@ A captured thread binding, including its active managed-event context.
 
 ### `impl ThreadScopeStackBinding`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-threadscopestackbinding\">ThreadScopeStackBinding</a>"}} /></pre>
+```rust
+impl ThreadScopeStackBinding
+```
+
+Referenced types: [ThreadScopeStackBinding](/reference/api/rust-library-reference/nemo-relay/context/struct-threadscopestackbinding)
 
 #### `stack`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn stack(&amp;self) -&gt; <a href=\"struct-scopestackhandle\">ScopeStackHandle</a>"}} /></pre>
+```rust
+pub fn stack(&self) -> ScopeStackHandle
+```
+
+Referenced types: [ScopeStackHandle](/reference/api/rust-library-reference/nemo-relay/context/struct-scopestackhandle)
 
 Clone the captured stack identity without exposing its implementation.
 
@@ -32,12 +40,24 @@ Clone the captured stack identity without exposing its implementation.
 
 ### `impl Clone for ThreadScopeStackBinding`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-threadscopestackbinding\">ThreadScopeStackBinding</a>"}} /></pre>
+```rust
+impl Clone for ThreadScopeStackBinding
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ThreadScopeStackBinding](/reference/api/rust-library-reference/nemo-relay/context/struct-threadscopestackbinding)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-threadscopestackbinding\">ThreadScopeStackBinding</a>"}} /></pre>
+```rust
+fn clone(&self) -> ThreadScopeStackBinding
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ThreadScopeStackBinding](/reference/api/rust-library-reference/nemo-relay/context/struct-threadscopestackbinding)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

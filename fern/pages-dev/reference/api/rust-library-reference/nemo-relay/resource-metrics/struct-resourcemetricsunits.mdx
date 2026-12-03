@@ -11,7 +11,17 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct ResourceMetricsUnits &#123;\n    pub cpu: <a href=\"struct-resourcemetricscpuunits\">ResourceMetricsCpuUnits</a>,\n    pub memory: <a href=\"struct-resourcemetricsmemoryunits\">ResourceMetricsMemoryUnits</a>,\n    pub disk: <a href=\"struct-resourcemetricsdiskunits\">ResourceMetricsDiskUnits</a>,\n    pub gpu: <a href=\"struct-resourcemetricsgpuunits\">ResourceMetricsGpuUnits</a>,\n    pub network: <a href=\"struct-resourcemetricsnetworkunits\">ResourceMetricsNetworkUnits</a>,\n&#125;"}} /></pre>
+```rust
+pub struct ResourceMetricsUnits {
+    pub cpu: ResourceMetricsCpuUnits,
+    pub memory: ResourceMetricsMemoryUnits,
+    pub disk: ResourceMetricsDiskUnits,
+    pub gpu: ResourceMetricsGpuUnits,
+    pub network: ResourceMetricsNetworkUnits,
+}
+```
+
+Referenced types: [ResourceMetricsCpuUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricscpuunits), [ResourceMetricsMemoryUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsmemoryunits), [ResourceMetricsDiskUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsdiskunits), [ResourceMetricsGpuUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsgpuunits), [ResourceMetricsNetworkUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsnetworkunits)
 
 Output unit choices for resource metrics.
 
@@ -41,72 +51,152 @@ Network measurements.
 
 ### `impl Clone for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl Clone for ResourceMetricsUnits
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+fn clone(&self) -> ResourceMetricsUnits
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl Debug for ResourceMetricsUnits
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl Default for ResourceMetricsUnits
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+fn default() -> ResourceMetricsUnits
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 ### `impl<'de> Deserialize<'de> for ResourceMetricsUnitswhere ResourceMetricsUnits: Default,`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>where\n    <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>: <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a>,"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for ResourceMetricsUnitswhere
+    ResourceMetricsUnits: Default,
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<ResourceMetricsUnits, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl EditorConfig for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../config_editor/trait-editorconfig\">EditorConfig</a> for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsUnits
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../config_editor/trait-editorconfig\">editor_schema</a>() -&gt; &amp;'static <a href=\"../config_editor/struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [editor_schema](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl PartialEq for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl PartialEq for ResourceMetricsUnits
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ResourceMetricsUnits) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl Serialize for ResourceMetricsUnits
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl Eq for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl Eq for ResourceMetricsUnits
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)
 
 ### `impl StructuralPartialEq for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ResourceMetricsUnits
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)

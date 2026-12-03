@@ -10,7 +10,30 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum OpenTelemetryError &#123;\n    InvalidGrpcHeader &#123;\n        key: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        message: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    InvalidHeader &#123;\n        key: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        message: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    GlobalHeaderEnvironmentUnsupported &#123;\n        variable: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    &#125;,\n    ExporterBuild(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    TraceProvider(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    LogProvider(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    MetricProvider(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    InvalidAttributeMappings(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    InvalidMetadataPromotionPrefixes(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    Core(<a href=\"../../enum-flowerror\">FlowError</a>),\n&#125;"}} /></pre>
+```rust
+pub enum OpenTelemetryError {
+    InvalidGrpcHeader {
+        key: String,
+        message: String,
+    },
+    InvalidHeader {
+        key: String,
+        message: String,
+    },
+    GlobalHeaderEnvironmentUnsupported {
+        variable: &'static str,
+    },
+    ExporterBuild(String),
+    TraceProvider(String),
+    LogProvider(String),
+    MetricProvider(String),
+    InvalidAttributeMappings(String),
+    InvalidMetadataPromotionPrefixes(String),
+    Core(FlowError),
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Errors produced while configuring or operating the OpenTelemetry subscriber.
 
@@ -18,7 +41,9 @@ Errors produced while configuring or operating the OpenTelemetry subscriber.
 
 ### `InvalidGrpcHeader`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidGrpcHeader"}} /></pre>
+```rust
+InvalidGrpcHeader
+```
 
 Failed to parse a configured gRPC metadata header.
 
@@ -34,7 +59,9 @@ Parser failure message.
 
 ### `InvalidHeader`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidHeader"}} /></pre>
+```rust
+InvalidHeader
+```
 
 A configured OTLP header name or value is invalid.
 
@@ -50,7 +77,9 @@ Validation failure message.
 
 ### `GlobalHeaderEnvironmentUnsupported`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "GlobalHeaderEnvironmentUnsupported"}} /></pre>
+```rust
+GlobalHeaderEnvironmentUnsupported
+```
 
 Process-global OTLP header variables cannot be isolated per endpoint.
 
@@ -62,43 +91,71 @@ Environment variable that was set.
 
 ### `ExporterBuild(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ExporterBuild(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+ExporterBuild(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Failed to build the OTLP exporter.
 
 ### `TraceProvider(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "TraceProvider(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+TraceProvider(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 The underlying tracer provider returned an error.
 
 ### `LogProvider(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LogProvider(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+LogProvider(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 The underlying logger provider returned an error.
 
 ### `MetricProvider(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "MetricProvider(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+MetricProvider(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 The underlying meter provider returned an error.
 
 ### `InvalidAttributeMappings(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidAttributeMappings(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+InvalidAttributeMappings(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Attribute mapping configuration was invalid.
 
 ### `InvalidMetadataPromotionPrefixes(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidMetadataPromotionPrefixes(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+InvalidMetadataPromotionPrefixes(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Metadata promotion prefix configuration was invalid.
 
 ### `Core(FlowError)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Core(<a href=\"../../enum-flowerror\">FlowError</a>)"}} /></pre>
+```rust
+Core(FlowError)
+```
+
+Referenced types: [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Registration errors from the core runtime.
 
@@ -106,44 +163,88 @@ Registration errors from the core runtime.
 
 ### `impl Debug for OpenTelemetryError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-opentelemetryerror\">OpenTelemetryError</a>"}} /></pre>
+```rust
+impl Debug for OpenTelemetryError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Display for OpenTelemetryError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a> for <a href=\"enum-opentelemetryerror\">OpenTelemetryError</a>"}} /></pre>
+```rust
+impl Display for OpenTelemetryError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt\">fmt</a>(&amp;self, __formatter: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Error for OpenTelemetryError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> for <a href=\"enum-opentelemetryerror\">OpenTelemetryError</a>"}} /></pre>
+```rust
+impl Error for OpenTelemetryError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source\">source</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;(dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> + 'static)&gt;"}} /></pre>
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `description`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description\">description</a>(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `cause`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause\">cause</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `provide`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide\">provide</a>&lt;'a&gt;(&amp;'a self, request: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html\">Request</a>&lt;'a&gt;)"}} /></pre>
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
 
 ### `impl From<FlowError> for OpenTelemetryError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"../../enum-flowerror\">FlowError</a>&gt; for <a href=\"enum-opentelemetryerror\">OpenTelemetryError</a>"}} /></pre>
+```rust
+impl From<FlowError> for OpenTelemetryError
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(source: <a href=\"../../enum-flowerror\">FlowError</a>) -&gt; <a href=\"enum-opentelemetryerror\">OpenTelemetryError</a>"}} /></pre>
+```rust
+fn from(source: FlowError) -> OpenTelemetryError
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)

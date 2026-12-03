@@ -22,17 +22,32 @@ Keep one cursor per immutable selected view. Bindings can retain this state besi
 
 ### `impl ContentCursor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-contentcursor\">ContentCursor</a>"}} /></pre>
+```rust
+impl ContentCursor
+```
+
+Referenced types: [ContentCursor](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contentcursor)
 
 #### `next_part`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn next_part&lt;'a&gt;(\n    &amp;mut self,\n    view: <a href=\"struct-messageview\">MessageView</a>&lt;'a&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-contententry\">ContentEntry</a>&lt;'a&gt;&gt;"}} /></pre>
+```rust
+pub fn next_part<'a>(
+    &mut self,
+    view: MessageView<'a>,
+) -> Option<ContentEntry<'a>>
+```
+
+Referenced types: [MessageView](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-messageview), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contententry)
 
 Read the next typed part. Exhaustion is permanent for this cursor.
 
 #### `next_text`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn next_text&lt;'a&gt;(&amp;mut self, view: <a href=\"struct-messageview\">MessageView</a>&lt;'a&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn next_text<'a>(&mut self, view: MessageView<'a>) -> Option<&'a str>
+```
+
+Referenced types: [MessageView](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-messageview), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Read the next eligible borrowed string using the shared extraction policy.
 
@@ -40,32 +55,64 @@ Read the next eligible borrowed string using the shared extraction policy.
 
 ### `impl Clone for ContentCursor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-contentcursor\">ContentCursor</a>"}} /></pre>
+```rust
+impl Clone for ContentCursor
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ContentCursor](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contentcursor)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-contentcursor\">ContentCursor</a>"}} /></pre>
+```rust
+fn clone(&self) -> ContentCursor
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ContentCursor](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contentcursor)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ContentCursor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-contentcursor\">ContentCursor</a>"}} /></pre>
+```rust
+impl Debug for ContentCursor
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ContentCursor](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contentcursor)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for ContentCursor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-contentcursor\">ContentCursor</a>"}} /></pre>
+```rust
+impl Default for ContentCursor
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ContentCursor](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contentcursor)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-contentcursor\">ContentCursor</a>"}} /></pre>
+```rust
+fn default() -> ContentCursor
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [ContentCursor](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contentcursor)
 
 ### `impl Copy for ContentCursor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-contentcursor\">ContentCursor</a>"}} /></pre>
+```rust
+impl Copy for ContentCursor
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ContentCursor](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contentcursor)

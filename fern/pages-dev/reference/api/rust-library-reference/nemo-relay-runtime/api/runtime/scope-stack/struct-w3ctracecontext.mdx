@@ -21,29 +21,52 @@ Validated W3C Trace Context retained internally across local stack forks.
 
 ### `impl W3cTraceContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-w3ctracecontext\">W3cTraceContext</a>"}} /></pre>
+```rust
+impl W3cTraceContext
+```
+
+Referenced types: [W3cTraceContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-w3ctracecontext)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(\n    traceparent: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    tracestate: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"../../../error/type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn new(
+    traceparent: impl Into<String>,
+    tracestate: Option<String>,
+) -> Result<Self>
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result)
 
 Validate incoming W3C propagation headers.
 
 #### `traceparent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn traceparent(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn traceparent(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the normalized traceparent header.
 
 #### `tracestate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn tracestate(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn tracestate(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the normalized tracestate header.
 
 #### `span_context`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn span_context(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;SpanContext&gt;"}} /></pre>
+```rust
+pub fn span_context(&self) -> Option<SpanContext>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Decode the retained OpenTelemetry span context.
 
@@ -51,40 +74,80 @@ Decode the retained OpenTelemetry span context.
 
 ### `impl Clone for W3cTraceContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-w3ctracecontext\">W3cTraceContext</a>"}} /></pre>
+```rust
+impl Clone for W3cTraceContext
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [W3cTraceContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-w3ctracecontext)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-w3ctracecontext\">W3cTraceContext</a>"}} /></pre>
+```rust
+fn clone(&self) -> W3cTraceContext
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [W3cTraceContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-w3ctracecontext)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for W3cTraceContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-w3ctracecontext\">W3cTraceContext</a>"}} /></pre>
+```rust
+impl Debug for W3cTraceContext
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [W3cTraceContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-w3ctracecontext)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for W3cTraceContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-w3ctracecontext\">W3cTraceContext</a>"}} /></pre>
+```rust
+impl PartialEq for W3cTraceContext
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [W3cTraceContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-w3ctracecontext)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-w3ctracecontext\">W3cTraceContext</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &W3cTraceContext) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [W3cTraceContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-w3ctracecontext), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Eq for W3cTraceContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-w3ctracecontext\">W3cTraceContext</a>"}} /></pre>
+```rust
+impl Eq for W3cTraceContext
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [W3cTraceContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-w3ctracecontext)
 
 ### `impl StructuralPartialEq for W3cTraceContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-w3ctracecontext\">W3cTraceContext</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for W3cTraceContext
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [W3cTraceContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-w3ctracecontext)

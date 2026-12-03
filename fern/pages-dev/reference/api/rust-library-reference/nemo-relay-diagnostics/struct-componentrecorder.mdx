@@ -22,11 +22,19 @@ Clones share its lease; the last recorder drop closes the component. Producers c
 
 ### `impl ComponentRecorder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-componentrecorder\">ComponentRecorder</a>"}} /></pre>
+```rust
+impl ComponentRecorder
+```
+
+Referenced types: [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
 
 #### `identity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn identity(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"struct-componentidentity\">ComponentIdentity</a>&gt;"}} /></pre>
+```rust
+pub fn identity(&self) -> Option<&ComponentIdentity>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ComponentIdentity](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentidentity)
 
 Borrow the original registration identity, or None while disabled.
 
@@ -34,13 +42,21 @@ Closure or retention cannot relabel this handle as another registration.
 
 #### `reader`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn reader(&amp;self) -&gt; <a href=\"struct-diagnosticsreader\">DiagnosticsReader</a>"}} /></pre>
+```rust
+pub fn reader(&self) -> DiagnosticsReader
+```
+
+Referenced types: [DiagnosticsReader](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticsreader)
 
 Read the same source context without granting lifecycle authority.
 
 #### `capture_origin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn capture_origin(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-originrecorder\">OriginRecorder</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn capture_origin(&self) -> Result<OriginRecorder, DiagnosticError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [OriginRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-originrecorder), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Capture bounded configuration attribution for an operation's completion.
 
@@ -48,7 +64,14 @@ Refreshing does not pin history or invalidate the captured origin. Disabled coll
 
 #### `register_extension`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_extension(\n    &amp;self,\n    registration: <a href=\"struct-extensionregistration\">ExtensionRegistration</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-extensionhandle\">ExtensionHandle</a>&gt;, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn register_extension(
+    &self,
+    registration: ExtensionRegistration<'_>,
+) -> Result<Option<ExtensionHandle>, DiagnosticError>
+```
+
+Referenced types: [ExtensionRegistration](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionregistration), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Admit namespaced extension metadata and its component code counter.
 
@@ -56,13 +79,28 @@ The handle retains registration/descriptor generation scope. Disabled mode retur
 
 #### `register_extension_class`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_extension_class(\n    &amp;self,\n    extension: <a href=\"struct-extensionhandle\">ExtensionHandle</a>,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-extensionclasshandle\">ExtensionClassHandle</a>&gt;, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn register_extension_class(
+    &self,
+    extension: ExtensionHandle,
+    name: &str,
+) -> Result<Option<ExtensionClassHandle>, DiagnosticError>
+```
+
+Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExtensionClassHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionclasshandle), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Admit a custom failure-class name for a registered extension. Each code has four fixed class slots, each at most 32 bytes, within metadata budgets. Disabled contexts return None without registering metadata.
 
 #### `record_lazy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn record_lazy&lt;'a&gt;(\n    &amp;self,\n    make: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-recordoutcome\">RecordOutcome</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn record_lazy<'a>(
+    &self,
+    make: impl FnOnce() -> Observation<'a>,
+) -> Result<RecordOutcome, DiagnosticError>
+```
+
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Build and record one observation synchronously only when enabled.
 
@@ -70,7 +108,14 @@ Reserved summaries accept positive deltas independently of history pressure. Pro
 
 #### `record_without_projection_lazy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn record_without_projection_lazy&lt;'a&gt;(\n    &amp;self,\n    make: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-recordoutcome\">RecordOutcome</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn record_without_projection_lazy<'a>(
+    &self,
+    make: impl FnOnce() -> Observation<'a>,
+) -> Result<RecordOutcome, DiagnosticError>
+```
+
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Use the same recording boundary while bypassing every projection.
 
@@ -78,7 +123,14 @@ Sink feedback and existing operational emitters use this path to avoid output re
 
 #### `record`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn record(\n    &amp;self,\n    observation: <a href=\"struct-observation\">Observation</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-recordoutcome\">RecordOutcome</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn record(
+    &self,
+    observation: Observation<'_>,
+) -> Result<RecordOutcome, DiagnosticError>
+```
+
+Referenced types: [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Record constructed evidence and attempt optional projections.
 
@@ -86,7 +138,14 @@ Disabled mode discards it but cannot undo caller construction work. Built-in pro
 
 #### `record_without_projection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn record_without_projection(\n    &amp;self,\n    observation: <a href=\"struct-observation\">Observation</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-recordoutcome\">RecordOutcome</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn record_without_projection(
+    &self,
+    observation: Observation<'_>,
+) -> Result<RecordOutcome, DiagnosticError>
+```
+
+Referenced types: [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Record constructed evidence without any projection callback.
 
@@ -96,20 +155,40 @@ Prefer [`Self::record_without_projection_lazy`](/reference/api/rust-library-refe
 
 ### `impl Clone for ComponentRecorder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-componentrecorder\">ComponentRecorder</a>"}} /></pre>
+```rust
+impl Clone for ComponentRecorder
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-componentrecorder\">ComponentRecorder</a>"}} /></pre>
+```rust
+fn clone(&self) -> ComponentRecorder
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ComponentRecorder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-componentrecorder\">ComponentRecorder</a>"}} /></pre>
+```rust
+impl Debug for ComponentRecorder
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)

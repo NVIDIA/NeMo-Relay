@@ -11,7 +11,16 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct EditorVariantSpec &#123;\n    pub label: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    pub tag: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    pub schema: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.fn.html\">fn</a>() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>,\n    pub default: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.fn.html\">fn</a>() -&gt; <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n&#125;"}} /></pre>
+```rust
+pub struct EditorVariantSpec {
+    pub label: &'static str,
+    pub tag: &'static str,
+    pub schema: fn() -> &'static EditorSchema,
+    pub default: fn() -> Value,
+}
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [EditorSchema](/reference/api/rust-library-reference/nemo-relay-types/config_editor/struct-editorschema), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 One selectable variant of a tagged list entry.
 
@@ -37,16 +46,32 @@ Initial object value for the variant.
 
 ### `impl Clone for EditorVariantSpec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-editorvariantspec\">EditorVariantSpec</a>"}} /></pre>
+```rust
+impl Clone for EditorVariantSpec
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EditorVariantSpec](/reference/api/rust-library-reference/nemo-relay-types/config_editor/struct-editorvariantspec)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-editorvariantspec\">EditorVariantSpec</a>"}} /></pre>
+```rust
+fn clone(&self) -> EditorVariantSpec
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EditorVariantSpec](/reference/api/rust-library-reference/nemo-relay-types/config_editor/struct-editorvariantspec)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for EditorVariantSpec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-editorvariantspec\">EditorVariantSpec</a>"}} /></pre>
+```rust
+impl Copy for EditorVariantSpec
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [EditorVariantSpec](/reference/api/rust-library-reference/nemo-relay-types/config_editor/struct-editorvariantspec)

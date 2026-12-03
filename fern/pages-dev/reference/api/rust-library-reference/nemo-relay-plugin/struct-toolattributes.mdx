@@ -20,33 +20,57 @@ Bitflags that modify tool-call behavior and observability.
 
 ### `impl ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `REMOTE`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const REMOTE: <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const REMOTE: ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Marks the tool as executing out-of-process.
 
 ### `impl ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `empty`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn empty() -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn empty() -> ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Get a flags value with all bits unset.
 
 #### `all`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn all() -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn all() -> ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Get a flags value with all known bits set.
 
 #### `bits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn bits(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>"}} /></pre>
+```rust
+pub const fn bits(&self) -> u32
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 Get the underlying bits value.
 
@@ -54,7 +78,11 @@ The returned value is exactly the bits set in this flags value.
 
 #### `from_bits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn from_bits(bits: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>&gt;"}} /></pre>
+```rust
+pub const fn from_bits(bits: u32) -> Option<ToolAttributes>
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Convert from a bits value.
 
@@ -62,19 +90,31 @@ This method will return `None` if any unknown bits are set.
 
 #### `from_bits_truncate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn from_bits_truncate(bits: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn from_bits_truncate(bits: u32) -> ToolAttributes
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Convert from a bits value, unsetting any unknown bits.
 
 #### `from_bits_retain`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn from_bits_retain(bits: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn from_bits_retain(bits: u32) -> ToolAttributes
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Convert from a bits value exactly.
 
 #### `from_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_name(name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>&gt;"}} /></pre>
+```rust
+pub fn from_name(name: &str) -> Option<ToolAttributes>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Get a flags value with the bits of a flag with the given name set.
 
@@ -82,37 +122,61 @@ This method will return `None` if `name` is empty or doesn't correspond to any n
 
 #### `is_empty`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn is_empty(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub const fn is_empty(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether all bits in this flags value are unset.
 
 #### `is_all`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn is_all(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub const fn is_all(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether all known bits in this flags value are set.
 
 #### `intersects`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn intersects(&amp;self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub const fn intersects(&self, other: ToolAttributes) -> bool
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether any set bits in a source flags value are also set in a target flags value.
 
 #### `contains`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn contains(&amp;self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub const fn contains(&self, other: ToolAttributes) -> bool
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether all set bits in a source flags value are also set in a target flags value.
 
 #### `insert`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn insert(&amp;mut self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>)"}} /></pre>
+```rust
+pub fn insert(&mut self, other: ToolAttributes)
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise or (`|`) of the bits in two flags values.
 
 #### `remove`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn remove(&amp;mut self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>)"}} /></pre>
+```rust
+pub fn remove(&mut self, other: ToolAttributes)
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The intersection of a source flags value with the complement of a target flags value (`&!`).
 
@@ -120,31 +184,51 @@ This method is not equivalent to `self & !other` when `other` has unknown bits s
 
 #### `toggle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn toggle(&amp;mut self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>)"}} /></pre>
+```rust
+pub fn toggle(&mut self, other: ToolAttributes)
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise exclusive-or (`^`) of the bits in two flags values.
 
 #### `set`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn set(&amp;mut self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>, value: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>)"}} /></pre>
+```rust
+pub fn set(&mut self, other: ToolAttributes, value: bool)
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Call `insert` when `value` is `true` or `remove` when `value` is `false`.
 
 #### `intersection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn intersection(self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn intersection(self, other: ToolAttributes) -> ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise and (`&`) of the bits in two flags values.
 
 #### `union`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn union(self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn union(self, other: ToolAttributes) -> ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise or (`|`) of the bits in two flags values.
 
 #### `difference`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn difference(self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn difference(self, other: ToolAttributes) -> ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The intersection of a source flags value with the complement of a target flags value (`&!`).
 
@@ -152,23 +236,39 @@ This method is not equivalent to `self & !other` when `other` has unknown bits s
 
 #### `symmetric_difference`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn symmetric_difference(self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn symmetric_difference(self, other: ToolAttributes) -> ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise exclusive-or (`^`) of the bits in two flags values.
 
 #### `complement`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn complement(self) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+pub const fn complement(self) -> ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise negation (`!`) of the bits in a flags value, truncating the result.
 
 ### `impl ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `iter`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn iter(&amp;self) -&gt; Iter&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>&gt;"}} /></pre>
+```rust
+pub const fn iter(&self) -> Iter<ToolAttributes>
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Yield a set of contained flags values.
 
@@ -176,7 +276,11 @@ Each yielded flags value will correspond to a defined named flag. Any unknown bi
 
 #### `iter_names`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn iter_names(&amp;self) -&gt; IterNames&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>&gt;"}} /></pre>
+```rust
+pub const fn iter_names(&self) -> IterNames<ToolAttributes>
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 Yield a set of contained named flags values.
 
@@ -186,349 +290,671 @@ This method is like `iter`, except only yields bits in contained named flags. An
 
 ### `impl Binary for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.html\">Binary</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Binary for ToolAttributes
+```
+
+Referenced types: [Binary](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl BitAnd for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html\">BitAnd</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl BitAnd for ToolAttributes
+```
+
+Referenced types: [BitAnd](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `bitand`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#tymethod.bitand\">bitand</a>(self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+fn bitand(self, other: ToolAttributes) -> ToolAttributes
+```
+
+Referenced types: [bitand](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#tymethod.bitand), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise and (`&`) of the bits in two flags values.
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#associatedtype.Output\">Output</a> = <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+type Output = ToolAttributes
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#associatedtype.Output), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 ### `impl BitAndAssign for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAndAssign.html\">BitAndAssign</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl BitAndAssign for ToolAttributes
+```
+
+Referenced types: [BitAndAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAndAssign.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `bitand_assign`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAndAssign.html#tymethod.bitand_assign\">bitand_assign</a>(&amp;mut self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>)"}} /></pre>
+```rust
+fn bitand_assign(&mut self, other: ToolAttributes)
+```
+
+Referenced types: [bitand_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAndAssign.html#tymethod.bitand_assign), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise and (`&`) of the bits in two flags values.
 
 ### `impl BitOr for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html\">BitOr</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl BitOr for ToolAttributes
+```
+
+Referenced types: [BitOr](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `bitor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#tymethod.bitor\">bitor</a>(self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+fn bitor(self, other: ToolAttributes) -> ToolAttributes
+```
+
+Referenced types: [bitor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#tymethod.bitor), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise or (`|`) of the bits in two flags values.
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#associatedtype.Output\">Output</a> = <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+type Output = ToolAttributes
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#associatedtype.Output), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 ### `impl BitOrAssign for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOrAssign.html\">BitOrAssign</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl BitOrAssign for ToolAttributes
+```
+
+Referenced types: [BitOrAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOrAssign.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `bitor_assign`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOrAssign.html#tymethod.bitor_assign\">bitor_assign</a>(&amp;mut self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>)"}} /></pre>
+```rust
+fn bitor_assign(&mut self, other: ToolAttributes)
+```
+
+Referenced types: [bitor_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOrAssign.html#tymethod.bitor_assign), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise or (`|`) of the bits in two flags values.
 
 ### `impl BitXor for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html\">BitXor</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl BitXor for ToolAttributes
+```
+
+Referenced types: [BitXor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `bitxor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#tymethod.bitxor\">bitxor</a>(self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+fn bitxor(self, other: ToolAttributes) -> ToolAttributes
+```
+
+Referenced types: [bitxor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#tymethod.bitxor), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise exclusive-or (`^`) of the bits in two flags values.
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#associatedtype.Output\">Output</a> = <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+type Output = ToolAttributes
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#associatedtype.Output), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 ### `impl BitXorAssign for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXorAssign.html\">BitXorAssign</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl BitXorAssign for ToolAttributes
+```
+
+Referenced types: [BitXorAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXorAssign.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `bitxor_assign`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXorAssign.html#tymethod.bitxor_assign\">bitxor_assign</a>(&amp;mut self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>)"}} /></pre>
+```rust
+fn bitxor_assign(&mut self, other: ToolAttributes)
+```
+
+Referenced types: [bitxor_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXorAssign.html#tymethod.bitxor_assign), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise exclusive-or (`^`) of the bits in two flags values.
 
 ### `impl Clone for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Clone for ToolAttributes
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+fn clone(&self) -> ToolAttributes
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Debug for ToolAttributes
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for ToolAttributes
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<ToolAttributes, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl Extend<ToolAttributes> for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html\">Extend</a>&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>&gt; for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Extend<ToolAttributes> for ToolAttributes
+```
+
+Referenced types: [Extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `extend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#tymethod.extend\">extend</a>&lt;T&gt;(&amp;mut self, iterator: T)where\n    T: <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html\">IntoIterator</a>&lt;Item = <a href=\"struct-toolattributes\">ToolAttributes</a>&gt;,"}} /></pre>
+```rust
+fn extend<T>(&mut self, iterator: T)where
+    T: IntoIterator<Item = ToolAttributes>,
+```
+
+Referenced types: [extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#tymethod.extend), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise or (`|`) of the bits in each flags value.
 
 #### `extend_one`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#method.extend_one\">extend_one</a>(&amp;mut self, item: A)"}} /></pre>
+```rust
+fn extend_one(&mut self, item: A)
+```
+
+Referenced types: [extend_one](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#method.extend_one)
 
 #### `extend_reserve`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#method.extend_reserve\">extend_reserve</a>(&amp;mut self, additional: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>)"}} /></pre>
+```rust
+fn extend_reserve(&mut self, additional: usize)
+```
+
+Referenced types: [extend_reserve](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#method.extend_reserve), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 ### `impl Flags for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl Flags for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Flags for ToolAttributes
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `FLAGS`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const FLAGS: &amp;'static [Flag&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>&gt;]"}} /></pre>
+```rust
+const FLAGS: &'static [Flag<ToolAttributes>]
+```
+
+Referenced types: [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `Bits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type Bits = <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>"}} /></pre>
+```rust
+type Bits = u32
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 #### `bits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn bits(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>"}} /></pre>
+```rust
+fn bits(&self) -> u32
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 #### `from_bits_retain`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn from_bits_retain(bits: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+fn from_bits_retain(bits: u32) -> ToolAttributes
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `empty`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn empty() -&gt; Self"}} /></pre>
+```rust
+fn empty() -> Self
+```
 
 #### `all`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn all() -&gt; Self"}} /></pre>
+```rust
+fn all() -> Self
+```
 
 #### `known_bits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn known_bits(&amp;self) -&gt; Self::Bits"}} /></pre>
+```rust
+fn known_bits(&self) -> Self::Bits
+```
 
 #### `unknown_bits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn unknown_bits(&amp;self) -&gt; Self::Bits"}} /></pre>
+```rust
+fn unknown_bits(&self) -> Self::Bits
+```
 
 #### `contains_unknown_bits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn contains_unknown_bits(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn contains_unknown_bits(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `from_bits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn from_bits(bits: Self::Bits) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;Self&gt;"}} /></pre>
+```rust
+fn from_bits(bits: Self::Bits) -> Option<Self>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 #### `from_bits_truncate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn from_bits_truncate(bits: Self::Bits) -&gt; Self"}} /></pre>
+```rust
+fn from_bits_truncate(bits: Self::Bits) -> Self
+```
 
 #### `from_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn from_name(name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;Self&gt;"}} /></pre>
+```rust
+fn from_name(name: &str) -> Option<Self>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 #### `iter`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn iter(&amp;self) -&gt; Iter&lt;Self&gt;"}} /></pre>
+```rust
+fn iter(&self) -> Iter<Self>
+```
 
 #### `iter_names`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn iter_names(&amp;self) -&gt; IterNames&lt;Self&gt;"}} /></pre>
+```rust
+fn iter_names(&self) -> IterNames<Self>
+```
 
 #### `iter_defined_names`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn iter_defined_names() -&gt; IterDefinedNames&lt;Self&gt;"}} /></pre>
+```rust
+fn iter_defined_names() -> IterDefinedNames<Self>
+```
 
 #### `is_empty`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn is_empty(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_empty(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `is_all`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn is_all(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_all(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `intersects`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn intersects(&amp;self, other: Self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn intersects(&self, other: Self) -> boolwhere
+    Self: Sized,
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `contains`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn contains(&amp;self, other: Self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn contains(&self, other: Self) -> boolwhere
+    Self: Sized,
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `truncate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn truncate(&amp;mut self)where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn truncate(&mut self)where
+    Self: Sized,
+```
+
+Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `insert`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn insert(&amp;mut self, other: Self)where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn insert(&mut self, other: Self)where
+    Self: Sized,
+```
+
+Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `remove`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn remove(&amp;mut self, other: Self)where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn remove(&mut self, other: Self)where
+    Self: Sized,
+```
+
+Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `toggle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn toggle(&amp;mut self, other: Self)where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn toggle(&mut self, other: Self)where
+    Self: Sized,
+```
+
+Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `set`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn set(&amp;mut self, other: Self, value: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>)where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn set(&mut self, other: Self, value: bool)where
+    Self: Sized,
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `clear`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn clear(&amp;mut self)where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn clear(&mut self)where
+    Self: Sized,
+```
+
+Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `intersection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn intersection(self, other: Self) -&gt; Self"}} /></pre>
+```rust
+fn intersection(self, other: Self) -> Self
+```
 
 #### `union`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn union(self, other: Self) -&gt; Self"}} /></pre>
+```rust
+fn union(self, other: Self) -> Self
+```
 
 #### `difference`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn difference(self, other: Self) -&gt; Self"}} /></pre>
+```rust
+fn difference(self, other: Self) -> Self
+```
 
 #### `symmetric_difference`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn symmetric_difference(self, other: Self) -&gt; Self"}} /></pre>
+```rust
+fn symmetric_difference(self, other: Self) -> Self
+```
 
 #### `complement`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn complement(self) -&gt; Self"}} /></pre>
+```rust
+fn complement(self) -> Self
+```
 
 ### `impl FromIterator<ToolAttributes> for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html\">FromIterator</a>&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>&gt; for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl FromIterator<ToolAttributes> for ToolAttributes
+```
+
+Referenced types: [FromIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `from_iter`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html#tymethod.from_iter\">from_iter</a>&lt;T&gt;(iterator: T) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>where\n    T: <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html\">IntoIterator</a>&lt;Item = <a href=\"struct-toolattributes\">ToolAttributes</a>&gt;,"}} /></pre>
+```rust
+fn from_iter<T>(iterator: T) -> ToolAttributeswhere
+    T: IntoIterator<Item = ToolAttributes>,
+```
+
+Referenced types: [from_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html#tymethod.from_iter), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html)
 
 The bitwise or (`|`) of the bits in each flags value.
 
 ### `impl Hash for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Hash for ToolAttributes
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)where\n    __H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,"}} /></pre>
+```rust
+fn hash<__H>(&self, state: &mut __H)where
+    __H: Hasher,
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl IntoIterator for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html\">IntoIterator</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl IntoIterator for ToolAttributes
+```
+
+Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `Item`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item\">Item</a> = <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+type Item = ToolAttributes
+```
+
+Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `IntoIter`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter\">IntoIter</a> = Iter&lt;<a href=\"struct-toolattributes\">ToolAttributes</a>&gt;"}} /></pre>
+```rust
+type IntoIter = Iter<ToolAttributes>
+```
+
+Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `into_iter`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter\">into_iter</a>(self) -&gt; &lt;<a href=\"struct-toolattributes\">ToolAttributes</a> as <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html\">IntoIterator</a>&gt;::<a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter\">IntoIter</a>"}} /></pre>
+```rust
+fn into_iter(self) -> <ToolAttributes as IntoIterator>::IntoIter
+```
+
+Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
 
 ### `impl LowerHex for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex.html\">LowerHex</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl LowerHex for ToolAttributes
+```
+
+Referenced types: [LowerHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Not for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html\">Not</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Not for ToolAttributes
+```
+
+Referenced types: [Not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `not`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#tymethod.not\">not</a>(self) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+fn not(self) -> ToolAttributes
+```
+
+Referenced types: [not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#tymethod.not), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The bitwise negation (`!`) of the bits in a flags value, truncating the result.
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#associatedtype.Output\">Output</a> = <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+type Output = ToolAttributes
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#associatedtype.Output), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 ### `impl Octal for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.html\">Octal</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Octal for ToolAttributes
+```
+
+Referenced types: [Octal](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl PartialEq for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl PartialEq for ToolAttributes
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ToolAttributes) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Serialize for ToolAttributes
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl Sub for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html\">Sub</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Sub for ToolAttributes
+```
+
+Referenced types: [Sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `sub`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#tymethod.sub\">sub</a>(self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>) -&gt; <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+fn sub(self, other: ToolAttributes) -> ToolAttributes
+```
+
+Referenced types: [sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#tymethod.sub), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The intersection of a source flags value with the complement of a target flags value (`&!`).
 
@@ -536,15 +962,27 @@ This method is not equivalent to `self & !other` when `other` has unknown bits s
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#associatedtype.Output\">Output</a> = <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+type Output = ToolAttributes
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#associatedtype.Output), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 ### `impl SubAssign for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.SubAssign.html\">SubAssign</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl SubAssign for ToolAttributes
+```
+
+Referenced types: [SubAssign](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.SubAssign.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `sub_assign`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.SubAssign.html#tymethod.sub_assign\">sub_assign</a>(&amp;mut self, other: <a href=\"struct-toolattributes\">ToolAttributes</a>)"}} /></pre>
+```rust
+fn sub_assign(&mut self, other: ToolAttributes)
+```
+
+Referenced types: [sub_assign](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.SubAssign.html#tymethod.sub_assign), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 The intersection of a source flags value with the complement of a target flags value (`&!`).
 
@@ -552,20 +990,40 @@ This method is not equivalent to `self & !other` when `other` has unknown bits s
 
 ### `impl UpperHex for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.UpperHex.html\">UpperHex</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl UpperHex for ToolAttributes
+```
+
+Referenced types: [UpperHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.UpperHex.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.UpperHex.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.UpperHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Copy for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Copy for ToolAttributes
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 ### `impl Eq for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl Eq for ToolAttributes
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)
 
 ### `impl StructuralPartialEq for ToolAttributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-toolattributes\">ToolAttributes</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ToolAttributes
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes)

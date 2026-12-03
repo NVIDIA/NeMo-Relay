@@ -37,97 +37,129 @@ A global runtime registration surface that can be selected by a conditional midd
 
 ### `Subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Subscriber"}} /></pre>
+```rust
+Subscriber
+```
 
 Lifecycle event subscriber.
 
 ### `EventMetadataInjector`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "EventMetadataInjector"}} /></pre>
+```rust
+EventMetadataInjector
+```
 
 Event metadata injector.
 
 ### `MarkSanitizeGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "MarkSanitizeGuardrail"}} /></pre>
+```rust
+MarkSanitizeGuardrail
+```
 
 Mark event sanitizer.
 
 ### `ScopeSanitizeStartGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ScopeSanitizeStartGuardrail"}} /></pre>
+```rust
+ScopeSanitizeStartGuardrail
+```
 
 Scope-start event sanitizer.
 
 ### `ScopeSanitizeEndGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ScopeSanitizeEndGuardrail"}} /></pre>
+```rust
+ScopeSanitizeEndGuardrail
+```
 
 Scope-end event sanitizer.
 
 ### `ToolSanitizeRequestGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolSanitizeRequestGuardrail"}} /></pre>
+```rust
+ToolSanitizeRequestGuardrail
+```
 
 Tool request observability sanitizer.
 
 ### `ToolSanitizeResponseGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolSanitizeResponseGuardrail"}} /></pre>
+```rust
+ToolSanitizeResponseGuardrail
+```
 
 Tool response observability sanitizer.
 
 ### `ToolConditionalExecutionGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolConditionalExecutionGuardrail"}} /></pre>
+```rust
+ToolConditionalExecutionGuardrail
+```
 
 Tool execution gate.
 
 ### `ToolRequestIntercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolRequestIntercept"}} /></pre>
+```rust
+ToolRequestIntercept
+```
 
 Tool request intercept.
 
 ### `ToolExecutionIntercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolExecutionIntercept"}} /></pre>
+```rust
+ToolExecutionIntercept
+```
 
 Tool execution intercept.
 
 ### `LlmSanitizeRequestGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmSanitizeRequestGuardrail"}} /></pre>
+```rust
+LlmSanitizeRequestGuardrail
+```
 
 LLM request observability sanitizer.
 
 ### `LlmSanitizeResponseGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmSanitizeResponseGuardrail"}} /></pre>
+```rust
+LlmSanitizeResponseGuardrail
+```
 
 LLM response observability sanitizer.
 
 ### `LlmConditionalExecutionGuardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmConditionalExecutionGuardrail"}} /></pre>
+```rust
+LlmConditionalExecutionGuardrail
+```
 
 LLM execution gate.
 
 ### `LlmRequestIntercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmRequestIntercept"}} /></pre>
+```rust
+LlmRequestIntercept
+```
 
 LLM request intercept.
 
 ### `LlmExecutionIntercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmExecutionIntercept"}} /></pre>
+```rust
+LlmExecutionIntercept
+```
 
 Non-streaming LLM execution intercept.
 
 ### `LlmStreamExecutionIntercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LlmStreamExecutionIntercept"}} /></pre>
+```rust
+LlmStreamExecutionIntercept
+```
 
 Streaming LLM execution intercept.
 
@@ -135,11 +167,19 @@ Streaming LLM execution intercept.
 
 ### `impl RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl RuntimeRegistrationKind
+```
+
+Referenced types: [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `as_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn as_str(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn as_str(self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the stable snake-case binding name for this kind.
 
@@ -147,116 +187,239 @@ Return the stable snake-case binding name for this kind.
 
 ### `impl Clone for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl Clone for RuntimeRegistrationKind
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+fn clone(&self) -> RuntimeRegistrationKind
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl Debug for RuntimeRegistrationKind
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for RuntimeRegistrationKind
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl Hash for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl Hash for RuntimeRegistrationKind
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Ord for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html\">Ord</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl Ord for RuntimeRegistrationKind
+```
+
+Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp\">cmp</a>(&amp;self, other: &amp;<a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>"}} /></pre>
+```rust
+fn cmp(&self, other: &RuntimeRegistrationKind) -> Ordering
+```
+
+Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `max`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max\">max</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn max(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `min`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min\">min</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn min(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `clamp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp\">clamp</a>(self, min: Self, max: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn clamp(self, min: Self, max: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl PartialEq for RuntimeRegistrationKind
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &RuntimeRegistrationKind) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialOrd for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html\">PartialOrd</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl PartialOrd for RuntimeRegistrationKind
+```
+
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `partial_cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp\">partial_cmp</a>(&amp;self, other: &amp;<a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>&gt;"}} /></pre>
+```rust
+fn partial_cmp(&self, other: &RuntimeRegistrationKind) -> Option<Ordering>
+```
+
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt\">lt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn lt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `le`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le\">le</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn le(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `gt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt\">gt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn gt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge\">ge</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ge(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl Serialize for RuntimeRegistrationKind
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl Copy for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl Copy for RuntimeRegistrationKind
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 ### `impl Eq for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl Eq for RuntimeRegistrationKind
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 ### `impl StructuralPartialEq for RuntimeRegistrationKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for RuntimeRegistrationKind
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)

@@ -22,7 +22,9 @@ A policy refusal.
 
 ### `Blocked`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Blocked"}} /></pre>
+```rust
+Blocked
+```
 
 A matching policy explicitly denied the plugin.
 
@@ -30,11 +32,19 @@ A matching policy explicitly denied the plugin.
 
 ### `impl DynamicPluginHostPolicyFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>"}} /></pre>
+```rust
+impl DynamicPluginHostPolicyFailure
+```
+
+Referenced types: [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
 
 #### `display`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn display(self, plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+pub fn display(self, plugin_id: &str) -> String
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Returns a stable human-readable refusal description.
 
@@ -42,44 +52,88 @@ Returns a stable human-readable refusal description.
 
 ### `impl Clone for DynamicPluginHostPolicyFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>"}} /></pre>
+```rust
+impl Clone for DynamicPluginHostPolicyFailure
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>"}} /></pre>
+```rust
+fn clone(&self) -> DynamicPluginHostPolicyFailure
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DynamicPluginHostPolicyFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>"}} /></pre>
+```rust
+impl Debug for DynamicPluginHostPolicyFailure
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for DynamicPluginHostPolicyFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>"}} /></pre>
+```rust
+impl PartialEq for DynamicPluginHostPolicyFailure
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DynamicPluginHostPolicyFailure) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for DynamicPluginHostPolicyFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>"}} /></pre>
+```rust
+impl Copy for DynamicPluginHostPolicyFailure
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
 
 ### `impl Eq for DynamicPluginHostPolicyFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>"}} /></pre>
+```rust
+impl Eq for DynamicPluginHostPolicyFailure
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
 
 ### `impl StructuralPartialEq for DynamicPluginHostPolicyFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-dynamicpluginhostpolicyfailure\">DynamicPluginHostPolicyFailure</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DynamicPluginHostPolicyFailure
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)

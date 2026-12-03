@@ -10,7 +10,23 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct BehavioralProfile &#123;\n    pub agent_identity: <a href=\"../types/struct-agentidentity\">AgentIdentity</a>,\n    pub profile_version: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub block_stability: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-blockstabilityscore\">BlockStabilityScore</a>&gt;,\n    pub session_duration: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-distributionsummary\">DistributionSummary</a>&gt;,\n    pub inter_call_gap: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-distributionsummary\">DistributionSummary</a>&gt;,\n    pub parallelism: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-parallelismpattern\">ParallelismPattern</a>&gt;,\n    pub tool_usage_phases: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-toolusagephase\">ToolUsagePhase</a>&gt;,\n    pub dominant_archetype: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-sessionarchetype\">SessionArchetype</a>&gt;,\n    pub observation_count: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    pub minimum_observations: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    pub updated_at: <a href=\"https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html\">DateTime</a>&lt;<a href=\"https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html\">Utc</a>&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct BehavioralProfile {
+    pub agent_identity: AgentIdentity,
+    pub profile_version: String,
+    pub block_stability: Vec<BlockStabilityScore>,
+    pub session_duration: Option<DistributionSummary>,
+    pub inter_call_gap: Option<DistributionSummary>,
+    pub parallelism: Option<ParallelismPattern>,
+    pub tool_usage_phases: Vec<ToolUsagePhase>,
+    pub dominant_archetype: Option<SessionArchetype>,
+    pub observation_count: u32,
+    pub minimum_observations: u32,
+    pub updated_at: DateTime<Utc>,
+}
+```
+
+Referenced types: [AgentIdentity](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-agentidentity), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [BlockStabilityScore](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-blockstabilityscore), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DistributionSummary](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-distributionsummary), [ParallelismPattern](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-parallelismpattern), [ToolUsagePhase](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-toolusagephase), [SessionArchetype](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/enum-sessionarchetype), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html)
 
 Aggregated behavioral profile derived from observed runs.
 
@@ -64,11 +80,19 @@ Timestamp when the profile was last updated.
 
 ### `impl BehavioralProfile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-behavioralprofile\">BehavioralProfile</a>"}} /></pre>
+```rust
+impl BehavioralProfile
+```
+
+Referenced types: [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile)
 
 #### `has_sufficient_data`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn has_sufficient_data(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn has_sufficient_data(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Report whether the profile has enough data to be trusted.
 
@@ -80,52 +104,106 @@ Report whether the profile has enough data to be trusted.
 
 ### `impl Clone for BehavioralProfile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-behavioralprofile\">BehavioralProfile</a>"}} /></pre>
+```rust
+impl Clone for BehavioralProfile
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-behavioralprofile\">BehavioralProfile</a>"}} /></pre>
+```rust
+fn clone(&self) -> BehavioralProfile
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for BehavioralProfile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-behavioralprofile\">BehavioralProfile</a>"}} /></pre>
+```rust
+impl Debug for BehavioralProfile
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for BehavioralProfile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-behavioralprofile\">BehavioralProfile</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for BehavioralProfile
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for BehavioralProfile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-behavioralprofile\">BehavioralProfile</a>"}} /></pre>
+```rust
+impl PartialEq for BehavioralProfile
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-behavioralprofile\">BehavioralProfile</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &BehavioralProfile) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for BehavioralProfile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-behavioralprofile\">BehavioralProfile</a>"}} /></pre>
+```rust
+impl Serialize for BehavioralProfile
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for BehavioralProfile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-behavioralprofile\">BehavioralProfile</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for BehavioralProfile
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [BehavioralProfile](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/profile/struct-behavioralprofile)

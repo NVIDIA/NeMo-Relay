@@ -11,7 +11,16 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct DiagnosticComponentOwnership &#123;\n    pub subscriber_instance_id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub plugin_instance_id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub configuration_id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub responsibility: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct DiagnosticComponentOwnership {
+    pub subscriber_instance_id: Option<String>,
+    pub plugin_instance_id: Option<String>,
+    pub configuration_id: Option<String>,
+    pub responsibility: Option<String>,
+}
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Correlates component responsibility without creating additional counter dimensions.
 
@@ -37,29 +46,49 @@ Bounded runtime responsibility for an embedded or process owner.
 
 ### `impl DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl DiagnosticComponentOwnership
+```
+
+Referenced types: [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `subscriber_instance_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn subscriber_instance_id(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn subscriber_instance_id(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Returns the value of `subscriber_instance_id`, or the default value if `subscriber_instance_id` is unset.
 
 #### `plugin_instance_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn plugin_instance_id(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn plugin_instance_id(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Returns the value of `plugin_instance_id`, or the default value if `plugin_instance_id` is unset.
 
 #### `configuration_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn configuration_id(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn configuration_id(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Returns the value of `configuration_id`, or the default value if `configuration_id` is unset.
 
 #### `responsibility`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn responsibility(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn responsibility(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Returns the value of `responsibility`, or the default value if `responsibility` is unset.
 
@@ -67,136 +96,285 @@ Returns the value of `responsibility`, or the default value if `responsibility` 
 
 ### `impl Clone for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl Clone for DiagnosticComponentOwnership
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+fn clone(&self) -> DiagnosticComponentOwnership
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl Debug for DiagnosticComponentOwnership
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl Default for DiagnosticComponentOwnership
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Hash for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl Hash for DiagnosticComponentOwnership
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Message for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html\">Message</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl Message for DiagnosticComponentOwnership
+```
+
+Referenced types: [Message](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `encoded_len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len\">encoded_len</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+fn encoded_len(&self) -> usize
+```
+
+Referenced types: [encoded_len](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 #### `clear`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.clear\">clear</a>(&amp;mut self)"}} /></pre>
+```rust
+fn clear(&mut self)
+```
+
+Referenced types: [clear](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.clear)
 
 #### `encode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode\">encode</a>(&amp;self, buf: &amp;mut impl BufMut) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html\">EncodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode(&self, buf: &mut impl BufMut) -> Result<(), EncodeError>where
+    Self: Sized,
+```
+
+Referenced types: [encode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_to_vec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec\">encode_to_vec</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u8.html\">u8</a>&gt; where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_to_vec(&self) -> Vec<u8> where
+    Self: Sized,
+```
+
+Referenced types: [encode_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited\">encode_length_delimited</a>(\n    &amp;self,\n    buf: &amp;mut impl BufMut,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html\">EncodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_length_delimited(
+    &self,
+    buf: &mut impl BufMut,
+) -> Result<(), EncodeError>where
+    Self: Sized,
+```
+
+Referenced types: [encode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited_to_vec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec\">encode_length_delimited_to_vec</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u8.html\">u8</a>&gt; where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_length_delimited_to_vec(&self) -> Vec<u8> where
+    Self: Sized,
+```
+
+Referenced types: [encode_length_delimited_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `decode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode\">decode</a>(buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a>,"}} /></pre>
+```rust
+fn decode(buf: impl Buf) -> Result<Self, DecodeError>where
+    Self: Default,
+```
+
+Referenced types: [decode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
 
 #### `decode_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited\">decode_length_delimited</a>(buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a>,"}} /></pre>
+```rust
+fn decode_length_delimited(buf: impl Buf) -> Result<Self, DecodeError>where
+    Self: Default,
+```
+
+Referenced types: [decode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
 
 #### `merge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge\">merge</a>(&amp;mut self, buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn merge(&mut self, buf: impl Buf) -> Result<(), DecodeError>where
+    Self: Sized,
+```
+
+Referenced types: [merge](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `merge_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited\">merge_length_delimited</a>(&amp;mut self, buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn merge_length_delimited(&mut self, buf: impl Buf) -> Result<(), DecodeError>where
+    Self: Sized,
+```
+
+Referenced types: [merge_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Name for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html\">Name</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl Name for DiagnosticComponentOwnership
+```
+
+Referenced types: [Name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `NAME`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME\">NAME</a>: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = \"DiagnosticComponentOwnership\""}} /></pre>
+```rust
+const NAME: &'static str = "DiagnosticComponentOwnership"
+```
+
+Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `PACKAGE`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE\">PACKAGE</a>: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = \"nvidia.nemo.relay.worker.v1\""}} /></pre>
+```rust
+const PACKAGE: &'static str = "nvidia.nemo.relay.worker.v1"
+```
+
+Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `full_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name\">full_name</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn full_name() -> String
+```
+
+Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `type_url`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url\">type_url</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn type_url() -> String
+```
+
+Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 ### `impl PartialEq for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl PartialEq for DiagnosticComponentOwnership
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DiagnosticComponentOwnership) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl WireValue<DiagnosticComponentOwnership> for ComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>&gt; for ComponentOwnership"}} /></pre>
+```rust
+impl WireValue<DiagnosticComponentOwnership> for ComponentOwnership
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"../conversions/type-result\">Result</a>&lt;<a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<DiagnosticComponentOwnership>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../conversions/trait-wirevalue\">from_wire</a>(value: <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>) -&gt; <a href=\"../conversions/type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+fn from_wire(value: DiagnosticComponentOwnership) -> Result<Self>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
 ### `impl Eq for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl Eq for DiagnosticComponentOwnership
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)
 
 ### `impl StructuralPartialEq for DiagnosticComponentOwnership`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-diagnosticcomponentownership\">DiagnosticComponentOwnership</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DiagnosticComponentOwnership
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticComponentOwnership](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcomponentownership)

@@ -10,7 +10,55 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Message &#123;\n    System &#123;\n        content: <a href=\"enum-messagecontent\">MessageContent</a>,\n        name: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    &#125;,\n    User &#123;\n        content: <a href=\"enum-messagecontent\">MessageContent</a>,\n        name: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    &#125;,\n    Developer &#123;\n        content: <a href=\"enum-messagecontent\">MessageContent</a>,\n        name: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    &#125;,\n    Assistant &#123;\n        content: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-messagecontent\">MessageContent</a>&gt;,\n        tool_calls: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-toolcall\">ToolCall</a>&gt;&gt;,\n        name: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    &#125;,\n    Tool &#123;\n        content: <a href=\"enum-messagecontent\">MessageContent</a>,\n        tool_call_id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    Function &#123;\n        content: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n        name: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    ToolCallItem &#123;\n        id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n        call_id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        name: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        arguments: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n        extra: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    &#125;,\n    ToolResultItem &#123;\n        id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n        call_id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        output: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n        extra: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    &#125;,\n    ProviderNative &#123;\n        provider: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        kind: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        value: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    &#125;,\n&#125;"}} /></pre>
+```rust
+pub enum Message {
+    System {
+        content: MessageContent,
+        name: Option<String>,
+    },
+    User {
+        content: MessageContent,
+        name: Option<String>,
+    },
+    Developer {
+        content: MessageContent,
+        name: Option<String>,
+    },
+    Assistant {
+        content: Option<MessageContent>,
+        tool_calls: Option<Vec<ToolCall>>,
+        name: Option<String>,
+    },
+    Tool {
+        content: MessageContent,
+        tool_call_id: String,
+    },
+    Function {
+        content: Option<String>,
+        name: String,
+    },
+    ToolCallItem {
+        id: Option<String>,
+        call_id: String,
+        name: String,
+        arguments: Value,
+        extra: Map<String, Value>,
+    },
+    ToolResultItem {
+        id: Option<String>,
+        call_id: String,
+        output: Value,
+        extra: Map<String, Value>,
+    },
+    ProviderNative {
+        provider: String,
+        kind: String,
+        value: Value,
+    },
+}
+```
+
+Referenced types: [MessageContent](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-messagecontent), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ToolCall](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-toolcall), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html)
 
 A single message in a conversation, tagged by role.
 
@@ -18,7 +66,9 @@ A single message in a conversation, tagged by role.
 
 ### `System`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "System"}} /></pre>
+```rust
+System
+```
 
 A system instruction message.
 
@@ -34,7 +84,9 @@ Optional sender name.
 
 ### `User`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "User"}} /></pre>
+```rust
+User
+```
 
 A user message.
 
@@ -50,7 +102,9 @@ Optional sender name.
 
 ### `Developer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Developer"}} /></pre>
+```rust
+Developer
+```
 
 A developer instruction message used by OpenAI APIs.
 
@@ -66,7 +120,9 @@ Optional sender name.
 
 ### `Assistant`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Assistant"}} /></pre>
+```rust
+Assistant
+```
 
 An assistant response, optionally containing tool calls.
 
@@ -86,7 +142,9 @@ Optional sender name.
 
 ### `Tool`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Tool"}} /></pre>
+```rust
+Tool
+```
 
 A tool result message.
 
@@ -102,7 +160,9 @@ The ID of the tool call this result corresponds to.
 
 ### `Function`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Function"}} /></pre>
+```rust
+Function
+```
 
 A legacy OpenAI function-result message.
 
@@ -118,7 +178,9 @@ Function name.
 
 ### `ToolCallItem`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolCallItem"}} /></pre>
+```rust
+ToolCallItem
+```
 
 A portable top-level tool-call item, primarily used by OpenAI Responses.
 
@@ -146,7 +208,9 @@ Provider fields without portable semantics.
 
 ### `ToolResultItem`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolResultItem"}} /></pre>
+```rust
+ToolResultItem
+```
 
 A portable top-level tool-result item, primarily used by OpenAI Responses.
 
@@ -170,7 +234,9 @@ Provider fields without portable semantics.
 
 ### `ProviderNative`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ProviderNative"}} /></pre>
+```rust
+ProviderNative
+```
 
 Lossless provider-native request item.
 
@@ -192,11 +258,19 @@ Exact provider JSON value.
 
 ### `impl Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+impl Message
+```
+
+Referenced types: [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)
 
 #### `native_message_role`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn native_message_role(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn native_message_role(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the role of a recognized provider-native message envelope.
 
@@ -204,7 +278,11 @@ Keep selection independent of content availability so textless native messages s
 
 #### `content_view`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn content_view(&amp;self) -&gt; <a href=\"../content/struct-messageview\">MessageView</a>&lt;'_&gt;"}} /></pre>
+```rust
+pub fn content_view(&self) -> MessageView<'_>
+```
+
+Referenced types: [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
 
 Inspect every part of this item without copying its content.
 
@@ -212,64 +290,135 @@ Inspect every part of this item without copying its content.
 
 ### `impl Clone for Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+impl Clone for Message
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+fn clone(&self) -> Message
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+impl Debug for Message
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for Message
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-message\">Message</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<Message, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl PartialEq for Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+impl PartialEq for Message
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-message\">Message</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &Message) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+impl Serialize for Message
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl WireValue<LlmMessage> for Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../../nemo-relay-worker-proto/conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"../../../nemo-relay-worker-proto/nvidia_worker_v1/struct-llmmessage\">LlmMessage</a>&gt; for <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+impl WireValue<LlmMessage> for Message
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmmessage), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../../nemo-relay-worker-proto/conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"../../../nemo-relay-worker-proto/nvidia_worker_v1/struct-llmmessage\">LlmMessage</a>, <a href=\"../../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<LlmMessage, ConversionError>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmmessage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../../nemo-relay-worker-proto/conversions/trait-wirevalue\">from_wire</a>(value: <a href=\"../../../nemo-relay-worker-proto/nvidia_worker_v1/struct-llmmessage\">LlmMessage</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-message\">Message</a>, <a href=\"../../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn from_wire(value: LlmMessage) -> Result<Message, ConversionError>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmmessage), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl StructuralPartialEq for Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-message\">Message</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for Message
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Message](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-message)

@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum LlmFinalizer &#123;\n    Sync(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;),\n    Fallible(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../enum-flowerror\">FlowError</a>&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;),\n    Async(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../enum-flowerror\">FlowError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;),\n&#125;"}} /></pre>
+```rust
+pub enum LlmFinalizer {
+    Sync(Box<dyn FnOnce() -> Value + Send>),
+    Fallible(Box<dyn FnOnce() -> Result<Value, FlowError> + Send>),
+    Async(Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send>),
+}
+```
+
+Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html)
 
 Finalizer used to synthesize the aggregate streaming response payload.
 
@@ -20,19 +28,31 @@ A failed finalizer yields a `null` aggregate with no `data` fallback and marks t
 
 ### `Sync(Box<dyn FnOnce() -> Value + Send>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Sync(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;)"}} /></pre>
+```rust
+Sync(Box<dyn FnOnce() -> Value + Send>)
+```
+
+Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Returns the aggregate directly.
 
 ### `Fallible(Box<dyn FnOnce() -> Result<Value, FlowError> + Send>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Fallible(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../enum-flowerror\">FlowError</a>&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;)"}} /></pre>
+```rust
+Fallible(Box<dyn FnOnce() -> Result<Value, FlowError> + Send>)
+```
+
+Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Returns the aggregate or a failure.
 
 ### `Async(Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Async(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../enum-flowerror\">FlowError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;)"}} /></pre>
+```rust
+Async(Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send>)
+```
+
+Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Awaited before the END publication, so a flush inside it does not wait on this stream or other unfinished terminal publications.
 
@@ -40,11 +60,21 @@ Awaited before the END publication, so a flush inside it does not wait on this s
 
 ### `impl LlmFinalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-llmfinalizer\">LlmFinalizer</a>"}} /></pre>
+```rust
+impl LlmFinalizer
+```
+
+Referenced types: [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmfinalizer)
 
 #### `new_async`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new_async&lt;F, Fut&gt;(finalizer: F) -&gt; <a href=\"enum-llmfinalizer\">LlmFinalizer</a>where\n    F: <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; Fut + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,\n    Fut: <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../enum-flowerror\">FlowError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,"}} /></pre>
+```rust
+pub fn new_async<F, Fut>(finalizer: F) -> LlmFinalizerwhere
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<Value, FlowError>> + Send + 'static,
+```
+
+Referenced types: [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmfinalizer), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Wrap a future-returning closure as an asynchronous finalizer.
 
@@ -52,8 +82,17 @@ Wrap a future-returning closure as an asynchronous finalizer.
 
 ### `impl<F> From<F> for LlmFinalizerwhere F: FnOnce() -> Value + Send + 'static,`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;F&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;F&gt; for <a href=\"enum-llmfinalizer\">LlmFinalizer</a>where\n    F: <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,"}} /></pre>
+```rust
+impl<F> From<F> for LlmFinalizerwhere
+    F: FnOnce() -> Value + Send + 'static,
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmfinalizer), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(finalizer: F) -&gt; <a href=\"enum-llmfinalizer\">LlmFinalizer</a>"}} /></pre>
+```rust
+fn from(finalizer: F) -> LlmFinalizer
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmfinalizer)

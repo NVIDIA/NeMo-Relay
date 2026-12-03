@@ -11,7 +11,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Owner &#123;\n    Core(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>),\n    GlobalApi(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>),\n    Plugin(<a href=\"../struct-pluginregistrationowner\">PluginRegistrationOwner</a>),\n&#125;"}} /></pre>
+```rust
+pub enum Owner {
+    Core(()),
+    GlobalApi(()),
+    Plugin(PluginRegistrationOwner),
+}
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginRegistrationOwner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-pluginregistrationowner)
 
 Exactly one recognized alternative is required when this message is present.
 
@@ -19,19 +27,31 @@ Exactly one recognized alternative is required when this message is present.
 
 ### `Core(())`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Core(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)"}} /></pre>
+```rust
+Core(())
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registration owned by the core runtime rather than a plugin component.
 
 ### `GlobalApi(())`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "GlobalApi(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)"}} /></pre>
+```rust
+GlobalApi(())
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registration installed through the process-global API.
 
 ### `Plugin(PluginRegistrationOwner)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Plugin(<a href=\"../struct-pluginregistrationowner\">PluginRegistrationOwner</a>)"}} /></pre>
+```rust
+Plugin(PluginRegistrationOwner)
+```
+
+Referenced types: [PluginRegistrationOwner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-pluginregistrationowner)
 
 Plugin component owning the registration.
 
@@ -39,23 +59,43 @@ Plugin component owning the registration.
 
 ### `impl Owner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-owner\">Owner</a>"}} /></pre>
+```rust
+impl Owner
+```
+
+Referenced types: [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner)
 
 #### `encode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encode(&amp;self, buf: &amp;mut impl BufMut)"}} /></pre>
+```rust
+pub fn encode(&self, buf: &mut impl BufMut)
+```
 
 Encodes the message to a buffer.
 
 #### `merge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn merge(\n    field: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-owner\">Owner</a>&gt;,\n    tag: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    wire_type: WireType,\n    buf: &amp;mut impl Buf,\n    ctx: DecodeContext,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;"}} /></pre>
+```rust
+pub fn merge(
+    field: &mut Option<Owner>,
+    tag: u32,
+    wire_type: WireType,
+    buf: &mut impl Buf,
+    ctx: DecodeContext,
+) -> Result<(), DecodeError>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
 
 Decodes an instance of the message from a buffer, and merges it into self.
 
 #### `encoded_len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encoded_len(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+pub fn encoded_len(&self) -> usize
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Returns the encoded length of the message without a length delimiter.
 
@@ -63,52 +103,106 @@ Returns the encoded length of the message without a length delimiter.
 
 ### `impl Clone for Owner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-owner\">Owner</a>"}} /></pre>
+```rust
+impl Clone for Owner
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-owner\">Owner</a>"}} /></pre>
+```rust
+fn clone(&self) -> Owner
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Owner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-owner\">Owner</a>"}} /></pre>
+```rust
+impl Debug for Owner
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Hash for Owner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"enum-owner\">Owner</a>"}} /></pre>
+```rust
+impl Hash for Owner
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for Owner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-owner\">Owner</a>"}} /></pre>
+```rust
+impl PartialEq for Owner
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-owner\">Owner</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &Owner) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Eq for Owner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-owner\">Owner</a>"}} /></pre>
+```rust
+impl Eq for Owner
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner)
 
 ### `impl StructuralPartialEq for Owner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-owner\">Owner</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for Owner
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Owner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/runtime_registration_owner/enum-owner)

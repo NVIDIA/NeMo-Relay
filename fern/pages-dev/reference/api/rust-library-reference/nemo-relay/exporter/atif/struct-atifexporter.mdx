@@ -20,41 +20,71 @@ Collect lifecycle events using the SDK's scope and normalization services.
 
 ### `impl AtifExporter`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-atifexporter\">AtifExporter</a>"}} /></pre>
+```rust
+impl AtifExporter
+```
+
+Referenced types: [AtifExporter](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifexporter)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(session_id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, agent_info: <a href=\"struct-atifagentinfo\">AtifAgentInfo</a>) -&gt; Self"}} /></pre>
+```rust
+pub fn new(session_id: String, agent_info: AtifAgentInfo) -> Self
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AtifAgentInfo](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifagentinfo)
 
 Create a collector bound to the SDK runtime and built-in services.
 
 #### `new_for_trajectory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new_for_trajectory(\n    session_id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    trajectory_id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    agent_info: <a href=\"struct-atifagentinfo\">AtifAgentInfo</a>,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn new_for_trajectory(
+    session_id: String,
+    trajectory_id: String,
+    agent_info: AtifAgentInfo,
+) -> Self
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AtifAgentInfo](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifagentinfo)
 
 Create a bound collector with an explicit trajectory identifier.
 
 #### `subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn subscriber(&amp;self) -&gt; <a href=\"../../middleware/type-eventsubscriberfn\">EventSubscriberFn</a>"}} /></pre>
+```rust
+pub fn subscriber(&self) -> EventSubscriberFn
+```
+
+Referenced types: [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay/middleware/type-eventsubscriberfn)
 
 Return a callback for global or scope-local registration.
 
 #### `export`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn export(&amp;self) -&gt; <a href=\"../../type-result\">Result</a>&lt;<a href=\"struct-atiftrajectory\">AtifTrajectory</a>&gt;"}} /></pre>
+```rust
+pub fn export(&self) -> Result<AtifTrajectory>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay/type-result), [AtifTrajectory](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atiftrajectory)
 
 Wait for delivery and export the collected trajectory.
 
 #### `try_export`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn try_export(&amp;self) -&gt; <a href=\"../../type-result\">Result</a>&lt;<a href=\"struct-atiftrajectory\">AtifTrajectory</a>&gt;"}} /></pre>
+```rust
+pub fn try_export(&self) -> Result<AtifTrajectory>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay/type-result), [AtifTrajectory](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atiftrajectory)
 
 Wait for delivery and export the collected trajectory.
 
 #### `clear`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn clear(&amp;self)"}} /></pre>
+```rust
+pub fn clear(&self)
+```
 
 Clear collected events while keeping session metadata.
 
@@ -62,12 +92,24 @@ Clear collected events while keeping session metadata.
 
 ### `impl Clone for AtifExporter`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-atifexporter\">AtifExporter</a>"}} /></pre>
+```rust
+impl Clone for AtifExporter
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AtifExporter](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifexporter)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-atifexporter\">AtifExporter</a>"}} /></pre>
+```rust
+fn clone(&self) -> AtifExporter
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AtifExporter](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifexporter)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum PluginRegistrationCleanupOutcome &#123;\n    Removed,\n    RemovedWithError(<a href=\"enum-pluginerror\">PluginError</a>),\n    NotRemoved(<a href=\"enum-pluginerror\">PluginError</a>),\n&#125;"}} /></pre>
+```rust
+pub enum PluginRegistrationCleanupOutcome {
+    Removed,
+    RemovedWithError(PluginError),
+    NotRemoved(PluginError),
+}
+```
+
+Referenced types: [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Outcome of a tracked resource cleanup operation.
 
@@ -18,18 +26,28 @@ Outcome of a tracked resource cleanup operation.
 
 ### `Removed`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Removed"}} /></pre>
+```rust
+Removed
+```
 
 The resource was removed.
 
 ### `RemovedWithError(PluginError)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "RemovedWithError(<a href=\"enum-pluginerror\">PluginError</a>)"}} /></pre>
+```rust
+RemovedWithError(PluginError)
+```
+
+Referenced types: [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 The resource was removed but final delivery failed.
 
 ### `NotRemoved(PluginError)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "NotRemoved(<a href=\"enum-pluginerror\">PluginError</a>)"}} /></pre>
+```rust
+NotRemoved(PluginError)
+```
+
+Referenced types: [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 The resource remains registered.

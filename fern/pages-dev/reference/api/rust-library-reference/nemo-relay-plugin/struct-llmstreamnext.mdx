@@ -18,17 +18,29 @@ pub struct LlmStreamNext { /* private fields */ }
 
 ### `impl LlmStreamNext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-llmstreamnext\">LlmStreamNext</a>"}} /></pre>
+```rust
+impl LlmStreamNext
+```
+
+Referenced types: [LlmStreamNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmstreamnext)
 
 #### `call`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn call(&amp;self, request: <a href=\"struct-llmrequest\">LlmRequest</a>) -&gt; Result&lt;<a href=\"type-llmjsonasyncstream\">LlmJsonAsyncStream</a>&gt;"}} /></pre>
+```rust
+pub async fn call(&self, request: LlmRequest) -> Result<LlmJsonAsyncStream>
+```
+
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmrequest), [LlmJsonAsyncStream](/reference/api/rust-library-reference/nemo-relay-plugin/type-llmjsonasyncstream)
 
 Open a component-owned downstream LLM stream for the supplied request.
 
 #### `open`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn open(&amp;self, request: <a href=\"struct-llmrequest\">LlmRequest</a>) -&gt; Result&lt;<a href=\"struct-llminputstream\">LlmInputStream</a>&gt;"}} /></pre>
+```rust
+pub async fn open(&self, request: LlmRequest) -> Result<LlmInputStream>
+```
+
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmrequest), [LlmInputStream](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llminputstream)
 
 Open a downstream LLM stream whose cleanup result the caller can await.
 
@@ -38,12 +50,24 @@ Use this instead of [`Self::call`](/reference/api/rust-library-reference/nemo-re
 
 ### `impl Clone for LlmStreamNext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-llmstreamnext\">LlmStreamNext</a>"}} /></pre>
+```rust
+impl Clone for LlmStreamNext
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmStreamNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmstreamnext)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-llmstreamnext\">LlmStreamNext</a>"}} /></pre>
+```rust
+fn clone(&self) -> LlmStreamNext
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmStreamNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmstreamnext)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

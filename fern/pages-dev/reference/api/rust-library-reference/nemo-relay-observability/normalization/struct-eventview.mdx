@@ -10,7 +10,14 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct EventView&lt;'a&gt; &#123;\n    pub event: &amp;'a <a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>,\n    pub host: &amp;'a dyn <a href=\"../host/trait-observabilityhost\">ObservabilityHost</a>,\n&#125;"}} /></pre>
+```rust
+pub struct EventView<'a> {
+    pub event: &'a Event,
+    pub host: &'a dyn ObservabilityHost,
+}
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 ## Fields
 
@@ -22,37 +29,69 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 
 ### `impl<'a> EventView<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"struct-eventview\">EventView</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> EventView<'a>
+```
+
+Referenced types: [EventView](/reference/api/rust-library-reference/nemo-relay-observability/normalization/struct-eventview)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(event: &amp;'a <a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>, host: &amp;'a dyn <a href=\"../host/trait-observabilityhost\">ObservabilityHost</a>) -&gt; Self"}} /></pre>
+```rust
+pub fn new(event: &'a Event, host: &'a dyn ObservabilityHost) -> Self
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 #### `as_event`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn as_event(&amp;self) -&gt; &amp;'a <a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn as_event(&self) -> &'a Event
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
 
 #### `normalized_llm_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn normalized_llm_request(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn normalized_llm_request(&self) -> Option<Cow<'a, AnnotatedLlmRequest>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `normalized_llm_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn normalized_llm_response(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../../nemo-relay-types/codec/response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn normalized_llm_response(&self) -> Option<Cow<'a, AnnotatedLlmResponse>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `telemetry_llm_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn telemetry_llm_request(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn telemetry_llm_request(&self) -> Option<Cow<'a, AnnotatedLlmRequest>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `telemetry_llm_tool_calls`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn telemetry_llm_tool_calls(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../nemo-relay-types/codec/normalization/struct-telemetrytoolcall\">TelemetryToolCall</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn telemetry_llm_tool_calls(&self) -> Option<Vec<TelemetryToolCall>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
 
 ## Methods from Deref &lt;Target = Event &gt;
 
 #### `kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn kind(&amp;self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn kind(&self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the ATOF event kind.
 
@@ -62,25 +101,41 @@ Return the ATOF event kind.
 
 #### `try_to_json_value`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn try_to_json_value(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+pub fn try_to_json_value(&self) -> Result<Value, Error>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
 
 Try to return this event as the canonical JSON object delivered by language bindings to subscriber callbacks and ATOF exporters.
 
 #### `to_json_value`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn to_json_value(&amp;self) -&gt; <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>"}} /></pre>
+```rust
+pub fn to_json_value(&self) -> Value
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Return this event as the canonical JSON object delivered by language bindings to subscriber callbacks.
 
 #### `to_json_string`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn to_json_string(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+pub fn to_json_string(&self) -> Result<String, Error>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
 
 Return this event as canonical JSON.
 
 #### `scope_category`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn scope_category(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../nemo-relay-types/api/event/enum-scopecategory\">ScopeCategory</a>&gt;"}} /></pre>
+```rust
+pub fn scope_category(&self) -> Option<ScopeCategory>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-scopecategory)
 
 Return the lifecycle phase for scope events.
 
@@ -90,7 +145,11 @@ Return the lifecycle phase for scope events.
 
 #### `category`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn category(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../../nemo-relay-types/api/event/struct-eventcategory\">EventCategory</a>&gt;"}} /></pre>
+```rust
+pub fn category(&self) -> Option<&EventCategory>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventcategory)
 
 Return the semantic category if present.
 
@@ -100,7 +159,11 @@ Return the semantic category if present.
 
 #### `category_profile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn category_profile(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../../nemo-relay-types/api/event/struct-categoryprofile\">CategoryProfile</a>&gt;"}} /></pre>
+```rust
+pub fn category_profile(&self) -> Option<&CategoryProfile>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 Return the category-specific profile if present.
 
@@ -110,7 +173,11 @@ Return the category-specific profile if present.
 
 #### `tool_result_annotation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn tool_result_annotation(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;"}} /></pre>
+```rust
+pub fn tool_result_annotation(&self) -> Option<Value>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Return an owned copy of the normalized tool result annotation.
 
@@ -118,7 +185,11 @@ JSON null is normalized to absence.
 
 #### `parent_uuid`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn parent_uuid(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>&gt;"}} /></pre>
+```rust
+pub fn parent_uuid(&self) -> Option<Uuid>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Return the parent scope UUID, if the event is nested under a scope.
 
@@ -128,31 +199,51 @@ Return the parent scope UUID, if the event is nested under a scope.
 
 #### `propagation_root_uuid`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn propagation_root_uuid(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>&gt;"}} /></pre>
+```rust
+pub fn propagation_root_uuid(&self) -> Option<Uuid>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Return the stable causal root captured when this event was emitted.
 
 #### `propagation_parent_uuid`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn propagation_parent_uuid(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>&gt;"}} /></pre>
+```rust
+pub fn propagation_parent_uuid(&self) -> Option<Uuid>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Return the synthetic parent imported with the propagation context.
 
 #### `propagation_traceparent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn propagation_traceparent(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn propagation_traceparent(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return W3C traceparent captured when this event was emitted.
 
 #### `propagation_tracestate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn propagation_tracestate(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn propagation_tracestate(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return W3C tracestate captured when this event was emitted.
 
 #### `uuid`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn uuid(&amp;self) -&gt; <a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>"}} /></pre>
+```rust
+pub fn uuid(&self) -> Uuid
+```
+
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Return the unique event or span UUID.
 
@@ -162,7 +253,11 @@ The event UUID.
 
 #### `timestamp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn timestamp(&amp;self) -&gt; &amp;<a href=\"https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html\">DateTime</a>&lt;<a href=\"https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html\">Utc</a>&gt;"}} /></pre>
+```rust
+pub fn timestamp(&self) -> &DateTime<Utc>
+```
+
+Referenced types: [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html)
 
 Return the event timestamp.
 
@@ -172,7 +267,11 @@ The UTC event timestamp.
 
 #### `name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn name(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn name(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the human-readable event name.
 
@@ -182,7 +281,11 @@ The event name.
 
 #### `data`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn data(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;"}} /></pre>
+```rust
+pub fn data(&self) -> Option<&Value>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Return the optional application payload attached to the event.
 
@@ -192,13 +295,21 @@ Return the optional application payload attached to the event.
 
 #### `sanitize_fields`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn sanitize_fields(&amp;self) -&gt; <a href=\"../../nemo-relay-types/api/event/struct-eventsanitizefields\">EventSanitizeFields</a>"}} /></pre>
+```rust
+pub fn sanitize_fields(&self) -> EventSanitizeFields
+```
+
+Referenced types: [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
 
 Snapshot the observability fields that sanitizers may rewrite.
 
 #### `data_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn data_schema(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../../nemo-relay-types/api/event/struct-dataschema\">DataSchema</a>&gt;"}} /></pre>
+```rust
+pub fn data_schema(&self) -> Option<&DataSchema>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DataSchema](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-dataschema)
 
 Return the optional data schema.
 
@@ -208,7 +319,11 @@ Return the optional data schema.
 
 #### `metadata`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn metadata(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;"}} /></pre>
+```rust
+pub fn metadata(&self) -> Option<&Value>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Return the optional metadata attached to the event.
 
@@ -218,7 +333,11 @@ Return the optional metadata attached to the event.
 
 #### `attributes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn attributes(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;[<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>]&gt;"}} /></pre>
+```rust
+pub fn attributes(&self) -> Option<&[String]>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Return attributes for scope events.
 
@@ -228,7 +347,11 @@ Return attributes for scope events.
 
 #### `scope_type`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn scope_type(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../nemo-relay-types/api/scope/enum-scopetype\">ScopeType</a>&gt;"}} /></pre>
+```rust
+pub fn scope_type(&self) -> Option<ScopeType>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
 
 Return the semantic scope category for scope events.
 
@@ -238,7 +361,11 @@ Return the semantic scope category for scope events.
 
 #### `input`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn input(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;"}} /></pre>
+```rust
+pub fn input(&self) -> Option<&Value>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Return the semantic input payload for start events.
 
@@ -248,7 +375,11 @@ Return the semantic input payload for start events.
 
 #### `output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn output(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;"}} /></pre>
+```rust
+pub fn output(&self) -> Option<&Value>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Return the semantic output payload for end events.
 
@@ -258,7 +389,11 @@ Return the semantic output payload for end events.
 
 #### `model_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn model_name(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn model_name(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the normalized model name for LLM events.
 
@@ -268,7 +403,11 @@ Return the normalized model name for LLM events.
 
 #### `tool_call_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn tool_call_id(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn tool_call_id(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the provider-specific tool-call correlation identifier.
 
@@ -278,7 +417,11 @@ Return the provider-specific tool-call correlation identifier.
 
 #### `annotated_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn annotated_request(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;<a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn annotated_request(&self) -> Option<&Arc<AnnotatedLlmRequest>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 Return the runtime-only annotated LLM request.
 
@@ -288,7 +431,11 @@ Return the runtime-only annotated LLM request.
 
 #### `annotated_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn annotated_response(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;<a href=\"../../nemo-relay-types/codec/response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn annotated_response(&self) -> Option<&Arc<AnnotatedLlmResponse>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 Return the runtime-only annotated LLM response.
 
@@ -298,7 +445,11 @@ Return the runtime-only annotated LLM response.
 
 #### `time_to_first_chunk`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn time_to_first_chunk(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>&gt;"}} /></pre>
+```rust
+pub fn time_to_first_chunk(&self) -> Option<f64>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
 
 Return the managed stream time to first received chunk, in seconds.
 
@@ -308,7 +459,11 @@ The measured duration on streaming LLM end events, when at least one chunk reach
 
 #### `is_scope_start`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_scope_start(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_scope_start(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Return true for scope-start events.
 
@@ -318,7 +473,11 @@ Return true for scope-start events.
 
 #### `is_scope_end`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_scope_end(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_scope_end(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Return true for scope-end events.
 
@@ -330,28 +489,56 @@ Return true for scope-end events.
 
 ### `impl<'a> Clone for EventView<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-eventview\">EventView</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Clone for EventView<'a>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EventView](/reference/api/rust-library-reference/nemo-relay-observability/normalization/struct-eventview)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-eventview\">EventView</a>&lt;'a&gt;"}} /></pre>
+```rust
+fn clone(&self) -> EventView<'a>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EventView](/reference/api/rust-library-reference/nemo-relay-observability/normalization/struct-eventview)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Deref for EventView<'_>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html\">Deref</a> for <a href=\"struct-eventview\">EventView</a>&lt;'_&gt;"}} /></pre>
+```rust
+impl Deref for EventView<'_>
+```
+
+Referenced types: [Deref](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html), [EventView](/reference/api/rust-library-reference/nemo-relay-observability/normalization/struct-eventview)
 
 #### `Target`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html#associatedtype.Target\">Target</a> = <a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>"}} /></pre>
+```rust
+type Target = Event
+```
+
+Referenced types: [Target](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html#associatedtype.Target), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
 
 #### `deref`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html#tymethod.deref\">deref</a>(&amp;self) -&gt; &amp;<a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>"}} /></pre>
+```rust
+fn deref(&self) -> &Event
+```
+
+Referenced types: [deref](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html#tymethod.deref), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
 
 ### `impl<'a> Copy for EventView<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-eventview\">EventView</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Copy for EventView<'a>
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [EventView](/reference/api/rust-library-reference/nemo-relay-observability/normalization/struct-eventview)

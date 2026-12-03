@@ -22,11 +22,22 @@ Clones share this context only. State and budgets are independent of logger life
 
 ### `impl Diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-diagnostics\">Diagnostics</a>"}} /></pre>
+```rust
+impl Diagnostics
+```
+
+Referenced types: [Diagnostics](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnostics)
 
 #### `from_settings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_settings(\n    source: <a href=\"struct-sourceidentity\">SourceIdentity</a>,\n    settings: <a href=\"struct-diagnosticssettings\">DiagnosticsSettings</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn from_settings(
+    source: SourceIdentity,
+    settings: DiagnosticsSettings,
+) -> Result<Self, DiagnosticError>
+```
+
+Referenced types: [SourceIdentity](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-sourceidentity), [DiagnosticsSettings](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticssettings), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Construct a context using the startup owner's selected mode and capacities.
 
@@ -34,19 +45,32 @@ Enabled mode validates arithmetic and admits backend storage before use. The cir
 
 #### `selected_process_default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn selected_process_default() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;'static Self&gt;"}} /></pre>
+```rust
+pub fn selected_process_default() -> Option<&'static Self>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Inspect a selected context without consuming an uninitialized default.
 
 #### `install_process_default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn install_process_default(\n    source: <a href=\"struct-sourceidentity\">SourceIdentity</a>,\n    settings: <a href=\"struct-diagnosticssettings\">DiagnosticsSettings</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&amp;'static Self, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn install_process_default(
+    source: SourceIdentity,
+    settings: DiagnosticsSettings,
+) -> Result<&'static Self, DiagnosticError>
+```
+
+Referenced types: [SourceIdentity](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-sourceidentity), [DiagnosticsSettings](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticssettings), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Install before handing out default handles. Once used, inert handles are never silently upgraded to a different startup mode.
 
 #### `process_default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn process_default() -&gt; &amp;'static Self"}} /></pre>
+```rust
+pub fn process_default() -> &'static Self
+```
 
 Return the installed process context or initialize a disabled default.
 
@@ -54,25 +78,44 @@ Install enabled settings before the first lookup. Early disabled handles are nev
 
 #### `limits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn limits(&amp;self) -&gt; &amp;<a href=\"struct-diagnosticlimits\">DiagnosticLimits</a>"}} /></pre>
+```rust
+pub fn limits(&self) -> &DiagnosticLimits
+```
+
+Referenced types: [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
 
 Configured capacities, independently of current occupancy or disablement.
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn source(&amp;self) -&gt; &amp;<a href=\"struct-sourceidentity\">SourceIdentity</a>"}} /></pre>
+```rust
+pub fn source(&self) -> &SourceIdentity
+```
+
+Referenced types: [SourceIdentity](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-sourceidentity)
 
 Source incarnation shared by every observation from this context.
 
 #### `reader`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn reader(&amp;self) -&gt; <a href=\"struct-diagnosticsreader\">DiagnosticsReader</a>"}} /></pre>
+```rust
+pub fn reader(&self) -> DiagnosticsReader
+```
+
+Referenced types: [DiagnosticsReader](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticsreader)
 
 Issue a read capability without materializing or allocating a query page.
 
 #### `snapshot`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn snapshot(\n    &amp;self,\n    query: &amp;<a href=\"struct-diagnosticquery\">DiagnosticQuery</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-snapshotlease\">SnapshotLease</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn snapshot(
+    &self,
+    query: &DiagnosticQuery,
+) -> Result<SnapshotLease, DiagnosticError>
+```
+
+Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [SnapshotLease](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-snapshotlease), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Capture a bounded page through this context's reader.
 
@@ -80,7 +123,14 @@ The lease holds a query permit until dropped. Reads never reset counters or pin 
 
 #### `register_component`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_component(\n    &amp;self,\n    registration: <a href=\"struct-componentregistration\">ComponentRegistration</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-componentrecorder\">ComponentRecorder</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn register_component(
+    &self,
+    registration: ComponentRegistration<'_>,
+) -> Result<ComponentRecorder, DiagnosticError>
+```
+
+Referenced types: [ComponentRegistration](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentregistration), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Reserve a component vocabulary and return its producer lease.
 
@@ -88,7 +138,14 @@ Admission cannot displace active summaries. The final recorder drop closes the c
 
 #### `register_owned_component`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_owned_component(\n    &amp;self,\n    registration: <a href=\"struct-componentregistration\">ComponentRegistration</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;(<a href=\"struct-componentowner\">ComponentOwner</a>, <a href=\"struct-componentrecorder\">ComponentRecorder</a>), <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn register_owned_component(
+    &self,
+    registration: ComponentRegistration<'_>,
+) -> Result<(ComponentOwner, ComponentRecorder), DiagnosticError>
+```
+
+Referenced types: [ComponentRegistration](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentregistration), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ComponentOwner](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentowner), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Reserve a component and separately issue owner and producer capabilities.
 
@@ -96,7 +153,14 @@ The owner can close or rotate this registration. Disabled mode issues inert hand
 
 #### `subscribe_projection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn subscribe_projection(\n    &amp;self,\n    callback: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html\">Fn</a>(&amp;<a href=\"struct-diagnosticoutputsummary\">DiagnosticOutputSummary</a>) + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> + 'static,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-projectionguard\">ProjectionGuard</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn subscribe_projection(
+    &self,
+    callback: impl Fn(&DiagnosticOutputSummary) + Send + Sync + 'static,
+) -> Result<ProjectionGuard, DiagnosticError>
+```
+
+Referenced types: [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [DiagnosticOutputSummary](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticoutputsummary), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ProjectionGuard](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-projectionguard), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Attach a bounded subscriber to approved operational summaries. Restricted retained evidence is never supplied to projection callbacks.
 
@@ -104,7 +168,14 @@ Callbacks run outside the store lock, may run concurrently, and have isolated pa
 
 #### `subscribe_fallible_projection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn subscribe_fallible_projection(\n    &amp;self,\n    callback: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html\">Fn</a>(&amp;<a href=\"struct-diagnosticoutputsummary\">DiagnosticOutputSummary</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"enum-projectionerror\">ProjectionError</a>&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> + 'static,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-projectionguard\">ProjectionGuard</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn subscribe_fallible_projection(
+    &self,
+    callback: impl Fn(&DiagnosticOutputSummary) -> Result<(), ProjectionError> + Send + Sync + 'static,
+) -> Result<ProjectionGuard, DiagnosticError>
+```
+
+Referenced types: [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [DiagnosticOutputSummary](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticoutputsummary), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [ProjectionError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-projectionerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [ProjectionGuard](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-projectionguard), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Attach a subscriber that reports bounded conversion or delivery failure.
 
@@ -112,7 +183,11 @@ Errors update projection-loss accounting without undoing numeric acceptance. Sep
 
 #### `memory_usage`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn memory_usage(&amp;self) -&gt; <a href=\"struct-diagnosticmemoryusage\">DiagnosticMemoryUsage</a>"}} /></pre>
+```rust
+pub fn memory_usage(&self) -> DiagnosticMemoryUsage
+```
+
+Referenced types: [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticmemoryusage)
 
 Inspect reserved backend bytes and occupancy without changing evidence.
 
@@ -122,28 +197,56 @@ Inspection scans admitted slots and detail-block metadata without allocating. Di
 
 ### `impl Clone for Diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-diagnostics\">Diagnostics</a>"}} /></pre>
+```rust
+impl Clone for Diagnostics
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Diagnostics](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnostics)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-diagnostics\">Diagnostics</a>"}} /></pre>
+```rust
+fn clone(&self) -> Diagnostics
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Diagnostics](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnostics)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-diagnostics\">Diagnostics</a>"}} /></pre>
+```rust
+impl Debug for Diagnostics
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Diagnostics](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnostics)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for Diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-diagnostics\">Diagnostics</a>"}} /></pre>
+```rust
+impl Default for Diagnostics
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [Diagnostics](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnostics)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)

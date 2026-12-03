@@ -10,7 +10,18 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct FileLogSinkConfig &#123;\n    pub path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n    pub level: <a href=\"enum-loglevel\">LogLevel</a>,\n    pub format: <a href=\"enum-logformat\">LogFormat</a>,\n    pub queue_capacity: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n    pub rotation: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-filelogrotationconfig\">FileLogRotationConfig</a>&gt;,\n    pub failure_policy: <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>,\n&#125;"}} /></pre>
+```rust
+pub struct FileLogSinkConfig {
+    pub path: PathBuf,
+    pub level: LogLevel,
+    pub format: LogFormat,
+    pub queue_capacity: usize,
+    pub rotation: Option<FileLogRotationConfig>,
+    pub failure_policy: FileLogSinkFailurePolicy,
+}
+```
+
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel), [LogFormat](/reference/api/rust-library-reference/nemo-relay-logging/enum-logformat), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 File sink settings for non-blocking operational logging.
 
@@ -48,48 +59,96 @@ Whether a filesystem opening failure aborts startup. Defaults to required.
 
 ### `impl Clone for FileLogSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-filelogsinkconfig\">FileLogSinkConfig</a>"}} /></pre>
+```rust
+impl Clone for FileLogSinkConfig
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [FileLogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogsinkconfig)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-filelogsinkconfig\">FileLogSinkConfig</a>"}} /></pre>
+```rust
+fn clone(&self) -> FileLogSinkConfig
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [FileLogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogsinkconfig)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for FileLogSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-filelogsinkconfig\">FileLogSinkConfig</a>"}} /></pre>
+```rust
+impl Debug for FileLogSinkConfig
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [FileLogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogsinkconfig)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for FileLogSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-filelogsinkconfig\">FileLogSinkConfig</a>"}} /></pre>
+```rust
+impl Default for FileLogSinkConfig
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [FileLogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogsinkconfig)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl PartialEq for FileLogSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-filelogsinkconfig\">FileLogSinkConfig</a>"}} /></pre>
+```rust
+impl PartialEq for FileLogSinkConfig
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [FileLogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogsinkconfig)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-filelogsinkconfig\">FileLogSinkConfig</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &FileLogSinkConfig) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [FileLogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogsinkconfig), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Eq for FileLogSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-filelogsinkconfig\">FileLogSinkConfig</a>"}} /></pre>
+```rust
+impl Eq for FileLogSinkConfig
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [FileLogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogsinkconfig)
 
 ### `impl StructuralPartialEq for FileLogSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-filelogsinkconfig\">FileLogSinkConfig</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for FileLogSinkConfig
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [FileLogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogsinkconfig)

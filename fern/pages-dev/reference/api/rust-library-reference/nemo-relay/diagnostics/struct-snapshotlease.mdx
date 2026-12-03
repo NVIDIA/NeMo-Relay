@@ -20,33 +20,57 @@ A bounded serialized page. Dropping the lease returns its workspace permit; it o
 
 ### `impl SnapshotLease`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-snapshotlease\">SnapshotLease</a>"}} /></pre>
+```rust
+impl SnapshotLease
+```
+
+Referenced types: [SnapshotLease](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-snapshotlease)
 
 #### `as_bytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn as_bytes(&amp;self) -&gt; &amp;[<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u8.html\">u8</a>]"}} /></pre>
+```rust
+pub fn as_bytes(&self) -> &[u8]
+```
+
+Referenced types: [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html)
 
 Borrow the canonical JSON response while retaining its workspace permit.
 
 #### `to_snapshot`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn to_snapshot(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-diagnosticsnapshot\">DiagnosticSnapshot</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+pub fn to_snapshot(&self) -> Result<DiagnosticSnapshot, Error>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
 
 Decode an independently owned snapshot. These new allocations belong to the caller and are outside the diagnostic service's storage guarantee.
 
 ### `impl SnapshotLease`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-snapshotlease\">SnapshotLease</a>"}} /></pre>
+```rust
+impl SnapshotLease
+```
+
+Referenced types: [SnapshotLease](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-snapshotlease)
 
 #### `events`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn events(&amp;self) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/exact_size/trait.ExactSizeIterator.html\">ExactSizeIterator</a>"}} /></pre>
+```rust
+pub fn events(&self) -> impl ExactSizeIterator
+```
+
+Referenced types: [ExactSizeIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/exact_size/trait.ExactSizeIterator.html)
 
 Traverse only rows emitted on this page without decoding JSON or allocating. Views borrow copied workspace data; they cannot pin live history.
 
 #### `components`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn components(&amp;self) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/exact_size/trait.ExactSizeIterator.html\">ExactSizeIterator</a>"}} /></pre>
+```rust
+pub fn components(&self) -> impl ExactSizeIterator
+```
+
+Referenced types: [ExactSizeIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/exact_size/trait.ExactSizeIterator.html)
 
 Traverse the returned component prefix without allocating an owned DTO graph.
 
@@ -54,16 +78,32 @@ Traverse the returned component prefix without allocating an owned DTO graph.
 
 ### `impl Debug for SnapshotLease`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-snapshotlease\">SnapshotLease</a>"}} /></pre>
+```rust
+impl Debug for SnapshotLease
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [SnapshotLease](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-snapshotlease)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Drop for SnapshotLease`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html\">Drop</a> for <a href=\"struct-snapshotlease\">SnapshotLease</a>"}} /></pre>
+```rust
+impl Drop for SnapshotLease
+```
+
+Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [SnapshotLease](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-snapshotlease)
 
 #### `drop`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop\">drop</a>(&amp;mut self)"}} /></pre>
+```rust
+fn drop(&mut self)
+```
+
+Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)

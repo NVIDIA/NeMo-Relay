@@ -10,7 +10,17 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait ProviderPlugin: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> &#123;\n    // Required methods\n    fn plugin_id(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>;\n    fn plugin_name(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>;\n    fn translate(&amp;self, input: &amp;<a href=\"struct-plugininput\">PluginInput</a>&lt;'_&gt;) -&gt; <a href=\"../error/type-result\">Result</a>&lt;<a href=\"struct-pluginoutput\">PluginOutput</a>&gt;;\n    fn capabilities(&amp;self) -&gt; <a href=\"../capability/struct-backendcapabilities\">BackendCapabilities</a>;\n&#125;"}} /></pre>
+```rust
+pub trait ProviderPlugin: Send + Sync {
+    // Required methods
+    fn plugin_id(&self) -> &str;
+    fn plugin_name(&self) -> &str;
+    fn translate(&self, input: &PluginInput<'_>) -> Result<PluginOutput>;
+    fn capabilities(&self) -> BackendCapabilities;
+}
+```
+
+Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [PluginInput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-plugininput), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/type-result), [PluginOutput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-pluginoutput), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 Provider plugin trait for backend-specific translation.
 
@@ -28,25 +38,41 @@ The `Send + Sync` bounds allow plugins to be shared across async tasks and threa
 
 #### `plugin_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn plugin_id(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn plugin_id(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Unique identifier for this plugin (e.g., "anthropic", "openai", "passthrough").
 
 #### `plugin_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn plugin_name(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn plugin_name(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Human-readable name for this plugin.
 
 #### `translate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn translate(&amp;self, input: &amp;<a href=\"struct-plugininput\">PluginInput</a>&lt;'_&gt;) -&gt; <a href=\"../error/type-result\">Result</a>&lt;<a href=\"struct-pluginoutput\">PluginOutput</a>&gt;"}} /></pre>
+```rust
+fn translate(&self, input: &PluginInput<'_>) -> Result<PluginOutput>
+```
+
+Referenced types: [PluginInput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-plugininput), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/type-result), [PluginOutput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-pluginoutput)
 
 Translate intents into backend-native API parameters.
 
 #### `capabilities`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn capabilities(&amp;self) -&gt; <a href=\"../capability/struct-backendcapabilities\">BackendCapabilities</a>"}} /></pre>
+```rust
+fn capabilities(&self) -> BackendCapabilities
+```
+
+Referenced types: [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 Report the capabilities of the backend this plugin targets.
 
@@ -54,12 +80,24 @@ Report the capabilities of the backend this plugin targets.
 
 ### `impl ProviderPlugin for AnthropicCachePlugin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-providerplugin\">ProviderPlugin</a> for <a href=\"../anthropic_plugin/struct-anthropiccacheplugin\">AnthropicCachePlugin</a>"}} /></pre>
+```rust
+impl ProviderPlugin for AnthropicCachePlugin
+```
+
+Referenced types: [ProviderPlugin](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/trait-providerplugin), [AnthropicCachePlugin](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/anthropic_plugin/struct-anthropiccacheplugin)
 
 ### `impl ProviderPlugin for OpenAICachePlugin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-providerplugin\">ProviderPlugin</a> for <a href=\"../openai_plugin/struct-openaicacheplugin\">OpenAICachePlugin</a>"}} /></pre>
+```rust
+impl ProviderPlugin for OpenAICachePlugin
+```
+
+Referenced types: [ProviderPlugin](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/trait-providerplugin), [OpenAICachePlugin](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/openai_plugin/struct-openaicacheplugin)
 
 ### `impl ProviderPlugin for PassthroughPlugin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-providerplugin\">ProviderPlugin</a> for <a href=\"../passthrough/struct-passthroughplugin\">PassthroughPlugin</a>"}} /></pre>
+```rust
+impl ProviderPlugin for PassthroughPlugin
+```
+
+Referenced types: [ProviderPlugin](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/trait-providerplugin), [PassthroughPlugin](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/passthrough/struct-passthroughplugin)

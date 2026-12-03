@@ -10,7 +10,23 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait LlmResponseRedaction: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> &#123;\n    // Provided methods\n    fn covers_normalized_output(&amp;self, _original: &amp;<a href=\"../../type-json\">Json</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a> &#123; ... &#125;\n    fn edit_response(\n        &amp;self,\n        _original: &amp;<a href=\"../../type-json\">Json</a>,\n        _edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n    ) -&gt; <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../type-json\">Json</a>&gt;&gt; &#123; ... &#125;\n    fn project_response(\n        &amp;self,\n        _sanitized: &amp;<a href=\"../response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n    ) -&gt; <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../type-json\">Json</a>&gt;&gt; &#123; ... &#125;\n&#125;"}} /></pre>
+```rust
+pub trait LlmResponseRedaction: Send + Sync {
+    // Provided methods
+    fn covers_normalized_output(&self, _original: &Json) -> bool { ... }
+    fn edit_response(
+        &self,
+        _original: &Json,
+        _edits: NormalizedEdits<'_>,
+    ) -> Result<Option<Json>> { ... }
+    fn project_response(
+        &self,
+        _sanitized: &AnnotatedLlmResponse,
+    ) -> Result<Option<Json>> { ... }
+}
+```
+
+Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 Optional response editing and clean projection exposed by a response codec.
 
@@ -20,19 +36,38 @@ Implementations must account for content outside the normalized result (for exam
 
 #### `covers_normalized_output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn covers_normalized_output(&amp;self, _original: &amp;<a href=\"../../type-json\">Json</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn covers_normalized_output(&self, _original: &Json) -> bool
+```
+
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether normalized output edits can account for every modeled output in this particular response, including explicit reasoning sources. Explicit normalized policies omit the event payload without this assurance.
 
 #### `edit_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn edit_response(\n    &amp;self,\n    _original: &amp;<a href=\"../../type-json\">Json</a>,\n    _edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n) -&gt; <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../type-json\">Json</a>&gt;&gt;"}} /></pre>
+```rust
+fn edit_response(
+    &self,
+    _original: &Json,
+    _edits: NormalizedEdits<'_>,
+) -> Result<Option<Json>>
+```
+
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Apply anchored edits to the original response, validating the result.
 
 #### `project_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn project_response(\n    &amp;self,\n    _sanitized: &amp;<a href=\"../response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n) -&gt; <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../type-json\">Json</a>&gt;&gt;"}} /></pre>
+```rust
+fn project_response(
+    &self,
+    _sanitized: &AnnotatedLlmResponse,
+) -> Result<Option<Json>>
+```
+
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Construct clean provider output solely from approved sanitized data.
 

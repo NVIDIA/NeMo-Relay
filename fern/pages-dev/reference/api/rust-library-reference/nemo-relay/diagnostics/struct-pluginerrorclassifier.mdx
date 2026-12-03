@@ -20,40 +20,80 @@ Plugin-operation mapping before errors are flattened into reports or SDK strings
 
 ### `impl Clone for PluginErrorClassifier`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-pluginerrorclassifier\">PluginErrorClassifier</a>"}} /></pre>
+```rust
+impl Clone for PluginErrorClassifier
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [PluginErrorClassifier](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginerrorclassifier)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-pluginerrorclassifier\">PluginErrorClassifier</a>"}} /></pre>
+```rust
+fn clone(&self) -> PluginErrorClassifier
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [PluginErrorClassifier](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginerrorclassifier)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for PluginErrorClassifier`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-pluginerrorclassifier\">PluginErrorClassifier</a>"}} /></pre>
+```rust
+impl Debug for PluginErrorClassifier
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginErrorClassifier](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginerrorclassifier)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for PluginErrorClassifier`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-pluginerrorclassifier\">PluginErrorClassifier</a>"}} /></pre>
+```rust
+impl Default for PluginErrorClassifier
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [PluginErrorClassifier](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginerrorclassifier)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-pluginerrorclassifier\">PluginErrorClassifier</a>"}} /></pre>
+```rust
+fn default() -> PluginErrorClassifier
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [PluginErrorClassifier](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginerrorclassifier)
 
 ### `impl DiagnosticClassifier<PluginError> for PluginErrorClassifier`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-diagnosticclassifier\">DiagnosticClassifier</a>&lt;<a href=\"../plugin/enum-pluginerror\">PluginError</a>&gt; for <a href=\"struct-pluginerrorclassifier\">PluginErrorClassifier</a>"}} /></pre>
+```rust
+impl DiagnosticClassifier<PluginError> for PluginErrorClassifier
+```
+
+Referenced types: [DiagnosticClassifier](/reference/api/rust-library-reference/nemo-relay/diagnostics/trait-diagnosticclassifier), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [PluginErrorClassifier](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginerrorclassifier)
 
 #### `classify`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-diagnosticclassifier\">classify</a>(&amp;self, error: &amp;<a href=\"../plugin/enum-pluginerror\">PluginError</a>) -&gt; <a href=\"struct-classification\">Classification</a>"}} /></pre>
+```rust
+fn classify(&self, error: &PluginError) -> Classification
+```
+
+Referenced types: [classify](/reference/api/rust-library-reference/nemo-relay/diagnostics/trait-diagnosticclassifier), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification)
 
 ### `impl Copy for PluginErrorClassifier`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-pluginerrorclassifier\">PluginErrorClassifier</a>"}} /></pre>
+```rust
+impl Copy for PluginErrorClassifier
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [PluginErrorClassifier](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginerrorclassifier)

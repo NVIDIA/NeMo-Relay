@@ -26,31 +26,41 @@ A built-in provider request/response surface.
 
 ### `OpenAIChat`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "OpenAIChat"}} /></pre>
+```rust
+OpenAIChat
+```
 
 OpenAI Chat Completions.
 
 ### `OpenAIResponses`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "OpenAIResponses"}} /></pre>
+```rust
+OpenAIResponses
+```
 
 OpenAI Responses.
 
 ### `AnthropicMessages`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "AnthropicMessages"}} /></pre>
+```rust
+AnthropicMessages
+```
 
 Anthropic Messages.
 
 ### `OCIGenAI`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "OCIGenAI"}} /></pre>
+```rust
+OCIGenAI
+```
 
 OCI Generative AI chat.
 
 ### `GeminiGenerateContent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "GeminiGenerateContent"}} /></pre>
+```rust
+GeminiGenerateContent
+```
 
 Gemini generateContent.
 
@@ -58,23 +68,39 @@ Gemini generateContent.
 
 ### `impl ProviderSurface`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-providersurface\">ProviderSurface</a>"}} /></pre>
+```rust
+impl ProviderSurface
+```
+
+Referenced types: [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface)
 
 #### `matches_detected_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn matches_detected_request(self, body: &amp;<a href=\"../../nemo-relay-types/type-json\">Json</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn matches_detected_request(self, body: &Json) -> bool
+```
+
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether shape detection agrees with this configured fallback codec.
 
 #### `codec_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn codec_name(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn codec_name(self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 The canonical codec name for this surface (e.g. `"openai_chat"`).
 
 #### `from_codec_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_codec_name(name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn from_codec_name(name: &str) -> Option<Self>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Resolves a canonical codec name to its surface, or `None` when `name` is not a built-in provider codec.
 
@@ -82,44 +108,88 @@ Resolves a canonical codec name to its surface, or `None` when `name` is not a b
 
 ### `impl Clone for ProviderSurface`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-providersurface\">ProviderSurface</a>"}} /></pre>
+```rust
+impl Clone for ProviderSurface
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-providersurface\">ProviderSurface</a>"}} /></pre>
+```rust
+fn clone(&self) -> ProviderSurface
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ProviderSurface`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-providersurface\">ProviderSurface</a>"}} /></pre>
+```rust
+impl Debug for ProviderSurface
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for ProviderSurface`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-providersurface\">ProviderSurface</a>"}} /></pre>
+```rust
+impl PartialEq for ProviderSurface
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-providersurface\">ProviderSurface</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ProviderSurface) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for ProviderSurface`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-providersurface\">ProviderSurface</a>"}} /></pre>
+```rust
+impl Copy for ProviderSurface
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface)
 
 ### `impl Eq for ProviderSurface`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-providersurface\">ProviderSurface</a>"}} /></pre>
+```rust
+impl Eq for ProviderSurface
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface)
 
 ### `impl StructuralPartialEq for ProviderSurface`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-providersurface\">ProviderSurface</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ProviderSurface
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ProviderSurface](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/enum-providersurface)

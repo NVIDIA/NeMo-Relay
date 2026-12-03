@@ -40,115 +40,153 @@ Stable reasons for HTTP inspection, including snapshot, access, and lifecycle fa
 
 ### `Disabled`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Disabled"}} /></pre>
+```rust
+Disabled
+```
 
 Diagnostic recording was disabled at startup.
 
 ### `QueryDisabled`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "QueryDisabled"}} /></pre>
+```rust
+QueryDisabled
+```
 
 Snapshot query workspaces were disabled at startup.
 
 ### `UnsupportedSchema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "UnsupportedSchema"}} /></pre>
+```rust
+UnsupportedSchema
+```
 
 The requested snapshot schema is unsupported.
 
 ### `InvalidQuery`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidQuery"}} /></pre>
+```rust
+InvalidQuery
+```
 
 The query is invalid.
 
 ### `InvalidCursor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidCursor"}} /></pre>
+```rust
+InvalidCursor
+```
 
 The continuation is invalid or stale.
 
 ### `Busy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Busy"}} /></pre>
+```rust
+Busy
+```
 
 Read concurrency is temporarily exhausted.
 
 ### `SnapshotCapacity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "SnapshotCapacity"}} /></pre>
+```rust
+SnapshotCapacity
+```
 
 The snapshot cannot fit the admitted envelope.
 
 ### `InvalidLimits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidLimits"}} /></pre>
+```rust
+InvalidLimits
+```
 
 The startup capacity profile is invalid.
 
 ### `AllocationFailed`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "AllocationFailed"}} /></pre>
+```rust
+AllocationFailed
+```
 
 A backing allocation failed.
 
 ### `Internal`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Internal"}} /></pre>
+```rust
+Internal
+```
 
 An unexpected internal read failure occurred.
 
 ### `AuthenticatedTransportRequired`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "AuthenticatedTransportRequired"}} /></pre>
+```rust
+AuthenticatedTransportRequired
+```
 
 Inspection requires Relay's authenticated transport.
 
 ### `Unauthorized`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unauthorized"}} /></pre>
+```rust
+Unauthorized
+```
 
 The read credential is absent.
 
 ### `Forbidden`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Forbidden"}} /></pre>
+```rust
+Forbidden
+```
 
 The credential or request origin is not permitted.
 
 ### `ShuttingDown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ShuttingDown"}} /></pre>
+```rust
+ShuttingDown
+```
 
 The diagnostic reader is shutting down.
 
 ### `HttpReadDisabled`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "HttpReadDisabled"}} /></pre>
+```rust
+HttpReadDisabled
+```
 
 HTTP diagnostic reads are disabled.
 
 ### `CollectionDisabled`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "CollectionDisabled"}} /></pre>
+```rust
+CollectionDisabled
+```
 
 Managed-worker collection is disabled.
 
 ### `Missing`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Missing"}} /></pre>
+```rust
+Missing
+```
 
 The selected worker assignment does not exist, after authorization. This does not describe a current worker whose cache is empty.
 
 ### `Unsupported`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unsupported"}} /></pre>
+```rust
+Unsupported
+```
 
 The selected peer does not implement diagnostics.
 
 ### `ReadAuthorityUnavailable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ReadAuthorityUnavailable"}} /></pre>
+```rust
+ReadAuthorityUnavailable
+```
 
 The current worker session has no usable diagnostic read authority.
 
@@ -156,11 +194,19 @@ The current worker session has no usable diagnostic read authority.
 
 ### `impl DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl DiagnosticHttpReason
+```
+
+Referenced types: [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `http_status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn http_status(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u16.html\">u16</a>"}} /></pre>
+```rust
+pub const fn http_status(self) -> u16
+```
+
+Referenced types: [u16](https://doc.rust-lang.org/1.96.1/std/primitive.u16.html)
 
 Canonical HTTP status for this reason. Adapters construct framework responses.
 
@@ -168,88 +214,181 @@ Canonical HTTP status for this reason. Adapters construct framework responses.
 
 ### `impl Clone for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl Clone for DiagnosticHttpReason
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+fn clone(&self) -> DiagnosticHttpReason
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl Debug for DiagnosticHttpReason
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for DiagnosticHttpReason
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<DiagnosticHttpReason, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl From<DiagnosticReadReason> for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>&gt; for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl From<DiagnosticReadReason> for DiagnosticHttpReason
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticreadreason), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(reason: <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>) -&gt; <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+fn from(reason: DiagnosticReadReason) -> DiagnosticHttpReason
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticreadreason), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 ### `impl JsonSchema for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl JsonSchema for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl JsonSchema for DiagnosticHttpReason
+```
+
+Referenced types: [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `schema_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_name() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn schema_name() -> String
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `schema_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_id() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'static, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+fn schema_id() -> Cow<'static, str>
+```
+
+Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `json_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn json_schema(generator: &amp;mut SchemaGenerator) -&gt; Schema"}} /></pre>
+```rust
+fn json_schema(generator: &mut SchemaGenerator) -> Schema
+```
 
 #### `is_referenceable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn is_referenceable() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_referenceable() -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialEq for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl PartialEq for DiagnosticHttpReason
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DiagnosticHttpReason) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl Serialize for DiagnosticHttpReason
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl Copy for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl Copy for DiagnosticHttpReason
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 ### `impl Eq for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl Eq for DiagnosticHttpReason
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)
 
 ### `impl StructuralPartialEq for DiagnosticHttpReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-diagnostichttpreason\">DiagnosticHttpReason</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DiagnosticHttpReason
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnostichttpreason)

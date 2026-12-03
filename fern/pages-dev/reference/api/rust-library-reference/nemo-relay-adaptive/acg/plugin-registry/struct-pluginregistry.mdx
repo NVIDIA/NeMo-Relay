@@ -23,17 +23,27 @@ Instance-scoped (not a global static) for testability. Stores plugins as `Arc<dy
 
 ### `impl PluginRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-pluginregistry\">PluginRegistry</a>"}} /></pre>
+```rust
+impl PluginRegistry
+```
+
+Referenced types: [PluginRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin_registry/struct-pluginregistry)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Create a new empty plugin registry.
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register(&amp;mut self, plugin: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../plugin/trait-providerplugin\">ProviderPlugin</a>&gt;) -&gt; <a href=\"../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register(&mut self, plugin: Arc<dyn ProviderPlugin>) -> Result<()>
+```
+
+Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ProviderPlugin](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/trait-providerplugin), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Register a plugin in the registry.
 
@@ -41,31 +51,51 @@ Returns `Err(AcgError::PluginAlreadyRegistered)` if a plugin with the same ID is
 
 #### `get`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn get(&amp;self, plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../plugin/trait-providerplugin\">ProviderPlugin</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn get(&self, plugin_id: &str) -> Option<Arc<dyn ProviderPlugin>>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ProviderPlugin](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/trait-providerplugin)
 
 Retrieve a plugin by ID, returning an `Arc` clone.
 
 #### `list_plugin_ids`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn list_plugin_ids(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;"}} /></pre>
+```rust
+pub fn list_plugin_ids(&self) -> Vec<String>
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Return a sorted list of all registered plugin IDs.
 
 #### `deregister`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn deregister(&amp;mut self, plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn deregister(&mut self, plugin_id: &str) -> bool
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Remove a plugin from the registry, returning `true` if it was present.
 
 #### `len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn len(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+pub fn len(&self) -> usize
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Return the number of registered plugins.
 
 #### `is_empty`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_empty(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_empty(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Return `true` if the registry contains no plugins.
 
@@ -73,16 +103,32 @@ Return `true` if the registry contains no plugins.
 
 ### `impl Debug for PluginRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-pluginregistry\">PluginRegistry</a>"}} /></pre>
+```rust
+impl Debug for PluginRegistry
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin_registry/struct-pluginregistry)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for PluginRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-pluginregistry\">PluginRegistry</a>"}} /></pre>
+```rust
+impl Default for PluginRegistry
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [PluginRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin_registry/struct-pluginregistry)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)

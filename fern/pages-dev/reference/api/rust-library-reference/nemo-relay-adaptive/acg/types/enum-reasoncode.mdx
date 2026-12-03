@@ -10,7 +10,24 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum ReasonCode &#123;\n    FullySupported,\n    UnsupportedByBackend,\n    UnsupportedByModel,\n    BackendLimitReached,\n    InsufficientEvidence,\n    FeatureDisabled,\n    UnsafeForRequest,\n    PluginIncomplete,\n    NotRelevant,\n    Custom &#123;\n        reason: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n&#125;"}} /></pre>
+```rust
+pub enum ReasonCode {
+    FullySupported,
+    UnsupportedByBackend,
+    UnsupportedByModel,
+    BackendLimitReached,
+    InsufficientEvidence,
+    FeatureDisabled,
+    UnsafeForRequest,
+    PluginIncomplete,
+    NotRelevant,
+    Custom {
+        reason: String,
+    },
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Machine-readable reason for the translation outcome.
 
@@ -20,61 +37,81 @@ Each variant describes WHY an intent received its status. This allows operators 
 
 ### `FullySupported`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "FullySupported"}} /></pre>
+```rust
+FullySupported
+```
 
 Intent was fully supported and applied.
 
 ### `UnsupportedByBackend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "UnsupportedByBackend"}} /></pre>
+```rust
+UnsupportedByBackend
+```
 
 Backend does not support this intent type at all.
 
 ### `UnsupportedByModel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "UnsupportedByModel"}} /></pre>
+```rust
+UnsupportedByModel
+```
 
 Backend supports the intent but the specific model lacks the feature.
 
 ### `BackendLimitReached`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "BackendLimitReached"}} /></pre>
+```rust
+BackendLimitReached
+```
 
 Intent was degraded due to backend-specific limits (e.g., max breakpoints).
 
 ### `InsufficientEvidence`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InsufficientEvidence"}} /></pre>
+```rust
+InsufficientEvidence
+```
 
 Not enough historical evidence to apply the intent confidently.
 
 ### `FeatureDisabled`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "FeatureDisabled"}} /></pre>
+```rust
+FeatureDisabled
+```
 
 The feature is available but administratively disabled.
 
 ### `UnsafeForRequest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "UnsafeForRequest"}} /></pre>
+```rust
+UnsafeForRequest
+```
 
 Applying this intent would be unsafe for the current request.
 
 ### `PluginIncomplete`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "PluginIncomplete"}} /></pre>
+```rust
+PluginIncomplete
+```
 
 The plugin implementation is incomplete for this intent type.
 
 ### `NotRelevant`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "NotRelevant"}} /></pre>
+```rust
+NotRelevant
+```
 
 Intent was not relevant to the current request context.
 
 ### `Custom`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Custom"}} /></pre>
+```rust
+Custom
+```
 
 Escape hatch for reason codes not yet in the enum.
 
@@ -88,68 +125,140 @@ Human-readable reason string (for debugging, not machine consumption).
 
 ### `impl Clone for ReasonCode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+impl Clone for ReasonCode
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+fn clone(&self) -> ReasonCode
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ReasonCode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+impl Debug for ReasonCode
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for ReasonCode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for ReasonCode
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl Hash for ReasonCode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+impl Hash for ReasonCode
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for ReasonCode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+impl PartialEq for ReasonCode
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-reasoncode\">ReasonCode</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ReasonCode) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for ReasonCode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+impl Serialize for ReasonCode
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl Eq for ReasonCode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+impl Eq for ReasonCode
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)
 
 ### `impl StructuralPartialEq for ReasonCode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-reasoncode\">ReasonCode</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ReasonCode
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ReasonCode](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-reasoncode)

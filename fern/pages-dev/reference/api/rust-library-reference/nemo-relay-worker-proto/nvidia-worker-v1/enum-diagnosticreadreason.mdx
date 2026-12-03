@@ -33,67 +33,89 @@ Canonical diagnostic read reason values from the shared runtime types.
 
 ### `Unspecified = 0`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unspecified = 0"}} /></pre>
+```rust
+Unspecified = 0
+```
 
 No value supplied; invalid where an explicit value is required.
 
 ### `Disabled = 1`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Disabled = 1"}} /></pre>
+```rust
+Disabled = 1
+```
 
 Collection was disabled at startup.
 
 ### `QueryDisabled = 2`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "QueryDisabled = 2"}} /></pre>
+```rust
+QueryDisabled = 2
+```
 
 Collection is enabled but snapshot workspaces were disabled.
 
 ### `UnsupportedSchema = 3`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "UnsupportedSchema = 3"}} /></pre>
+```rust
+UnsupportedSchema = 3
+```
 
 Requested snapshot version is unsupported.
 
 ### `InvalidQuery = 4`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidQuery = 4"}} /></pre>
+```rust
+InvalidQuery = 4
+```
 
 Malformed, oversized, unknown, or inadmissible query input.
 
 ### `InvalidCursor = 5`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidCursor = 5"}} /></pre>
+```rust
+InvalidCursor = 5
+```
 
 Continuation source, selection, or revision no longer matches.
 
 ### `Busy = 6`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Busy = 6"}} /></pre>
+```rust
+Busy = 6
+```
 
 Core or adapter concurrency permits are temporarily exhausted.
 
 ### `SnapshotCapacity = 7`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "SnapshotCapacity = 7"}} /></pre>
+```rust
+SnapshotCapacity = 7
+```
 
 The page cannot fit its required metadata or a complete row.
 
 ### `InvalidLimits = 8`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidLimits = 8"}} /></pre>
+```rust
+InvalidLimits = 8
+```
 
 Invalid startup capacity profile, including arithmetic overflow.
 
 ### `AllocationFailed = 9`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "AllocationFailed = 9"}} /></pre>
+```rust
+AllocationFailed = 9
+```
 
 An admitted allocation could not be reserved.
 
 ### `Internal = 10`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Internal = 10"}} /></pre>
+```rust
+Internal = 10
+```
 
 An unexpected internal read failure; no original error text is exposed.
 
@@ -101,27 +123,47 @@ An unexpected internal read failure; no original error text is exposed.
 
 ### `impl DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl DiagnosticReadReason
+```
+
+Referenced types: [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `is_valid`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_valid(value: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_valid(value: i32) -> bool
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Returns `true` if `value` is a variant of `DiagnosticReadReason`.
 
 #### `from_i32`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_i32(value: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>&gt;"}} /></pre>
+```rust
+pub fn from_i32(value: i32) -> Option<DiagnosticReadReason>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 Converts an `i32` to a `DiagnosticReadReason`, or `None` if `value` is not a valid variant.
 
 ### `impl DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl DiagnosticReadReason
+```
+
+Referenced types: [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `as_str_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn as_str_name(&amp;self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn as_str_name(&self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 String value of the enum field names used in the ProtoBuf definition.
 
@@ -129,7 +171,11 @@ The values are not transformed in any way and thus are considered stable (if the
 
 #### `from_str_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_str_name(value: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn from_str_name(value: &str) -> Option<Self>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Creates an enum from field names used in the ProtoBuf definition.
 
@@ -137,128 +183,261 @@ Creates an enum from field names used in the ProtoBuf definition.
 
 ### `impl Clone for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl Clone for DiagnosticReadReason
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+fn clone(&self) -> DiagnosticReadReason
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl Debug for DiagnosticReadReason
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl Default for DiagnosticReadReason
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+fn default() -> DiagnosticReadReason
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 ### `impl From<DiagnosticReadReason> for i32`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>&gt; for <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>"}} /></pre>
+```rust
+impl From<DiagnosticReadReason> for i32
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(value: <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>"}} /></pre>
+```rust
+fn from(value: DiagnosticReadReason) -> i32
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 
 ### `impl Hash for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl Hash for DiagnosticReadReason
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Ord for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html\">Ord</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl Ord for DiagnosticReadReason
+```
+
+Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp\">cmp</a>(&amp;self, other: &amp;<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>"}} /></pre>
+```rust
+fn cmp(&self, other: &DiagnosticReadReason) -> Ordering
+```
+
+Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `max`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max\">max</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn max(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `min`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min\">min</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn min(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `clamp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp\">clamp</a>(self, min: Self, max: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn clamp(self, min: Self, max: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl PartialEq for DiagnosticReadReason
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DiagnosticReadReason) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialOrd for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html\">PartialOrd</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl PartialOrd for DiagnosticReadReason
+```
+
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `partial_cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp\">partial_cmp</a>(&amp;self, other: &amp;<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>&gt;"}} /></pre>
+```rust
+fn partial_cmp(&self, other: &DiagnosticReadReason) -> Option<Ordering>
+```
+
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt\">lt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn lt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `le`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le\">le</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn le(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `gt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt\">gt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn gt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge\">ge</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ge(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl TryFrom<i32> for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html\">TryFrom</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>&gt; for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl TryFrom<i32> for DiagnosticReadReason
+```
+
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `Error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a> = <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html\">UnknownEnumValue</a>"}} /></pre>
+```rust
+type Error = UnknownEnumValue
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)
 
 #### `try_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from\">try_from</a>(value: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html\">UnknownEnumValue</a>&gt;"}} /></pre>
+```rust
+fn try_from(value: i32) -> Result<DiagnosticReadReason, UnknownEnumValue>
+```
+
+Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)
 
 ### `impl Copy for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl Copy for DiagnosticReadReason
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 ### `impl Eq for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl Eq for DiagnosticReadReason
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 ### `impl StructuralPartialEq for DiagnosticReadReason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DiagnosticReadReason
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)

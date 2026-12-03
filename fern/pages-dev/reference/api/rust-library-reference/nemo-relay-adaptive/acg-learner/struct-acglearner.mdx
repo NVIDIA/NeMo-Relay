@@ -23,11 +23,23 @@ This learner groups annotated LLM requests by derived ACG profile key, builds pr
 
 ### `impl AcgLearner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-acglearner\">AcgLearner</a>"}} /></pre>
+```rust
+impl AcgLearner
+```
+
+Referenced types: [AcgLearner](/reference/api/rust-library-reference/nemo-relay-adaptive/acg_learner/struct-acglearner)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(\n    agent_id: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    observation_window: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n    thresholds: <a href=\"../acg/stability/struct-stabilitythresholds\">StabilityThresholds</a>,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn new(
+    agent_id: impl Into<String>,
+    observation_window: usize,
+    thresholds: StabilityThresholds,
+) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [StabilityThresholds](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilitythresholds)
 
 Create a new ACG learner.
 
@@ -45,8 +57,21 @@ A configured [`AcgLearner`](/reference/api/rust-library-reference/nemo-relay-ada
 
 ### `impl Learner for AcgLearner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../learner/traits/trait-learner\">Learner</a> for <a href=\"struct-acglearner\">AcgLearner</a>"}} /></pre>
+```rust
+impl Learner for AcgLearner
+```
+
+Referenced types: [Learner](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/traits/trait-learner), [AcgLearner](/reference/api/rust-library-reference/nemo-relay-adaptive/acg_learner/struct-acglearner)
 
 #### `process_run`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../learner/traits/trait-learner\">process_run</a>&lt;'a&gt;(\n    &amp;'a self,\n    run: &amp;'a <a href=\"../types/records/struct-runrecord\">RunRecord</a>,\n    backend: &amp;'a dyn <a href=\"../storage/traits/trait-storagebackenddyn\">StorageBackendDyn</a>,\n    hot_cache: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html\">RwLock</a>&lt;<a href=\"../types/cache/struct-hotcache\">HotCache</a>&gt;&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn process_run<'a>(
+    &'a self,
+    run: &'a RunRecord,
+    backend: &'a dyn StorageBackendDyn,
+    hot_cache: &'a Arc<RwLock<HotCache>>,
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
+```
+
+Referenced types: [process_run](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/traits/trait-learner), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [RwLock](https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html), [HotCache](/reference/api/rust-library-reference/nemo-relay-adaptive/types/cache/struct-hotcache), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)

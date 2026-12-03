@@ -10,7 +10,28 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait StorageBackend:\n    <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>\n    + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a>\n    + 'static &#123;\n    // Required methods\n    fn store_run(\n        &amp;self,\n        record: &amp;<a href=\"../../types/records/struct-runrecord\">RunRecord</a>,\n    ) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>;\n    fn load_plan(\n        &amp;self,\n        agent_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    ) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../types/plan/struct-executionplan\">ExecutionPlan</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>;\n    fn list_runs(\n        &amp;self,\n        agent_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    ) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../types/records/struct-runrecord\">RunRecord</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>;\n&#125;"}} /></pre>
+```rust
+pub trait StorageBackend:
+    Send
+    + Sync
+    + 'static {
+    // Required methods
+    fn store_run(
+        &self,
+        record: &RunRecord,
+    ) -> impl Future<Output = Result<()>> + Send;
+    fn load_plan(
+        &self,
+        agent_id: &str,
+    ) -> impl Future<Output = Result<Option<ExecutionPlan>>> + Send;
+    fn list_runs(
+        &self,
+        agent_id: &str,
+    ) -> impl Future<Output = Result<Vec<RunRecord>>> + Send;
+}
+```
+
+Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Minimal async storage interface required by the adaptive runtime.
 
@@ -18,19 +39,40 @@ Minimal async storage interface required by the adaptive runtime.
 
 #### `store_run`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn store_run(\n    &amp;self,\n    record: &amp;<a href=\"../../types/records/struct-runrecord\">RunRecord</a>,\n) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>"}} /></pre>
+```rust
+fn store_run(
+    &self,
+    record: &RunRecord,
+) -> impl Future<Output = Result<()>> + Send
+```
+
+Referenced types: [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Persist one observed run.
 
 #### `load_plan`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn load_plan(\n    &amp;self,\n    agent_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../types/plan/struct-executionplan\">ExecutionPlan</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>"}} /></pre>
+```rust
+fn load_plan(
+    &self,
+    agent_id: &str,
+) -> impl Future<Output = Result<Option<ExecutionPlan>>> + Send
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Load the current execution plan for an agent.
 
 #### `list_runs`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn list_runs(\n    &amp;self,\n    agent_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../types/records/struct-runrecord\">RunRecord</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>"}} /></pre>
+```rust
+fn list_runs(
+    &self,
+    agent_id: &str,
+) -> impl Future<Output = Result<Vec<RunRecord>>> + Send
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 List stored runs for an agent.
 
@@ -44,8 +86,16 @@ In older versions of Rust, dyn compatibility was called "object safety", so this
 
 ### `impl StorageBackend for RedisBackend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-storagebackend\">StorageBackend</a> for <a href=\"../../redis/struct-redisbackend\">RedisBackend</a>"}} /></pre>
+```rust
+impl StorageBackend for RedisBackend
+```
+
+Referenced types: [StorageBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [RedisBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/redis/struct-redisbackend)
 
 ### `impl StorageBackend for InMemoryBackend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-storagebackend\">StorageBackend</a> for <a href=\"../memory/struct-inmemorybackend\">InMemoryBackend</a>"}} /></pre>
+```rust
+impl StorageBackend for InMemoryBackend
+```
+
+Referenced types: [StorageBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [InMemoryBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/memory/struct-inmemorybackend)

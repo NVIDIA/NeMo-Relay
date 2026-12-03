@@ -10,7 +10,11 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct FfiLlmOptimizationRecorder(pub <a href=\"../../nemo-relay-runtime/api/optimization/struct-llmoptimizationrecorder\">LlmOptimizationRecorder</a>);"}} /></pre>
+```rust
+pub struct FfiLlmOptimizationRecorder(pub LlmOptimizationRecorder);
+```
+
+Referenced types: [LlmOptimizationRecorder](/reference/api/rust-library-reference/nemo-relay-runtime/api/optimization/struct-llmoptimizationrecorder)
 
 Optimization recorder borrowed during an execution callback or independently retained from a callback or manual LLM handle.
 

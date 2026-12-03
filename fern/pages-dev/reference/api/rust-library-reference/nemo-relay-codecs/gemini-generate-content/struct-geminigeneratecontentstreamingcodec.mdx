@@ -23,11 +23,17 @@ Accumulates Gemini server-sent event chunks and assembles a complete response th
 
 ### `impl GeminiGenerateContentStreamingCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-geminigeneratecontentstreamingcodec\">GeminiGenerateContentStreamingCodec</a>"}} /></pre>
+```rust
+impl GeminiGenerateContentStreamingCodec
+```
+
+Referenced types: [GeminiGenerateContentStreamingCodec](/reference/api/rust-library-reference/nemo-relay-codecs/gemini_generate_content/struct-geminigeneratecontentstreamingcodec)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Creates a fresh streaming codec with empty accumulator state.
 
@@ -35,28 +41,56 @@ Creates a fresh streaming codec with empty accumulator state.
 
 ### `impl Default for GeminiGenerateContentStreamingCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-geminigeneratecontentstreamingcodec\">GeminiGenerateContentStreamingCodec</a>"}} /></pre>
+```rust
+impl Default for GeminiGenerateContentStreamingCodec
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [GeminiGenerateContentStreamingCodec](/reference/api/rust-library-reference/nemo-relay-codecs/gemini_generate_content/struct-geminigeneratecontentstreamingcodec)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl StreamingCodec for GeminiGenerateContentStreamingCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">StreamingCodec</a> for <a href=\"struct-geminigeneratecontentstreamingcodec\">GeminiGenerateContentStreamingCodec</a>"}} /></pre>
+```rust
+impl StreamingCodec for GeminiGenerateContentStreamingCodec
+```
+
+Referenced types: [StreamingCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [GeminiGenerateContentStreamingCodec](/reference/api/rust-library-reference/nemo-relay-codecs/gemini_generate_content/struct-geminigeneratecontentstreamingcodec)
 
 #### `validate_stream`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">validate_stream</a>(&amp;self, stream: <a href=\"../../nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream\">LlmJsonStream</a>) -&gt; <a href=\"../../nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream\">LlmJsonStream</a>"}} /></pre>
+```rust
+fn validate_stream(&self, stream: LlmJsonStream) -> LlmJsonStream
+```
+
+Referenced types: [validate_stream](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream)
 
 #### `collector`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">collector</a>(&amp;self) -&gt; <a href=\"../../nemo-relay-types/api/runtime/callbacks/type-llmcollectorfn\">LlmCollectorFn</a>"}} /></pre>
+```rust
+fn collector(&self) -> LlmCollectorFn
+```
+
+Referenced types: [collector](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmcollectorfn)
 
 #### `borrowed_collector`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">borrowed_collector</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn\">LlmBorrowedCollectorFn</a>&gt;"}} /></pre>
+```rust
+fn borrowed_collector(&self) -> Option<LlmBorrowedCollectorFn>
+```
+
+Referenced types: [borrowed_collector](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmBorrowedCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn)
 
 #### `finalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">finalizer</a>(&amp;self) -&gt; <a href=\"../../nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn\">LlmFinalizerFn</a>"}} /></pre>
+```rust
+fn finalizer(&self) -> LlmFinalizerFn
+```
+
+Referenced types: [finalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn)

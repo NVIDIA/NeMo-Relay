@@ -18,18 +18,31 @@ Result returned by native SDK helpers.
 
 ## Aliased Type
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Result&lt;T&gt; &#123;\n    Ok(T),\n    Err(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n&#125;"}} /></pre>
+```rust
+pub enum Result<T> {
+    Ok(T),
+    Err(String),
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 ## Variants
 
 ### `Ok(T)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Ok(T)"}} /></pre>
+```rust
+Ok(T)
+```
 
 Contains the success value
 
 ### `Err(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Err(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+Err(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Contains the error value

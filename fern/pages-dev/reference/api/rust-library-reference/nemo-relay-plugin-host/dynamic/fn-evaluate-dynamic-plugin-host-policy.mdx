@@ -10,6 +10,13 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn evaluate_dynamic_plugin_host_policy(\n    policy: &amp;<a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>,\n    manifest: &amp;<a href=\"struct-dynamicpluginmanifest\">DynamicPluginManifest</a>,\n) -&gt; <a href=\"struct-evaluateddynamicpluginhostpolicy\">EvaluatedDynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+pub fn evaluate_dynamic_plugin_host_policy(
+    policy: &DynamicPluginHostPolicy,
+    manifest: &DynamicPluginManifest,
+) -> EvaluatedDynamicPluginHostPolicy
+```
+
+Referenced types: [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy), [DynamicPluginManifest](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginmanifest), [EvaluatedDynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-evaluateddynamicpluginhostpolicy)
 
 Evaluates a dynamic plugin manifest against a resolved host policy.

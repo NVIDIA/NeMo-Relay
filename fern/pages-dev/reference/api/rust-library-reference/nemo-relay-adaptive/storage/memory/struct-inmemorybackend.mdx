@@ -22,11 +22,17 @@ This backend is primarily useful for tests, examples, or deployments where adapt
 
 ### `impl InMemoryBackend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-inmemorybackend\">InMemoryBackend</a>"}} /></pre>
+```rust
+impl InMemoryBackend
+```
+
+Referenced types: [InMemoryBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/memory/struct-inmemorybackend)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Create an empty in-memory backend.
 
@@ -38,76 +44,198 @@ A new [`InMemoryBackend`](/reference/api/rust-library-reference/nemo-relay-adapt
 
 ### `impl Default for InMemoryBackend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-inmemorybackend\">InMemoryBackend</a>"}} /></pre>
+```rust
+impl Default for InMemoryBackend
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [InMemoryBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/memory/struct-inmemorybackend)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl StorageBackend for InMemoryBackend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../traits/trait-storagebackend\">StorageBackend</a> for <a href=\"struct-inmemorybackend\">InMemoryBackend</a>"}} /></pre>
+```rust
+impl StorageBackend for InMemoryBackend
+```
+
+Referenced types: [StorageBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [InMemoryBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/memory/struct-inmemorybackend)
 
 #### `store_run`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackend\">store_run</a>(\n    &amp;self,\n    record: &amp;<a href=\"../../types/records/struct-runrecord\">RunRecord</a>,\n) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>"}} /></pre>
+```rust
+fn store_run(
+    &self,
+    record: &RunRecord,
+) -> impl Future<Output = Result<()>> + Send
+```
+
+Referenced types: [store_run](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `load_plan`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackend\">load_plan</a>(\n    &amp;self,\n    agent_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../types/plan/struct-executionplan\">ExecutionPlan</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>"}} /></pre>
+```rust
+fn load_plan(
+    &self,
+    agent_id: &str,
+) -> impl Future<Output = Result<Option<ExecutionPlan>>> + Send
+```
+
+Referenced types: [load_plan](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `list_runs`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackend\">list_runs</a>(\n    &amp;self,\n    agent_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../types/records/struct-runrecord\">RunRecord</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>"}} /></pre>
+```rust
+fn list_runs(
+    &self,
+    agent_id: &str,
+) -> impl Future<Output = Result<Vec<RunRecord>>> + Send
+```
+
+Referenced types: [list_runs](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 ### `impl StorageBackendDyn for InMemoryBackend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../traits/trait-storagebackenddyn\">StorageBackendDyn</a> for <a href=\"struct-inmemorybackend\">InMemoryBackend</a>"}} /></pre>
+```rust
+impl StorageBackendDyn for InMemoryBackend
+```
+
+Referenced types: [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [InMemoryBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/memory/struct-inmemorybackend)
 
 #### `store_run_dyn`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">store_run_dyn</a>&lt;'a&gt;(\n    &amp;'a self,\n    record: &amp;'a <a href=\"../../types/records/struct-runrecord\">RunRecord</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn store_run_dyn<'a>(
+    &'a self,
+    record: &'a RunRecord,
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
+```
+
+Referenced types: [store_run_dyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `load_plan_dyn`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">load_plan_dyn</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../types/plan/struct-executionplan\">ExecutionPlan</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn load_plan_dyn<'a>(
+    &'a self,
+    agent_id: &'a str,
+) -> Pin<Box<dyn Future<Output = Result<Option<ExecutionPlan>>> + Send + 'a>>
+```
+
+Referenced types: [load_plan_dyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `list_runs_dyn`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">list_runs_dyn</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../types/records/struct-runrecord\">RunRecord</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn list_runs_dyn<'a>(
+    &'a self,
+    agent_id: &'a str,
+) -> Pin<Box<dyn Future<Output = Result<Vec<RunRecord>>> + Send + 'a>>
+```
+
+Referenced types: [list_runs_dyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `store_trie`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">store_trie</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    envelope: &amp;'a <a href=\"../../trie/serialization/struct-trieenvelope\">TrieEnvelope</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn store_trie<'a>(
+    &'a self,
+    agent_id: &'a str,
+    envelope: &'a TrieEnvelope,
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
+```
+
+Referenced types: [store_trie](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [TrieEnvelope](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/serialization/struct-trieenvelope), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `load_trie`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">load_trie</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../trie/serialization/struct-trieenvelope\">TrieEnvelope</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn load_trie<'a>(
+    &'a self,
+    agent_id: &'a str,
+) -> Pin<Box<dyn Future<Output = Result<Option<TrieEnvelope>>> + Send + 'a>>
+```
+
+Referenced types: [load_trie](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [TrieEnvelope](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/serialization/struct-trieenvelope), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `store_accumulators`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">store_accumulators</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    state: &amp;'a <a href=\"../../trie/accumulator/struct-accumulatorstate\">AccumulatorState</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn store_accumulators<'a>(
+    &'a self,
+    agent_id: &'a str,
+    state: &'a AccumulatorState,
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
+```
+
+Referenced types: [store_accumulators](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `load_accumulators`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">load_accumulators</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../trie/accumulator/struct-accumulatorstate\">AccumulatorState</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn load_accumulators<'a>(
+    &'a self,
+    agent_id: &'a str,
+) -> Pin<Box<dyn Future<Output = Result<Option<AccumulatorState>>> + Send + 'a>>
+```
+
+Referenced types: [load_accumulators](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `store_plan`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">store_plan</a>(&amp;self, plan: &amp;<a href=\"../../types/plan/struct-executionplan\">ExecutionPlan</a>) -&gt; <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn store_plan(&self, plan: &ExecutionPlan) -> Result<()>
+```
+
+Referenced types: [store_plan](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `store_observations`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">store_observations</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    observations: &amp;'a [<a href=\"../../acg/prompt_ir/struct-promptir\">PromptIR</a>],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn store_observations<'a>(
+    &'a self,
+    agent_id: &'a str,
+    observations: &'a [PromptIR],
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
+```
+
+Referenced types: [store_observations](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `load_observations`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">load_observations</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../acg/prompt_ir/struct-promptir\">PromptIR</a>&gt;&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn load_observations<'a>(
+    &'a self,
+    agent_id: &'a str,
+) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PromptIR>>>> + Send + 'a>>
+```
+
+Referenced types: [load_observations](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `store_stability`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">store_stability</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    result: &amp;'a <a href=\"../../acg/stability/struct-stabilityanalysisresult\">StabilityAnalysisResult</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn store_stability<'a>(
+    &'a self,
+    agent_id: &'a str,
+    result: &'a StabilityAnalysisResult,
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
+```
+
+Referenced types: [store_stability](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [StabilityAnalysisResult](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilityanalysisresult), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `load_stability`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../traits/trait-storagebackenddyn\">load_stability</a>&lt;'a&gt;(\n    &amp;'a self,\n    agent_id: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../acg/stability/struct-stabilityanalysisresult\">StabilityAnalysisResult</a>&gt;&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn load_stability<'a>(
+    &'a self,
+    agent_id: &'a str,
+) -> Pin<Box<dyn Future<Output = Result<Option<StabilityAnalysisResult>>> + Send + 'a>>
+```
+
+Referenced types: [load_stability](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [StabilityAnalysisResult](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilityanalysisresult), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)

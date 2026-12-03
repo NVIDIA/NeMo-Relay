@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct PluginRegistration &#123;\n    pub kind: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub name: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    /* private fields */\n&#125;"}} /></pre>
+```rust
+pub struct PluginRegistration {
+    pub kind: String,
+    pub name: String,
+    /* private fields */
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Bookkeeping for one middleware/subscriber registration.
 
@@ -28,27 +36,55 @@ Runtime-qualified registration name.
 
 ### `impl PluginRegistration`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-pluginregistration\">PluginRegistration</a>"}} /></pre>
+```rust
+impl PluginRegistration
+```
+
+Referenced types: [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-pluginregistration)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(\n    kind: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    name: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    deregister: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnMut.html\">FnMut</a>() -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn new(
+    kind: impl Into<String>,
+    name: impl Into<String>,
+    deregister: Box<dyn FnMut() -> Result<()> + Send>,
+) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnMut](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnMut.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin/component/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Creates a new registration bookkeeping entry.
 
 #### `new_with_outcome`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new_with_outcome(\n    kind: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    name: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    deregister: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnMut.html\">FnMut</a>() -&gt; <a href=\"enum-pluginregistrationcleanupoutcome\">PluginRegistrationCleanupOutcome</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn new_with_outcome(
+    kind: impl Into<String>,
+    name: impl Into<String>,
+    deregister: Box<dyn FnMut() -> PluginRegistrationCleanupOutcome + Send>,
+) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnMut](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnMut.html), [PluginRegistrationCleanupOutcome](/reference/api/rust-library-reference/nemo-relay-plugin/component/enum-pluginregistrationcleanupoutcome), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Construct a cleanup entry that reports whether the resource was removed.
 
 ### `impl PluginRegistration`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-pluginregistration\">PluginRegistration</a>"}} /></pre>
+```rust
+impl PluginRegistration
+```
+
+Referenced types: [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-pluginregistration)
 
 #### `cleanup`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn cleanup(&amp;mut self) -&gt; <a href=\"enum-pluginregistrationcleanupoutcome\">PluginRegistrationCleanupOutcome</a>"}} /></pre>
+```rust
+pub fn cleanup(&mut self) -> PluginRegistrationCleanupOutcome
+```
+
+Referenced types: [PluginRegistrationCleanupOutcome](/reference/api/rust-library-reference/nemo-relay-plugin/component/enum-pluginregistrationcleanupoutcome)
 
 Execute this registration's tracked cleanup operation.
 
@@ -56,8 +92,16 @@ Execute this registration's tracked cleanup operation.
 
 ### `impl Debug for PluginRegistration`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-pluginregistration\">PluginRegistration</a>"}} /></pre>
+```rust
+impl Debug for PluginRegistration
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-pluginregistration)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)

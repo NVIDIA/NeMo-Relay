@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct DynamicPluginHostPolicy &#123;\n    pub defaults: <a href=\"struct-dynamicpluginhostpolicyeffect\">DynamicPluginHostPolicyEffect</a>,\n    pub rules: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-dynamicpluginhostpolicyrule\">DynamicPluginHostPolicyRule</a>&gt;,\n    pub overrides: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html\">BTreeMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"struct-dynamicpluginhostpolicyeffect\">DynamicPluginHostPolicyEffect</a>&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct DynamicPluginHostPolicy {
+    pub defaults: DynamicPluginHostPolicyEffect,
+    pub rules: Vec<DynamicPluginHostPolicyRule>,
+    pub overrides: BTreeMap<String, DynamicPluginHostPolicyEffect>,
+}
+```
+
+Referenced types: [DynamicPluginHostPolicyEffect](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicyeffect), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [DynamicPluginHostPolicyRule](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicyrule), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Effective host policy for dynamic plugins.
 
@@ -32,17 +40,25 @@ Per-plugin overrides.
 
 ### `impl DynamicPluginHostPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+impl DynamicPluginHostPolicy
+```
+
+Referenced types: [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `merge_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn merge_from(&amp;mut self, other: Self)"}} /></pre>
+```rust
+pub fn merge_from(&mut self, other: Self)
+```
 
 Overlays a higher-precedence policy onto this policy.
 
 #### `apply_secure_defaults`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn apply_secure_defaults(&amp;mut self)"}} /></pre>
+```rust
+pub fn apply_secure_defaults(&mut self)
+```
 
 Applies Relay's fail-closed production defaults when fields were omitted.
 
@@ -50,56 +66,112 @@ Applies Relay's fail-closed production defaults when fields were omitted.
 
 ### `impl Clone for DynamicPluginHostPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+impl Clone for DynamicPluginHostPolicy
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+fn clone(&self) -> DynamicPluginHostPolicy
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DynamicPluginHostPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+impl Debug for DynamicPluginHostPolicy
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for DynamicPluginHostPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+impl Default for DynamicPluginHostPolicy
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+fn default() -> DynamicPluginHostPolicy
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 ### `impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"struct-filedynamicpluginhostpolicy\">FileDynamicPluginHostPolicy</a>&gt; for <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FileDynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-filedynamicpluginhostpolicy), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(value: <a href=\"struct-filedynamicpluginhostpolicy\">FileDynamicPluginHostPolicy</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(value: FileDynamicPluginHostPolicy) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FileDynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-filedynamicpluginhostpolicy)
 
 ### `impl PartialEq for DynamicPluginHostPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+impl PartialEq for DynamicPluginHostPolicy
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DynamicPluginHostPolicy) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Eq for DynamicPluginHostPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+impl Eq for DynamicPluginHostPolicy
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 ### `impl StructuralPartialEq for DynamicPluginHostPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-dynamicpluginhostpolicy\">DynamicPluginHostPolicy</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DynamicPluginHostPolicy
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)

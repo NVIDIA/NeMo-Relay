@@ -11,7 +11,14 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait ResourceUnit: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> &#123;\n    // Required method\n    fn as_str(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>;\n&#125;"}} /></pre>
+```rust
+pub trait ResourceUnit: Copy {
+    // Required method
+    fn as_str(self) -> &'static str;
+}
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 A unit with a stable name in snapshots and metric marks.
 
@@ -19,7 +26,11 @@ A unit with a stable name in snapshots and metric marks.
 
 #### `as_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn as_str(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn as_str(self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the canonical snake_case unit name.
 
@@ -33,28 +44,56 @@ In older versions of Rust, dyn compatibility was called "object safety", so this
 
 ### `impl ResourceUnit for BandwidthUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-resourceunit\">ResourceUnit</a> for <a href=\"enum-bandwidthunit\">BandwidthUnit</a>"}} /></pre>
+```rust
+impl ResourceUnit for BandwidthUnit
+```
+
+Referenced types: [ResourceUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/trait-resourceunit), [BandwidthUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/enum-bandwidthunit)
 
 ### `impl ResourceUnit for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-resourceunit\">ResourceUnit</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl ResourceUnit for CapacityUnit
+```
+
+Referenced types: [ResourceUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/trait-resourceunit), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/enum-capacityunit)
 
 ### `impl ResourceUnit for CountUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-resourceunit\">ResourceUnit</a> for <a href=\"enum-countunit\">CountUnit</a>"}} /></pre>
+```rust
+impl ResourceUnit for CountUnit
+```
+
+Referenced types: [ResourceUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/trait-resourceunit), [CountUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/enum-countunit)
 
 ### `impl ResourceUnit for CpuUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-resourceunit\">ResourceUnit</a> for <a href=\"enum-cpuunit\">CpuUnit</a>"}} /></pre>
+```rust
+impl ResourceUnit for CpuUnit
+```
+
+Referenced types: [ResourceUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/trait-resourceunit), [CpuUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/enum-cpuunit)
 
 ### `impl ResourceUnit for DataUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-resourceunit\">ResourceUnit</a> for <a href=\"enum-dataunit\">DataUnit</a>"}} /></pre>
+```rust
+impl ResourceUnit for DataUnit
+```
+
+Referenced types: [ResourceUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/trait-resourceunit), [DataUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/enum-dataunit)
 
 ### `impl ResourceUnit for DurationUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-resourceunit\">ResourceUnit</a> for <a href=\"enum-durationunit\">DurationUnit</a>"}} /></pre>
+```rust
+impl ResourceUnit for DurationUnit
+```
+
+Referenced types: [ResourceUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/trait-resourceunit), [DurationUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/enum-durationunit)
 
 ### `impl ResourceUnit for UtilizationUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-resourceunit\">ResourceUnit</a> for <a href=\"enum-utilizationunit\">UtilizationUnit</a>"}} /></pre>
+```rust
+impl ResourceUnit for UtilizationUnit
+```
+
+Referenced types: [ResourceUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/trait-resourceunit), [UtilizationUnit](/reference/api/rust-library-reference/nemo-relay-runtime/api/resource_metrics/enum-utilizationunit)

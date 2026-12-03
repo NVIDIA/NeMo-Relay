@@ -10,7 +10,22 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait LlmResponseCodec: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> &#123;\n    // Required method\n    fn decode_response(\n        &amp;self,\n        response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-annotatedllmresponse\">AnnotatedLlmResponse</a>, <a href=\"enum-flowerror\">FlowError</a>&gt;;\n&#8203;\n    // Provided methods\n    fn redaction(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"codec/redaction/trait-llmresponseredaction\">LlmResponseRedaction</a>&gt; &#123; ... &#125;\n    fn codec_identity(&amp;self) -&gt; <a href=\"middleware/enum-llmcodecidentity\">LlmCodecIdentity</a> &#123; ... &#125;\n    fn allows_estimated_cost(&amp;self, _response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a> &#123; ... &#125;\n&#125;"}} /></pre>
+```rust
+pub trait LlmResponseCodec: Send + Sync {
+    // Required method
+    fn decode_response(
+        &self,
+        response: &Value,
+    ) -> Result<AnnotatedLlmResponse, FlowError>;
+
+    // Provided methods
+    fn redaction(&self) -> Option<&dyn LlmResponseRedaction> { ... }
+    fn codec_identity(&self) -> LlmCodecIdentity { ... }
+    fn allows_estimated_cost(&self, _response: &Value) -> bool { ... }
+}
+```
+
+Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmcodecidentity), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Decode-only codec for LLM API responses.
 
@@ -34,7 +49,14 @@ Implementations should use a two-phase decode pattern:
 
 #### `decode_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn decode_response(\n    &amp;self,\n    response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-annotatedllmresponse\">AnnotatedLlmResponse</a>, <a href=\"enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn decode_response(
+    &self,
+    response: &Value,
+) -> Result<AnnotatedLlmResponse, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Parse a raw JSON response into normalized structured form.
 
@@ -44,13 +66,21 @@ Implementations should return `Err` only for genuinely unparseable input.
 
 #### `redaction`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn redaction(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"codec/redaction/trait-llmresponseredaction\">LlmResponseRedaction</a>&gt;"}} /></pre>
+```rust
+fn redaction(&self) -> Option<&dyn LlmResponseRedaction>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction)
 
 Explicit redaction capabilities; unsupported operations fail closed.
 
 #### `codec_identity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn codec_identity(&amp;self) -&gt; <a href=\"middleware/enum-llmcodecidentity\">LlmCodecIdentity</a>"}} /></pre>
+```rust
+fn codec_identity(&self) -> LlmCodecIdentity
+```
+
+Referenced types: [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmcodecidentity)
 
 Return this codec's identity for LLM sanitizer context.
 
@@ -58,7 +88,11 @@ Custom codecs should keep the default [`LlmCodecIdentity::Opaque`](/reference/ap
 
 #### `allows_estimated_cost`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn allows_estimated_cost(&amp;self, _response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn allows_estimated_cost(&self, _response: &Value) -> bool
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Return whether aggregate response usage can be priced from its response model.
 
@@ -68,86 +102,185 @@ Most providers report usage for one model, so the default permits model-based co
 
 ### `impl LlmResponseCodec for AnthropicMessagesCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponsecodec\">LlmResponseCodec</a> for <a href=\"../nemo-relay-codecs/anthropic/struct-anthropicmessagescodec\">AnthropicMessagesCodec</a>"}} /></pre>
+```rust
+impl LlmResponseCodec for AnthropicMessagesCodec
+```
+
+Referenced types: [LlmResponseCodec](/reference/api/rust-library-reference/nemo-relay/trait-llmresponsecodec), [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
 
 #### `redaction`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn redaction(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"codec/redaction/trait-llmresponseredaction\">LlmResponseRedaction</a>&gt;"}} /></pre>
+```rust
+fn redaction(&self) -> Option<&dyn LlmResponseRedaction>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction)
 
 #### `codec_identity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn codec_identity(&amp;self) -&gt; <a href=\"middleware/enum-llmcodecidentity\">LlmCodecIdentity</a>"}} /></pre>
+```rust
+fn codec_identity(&self) -> LlmCodecIdentity
+```
+
+Referenced types: [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmcodecidentity)
 
 #### `allows_estimated_cost`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn allows_estimated_cost(&amp;self, response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn allows_estimated_cost(&self, response: &Value) -> bool
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `decode_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn decode_response(\n    &amp;self,\n    response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-annotatedllmresponse\">AnnotatedLlmResponse</a>, <a href=\"enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn decode_response(
+    &self,
+    response: &Value,
+) -> Result<AnnotatedLlmResponse, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ### `impl LlmResponseCodec for GeminiGenerateContentCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponsecodec\">LlmResponseCodec</a> for <a href=\"../nemo-relay-codecs/gemini_generate_content/struct-geminigeneratecontentcodec\">GeminiGenerateContentCodec</a>"}} /></pre>
+```rust
+impl LlmResponseCodec for GeminiGenerateContentCodec
+```
+
+Referenced types: [LlmResponseCodec](/reference/api/rust-library-reference/nemo-relay/trait-llmresponsecodec), [GeminiGenerateContentCodec](/reference/api/rust-library-reference/nemo-relay-codecs/gemini_generate_content/struct-geminigeneratecontentcodec)
 
 #### `redaction`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn redaction(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"codec/redaction/trait-llmresponseredaction\">LlmResponseRedaction</a>&gt;"}} /></pre>
+```rust
+fn redaction(&self) -> Option<&dyn LlmResponseRedaction>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction)
 
 #### `codec_identity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn codec_identity(&amp;self) -&gt; <a href=\"middleware/enum-llmcodecidentity\">LlmCodecIdentity</a>"}} /></pre>
+```rust
+fn codec_identity(&self) -> LlmCodecIdentity
+```
+
+Referenced types: [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmcodecidentity)
 
 #### `decode_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn decode_response(\n    &amp;self,\n    response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-annotatedllmresponse\">AnnotatedLlmResponse</a>, <a href=\"enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn decode_response(
+    &self,
+    response: &Value,
+) -> Result<AnnotatedLlmResponse, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ### `impl LlmResponseCodec for OCIGenAIChatCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponsecodec\">LlmResponseCodec</a> for <a href=\"../nemo-relay-codecs/oci_genai/struct-ocigenaichatcodec\">OCIGenAIChatCodec</a>"}} /></pre>
+```rust
+impl LlmResponseCodec for OCIGenAIChatCodec
+```
+
+Referenced types: [LlmResponseCodec](/reference/api/rust-library-reference/nemo-relay/trait-llmresponsecodec), [OCIGenAIChatCodec](/reference/api/rust-library-reference/nemo-relay-codecs/oci_genai/struct-ocigenaichatcodec)
 
 #### `redaction`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn redaction(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"codec/redaction/trait-llmresponseredaction\">LlmResponseRedaction</a>&gt;"}} /></pre>
+```rust
+fn redaction(&self) -> Option<&dyn LlmResponseRedaction>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction)
 
 #### `codec_identity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn codec_identity(&amp;self) -&gt; <a href=\"middleware/enum-llmcodecidentity\">LlmCodecIdentity</a>"}} /></pre>
+```rust
+fn codec_identity(&self) -> LlmCodecIdentity
+```
+
+Referenced types: [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmcodecidentity)
 
 #### `decode_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn decode_response(\n    &amp;self,\n    response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-annotatedllmresponse\">AnnotatedLlmResponse</a>, <a href=\"enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn decode_response(
+    &self,
+    response: &Value,
+) -> Result<AnnotatedLlmResponse, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ### `impl LlmResponseCodec for OpenAIChatCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponsecodec\">LlmResponseCodec</a> for <a href=\"../nemo-relay-codecs/openai_chat/struct-openaichatcodec\">OpenAIChatCodec</a>"}} /></pre>
+```rust
+impl LlmResponseCodec for OpenAIChatCodec
+```
+
+Referenced types: [LlmResponseCodec](/reference/api/rust-library-reference/nemo-relay/trait-llmresponsecodec), [OpenAIChatCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_chat/struct-openaichatcodec)
 
 #### `redaction`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn redaction(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"codec/redaction/trait-llmresponseredaction\">LlmResponseRedaction</a>&gt;"}} /></pre>
+```rust
+fn redaction(&self) -> Option<&dyn LlmResponseRedaction>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction)
 
 #### `codec_identity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn codec_identity(&amp;self) -&gt; <a href=\"middleware/enum-llmcodecidentity\">LlmCodecIdentity</a>"}} /></pre>
+```rust
+fn codec_identity(&self) -> LlmCodecIdentity
+```
+
+Referenced types: [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmcodecidentity)
 
 #### `decode_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn decode_response(\n    &amp;self,\n    response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-annotatedllmresponse\">AnnotatedLlmResponse</a>, <a href=\"enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn decode_response(
+    &self,
+    response: &Value,
+) -> Result<AnnotatedLlmResponse, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ### `impl LlmResponseCodec for OpenAIResponsesCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponsecodec\">LlmResponseCodec</a> for <a href=\"../nemo-relay-codecs/openai_responses/struct-openairesponsescodec\">OpenAIResponsesCodec</a>"}} /></pre>
+```rust
+impl LlmResponseCodec for OpenAIResponsesCodec
+```
+
+Referenced types: [LlmResponseCodec](/reference/api/rust-library-reference/nemo-relay/trait-llmresponsecodec), [OpenAIResponsesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_responses/struct-openairesponsescodec)
 
 #### `redaction`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn redaction(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"codec/redaction/trait-llmresponseredaction\">LlmResponseRedaction</a>&gt;"}} /></pre>
+```rust
+fn redaction(&self) -> Option<&dyn LlmResponseRedaction>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction)
 
 #### `codec_identity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn codec_identity(&amp;self) -&gt; <a href=\"middleware/enum-llmcodecidentity\">LlmCodecIdentity</a>"}} /></pre>
+```rust
+fn codec_identity(&self) -> LlmCodecIdentity
+```
+
+Referenced types: [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmcodecidentity)
 
 #### `decode_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn decode_response(\n    &amp;self,\n    response: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-annotatedllmresponse\">AnnotatedLlmResponse</a>, <a href=\"enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn decode_response(
+    &self,
+    response: &Value,
+) -> Result<AnnotatedLlmResponse, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ## Implementors

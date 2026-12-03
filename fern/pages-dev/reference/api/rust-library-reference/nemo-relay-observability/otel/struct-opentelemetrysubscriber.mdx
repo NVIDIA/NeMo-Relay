@@ -20,17 +20,32 @@ OpenTelemetry-backed NeMo Relay subscriber.
 
 ### `impl OpenTelemetrySubscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-opentelemetrysubscriber\">OpenTelemetrySubscriber</a>"}} /></pre>
+```rust
+impl OpenTelemetrySubscriber
+```
+
+Referenced types: [OpenTelemetrySubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel/struct-opentelemetrysubscriber)
 
 #### `new_file_sink`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new_file_sink(config: <a href=\"struct-opentelemetryfilesinkconfig\">OpenTelemetryFileSinkConfig</a>) -&gt; <a href=\"type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn new_file_sink(config: OpenTelemetryFileSinkConfig) -> Result<Self>
+```
+
+Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/otel/struct-opentelemetryfilesinkconfig), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result)
 
 Creates a subscriber writing OTLP to a local file.
 
 #### `from_tracer_provider`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_tracer_provider(\n    provider: SdkTracerProvider,\n    instrumentation_scope: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn from_tracer_provider(
+    provider: SdkTracerProvider,
+    instrumentation_scope: impl Into<String>,
+) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Builds a subscriber from an already-configured tracer provider.
 
@@ -38,55 +53,109 @@ Keep the runtime that drives an asynchronous processor alive until after this su
 
 #### `from_tracer_provider_with_type`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_tracer_provider_with_type(\n    provider: SdkTracerProvider,\n    instrumentation_scope: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    otel_type: <a href=\"../enum-opentelemetrytype\">OpenTelemetryType</a>,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn from_tracer_provider_with_type(
+    provider: SdkTracerProvider,
+    instrumentation_scope: impl Into<String>,
+    otel_type: OpenTelemetryType,
+) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryType](/reference/api/rust-library-reference/nemo-relay-observability/enum-opentelemetrytype)
 
 Builds a typed subscriber from an already-configured tracer provider.
 
 #### `from_tracer_provider_with_attribute_mappings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_tracer_provider_with_attribute_mappings&lt;I&gt;(\n    provider: SdkTracerProvider,\n    instrumentation_scope: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    attribute_mappings: I,\n) -&gt; <a href=\"type-result\">Result</a>&lt;Self&gt;where\n    I: <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html\">IntoIterator</a>&lt;Item = <a href=\"../struct-otlpattributemapping\">OtlpAttributeMapping</a>&gt;,"}} /></pre>
+```rust
+pub fn from_tracer_provider_with_attribute_mappings<I>(
+    provider: SdkTracerProvider,
+    instrumentation_scope: impl Into<String>,
+    attribute_mappings: I,
+) -> Result<Self>where
+    I: IntoIterator<Item = OtlpAttributeMapping>,
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [OtlpAttributeMapping](/reference/api/rust-library-reference/nemo-relay-observability/struct-otlpattributemapping)
 
 Builds a subscriber from a tracer provider with typed attribute copies.
 
 #### `from_tracer_provider_with_options`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_tracer_provider_with_options(\n    provider: SdkTracerProvider,\n    instrumentation_scope: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    options: <a href=\"struct-opentelemetrysubscriberoptions\">OpenTelemetrySubscriberOptions</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn from_tracer_provider_with_options(
+    provider: SdkTracerProvider,
+    instrumentation_scope: impl Into<String>,
+    options: OpenTelemetrySubscriberOptions,
+) -> Result<Self>
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetrySubscriberOptions](/reference/api/rust-library-reference/nemo-relay-observability/otel/struct-opentelemetrysubscriberoptions), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result)
 
 Builds a subscriber from a tracer provider with composable projection options.
 
 #### `from_tracer_provider_with_type_and_options`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_tracer_provider_with_type_and_options(\n    provider: SdkTracerProvider,\n    instrumentation_scope: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    otel_type: <a href=\"../enum-opentelemetrytype\">OpenTelemetryType</a>,\n    options: <a href=\"struct-opentelemetrysubscriberoptions\">OpenTelemetrySubscriberOptions</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn from_tracer_provider_with_type_and_options(
+    provider: SdkTracerProvider,
+    instrumentation_scope: impl Into<String>,
+    otel_type: OpenTelemetryType,
+    options: OpenTelemetrySubscriberOptions,
+) -> Result<Self>
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryType](/reference/api/rust-library-reference/nemo-relay-observability/enum-opentelemetrytype), [OpenTelemetrySubscriberOptions](/reference/api/rust-library-reference/nemo-relay-observability/otel/struct-opentelemetrysubscriberoptions), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result)
 
 Builds a typed subscriber from a tracer provider with projection options.
 
 #### `subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn subscriber(&amp;self) -&gt; <a href=\"../host/type-eventsubscriberfn\">EventSubscriberFn</a>"}} /></pre>
+```rust
+pub fn subscriber(&self) -> EventSubscriberFn
+```
+
+Referenced types: [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn)
 
 Returns the raw NeMo Relay subscriber callback for custom registration flows.
 
 #### `runtime_diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn runtime_diagnostics(&amp;self) -&gt; <a href=\"../struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+pub fn runtime_diagnostics(&self) -> ExporterRuntimeDiagnostics
+```
+
+Referenced types: [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay-observability/struct-exporterruntimediagnostics)
 
 Return a bounded snapshot of runtime diagnostics for this subscriber.
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register(&self, name: &str) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers this subscriber globally with the NeMo Relay runtime.
 
 #### `deregister`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn deregister(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+pub fn deregister(&self, name: &str) -> Result<bool>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Deregisters a previously-registered global subscriber by name.
 
 #### `shutdown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn shutdown(&amp;self) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn shutdown(&self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Shuts down the underlying tracer provider.
 
@@ -94,26 +163,50 @@ Call `deregister(...)` first if the subscriber is still registered with NeMo Rel
 
 ### `impl OpenTelemetrySubscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-opentelemetrysubscriber\">OpenTelemetrySubscriber</a>"}} /></pre>
+```rust
+impl OpenTelemetrySubscriber
+```
+
+Referenced types: [OpenTelemetrySubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel/struct-opentelemetrysubscriber)
 
 #### `with_host`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_host(self, host: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../host/trait-observabilityhost\">ObservabilityHost</a>&gt;) -&gt; Self"}} /></pre>
+```rust
+pub fn with_host(self, host: Arc<dyn ObservabilityHost>) -> Self
+```
+
+Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 #### `host_ref`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn host_ref(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../host/trait-observabilityhost\">ObservabilityHost</a>&gt;"}} /></pre>
+```rust
+pub fn host_ref(&self) -> Arc<dyn ObservabilityHost>
+```
+
+Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 ## Trait Implementations
 
 ### `impl Clone for OpenTelemetrySubscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-opentelemetrysubscriber\">OpenTelemetrySubscriber</a>"}} /></pre>
+```rust
+impl Clone for OpenTelemetrySubscriber
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OpenTelemetrySubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel/struct-opentelemetrysubscriber)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-opentelemetrysubscriber\">OpenTelemetrySubscriber</a>"}} /></pre>
+```rust
+fn clone(&self) -> OpenTelemetrySubscriber
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OpenTelemetrySubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel/struct-opentelemetrysubscriber)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

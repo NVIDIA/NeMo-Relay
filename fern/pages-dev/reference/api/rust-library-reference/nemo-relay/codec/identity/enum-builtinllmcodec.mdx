@@ -26,31 +26,41 @@ Relay's built-in LLM codec identities.
 
 ### `OpenAiChat`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "OpenAiChat"}} /></pre>
+```rust
+OpenAiChat
+```
 
 OpenAI Chat Completions request and response payloads.
 
 ### `OpenAiResponses`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "OpenAiResponses"}} /></pre>
+```rust
+OpenAiResponses
+```
 
 OpenAI Responses request and response payloads.
 
 ### `AnthropicMessages`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "AnthropicMessages"}} /></pre>
+```rust
+AnthropicMessages
+```
 
 Anthropic Messages request and response payloads.
 
 ### `OCIGenAI`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "OCIGenAI"}} /></pre>
+```rust
+OCIGenAI
+```
 
 OCI Generative AI chat request and response payloads.
 
 ### `GeminiGenerateContent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "GeminiGenerateContent"}} /></pre>
+```rust
+GeminiGenerateContent
+```
 
 Gemini generateContent request and response payloads.
 
@@ -58,23 +68,39 @@ Gemini generateContent request and response payloads.
 
 ### `impl BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl BuiltinLlmCodec
+```
+
+Referenced types: [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 #### `ALL`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const ALL: &amp;'static [<a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>]"}} /></pre>
+```rust
+pub const ALL: &'static [BuiltinLlmCodec]
+```
+
+Referenced types: [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 Every built-in codec identity in stable ID order.
 
 #### `id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn id(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub const fn id(self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Stable identifier used in configuration and SDK transport boundaries.
 
 #### `from_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_id(id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>&gt;"}} /></pre>
+```rust
+pub fn from_id(id: &str) -> Option<BuiltinLlmCodec>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 Resolve a stable built-in codec identifier.
 
@@ -82,60 +108,127 @@ Resolve a stable built-in codec identifier.
 
 ### `impl Clone for BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl Clone for BuiltinLlmCodec
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+fn clone(&self) -> BuiltinLlmCodec
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl Debug for BuiltinLlmCodec
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for BuiltinLlmCodec
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<BuiltinLlmCodec, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl PartialEq for BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl PartialEq for BuiltinLlmCodec
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &BuiltinLlmCodec) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl Serialize for BuiltinLlmCodec
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl Copy for BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl Copy for BuiltinLlmCodec
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 ### `impl Eq for BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl Eq for BuiltinLlmCodec
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)
 
 ### `impl StructuralPartialEq for BuiltinLlmCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"../../middleware/enum-builtinllmcodec\">BuiltinLlmCodec</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for BuiltinLlmCodec
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay/middleware/enum-builtinllmcodec)

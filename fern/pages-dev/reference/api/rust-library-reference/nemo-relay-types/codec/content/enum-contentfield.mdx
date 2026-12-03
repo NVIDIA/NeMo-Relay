@@ -30,55 +30,73 @@ Field containing an entry, relative to its normalized root.
 
 ### `Content`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Content"}} /></pre>
+```rust
+Content
+```
 
 Message content, or standalone content itself.
 
 ### `Message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Message"}} /></pre>
+```rust
+Message
+```
 
 The response's `message` field.
 
 ### `ToolCalls`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolCalls"}} /></pre>
+```rust
+ToolCalls
+```
 
 A separate `tool_calls` array.
 
 ### `ToolCallItem`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolCallItem"}} /></pre>
+```rust
+ToolCallItem
+```
 
 A top-level tool-call message item itself.
 
 ### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Output"}} /></pre>
+```rust
+Output
+```
 
 A top-level tool-result item's `output` field.
 
 ### `Value`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Value"}} /></pre>
+```rust
+Value
+```
 
 An opaque native message's `value` field.
 
 ### `NativeContent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "NativeContent"}} /></pre>
+```rust
+NativeContent
+```
 
 Recognized native message content at `value.content`.
 
 ### `NativeRefusal`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "NativeRefusal"}} /></pre>
+```rust
+NativeRefusal
+```
 
 Separate refusal at `value.refusal` on a native Chat assistant.
 
 ### `NativeToolCalls`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "NativeToolCalls"}} /></pre>
+```rust
+NativeToolCalls
+```
 
 Tool calls at `value.tool_calls` on a native Chat assistant.
 
@@ -86,52 +104,105 @@ Tool calls at `value.tool_calls` on a native Chat assistant.
 
 ### `impl Clone for ContentField`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-contentfield\">ContentField</a>"}} /></pre>
+```rust
+impl Clone for ContentField
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-contentfield\">ContentField</a>"}} /></pre>
+```rust
+fn clone(&self) -> ContentField
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ContentField`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-contentfield\">ContentField</a>"}} /></pre>
+```rust
+impl Debug for ContentField
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for ContentField`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-contentfield\">ContentField</a>"}} /></pre>
+```rust
+impl PartialEq for ContentField
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-contentfield\">ContentField</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ContentField) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for ContentField`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-contentfield\">ContentField</a>"}} /></pre>
+```rust
+impl Serialize for ContentField
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl Copy for ContentField`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-contentfield\">ContentField</a>"}} /></pre>
+```rust
+impl Copy for ContentField
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield)
 
 ### `impl Eq for ContentField`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-contentfield\">ContentField</a>"}} /></pre>
+```rust
+impl Eq for ContentField
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield)
 
 ### `impl StructuralPartialEq for ContentField`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-contentfield\">ContentField</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ContentField
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ContentField](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentfield)

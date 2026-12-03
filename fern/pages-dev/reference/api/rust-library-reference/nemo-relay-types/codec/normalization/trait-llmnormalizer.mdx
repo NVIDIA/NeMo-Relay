@@ -10,7 +10,33 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait LlmNormalizer: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> &#123;\n    // Required methods\n    fn normalize_request(\n        &amp;self,\n        request: &amp;<a href=\"../../api/llm/struct-llmrequest\">LlmRequest</a>,\n        provider_hint: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;;\n    fn normalize_response(\n        &amp;self,\n        response: &amp;<a href=\"../../type-json\">Json</a>,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;;\n&#8203;\n    // Provided methods\n    fn telemetry_request&lt;'a&gt;(\n        &amp;self,\n        request: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt; &#123; ... &#125;\n    fn telemetry_tool_calls(\n        &amp;self,\n        _annotation: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;,\n        _output: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../../type-json\">Json</a>&gt;,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-telemetrytoolcall\">TelemetryToolCall</a>&gt;&gt; &#123; ... &#125;\n&#125;"}} /></pre>
+```rust
+pub trait LlmNormalizer: Send + Sync {
+    // Required methods
+    fn normalize_request(
+        &self,
+        request: &LlmRequest,
+        provider_hint: Option<&str>,
+    ) -> Option<AnnotatedLlmRequest>;
+    fn normalize_response(
+        &self,
+        response: &Json,
+    ) -> Option<AnnotatedLlmResponse>;
+
+    // Provided methods
+    fn telemetry_request<'a>(
+        &self,
+        request: Cow<'a, AnnotatedLlmRequest>,
+    ) -> Cow<'a, AnnotatedLlmRequest> { ... }
+    fn telemetry_tool_calls(
+        &self,
+        _annotation: Option<&AnnotatedLlmResponse>,
+        _output: Option<&Json>,
+    ) -> Option<Vec<TelemetryToolCall>> { ... }
+}
+```
+
+Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
 
 Best-effort request and response normalization for observability projections.
 
@@ -20,13 +46,25 @@ Implementations retain provider detection policy; an unsupported or invalid payl
 
 #### `normalize_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn normalize_request(\n    &amp;self,\n    request: &amp;<a href=\"../../api/llm/struct-llmrequest\">LlmRequest</a>,\n    provider_hint: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;"}} /></pre>
+```rust
+fn normalize_request(
+    &self,
+    request: &LlmRequest,
+    provider_hint: Option<&str>,
+) -> Option<AnnotatedLlmRequest>
+```
+
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 Normalize a request, using a provider hint to resolve ambiguous payloads.
 
 #### `normalize_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn normalize_response(&amp;self, response: &amp;<a href=\"../../type-json\">Json</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;"}} /></pre>
+```rust
+fn normalize_response(&self, response: &Json) -> Option<AnnotatedLlmResponse>
+```
+
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 Normalize a provider's buffered response.
 
@@ -34,13 +72,28 @@ Normalize a provider's buffered response.
 
 #### `telemetry_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn telemetry_request&lt;'a&gt;(\n    &amp;self,\n    request: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;"}} /></pre>
+```rust
+fn telemetry_request<'a>(
+    &self,
+    request: Cow<'a, AnnotatedLlmRequest>,
+) -> Cow<'a, AnnotatedLlmRequest>
+```
+
+Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 Project recognized native request items for export without changing the annotation retained for provider encoding.
 
 #### `telemetry_tool_calls`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn telemetry_tool_calls(\n    &amp;self,\n    _annotation: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;,\n    _output: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../../type-json\">Json</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-telemetrytoolcall\">TelemetryToolCall</a>&gt;&gt;"}} /></pre>
+```rust
+fn telemetry_tool_calls(
+    &self,
+    _annotation: Option<&AnnotatedLlmResponse>,
+    _output: Option<&Json>,
+) -> Option<Vec<TelemetryToolCall>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
 
 Project invocation evidence from a delivered response. `None` leaves legacy exporter fallback available; an empty list explicitly has no calls.
 

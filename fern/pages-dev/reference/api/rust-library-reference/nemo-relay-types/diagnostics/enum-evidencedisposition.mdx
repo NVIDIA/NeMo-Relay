@@ -24,19 +24,25 @@ Evidence retention is independent of numeric acceptance.
 
 ### `Retained`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Retained"}} /></pre>
+```rust
+Retained
+```
 
 The supplied evidence was retained in full.
 
 ### `Truncated`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Truncated"}} /></pre>
+```rust
+Truncated
+```
 
 Optional detail or correlation was shortened or omitted.
 
 ### `Dropped`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Dropped"}} /></pre>
+```rust
+Dropped
+```
 
 Counters were updated without retaining an incoming event header.
 
@@ -44,44 +50,88 @@ Counters were updated without retaining an incoming event header.
 
 ### `impl Clone for EvidenceDisposition`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-evidencedisposition\">EvidenceDisposition</a>"}} /></pre>
+```rust
+impl Clone for EvidenceDisposition
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EvidenceDisposition](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-evidencedisposition)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-evidencedisposition\">EvidenceDisposition</a>"}} /></pre>
+```rust
+fn clone(&self) -> EvidenceDisposition
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EvidenceDisposition](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-evidencedisposition)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for EvidenceDisposition`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-evidencedisposition\">EvidenceDisposition</a>"}} /></pre>
+```rust
+impl Debug for EvidenceDisposition
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EvidenceDisposition](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-evidencedisposition)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for EvidenceDisposition`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-evidencedisposition\">EvidenceDisposition</a>"}} /></pre>
+```rust
+impl PartialEq for EvidenceDisposition
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [EvidenceDisposition](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-evidencedisposition)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-evidencedisposition\">EvidenceDisposition</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &EvidenceDisposition) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [EvidenceDisposition](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-evidencedisposition), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for EvidenceDisposition`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-evidencedisposition\">EvidenceDisposition</a>"}} /></pre>
+```rust
+impl Copy for EvidenceDisposition
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [EvidenceDisposition](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-evidencedisposition)
 
 ### `impl Eq for EvidenceDisposition`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-evidencedisposition\">EvidenceDisposition</a>"}} /></pre>
+```rust
+impl Eq for EvidenceDisposition
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [EvidenceDisposition](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-evidencedisposition)
 
 ### `impl StructuralPartialEq for EvidenceDisposition`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-evidencedisposition\">EvidenceDisposition</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for EvidenceDisposition
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [EvidenceDisposition](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-evidencedisposition)

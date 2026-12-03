@@ -10,7 +10,23 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait LlmStreamInner: Stream&lt;Item = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../../error/enum-flowerror\">FlowError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> &#123;\n    // Required method\n    fn close(\n        self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"../../error/enum-flowerror\">FlowError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + '_&gt;&gt;;\n&#8203;\n    // Provided methods\n    fn terminalize(self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;) &#123; ... &#125;\n    fn cancel(self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;) &#123; ... &#125;\n    fn close_outcome(\n        self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"struct-llmstreamcloseoutcome\">LlmStreamCloseOutcome</a>&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + '_&gt;&gt; &#123; ... &#125;\n&#125;"}} /></pre>
+```rust
+pub trait LlmStreamInner: Stream<Item = Result<Value, FlowError>> + Send {
+    // Required method
+    fn close(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), FlowError>> + Send + '_>>;
+
+    // Provided methods
+    fn terminalize(self: Pin<&mut Self>) { ... }
+    fn cancel(self: Pin<&mut Self>) { ... }
+    fn close_outcome(
+        self: Pin<&mut Self>,
+    ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>> { ... }
+}
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome)
 
 Internal close-aware stream implementation.
 
@@ -18,7 +34,13 @@ Internal close-aware stream implementation.
 
 #### `close`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn close(\n    self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"../../error/enum-flowerror\">FlowError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + '_&gt;&gt;"}} /></pre>
+```rust
+fn close(
+    self: Pin<&mut Self>,
+) -> Pin<Box<dyn Future<Output = Result<(), FlowError>> + Send + '_>>
+```
+
+Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Stop the producer and wait for cleanup. Implementations must be idempotent.
 
@@ -26,19 +48,33 @@ Stop the producer and wait for cleanup. Implementations must be idempotent.
 
 #### `terminalize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn terminalize(self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;)"}} /></pre>
+```rust
+fn terminalize(self: Pin<&mut Self>)
+```
+
+Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html)
 
 Release lifecycle guards once the consumer-visible stream has ended while retaining the producer for a later explicit close.
 
 #### `cancel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn cancel(self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;)"}} /></pre>
+```rust
+fn cancel(self: Pin<&mut Self>)
+```
+
+Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html)
 
 Record that the consumer stopped reading before the stream ended.
 
 #### `close_outcome`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn close_outcome(\n    self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"struct-llmstreamcloseoutcome\">LlmStreamCloseOutcome</a>&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + '_&gt;&gt;"}} /></pre>
+```rust
+fn close_outcome(
+    self: Pin<&mut Self>,
+) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>>
+```
+
+Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Close the stream and return cleanup and finalizer results apart.
 
@@ -46,4 +82,8 @@ Close the stream and return cleanup and finalizer results apart.
 
 ### `impl LlmStreamInner for LlmStreamWrapper`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmstreaminner\">LlmStreamInner</a> for <a href=\"../../stream/struct-llmstreamwrapper\">LlmStreamWrapper</a>"}} /></pre>
+```rust
+impl LlmStreamInner for LlmStreamWrapper
+```
+
+Referenced types: [LlmStreamInner](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)

@@ -25,11 +25,27 @@ This type is returned by [`crate::api::llm::llm_stream_call_execute`](/reference
 
 ### `impl LlmStreamWrapper`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-llmstreamwrapper\">LlmStreamWrapper</a>"}} /></pre>
+```rust
+impl LlmStreamWrapper
+```
+
+Referenced types: [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(\n    inner: <a href=\"../api/runtime/struct-llmjsonstream\">LlmJsonStream</a>,\n    handle: <a href=\"../api/llm/struct-llmhandle\">LlmHandle</a>,\n    collector: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"../api/runtime/enum-llmcollector\">LlmCollector</a>&gt;,\n    finalizer: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"../api/runtime/enum-llmfinalizer\">LlmFinalizer</a>&gt;,\n    _data: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../json/type-json\">Json</a>&gt;,\n    metadata: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../json/type-json\">Json</a>&gt;,\n    response_codec: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../../nemo-relay-types/codec/traits/trait-llmresponsecodec\">LlmResponseCodec</a>&gt;&gt;,\n) -&gt; Self"}} /></pre>
+```rust
+pub fn new(
+    inner: LlmJsonStream,
+    handle: LlmHandle,
+    collector: impl Into<LlmCollector>,
+    finalizer: impl Into<LlmFinalizer>,
+    _data: Option<Json>,
+    metadata: Option<Json>,
+    response_codec: Option<Arc<dyn LlmResponseCodec>>,
+) -> Self
+```
+
+Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmjsonstream), [LlmHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmhandle), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [LlmCollector](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/enum-llmcollector), [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/enum-llmfinalizer), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [LlmResponseCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmresponsecodec)
 
 Create a new `LlmStreamWrapper` around the given raw stream.
 
@@ -51,7 +67,11 @@ A new [`LlmStreamWrapper`](/reference/api/rust-library-reference/nemo-relay-runt
 
 #### `scope_stack`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn scope_stack(&amp;self) -&gt; &amp;<a href=\"../api/runtime/scope_stack/type-scopestackhandle\">ScopeStackHandle</a>"}} /></pre>
+```rust
+pub fn scope_stack(&self) -> &ScopeStackHandle
+```
+
+Referenced types: [ScopeStackHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/type-scopestackhandle)
 
 Return the captured scope stack handle for this stream.
 
@@ -65,44 +85,95 @@ A shared reference to the [`ScopeStackHandle`](/reference/api/rust-library-refer
 
 ### `impl Drop for LlmStreamWrapper`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html\">Drop</a> for <a href=\"struct-llmstreamwrapper\">LlmStreamWrapper</a>"}} /></pre>
+```rust
+impl Drop for LlmStreamWrapper
+```
+
+Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)
 
 #### `drop`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop\">drop</a>(&amp;mut self)"}} /></pre>
+```rust
+fn drop(&mut self)
+```
+
+Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)
 
 ### `impl LlmStreamInner for LlmStreamWrapper`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../api/runtime/trait-llmstreaminner\">LlmStreamInner</a> for <a href=\"struct-llmstreamwrapper\">LlmStreamWrapper</a>"}} /></pre>
+```rust
+impl LlmStreamInner for LlmStreamWrapper
+```
+
+Referenced types: [LlmStreamInner](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)
 
 #### `cancel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../api/runtime/trait-llmstreaminner\">cancel</a>(self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;)"}} /></pre>
+```rust
+fn cancel(self: Pin<&mut Self>)
+```
+
+Referenced types: [cancel](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html)
 
 #### `close`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../api/runtime/trait-llmstreaminner\">close</a>(\n    self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + '_&gt;&gt;"}} /></pre>
+```rust
+fn close(
+    self: Pin<&mut Self>,
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>>
+```
+
+Referenced types: [close](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `close_outcome`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../api/runtime/trait-llmstreaminner\">close_outcome</a>(\n    self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../api/runtime/struct-llmstreamcloseoutcome\">LlmStreamCloseOutcome</a>&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + '_&gt;&gt;"}} /></pre>
+```rust
+fn close_outcome(
+    self: Pin<&mut Self>,
+) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>>
+```
+
+Referenced types: [close_outcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `terminalize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../api/runtime/trait-llmstreaminner\">terminalize</a>(self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;)"}} /></pre>
+```rust
+fn terminalize(self: Pin<&mut Self>)
+```
+
+Referenced types: [terminalize](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html)
 
 ### `impl Stream for LlmStreamWrapper`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl Stream for <a href=\"struct-llmstreamwrapper\">LlmStreamWrapper</a>"}} /></pre>
+```rust
+impl Stream for LlmStreamWrapper
+```
+
+Referenced types: [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)
 
 #### `Item`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type Item = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../error/enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+type Item = Result<Value, FlowError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror)
 
 #### `poll_next`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn poll_next(\n    self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut Self&gt;,\n    cx: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/task/wake/struct.Context.html\">Context</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/task/poll/enum.Poll.html\">Poll</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;Self::Item&gt;&gt;"}} /></pre>
+```rust
+fn poll_next(
+    self: Pin<&mut Self>,
+    cx: &mut Context<'_>,
+) -> Poll<Option<Self::Item>>
+```
+
+Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Context](https://doc.rust-lang.org/1.96.1/core/task/wake/struct.Context.html), [Poll](https://doc.rust-lang.org/1.96.1/core/task/poll/enum.Poll.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 #### `size_hint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn size_hint(&amp;self) -&gt; (<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>&gt;)"}} /></pre>
+```rust
+fn size_hint(&self) -> (usize, Option<usize>)
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)

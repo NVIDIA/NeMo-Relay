@@ -26,31 +26,41 @@ Global / per-sink minimum severity for operational logs.
 
 ### `Error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Error"}} /></pre>
+```rust
+Error
+```
 
 Error and above.
 
 ### `Warn`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Warn"}} /></pre>
+```rust
+Warn
+```
 
 Warning and above.
 
 ### `Info`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Info"}} /></pre>
+```rust
+Info
+```
 
 Informational and above.
 
 ### `Debug`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Debug"}} /></pre>
+```rust
+Debug
+```
 
 Debug and above.
 
 ### `Trace`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Trace"}} /></pre>
+```rust
+Trace
+```
 
 Trace and above (most verbose).
 
@@ -58,11 +68,19 @@ Trace and above (most verbose).
 
 ### `impl LogLevel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-loglevel\">LogLevel</a>"}} /></pre>
+```rust
+impl LogLevel
+```
+
+Referenced types: [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 #### `parse`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn parse(raw: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../nemo-relay-types/error/type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn parse(raw: &str) -> Result<Self>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result)
 
 Parses a config string into a [`LogLevel`](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel).
 
@@ -70,52 +88,104 @@ Parses a config string into a [`LogLevel`](/reference/api/rust-library-reference
 
 ### `impl Clone for LogLevel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-loglevel\">LogLevel</a>"}} /></pre>
+```rust
+impl Clone for LogLevel
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-loglevel\">LogLevel</a>"}} /></pre>
+```rust
+fn clone(&self) -> LogLevel
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LogLevel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-loglevel\">LogLevel</a>"}} /></pre>
+```rust
+impl Debug for LogLevel
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl From<LogLevel> for Level`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"enum-loglevel\">LogLevel</a>&gt; for <a href=\"https://docs.rs/log/0.4.29/log/enum.Level.html\">Level</a>"}} /></pre>
+```rust
+impl From<LogLevel> for Level
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel), [Level](https://docs.rs/log/0.4.29/log/enum.Level.html)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(level: <a href=\"enum-loglevel\">LogLevel</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(level: LogLevel) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 ### `impl PartialEq for LogLevel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-loglevel\">LogLevel</a>"}} /></pre>
+```rust
+impl PartialEq for LogLevel
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-loglevel\">LogLevel</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &LogLevel) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for LogLevel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-loglevel\">LogLevel</a>"}} /></pre>
+```rust
+impl Copy for LogLevel
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 ### `impl Eq for LogLevel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-loglevel\">LogLevel</a>"}} /></pre>
+```rust
+impl Eq for LogLevel
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 ### `impl StructuralPartialEq for LogLevel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-loglevel\">LogLevel</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for LogLevel
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)

@@ -11,7 +11,19 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Kind &#123;\n    LastMessage(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>),\n    MessageIndex(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>),\n    Instructions(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>),\n    SystemPrompt(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>),\n    LastUserMessage(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>),\n    Output(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>),\n    All(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>),\n&#125;"}} /></pre>
+```rust
+pub enum Kind {
+    LastMessage(()),
+    MessageIndex(i64),
+    Instructions(()),
+    SystemPrompt(()),
+    LastUserMessage(()),
+    Output(()),
+    All(()),
+}
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
 
 Exactly one selection is required; source/selection compatibility is checked by the host.
 
@@ -19,43 +31,71 @@ Exactly one selection is required; source/selection compatibility is checked by 
 
 ### `LastMessage(())`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LastMessage(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)"}} /></pre>
+```rust
+LastMessage(())
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Exactly the final supplied request item.
 
 ### `MessageIndex(i64)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "MessageIndex(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>)"}} /></pre>
+```rust
+MessageIndex(i64)
+```
+
+Referenced types: [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
 
 Explicit history index; negative values count from the end.
 
 ### `Instructions(())`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Instructions(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)"}} /></pre>
+```rust
+Instructions(())
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Top-level instructions only.
 
 ### `SystemPrompt(())`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "SystemPrompt(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)"}} /></pre>
+```rust
+SystemPrompt(())
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Instructions, otherwise the first portable/native system/developer item.
 
 ### `LastUserMessage(())`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LastUserMessage(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)"}} /></pre>
+```rust
+LastUserMessage(())
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Last portable or recognized-native user item.
 
 ### `Output(())`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Output(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)"}} /></pre>
+```rust
+Output(())
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Current response message plus separate tool calls.
 
 ### `All(())`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "All(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>)"}} /></pre>
+```rust
+All(())
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Entire standalone message or standalone content.
 
@@ -63,23 +103,43 @@ Entire standalone message or standalone content.
 
 ### `impl Kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+impl Kind
+```
+
+Referenced types: [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `encode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encode(&amp;self, buf: &amp;mut impl BufMut)"}} /></pre>
+```rust
+pub fn encode(&self, buf: &mut impl BufMut)
+```
 
 Encodes the message to a buffer.
 
 #### `merge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn merge(\n    field: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-kind\">Kind</a>&gt;,\n    tag: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    wire_type: WireType,\n    buf: &amp;mut impl Buf,\n    ctx: DecodeContext,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;"}} /></pre>
+```rust
+pub fn merge(
+    field: &mut Option<Kind>,
+    tag: u32,
+    wire_type: WireType,
+    buf: &mut impl Buf,
+    ctx: DecodeContext,
+) -> Result<(), DecodeError>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
 
 Decodes an instance of the message from a buffer, and merges it into self.
 
 #### `encoded_len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encoded_len(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+pub fn encoded_len(&self) -> usize
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Returns the encoded length of the message without a length delimiter.
 
@@ -87,56 +147,114 @@ Returns the encoded length of the message without a length delimiter.
 
 ### `impl Clone for Kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+impl Clone for Kind
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+fn clone(&self) -> Kind
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+impl Debug for Kind
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Hash for Kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+impl Hash for Kind
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for Kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+impl PartialEq for Kind
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-kind\">Kind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &Kind) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for Kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+impl Copy for Kind
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 ### `impl Eq for Kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+impl Eq for Kind
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 ### `impl StructuralPartialEq for Kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-kind\">Kind</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for Kind
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)

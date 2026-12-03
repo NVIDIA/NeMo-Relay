@@ -22,23 +22,33 @@ Each `register_*` call both installs the middleware/subscriber into the NeMo Rel
 
 ### `impl HostPluginRegistrationContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-hostpluginregistrationcontext\">HostPluginRegistrationContext</a>"}} /></pre>
+```rust
+impl HostPluginRegistrationContext
+```
+
+Referenced types: [HostPluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-hostpluginregistrationcontext)
 
 #### `diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn diagnostics(&amp;self) -&gt; &amp;Diagnostics"}} /></pre>
+```rust
+pub fn diagnostics(&self) -> &Diagnostics
+```
 
 Return the diagnostics context selected for this plugin activation.
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Creates an empty plugin registration context.
 
 #### `with_diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_diagnostics(diagnostics: &amp;Diagnostics) -&gt; Self"}} /></pre>
+```rust
+pub fn with_diagnostics(diagnostics: &Diagnostics) -> Self
+```
 
 Creates an activation context using the owner's selected diagnostics context.
 
@@ -46,13 +56,21 @@ Diagnostic admission failure never prevents plugin registration. Disabled collec
 
 #### `with_namespace`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_namespace(namespace: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;) -&gt; Self"}} /></pre>
+```rust
+pub fn with_namespace(namespace: impl Into<String>) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Creates a plugin registration context that namespaces all registration names.
 
 #### `with_child_namespace`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_child_namespace(&amp;self, local_namespace: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; Self"}} /></pre>
+```rust
+pub fn with_child_namespace(&self, local_namespace: &str) -> Self
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Creates a child context that extends this context's namespace.
 
@@ -60,7 +78,11 @@ Child contexts preserve Relay-created plugin component qualification so their lo
 
 #### `qualify_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn qualify_name(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+pub fn qualify_name(&self, name: &str) -> String
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Returns the runtime-qualified name for a plugin-local registration.
 
@@ -68,127 +90,298 @@ Plugin handlers should pass stable component-local names such as `"tool"` or `"s
 
 #### `register_subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_subscriber(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventsubscriberfn\">EventSubscriberFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_subscriber(
+    &mut self,
+    name: &str,
+    callback: EventSubscriberFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers an event subscriber and records its rollback closure.
 
 #### `register_conditional_middleware_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_conditional_middleware_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    kinds: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html\">BTreeSet</a>&lt;<a href=\"../nemo-relay-types/api/registry/enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>&gt;,\n    registration_name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    guardrail: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-conditionalmiddlewareguardrailfn\">ConditionalMiddlewareGuardrailFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_conditional_middleware_guardrail(
+    &mut self,
+    name: &str,
+    kinds: BTreeSet<RuntimeRegistrationKind>,
+    registration_name: &str,
+    guardrail: ConditionalMiddlewareGuardrailFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind), [ConditionalMiddlewareGuardrailFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-conditionalmiddlewareguardrailfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a global conditional middleware guardrail and records its rollback closure.
 
 #### `register_event_metadata_injector`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_event_metadata_injector(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventmetadatainjectorfn\">EventMetadataInjectorFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_event_metadata_injector(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: EventMetadataInjectorFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventMetadataInjectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventmetadatainjectorfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers an Event metadata injector and records its rollback closure.
 
 #### `register_mark_sanitize_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_mark_sanitize_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn\">EventSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_mark_sanitize_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: EventSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a mark event sanitizer and records its rollback closure.
 
 #### `register_scope_sanitize_start_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_scope_sanitize_start_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn\">EventSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_scope_sanitize_start_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: EventSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a scope-start event sanitizer and records its rollback closure.
 
 #### `register_scope_sanitize_end_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_scope_sanitize_end_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn\">EventSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_scope_sanitize_end_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: EventSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a scope-end event sanitizer and records its rollback closure.
 
 #### `register_llm_request_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_llm_request_intercept(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    break_chain: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmrequestinterceptfn\">LlmRequestInterceptFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_llm_request_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    break_chain: bool,
+    callback: LlmRequestInterceptFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [LlmRequestInterceptFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmrequestinterceptfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers an LLM request intercept and records its rollback closure.
 
 #### `register_tool_sanitize_request_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_tool_sanitize_request_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn\">ToolSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_tool_sanitize_request_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: ToolSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a tool sanitize-request guardrail and records its rollback closure.
 
 #### `register_tool_sanitize_response_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_tool_sanitize_response_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn\">ToolSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_tool_sanitize_response_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: ToolSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a tool sanitize-response guardrail and records its rollback closure.
 
 #### `register_tool_conditional_execution_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_tool_conditional_execution_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolconditionalfn\">ToolConditionalFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_tool_conditional_execution_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: ToolConditionalFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolConditionalFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolconditionalfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a tool conditional-execution guardrail and records its rollback closure.
 
 #### `register_llm_sanitize_request_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_llm_sanitize_request_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmsanitizerequestfn\">LlmSanitizeRequestFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_llm_sanitize_request_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmSanitizeRequestFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmSanitizeRequestFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmsanitizerequestfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers an LLM sanitize-request guardrail and records its rollback closure.
 
 #### `register_llm_sanitize_response_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_llm_sanitize_response_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmsanitizeresponsefn\">LlmSanitizeResponseFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_llm_sanitize_response_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmSanitizeResponseFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmSanitizeResponseFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmsanitizeresponsefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers an LLM sanitize-response guardrail and records its rollback closure.
 
 #### `register_llm_conditional_execution_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_llm_conditional_execution_guardrail(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmconditionalfn\">LlmConditionalFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_llm_conditional_execution_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmConditionalFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmConditionalFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmconditionalfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers an LLM conditional-execution guardrail and records its rollback closure.
 
 #### `register_llm_execution_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_llm_execution_intercept(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmexecutionfn\">LlmExecutionFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_llm_execution_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmExecutionFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers an LLM execution intercept and records its rollback closure.
 
 #### `register_llm_stream_execution_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_llm_stream_execution_intercept(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmstreamexecutionfn\">LlmStreamExecutionFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_llm_stream_execution_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmStreamExecutionFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmStreamExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmstreamexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers an LLM stream execution intercept and records its rollback closure.
 
 #### `register_tool_request_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_tool_request_intercept(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    break_chain: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolinterceptfn\">ToolInterceptFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_tool_request_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    break_chain: bool,
+    callback: ToolInterceptFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [ToolInterceptFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolinterceptfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a tool request intercept and records its rollback closure.
 
 #### `register_tool_execution_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_tool_execution_intercept(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolexecutionfn\">ToolExecutionFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register_tool_execution_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: ToolExecutionFn,
+) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Registers a tool execution intercept that receives the full [`ToolExecutionContext`](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-toolexecutioncontext) and records its rollback closure.
 
 #### `add_registration`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn add_registration(&amp;mut self, registration: <a href=\"struct-pluginregistration\">PluginRegistration</a>)"}} /></pre>
+```rust
+pub fn add_registration(&mut self, registration: PluginRegistration)
+```
+
+Referenced types: [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
 
 Adds a prebuilt registration to the context.
 
 #### `extend_registrations`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn extend_registrations(&amp;mut self, registrations: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-pluginregistration\">PluginRegistration</a>&gt;)"}} /></pre>
+```rust
+pub fn extend_registrations(&mut self, registrations: Vec<PluginRegistration>)
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
 
 Extends the context with prebuilt registrations.
 
 #### `activation_diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn activation_diagnostics(&amp;self) -&gt; &amp;[<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>]"}} /></pre>
+```rust
+pub fn activation_diagnostics(&self) -> &[ConfigDiagnostic]
+```
+
+Referenced types: [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 Diagnostics accumulated while activating this component.
 
 #### `into_registrations`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn into_registrations(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-pluginregistration\">PluginRegistration</a>&gt;"}} /></pre>
+```rust
+pub fn into_registrations(self) -> Vec<PluginRegistration>
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
 
 Consumes the context and returns the recorded registrations.
 
@@ -196,120 +389,332 @@ Consumes the context and returns the recorded registrations.
 
 ### `impl Default for HostPluginRegistrationContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-hostpluginregistrationcontext\">HostPluginRegistrationContext</a>"}} /></pre>
+```rust
+impl Default for HostPluginRegistrationContext
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [HostPluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-hostpluginregistrationcontext)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl PluginRegistrationContext for HostPluginRegistrationContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-pluginregistrationcontext\">PluginRegistrationContext</a> for <a href=\"struct-hostpluginregistrationcontext\">HostPluginRegistrationContext</a>"}} /></pre>
+```rust
+impl PluginRegistrationContext for HostPluginRegistrationContext
+```
+
+Referenced types: [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [HostPluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-hostpluginregistrationcontext)
 
 #### `diagnostics_context`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">diagnostics_context</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;(dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html\">Any</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a>)&gt;"}} /></pre>
+```rust
+fn diagnostics_context(&self) -> Option<&(dyn Any + Send + Sync)>
+```
+
+Referenced types: [diagnostics_context](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Any](https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html)
 
 #### `qualify_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">qualify_name</a>(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn qualify_name(&self, name: &str) -> String
+```
+
+Referenced types: [qualify_name](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `register_subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_subscriber</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventsubscriberfn\">EventSubscriberFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_subscriber(
+    &mut self,
+    name: &str,
+    callback: EventSubscriberFn,
+) -> Result<()>
+```
+
+Referenced types: [register_subscriber](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `add_registration`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">add_registration</a>(&amp;mut self, registration: <a href=\"struct-pluginregistration\">PluginRegistration</a>)"}} /></pre>
+```rust
+fn add_registration(&mut self, registration: PluginRegistration)
+```
+
+Referenced types: [add_registration](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
 
 #### `record_activation_diagnostic`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">record_activation_diagnostic</a>(&amp;mut self, diagnostic: <a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>)"}} /></pre>
+```rust
+fn record_activation_diagnostic(&mut self, diagnostic: ConfigDiagnostic)
+```
+
+Referenced types: [record_activation_diagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 #### `record_nonfatal_activation_failure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">record_nonfatal_activation_failure</a>(\n    &amp;mut self,\n    component_key: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    classification: Classification,\n    diagnostic: <a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>,\n)"}} /></pre>
+```rust
+fn record_nonfatal_activation_failure(
+    &mut self,
+    component_key: &'static str,
+    classification: Classification,
+    diagnostic: ConfigDiagnostic,
+)
+```
+
+Referenced types: [record_nonfatal_activation_failure](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 #### `activation_diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">activation_diagnostics</a>(&amp;self) -&gt; &amp;[<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>]"}} /></pre>
+```rust
+fn activation_diagnostics(&self) -> &[ConfigDiagnostic]
+```
+
+Referenced types: [activation_diagnostics](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 #### `register_conditional_middleware_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_conditional_middleware_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    kinds: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html\">BTreeSet</a>&lt;<a href=\"../nemo-relay-types/api/registry/enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>&gt;,\n    registration_name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    guardrail: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-conditionalmiddlewareguardrailfn\">ConditionalMiddlewareGuardrailFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_conditional_middleware_guardrail(
+    &mut self,
+    name: &str,
+    kinds: BTreeSet<RuntimeRegistrationKind>,
+    registration_name: &str,
+    guardrail: ConditionalMiddlewareGuardrailFn,
+) -> Result<()>
+```
+
+Referenced types: [register_conditional_middleware_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind), [ConditionalMiddlewareGuardrailFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-conditionalmiddlewareguardrailfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_event_metadata_injector`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_event_metadata_injector</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventmetadatainjectorfn\">EventMetadataInjectorFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_event_metadata_injector(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: EventMetadataInjectorFn,
+) -> Result<()>
+```
+
+Referenced types: [register_event_metadata_injector](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventMetadataInjectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventmetadatainjectorfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_mark_sanitize_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_mark_sanitize_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn\">EventSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_mark_sanitize_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: EventSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [register_mark_sanitize_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_scope_sanitize_start_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_scope_sanitize_start_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn\">EventSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_scope_sanitize_start_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: EventSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [register_scope_sanitize_start_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_scope_sanitize_end_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_scope_sanitize_end_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn\">EventSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_scope_sanitize_end_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: EventSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [register_scope_sanitize_end_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_llm_request_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_llm_request_intercept</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    break_chain: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmrequestinterceptfn\">LlmRequestInterceptFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_llm_request_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    break_chain: bool,
+    callback: LlmRequestInterceptFn,
+) -> Result<()>
+```
+
+Referenced types: [register_llm_request_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [LlmRequestInterceptFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmrequestinterceptfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_tool_sanitize_request_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_tool_sanitize_request_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn\">ToolSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_tool_sanitize_request_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: ToolSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [register_tool_sanitize_request_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_tool_sanitize_response_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_tool_sanitize_response_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn\">ToolSanitizeFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_tool_sanitize_response_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: ToolSanitizeFn,
+) -> Result<()>
+```
+
+Referenced types: [register_tool_sanitize_response_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_tool_conditional_execution_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_tool_conditional_execution_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolconditionalfn\">ToolConditionalFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_tool_conditional_execution_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: ToolConditionalFn,
+) -> Result<()>
+```
+
+Referenced types: [register_tool_conditional_execution_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolConditionalFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolconditionalfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_llm_sanitize_request_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_llm_sanitize_request_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmsanitizerequestfn\">LlmSanitizeRequestFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_llm_sanitize_request_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmSanitizeRequestFn,
+) -> Result<()>
+```
+
+Referenced types: [register_llm_sanitize_request_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmSanitizeRequestFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmsanitizerequestfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_llm_sanitize_response_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_llm_sanitize_response_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmsanitizeresponsefn\">LlmSanitizeResponseFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_llm_sanitize_response_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmSanitizeResponseFn,
+) -> Result<()>
+```
+
+Referenced types: [register_llm_sanitize_response_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmSanitizeResponseFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmsanitizeresponsefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_llm_conditional_execution_guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_llm_conditional_execution_guardrail</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmconditionalfn\">LlmConditionalFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_llm_conditional_execution_guardrail(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmConditionalFn,
+) -> Result<()>
+```
+
+Referenced types: [register_llm_conditional_execution_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmConditionalFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmconditionalfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_llm_execution_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_llm_execution_intercept</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmexecutionfn\">LlmExecutionFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_llm_execution_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmExecutionFn,
+) -> Result<()>
+```
+
+Referenced types: [register_llm_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_llm_stream_execution_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_llm_stream_execution_intercept</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-llmstreamexecutionfn\">LlmStreamExecutionFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_llm_stream_execution_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: LlmStreamExecutionFn,
+) -> Result<()>
+```
+
+Referenced types: [register_llm_stream_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmStreamExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmstreamexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_tool_request_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_tool_request_intercept</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    break_chain: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolinterceptfn\">ToolInterceptFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_tool_request_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    break_chain: bool,
+    callback: ToolInterceptFn,
+) -> Result<()>
+```
+
+Referenced types: [register_tool_request_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [ToolInterceptFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolinterceptfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `register_tool_execution_intercept`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">register_tool_execution_intercept</a>(\n    &amp;mut self,\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    callback: <a href=\"../nemo-relay-types/api/runtime/callbacks/type-toolexecutionfn\">ToolExecutionFn</a>,\n) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+fn register_tool_execution_intercept(
+    &mut self,
+    name: &str,
+    priority: i32,
+    callback: ToolExecutionFn,
+) -> Result<()>
+```
+
+Referenced types: [register_tool_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `uses_plugin_component_namespace`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">uses_plugin_component_namespace</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn uses_plugin_component_namespace(&self) -> bool
+```
+
+Referenced types: [uses_plugin_component_namespace](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `with_child_namespace`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">with_child_namespace</a>(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"trait-pluginregistrationcontext\">PluginRegistrationContext</a>&gt;"}} /></pre>
+```rust
+fn with_child_namespace(&self, name: &str) -> Box<dyn PluginRegistrationContext>
+```
+
+Referenced types: [with_child_namespace](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext)
 
 #### `into_registrations`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">into_registrations</a>(self: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;Self&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-pluginregistration\">PluginRegistration</a>&gt;"}} /></pre>
+```rust
+fn into_registrations(self: Box<Self>) -> Vec<PluginRegistration>
+```
+
+Referenced types: [into_registrations](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
 
 #### `extend_registrations`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-pluginregistrationcontext\">extend_registrations</a>(&amp;mut self, registrations: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-pluginregistration\">PluginRegistration</a>&gt;)"}} /></pre>
+```rust
+fn extend_registrations(&mut self, registrations: Vec<PluginRegistration>)
+```
+
+Referenced types: [extend_registrations](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)

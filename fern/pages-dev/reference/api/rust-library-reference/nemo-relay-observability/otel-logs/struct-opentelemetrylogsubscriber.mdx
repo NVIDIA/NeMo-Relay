@@ -21,35 +21,59 @@ OpenTelemetry log-backed Relay event subscriber.
 
 ### `impl OpenTelemetryLogSubscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-opentelemetrylogsubscriber\">OpenTelemetryLogSubscriber</a>"}} /></pre>
+```rust
+impl OpenTelemetryLogSubscriber
+```
+
+Referenced types: [OpenTelemetryLogSubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel_logs/struct-opentelemetrylogsubscriber)
 
 #### `subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn subscriber(&amp;self) -&gt; <a href=\"../host/type-eventsubscriberfn\">EventSubscriberFn</a>"}} /></pre>
+```rust
+pub fn subscriber(&self) -> EventSubscriberFn
+```
+
+Referenced types: [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn)
 
 Return the raw Relay subscriber callback.
 
 #### `runtime_diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn runtime_diagnostics(&amp;self) -&gt; <a href=\"../struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+pub fn runtime_diagnostics(&self) -> ExporterRuntimeDiagnostics
+```
+
+Referenced types: [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay-observability/struct-exporterruntimediagnostics)
 
 Return a bounded snapshot of runtime diagnostics for this subscriber.
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register(&self, name: &str) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Register the subscriber globally.
 
 #### `deregister`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn deregister(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+pub fn deregister(&self, name: &str) -> Result<bool>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Deregister a previously registered subscriber.
 
 #### `shutdown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn shutdown(&amp;self) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn shutdown(&self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Shut down the OTLP logger provider.
 
@@ -57,26 +81,50 @@ Deregister this subscriber before calling shutdown. This waits for the final exp
 
 ### `impl OpenTelemetryLogSubscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-opentelemetrylogsubscriber\">OpenTelemetryLogSubscriber</a>"}} /></pre>
+```rust
+impl OpenTelemetryLogSubscriber
+```
+
+Referenced types: [OpenTelemetryLogSubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel_logs/struct-opentelemetrylogsubscriber)
 
 #### `with_host`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_host(self, host: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../host/trait-observabilityhost\">ObservabilityHost</a>&gt;) -&gt; Self"}} /></pre>
+```rust
+pub fn with_host(self, host: Arc<dyn ObservabilityHost>) -> Self
+```
+
+Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 #### `host_ref`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn host_ref(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../host/trait-observabilityhost\">ObservabilityHost</a>&gt;"}} /></pre>
+```rust
+pub fn host_ref(&self) -> Arc<dyn ObservabilityHost>
+```
+
+Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 ## Trait Implementations
 
 ### `impl Clone for OpenTelemetryLogSubscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-opentelemetrylogsubscriber\">OpenTelemetryLogSubscriber</a>"}} /></pre>
+```rust
+impl Clone for OpenTelemetryLogSubscriber
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OpenTelemetryLogSubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel_logs/struct-opentelemetrylogsubscriber)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-opentelemetrylogsubscriber\">OpenTelemetryLogSubscriber</a>"}} /></pre>
+```rust
+fn clone(&self) -> OpenTelemetryLogSubscriber
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OpenTelemetryLogSubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel_logs/struct-opentelemetrylogsubscriber)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

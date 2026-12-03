@@ -24,35 +24,65 @@ Relay chooses the codecs before interceptors run. Changing the payload does not 
 
 ### `impl LlmExecutionContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-llmexecutioncontext\">LlmExecutionContext</a>"}} /></pre>
+```rust
+impl LlmExecutionContext
+```
+
+Referenced types: [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(\n    request_codec: <a href=\"struct-llmsanitizerequestcontext\">LlmSanitizeRequestContext</a>,\n    response_codec: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-llmsanitizeresponsecontext\">LlmSanitizeResponseContext</a>&gt;,\n) -&gt; <a href=\"struct-llmexecutioncontext\">LlmExecutionContext</a>"}} /></pre>
+```rust
+pub fn new(
+    request_codec: LlmSanitizeRequestContext,
+    response_codec: Option<LlmSanitizeResponseContext>,
+) -> LlmExecutionContext
+```
+
+Referenced types: [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 Construct an execution context from request and optional response codec context.
 
 #### `with_execution_context`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_execution_context(\n    self,\n    context: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../llm/struct-applicationexecutioncontext\">ApplicationExecutionContext</a>&gt;,\n) -&gt; <a href=\"struct-llmexecutioncontext\">LlmExecutionContext</a>"}} /></pre>
+```rust
+pub fn with_execution_context(
+    self,
+    context: Option<ApplicationExecutionContext>,
+) -> LlmExecutionContext
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/llm/struct-applicationexecutioncontext), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 Attach application-owned data for this execution only.
 
 #### `execution_context`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn execution_context(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../llm/struct-applicationexecutioncontext\">ApplicationExecutionContext</a>&gt;"}} /></pre>
+```rust
+pub fn execution_context(&self) -> Option<&ApplicationExecutionContext>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/llm/struct-applicationexecutioncontext)
 
 Caller data. Relay does not add it to events or pass it to nested calls.
 
 #### `request_codec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn request_codec(&amp;self) -&gt; &amp;<a href=\"struct-llmsanitizerequestcontext\">LlmSanitizeRequestContext</a>"}} /></pre>
+```rust
+pub fn request_codec(&self) -> &LlmSanitizeRequestContext
+```
+
+Referenced types: [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext)
 
 Return the request-direction codec identity and revocable capability.
 
 #### `response_codec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn response_codec(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"struct-llmsanitizeresponsecontext\">LlmSanitizeResponseContext</a>&gt;"}} /></pre>
+```rust
+pub fn response_codec(&self) -> Option<&LlmSanitizeResponseContext>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext)
 
 Return the completed-response codec identity and revocable capability.
 
@@ -62,28 +92,56 @@ Streaming execution returns `None` because Relay does not expose a completed-res
 
 ### `impl Clone for LlmExecutionContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-llmexecutioncontext\">LlmExecutionContext</a>"}} /></pre>
+```rust
+impl Clone for LlmExecutionContext
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-llmexecutioncontext\">LlmExecutionContext</a>"}} /></pre>
+```rust
+fn clone(&self) -> LlmExecutionContext
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LlmExecutionContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-llmexecutioncontext\">LlmExecutionContext</a>"}} /></pre>
+```rust
+impl Debug for LlmExecutionContext
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for LlmExecutionContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-llmexecutioncontext\">LlmExecutionContext</a>"}} /></pre>
+```rust
+impl Default for LlmExecutionContext
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-llmexecutioncontext\">LlmExecutionContext</a>"}} /></pre>
+```rust
+fn default() -> LlmExecutionContext
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)

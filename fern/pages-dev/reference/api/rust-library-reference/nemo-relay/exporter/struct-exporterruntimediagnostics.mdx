@@ -10,7 +10,13 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct ExporterRuntimeDiagnostics &#123;\n    pub diagnostics: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-exporterruntimediagnostic\">ExporterRuntimeDiagnostic</a>&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct ExporterRuntimeDiagnostics {
+    pub diagnostics: Vec<ExporterRuntimeDiagnostic>,
+}
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ExporterRuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostic)
 
 Snapshot of runtime diagnostics recorded by an exporter.
 
@@ -22,17 +28,29 @@ Snapshot of runtime diagnostics recorded by an exporter.
 
 ### `impl ExporterRuntimeDiagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+impl ExporterRuntimeDiagnostics
+```
+
+Referenced types: [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 #### `entries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn entries(&amp;self) -&gt; &amp;[<a href=\"struct-exporterruntimediagnostic\">ExporterRuntimeDiagnostic</a>]"}} /></pre>
+```rust
+pub fn entries(&self) -> &[ExporterRuntimeDiagnostic]
+```
+
+Referenced types: [ExporterRuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostic)
 
 Return diagnostics sorted by code.
 
 #### `get`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn get(&amp;self, code: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"struct-exporterruntimediagnostic\">ExporterRuntimeDiagnostic</a>&gt;"}} /></pre>
+```rust
+pub fn get(&self, code: &str) -> Option<&ExporterRuntimeDiagnostic>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExporterRuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostic)
 
 Return diagnostic for `code`, if recorded.
 
@@ -40,48 +58,96 @@ Return diagnostic for `code`, if recorded.
 
 ### `impl Clone for ExporterRuntimeDiagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+impl Clone for ExporterRuntimeDiagnostics
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+fn clone(&self) -> ExporterRuntimeDiagnostics
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ExporterRuntimeDiagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+impl Debug for ExporterRuntimeDiagnostics
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for ExporterRuntimeDiagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+impl Default for ExporterRuntimeDiagnostics
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+fn default() -> ExporterRuntimeDiagnostics
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 ### `impl PartialEq for ExporterRuntimeDiagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+impl PartialEq for ExporterRuntimeDiagnostics
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ExporterRuntimeDiagnostics) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Eq for ExporterRuntimeDiagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+impl Eq for ExporterRuntimeDiagnostics
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 ### `impl StructuralPartialEq for ExporterRuntimeDiagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ExporterRuntimeDiagnostics
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)

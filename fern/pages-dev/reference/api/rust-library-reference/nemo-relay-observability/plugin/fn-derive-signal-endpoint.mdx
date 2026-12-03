@@ -10,4 +10,12 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn derive_signal_endpoint(\n    signal: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    index: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n    trace: &amp;<a href=\"struct-opentelemetryendpointconfig\">OpenTelemetryEndpointConfig</a>,\n) -&gt; Result&lt;<a href=\"struct-opentelemetrysignalendpointconfig\">OpenTelemetrySignalEndpointConfig</a>&gt;"}} /></pre>
+```rust
+pub fn derive_signal_endpoint(
+    signal: &str,
+    index: usize,
+    trace: &OpenTelemetryEndpointConfig,
+) -> Result<OpenTelemetrySignalEndpointConfig>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [OpenTelemetryEndpointConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-opentelemetryendpointconfig), [OpenTelemetrySignalEndpointConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-opentelemetrysignalendpointconfig)

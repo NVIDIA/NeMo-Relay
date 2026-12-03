@@ -11,7 +11,14 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait EditorConfig &#123;\n    // Required method\n    fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>;\n&#125;"}} /></pre>
+```rust
+pub trait EditorConfig {
+    // Required method
+    fn editor_schema() -> &'static EditorSchema;
+}
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 Trait implemented by configuration structs that expose editor metadata.
 
@@ -19,7 +26,11 @@ Trait implemented by configuration structs that expose editor metadata.
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 Returns the static editor schema for this config type.
 
@@ -33,282 +44,562 @@ In older versions of Rust, dyn compatibility was called "object safety", so this
 
 ### `impl EditorConfig for StabilityThresholds`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-adaptive/acg/stability/struct-stabilitythresholds\">StabilityThresholds</a>"}} /></pre>
+```rust
+impl EditorConfig for StabilityThresholds
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [StabilityThresholds](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilitythresholds)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for AcgComponentConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-adaptive/config/struct-acgcomponentconfig\">AcgComponentConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for AcgComponentConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [AcgComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-acgcomponentconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for AdaptiveConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-adaptive/config/struct-adaptiveconfig\">AdaptiveConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for AdaptiveConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for AdaptiveHintsComponentConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-adaptive/config/struct-adaptivehintscomponentconfig\">AdaptiveHintsComponentConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for AdaptiveHintsComponentConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [AdaptiveHintsComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptivehintscomponentconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for BackendSpec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-adaptive/config/struct-backendspec\">BackendSpec</a>"}} /></pre>
+```rust
+impl EditorConfig for BackendSpec
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [BackendSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-backendspec)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for StateConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-adaptive/config/struct-stateconfig\">StateConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for StateConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [StateConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-stateconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for TelemetryComponentConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-adaptive/config/struct-telemetrycomponentconfig\">TelemetryComponentConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for TelemetryComponentConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [TelemetryComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-telemetrycomponentconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for ToolParallelismComponentConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-adaptive/config/struct-toolparallelismcomponentconfig\">ToolParallelismComponentConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ToolParallelismComponentConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ToolParallelismComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-toolparallelismcomponentconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for AtifSectionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-atifsectionconfig\">AtifSectionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for AtifSectionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [AtifSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifsectionconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for AtofFileSinkSectionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-atoffilesinksectionconfig\">AtofFileSinkSectionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for AtofFileSinkSectionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [AtofFileSinkSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atoffilesinksectionconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for AtofSectionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-atofsectionconfig\">AtofSectionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for AtofSectionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [AtofSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atofsectionconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for AtofStreamSinkSectionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-atofstreamsinksectionconfig\">AtofStreamSinkSectionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for AtofStreamSinkSectionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [AtofStreamSinkSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atofstreamsinksectionconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for HttpStorageConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-httpstorageconfig\">HttpStorageConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for HttpStorageConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [HttpStorageConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-httpstorageconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for ObservabilityConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-observabilityconfig\">ObservabilityConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ObservabilityConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ObservabilityConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-observabilityconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for OpenTelemetryEndpointConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-opentelemetryendpointconfig\">OpenTelemetryEndpointConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for OpenTelemetryEndpointConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [OpenTelemetryEndpointConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-opentelemetryendpointconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for OpenTelemetryFileSinkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-opentelemetryfilesinkconfig\">OpenTelemetryFileSinkConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for OpenTelemetryFileSinkConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-opentelemetryfilesinkconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for OpenTelemetryLogSectionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-opentelemetrylogsectionconfig\">OpenTelemetryLogSectionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for OpenTelemetryLogSectionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [OpenTelemetryLogSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-opentelemetrylogsectionconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for OpenTelemetryMetricSectionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-opentelemetrymetricsectionconfig\">OpenTelemetryMetricSectionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for OpenTelemetryMetricSectionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [OpenTelemetryMetricSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-opentelemetrymetricsectionconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for OpenTelemetrySectionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-opentelemetrysectionconfig\">OpenTelemetrySectionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for OpenTelemetrySectionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [OpenTelemetrySectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-opentelemetrysectionconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for OpenTelemetrySignalEndpointConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-opentelemetrysignalendpointconfig\">OpenTelemetrySignalEndpointConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for OpenTelemetrySignalEndpointConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [OpenTelemetrySignalEndpointConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-opentelemetrysignalendpointconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for S3StorageConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-observability/plugin/struct-s3storageconfig\">S3StorageConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for S3StorageConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [S3StorageConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-s3storageconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for BuiltinBackendConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-pii-redaction/component/struct-builtinbackendconfig\">BuiltinBackendConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for BuiltinBackendConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [BuiltinBackendConfig](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/struct-builtinbackendconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for DocumentTarget`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-pii-redaction/component/struct-documenttarget\">DocumentTarget</a>"}} /></pre>
+```rust
+impl EditorConfig for DocumentTarget
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [DocumentTarget](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/struct-documenttarget)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for LocalBackendConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-pii-redaction/component/struct-localbackendconfig\">LocalBackendConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for LocalBackendConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [LocalBackendConfig](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/struct-localbackendconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for PiiRedactionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-pii-redaction/component/struct-piiredactionconfig\">PiiRedactionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for PiiRedactionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [PiiRedactionConfig](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/struct-piiredactionconfig)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ### `impl EditorConfig for PiiRedactionProfile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../../nemo-relay-pii-redaction/component/struct-piiredactionprofile\">PiiRedactionProfile</a>"}} /></pre>
+```rust
+impl EditorConfig for PiiRedactionProfile
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [PiiRedactionProfile](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/struct-piiredactionprofile)
 
 #### `editor_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn editor_schema() -&gt; &amp;'static <a href=\"struct-editorschema\">EditorSchema</a>"}} /></pre>
+```rust
+fn editor_schema() -> &'static EditorSchema
+```
+
+Referenced types: [EditorSchema](/reference/api/rust-library-reference/nemo-relay/config_editor/struct-editorschema)
 
 ## Implementors
 
 ### `impl EditorConfig for OpenTelemetryTlsConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../exporter/struct-opentelemetrytlsconfig\">OpenTelemetryTlsConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for OpenTelemetryTlsConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [OpenTelemetryTlsConfig](/reference/api/rust-library-reference/nemo-relay/exporter/struct-opentelemetrytlsconfig)
 
 ### `impl EditorConfig for ConfigPolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../plugin/struct-configpolicy\">ConfigPolicy</a>"}} /></pre>
+```rust
+impl EditorConfig for ConfigPolicy
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configpolicy)
 
 ### `impl EditorConfig for ResourceMemoryInspectionConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcememoryinspectionconfig\">ResourceMemoryInspectionConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMemoryInspectionConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMemoryInspectionConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcememoryinspectionconfig)
 
 ### `impl EditorConfig for ResourceMetricsConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsconfig\">ResourceMetricsConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsconfig)
 
 ### `impl EditorConfig for ResourceMetricsCpuConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricscpuconfig\">ResourceMetricsCpuConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsCpuConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricscpuconfig)
 
 ### `impl EditorConfig for ResourceMetricsCpuUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricscpuunits\">ResourceMetricsCpuUnits</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsCpuUnits
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsCpuUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricscpuunits)
 
 ### `impl EditorConfig for ResourceMetricsDiskConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsdiskconfig\">ResourceMetricsDiskConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsDiskConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsDiskConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsdiskconfig)
 
 ### `impl EditorConfig for ResourceMetricsDiskUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsdiskunits\">ResourceMetricsDiskUnits</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsDiskUnits
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsDiskUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsdiskunits)
 
 ### `impl EditorConfig for ResourceMetricsGpuConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsgpuconfig\">ResourceMetricsGpuConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsGpuConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsGpuConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsgpuconfig)
 
 ### `impl EditorConfig for ResourceMetricsGpuUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsgpuunits\">ResourceMetricsGpuUnits</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsGpuUnits
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsGpuUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsgpuunits)
 
 ### `impl EditorConfig for ResourceMetricsMemoryConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsmemoryconfig\">ResourceMetricsMemoryConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsMemoryConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsMemoryConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsmemoryconfig)
 
 ### `impl EditorConfig for ResourceMetricsMemoryUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsmemoryunits\">ResourceMetricsMemoryUnits</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsMemoryUnits
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsMemoryUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsmemoryunits)
 
 ### `impl EditorConfig for ResourceMetricsNetworkConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsnetworkconfig\">ResourceMetricsNetworkConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsNetworkConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsNetworkConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsnetworkconfig)
 
 ### `impl EditorConfig for ResourceMetricsNetworkTrafficUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsnetworktrafficunits\">ResourceMetricsNetworkTrafficUnits</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsNetworkTrafficUnits
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsNetworkTrafficUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsnetworktrafficunits)
 
 ### `impl EditorConfig for ResourceMetricsNetworkUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsnetworkunits\">ResourceMetricsNetworkUnits</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsNetworkUnits
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsNetworkUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsnetworkunits)
 
 ### `impl EditorConfig for ResourceMetricsPollingConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricspollingconfig\">ResourceMetricsPollingConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsPollingConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsPollingConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricspollingconfig)
 
 ### `impl EditorConfig for ResourceMetricsProcessConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsprocessconfig\">ResourceMetricsProcessConfig</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsProcessConfig
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsProcessConfig](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsprocessconfig)
 
 ### `impl EditorConfig for ResourceMetricsUnits`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-editorconfig\">EditorConfig</a> for <a href=\"../resource_metrics/struct-resourcemetricsunits\">ResourceMetricsUnits</a>"}} /></pre>
+```rust
+impl EditorConfig for ResourceMetricsUnits
+```
+
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay/config_editor/trait-editorconfig), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemetricsunits)

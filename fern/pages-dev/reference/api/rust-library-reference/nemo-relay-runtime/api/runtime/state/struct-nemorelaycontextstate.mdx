@@ -10,7 +10,19 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct NemoRelayContextState &#123;\n    pub event_metadata_injectors: <a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-eventmetadatainjectorfn\">EventMetadataInjectorFn</a>&gt;&gt;,\n    pub mark_sanitize_guardrails: <a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-eventsanitizefn\">EventSanitizeFn</a>&gt;&gt;,\n    pub scope_sanitize_start_guardrails: <a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-eventsanitizefn\">EventSanitizeFn</a>&gt;&gt;,\n    pub scope_sanitize_end_guardrails: <a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-eventsanitizefn\">EventSanitizeFn</a>&gt;&gt;,\n    pub event_subscribers: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"../type-eventsubscriberfn\">EventSubscriberFn</a>&gt;,\n    pub observability_full_payloads_enabled: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n    /* private fields */\n&#125;"}} /></pre>
+```rust
+pub struct NemoRelayContextState {
+    pub event_metadata_injectors: SortedRegistry<RegistryRecord<EventMetadataInjectorFn>>,
+    pub mark_sanitize_guardrails: SortedRegistry<RegistryRecord<EventSanitizeFn>>,
+    pub scope_sanitize_start_guardrails: SortedRegistry<RegistryRecord<EventSanitizeFn>>,
+    pub scope_sanitize_end_guardrails: SortedRegistry<RegistryRecord<EventSanitizeFn>>,
+    pub event_subscribers: HashMap<String, EventSubscriberFn>,
+    pub observability_full_payloads_enabled: bool,
+    /* private fields */
+}
+```
+
+Referenced types: [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [EventMetadataInjectorFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-eventmetadatainjectorfn), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-eventsanitizefn), [HashMap](https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-eventsubscriberfn), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Process-global runtime state backing middleware and event emission.
 
@@ -46,11 +58,17 @@ Whether LLM start events retain complete sanitized request payloads.
 
 ### `impl NemoRelayContextState`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-nemorelaycontextstate\">NemoRelayContextState</a>"}} /></pre>
+```rust
+impl NemoRelayContextState
+```
+
+Referenced types: [NemoRelayContextState](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/state/struct-nemorelaycontextstate)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Create an empty runtime state with no registered middleware.
 
@@ -60,7 +78,15 @@ A [`NemoRelayContextState`](/reference/api/rust-library-reference/nemo-relay-run
 
 #### `set_extension`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn set_extension&lt;T: <a href=\"https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html\">Any</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a>&gt;(\n    &amp;mut self,\n    key: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    value: T,\n)"}} /></pre>
+```rust
+pub fn set_extension<T: Any + Send + Sync>(
+    &mut self,
+    key: impl Into<String>,
+    value: T,
+)
+```
+
+Referenced types: [Any](https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Store an arbitrary runtime extension under `key`.
 
@@ -73,7 +99,11 @@ Extensions let bindings or integrations attach shared state to the process-globa
 
 #### `get_extension`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn get_extension&lt;T: <a href=\"https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html\">Any</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a>&gt;(&amp;self, key: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;T</a>&gt;"}} /></pre>
+```rust
+pub fn get_extension<T: Any + Send + Sync>(&self, key: &str) -> Option<&T>
+```
+
+Referenced types: [Any](https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [&amp;T](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 Borrow a typed runtime extension by key.
 
@@ -87,7 +117,14 @@ Borrow a typed runtime extension by key.
 
 #### `get_extension_mut`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn get_extension_mut&lt;T: <a href=\"https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html\">Any</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a>&gt;(\n    &amp;mut self,\n    key: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut T</a>&gt;"}} /></pre>
+```rust
+pub fn get_extension_mut<T: Any + Send + Sync>(
+    &mut self,
+    key: &str,
+) -> Option<&mut T>
+```
+
+Referenced types: [Any](https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [&amp;mut T](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 Mutably borrow a typed runtime extension by key.
 
@@ -101,7 +138,11 @@ Mutably borrow a typed runtime extension by key.
 
 #### `remove_extension`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn remove_extension(&amp;mut self, key: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn remove_extension(&mut self, key: &str) -> bool
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Remove a runtime extension by key.
 
@@ -115,7 +156,14 @@ Remove a runtime extension by key.
 
 #### `collect_event_subscribers`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn collect_event_subscribers(\n    &amp;self,\n    scope_local_subscribers: &amp;[<a href=\"../type-eventsubscriberfn\">EventSubscriberFn</a>],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../type-eventsubscriberfn\">EventSubscriberFn</a>&gt;"}} /></pre>
+```rust
+pub fn collect_event_subscribers(
+    &self,
+    scope_local_subscribers: &[EventSubscriberFn],
+) -> Vec<EventSubscriberFn>
+```
+
+Referenced types: [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-eventsubscriberfn), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Combine global and scope-local subscribers into one delivery list.
 
@@ -129,7 +177,11 @@ A vector containing all global subscribers followed by the provided scope-local 
 
 #### `create_event`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn create_event(&amp;self, params: <a href=\"../../event/struct-markevent\">MarkEvent</a>) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn create_event(&self, params: MarkEvent) -> Event
+```
+
+Referenced types: [MarkEvent](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-markevent), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build a standalone mark event.
 
@@ -143,7 +195,14 @@ A mark [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/api/ev
 
 #### `create_scope_handle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn create_scope_handle(\n    &amp;self,\n    params: <a href=\"../../scope/struct-createscopehandleparams\">CreateScopeHandleParams</a>&lt;'_&gt;,\n) -&gt; <a href=\"../../scope/struct-scopehandle\">ScopeHandle</a>"}} /></pre>
+```rust
+pub fn create_scope_handle(
+    &self,
+    params: CreateScopeHandleParams<'_>,
+) -> ScopeHandle
+```
+
+Referenced types: [CreateScopeHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-createscopehandleparams), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle)
 
 Create a new scope handle.
 
@@ -163,7 +222,15 @@ A new [`ScopeHandle`](/reference/api/rust-library-reference/nemo-relay-runtime/a
 
 #### `build_scope_start_event`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn build_scope_start_event(\n    &amp;self,\n    handle: &amp;<a href=\"../../scope/struct-scopehandle\">ScopeHandle</a>,\n    data: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn build_scope_start_event(
+    &self,
+    handle: &ScopeHandle,
+    data: Option<Json>,
+) -> Event
+```
+
+Referenced types: [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build a scope-start event from a handle.
 
@@ -178,7 +245,16 @@ A scope-start [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime
 
 #### `end_scope_handle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn end_scope_handle(\n    &amp;self,\n    handle: &amp;<a href=\"../../scope/struct-scopehandle\">ScopeHandle</a>,\n    data: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n    metadata: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn end_scope_handle(
+    &self,
+    handle: &ScopeHandle,
+    data: Option<Json>,
+    metadata: Option<Json>,
+) -> Event
+```
+
+Referenced types: [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build a scope-end event from a handle.
 
@@ -194,7 +270,11 @@ A scope-end [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/a
 
 #### `build_scope_end_event`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn build_scope_end_event(&amp;self, params: <a href=\"../../scope/struct-endscopehandleparams\">EndScopeHandleParams</a>&lt;'_&gt;) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn build_scope_end_event(&self, params: EndScopeHandleParams<'_>) -> Event
+```
+
+Referenced types: [EndScopeHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-endscopehandleparams), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build a scope-end event from builder parameters.
 
@@ -210,7 +290,14 @@ A scope-end [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/a
 
 #### `create_tool_handle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn create_tool_handle(\n    &amp;self,\n    params: <a href=\"../../tool/struct-createtoolhandleparams\">CreateToolHandleParams</a>&lt;'_&gt;,\n) -&gt; <a href=\"../../tool/struct-toolhandle\">ToolHandle</a>"}} /></pre>
+```rust
+pub fn create_tool_handle(
+    &self,
+    params: CreateToolHandleParams<'_>,
+) -> ToolHandle
+```
+
+Referenced types: [CreateToolHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-createtoolhandleparams), [ToolHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-toolhandle)
 
 Create a new tool handle.
 
@@ -230,7 +317,15 @@ A new [`ToolHandle`](/reference/api/rust-library-reference/nemo-relay-runtime/ap
 
 #### `build_tool_start_event`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn build_tool_start_event(\n    &amp;self,\n    handle: &amp;<a href=\"../../tool/struct-toolhandle\">ToolHandle</a>,\n    data: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn build_tool_start_event(
+    &self,
+    handle: &ToolHandle,
+    data: Option<Json>,
+) -> Event
+```
+
+Referenced types: [ToolHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-toolhandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build a tool-start event from a handle.
 
@@ -245,7 +340,16 @@ A tool-start [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/
 
 #### `end_tool_handle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn end_tool_handle(\n    &amp;self,\n    handle: &amp;<a href=\"../../tool/struct-toolhandle\">ToolHandle</a>,\n    data: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n    metadata: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn end_tool_handle(
+    &self,
+    handle: &ToolHandle,
+    data: Option<Json>,
+    metadata: Option<Json>,
+) -> Event
+```
+
+Referenced types: [ToolHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-toolhandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build a tool-end event from a handle and optional overrides.
 
@@ -261,7 +365,11 @@ A tool-end [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/ap
 
 #### `build_tool_end_event`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn build_tool_end_event(&amp;self, params: <a href=\"../../tool/struct-endtoolhandleparams\">EndToolHandleParams</a>&lt;'_&gt;) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn build_tool_end_event(&self, params: EndToolHandleParams<'_>) -> Event
+```
+
+Referenced types: [EndToolHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-endtoolhandleparams), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build a tool-end event from builder parameters.
 
@@ -277,7 +385,11 @@ A tool-end [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/ap
 
 #### `create_llm_handle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn create_llm_handle(&amp;self, params: <a href=\"../../llm/struct-createllmhandleparams\">CreateLlmHandleParams</a>&lt;'_&gt;) -&gt; <a href=\"../../llm/struct-llmhandle\">LlmHandle</a>"}} /></pre>
+```rust
+pub fn create_llm_handle(&self, params: CreateLlmHandleParams<'_>) -> LlmHandle
+```
+
+Referenced types: [CreateLlmHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-createllmhandleparams), [LlmHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmhandle)
 
 Create a new LLM handle.
 
@@ -297,7 +409,16 @@ A new [`LlmHandle`](/reference/api/rust-library-reference/nemo-relay-runtime/api
 
 #### `build_llm_start_event`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn build_llm_start_event(\n    &amp;self,\n    handle: &amp;<a href=\"../../llm/struct-llmhandle\">LlmHandle</a>,\n    data: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n    annotated_request: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;<a href=\"../../../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;&gt;,\n) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn build_llm_start_event(
+    &self,
+    handle: &LlmHandle,
+    data: Option<Json>,
+    annotated_request: Option<Arc<AnnotatedLlmRequest>>,
+) -> Event
+```
+
+Referenced types: [LlmHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmhandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build an LLM-start event from a handle.
 
@@ -313,7 +434,17 @@ An LLM-start [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/
 
 #### `end_llm_handle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn end_llm_handle(\n    &amp;self,\n    handle: &amp;<a href=\"../../llm/struct-llmhandle\">LlmHandle</a>,\n    data: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n    metadata: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;,\n    annotated_response: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;<a href=\"../../../../nemo-relay-types/codec/response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;&gt;,\n) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn end_llm_handle(
+    &self,
+    handle: &LlmHandle,
+    data: Option<Json>,
+    metadata: Option<Json>,
+    annotated_response: Option<Arc<AnnotatedLlmResponse>>,
+) -> Event
+```
+
+Referenced types: [LlmHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmhandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build an LLM-end event from a handle and optional overrides.
 
@@ -330,7 +461,11 @@ An LLM-end [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/ap
 
 #### `build_llm_end_event`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn build_llm_end_event(&amp;self, params: <a href=\"../../llm/struct-endllmhandleparams\">EndLlmHandleParams</a>&lt;'_&gt;) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub fn build_llm_end_event(&self, params: EndLlmHandleParams<'_>) -> Event
+```
+
+Referenced types: [EndLlmHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-endllmhandleparams), [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event)
 
 Build an LLM-end event from builder parameters.
 
@@ -346,19 +481,41 @@ An LLM-end [`Event`](/reference/api/rust-library-reference/nemo-relay-runtime/ap
 
 #### `event_sanitize_entries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn event_sanitize_entries(\n    global: &amp;<a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-eventsanitizefn\">EventSanitizeFn</a>&gt;&gt;,\n    scope_locals: &amp;[&amp;<a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-eventsanitizefn\">EventSanitizeFn</a>&gt;&gt;],\n    kind: <a href=\"../../registry/enum-runtimeregistrationkind\">RuntimeRegistrationKind</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-eventsanitizefn\">EventSanitizeFn</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn event_sanitize_entries(
+    global: &SortedRegistry<RegistryRecord<EventSanitizeFn>>,
+    scope_locals: &[&SortedRegistry<RegistryRecord<EventSanitizeFn>>],
+    kind: RuntimeRegistrationKind,
+) -> Vec<RegistryRecord<EventSanitizeFn>>
+```
+
+Referenced types: [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-eventsanitizefn), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/enum-runtimeregistrationkind), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Snapshot event sanitizer entries in priority order.
 
 #### `event_sanitize_snapshot_chain`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn event_sanitize_snapshot_chain(\n    event: <a href=\"../../event/enum-event\">Event</a>,\n    entries: &amp;[<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-eventsanitizefn\">EventSanitizeFn</a>&gt;],\n) -&gt; <a href=\"../../event/enum-event\">Event</a>"}} /></pre>
+```rust
+pub async fn event_sanitize_snapshot_chain(
+    event: Event,
+    entries: &[RegistryRecord<EventSanitizeFn>],
+) -> Event
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-event), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-eventsanitizefn)
 
 Apply an event sanitizer snapshot to the mutable observability fields.
 
 #### `tool_sanitize_request_entries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn tool_sanitize_request_entries(\n    &amp;self,\n    scope_locals: &amp;[&amp;<a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-toolsanitizefn\">ToolSanitizeFn</a>&gt;&gt;],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-toolsanitizefn\">ToolSanitizeFn</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn tool_sanitize_request_entries(
+    &self,
+    scope_locals: &[&SortedRegistry<RegistryRecord<ToolSanitizeFn>>],
+) -> Vec<RegistryRecord<ToolSanitizeFn>>
+```
+
+Referenced types: [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-toolsanitizefn), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Snapshot tool request sanitizers in priority order.
 
@@ -372,7 +529,15 @@ Named sanitizer snapshots that can be evaluated after registry locks are release
 
 #### `tool_sanitize_request_snapshot_chain`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn tool_sanitize_request_snapshot_chain(\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    args: <a href=\"../../../json/type-json\">Json</a>,\n    entries: &amp;[<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-toolsanitizefn\">ToolSanitizeFn</a>&gt;],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;"}} /></pre>
+```rust
+pub async fn tool_sanitize_request_snapshot_chain(
+    name: &str,
+    args: Json,
+    entries: &[RegistryRecord<ToolSanitizeFn>],
+) -> Option<Json>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-toolsanitizefn), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Run a snapshot of tool request sanitizers in priority order.
 
@@ -388,7 +553,14 @@ The sanitized JSON payload after every provided guardrail has run, or `None` whe
 
 #### `tool_sanitize_response_entries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn tool_sanitize_response_entries(\n    &amp;self,\n    scope_locals: &amp;[&amp;<a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-toolsanitizefn\">ToolSanitizeFn</a>&gt;&gt;],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-toolsanitizefn\">ToolSanitizeFn</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn tool_sanitize_response_entries(
+    &self,
+    scope_locals: &[&SortedRegistry<RegistryRecord<ToolSanitizeFn>>],
+) -> Vec<RegistryRecord<ToolSanitizeFn>>
+```
+
+Referenced types: [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-toolsanitizefn), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Snapshot tool response sanitizers in priority order.
 
@@ -402,7 +574,15 @@ Named sanitizer snapshots that can be evaluated after registry locks are release
 
 #### `tool_sanitize_response_snapshot_chain`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn tool_sanitize_response_snapshot_chain(\n    name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    result: <a href=\"../../../json/type-json\">Json</a>,\n    entries: &amp;[<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-toolsanitizefn\">ToolSanitizeFn</a>&gt;],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;"}} /></pre>
+```rust
+pub async fn tool_sanitize_response_snapshot_chain(
+    name: &str,
+    result: Json,
+    entries: &[RegistryRecord<ToolSanitizeFn>],
+) -> Option<Json>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-toolsanitizefn), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Run a snapshot of tool response sanitizers in priority order.
 
@@ -418,7 +598,14 @@ The sanitized JSON payload after every provided guardrail has run, or `None` whe
 
 #### `llm_sanitize_request_entries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn llm_sanitize_request_entries(\n    &amp;self,\n    scope_locals: &amp;[&amp;<a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-llmsanitizerequestfn\">LlmSanitizeRequestFn</a>&gt;&gt;],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-llmsanitizerequestfn\">LlmSanitizeRequestFn</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn llm_sanitize_request_entries(
+    &self,
+    scope_locals: &[&SortedRegistry<RegistryRecord<LlmSanitizeRequestFn>>],
+) -> Vec<RegistryRecord<LlmSanitizeRequestFn>>
+```
+
+Referenced types: [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [LlmSanitizeRequestFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-llmsanitizerequestfn), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Snapshot LLM request sanitizers in priority order.
 
@@ -432,7 +619,15 @@ Named sanitizer snapshots that can be evaluated after registry locks are release
 
 #### `llm_sanitize_request_snapshot_chain`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn llm_sanitize_request_snapshot_chain(\n    request: <a href=\"../../llm/struct-llmrequest\">LlmRequest</a>,\n    context: <a href=\"../struct-llmsanitizerequestcontext\">LlmSanitizeRequestContext</a>,\n    entries: &amp;[<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-llmsanitizerequestfn\">LlmSanitizeRequestFn</a>&gt;],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../llm/struct-llmrequest\">LlmRequest</a>&gt;"}} /></pre>
+```rust
+pub async fn llm_sanitize_request_snapshot_chain(
+    request: LlmRequest,
+    context: LlmSanitizeRequestContext,
+    entries: &[RegistryRecord<LlmSanitizeRequestFn>],
+) -> Option<LlmRequest>
+```
+
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmsanitizerequestcontext), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [LlmSanitizeRequestFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-llmsanitizerequestfn), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Run a snapshot of LLM request sanitizers in priority order.
 
@@ -447,7 +642,14 @@ The sanitized [`LlmRequest`](/reference/api/rust-library-reference/nemo-relay-ru
 
 #### `llm_sanitize_response_entries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn llm_sanitize_response_entries(\n    &amp;self,\n    scope_locals: &amp;[&amp;<a href=\"../../../registry/struct-sortedregistry\">SortedRegistry</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-llmsanitizeresponsefn\">LlmSanitizeResponseFn</a>&gt;&gt;],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-llmsanitizeresponsefn\">LlmSanitizeResponseFn</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn llm_sanitize_response_entries(
+    &self,
+    scope_locals: &[&SortedRegistry<RegistryRecord<LlmSanitizeResponseFn>>],
+) -> Vec<RegistryRecord<LlmSanitizeResponseFn>>
+```
+
+Referenced types: [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [LlmSanitizeResponseFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-llmsanitizeresponsefn), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Snapshot LLM response sanitizers in priority order.
 
@@ -461,7 +663,15 @@ Named sanitizer snapshots that can be evaluated after registry locks are release
 
 #### `llm_sanitize_response_snapshot_chain`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn llm_sanitize_response_snapshot_chain(\n    response: <a href=\"../../../json/type-json\">Json</a>,\n    context: <a href=\"../struct-llmsanitizeresponsecontext\">LlmSanitizeResponseContext</a>,\n    entries: &amp;[<a href=\"../../registry/struct-registryrecord\">RegistryRecord</a>&lt;<a href=\"../type-llmsanitizeresponsefn\">LlmSanitizeResponseFn</a>&gt;],\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../../json/type-json\">Json</a>&gt;"}} /></pre>
+```rust
+pub async fn llm_sanitize_response_snapshot_chain(
+    response: Json,
+    context: LlmSanitizeResponseContext,
+    entries: &[RegistryRecord<LlmSanitizeResponseFn>],
+) -> Option<Json>
+```
+
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmsanitizeresponsecontext), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord), [LlmSanitizeResponseFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-llmsanitizeresponsefn), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Run a snapshot of LLM response sanitizers in priority order.
 
@@ -478,8 +688,16 @@ The sanitized response payload after every provided guardrail has run, or `None`
 
 ### `impl Default for NemoRelayContextState`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-nemorelaycontextstate\">NemoRelayContextState</a>"}} /></pre>
+```rust
+impl Default for NemoRelayContextState
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [NemoRelayContextState](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/state/struct-nemorelaycontextstate)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)

@@ -10,7 +10,19 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct Observation&lt;'a&gt; &#123;\n    pub detail: <a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'a&gt;,\n    pub count: <a href=\"https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html\">NonZero</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>&gt;,\n    pub severity: <a href=\"enum-diagnosticseverity\">DiagnosticSeverity</a>,\n    pub outcome: <a href=\"enum-diagnosticoutcome\">DiagnosticOutcome</a>,\n    pub correlation: <a href=\"struct-diagnosticcorrelation\">DiagnosticCorrelation</a>&lt;'a&gt;,\n    pub context: <a href=\"struct-pluginobservationcontext\">PluginObservationContext</a>,\n    /* private fields */\n&#125;"}} /></pre>
+```rust
+pub struct Observation<'a> {
+    pub detail: DiagnosticDetailRef<'a>,
+    pub count: NonZero<u64>,
+    pub severity: DiagnosticSeverity,
+    pub outcome: DiagnosticOutcome,
+    pub correlation: DiagnosticCorrelation<'a>,
+    pub context: PluginObservationContext,
+    /* private fields */
+}
+```
+
+Referenced types: [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticdetailref), [NonZero](https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [DiagnosticSeverity](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticseverity), [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticoutcome), [DiagnosticCorrelation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcorrelation), [PluginObservationContext](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginobservationcontext)
 
 One observation. Its count is a positive input delta, never a cumulative total.
 
@@ -52,11 +64,23 @@ Plugin execution and phase names, validated before fixed-size core retention.
 
 ### `impl<'a> Observation<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Observation<'a>
+```
+
+Referenced types: [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(\n    classification: <a href=\"struct-classification\">Classification</a>,\n    detail: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'a&gt;&gt;,\n    count: <a href=\"https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html\">NonZero</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>&gt;,\n) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn new(
+    classification: Classification,
+    detail: impl Into<DiagnosticDetailRef<'a>>,
+    count: NonZero<u64>,
+) -> Observation<'a>
+```
+
+Referenced types: [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticdetailref), [NonZero](https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Author built-in evidence with severity/outcome defaults from its code.
 
@@ -64,7 +88,17 @@ The type guarantees a positive count; recording validates the reservation. Const
 
 #### `extension`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn extension(\n    handle: <a href=\"struct-extensionhandle\">ExtensionHandle</a>,\n    class: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;,\n    outcome: <a href=\"enum-diagnosticoutcome\">DiagnosticOutcome</a>,\n    detail: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'a&gt;&gt;,\n    count: <a href=\"https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html\">NonZero</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>&gt;,\n) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn extension(
+    handle: ExtensionHandle,
+    class: Option<FailureClass>,
+    outcome: DiagnosticOutcome,
+    detail: impl Into<DiagnosticDetailRef<'a>>,
+    count: NonZero<u64>,
+) -> Observation<'a>
+```
+
+Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-failureclass), [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticoutcome), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticdetailref), [NonZero](https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Author evidence using an admitted extension handle and supported cause.
 
@@ -72,43 +106,88 @@ Recording validates ownership, descriptor generation, and class. A stale handle 
 
 #### `extension_with_class`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn extension_with_class(\n    handle: <a href=\"struct-extensionhandle\">ExtensionHandle</a>,\n    class: <a href=\"struct-extensionclasshandle\">ExtensionClassHandle</a>,\n    detail: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'a&gt;&gt;,\n    count: <a href=\"https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html\">NonZero</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>&gt;,\n) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn extension_with_class(
+    handle: ExtensionHandle,
+    class: ExtensionClassHandle,
+    detail: impl Into<DiagnosticDetailRef<'a>>,
+    count: NonZero<u64>,
+) -> Observation<'a>
+```
+
+Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle), [ExtensionClassHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionclasshandle), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticdetailref), [NonZero](https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Author an extension failure with its own admitted immutable cause name. Handles from another code/registration or expired metadata are rejected.
 
 #### `classification_overflow`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn classification_overflow(\n    outcome: <a href=\"enum-diagnosticoutcome\">DiagnosticOutcome</a>,\n    count: <a href=\"https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html\">NonZero</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>&gt;,\n) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn classification_overflow(
+    outcome: DiagnosticOutcome,
+    count: NonZero<u64>,
+) -> Observation<'a>
+```
+
+Referenced types: [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticoutcome), [NonZero](https://doc.rust-lang.org/1.96.1/core/num/nonzero/struct.NonZero.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Explicit summary-only admission when extension vocabulary could not fit. This is not a way to reinterpret an invalid or undeclared code.
 
 #### `with_remote_origin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_remote_origin(\n    self,\n    origin: <a href=\"struct-remotediagnosticorigin\">RemoteDiagnosticOrigin</a>,\n) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn with_remote_origin(
+    self,
+    origin: RemoteDiagnosticOrigin,
+) -> Observation<'a>
+```
+
+Referenced types: [RemoteDiagnosticOrigin](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-remotediagnosticorigin), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Associate an authenticated remote producer. The transport must validate the remote identity before attaching it to an observation.
 
 #### `with_plugin_context`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_plugin_context(\n    self,\n    context: <a href=\"struct-pluginobservationcontext\">PluginObservationContext</a>,\n) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn with_plugin_context(
+    self,
+    context: PluginObservationContext,
+) -> Observation<'a>
+```
+
+Referenced types: [PluginObservationContext](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginobservationcontext), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Attach known plugin execution and lifecycle facts without another series.
 
 #### `with_outcome`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_outcome(self, outcome: <a href=\"enum-diagnosticoutcome\">DiagnosticOutcome</a>) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn with_outcome(self, outcome: DiagnosticOutcome) -> Observation<'a>
+```
+
+Referenced types: [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticoutcome), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Set the observed outcome without changing classification or health policy.
 
 #### `with_severity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_severity(self, severity: <a href=\"enum-diagnosticseverity\">DiagnosticSeverity</a>) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn with_severity(self, severity: DiagnosticSeverity) -> Observation<'a>
+```
+
+Referenced types: [DiagnosticSeverity](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticseverity), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Set output severity independently of operation outcome and cause.
 
 #### `with_correlation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_correlation(\n    self,\n    correlation: <a href=\"struct-diagnosticcorrelation\">DiagnosticCorrelation</a>&lt;'a&gt;,\n) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn with_correlation(
+    self,
+    correlation: DiagnosticCorrelation<'a>,
+) -> Observation<'a>
+```
+
+Referenced types: [DiagnosticCorrelation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcorrelation), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 Attach safe borrowed correlation to be capped outside aggregate keys.
 
@@ -116,20 +195,40 @@ Attach safe borrowed correlation to be capped outside aggregate keys.
 
 ### `impl<'a> Clone for Observation<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Clone for Observation<'a>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+fn clone(&self) -> Observation<'a>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Debug for Observation<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-observation\">Observation</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Debug for Observation<'a>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Observation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-observation)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)

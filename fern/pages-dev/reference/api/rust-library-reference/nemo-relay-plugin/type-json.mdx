@@ -10,19 +10,36 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub type Json = <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>;"}} /></pre>
+```rust
+pub type Json = Value;
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Type alias for [`serde_json::Value`](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), used as the universal JSON representation throughout NeMo Relay APIs.
 
 ## Aliased Type
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Json &#123;\n    Null,\n    Bool(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>),\n    Number(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/number/struct.Number.html\">Number</a>),\n    String(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    Array(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;),\n    Object(<a href=\"struct-map\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;),\n&#125;"}} /></pre>
+```rust
+pub enum Json {
+    Null,
+    Bool(bool),
+    Number(Number),
+    String(String),
+    Array(Vec<Value>),
+    Object(Map<String, Value>),
+}
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Number](https://docs.rs/serde_json/1.0.149/serde_json/number/struct.Number.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin/struct-map)
 
 ## Variants
 
 ### `Null`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Null"}} /></pre>
+```rust
+Null
+```
 
 Represents a JSON null value.
 
@@ -32,7 +49,11 @@ let v = json!(null);
 
 ### `Bool(bool)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Bool(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>)"}} /></pre>
+```rust
+Bool(bool)
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Represents a JSON boolean.
 
@@ -42,7 +63,11 @@ let v = json!(true);
 
 ### `Number(Number)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Number(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/number/struct.Number.html\">Number</a>)"}} /></pre>
+```rust
+Number(Number)
+```
+
+Referenced types: [Number](https://docs.rs/serde_json/1.0.149/serde_json/number/struct.Number.html)
 
 Represents a JSON number, whether integer or floating point.
 
@@ -52,7 +77,11 @@ let v = json!(12.5);
 
 ### `String(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "String(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+String(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Represents a JSON string.
 
@@ -62,7 +91,11 @@ let v = json!("a string");
 
 ### `Array(Vec<Value>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Array(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;)"}} /></pre>
+```rust
+Array(Vec<Value>)
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Represents a JSON array.
 
@@ -72,7 +105,11 @@ let v = json!(["an", "array"]);
 
 ### `Object(Map<String, Value>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Object(<a href=\"struct-map\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;)"}} /></pre>
+```rust
+Object(Map<String, Value>)
+```
+
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Represents a JSON object.
 

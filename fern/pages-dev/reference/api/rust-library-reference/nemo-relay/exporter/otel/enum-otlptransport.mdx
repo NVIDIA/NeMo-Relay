@@ -23,13 +23,17 @@ Supported OTLP trace transports.
 
 ### `HttpBinary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "HttpBinary"}} /></pre>
+```rust
+HttpBinary
+```
 
 OTLP/HTTP protobuf, typically `http://host:4318/v1/traces`.
 
 ### `Grpc`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Grpc"}} /></pre>
+```rust
+Grpc
+```
 
 OTLP/gRPC, typically `http://host:4317`.
 
@@ -37,52 +41,104 @@ OTLP/gRPC, typically `http://host:4317`.
 
 ### `impl Clone for OtlpTransport`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+impl Clone for OtlpTransport
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+fn clone(&self) -> OtlpTransport
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for OtlpTransport`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+impl Debug for OtlpTransport
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for OtlpTransport`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+impl Default for OtlpTransport
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+fn default() -> OtlpTransport
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)
 
 ### `impl PartialEq for OtlpTransport`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+impl PartialEq for OtlpTransport
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-otlptransport\">OtlpTransport</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &OtlpTransport) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for OtlpTransport`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+impl Copy for OtlpTransport
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)
 
 ### `impl Eq for OtlpTransport`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+impl Eq for OtlpTransport
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)
 
 ### `impl StructuralPartialEq for OtlpTransport`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-otlptransport\">OtlpTransport</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for OtlpTransport
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport)

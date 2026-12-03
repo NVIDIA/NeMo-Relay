@@ -10,4 +10,14 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn post_atif_http(\n    client: &amp;Client,\n    config: &amp;<a href=\"struct-httpuploadconfig\">HttpUploadConfig</a>,\n    filename: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    session_id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    payload: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u8.html\">u8</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/io/error/type.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub async fn post_atif_http(
+    client: &Client,
+    config: &HttpUploadConfig,
+    filename: String,
+    session_id: String,
+    payload: Vec<u8>,
+) -> Result<()>
+```
+
+Referenced types: [HttpUploadConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-httpuploadconfig), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Result](https://doc.rust-lang.org/1.96.1/std/io/error/type.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
