@@ -55,8 +55,8 @@ impl ConfinedDir {
         )?))
     }
 
-    fn create_or_open(&self, name: &OsStr, flags: OFlags) -> io::Result<OwnedFd> {
-        let mut attempts_left = CREATE_RACE_ATTEMPTS;
+    fn create_or_open(&self, name: &OsStr, flags: OFlags, attempts: usize) -> io::Result<OwnedFd> {
+        let mut attempts_left = attempts;
         loop {
             match openat(&self.0, name, flags, Mode::RUSR | Mode::WUSR) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound && attempts_left > 1 => {
@@ -76,7 +76,8 @@ impl ConfinedDir {
         } else {
             OFlags::TRUNC
         };
-        let descriptor = self.create_or_open(name, flags)?;
+        let attempts = if append { CREATE_RACE_ATTEMPTS } else { 1 };
+        let descriptor = self.create_or_open(name, flags, attempts)?;
         let metadata = fstat(&descriptor)?;
         if !FileType::from_raw_mode(metadata.st_mode).is_file() {
             return Err(io::Error::other(format!(
