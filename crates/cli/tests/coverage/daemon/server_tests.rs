@@ -1122,19 +1122,19 @@ fn worker_response_error_chain_reports_io_and_h2_without_private_error_text() {
         "private-token-and-payload",
     ));
     assert_eq!(
-        worker_response_error_chain(&error),
+        transport_error_chain(&error),
         "other -> io:ConnectionReset -> other"
     );
     let os_error = std::io::Error::from_raw_os_error(12345);
-    assert!(worker_response_error_chain(&os_error).ends_with(":os_code=12345"));
+    assert!(transport_error_chain(&os_error).ends_with(":os_code=12345"));
     let protocol = h2::Error::from(h2::Reason::from(0xfeed));
     assert_eq!(
-        worker_response_error_chain(&protocol),
+        transport_error_chain(&protocol),
         "h2:protocol:reason=65261:remote=false"
     );
     let wrapped_protocol = std::io::Error::other(h2::Error::from(h2::Reason::CANCEL));
     assert_eq!(
-        worker_response_error_chain(&wrapped_protocol),
+        transport_error_chain(&wrapped_protocol),
         "io:Other -> h2:protocol:reason=8:remote=false"
     );
 }
@@ -1152,7 +1152,7 @@ async fn worker_response_error_chain_retains_http2_io_kind() {
         std::io::ErrorKind::BrokenPipe
     );
     assert_eq!(
-        worker_response_error_chain(&error),
+        transport_error_chain(&error),
         "h2:io:reason=none:remote=false -> io:BrokenPipe"
     );
 }
@@ -1171,8 +1171,8 @@ fn worker_response_error_chain_bounds_cyclic_sources() {
             Some(self)
         }
     }
-    let chain = worker_response_error_chain(&CyclicError);
-    let mut expected = vec!["other"; MAX_ERROR_CHAIN_DEPTH];
+    let chain = transport_error_chain(&CyclicError);
+    let mut expected = vec!["other"; 8];
     expected.push("truncated");
     assert_eq!(chain.split(" -> ").collect::<Vec<_>>(), expected);
 }

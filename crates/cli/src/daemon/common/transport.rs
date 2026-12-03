@@ -27,6 +27,80 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioTimer};
 use thiserror::Error;
 
+/// Summarize transport causes without formatting arbitrary error text, URLs, or payloads.
+/// Bound traversal so deep or cyclic source chains cannot grow the record indefinitely.
+pub(crate) fn transport_error_chain(error: &(dyn Error + 'static)) -> String {
+    const MAX_ERROR_CHAIN_DEPTH: usize = 8;
+    let mut source = Some(error);
+    let mut causes = Vec::new();
+    for _ in 0..MAX_ERROR_CHAIN_DEPTH {
+        let Some(error) = source else { break };
+        let cause = if let Some(error) = error.downcast_ref::<std::io::Error>() {
+            let mut cause = format!("io:{:?}", error.kind());
+            if let Some(code) = error.raw_os_error() {
+                cause.push_str(&format!(":os_code={code}"));
+            }
+            cause
+        } else if let Some(error) = error.downcast_ref::<h2::Error>() {
+            let kind = if error.is_reset() {
+                "reset"
+            } else if error.is_go_away() {
+                "go_away"
+            } else if error.is_io() {
+                "io"
+            } else {
+                "protocol"
+            };
+            let reason = error
+                .reason()
+                .map_or_else(|| "none".to_owned(), |reason| u32::from(reason).to_string());
+            format!("h2:{kind}:reason={reason}:remote={}", error.is_remote())
+        } else if let Some(error) = error.downcast_ref::<hyper::Error>() {
+            let kind = if error.is_timeout() {
+                "timeout"
+            } else if error.is_canceled() {
+                "canceled"
+            } else if error.is_closed() {
+                "closed"
+            } else if error.is_incomplete_message() {
+                "incomplete_message"
+            } else if error.is_body_write_aborted() {
+                "body_write_aborted"
+            } else if error.is_user() {
+                "user"
+            } else if error.is_parse() {
+                "parse"
+            } else {
+                "other"
+            };
+            format!("hyper:{kind}")
+        } else if error.is::<axum::Error>() {
+            "body".to_owned()
+        } else {
+            "other".to_owned()
+        };
+        causes.push(cause);
+        // io::Error::source delegates to the wrapped error's source, omitting that
+        // wrapped error itself. Retain it so an embedded HTTP/2 reason is not lost.
+        // h2::Error likewise exposes its I/O cause only through get_io(), not source().
+        source = error
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+            .map(|inner| inner as &(dyn Error + 'static))
+            .or_else(|| {
+                error
+                    .downcast_ref::<h2::Error>()
+                    .and_then(h2::Error::get_io)
+                    .map(|inner| inner as &(dyn Error + 'static))
+            })
+            .or_else(|| error.source());
+    }
+    if source.is_some() {
+        causes.push("truncated".to_owned());
+    }
+    causes.join(" -> ")
+}
+
 /// Error type shared by transport bodies after their concrete body implementation is erased.
 pub(crate) type BoxError = Box<dyn Error + Send + Sync>;
 

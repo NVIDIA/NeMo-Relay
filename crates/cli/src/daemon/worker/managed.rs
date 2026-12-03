@@ -973,14 +973,14 @@ async fn request_worker_upstream(
             Ok(response)
         }
         Ok(Err(error)) => {
-            operational::upstream_failed(operational, "transport");
+            operational::upstream_headers_failed(operational, Some(&error));
             Err(provider_transport_failure(
                 UpstreamFailureClass::Connection,
                 error.to_string(),
             ))
         }
         Err(_) => {
-            operational::upstream_failed(operational, "transport");
+            operational::upstream_headers_failed(operational, None);
             Err(provider_transport_failure(
                 UpstreamFailureClass::Timeout,
                 "provider response-head timeout",

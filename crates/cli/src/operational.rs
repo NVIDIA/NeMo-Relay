@@ -425,6 +425,25 @@ pub(crate) fn upstream_failed(context: &OperationalContext, error_kind: &'static
     );
 }
 
+/// Records a managed provider request that ended before headers. A missing transport
+/// error means Relay's configured response-head deadline fired.
+pub(crate) fn upstream_headers_failed(
+    context: &OperationalContext,
+    error: Option<&hyper_util::client::legacy::Error>,
+) {
+    let chain = error.map(|error| crate::daemon::common::transport::transport_error_chain(error));
+    operational_log!(
+        log::Level::Error,
+        "upstream_failed",
+        context;
+        boundary = "upstream",
+        phase = "headers",
+        error_kind = "transport",
+        error_chain = chain.as_deref().unwrap_or("relay:response_head_timeout"),
+        elapsed_millis = context.elapsed_millis()
+    );
+}
+
 pub(crate) fn upstream_stream_read_failed(context: &OperationalContext) {
     operational_log!(
         log::Level::Warn,
