@@ -4864,7 +4864,7 @@ async fn gateway_rejects_responses_streams_without_final_events() {
             .await
             .unwrap();
         if body.is_empty() {
-            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
             let error_body = response.into_body().collect().await.unwrap().to_bytes();
             let error: Value = serde_json::from_slice(&error_body).unwrap();
             assert!(
@@ -5161,9 +5161,17 @@ async fn gateway_upstream_transport_error_url_is_opaque_in_events() {
     let description = event["metadata"]["otel.status_description"]
         .as_str()
         .expect("failed call should have an error status description");
+    assert_eq!(event["metadata"]["error.type"], "connection_error");
+    assert!(
+        description.contains("upstream connection failed"),
+        "{description}"
+    );
+    assert!(!description.contains("127.0.0.1"), "{description}");
     let token = description
-        .strip_prefix("internal error: nemo-relay-gateway-upstream-attempt:")
-        .expect("event status should contain only the captured failure token");
+        .split_once("nemo-relay-gateway-upstream-attempt:")
+        .expect("event status should retain the captured attempt")
+        .1
+        .trim_end_matches(')');
     assert!(uuid::Uuid::parse_str(token).is_ok(), "{description}");
 }
 

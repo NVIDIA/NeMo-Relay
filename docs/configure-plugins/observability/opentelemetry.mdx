@@ -1483,6 +1483,19 @@ For managed LLM, tool, and stream failures, NeMo Relay maps structured
 | `Internal` | `internal_error` |
 | Application or binding callback exception (`CallbackException`) | `application_error` |
 
+The CLI gateway uses these error types for buffered and streaming requests.
+For HTTP 401 and 403 responses, it records `authentication`. The status
+description includes details from the provider's response.
+
+The gateway records `upstream_error` for stream error events, malformed events,
+and streams that end before completion. Stream transport failures use
+`connection_error` or `timeout`. Their status descriptions do not include the
+upstream URL.
+
+This mapping does not add retries after the gateway sends stream output.
+If the provider's stream fails validation before the first event, the gateway
+returns HTTP 502.
+
 Application callback failures emit `application_error`, with the plain error
 message in `otel.status_description`. Relay does not add an `internal error:`
 prefix, an exception class, or a binding callback prefix to that message. Python
