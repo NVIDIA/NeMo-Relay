@@ -124,7 +124,9 @@ fn resolve_command_logging_config(
 ) -> Result<(nemo_relay_logging::LoggingConfig, Option<error::CliError>), error::CliError> {
     let mut fallback_error = None;
     let config = if let Some(prepared) = &cli.server.prepared {
-        cli.logging.resolve_with_base(|| prepared.logging())
+        let (system, prefix) = prepared.system_logging_policy();
+        cli.logging
+            .resolve_with_system(|| prepared.logging(), &system, prefix)
     } else {
         match cli.command.as_ref() {
             // Persistent integration maintenance uses saved integration state, not Relay runtime
@@ -175,10 +177,18 @@ async fn dispatch(
         .map(Command::log_name)
         .unwrap_or("default");
 
-    let diagnostic_setup = prepare_diagnostics(&mut cli)?;
+    let diagnostic_setup = match prepare_diagnostics(&mut cli) {
+        Ok(installed) => installed,
+        Err(error) => {
+            capture_startup_configuration_failure(&cli, &error);
+            render_final_diagnostics(cli.diagnostics_final);
+            return Err(error);
+        }
+    };
     let logging = match configure_logging(&cli) {
         Ok(logging) => logging,
         Err(error) => {
+            record_command_failure(&error);
             render_final_diagnostics(cli.diagnostics_final);
             return Err(error);
         }
@@ -191,11 +201,12 @@ async fn dispatch(
         "CLI command started"
     );
 
-    let result = match cli.command {
+    let command = cli.command.take();
+    let result = match command {
         Some(command) => {
             run_command(
                 command,
-                &cli.server,
+                &cli,
                 logging.fallback_error.as_ref(),
                 bootstrap_shutdown_token,
             )
@@ -264,6 +275,61 @@ async fn dispatch(
     result
 }
 
+fn record_command_failure(error: &error::CliError) {
+    use crate::runtime_diagnostics::{self as diag, CliErrorClassifier, Operation};
+    use nemo_relay_diagnostics::{CliFailureCode, DiagnosticClassifier};
+    diag::record(
+        Operation::Command,
+        CliErrorClassifier(CliFailureCode::Command).classify(error),
+    );
+}
+
+// Recover only the explicitly selected collection policy after normal setup fails.
+// No observations are recorded before readable system policy has been applied.
+fn capture_startup_configuration_failure(cli: &Cli, error: &error::CliError) {
+    if !cli.diagnostics_final {
+        return;
+    }
+    let managed_worker = matches!(&cli.command, Some(Command::Daemon(command)) if matches!(command.command, Some(daemon::DaemonSubcommand::Worker(_))));
+    let mut config = runtime_configuration::RuntimeDiagnosticsConfig {
+        enabled: !managed_worker && cli.diagnostics == Some(true),
+        ..Default::default()
+    };
+    let policy = runtime_configuration::direct_system_config().and_then(|system| {
+        runtime_configuration::apply_system_diagnostics(&mut config, &system)?;
+        config.validate()
+    });
+    if policy.is_err() || !config.enabled {
+        return;
+    }
+    // This is a failed startup, so HTTP reads and daemon collection stay unavailable.
+    config.http_read = false;
+    if crate::runtime_diagnostics::install_role(config, diagnostic_role(cli), Default::default())
+        .is_err()
+    {
+        return;
+    }
+    use crate::runtime_diagnostics::{self as diag, CliErrorClassifier, Operation};
+    use nemo_relay_diagnostics::{CliFailureCode, DiagnosticClassifier};
+    diag::record(
+        Operation::Configuration,
+        CliErrorClassifier(CliFailureCode::Configuration).classify(error),
+    );
+    record_command_failure(error);
+}
+
+fn diagnostic_role(cli: &Cli) -> &'static str {
+    match cli.command.as_ref() {
+        Some(Command::Daemon(command)) if command.command.is_none() => "daemon_broker",
+        Some(Command::Daemon(command))
+            if matches!(command.command, Some(daemon::DaemonSubcommand::Worker(_))) =>
+        {
+            "daemon_worker"
+        }
+        _ => "cli",
+    }
+}
+
 fn render_final_diagnostics(requested: bool) {
     if !requested {
         return;
@@ -278,6 +344,10 @@ fn render_final_diagnostics(requested: bool) {
             }
             Err(error) => eprintln!("Diagnostic inspection unavailable: {error}"),
         }
+    } else {
+        eprintln!(
+            "Diagnostic inspection unavailable: startup diagnostics is disabled or could not be configured"
+        );
     }
 }
 
@@ -285,15 +355,7 @@ fn prepare_diagnostics(cli: &mut Cli) -> Result<bool, error::CliError> {
     let Some(config) = prepare_diagnostic_configuration(cli)? else {
         return Ok(false);
     };
-    let role = match cli.command.as_ref() {
-        Some(Command::Daemon(command)) if command.command.is_none() => "daemon_broker",
-        Some(Command::Daemon(command))
-            if matches!(command.command, Some(daemon::DaemonSubcommand::Worker(_))) =>
-        {
-            "daemon_worker"
-        }
-        _ => "cli",
-    };
+    let role = diagnostic_role(cli);
     let collector = cli
         .server
         .prepared
@@ -338,7 +400,23 @@ fn prepare_diagnostic_configuration(
     if !managed_worker && let Some(http_read) = cli.diagnostics_http {
         selected.http_read = http_read;
     }
-    if let Err(error) = selected.validate() {
+    let policy = (|| {
+        if let Some(prepared) = &cli.server.prepared {
+            prepared.enforce_system_diagnostics(&mut selected)?;
+        } else {
+            runtime_configuration::apply_system_diagnostics(
+                &mut selected,
+                &runtime_configuration::direct_system_config()?,
+            )?;
+        }
+        selected.validate()
+    })();
+    if let Err(error) = policy {
+        if no_ambient {
+            return Ok(Some(
+                runtime_configuration::RuntimeDiagnosticsConfig::default(),
+            ));
+        }
         if matches!(cli.command, Some(Command::Doctor(_))) {
             cli.server.prepared = None;
             return Ok(None);
@@ -357,25 +435,30 @@ fn prepare_startup_inputs(
         Some(Command::Mcp) => None,
         _ => cli.server.config.as_deref(),
     };
-    if managed_worker {
+    let mut prepared = if managed_worker {
         runtime_configuration::PreparedConfig::load_managed_worker()
     } else if matches!(&cli.command, Some(Command::Daemon(command)) if command.command.is_none()) {
         runtime_configuration::PreparedConfig::load_daemon(explicit)
     } else {
         runtime_configuration::PreparedConfig::load(explicit)
+    }?;
+    if cli.logging.has_file_selection() {
+        prepared.use_separate_logging_file();
     }
+    Ok(prepared)
 }
 
-fn print_auth_warning(warning: &str) {
+fn print_warning(warning: &str) {
     eprintln!("Warning: {warning}");
 }
 
 async fn run_command(
     command: Command,
-    server: &ServerArgs,
+    cli: &Cli,
     logging_fallback_error: Option<&error::CliError>,
     bootstrap_shutdown_token: Option<String>,
 ) -> Result<ExitCode, error::CliError> {
+    let server = &cli.server;
     match command {
         Command::Diagnostics(command) => runtime_diagnostics::inspect(command).await,
         Command::Auth(command) => auth::execute(command, server).await,
@@ -395,7 +478,7 @@ async fn run_command(
         Command::Gateway(command) => {
             gateway::execute(command, server, bootstrap_shutdown_token).await
         }
-        Command::Config(command) => configure::execute(command, server).await,
+        Command::Config(command) => configure::execute(command, cli).await,
         Command::Plugins(command) => plugins::execute(command, server),
         Command::ModelPricing(command) => model_pricing::execute(command),
         Command::Doctor(command) => doctor::execute(command, server, logging_fallback_error).await,

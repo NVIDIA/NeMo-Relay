@@ -358,14 +358,7 @@ pub(crate) async fn apply(
                     AuthScheme::Bearer
                 },
             )?
-        } else if let Some(key) = std::env::var(if anthropic {
-            "ANTHROPIC_API_KEY"
-        } else {
-            "OPENAI_API_KEY"
-        })
-        .ok()
-        .filter(|key| !key.trim().is_empty())
-        {
+        } else if let Some(key) = fallback_api_key(config, anthropic)? {
             token_header(
                 &key,
                 if anthropic {
@@ -384,6 +377,52 @@ pub(crate) async fn apply(
     value.set_sensitive(true);
     headers.insert(name, value);
     Ok(())
+}
+
+/// Returns the environment key used when no provider credential is configured.
+pub(crate) fn fallback_api_key(
+    config: &GatewayConfig,
+    anthropic: bool,
+) -> Result<Option<String>, CliError> {
+    let (key, header, base_url, variable) = if anthropic {
+        (
+            &config.anthropic_api_key,
+            &config.anthropic_auth_header,
+            &config.anthropic_base_url,
+            "ANTHROPIC_API_KEY",
+        )
+    } else {
+        (
+            &config.openai_api_key,
+            &config.openai_auth_header,
+            &config.openai_base_url,
+            "OPENAI_API_KEY",
+        )
+    };
+    if key.is_some()
+        || header.is_some()
+        || helper(config, anthropic).is_some()
+        || oidc(config, anthropic).is_some()
+        || !config.environment_destination_matches(anthropic)
+        || reqwest::Url::parse(base_url).is_ok_and(|url| crate::configuration::remote_http(&url))
+    {
+        return Ok(None);
+    }
+    let Some(key) = std::env::var(variable)
+        .ok()
+        .filter(|key| !key.trim().is_empty())
+    else {
+        return Ok(None);
+    };
+    token_header(
+        &key,
+        if anthropic {
+            AuthScheme::ApiKey
+        } else {
+            AuthScheme::Bearer
+        },
+    )?;
+    Ok(Some(key))
 }
 
 /// Validate configured keys with the same token rules used at request dispatch.

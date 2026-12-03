@@ -6,11 +6,12 @@ use std::process::ExitCode;
 use clap::{ArgGroup, Args, Subcommand};
 
 use super::root::AgentArg;
-use super::serve::ServerArgs;
+use super::root::Cli;
 use crate::error::CliError;
 
 mod editor;
 mod model;
+pub(super) mod show;
 mod wizard;
 
 pub(super) use wizard::run;
@@ -29,6 +30,8 @@ pub(crate) struct ConfigCommand {
 
 #[derive(Debug, Clone, Subcommand)]
 pub(crate) enum ConfigSubcommand {
+    /// Show effective CLI settings with secrets redacted; does not load plugins.
+    Show(show::ConfigShowCommand),
     /// Edit gateway limits, provider settings, agent commands, and log settings.
     Edit(ConfigEditCommand),
 }
@@ -48,10 +51,11 @@ pub(crate) struct ConfigEditCommand {
     pub(crate) global: bool,
 }
 
-pub(super) async fn execute(
-    command: ConfigCommand,
-    server: &ServerArgs,
-) -> Result<ExitCode, CliError> {
+pub(super) async fn execute(command: ConfigCommand, cli: &Cli) -> Result<ExitCode, CliError> {
+    let server = &cli.server;
+    if let Some(ConfigSubcommand::Show(command)) = command.command.as_ref() {
+        return show::execute(command, cli);
+    }
     if let Some(ConfigSubcommand::Edit(edit)) = command.command.as_ref() {
         editor::edit(edit.clone(), server.to_runtime().config)?;
         return Ok(ExitCode::SUCCESS);

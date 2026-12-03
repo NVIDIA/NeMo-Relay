@@ -201,3 +201,340 @@ async fn daemon_optional_file_sink_preserves_health_and_reports_diagnostic_failu
         );
     }
 }
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn config_inspection_respects_system_diagnostic_policy_before_recording() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    std::fs::write(
+        system.join("config.toml"),
+        "[diagnostics]\nenabled=false\nhttp_read=false\n",
+    )
+    .unwrap();
+    let output = command(directory.path())
+        .env_remove("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG")
+        .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", &system)
+        .env("NEMO_RELAY_DIAGNOSTICS", "true")
+        .env("NEMO_RELAY_DIAGNOSTICS_HTTP", "true")
+        .args([
+            "--diagnostics=true",
+            "--diagnostics-http=true",
+            "--diagnostics-final",
+            "config",
+            "show",
+            "--origin",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let settings: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    for name in ["diagnostics.enabled", "diagnostics.http_read"] {
+        let setting = settings
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["setting"] == name)
+            .unwrap();
+        assert_eq!(setting["value"], false);
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("diagnostics is disabled"));
+    assert!(
+        !stderr
+            .lines()
+            .any(|line| serde_json::from_str::<DiagnosticSnapshot>(line).is_ok())
+    );
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn config_inspection_redacts_malformed_credentials_in_errors_and_diagnostics() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join("malformed.toml");
+    std::fs::write(
+        &config,
+        "[upstream]\nopenai_api_key='credential-canary' invalid\n",
+    )
+    .unwrap();
+    let output = command(directory.path())
+        .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+        .args([
+            "--config",
+            config.to_str().unwrap(),
+            "--diagnostics=true",
+            "--diagnostics-final",
+            "config",
+            "show",
+            "--origin",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    for bytes in [&output.stdout, &output.stderr] {
+        assert!(!String::from_utf8_lossy(bytes).contains("credential-canary"));
+    }
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains(config.to_str().unwrap()));
+    assert!(error.contains("line 2, column"));
+    assert!(
+        snapshot(&output.stderr)
+            .events
+            .iter()
+            .any(|event| event.code() == "cli.command_failed")
+    );
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn config_inspection_separate_logging_matches_runtime_dry_run() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    std::fs::write(
+        system.join("config.toml"),
+        format!(
+            "[logging]\nstderr_enabled=false\n[[logging.sinks]]\npath={:?}\n",
+            directory.path().join("required.jsonl").to_str().unwrap()
+        ),
+    )
+    .unwrap();
+    let personal = directory.path().join("personal.toml");
+    let logger = directory.path().join("logger.toml");
+    std::fs::write(&personal, "[logging]\nlevel='invalid-unused-level'\n").unwrap();
+    std::fs::write(&logger, "[logging]\nlevel='warn'\n").unwrap();
+    for environment in [false, true] {
+        for preview in [false, true] {
+            let sink = directory.path().join("required.jsonl");
+            if sink.exists() {
+                std::fs::remove_file(&sink).unwrap();
+            }
+            let mut cmd = command(directory.path());
+            cmd.env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "0")
+                .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", &system)
+                .arg("--config")
+                .arg(&personal);
+            if environment {
+                cmd.env("NEMO_RELAY_LOG_CONFIG_PATH", &logger);
+            } else {
+                cmd.arg("--log-config-path").arg(&logger);
+            }
+            if preview {
+                cmd.args(["config", "show", "--json"]);
+            } else {
+                cmd.args([
+                    "run",
+                    "--dry-run",
+                    "--agent",
+                    "codex",
+                    "--",
+                    "/usr/bin/true",
+                ]);
+            }
+            let output = cmd.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            if preview {
+                let rows: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+                let settings = rows.as_array().unwrap();
+                assert_eq!(
+                    settings
+                        .iter()
+                        .find(|entry| entry["setting"] == "logging.level")
+                        .unwrap()["value"],
+                    "warn"
+                );
+                assert!(
+                    settings
+                        .iter()
+                        .find(|entry| entry["setting"] == "logging.sinks")
+                        .unwrap()["value"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|entry| entry["path"] == sink.to_str().unwrap())
+                );
+            } else {
+                assert!(sink.exists());
+            }
+        }
+    }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn config_inspection_repair_survives_unreadable_system_diagnostics() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    let personal = directory.path().join("xdg/nemo-relay/config.toml");
+    std::fs::create_dir_all(personal.parent().unwrap()).unwrap();
+    for policy in [
+        "malformed[",
+        "[diagnostics]\nenabled='invalid'\n",
+        "[diagnostics.limits]\ndetail_block_bytes=0\n",
+    ] {
+        std::fs::write(system.join("config.toml"), policy).unwrap();
+        let startup = command(directory.path())
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "0")
+            .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", &system)
+            .args(["agents", "--json"])
+            .output()
+            .unwrap();
+        assert!(!startup.status.success());
+        for reset in [false, true] {
+            std::fs::write(&personal, "[upstream]\n").unwrap();
+            let mut cmd = command(directory.path());
+            cmd.env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "0")
+                .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", &system)
+                .args([
+                    "--diagnostics=true",
+                    "--diagnostics-http=true",
+                    "--diagnostics-final",
+                ]);
+            if reset {
+                cmd.args(["config", "--reset"]);
+            } else {
+                cmd.args(["integrations", "refresh", "--dry-run", "--install-dir"])
+                    .arg(directory.path().join("install"));
+            }
+            let output = cmd.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(String::from_utf8_lossy(&output.stderr).contains("diagnostics is disabled"));
+            if reset {
+                assert!(!personal.exists());
+            }
+        }
+    }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn final_inspection_retains_early_configuration_and_logging_failures() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("config.toml");
+    for (contents, codes) in [
+        (
+            "[upstream]\nopenai_api_key='parse-canary' invalid\n",
+            vec!["cli.configuration_failed", "cli.command_failed"],
+        ),
+        (
+            "[logging]\nlevel='invalid-log-level'\n",
+            vec!["cli.command_failed"],
+        ),
+    ] {
+        std::fs::write(&file, contents).unwrap();
+        let output = command(directory.path())
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .args([
+                "--config",
+                file.to_str().unwrap(),
+                "--diagnostics=true",
+                "--diagnostics-final",
+                "agents",
+                "--json",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("parse-canary"));
+        let page = snapshot(&output.stderr);
+        for code in codes {
+            assert!(
+                page.events.iter().any(|event| event.code() == code),
+                "missing {code}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn early_configuration_failure_respects_system_diagnostic_policy() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    let file = directory.path().join("config.toml");
+    std::fs::write(&file, "malformed[").unwrap();
+    for policy in ["[diagnostics]\nenabled=false\n", "malformed["] {
+        std::fs::write(system.join("config.toml"), policy).unwrap();
+        let output = command(directory.path())
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "0")
+            .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", &system)
+            .args([
+                "--config",
+                file.to_str().unwrap(),
+                "--diagnostics=true",
+                "--diagnostics-final",
+                "agents",
+                "--json",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(
+            !String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .any(|line| serde_json::from_str::<DiagnosticSnapshot>(line).is_ok())
+        );
+    }
+}
+
+// macOS filesystems reject these filenames before the CLI can inspect them.
+#[cfg(all(target_os = "linux", feature = "__skip-implicit-config"))]
+#[test]
+fn config_inspection_json_handles_non_unicode_source_files() {
+    use std::os::unix::ffi::OsStringExt;
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory
+        .path()
+        .join(std::ffi::OsString::from_vec(b"config-\xff.toml".to_vec()));
+    let logging = directory
+        .path()
+        .join(std::ffi::OsString::from_vec(b"logging-\xfe.toml".to_vec()));
+    std::fs::write(&file, "preset='profile'\n[presets.profile.upstream]\nresponse_timeout_secs=17\n[agents.codex]\ncommand='codex'\n").unwrap();
+    std::fs::write(&logging, "[logging]\nlevel='warn'\n").unwrap();
+    let output = command(directory.path())
+        .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+        .arg("--config")
+        .arg(&file)
+        .arg("--log-config-path")
+        .arg(&logging)
+        .args(["config", "show", "--origin", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rows: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let rows = rows.as_array().unwrap();
+    let setting = |name: &str| rows.iter().find(|row| row["setting"] == name).unwrap();
+    assert_eq!(
+        setting("agents.codex.command")["origin"]["path"],
+        file.to_string_lossy().as_ref()
+    );
+    assert_eq!(
+        setting("upstream.response_timeout_secs")["origin"]["definition"]["path"],
+        file.to_string_lossy().as_ref()
+    );
+    assert_eq!(
+        setting("logging.level")["origin"]["path"],
+        logging.to_string_lossy().as_ref()
+    );
+}

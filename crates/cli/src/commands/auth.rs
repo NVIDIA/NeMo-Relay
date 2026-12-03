@@ -157,7 +157,7 @@ fn select_source(
     args: ProviderArgs,
     load: impl FnOnce() -> Result<GatewayConfig, CliError>,
 ) -> Result<OidcSource, CliError> {
-    select_source_with_warning(args, load, super::print_auth_warning)
+    select_source_with_warning(args, load, super::print_warning)
 }
 
 fn select_source_with_warning(

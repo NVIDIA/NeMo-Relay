@@ -332,7 +332,7 @@ async fn gateway_start_uses_the_requested_bind() {
     ])
     .unwrap();
     assert!(
-        run_command(start.command.unwrap(), &start.server, None, None)
+        run_command(start.command.clone().unwrap(), &start, None, None)
             .await
             .is_err(),
         "gateway start should attempt to serve on the requested bind"
@@ -1360,7 +1360,7 @@ async fn run_command_dispatches_safe_plugin_and_install_paths() {
     ])
     .unwrap();
     assert_eq!(
-        run_command(cli.command.unwrap(), &cli.server, None, None)
+        run_command(cli.command.clone().unwrap(), &cli, None, None)
             .await
             .unwrap(),
         ExitCode::SUCCESS
@@ -1376,7 +1376,7 @@ async fn run_command_dispatches_safe_plugin_and_install_paths() {
     ])
     .unwrap();
     assert_eq!(
-        run_command(cli.command.unwrap(), &cli.server, None, None)
+        run_command(cli.command.clone().unwrap(), &cli, None, None)
             .await
             .unwrap(),
         ExitCode::SUCCESS
@@ -1404,7 +1404,7 @@ async fn run_command_install_requires_a_valid_bootstrap_key_except_dry_runs() {
         "--skip-doctor",
     ])
     .unwrap();
-    let error = run_command(cli.command.unwrap(), &cli.server, None, None)
+    let error = run_command(cli.command.clone().unwrap(), &cli, None, None)
         .await
         .unwrap_err()
         .to_string();
@@ -1423,7 +1423,7 @@ async fn run_command_install_requires_a_valid_bootstrap_key_except_dry_runs() {
     ])
     .unwrap();
     assert_eq!(
-        run_command(cli.command.unwrap(), &cli.server, None, None)
+        run_command(cli.command.clone().unwrap(), &cli, None, None)
             .await
             .unwrap(),
         ExitCode::SUCCESS

@@ -5,7 +5,7 @@
 use super::*;
 use nemo_relay_diagnostics::{DiagnosticLimits, DiagnosticsSettings};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct RuntimeDiagnosticsConfig {
     pub enabled: bool,
@@ -95,12 +95,55 @@ impl PreparedConfig {
             diagnostics,
         })
     }
+    pub(crate) fn use_separate_logging_file(&mut self) {
+        let document = self.document.get_mut().unwrap_or_else(|e| e.into_inner());
+        if let Some(document) = document {
+            if let Some(table) = document.merged.as_table_mut() {
+                table.remove("logging");
+            }
+            if self.daemon_logging
+                && let Some(table) = document
+                    .merged
+                    .get_mut("daemon")
+                    .and_then(toml::Value::as_table_mut)
+            {
+                table.remove("logging");
+            }
+        }
+    }
+
     pub(super) fn take_document(&self) -> Option<PreparedSharedDocument> {
         self.document
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take()
     }
+    pub(crate) fn system_logging_policy(&self) -> (toml::Value, &'static str) {
+        let document = self.document.lock().unwrap_or_else(|e| e.into_inner());
+        (
+            document
+                .as_ref()
+                .map(|document| document.system.clone())
+                .unwrap_or_else(|| toml::Value::Table(Default::default())),
+            if self.daemon_logging {
+                "daemon.logging"
+            } else {
+                "logging"
+            },
+        )
+    }
+
+    pub(crate) fn enforce_system_diagnostics(
+        &self,
+        config: &mut RuntimeDiagnosticsConfig,
+    ) -> Result<(), CliError> {
+        let document = self.document.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(document) = document.as_ref() {
+            apply_system_diagnostics(config, &document.system)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn logging(&self) -> Result<LoggingConfig, CliError> {
         let document = self.document.lock().unwrap_or_else(|e| e.into_inner());
         let document = document
@@ -120,3 +163,19 @@ impl PreparedConfig {
 #[cfg(test)]
 #[path = "../../tests/coverage/shared/diagnostic_configuration_tests.rs"]
 mod tests;
+
+/// Apply direct system settings without reading personal configuration or preset defaults.
+pub(crate) fn apply_system_diagnostics(
+    config: &mut RuntimeDiagnosticsConfig,
+    system: &toml::Value,
+) -> Result<(), CliError> {
+    if let Some(policy) = system.get("diagnostics") {
+        let mut value =
+            toml::Value::try_from(&*config).expect("diagnostic settings serialize to TOML");
+        merge_toml(&mut value, policy.clone());
+        *config = value
+            .try_into()
+            .map_err(|_| CliError::Config("invalid system diagnostics configuration".into()))?;
+    }
+    Ok(())
+}

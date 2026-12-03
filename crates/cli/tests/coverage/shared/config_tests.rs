@@ -451,7 +451,7 @@ impl Drop for PluginConfigDiscoveryScope {
 }
 
 #[tokio::test]
-async fn managed_worker_configuration_merges_user_files_and_ignores_non_secret_environment() {
+async fn managed_worker_configuration_keeps_system_settings_authoritative() {
     let _guard = crate::test_support::PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let temp = tempfile::tempdir().unwrap();
     let user_home = temp.path().join("user");
@@ -587,11 +587,11 @@ service_name = "admin-service"
     );
     assert_eq!(
         managed.resolved.gateway.openai_auth_header.as_deref(),
-        Some("Bearer managed-env-openai")
+        Some("Bearer admin-file-openai")
     );
     assert_eq!(
         managed.resolved.gateway.anthropic_auth_header.as_deref(),
-        Some("Basic managed-env-anthropic")
+        Some("Basic admin-file-anthropic")
     );
     assert_eq!(
         managed.resolved.gateway.bind,
@@ -621,6 +621,18 @@ service_name = "admin-service"
         "https://user.example/openai"
     );
     assert_eq!(user_defaults.resolved.gateway.max_hook_payload_bytes, 9);
+    assert_eq!(
+        user_defaults.resolved.gateway.openai_auth_header.as_deref(),
+        Some("Bearer managed-env-openai")
+    );
+    assert!(
+        user_defaults
+            .resolved
+            .gateway
+            .anthropic_auth_header
+            .is_none(),
+        "a managed worker must ignore credentials paired with a different URL"
+    );
 }
 
 #[tokio::test]
@@ -755,6 +767,7 @@ manifest = "plugins/acme/relay-plugin.toml"
 
 fn config() -> GatewayConfig {
     GatewayConfig {
+        system_settings: Default::default(),
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
         bind: "127.0.0.1:0".parse().unwrap(),

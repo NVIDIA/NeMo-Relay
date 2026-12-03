@@ -45,8 +45,6 @@ pub(crate) mod test_support;
 
 use std::process::ExitCode;
 
-use clap::Parser;
-
 // Hook budgets include CLI parsing, runtime initialization, and configuration resolution.
 static CLI_STARTED: std::sync::LazyLock<std::time::Instant> =
     std::sync::LazyLock::new(std::time::Instant::now);
@@ -60,7 +58,7 @@ pub fn run_cli() -> ExitCode {
     nemo_relay_builtins::initialize_runtime();
     mcp_environment::remove_unresolved_mcp_placeholders();
     let bootstrap_shutdown_token = take_bootstrap_shutdown_token();
-    let cli = commands::root::Cli::parse();
+    let cli = commands::root::Cli::parse_with_sources();
     let runtime = match commands::runtime_builder(&cli).enable_all().build() {
         Ok(runtime) => runtime,
         Err(error) => {

@@ -148,7 +148,7 @@ pub(crate) enum Command {
     Mcp,
     /// Manage the persistent shared Relay gateway.
     Gateway(GatewayCommand),
-    /// Run the interactive setup (writes the XDG user `config.toml`)
+    /// Set up, edit, or inspect CLI configuration.
     Config(ConfigCommand),
     /// Create or edit plugin configuration (writes `plugins.toml`)
     Plugins(PluginsCommand),
@@ -222,4 +222,41 @@ fn transparent_hook_is_inert(command: &HookForwardCommand) -> bool {
             .ok()
             .as_deref()
             == Some("1")
+}
+
+impl Cli {
+    pub(crate) fn parse_with_sources() -> Self {
+        use clap::{CommandFactory, FromArgMatches};
+        let matches = Self::command().get_matches();
+        let mut cli = Self::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+        cli.record_setting_sources(&matches);
+        cli
+    }
+
+    pub(crate) fn record_setting_sources(&mut self, matches: &clap::ArgMatches) {
+        use crate::configuration::inspection::{Origin, SERVER_SETTINGS};
+        for (id, key, variable) in SERVER_SETTINGS.into_iter().chain([
+            (
+                "diagnostics",
+                "diagnostics.enabled",
+                "NEMO_RELAY_DIAGNOSTICS",
+            ),
+            (
+                "diagnostics_http",
+                "diagnostics.http_read",
+                "NEMO_RELAY_DIAGNOSTICS_HTTP",
+            ),
+        ]) {
+            let origin = match matches.value_source(id) {
+                Some(clap::parser::ValueSource::CommandLine) => Origin::Flag {
+                    name: format!("--{}", id.replace('_', "-")),
+                },
+                Some(clap::parser::ValueSource::EnvVariable) => Origin::Environment {
+                    variable: variable.into(),
+                },
+                _ => continue,
+            };
+            self.server.setting_sources.insert(key.into(), origin);
+        }
+    }
 }

@@ -342,6 +342,7 @@ impl Drop for TestServer {
 fn test_config() -> GatewayConfig {
     crate::test_support::enable_operational_logs();
     GatewayConfig {
+        system_settings: Default::default(),
         insecure_http_model_hosts: Default::default(),
         response_timeout_secs: 0,
         bind: "127.0.0.1:0".parse().unwrap(),
