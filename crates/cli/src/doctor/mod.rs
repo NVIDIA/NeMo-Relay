@@ -1069,22 +1069,13 @@ async fn probe_version(argv: &[String]) -> Option<String> {
 async fn collect_observability(gateway: &GatewayConfig, probe_mode: DoctorProbeMode) -> Vec<Check> {
     let mut checks = Vec::new();
 
-    let Some(plugin_value) = &gateway.plugin_config else {
-        checks.push(Check {
-            name: "Plugin validation",
-            status: Status::Info,
-            details: "plugins.toml not configured".into(),
-        });
-        checks.push(Check {
-            name: "PII redaction",
-            status: Status::Info,
-            details: "component not configured; no configured privacy policy".into(),
-        });
-        return checks;
-    };
-
-    let plugin_config = match serde_json::from_value::<PluginConfig>(plugin_value.clone()) {
-        Ok(config) => config,
+    let plugin_config = match gateway
+        .plugin_config
+        .as_ref()
+        .map(|value| serde_json::from_value::<PluginConfig>(value.clone()))
+        .transpose()
+    {
+        Ok(config) => config.unwrap_or_default(),
         Err(err) => {
             checks.push(Check {
                 name: "Plugin validation",
@@ -1094,6 +1085,23 @@ async fn collect_observability(gateway: &GatewayConfig, probe_mode: DoctorProbeM
             return checks;
         }
     };
+    let no_static_components = plugin_config.components.is_empty();
+    if no_static_components {
+        checks.push(Check {
+            name: "Plugin validation",
+            status: Status::Info,
+            details: "no static plugin components configured".into(),
+        });
+    }
+    let Some(plugin_value) = &gateway.plugin_config else {
+        checks.push(Check {
+            name: "PII redaction",
+            status: Status::Info,
+            details: "component not configured; no configured privacy policy".into(),
+        });
+        return checks;
+    };
+
     checks.extend(
         plugin_config.components.iter().enumerate()
             .filter(|(_, component)| !component.enabled)
@@ -1120,7 +1128,7 @@ async fn collect_observability(gateway: &GatewayConfig, probe_mode: DoctorProbeM
         diagnostic.level == DiagnosticLevel::Error
             && diagnostic.component.as_deref() == Some("pii_redaction")
     });
-    if report.diagnostics.is_empty() {
+    if report.diagnostics.is_empty() && !no_static_components {
         checks.push(Check {
             name: "Plugin validation",
             status: Status::Pass,

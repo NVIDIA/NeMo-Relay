@@ -368,7 +368,9 @@ pub(crate) fn enforce_required_dynamic_plugin_startup(
     explicit_plugin_config: Option<&PathBuf>,
     resolved: &ResolvedConfig,
 ) -> Result<(), CliError> {
-    let scopes = load_and_hydrate_scopes(explicit_plugin_config, resolved)?;
+    let mut resolved = resolved.clone();
+    crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
+    let scopes = load_and_hydrate_scopes(explicit_plugin_config, &resolved)?;
     let required_failures = collect_records(&scopes, false)
         .into_iter()
         .filter(|entry| entry.record.spec.enabled)
@@ -545,10 +547,11 @@ pub(crate) fn list_scoped(
     }
     let explicit_plugin_config = lifecycle_plugin_config_path(server);
     let (scopes, resolved) = if requested_scope == crate::plugins::ConfigurationScope::Default {
-        let resolved = resolve_plugins_config_with_path(
+        let mut resolved = resolve_plugins_config_with_path(
             server.config.as_ref(),
             server.plugin_config_path.as_ref(),
         )?;
+        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
         let scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
         (scopes, resolved)
     } else {
@@ -561,7 +564,6 @@ pub(crate) fn list_scoped(
                 server.config.as_ref(),
                 server.plugin_config_path.as_ref(),
             ),
-            false,
         )?
     };
     let host_config_by_id = host_config_by_id(&resolved);
@@ -605,7 +607,6 @@ fn hydrate_selected_scopes(
     mut scopes: Vec<ScopedRegistry>,
     requested_scope: crate::plugins::ConfigurationScope,
     effective_policy_paths: Vec<PathBuf>,
-    persist: bool,
 ) -> Result<(Vec<ScopedRegistry>, ResolvedConfig), CliError> {
     scopes.retain(|scope| scope_matches(scope.scope, requested_scope));
     let mut resolved = resolve_plugin_config_from_paths(
@@ -613,12 +614,8 @@ fn hydrate_selected_scopes(
     )?;
     resolved.dynamic_plugin_policy =
         resolve_dynamic_plugin_policy_from_paths(effective_policy_paths)?;
-    let touched = hydrate_scoped_registries(&mut scopes, &resolved)?;
-    if persist {
-        for index in touched {
-            scopes[index].save()?;
-        }
-    }
+    crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
+    hydrate_scoped_registries(&mut scopes, &resolved)?;
     Ok((scopes, resolved))
 }
 
@@ -627,10 +624,11 @@ pub(crate) fn inspect(
     server: &GatewayOverrides,
 ) -> Result<(), CliError> {
     let explicit_plugin_config = lifecycle_plugin_config_path(server);
-    let resolved = resolve_plugins_config_with_path(
+    let mut resolved = resolve_plugins_config_with_path(
         server.config.as_ref(),
         server.plugin_config_path.as_ref(),
     )?;
+    crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
     let host_config_by_id = host_config_by_id(&resolved);
     let scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
     let entry = find_registered_entry(&scopes, Some(&resolved), "plugins inspect", &command.id)?;
@@ -720,7 +718,6 @@ pub(crate) fn remove_scoped(
                         server.config.as_ref(),
                         server.plugin_config_path.as_ref(),
                     ),
-                    true,
                 )?;
                 scopes = selected_scopes;
                 resolved
