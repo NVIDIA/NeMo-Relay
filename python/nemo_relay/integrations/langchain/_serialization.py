@@ -510,8 +510,10 @@ def _restored_messages(raw_messages: Sequence[Json], originals: Sequence[BaseMes
             continue
         update = {
             key: getattr(message, key)
-            for key, value in edited["data"].items()
-            if key not in shown["data"] or not same_json(value, shown["data"][key])
+            for key in edited["data"].keys() | shown["data"].keys()
+            if key not in edited["data"]
+            or key not in shown["data"]
+            or not same_json(edited["data"][key], shown["data"][key])
         }
         restored.append(originals[position].model_copy(update=update) if update else originals[position])
     return restored
@@ -790,11 +792,19 @@ def _model_response_from_payload(
     if not isinstance(raw_messages, list):
         return None
 
+    for response in reversed(produced):
+        if same_json(payload, _model_response_payload(response, codec)):
+            return response
+
     structured_response = None
     if "structured_response" in payload:
         structured_response = codec.from_json(payload["structured_response"])
+    selected = next(
+        (response for response in reversed(produced) if same_json(raw_messages, _projected_messages(response.result))),
+        produced[-1] if produced else None,
+    )
     return ModelResponse(
-        result=_restored_messages(raw_messages, produced[-1].result if produced else []),
+        result=_restored_messages(raw_messages, selected.result if selected else []),
         structured_response=structured_response,
     )
 

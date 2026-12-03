@@ -195,5 +195,8 @@ def test_unedited_response_restores_the_encoded_object():
     codec = LangChainStructuredResponseCodec([Invoice])
     encoded = cast(dict[str, Any], codec.to_json(answer))
     assert codec.from_json(encoded) is answer
+    revalidated = LangChainStructuredResponseCodec([Invoice]).from_json(encoded)
+    assert revalidated is not answer
+    assert revalidated == Invoice(total_cents=12.5 * 100)
     encoded["data"] = {"total_cents": 3}
     assert codec.from_json(encoded) == Invoice(total_cents=3)

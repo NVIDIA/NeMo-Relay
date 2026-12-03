@@ -2123,6 +2123,102 @@ def test_model_request_edit_keeps_unedited_fields_of_the_same_message(
     assert seen_tool is tool_message
 
 
+def test_model_request_edits_restore_only_the_messages_they_leave_alone() -> None:
+    import datetime
+
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+
+    from nemo_relay.integrations.langchain._serialization import _projected_messages, _restored_messages
+
+    received_at = datetime.datetime(2026, 12, 3)
+    human = HumanMessage(content="hello", name="bob", additional_kwargs={"received_at": received_at})
+    assistant = AIMessage(content="working", response_metadata={"finished_at": received_at})
+    tool_message = ToolMessage(content="rendered", artifact=b"\x89PNG", tool_call_id="call-1")
+    originals = [human, assistant, tool_message]
+    shown_human, shown_assistant, shown_tool = cast(list[dict[str, Any]], _projected_messages(originals))
+
+    assert _restored_messages([shown_human, shown_tool], originals) == [human, tool_message]
+
+    added = cast(dict[str, Any], _projected_messages([SystemMessage(content="be brief")])[0])
+    restored = _restored_messages([added, shown_human, shown_assistant, shown_tool], originals)
+    assert restored[0] == SystemMessage(content="be brief")
+    assert [restored[1], restored[2], restored[3]] == originals
+    assert restored[3] is tool_message
+
+    retyped = {"type": "system", "data": {**shown_human["data"], "type": "system"}}
+    restored = _restored_messages([retyped, shown_assistant, shown_tool], originals)
+    assert type(restored[0]) is SystemMessage
+    assert restored[0].additional_kwargs == {"received_at": received_at.isoformat()}
+    assert restored[1] is assistant
+
+    edited = {**shown_human, "data": {**shown_human["data"], "additional_kwargs": {"received_at": "later"}}}
+    restored = _restored_messages([edited, shown_assistant, shown_tool], originals)
+    assert restored[0].additional_kwargs == {"received_at": "later"}
+    assert restored[0].name == "bob"
+
+    stripped = {**shown_human, "data": {k: v for k, v in shown_human["data"].items() if k != "additional_kwargs"}}
+    restored = _restored_messages([stripped, shown_assistant, shown_tool], originals)
+    assert restored[0].additional_kwargs == {}
+    assert restored[0].name == "bob"
+    assert restored[2] is tool_message
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_model_response_restores_the_attempt_the_intercept_returned(
+    use_async: bool, model_request: ModelRequest[Any]
+) -> None:
+    import datetime
+
+    from langchain.agents.middleware import ModelResponse
+    from langchain_core.messages import AIMessage
+    from pydantic import BaseModel, Field
+
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    class Invoice(BaseModel):
+        total_cents: int
+        confidence: float = Field(exclude=True)
+
+    attempts = [
+        ModelResponse(
+            result=[AIMessage(content="first", additional_kwargs={"at": datetime.datetime(2026, 12, 3)})],
+            structured_response=Invoice(total_cents=1250, confidence=0.9),
+        ),
+        ModelResponse(
+            result=[AIMessage(content="second", additional_kwargs={"at": datetime.datetime(2026, 12, 4)})],
+            structured_response=Invoice(total_cents=1250, confidence=0.1),
+        ),
+    ]
+    pending = iter(attempts)
+
+    def handler(_request: ModelRequest[Any]) -> ModelResponse[Any]:
+        return next(pending)
+
+    async def ahandler(request: ModelRequest[Any]) -> ModelResponse[Any]:
+        return handler(request)
+
+    async def keep_first(_name: str, request: Any, _context: Any, next_call: Any) -> Any:
+        first = await next_call(request)
+        await next_call(request)
+        return first
+
+    request = model_request.override(response_format=Invoice)
+    middleware = NemoRelayMiddleware()
+    nemo_relay.intercepts.register_llm_execution("test_langchain_keep_first_attempt", 1, keep_first)
+    try:
+        with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+            result = (
+                asyncio.run(middleware.awrap_model_call(request, ahandler))
+                if use_async
+                else middleware.wrap_model_call(request, handler)
+            )
+    finally:
+        nemo_relay.intercepts.deregister_llm_execution("test_langchain_keep_first_attempt")
+
+    assert result.result[0] is attempts[0].result[0]
+    assert result.structured_response is attempts[0].structured_response
+
+
 @pytest.mark.parametrize("use_async", [False, True])
 def test_structured_response_is_not_validated_twice(use_async: bool, model_request: ModelRequest[Any]) -> None:
     from langchain.agents.middleware import ModelResponse
