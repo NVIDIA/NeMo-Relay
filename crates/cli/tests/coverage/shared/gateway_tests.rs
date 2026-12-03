@@ -2838,11 +2838,19 @@ fn failed_provider_streams_keep_their_source_and_fall_back_to_bad_gateway() {
 /// Worker error context must preserve the captured response and single-use retrieval.
 #[tokio::test]
 async fn captured_upstream_failures_survive_worker_error_wrapping() {
-    for status in [401, 429, 500, 529] {
+    for status in [200, 401, 429, 500, 529] {
         for wrapper in ["direct", "buffered", "streaming"] {
             let failures = CapturedUpstreamFailures::default();
-            let bytes = Bytes::from_static(b"{\"error\":\"upstream failure\"}\n");
+            let bytes = if status == 200 {
+                Bytes::from_static(b"invalid JSON response\n")
+            } else {
+                Bytes::from_static(b"{\"error\":\"upstream failure\"}\n")
+            };
             let mut headers = HeaderMap::new();
+            headers.insert(
+                "x-provider-secret",
+                HeaderValue::from_static("private-provider-header"),
+            );
             headers.insert("retry-after", HeaderValue::from_static("7"));
             headers.append("set-cookie", HeaderValue::from_static("a=1"));
             headers.append("set-cookie", HeaderValue::from_static("b=2"));
@@ -2851,6 +2859,10 @@ async fn captured_upstream_failures_survive_worker_error_wrapping() {
                 headers: headers.clone(),
                 bytes: bytes.clone(),
             });
+            assert!(
+                matches!(&error, FlowError::Upstream(failure) if failure.headers.is_empty()),
+                "provider headers reached the managed error: {error:?}"
+            );
             let error = match wrapper {
                 "buffered" => {
                     FlowError::Internal(format!("worker.sdk_error: host.runtime_error: {error}"))
@@ -5841,6 +5853,14 @@ fn ordinary_provider_error_reasons_exclude_arbitrary_response_data() {
                 "request": "private-provider-field"}),
             json!({"code": "model_not_found"}),
         ),
+        (
+            json!({"code": "model_not_found", "error": {"type": "permission_error"}}),
+            json!({"type": "permission_error"}),
+        ),
+        (
+            json!({"code": "model_not_found", "error": "private-provider-field"}),
+            json!({"code": "model_not_found"}),
+        ),
     ] {
         let reason = provider_error_reason(body.to_string().as_bytes());
         assert_eq!(serde_json::from_str::<Value>(&reason).unwrap(), expected);
@@ -5852,6 +5872,7 @@ fn ordinary_provider_error_reasons_exclude_arbitrary_response_data() {
         br#"{"error":{"code":"private-provider-field","type":"private-provider-field","message":"private-provider-field"}}"#.to_vec(),
         br#"{"error":{"code":"invalid_api_key_private-provider-field","type":"permission_error private-provider-field","message":"private-provider-field"}}"#.to_vec(),
         br#"{"error":{"code":1234567890123456,"message":"private-provider-field"}}"#.to_vec(),
+        br#"{"code":"model_not_found","error":{}}"#.to_vec(),
         vec![b'x'; MAX_UPSTREAM_ERROR_BODY_BYTES + 1],
     ] {
         assert_eq!(
@@ -5859,4 +5880,16 @@ fn ordinary_provider_error_reasons_exclude_arbitrary_response_data() {
             "upstream returned an error response"
         );
     }
+
+    let mut body = br#"{"error":{"code":"model_not_found"}}"#.to_vec();
+    body.resize(MAX_UPSTREAM_ERROR_BODY_BYTES, b' ');
+    assert_eq!(
+        serde_json::from_str::<Value>(&provider_error_reason(&body)).unwrap(),
+        json!({"code": "model_not_found"})
+    );
+    body.push(b' ');
+    assert_eq!(
+        provider_error_reason(&body),
+        "upstream returned an error response"
+    );
 }

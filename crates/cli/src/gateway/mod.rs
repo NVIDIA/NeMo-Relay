@@ -516,6 +516,8 @@ impl CapturedUpstreamFailures {
         let marker = self.marker(failure);
         match source {
             FlowError::Upstream(mut failure) => {
+                // Captured headers belong only to the client response, not managed diagnostics.
+                failure.headers.clear();
                 failure.body = format!("{} ({marker})", failure.body);
                 FlowError::Upstream(failure)
             }
