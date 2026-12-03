@@ -234,12 +234,11 @@ class LangChainCodec(LlmCodec):
         original_message: BaseMessage | None = None,
     ) -> BaseMessage:
         role = message.get("role")
-        content = (
-            original_message.content
-            if original_message is not None
-            else cls._annotated_content_to_langchain(message.get("content", ""))
-        )
         name = message.get("name")
+        if original_message is not None:
+            return cls._original_message_with_edits(message, name, provider_tool_calls, original_message)
+
+        content = cls._annotated_content_to_langchain(message.get("content", ""))
 
         if role == "system":
             return SystemMessage(content=content, name=name)
@@ -254,6 +253,32 @@ class LangChainCodec(LlmCodec):
         if role == "tool":
             return ToolMessage(content=content, name=name, tool_call_id=str(message.get("tool_call_id") or ""))
         raise ValueError(f"Unsupported annotated LangChain message role: {role!r}")
+
+    @classmethod
+    def _original_message_with_edits(
+        cls,
+        message: dict[str, Any],
+        name: Any,
+        provider_tool_calls: list[dict[str, Any]] | None,
+        original_message: BaseMessage,
+    ) -> BaseMessage:
+        """Carry annotated name and tool-call edits onto an otherwise unchanged LangChain message."""
+        update: dict[str, Any] = {}
+        if message.get("role") != "tool" and name != original_message.name:
+            update["name"] = name
+        if isinstance(original_message, AIMessage):
+            annotated_tool_calls = message.get("tool_calls")
+            if annotated_tool_calls != cls._langchain_tool_calls_to_annotated(original_message.tool_calls):
+                update["tool_calls"] = cls._annotated_tool_calls_to_langchain(annotated_tool_calls) or []
+                additional_kwargs = dict(original_message.additional_kwargs)
+                if provider_tool_calls is None:
+                    additional_kwargs.pop("tool_calls", None)
+                else:
+                    additional_kwargs["tool_calls"] = provider_tool_calls
+                update["additional_kwargs"] = additional_kwargs
+        if not update:
+            return original_message
+        return original_message.model_copy(update=update)
 
     @classmethod
     def _original_messages(cls, original: LLMRequest) -> list[tuple[dict[str, Any], BaseMessage]]:
