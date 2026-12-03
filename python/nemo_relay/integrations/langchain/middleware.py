@@ -110,7 +110,7 @@ class NemoRelayMiddleware(AgentMiddleware):
         async def _call(req: nemo_relay.LLMRequest) -> Any:
             response = handler(payload_to_model_request(request, req))
             produced.append(response)
-            return model_response_to_json(response, object_codec)
+            return model_response_to_json(response, object_codec, len(produced) - 1)
 
         result = run_sync(
             self._llm_execute(
@@ -135,7 +135,7 @@ class NemoRelayMiddleware(AgentMiddleware):
         async def _call(req: nemo_relay.LLMRequest) -> Any:
             response = await handler(payload_to_model_request(request, req))
             produced.append(response)
-            return model_response_to_json(response, object_codec)
+            return model_response_to_json(response, object_codec, len(produced) - 1)
 
         result = await self._llm_execute(
             model_name=model_name,

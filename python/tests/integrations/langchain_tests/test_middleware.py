@@ -2126,7 +2126,7 @@ def test_model_request_edit_keeps_unedited_fields_of_the_same_message(
 def test_model_request_edits_restore_only_the_messages_they_leave_alone() -> None:
     import datetime
 
-    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, messages_to_dict
 
     from nemo_relay.integrations.langchain._serialization import _projected_messages, _restored_messages
 
@@ -2161,6 +2161,14 @@ def test_model_request_edits_restore_only_the_messages_they_leave_alone() -> Non
     assert restored[0].additional_kwargs == {}
     assert restored[0].name == "bob"
     assert restored[2] is tool_message
+
+    traced = AIMessage(content="working", provider_trace="t-1", response_metadata={"finished_at": received_at})
+    shown_traced = cast(dict[str, Any], _projected_messages([traced])[0])
+    untraced = {**shown_traced, "data": {k: v for k, v in shown_traced["data"].items() if k != "provider_trace"}}
+    (restored_traced,) = _restored_messages([untraced], [traced])
+    assert "provider_trace" not in messages_to_dict([restored_traced])[0]["data"]
+    assert restored_traced.response_metadata == {"finished_at": received_at}
+    assert traced.model_extra == {"provider_trace": "t-1"}
 
 
 @pytest.mark.parametrize("use_async", [False, True])
@@ -2217,6 +2225,57 @@ def test_model_response_restores_the_attempt_the_intercept_returned(
 
     assert result.result[0] is attempts[0].result[0]
     assert result.structured_response is attempts[0].structured_response
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("edit", [False, True])
+def test_model_response_keeps_the_returned_attempt_when_attempts_look_alike(
+    use_async: bool, edit: bool, model_request: ModelRequest[Any]
+) -> None:
+    from langchain.agents.middleware import ModelResponse
+    from langchain_core.messages import AIMessage
+
+    from nemo_relay.integrations.langchain._serialization import (
+        LANGCHAIN_MODEL_RESPONSE_KEY,
+        _projected_messages,
+    )
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    attempts = [
+        ModelResponse(result=[AIMessage(content="done", additional_kwargs={"raw": b"x"})]),
+        ModelResponse(result=[AIMessage(content="done", additional_kwargs={"raw": "eA=="})]),
+    ]
+    assert _projected_messages(attempts[0].result) == _projected_messages(attempts[1].result)
+    pending = iter(attempts)
+
+    def handler(_request: ModelRequest[Any]) -> ModelResponse[Any]:
+        return next(pending)
+
+    async def ahandler(request: ModelRequest[Any]) -> ModelResponse[Any]:
+        return handler(request)
+
+    async def keep_first(_name: str, request: Any, _context: Any, next_call: Any) -> Any:
+        first = await next_call(request)
+        await next_call(request)
+        if edit:
+            first[LANGCHAIN_MODEL_RESPONSE_KEY]["messages"][0]["data"]["content"] = "edited"
+        return first
+
+    middleware = NemoRelayMiddleware()
+    nemo_relay.intercepts.register_llm_execution("test_langchain_keep_first_lookalike", 1, keep_first)
+    try:
+        with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+            result = (
+                asyncio.run(middleware.awrap_model_call(model_request, ahandler))
+                if use_async
+                else middleware.wrap_model_call(model_request, handler)
+            )
+    finally:
+        nemo_relay.intercepts.deregister_llm_execution("test_langchain_keep_first_lookalike")
+
+    (message,) = result.result
+    assert message.content == ("edited" if edit else "done")
+    assert message.additional_kwargs == {"raw": b"x"}
 
 
 @pytest.mark.parametrize("use_async", [False, True])

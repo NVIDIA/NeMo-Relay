@@ -508,14 +508,24 @@ def _restored_messages(raw_messages: Sequence[Json], originals: Sequence[BaseMes
         if position is None or edited["type"] != shown["type"]:
             restored.append(message)
             continue
-        update = {
-            key: getattr(message, key)
+        changed = {
+            key
             for key in edited["data"].keys() | shown["data"].keys()
             if key not in edited["data"]
             or key not in shown["data"]
             or not same_json(edited["data"][key], shown["data"][key])
         }
-        restored.append(originals[position].model_copy(update=update) if update else originals[position])
+        if not changed:
+            restored.append(originals[position])
+            continue
+        fields = type(message).model_fields
+        parsed_extra = message.__pydantic_extra__ or {}
+        copy = originals[position].model_copy(
+            update={key: getattr(message, key) for key in changed if key in fields or key in parsed_extra}
+        )
+        for key in changed - fields.keys() - parsed_extra.keys():
+            (copy.__pydantic_extra__ or {}).pop(key, None)
+        restored.append(copy)
     return restored
 
 
@@ -762,10 +772,12 @@ def payload_to_model_request(
     return original.override(**overrides) if overrides else original
 
 
-def _model_response_payload(response: ModelResponse[Any], codec: Any) -> dict[str, Any]:
+def _model_response_payload(response: ModelResponse[Any], codec: Any, attempt: int | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "messages": _projected_messages(response.result),
     }
+    if attempt is not None:
+        payload["attempt"] = attempt
     if response.structured_response is not None:
         payload["structured_response"] = codec.to_json(response.structured_response)
     return payload
@@ -792,27 +804,30 @@ def _model_response_from_payload(
     if not isinstance(raw_messages, list):
         return None
 
-    for response in reversed(produced):
-        if same_json(payload, _model_response_payload(response, codec)):
-            return response
+    attempt = payload.get("attempt")
+    selected = produced[-1] if produced else None
+    if type(attempt) is int and 0 <= attempt < len(produced):
+        selected = produced[attempt]
+        if same_json(payload, _model_response_payload(selected, codec, attempt)):
+            return selected
 
     structured_response = None
     if "structured_response" in payload:
-        structured_response = codec.from_json(payload["structured_response"])
-    selected = next(
-        (response for response in reversed(produced) if same_json(raw_messages, _projected_messages(response.result))),
-        produced[-1] if produced else None,
-    )
+        shown = payload["structured_response"]
+        own = selected.structured_response if selected else None
+        structured_response = (
+            own if own is not None and same_json(shown, codec.to_json(own)) else codec.from_json(shown)
+        )
     return ModelResponse(
         result=_restored_messages(raw_messages, selected.result if selected else []),
         structured_response=structured_response,
     )
 
 
-def model_response_to_json(response: ModelResponse[Any], codec: Any) -> Any:
+def model_response_to_json(response: ModelResponse[Any], codec: Any, attempt: int | None = None) -> Any:
     """Serialize ``ModelResponse`` without losing Python-only fields."""
     return {
-        LANGCHAIN_MODEL_RESPONSE_KEY: _model_response_payload(response, codec),
+        LANGCHAIN_MODEL_RESPONSE_KEY: _model_response_payload(response, codec, attempt),
     }
 
 
