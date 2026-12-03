@@ -1713,6 +1713,122 @@ fn prepares_claude_temp_plugin() {
     assert!(!plugin_dir.exists());
 }
 
+fn claude_overlay_custom_headers(prepared: &PreparedAgentLaunch) -> serde_json::Value {
+    let settings_index = prepared
+        .argv
+        .iter()
+        .rposition(|arg| arg == "--settings")
+        .unwrap();
+    let overlay: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&prepared.argv[settings_index + 1]).unwrap())
+            .unwrap();
+    overlay["env"]["ANTHROPIC_CUSTOM_HEADERS"].clone()
+}
+
+#[test]
+fn claude_transparent_proxy_header_joins_custom_headers_from_cli_settings() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = EnvScope::set(&[
+        ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+    ]);
+    let resolved = ResolvedConfig {
+        gateway: GatewayConfig::default(),
+        agents: AgentConfigs::default(),
+        ..ResolvedConfig::default()
+    };
+
+    let prepared = PreparedAgentLaunch::new(
+        CodingAgent::ClaudeCode,
+        vec![
+            "claude".into(),
+            "--settings={\"env\":{\"ANTHROPIC_CUSTOM_HEADERS\":\"x-team: a\"}}".into(),
+        ],
+        "http://127.0.0.1:1234",
+        &resolved,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(
+        claude_overlay_custom_headers(&prepared),
+        format!(
+            "x-team: a\n{}: {}",
+            crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_HEADER,
+            prepared.proxy_credential.expose()
+        )
+    );
+    prepared.restore().unwrap();
+}
+
+#[test]
+fn claude_transparent_proxy_header_joins_custom_headers_from_user_settings() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".claude")).unwrap();
+    std::fs::write(
+        home.path().join(".claude/settings.json"),
+        br#"{"env":{"ANTHROPIC_CUSTOM_HEADERS":"x-team: a"}}"#,
+    )
+    .unwrap();
+    let _env = EnvScope::set(&[
+        ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+    ]);
+    let resolved = ResolvedConfig {
+        gateway: GatewayConfig::default(),
+        agents: AgentConfigs::default(),
+        ..ResolvedConfig::default()
+    };
+
+    let prepared = PreparedAgentLaunch::new(
+        CodingAgent::ClaudeCode,
+        vec!["claude".into()],
+        "http://127.0.0.1:1234",
+        &resolved,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(
+        claude_overlay_custom_headers(&prepared),
+        format!(
+            "x-team: a\n{}: {}",
+            crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_HEADER,
+            prepared.proxy_credential.expose()
+        )
+    );
+    prepared.restore().unwrap();
+}
+
+#[test]
+fn claude_transparent_overlay_leaves_custom_headers_unset_without_settings_value() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = EnvScope::set(&[
+        ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+    ]);
+    let resolved = ResolvedConfig {
+        gateway: GatewayConfig::default(),
+        agents: AgentConfigs::default(),
+        ..ResolvedConfig::default()
+    };
+
+    let prepared = PreparedAgentLaunch::new(
+        CodingAgent::ClaudeCode,
+        vec!["claude".into()],
+        "http://127.0.0.1:1234",
+        &resolved,
+        false,
+    )
+    .unwrap();
+
+    assert!(claude_overlay_custom_headers(&prepared).is_null());
+    prepared.restore().unwrap();
+}
+
 #[test]
 fn claude_transparent_run_preserves_user_settings_and_prompt_boundary() {
     let temp = tempfile::tempdir().unwrap();
