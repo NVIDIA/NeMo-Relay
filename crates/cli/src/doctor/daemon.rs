@@ -45,22 +45,35 @@ pub(super) async fn collect_checks(address: &str, mode: DoctorProbeMode) -> Vec<
         if health.service != "nemo-relay-daemon" {
             return Err(crate::error::CliError::Config("endpoint is not a NeMo Relay daemon".into()));
         }
-        let workers: Workers = client.get(origin.join("/_nemo_relay/v1/workers/status").expect("static path"))
-            .send().await?.error_for_status()?.json().await?;
+        let mut checks = vec![version_check("Daemon version", &health.version, env!("CARGO_PKG_VERSION"), "CLI")];
+        let workers = async {
+            client.get(origin.join("/_nemo_relay/v1/workers/status").expect("static path"))
+                .send().await?.error_for_status()?.json::<Workers>().await
+        }.await;
+        let workers = match workers {
+            Ok(workers) => workers,
+            Err(error) => {
+                checks.push(Check {
+                    name: "Worker versions",
+                    status: Status::Warn,
+                    details: format!("could not inspect worker versions: {error}"),
+                });
+                return Ok(checks);
+            }
+        };
         if health.instance_id != workers.instance_id {
             return Err(crate::error::CliError::Config("daemon restarted during version checks; rerun doctor".into()));
         }
-        let mut checks = vec![version_check("Daemon version", &health.version, env!("CARGO_PKG_VERSION"), "CLI")];
         checks.extend(workers.workers.into_iter().map(|worker| match worker.binary_version {
             Some(version) => {
                 let mut check = version_check("Worker version", &version, &health.version, "daemon");
-                check.details = format!("worker {}: {}", worker.worker_id, check.details);
+                check.details = format!("worker {}: {}", worker.worker_id.escape_debug(), check.details);
                 check
             }
             None => Check {
                 name: "Worker version",
                 status: Status::Warn,
-                details: format!("worker {}: binary version unavailable; upgrade the daemon to report worker versions", worker.worker_id),
+                details: format!("worker {}: binary version unavailable; upgrade the daemon to report worker versions", worker.worker_id.escape_debug()),
             },
         }));
         Ok::<_, crate::error::CliError>(checks)
@@ -76,12 +89,14 @@ pub(super) async fn collect_checks(address: &str, mode: DoctorProbeMode) -> Vec<
 
 fn version_check(name: &'static str, actual: &str, expected: &str, component: &str) -> Check {
     let mismatch = actual != expected;
+    let actual = actual.escape_debug();
+    let expected = expected.escape_debug();
     Check {
         name,
         status: if mismatch { Status::Warn } else { Status::Pass },
         details: if mismatch {
             format!(
-                "binary version {actual} differs from {component} version {expected}. Mixed versions are permitted; restart the daemon and affected harnesses after upgrading to align them."
+                "binary version {actual} differs from {component} version {expected}. Mixed versions are allowed. After upgrading, close all affected harnesses and wait for their workers to exit. Then restart the daemon and harnesses to use the new versions."
             )
         } else {
             format!("binary version {actual} matches {component}")

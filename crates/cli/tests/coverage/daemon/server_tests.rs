@@ -5145,6 +5145,9 @@ async fn worker_recovery_replays_staging_and_publishes_only_after_readiness() {
     assert_eq!(added[0]["level"], "info");
     assert_eq!(added[1]["level"], "warn");
     assert_eq!(added[1]["fields"]["worker_version"], "0.11.2");
+    assert!(added[1]["message"].as_str().unwrap().contains(
+        "Close all affected harnesses and wait for their workers to exit before reopening them"
+    ));
     assert_eq!(
         added[1]["fields"]["daemon_version"],
         env!("CARGO_PKG_VERSION")

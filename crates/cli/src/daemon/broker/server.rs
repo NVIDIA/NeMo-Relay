@@ -1981,7 +1981,7 @@ fn publish_ready_worker(
         route_mode = "worker";
         "{}",
         if version_mismatch {
-            "Worker added to daemon route with a different binary version; recovery is permitted. Restart the harness to replace the worker"
+            "Worker added to daemon route with a different binary version. Recovery is allowed. Close all affected harnesses and wait for their workers to exit before reopening them"
         } else {
             "Worker added to daemon route"
         }
