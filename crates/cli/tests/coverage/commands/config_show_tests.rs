@@ -489,3 +489,71 @@ fn config_show_daemon_logging_matches_selected_logger_and_system_policy() {
         assert!(origin.contains(system.join("config.toml").to_str().unwrap()));
     }
 }
+
+#[test]
+fn config_show_selected_logging_uses_one_snapshot_for_both_views() {
+    let directory = tempfile::tempdir().unwrap();
+    let personal = directory.path().join("personal.toml");
+    let selected = directory.path().join("selected.toml");
+    std::fs::write(&personal, "").unwrap();
+    for environment in [false, true] {
+        std::fs::write(&selected, "[logging]\nlevel='warn'\nstderr_enabled=false\n").unwrap();
+        let _env = EnvScope::set(&[
+            (
+                "NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG",
+                Some(std::ffi::OsStr::new("1")),
+            ),
+            (
+                "NEMO_RELAY_LOG_CONFIG_PATH",
+                environment.then_some(selected.as_os_str()),
+            ),
+            ("NEMO_RELAY_OPENAI_BASE_URL", None),
+            ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+            ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+            ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+            ("OPENAI_API_KEY", None),
+            ("ANTHROPIC_API_KEY", None),
+            ("NEMO_RELAY_LOG", None),
+            ("NEMO_RELAY_LOG_STDERR", None),
+            ("NEMO_RELAY_LOG_STDERR_FORMAT", None),
+        ]);
+        let mut args = vec!["nemo-relay", "--config", personal.to_str().unwrap()];
+        if !environment {
+            args.extend(["--log-config-path", selected.to_str().unwrap()]);
+        }
+        args.extend(["config", "show", "--origin"]);
+        let parsed = cli(&args);
+        let snapshot = selected_logging_file(&parsed).unwrap().unwrap();
+        let mut report = inspection::inspect(
+            &parsed.server.to_runtime(),
+            &parsed.server.setting_sources,
+            true,
+        )
+        .unwrap();
+        for (daemon, prefix) in [(false, "logging"), (true, "daemon.logging")] {
+            std::fs::write(
+                &selected,
+                "[logging]\nlevel='error'\nstderr_format='jsonl'\n",
+            )
+            .unwrap();
+            collect_logging(&parsed, &mut report, daemon, Some(&snapshot)).unwrap();
+            assert_eq!(report.settings[&format!("{prefix}.level")].value, "warn");
+            assert_eq!(
+                report.settings[&format!("{prefix}.stderr_enabled")].value,
+                false
+            );
+            assert_eq!(
+                report.settings[&format!("{prefix}.stderr_format")].value,
+                "human"
+            );
+            assert_eq!(
+                report.settings[&format!("{prefix}.stderr_format")].origin,
+                Origin::Default
+            );
+            assert!(matches!(
+                report.settings[&format!("{prefix}.level")].origin,
+                Origin::LoggingFile { .. }
+            ));
+        }
+    }
+}

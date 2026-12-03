@@ -41,8 +41,10 @@ The service runbooks set an explicit `XDG_CONFIG_HOME` for the daemon. It does
 not change the managed worker's system configuration path. The worker also
 loads user configuration and plugins from the user directory. Settings written
 directly in the system file take priority over user settings, environment
-variables, and CLI flags. Provider credentials from the environment apply only
-when the system file doesn't set them. Relay ignores a paired environment
+variables, and CLI flags. System credentials require their provider URL directly
+in the system file. Relay rejects system credentials without that URL.
+Provider credentials from the environment apply only when the system file
+doesn't set them. Relay ignores a paired environment
 authorization header when its URL differs from the worker's URL.
 </Note>
 

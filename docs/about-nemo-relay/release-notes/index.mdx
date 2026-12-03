@@ -68,9 +68,9 @@ Review these changes for the features you use.
   mappings that earlier versions skipped.
 - **Breaking change:** CLI settings written directly in the system file now
   take priority over environment variables and CLI flags. This includes provider
-  settings, gateway limits, logging, and diagnostics. System credentials keep
-  their provider URL. Presets still supply defaults. Review scripts that rely
-  on overrides. Refer to
+  settings, gateway limits, logging, and diagnostics. System credentials require
+  their provider URL directly in the system file. Presets still supply defaults.
+  Review scripts that rely on overrides. Refer to
   [Review CLI Configuration Priority](/about-nemo-relay/migration-guides#review-cli-configuration-priority).
 - Claude Code, Codex, and Pi managed bundles need replacement. Relay
   requires Codex 0.150.0 or later and Pi 1.6.0 or later.

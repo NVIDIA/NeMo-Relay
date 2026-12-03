@@ -35,9 +35,10 @@ variables and CLI flags. When the system file doesn't set a value, CLI flags
 override environment variables. Both can override settings in the user file or
 the file selected with `--config`.
 
-System credentials also keep their current provider URL. Environment variables
-and CLI flags cannot change it. The same priority rules apply to logging and
-diagnostics settings.
+System credentials require a matching provider URL written directly in the
+system file. Relay rejects system credentials without that URL. Environment
+variables and CLI flags cannot change it. The same priority rules apply to
+logging and diagnostics settings.
 
 Relay ignores repository-local `.nemo-relay/config.toml` files unless you select
 one with `--config`.
@@ -181,6 +182,8 @@ names their sources. The `daemon.logging` entries show effective
 logging settings for the primary daemon. They include logging-file, environment,
 and flag overrides, followed by system settings from `[daemon.logging]`.
 The `logging` entries show CLI logging settings.
+For a separate logging file, values and source labels come from one file
+snapshot. Both logging views use that snapshot.
 
 To read a different user file, put `--config` before `config show`:
 

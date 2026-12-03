@@ -336,7 +336,7 @@ async fn config_inspection_rejects_credentials_for_a_blocked_environment_destina
 }
 
 #[test]
-fn config_inspection_system_credentials_pin_their_destination_without_a_system_url() {
+fn config_inspection_system_credentials_require_a_system_destination() {
     let directory = tempfile::tempdir().unwrap();
     let system = directory.path().join("system");
     fs::create_dir_all(&system).unwrap();
@@ -390,31 +390,41 @@ fn config_inspection_system_credentials_pin_their_destination_without_a_system_u
             format!("[upstream]\nopenai_{suffix}={value}\nanthropic_{suffix}={value}\n"),
         )
         .unwrap();
-        let sources = Origins::from([(
-            "upstream.openai_base_url".into(),
-            Origin::Flag {
-                name: "--openai-base-url".into(),
-            },
-        )]);
-        let report = inspect(&overrides, &sources, false).unwrap();
+        let error = inspect(&overrides, &Origins::new(), false)
+            .err()
+            .expect("system credentials must not inherit user URLs")
+            .to_string();
+        assert!(error.contains("upstream.openai_base_url written directly in the system file"));
+        assert!(!error.contains("dummy-key"));
+        assert!(resolve_server_config(&overrides).is_err());
+        assert!(resolve_run_config(&run, Some(&overrides)).is_err());
+        fs::write(system.join("config.toml"), format!("[upstream]\nopenai_base_url='https://system.example/openai'\nanthropic_{suffix}={value}\n")).unwrap();
+        let error = inspect(&overrides, &Origins::new(), false)
+            .err()
+            .expect("Anthropic credentials also need their own system URL")
+            .to_string();
+        assert!(error.contains("upstream.anthropic_base_url written directly in the system file"));
+        fs::write(system.join("config.toml"), format!("[upstream]\nopenai_base_url='https://system.example/openai'\nanthropic_base_url='https://system.example/anthropic'\nopenai_{suffix}={value}\nanthropic_{suffix}={value}\n")).unwrap();
         let runtime = resolve_run_config(&run, Some(&overrides)).unwrap();
         assert_eq!(
             runtime.gateway.openai_base_url,
-            "https://user.example/openai"
+            "https://system.example/openai"
         );
         assert_eq!(
             runtime.gateway.anthropic_base_url,
-            "https://user.example/anthropic"
+            "https://system.example/anthropic"
         );
+        let report = inspect(&overrides, &Origins::new(), false).unwrap();
         for provider in ["openai", "anthropic"] {
             assert_eq!(
                 report.settings[&format!("upstream.{provider}_{suffix}")].value,
                 "<redacted>"
             );
-            assert!(!matches!(
-                report.settings[&format!("upstream.{provider}_base_url")].origin,
-                Origin::Environment { .. } | Origin::Flag { .. }
-            ));
+            assert!(
+                report.settings[&format!("upstream.{provider}_base_url")]
+                    .origin
+                    .is_system()
+            );
         }
     }
 }
@@ -735,5 +745,52 @@ fn config_inspection_same_url_flag_keeps_header_without_environment_url() {
         let retained = url == "https://file.example/v1";
         assert_eq!(runtime.gateway.openai_auth_header.is_some(), retained);
         assert_eq!(runtime.gateway.anthropic_auth_header.is_some(), retained);
+    }
+}
+
+#[test]
+fn config_inspection_doctor_keeps_invalid_fallback_failure_with_ignored_oidc() {
+    let directory = tempfile::tempdir().unwrap();
+    let _system = SystemDirectory::set(directory.path().join("system"));
+    let file = directory.path().join("config.toml");
+    fs::write(&file, "[upstream.openai_oidc]\nissuer='https://issuer.example'\nclient_id='dummy'\n[upstream.anthropic_oidc]\nissuer='https://issuer.example'\nclient_id='dummy'\n").unwrap();
+    for token in [Some("invalid canary"), Some("valid-canary"), None] {
+        let _env = EnvScope::set(&[
+            (
+                "NEMO_RELAY_OPENAI_BASE_URL",
+                Some(std::ffi::OsStr::new("https://other.example/v1")),
+            ),
+            (
+                "NEMO_RELAY_ANTHROPIC_BASE_URL",
+                Some(std::ffi::OsStr::new("https://other.example/v1")),
+            ),
+            ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+            ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+            ("OPENAI_API_KEY", token.map(std::ffi::OsStr::new)),
+            ("ANTHROPIC_API_KEY", token.map(std::ffi::OsStr::new)),
+        ]);
+        let config = resolve_server_config(&GatewayOverrides {
+            config: Some(file.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+        let info = crate::doctor::UpstreamAuthInfo::from_effective_gateway_auth(&config.gateway);
+        assert_eq!(info.checks.len(), 2);
+        for check in &info.checks {
+            assert_eq!(
+                check.status,
+                if token == Some("invalid canary") {
+                    crate::doctor::Status::Fail
+                } else {
+                    crate::doctor::Status::Warn
+                }
+            );
+            assert!(check.details.contains("was ignored"));
+            assert_eq!(
+                check.details.contains("is invalid"),
+                token == Some("invalid canary")
+            );
+        }
+        assert!(!serde_json::to_string(&info).unwrap().contains("canary"));
     }
 }

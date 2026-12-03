@@ -24,7 +24,8 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
         cli.logging.config_path.is_some()
             || std::env::var_os("NEMO_RELAY_LOG_CONFIG_PATH").is_some(),
     )?;
-    collect_logging(cli, &mut report, false)?;
+    let selected_logging = selected_logging_file(cli)?;
+    collect_logging(cli, &mut report, false, selected_logging.as_ref())?;
     for (key, value) in [
         ("diagnostics.enabled", cli.diagnostics),
         ("diagnostics.http_read", cli.diagnostics_http),
@@ -35,7 +36,7 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
             report.insert(key, serde_json::json!(value));
         }
     }
-    collect_logging(cli, &mut report, true)?;
+    collect_logging(cli, &mut report, true, selected_logging.as_ref())?;
     let collector: crate::daemon::diagnostics::CollectorConfig = report
         .document
         .get("daemon")
@@ -57,19 +58,14 @@ fn collect(cli: &Cli) -> Result<inspection::Inspection, CliError> {
     Ok(report)
 }
 
-fn collect_logging(
-    cli: &Cli,
-    report: &mut inspection::Inspection,
-    daemon: bool,
-) -> Result<(), CliError> {
-    let (prefix, section) = if daemon {
-        ("daemon.logging", vec!["daemon", "logging"])
-    } else {
-        ("logging", vec!["logging"])
-    };
-    let system_logging = section
-        .iter()
-        .try_fold(&report.system_document, |value, key| value.get(*key));
+struct SelectedLoggingFile {
+    path: std::path::PathBuf,
+    selection: Origin,
+    document: toml::Value,
+    config: nemo_relay_logging::LoggingConfig,
+}
+
+fn selected_logging_file(cli: &Cli) -> Result<Option<SelectedLoggingFile>, CliError> {
     let logging_file = cli
         .logging
         .config_path
@@ -92,26 +88,72 @@ fn collect_logging(
                 )
             })
         });
-    let selected_document = logging_file
-        .as_ref()
-        .map(|(path, _)| {
-            let raw = std::fs::read_to_string(path).map_err(|_| {
-                CliError::Config(format!(
-                    "could not read logging configuration {}",
-                    path.display()
-                ))
-            })?;
-            crate::configuration::parse_shared_document(&raw, path)
-        })
-        .transpose()?;
-    let mut logging = cli
-        .logging
-        .resolve_with_base(|| {
+    let Some((path, selection)) = logging_file else {
+        return Ok(None);
+    };
+    if cli.logging.config_path.is_none() && std::env::var("NEMO_RELAY_LOG_CONFIG_PATH").is_err() {
+        return Err(CliError::Config(
+            "logging configuration path must use valid Unicode".into(),
+        ));
+    }
+    if !path.is_absolute() || path.extension().and_then(|value| value.to_str()) != Some("toml") {
+        return Err(CliError::Config(
+            "logging configuration path must be an absolute .toml path".into(),
+        ));
+    }
+    if cli.logging.config_path.is_none()
+        && [
+            "NEMO_RELAY_LOG",
+            "NEMO_RELAY_LOG_STDERR",
+            "NEMO_RELAY_LOG_STDERR_FORMAT",
+        ]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some())
+    {
+        return Err(CliError::Config("NEMO_RELAY_LOG_CONFIG_PATH cannot be combined with direct logging environment settings".into()));
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|_| {
+        CliError::Config(format!(
+            "could not read logging configuration {}",
+            path.display()
+        ))
+    })?;
+    let document = crate::configuration::parse_shared_document(&raw, &path)?;
+    let config = nemo_relay_logging::LoggingConfig::from_toml_document(&raw).map_err(|_| {
+        CliError::Config("invalid logging configuration; check field names and types".into())
+    })?;
+    Ok(Some(SelectedLoggingFile {
+        path,
+        selection,
+        document,
+        config,
+    }))
+}
+
+fn collect_logging(
+    cli: &Cli,
+    report: &mut inspection::Inspection,
+    daemon: bool,
+    selected_logging: Option<&SelectedLoggingFile>,
+) -> Result<(), CliError> {
+    let (prefix, section) = if daemon {
+        ("daemon.logging", vec!["daemon", "logging"])
+    } else {
+        ("logging", vec!["logging"])
+    };
+    let system_logging = section
+        .iter()
+        .try_fold(&report.system_document, |value, key| value.get(*key));
+    let logging = if let Some(selected) = selected_logging {
+        cli.logging.apply_overrides(selected.config.clone())
+    } else {
+        cli.logging.resolve_with_base(|| {
             crate::configuration::resolve_logging_from_document(&report.document, &section)
         })
-        .map_err(|_| {
-            CliError::Config("invalid logging configuration; check field names and types".into())
-        })?;
+    };
+    let mut logging = logging.map_err(|_| {
+        CliError::Config("invalid logging configuration; check field names and types".into())
+    })?;
     inspection::enforce_system_logging_document(&mut logging, &report.system_document, prefix)
         .map_err(|_| {
             CliError::Config(
@@ -119,9 +161,13 @@ fn collect_logging(
             )
         })?;
     let logging_values = inspection::logging_values(&logging);
-    if let Some((path, selection)) = logging_file {
-        // The same selected document supplies its source metadata and syntax errors.
-        let document = selected_document.expect("selected logging file was parsed");
+    if let Some(selected) = selected_logging {
+        let SelectedLoggingFile {
+            path,
+            selection,
+            document,
+            ..
+        } = selected;
         for key in logging_values.keys() {
             let field = key.strip_prefix("logging.").unwrap_or(key);
             let source = if document

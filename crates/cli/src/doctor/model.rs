@@ -204,7 +204,9 @@ impl UpstreamAuthInfo {
             if let Some(warning) =
                 crate::upstream_auth::ignored_oidc_warning(gateway, name.starts_with("Anthropic"))
             {
-                status = Status::Warn;
+                if status != Status::Fail {
+                    status = Status::Warn;
+                }
                 details.push_str(&format!(" {warning}."));
             }
             info.checks.push(Check {

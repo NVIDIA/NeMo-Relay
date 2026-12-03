@@ -88,7 +88,7 @@ impl LoggingArgs {
         }
 
         let environment = LoggingConfig::from_environment().map_err(logging_config_error)?;
-        let mut config = match environment {
+        let config = match environment {
             // The named logging file replaces the usual config search, including for the daemon.
             Some(environment) if std::env::var_os("NEMO_RELAY_LOG_CONFIG_PATH").is_some() => {
                 environment
@@ -108,6 +108,13 @@ impl LoggingArgs {
             }
             None => load_base()?,
         };
+        self.apply_overrides(config)
+    }
+
+    pub(super) fn apply_overrides(
+        &self,
+        mut config: LoggingConfig,
+    ) -> Result<LoggingConfig, CliError> {
         if let Some(level) = self.level.as_deref() {
             config.level = LogLevel::parse(level).map_err(logging_config_error)?;
         }

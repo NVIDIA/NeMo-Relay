@@ -64,8 +64,10 @@ environment configuration, set `NEMO_RELAY_OPENAI_BASE_URL` with
 together. Settings written directly in the system file take priority over
 environment variables and CLI flags.
 
-System credentials keep their current provider URL. Environment variables and
-CLI flags cannot change that URL or clear those credentials. If the system file
+Write the provider URL directly in the system file when you set system
+credentials. Relay rejects a system credential without that URL. It cannot
+inherit a URL from a user file or preset. Environment variables and CLI flags
+cannot change the URL or clear those credentials. If the system file
 sets neither the URL nor its credentials, you can change the URL with
 `--openai-base-url` or `--anthropic-base-url`. A flag keeps an eligible environment header
 when it leaves the effective URL unchanged. This also applies when the URL

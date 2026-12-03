@@ -30,8 +30,10 @@ written directly in the system file now take priority. This rule applies to
 provider URLs, credentials, gateway limits, logging, and diagnostics. Presets
 still supply defaults, even when the system file defines them.
 
-System credentials keep the provider URL chosen by the files. Environment
-variables and CLI flags cannot change that URL or clear those credentials.
+System credentials require their provider URL directly in the system file.
+Relay rejects a system credential without that URL. A user file or preset
+cannot supply the missing URL. Environment variables and CLI flags cannot
+change that URL or clear those credentials.
 Relay ignores an environment authorization header or fallback API key when its
 paired environment URL differs from the URL Relay uses.
 
@@ -44,7 +46,8 @@ need to change those settings, ask the administrator to move the values to a
 user file or a preset. Keep required settings directly in the system file.
 Remove environment variables and flags that no longer apply.
 
-Keep each provider URL and its credentials together. If an environment URL is
+Keep each provider URL and its credentials together. For system credentials,
+write both directly in the system file. If an environment URL is
 blocked by system settings, remove that URL override. Only supply environment
 credentials that belong to the URL Relay uses.
 
