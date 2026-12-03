@@ -521,24 +521,13 @@ fn mark_cleared_credentials(before: &GatewayConfig, after: &GatewayConfig, origi
     }
 }
 
-pub(crate) fn enforce_system_logging(
-    config: &mut LoggingConfig,
-    daemon: bool,
-) -> Result<(), CliError> {
-    enforce_system_logging_document(
-        config,
-        &direct_system_config()?,
-        if daemon { "daemon.logging" } else { "logging" },
-    )
-}
-
 pub(crate) fn enforce_system_logging_document(
     config: &mut LoggingConfig,
     system: &toml::Value,
     prefix: &str,
 ) -> Result<(), CliError> {
     let section: Vec<_> = prefix.split('.').collect();
-    let Some(policy) = toml_value_at_path(system, &section) else {
+    let Some(_) = toml_value_at_path(system, &section) else {
         return Ok(());
     };
     // Start with the selected logger, not the old personal configuration. Convert
@@ -568,10 +557,39 @@ pub(crate) fn enforce_system_logging_document(
     let selected =
         toml::Value::try_from(Value::Object(selected)).expect("logging settings serialize to TOML");
     let mut document = toml::Value::Table([("logging".into(), selected)].into_iter().collect());
-    let patch = toml::Value::Table([("logging".into(), policy.clone())].into_iter().collect());
-    merge_gateway_config_toml(&mut document, patch);
+    merge_system_logging_document(&mut document, system, prefix);
     *config = resolve_logging_from_document(&document, &["logging"])?;
     Ok(())
+}
+
+pub(crate) fn merge_system_logging_document(
+    document: &mut toml::Value,
+    system: &toml::Value,
+    prefix: &str,
+) {
+    let section: Vec<_> = prefix.split('.').collect();
+    if let Some(policy) = toml_value_at_path(system, &section) {
+        let patch = toml::Value::Table([("logging".into(), policy.clone())].into_iter().collect());
+        merge_gateway_config_toml(document, patch);
+    }
+}
+
+// A matching system sink replaces only the fields written in that entry.
+pub(crate) fn selected_sinks_contribute(selected: &toml::Value, policy: &toml::Value) -> bool {
+    let lower = coalesce_logging_sinks(selected.as_array().cloned().unwrap_or_default());
+    let higher = coalesce_logging_sinks(policy.as_array().cloned().unwrap_or_default());
+    lower.iter().any(|sink| {
+        let identity = logging_sink_identity(sink);
+        let replacement = higher
+            .iter()
+            .find(|candidate| identity.is_some() && logging_sink_identity(candidate) == identity);
+        match replacement {
+            None => true,
+            Some(replacement) => sink
+                .as_table()
+                .is_some_and(|fields| fields.keys().any(|key| replacement.get(key).is_none())),
+        }
+    })
 }
 
 pub(crate) fn logging_values(config: &LoggingConfig) -> BTreeMap<String, Value> {

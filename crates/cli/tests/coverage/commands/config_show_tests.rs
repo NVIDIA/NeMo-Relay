@@ -26,6 +26,10 @@ fn config_show_distinguishes_equal_environment_and_flag_values_and_output_format
             "NEMO_RELAY_OPENAI_BASE_URL",
             Some(std::ffi::OsStr::new("https://same.example/v1")),
         ),
+        ("NEMO_RELAY_LOG_CONFIG_PATH", None),
+        ("NEMO_RELAY_LOG", None),
+        ("NEMO_RELAY_LOG_STDERR", None),
+        ("NEMO_RELAY_LOG_STDERR_FORMAT", None),
         ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
     ]);
     let path = config.to_str().unwrap();
@@ -554,7 +558,7 @@ fn config_show_selected_logging_uses_one_snapshot_for_both_views() {
         }
         args.extend(["config", "show", "--origin"]);
         let parsed = cli(&args);
-        let snapshot = selected_logging_file(&parsed).unwrap().unwrap();
+        let snapshot = selected_logging_file(&parsed.logging).unwrap().unwrap();
         let mut report = inspection::inspect(
             &parsed.server.to_runtime(),
             &parsed.server.setting_sources,
@@ -782,6 +786,164 @@ fn config_show_environment_logging_file_flags_keep_correct_sources() {
                     }
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn config_show_selected_sinks_resolve_after_policy_and_report_surviving_sources() {
+    let directory = tempfile::tempdir().unwrap();
+    let system = directory.path().join("system");
+    std::fs::create_dir_all(&system).unwrap();
+    let selected = directory.path().join("logging.toml");
+    let personal = directory.path().join("personal.toml");
+    let sink = directory.path().join("events.jsonl");
+    let other = directory.path().join("other.jsonl");
+    std::fs::write(&personal, "").unwrap();
+    let _environment = EnvScope::set(&[
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(system.as_os_str()),
+        ),
+        ("NEMO_RELAY_LOG_CONFIG_PATH", None),
+        ("NEMO_RELAY_LOG", None),
+        ("NEMO_RELAY_LOG_STDERR", None),
+        ("NEMO_RELAY_LOG_STDERR_FORMAT", None),
+        ("NEMO_RELAY_OPENAI_BASE_URL", None),
+        ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
+        ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
+        ("OPENAI_API_KEY", None),
+        ("ANTHROPIC_API_KEY", None),
+    ]);
+    struct Restore(Option<std::path::PathBuf>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            crate::configuration::set_test_system_config_dir(self.0.take());
+        }
+    }
+    let _restore = Restore(crate::configuration::set_test_system_config_dir(Some(
+        system.clone(),
+    )));
+    // Inherited level, explicit level, full replacement, partial replacement, distinct sink.
+    for (selected_fields, policy_fields, distinct, level, source_kind) in [
+        ("format='human'", None, false, "info", "selected"),
+        (
+            "format='human'\nlevel='error'",
+            None,
+            false,
+            "error",
+            "selected",
+        ),
+        (
+            "format='human'",
+            Some("format='jsonl'"),
+            false,
+            "info",
+            "system",
+        ),
+        (
+            "format='human'\nlevel='error'",
+            Some("format='jsonl'"),
+            false,
+            "error",
+            "merged",
+        ),
+        (
+            "format='human'\nlevel='error'",
+            Some("level='warn'"),
+            false,
+            "warn",
+            "merged",
+        ),
+        (
+            "format='human'",
+            Some("format='jsonl'"),
+            true,
+            "info",
+            "merged",
+        ),
+    ] {
+        std::fs::write(
+            &selected,
+            format!(
+                "[logging]\n[[logging.sinks]]\npath={:?}\n{selected_fields}\n",
+                sink.to_str().unwrap()
+            ),
+        )
+        .unwrap();
+        let mut policy = String::new();
+        for prefix in ["logging", "daemon.logging"] {
+            policy.push_str(&format!("[{prefix}]\nlevel='info'\n"));
+            if let Some(fields) = policy_fields {
+                let path = if distinct { &other } else { &sink };
+                policy.push_str(&format!(
+                    "[[{prefix}.sinks]]\npath={:?}\n{fields}\n",
+                    path.to_str().unwrap()
+                ));
+            }
+        }
+        std::fs::write(system.join("config.toml"), policy).unwrap();
+        let parsed = cli(&[
+            "nemo-relay",
+            "--config",
+            personal.to_str().unwrap(),
+            "--log-config-path",
+            selected.to_str().unwrap(),
+            "config",
+            "show",
+            "--origin",
+        ]);
+        let report = collect(&parsed).unwrap();
+        for (daemon, prefix) in [(false, "logging"), (true, "daemon.logging")] {
+            let setting = &report.settings[&format!("{prefix}.sinks")];
+            let sinks = setting.value.as_array().unwrap();
+            let effective = sinks
+                .iter()
+                .find(|value| value["path"] == sink.to_str().unwrap())
+                .unwrap();
+            assert_eq!(effective["level"], level);
+            let selected_origin = Origin::LoggingFile {
+                path: selected.clone(),
+                selection: Box::new(Origin::Flag {
+                    name: "--log-config-path".into(),
+                }),
+            };
+            let system_origin = Origin::SystemFile {
+                path: system.join("config.toml"),
+            };
+            let expected = match source_kind {
+                "selected" => selected_origin,
+                "system" => system_origin,
+                _ => Origin::Merged {
+                    sources: vec![selected_origin, system_origin],
+                },
+            };
+            assert_eq!(setting.origin, expected);
+            // Exercise prepared and direct startup resolution against the inspection view.
+            let mut startup = parsed.clone();
+            startup.command = if daemon {
+                cli(&["nemo-relay", "daemon"]).command
+            } else {
+                cli(&["nemo-relay", "agents", "--json"]).command
+            };
+            crate::commands::prepare_diagnostic_configuration(&mut startup).unwrap();
+            let (runtime, _) = crate::commands::resolve_command_logging_config(&startup).unwrap();
+            assert_eq!(
+                inspection::logging_values(&runtime)["logging.sinks"],
+                setting.value
+            );
+            let direct = if daemon {
+                parsed.logging.resolve_daemon(Some(&personal))
+            } else {
+                parsed.logging.resolve(Some(&personal))
+            }
+            .unwrap();
+            assert_eq!(
+                inspection::logging_values(&direct)["logging.sinks"],
+                setting.value
+            );
         }
     }
 }

@@ -4,15 +4,27 @@
 use super::*;
 use crate::test_support::EnvScope;
 
-struct SystemDirectory(Option<PathBuf>);
+struct SystemDirectory(Option<PathBuf>, Option<std::ffi::OsString>);
 impl SystemDirectory {
     fn set(path: PathBuf) -> Self {
-        Self(set_test_system_config_dir(Some(path)))
+        let previous = std::env::var_os("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR");
+        // SAFETY: These tests run in separate nextest processes and already use EnvScope.
+        unsafe {
+            std::env::set_var("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", &path);
+        }
+        Self(set_test_system_config_dir(Some(path)), previous)
     }
 }
 impl Drop for SystemDirectory {
     fn drop(&mut self) {
         set_test_system_config_dir(self.0.take());
+        // SAFETY: Restore the test-only plugin discovery override before this process exits.
+        unsafe {
+            match self.1.take() {
+                Some(path) => std::env::set_var("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", path),
+                None => std::env::remove_var("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR"),
+            }
+        }
     }
 }
 
@@ -814,4 +826,25 @@ fn config_inspection_origin_paths_serialize_without_unicode_panics() {
         let value = serde_json::to_value(origin).unwrap();
         assert_eq!(value["path"], path.to_string_lossy().as_ref());
     }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn config_inspection_system_directory_redirects_and_restores_plugin_discovery() {
+    let directory = tempfile::tempdir().unwrap();
+    let original = directory.path().join("original");
+    let isolated = directory.path().join("isolated");
+    let _env = EnvScope::set(&[
+        (
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            Some(original.as_os_str()),
+        ),
+        ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
+    ]);
+    {
+        let _system = SystemDirectory::set(isolated.clone());
+        assert_eq!(system_config_dir(), isolated);
+        assert_eq!(nemo_relay_plugin_host::system_config_dir(), isolated);
+    }
+    assert_eq!(nemo_relay_plugin_host::system_config_dir(), original);
 }

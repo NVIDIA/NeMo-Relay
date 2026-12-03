@@ -60,9 +60,10 @@ does not change command stdout or exit codes. Restricted detail appears only
 because the caller requested inspection.
 
 Final inspection can include startup configuration and logging failures. For
-failures before setup completes, collection must be enabled by flags or readable
-system settings. Relay keeps recording disabled if system policy cannot be read
-or validated. HTTP reads remain disabled after failed startup.
+failures before setup completes, enable collection with `--diagnostics`,
+`NEMO_RELAY_DIAGNOSTICS=true`, or readable system settings. Relay keeps recording
+disabled if system policy disables collection or cannot be read or validated.
+HTTP reads remain disabled after failed startup.
 The final page requires normal command teardown. On Windows, `gateway stop`
 force-terminates the gateway and bypasses this output, even when the gateway was
 started with `--diagnostics-final`. Capture any required evidence with

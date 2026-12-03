@@ -124,12 +124,9 @@ fn resolve_command_logging_config(
 ) -> Result<(nemo_relay_logging::LoggingConfig, Option<error::CliError>), error::CliError> {
     let mut fallback_error = None;
     let config = if let Some(prepared) = &cli.server.prepared {
+        let (system, prefix) = prepared.system_logging_policy();
         cli.logging
-            .resolve_with_base(|| prepared.logging())
-            .and_then(|mut config| {
-                prepared.enforce_system_logging(&mut config)?;
-                Ok(config)
-            })
+            .resolve_with_system(|| prepared.logging(), &system, prefix)
     } else {
         match cli.command.as_ref() {
             // Persistent integration maintenance uses saved integration state, not Relay runtime

@@ -118,23 +118,19 @@ impl PreparedConfig {
             .unwrap_or_else(|e| e.into_inner())
             .take()
     }
-    pub(crate) fn enforce_system_logging(
-        &self,
-        config: &mut LoggingConfig,
-    ) -> Result<(), CliError> {
+    pub(crate) fn system_logging_policy(&self) -> (toml::Value, &'static str) {
         let document = self.document.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(document) = document.as_ref() {
-            inspection::enforce_system_logging_document(
-                config,
-                &document.system,
-                if self.daemon_logging {
-                    "daemon.logging"
-                } else {
-                    "logging"
-                },
-            )?;
-        }
-        Ok(())
+        (
+            document
+                .as_ref()
+                .map(|document| document.system.clone())
+                .unwrap_or_else(|| toml::Value::Table(Default::default())),
+            if self.daemon_logging {
+                "daemon.logging"
+            } else {
+                "logging"
+            },
+        )
     }
 
     pub(crate) fn enforce_system_diagnostics(

@@ -9,6 +9,7 @@ use clap::Args;
 use nemo_relay_logging::{LogFormat, LogLevel, LoggingConfig};
 use nemo_relay_types::error::FlowError;
 
+use crate::configuration::inspection::{self, Origin};
 use crate::error::CliError;
 
 #[derive(Debug, Clone, Default, Args)]
@@ -55,10 +56,11 @@ impl LoggingArgs {
         &self,
         explicit_config: Option<&Path>,
     ) -> Result<LoggingConfig, CliError> {
-        let mut config = self
-            .resolve_with_base(|| crate::configuration::resolve_logging_config(explicit_config))?;
-        crate::configuration::inspection::enforce_system_logging(&mut config, false)?;
-        Ok(config)
+        self.resolve_with_system(
+            || crate::configuration::resolve_logging_config(explicit_config),
+            &crate::configuration::direct_system_config()?,
+            "logging",
+        )
     }
 
     /// Loads `[daemon.logging]`, then applies environment and CLI overrides.
@@ -66,10 +68,24 @@ impl LoggingArgs {
         &self,
         explicit_config: Option<&Path>,
     ) -> Result<LoggingConfig, CliError> {
-        let mut config = self.resolve_with_base(|| {
-            crate::configuration::resolve_daemon_logging_config(explicit_config)
-        })?;
-        crate::configuration::inspection::enforce_system_logging(&mut config, true)?;
+        self.resolve_with_system(
+            || crate::configuration::resolve_daemon_logging_config(explicit_config),
+            &crate::configuration::direct_system_config()?,
+            "daemon.logging",
+        )
+    }
+
+    pub(super) fn resolve_with_system(
+        &self,
+        load_base: impl FnOnce() -> Result<LoggingConfig, CliError>,
+        system: &toml::Value,
+        prefix: &str,
+    ) -> Result<LoggingConfig, CliError> {
+        if let Some(selected) = selected_logging_file(self)? {
+            return selected.resolve(self, system, prefix);
+        }
+        let mut config = self.resolve_with_base(load_base)?;
+        inspection::enforce_system_logging_document(&mut config, system, prefix)?;
         Ok(config)
     }
 
@@ -129,5 +145,105 @@ fn logging_config_error(error: FlowError) -> CliError {
     match error {
         FlowError::InvalidArgument(message) => CliError::Config(message),
         other => CliError::Flow(other),
+    }
+}
+
+pub(in crate::commands) struct SelectedLoggingFile {
+    pub(in crate::commands) path: std::path::PathBuf,
+    pub(in crate::commands) selection: Origin,
+    pub(in crate::commands) document: toml::Value,
+}
+
+pub(in crate::commands) fn selected_logging_file(
+    args: &LoggingArgs,
+) -> Result<Option<SelectedLoggingFile>, CliError> {
+    let logging_file = args
+        .config_path
+        .clone()
+        .map(|path| {
+            (
+                path,
+                Origin::Flag {
+                    name: "--log-config-path".into(),
+                },
+            )
+        })
+        .or_else(|| {
+            std::env::var_os("NEMO_RELAY_LOG_CONFIG_PATH").map(|path| {
+                (
+                    std::path::PathBuf::from(path),
+                    Origin::Environment {
+                        variable: "NEMO_RELAY_LOG_CONFIG_PATH".into(),
+                    },
+                )
+            })
+        });
+    let Some((path, selection)) = logging_file else {
+        return Ok(None);
+    };
+    if args.config_path.is_none() && std::env::var("NEMO_RELAY_LOG_CONFIG_PATH").is_err() {
+        return Err(CliError::Config(
+            "logging configuration path must use valid Unicode".into(),
+        ));
+    }
+    if !path.is_absolute() {
+        return Err(CliError::Config(format!(
+            "logging configuration path must be absolute: {}",
+            path.display()
+        )));
+    }
+    if path.extension().and_then(|value| value.to_str()) != Some("toml") {
+        return Err(CliError::Config(format!(
+            "logging configuration path must identify a .toml file: {}",
+            path.display()
+        )));
+    }
+    if args.config_path.is_none()
+        && [
+            "NEMO_RELAY_LOG",
+            "NEMO_RELAY_LOG_STDERR",
+            "NEMO_RELAY_LOG_STDERR_FORMAT",
+        ]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some())
+    {
+        return Err(CliError::Config("NEMO_RELAY_LOG_CONFIG_PATH cannot be combined with direct logging environment settings".into()));
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|_| {
+        CliError::Config(format!(
+            "could not read logging configuration {}",
+            path.display()
+        ))
+    })?;
+    let document = crate::configuration::parse_shared_document(&raw, &path)?;
+    Ok(Some(SelectedLoggingFile {
+        path,
+        selection,
+        document,
+    }))
+}
+
+impl SelectedLoggingFile {
+    pub(in crate::commands) fn resolve(
+        &self,
+        args: &LoggingArgs,
+        system: &toml::Value,
+        prefix: &str,
+    ) -> Result<LoggingConfig, CliError> {
+        let mut document = self.document.clone();
+        let logging = document
+            .get_mut("logging")
+            .and_then(toml::Value::as_table_mut)
+            .ok_or_else(|| {
+                CliError::Config("logging configuration requires a [logging] section".into())
+            })?;
+        if let Some(level) = &args.level {
+            logging.insert("level".into(), level.clone().into());
+        }
+        if let Some(format) = &args.stderr_format {
+            logging.insert("stderr_format".into(), format.clone().into());
+        }
+        inspection::merge_system_logging_document(&mut document, system, prefix);
+        crate::configuration::resolve_logging_from_document(&document, &["logging"])
     }
 }
