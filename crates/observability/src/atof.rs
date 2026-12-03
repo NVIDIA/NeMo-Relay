@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc as std_mpsc};
@@ -397,7 +397,7 @@ pub(crate) const ATOF_STREAM_FLUSH_FAILED: &str = "atof.stream_flush_failed";
 pub(crate) const ATOF_STREAM_CLOSE_FAILED: &str = "atof.stream_close_failed";
 
 pub(crate) struct AtofExporterState {
-    pub writer: Option<BufWriter<File>>,
+    pub writer: Option<File>,
     pub last_error: Option<String>,
     pub endpoints: Vec<AtofEndpointWorker>,
     pub closed: bool,
@@ -442,7 +442,7 @@ impl AtofExporter {
                     permission = "write";
                     "ATOF storage access validated"
                 );
-                (Some(path), Some(BufWriter::new(file)), Vec::new())
+                (Some(path), Some(file), Vec::new())
             }
             AtofSinkConfig::Stream(stream_sink) => {
                 let workers = start_endpoint_workers(&[stream_sink], plaintext, &diagnostics)?;
@@ -658,13 +658,10 @@ pub(crate) fn open_file(root: &Path, path: &Path, mode: AtofExporterMode) -> Res
     })
 }
 
-pub(crate) fn write_json_value(
-    writer: &mut BufWriter<File>,
-    value: &Json,
-) -> std::result::Result<(), String> {
-    serde_json::to_writer(&mut *writer, value).map_err(|error| error.to_string())?;
-    writer.write_all(b"\n").map_err(|error| error.to_string())?;
-    writer.flush().map_err(|error| error.to_string())
+pub(crate) fn write_json_value(writer: &mut File, value: &Json) -> std::result::Result<(), String> {
+    let mut record = serde_json::to_vec(value).map_err(|error| error.to_string())?;
+    record.push(b'\n');
+    writer.write_all(&record).map_err(|error| error.to_string())
 }
 
 pub(crate) fn stored_failure_result(path: &Path, state: &AtofExporterState) -> Result<()> {
