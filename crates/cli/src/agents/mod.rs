@@ -480,6 +480,7 @@ pub(crate) fn prepare_launch(
         crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_ENV,
         proxy_credential.expose(),
     );
+    bypass_proxy_for_gateway(launch, gateway_url);
     match agent {
         CodingAgent::Codex => codex::launch::prepare(launch, gateway_url),
         CodingAgent::ClaudeCode => claude::launch::prepare(
@@ -493,6 +494,74 @@ pub(crate) fn prepare_launch(
         // extension redirects model traffic only when the selected model already targets that
         // upstream. See `pi::launch::prepare`.
         CodingAgent::Pi => pi::launch::prepare(launch, gateway_url, &resolved.gateway),
+    }
+}
+
+const PROXY_ENV: [&str; 6] = [
+    "HTTPS_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+];
+const NO_PROXY_ENV: [&str; 2] = ["NO_PROXY", "no_proxy"];
+
+fn bypass_proxy_for_gateway(launch: &mut crate::process::PreparedAgentLaunch, gateway_url: &str) {
+    for (name, value) in gateway_no_proxy(gateway_url, |name| std::env::var_os(name)) {
+        launch.set_secret_env(name, value);
+    }
+}
+
+pub(crate) fn gateway_no_proxy(
+    gateway_url: &str,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Vec<(&'static str, String)> {
+    let proxied = PROXY_ENV
+        .into_iter()
+        .any(|name| var(name).is_some_and(|value| !value.is_empty()));
+    let gateway = reqwest::Url::parse(gateway_url)
+        .ok()
+        .and_then(|url| Some((url.host_str()?.to_string(), url.port_or_known_default()?)));
+    let Some((host, port)) = gateway.filter(|_| proxied) else {
+        return Vec::new();
+    };
+    let inherited = NO_PROXY_ENV.map(&var);
+    if inherited
+        .iter()
+        .flatten()
+        .any(|value| value.to_str().is_none())
+    {
+        return Vec::new();
+    }
+    let fallback = inherited.iter().flatten().next().cloned();
+    NO_PROXY_ENV
+        .into_iter()
+        .zip(inherited)
+        .map(|(name, value)| {
+            let current = value.or_else(|| fallback.clone()).unwrap_or_default();
+            (
+                name,
+                with_gateway_no_proxy(&current.to_string_lossy(), &host, port),
+            )
+        })
+        .collect()
+}
+
+fn with_gateway_no_proxy(value: &str, host: &str, port: u16) -> String {
+    let gateway = format!("{host}:{port}");
+    let covered = value.split(',').map(str::trim).any(|entry| {
+        entry == "*" || entry.eq_ignore_ascii_case(host) || entry.eq_ignore_ascii_case(&gateway)
+    });
+    if covered {
+        return value.to_string();
+    }
+    let kept =
+        value.trim_end_matches(|character: char| character == ',' || character.is_whitespace());
+    if kept.is_empty() {
+        gateway
+    } else {
+        format!("{kept},{gateway}")
     }
 }
 
