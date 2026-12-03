@@ -1181,6 +1181,7 @@ impl Registry {
                 };
                 Some(WorkerStatusSnapshot {
                     worker_id: target.worker_id().to_owned(),
+                    binary_version: target.binary_version().map(str::to_owned),
                     state: route.state.kind(),
                     reference_count: route.refs.len(),
                     control_available: target.control_available(),
@@ -1671,6 +1672,7 @@ pub(crate) struct RouteSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WorkerStatusSnapshot {
     pub(crate) worker_id: String,
+    pub(crate) binary_version: Option<String>,
     pub(crate) state: RouteStateKind,
     pub(crate) reference_count: usize,
     pub(crate) control_available: bool,

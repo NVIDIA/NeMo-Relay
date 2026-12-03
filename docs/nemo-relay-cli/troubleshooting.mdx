@@ -31,6 +31,13 @@ The following command also checks the Codex integration:
 nemo-relay doctor codex
 ```
 
+To check a running daemon and its workers, run
+`nemo-relay doctor --daemon-address http://127.0.0.1:47632`. Use a URL with the
+scheme, host, and port. Doctor warns if the daemon's version differs from the
+CLI's version. It also warns if a worker's version differs from the daemon's
+version. Version warnings alone return exit code 0. Use `--offline` to check
+the address without sending network requests.
+
 The `Resolution` check warns about unknown settings after config files and
 selected presets are combined. Valid settings still apply when a warning is
 reported.

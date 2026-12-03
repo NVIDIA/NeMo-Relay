@@ -471,6 +471,7 @@ async fn worker_status(
 fn worker_status_json(worker: super::registry::WorkerStatusSnapshot) -> serde_json::Value {
     json!({
         "worker_id": worker.worker_id,
+        "binary_version": worker.binary_version,
         "state": worker.state.as_str(),
         "reference_count": worker.reference_count,
         "control_available": worker.control_available,
@@ -1321,6 +1322,7 @@ fn register_worker_blocking(
     let worker_id = request.worker_id;
     let response = stage_worker(
         &state,
+        request.proof.transcript.initiator.binary_version,
         activation_fingerprint,
         worker_id.clone(),
         request.endpoint,
@@ -1467,6 +1469,7 @@ fn recover_worker_after_validation(
     let worker_id = request.worker_id;
     let response = stage_worker(
         &state,
+        request.proof.transcript.initiator.binary_version,
         fingerprint,
         worker_id.clone(),
         request.endpoint,
@@ -1558,6 +1561,7 @@ fn replay_worker_registration(
 #[allow(clippy::too_many_arguments)]
 fn stage_worker(
     state: &Arc<DaemonState>,
+    binary_version: String,
     fingerprint: Fingerprint,
     worker_id: String,
     endpoint: String,
@@ -1639,6 +1643,7 @@ fn stage_worker(
     ) {
         Ok(target) => Arc::new(
             target
+                .with_binary_version(binary_version)
                 .with_hook_client(hook_client)
                 .with_websocket_client(websocket_client),
         ),
@@ -1958,16 +1963,28 @@ fn publish_ready_worker(
     }
     let startup_elapsed_ms = state.registry.startup_elapsed_ms(fingerprint);
     let fingerprint = fingerprint.to_string();
-    log::info!(
+    let worker_version = target.binary_version().unwrap_or("unknown");
+    let daemon_version = state.descriptor.binary_version.as_str();
+    let version_mismatch = worker_version != daemon_version;
+    log::log!(
         target: "nemo_relay.daemon",
+        if version_mismatch { log::Level::Warn } else { log::Level::Info },
         event = "worker_added",
+        worker_version = worker_version,
+        daemon_version = daemon_version,
+        version_mismatch = version_mismatch,
         startup_elapsed_ms = startup_elapsed_ms,
         fingerprint = fingerprint.as_str(),
         worker_id = target.worker_id(),
         endpoint = target.endpoint(),
         publication = publication_name(&publication),
         route_mode = "worker";
-        "Worker added to daemon route"
+        "{}",
+        if version_mismatch {
+            "Worker added to daemon route with a different binary version; recovery is permitted. Restart the harness to replace the worker"
+        } else {
+            "Worker added to daemon route"
+        }
     );
     StatusCode::NO_CONTENT.into_response()
 }

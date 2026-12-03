@@ -272,6 +272,10 @@
             "minimum": 0,
             "description": "MCP sessions retaining the route."
           },
+          "binary_version": {
+            "type": ["string", "null"],
+            "description": "Worker binary version from the authenticated handshake. Null if unknown."
+          },
           "control_available": {
             "type": "boolean",
             "description": "The broker's last-known control-channel state. Not an active probe."

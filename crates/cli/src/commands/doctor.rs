@@ -33,6 +33,9 @@ pub(crate) struct DoctorCommand {
     /// the bundle are never used as its trust root.
     #[arg(long, requires = "managed_bundle")]
     pub(crate) managed_bundle_sha256: Option<crate::daemon::managed::ManagedBundleDigest>,
+    /// Daemon URL, including scheme, host, and port, for daemon and worker checks.
+    #[arg(long, conflicts_with_all = ["plugin", "managed_bundle"], value_parser = parse_daemon_address)]
+    pub(crate) daemon_address: Option<String>,
     #[arg(long)]
     pub(crate) json: bool,
     #[arg(
@@ -70,6 +73,7 @@ pub(super) async fn execute(
         probe_mode,
         &gateway_overrides,
         logging_fallback_error,
+        command.daemon_address.as_deref(),
     )
     .await
 }
@@ -149,4 +153,10 @@ fn with_schema(mut value: Value) -> Value {
         object.insert("schema_version".into(), json!(1));
     }
     value
+}
+
+fn parse_daemon_address(value: &str) -> Result<String, String> {
+    crate::daemon::common::address::daemon_url(value)
+        .map(|_| value.to_owned())
+        .map_err(|error| error.to_string())
 }
