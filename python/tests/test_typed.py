@@ -11,6 +11,7 @@ import json
 import os
 import pickle
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from http import HTTPStatus
 from typing import Any, Never, SupportsIndex, cast
 
 import pytest
@@ -452,6 +453,12 @@ class TestTypedToolExecute:
         [
             pytest.param("answer", (), True, id="string"),
             pytest.param({"answer": 42}, (), True, id="json"),
+            pytest.param({"items": [None, False, 2.5, {"answer": 42}]}, (), True, id="nested-json"),
+            pytest.param({1: "first", "1": "second"}, (), False, id="colliding-keys"),
+            pytest.param([{"items": {2: "answer"}}], (), False, id="nested-integer-key"),
+            pytest.param(("a", "b"), (), False, id="tuple"),
+            pytest.param([HTTPStatus.OK], (), False, id="nested-int-enum"),
+            pytest.param({"items": [(1, 2)]}, (), False, id="nested-tuple"),
             pytest.param(SearchResult(items=["answer"], total=1), (SearchResult,), True, id="allowed-dataclass"),
             pytest.param(SearchModel(answer="answer"), (SearchModel,), True, id="allowed-pydantic"),
             pytest.param(frozenset({1, 2}), (), True, id="builtin-pickle"),
@@ -488,6 +495,43 @@ class TestTypedToolExecute:
             restored = BestEffortAnyCodec(tool_result=True, allowed_types=allowed_types).from_json(encoded)
             assert restored == value
             assert type(restored) is type(value)
+
+    @pytest.mark.parametrize(
+        ("value", "expected_calls"),
+        [({1: "first", "1": "second"}, 2), ({"1": "second"}, 1)],
+    )
+    async def test_tool_cache_only_reuses_lossless_json(self, value: object, expected_calls: int) -> None:
+        calls = 0
+        cached: Json = None
+
+        def lookup(_args: Json) -> ToolExecutionResult[object]:
+            nonlocal calls
+            calls += 1
+            return ToolExecutionResult(value)
+
+        async def cache(
+            context: ToolExecutionContext,
+            next_call: Callable[[Json], Awaitable[ToolExecutionResult[Json]]],
+        ) -> ToolExecutionInterceptOutcome:
+            nonlocal cached
+            if cached is not None:
+                return ToolExecutionInterceptOutcome(cached)
+            downstream = await next_call(context.args)
+            result = cast(JsonObject, downstream.result)
+            if cast(JsonObject, result["cache"])["replayable"] is True:
+                cached = result
+            return ToolExecutionInterceptOutcome(result)
+
+        intercepts.register_tool_execution("typed_replay", 1, cache)
+        try:
+            for _ in range(2):
+                result = await typed.tool_execute(
+                    "lookup", None, lookup, JsonPassthrough(), BestEffortAnyCodec(tool_result=True)
+                )
+                assert result.result == {"1": "second"}
+        finally:
+            intercepts.deregister_tool_execution("typed_replay")
+        assert calls == expected_calls
 
     async def test_dataclass_roundtrip(self) -> None:
         async def search(args: SearchArgs) -> ToolExecutionResult[SearchResult]:
