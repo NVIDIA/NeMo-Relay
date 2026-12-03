@@ -40,6 +40,7 @@ impl McpSessionId {
 pub(crate) struct WorkerTarget {
     worker_id: Arc<str>,
     endpoint: String,
+    binary_version: Option<String>,
     origin: Uri,
     authentication: HeaderValue,
     session_token: SensitiveString,
@@ -98,6 +99,7 @@ impl WorkerTarget {
             worker_id: Arc::from(worker_id),
             endpoint,
             origin,
+            binary_version: None,
             authentication,
             session_token,
             hook_client: Arc::clone(&client),
@@ -106,6 +108,15 @@ impl WorkerTarget {
             in_flight: AtomicUsize::new(0),
             control_available: AtomicBool::new(true),
         })
+    }
+
+    pub(crate) fn with_binary_version(mut self, version: String) -> Self {
+        self.binary_version = Some(version);
+        self
+    }
+
+    pub(crate) fn binary_version(&self) -> Option<&str> {
+        self.binary_version.as_deref()
     }
 
     pub(crate) fn with_websocket_client(mut self, client: PooledClient) -> Self {

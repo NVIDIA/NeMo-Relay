@@ -41,6 +41,8 @@ pub(crate) struct DoctorReport {
     pub host_plugins: Vec<crate::installation::marketplace::HostPluginReadiness>,
     pub observability: Vec<Check>,
     pub completions: Vec<Check>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub daemon: Vec<Check>,
 }
 
 /// Managed-only doctor output, intentionally separate from personal runtime diagnostics.

@@ -459,6 +459,7 @@ fn empty_report() -> DoctorReport {
     DoctorReport {
         schema_version: 2,
         binary_version: "0.0.0-test",
+        daemon: Vec::new(),
         target_agent: None,
         environment: EnvironmentInfo {
             os: "macos 25.3.0".into(),
@@ -4138,5 +4139,25 @@ fn doctor_activation_path_failures_affect_output_and_exit_status() {
     assert_eq!(
         json["configuration"]["plugin_activation_checks"][0]["status"],
         "fail"
+    );
+}
+
+#[test]
+fn daemon_version_warning_is_rendered_without_failing_doctor() {
+    let mut report = empty_report();
+    report.daemon.push(Check {
+        name: "Worker version",
+        status: Status::Warn,
+        details: "worker old: binary version 0.11.2 differs from daemon".into(),
+    });
+    assert_eq!(exit_code(&report), 0);
+    let human = format_human(&report);
+    assert!(human.contains("Daemon"));
+    assert!(human.contains("0.11.2"));
+    assert!(human.contains("some issued warnings"));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&format_json(&report).unwrap()).unwrap()["daemon"]
+            [0]["status"],
+        "warn"
     );
 }

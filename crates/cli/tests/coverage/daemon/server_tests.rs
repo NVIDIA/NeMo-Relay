@@ -3393,6 +3393,7 @@ async fn worker_readiness_probe_failure_removes_the_staged_session() {
     };
     let response = stage_worker(
         &state,
+        env!("CARGO_PKG_VERSION").into(),
         fingerprint,
         "unreachable-worker".into(),
         "http://127.0.0.1:1".into(),
@@ -3680,6 +3681,7 @@ fn worker_staging_and_replay_are_bound_to_endpoint_and_publication() {
     assert_eq!(
         stage_worker(
             &state,
+            env!("CARGO_PKG_VERSION").into(),
             fingerprint,
             String::new(),
             "http://127.0.0.1:41000".into(),
@@ -3695,6 +3697,7 @@ fn worker_staging_and_replay_are_bound_to_endpoint_and_publication() {
     assert!(
         stage_worker(
             &state,
+            env!("CARGO_PKG_VERSION").into(),
             fingerprint,
             "worker".into(),
             "http://127.0.0.1:41000".into(),
@@ -3738,6 +3741,7 @@ fn worker_staging_and_replay_are_bound_to_endpoint_and_publication() {
     assert_eq!(
         stage_worker(
             &state,
+            env!("CARGO_PKG_VERSION").into(),
             fingerprint,
             "worker".into(),
             "http://127.0.0.1:41000".into(),
@@ -4914,6 +4918,18 @@ async fn recovering_worker_fixture(
     WorkerRecoverRequest,
     tokio::task::JoinHandle<()>,
 ) {
+    recovering_worker_version_fixture(worker_endpoint, env!("CARGO_PKG_VERSION")).await
+}
+
+async fn recovering_worker_version_fixture(
+    worker_endpoint: Option<&str>,
+    worker_version: &str,
+) -> (
+    Arc<DaemonState>,
+    RouteCredential,
+    WorkerRecoverRequest,
+    tokio::task::JoinHandle<()>,
+) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([0x75_u8; 32]);
@@ -4941,17 +4957,44 @@ async fn recovering_worker_fixture(
         )
         .unwrap();
     remember_activation(&state, fingerprint, &directive);
-    let proof = begin_handshake(
-        &control_client().unwrap(),
-        &origin,
-        ComponentRole::Worker,
-        &worker,
-        "recovered-worker",
-        None,
+    let mut initiator = crate::daemon::common::control::descriptor(ComponentRole::Worker);
+    initiator.binary_version = worker_version.into();
+    let challenge_request = ChallengeRequest {
+        initiator,
+        initiator_instance_id: "recovered-worker".into(),
+        initiator_public_identity: worker.public_identity(),
+        initiator_fingerprint: fingerprint,
+        initiator_nonce: crate::daemon::common::control::fresh_nonce().unwrap(),
+    };
+    let response = issue_challenge(
+        State(Arc::clone(&state)),
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+        Json(challenge_request.clone()),
     )
-    .await
-    .unwrap()
-    .proof;
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let challenge: ChallengeResponse =
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let transcript = crate::daemon::common::protocol::HandshakeTranscript {
+        daemon_target: origin.clone(),
+        initiator: challenge_request.initiator,
+        responder: challenge.daemon,
+        initiator_instance_id: challenge_request.initiator_instance_id,
+        responder_instance_id: challenge.daemon_instance_id,
+        selected_protocol: crate::daemon::common::protocol::PROTOCOL_V1,
+        initiator_public_identity: worker.public_identity(),
+        responder_public_identity: challenge.daemon_public_identity,
+        initiator_fingerprint: fingerprint,
+        responder_fingerprint: challenge.daemon_fingerprint,
+        challenge_id: challenge.challenge.id,
+        initiator_nonce: challenge_request.initiator_nonce,
+        responder_nonce: challenge.challenge.nonce,
+        route_token_digest: None,
+    };
+    let proof = crate::daemon::common::control::RegistrationProof {
+        initiator_proof: transcript.sign(ComponentRole::Worker, &worker).unwrap(),
+        transcript,
+    };
     let endpoint = worker_endpoint.unwrap_or(&origin).to_owned();
     let generation_grant = WorkerGenerationGrant::issue(
         "recovered-worker",
@@ -4982,60 +5025,133 @@ async fn recovering_worker_fixture(
 
 #[tokio::test]
 async fn worker_recovery_replays_staging_and_publishes_only_after_readiness() {
-    let (state, credential, request, server) = recovering_worker_fixture(None).await;
-    let fingerprint = request.proof.transcript.initiator_fingerprint;
-    let generation_id = request.generation_grant.generation_id.clone();
-    let response = recover_worker(State(Arc::clone(&state)), Json(request.clone())).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let registration: WorkerRegisterResponse =
-        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    let proof = HandshakeProof {
-        signer: ComponentRole::Daemon,
-        signature: state.identity.sign(b"recovery-replay"),
-    };
-    let replay = recover_worker_after_validation(Arc::clone(&state), request, proof, fingerprint);
-    assert_eq!(replay.status(), StatusCode::OK);
-    let replay: WorkerRegisterResponse =
-        serde_json::from_slice(&replay.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(
-        replay.session_token.expose(),
-        registration.session_token.expose()
-    );
-    assert_eq!(replay.data_token.expose(), registration.data_token.expose());
-    assert!(!lock(&state.worker_sessions)["recovered-worker"].published);
-
-    for sequence in [1, 2] {
-        let ready = SessionRequest::new(
-            "recovered-worker".into(),
-            registration.session_token.clone(),
-            sequence,
-            WorkerReadyPayload {
-                worker_id: "recovered-worker".into(),
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            ready_worker(State(Arc::clone(&state)), Json(ready))
-                .await
-                .status(),
-            StatusCode::NO_CONTENT
+    const CHILD_ENV: &str = "NEMO_RELAY_TEST_VERSION_RECOVERY_LOG_CHILD";
+    if std::env::var_os(CHILD_ENV).is_none() {
+        let output = tokio::time::timeout(
+            Duration::from_secs(20),
+            tokio::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "daemon::broker::server::tests::worker_recovery_replays_staging_and_publishes_only_after_readiness", "--nocapture"])
+                .env(CHILD_ENV, "1").kill_on_drop(true).output(),
+        ).await.expect("version recovery child timed out").unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
         );
+        return;
     }
-    let Ok(ResolvedTarget::Worker(target)) = state.registry.resolve_target(&credential.digest())
-    else {
-        panic!("recovered worker was not published");
+    use nemo_relay_logging::{
+        FileLogSinkConfig, LogFormat, LogLevel, LogSinkConfig, LoggingConfig, init_logging,
     };
-    assert_eq!(target.target().worker_id(), "recovered-worker");
-    assert_eq!(target.session_token(), registration.data_token.expose());
-    assert!(lock(&state.worker_sessions)["recovered-worker"].published);
-    assert!(lock(&state.activations).is_empty());
-    assert!(
-        state
-            .active_worker_generations
-            .matches(fingerprint, &generation_id)
-            .unwrap()
+    let directory = tempfile::tempdir().unwrap();
+    let log_path = directory.path().join("versions.jsonl");
+    let logging = init_logging(&LoggingConfig {
+        level: LogLevel::Info,
+        stderr_enabled: false,
+        sinks: vec![LogSinkConfig::File(FileLogSinkConfig {
+            path: log_path.clone(),
+            level: LogLevel::Info,
+            format: LogFormat::Jsonl,
+            ..FileLogSinkConfig::default()
+        })],
+        ..LoggingConfig::default()
+    })
+    .unwrap();
+
+    for version in [env!("CARGO_PKG_VERSION"), "0.11.2"] {
+        let (state, credential, request, server) =
+            recovering_worker_version_fixture(None, version).await;
+        let fingerprint = request.proof.transcript.initiator_fingerprint;
+        let generation_id = request.generation_grant.generation_id.clone();
+        let response = recover_worker(State(Arc::clone(&state)), Json(request.clone())).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let registration: WorkerRegisterResponse =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        let proof = HandshakeProof {
+            signer: ComponentRole::Daemon,
+            signature: state.identity.sign(b"recovery-replay"),
+        };
+        let replay =
+            recover_worker_after_validation(Arc::clone(&state), request, proof, fingerprint);
+        assert_eq!(replay.status(), StatusCode::OK);
+        let replay: WorkerRegisterResponse =
+            serde_json::from_slice(&replay.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(
+            replay.session_token.expose(),
+            registration.session_token.expose()
+        );
+        assert_eq!(replay.data_token.expose(), registration.data_token.expose());
+        assert!(!lock(&state.worker_sessions)["recovered-worker"].published);
+
+        for sequence in [1, 2] {
+            let ready = SessionRequest::new(
+                "recovered-worker".into(),
+                registration.session_token.clone(),
+                sequence,
+                WorkerReadyPayload {
+                    worker_id: "recovered-worker".into(),
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                ready_worker(State(Arc::clone(&state)), Json(ready))
+                    .await
+                    .status(),
+                StatusCode::NO_CONTENT
+            );
+        }
+        let Ok(ResolvedTarget::Worker(target)) =
+            state.registry.resolve_target(&credential.digest())
+        else {
+            panic!("recovered worker was not published");
+        };
+        assert_eq!(target.target().worker_id(), "recovered-worker");
+        assert_eq!(target.session_token(), registration.data_token.expose());
+        assert!(lock(&state.worker_sessions)["recovered-worker"].published);
+        assert!(lock(&state.activations).is_empty());
+        assert!(
+            state
+                .active_worker_generations
+                .matches(fingerprint, &generation_id)
+                .unwrap()
+        );
+        assert_eq!(target.target().binary_version(), Some(version));
+        let response = worker_statuses(State(Arc::clone(&state))).await;
+        let status: serde_json::Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(status["workers"][0]["binary_version"], version);
+        assert_matches_openapi("/_nemo_relay/v1/workers/status", "200", &status);
+        server.abort();
+    }
+    logging.shutdown();
+    let records: Vec<serde_json::Value> = std::fs::read_to_string(log_path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let added: Vec<_> = records
+        .iter()
+        .filter(|record| record["event"] == "worker_added")
+        .collect();
+    assert_eq!(
+        added.len(),
+        2,
+        "readiness retries must not repeat publication warnings"
     );
-    server.abort();
+    assert_eq!(added[0]["level"], "info");
+    assert_eq!(added[1]["level"], "warn");
+    assert_eq!(added[1]["fields"]["worker_version"], "0.11.2");
+    assert!(added[1]["message"].as_str().unwrap().contains(
+        "Close all affected harnesses and wait for their workers to exit before reopening them"
+    ));
+    assert_eq!(
+        added[1]["fields"]["daemon_version"],
+        env!("CARGO_PKG_VERSION")
+    );
 }
 
 #[tokio::test]

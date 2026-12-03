@@ -9,6 +9,7 @@
 //! - `DoctorReport` is the resulting pure data shape.
 //! - `format_human(&report)` / `format_json(&report)` render the report.
 
+mod daemon;
 mod environment;
 mod model;
 mod policy_inventory;
@@ -177,6 +178,7 @@ pub(crate) async fn collect_report(
         host_plugins: crate::agents::collect_default_integration_readiness(probe_mode),
         observability,
         completions: collect_completions(home.as_deref()),
+        daemon: Vec::new(),
     })
 }
 
@@ -1968,8 +1970,12 @@ pub(crate) async fn run_doctor(
     probe_mode: DoctorProbeMode,
     gateway_overrides: &GatewayOverrides,
     logging_fallback_error: Option<&CliError>,
+    daemon_address: Option<&str>,
 ) -> Result<std::process::ExitCode, CliError> {
     let mut report = collect_report(target_agent, probe_mode, gateway_overrides).await?;
+    if let Some(address) = daemon_address {
+        report.daemon = daemon::collect_checks(address, probe_mode).await;
+    }
     if let Some(error) = logging_fallback_error {
         let logging_details = format!(
             "could not resolve logging configuration: {error}; repair or recreate the named logging configuration file"
