@@ -1728,6 +1728,72 @@ fn test_payloadless_interleaved_llm_end_preserves_late_tool_result() {
 }
 
 #[test]
+fn test_tool_result_after_later_agent_step_attaches_to_its_tool_call() {
+    let exporter = AtifExporter::new("session-1".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let first_llm_uuid = Uuid::now_v7();
+    let second_llm_uuid = Uuid::now_v7();
+    let agent_uuid = Uuid::now_v7();
+    let tool_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+
+    let mut first_end = event_builder(first_llm_uuid, EventType::End)
+        .name("openai.responses")
+        .parent_uuid(agent_uuid)
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "id": "resp_first",
+            "output": [{
+                "type": "function_call",
+                "call_id": "call_first",
+                "name": "delegate",
+                "arguments": "{}"
+            }]
+        }))
+        .build();
+    let mut second_end = event_builder(second_llm_uuid, EventType::End)
+        .name("openai.responses")
+        .parent_uuid(agent_uuid)
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "id": "resp_second",
+            "output": [{
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": "working"}]
+            }]
+        }))
+        .build();
+    let mut late_tool_end = event_builder(tool_uuid, EventType::End)
+        .name("delegate")
+        .parent_uuid(agent_uuid)
+        .scope_type(ScopeType::Tool)
+        .tool_call_id("call_first")
+        .output(json!({"stdout": "late result"}))
+        .build();
+    set_sequential_event_timestamps(
+        &mut [&mut first_end, &mut second_end, &mut late_tool_end],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([first_end, second_end, late_tool_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let first_step = direct_agent_step_by_response_id(&trajectory, "resp_first").unwrap();
+    let observation = first_step.observation.as_ref().unwrap();
+    assert_eq!(observation.results.len(), 1);
+    assert_eq!(
+        observation.results[0].source_call_id.as_deref(),
+        Some("call_first")
+    );
+    assert!(trajectory.steps.iter().all(|step| step.source != "system"));
+}
+
+#[test]
 fn test_exporter_anthropic_messages_lifecycle_promotes_tool_use_blocks() {
     let exporter = AtifExporter::new("session-1".to_string(), make_agent_info())
         .with_host(crate::test_support::detached_host());
