@@ -124,8 +124,9 @@ class TestTools:
 
             class HeldDeliveryLoop(asyncio.SelectorEventLoop):
                 def call_soon_threadsafe(self, callback, *args, context=None):
+                    hold_delivery = threading.get_ident() != MAIN_THREAD and tool_ran.is_set()
                     handle = super().call_soon_threadsafe(callback, *args, context=context)
-                    if threading.get_ident() != MAIN_THREAD and tool_ran.is_set():
+                    if hold_delivery:
                         exiting.wait()
                         time.sleep(0.5)
                         print("delivered", flush=True)
