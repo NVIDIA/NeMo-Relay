@@ -2686,9 +2686,24 @@ impl StepConversionState {
     ) {
         if self.current_step_has_tool_call(&source_call_id) {
             attached.push(result);
+        } else if let Some(step) = self.earlier_step_with_tool_call(&source_call_id) {
+            let observation = step.observation.get_or_insert_with(|| AtifObservation {
+                results: Vec::new(),
+            });
+            merge_observation_result(observation, result);
         } else {
             self.defer_observation(source_call_id, result, timestamp);
         }
+    }
+
+    fn earlier_step_with_tool_call(&mut self, source_call_id: &str) -> Option<&mut AtifStep> {
+        self.steps.iter_mut().rev().find(|step| {
+            step.tool_calls
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .any(|tool_call| tool_call.tool_call_id == source_call_id)
+        })
     }
 
     #[doc(hidden)]
