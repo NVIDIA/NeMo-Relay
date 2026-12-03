@@ -10,6 +10,7 @@ pub(crate) fn exit_code(report: &DoctorReport) -> u8 {
         .observability
         .iter()
         .chain(report.completions.iter())
+        .chain(report.daemon.iter())
         .chain(report.configuration.plugin_activation_checks.iter())
         .any(|c| matches!(c.status, Status::Fail))
         || report
@@ -41,6 +42,7 @@ pub(super) fn report_has_warn(report: &DoctorReport) -> bool {
         .observability
         .iter()
         .chain(report.completions.iter())
+        .chain(report.daemon.iter())
         .chain(report.configuration.plugin_activation_checks.iter())
         .chain(report.configuration.upstream_auth.checks.iter())
         .any(|c| matches!(c.status, Status::Warn))
@@ -83,6 +85,9 @@ pub(crate) fn format_human(report: &DoctorReport) -> String {
     format_human_host_plugins(&mut out, report);
     format_human_checks(&mut out, "Observability", &report.observability);
     format_human_completion_checks(&mut out, &report.completions);
+    if !report.daemon.is_empty() {
+        format_human_checks(&mut out, "Daemon", &report.daemon);
+    }
     format_human_conclusion(&mut out, report);
     out
 }

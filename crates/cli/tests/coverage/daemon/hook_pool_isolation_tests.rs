@@ -273,6 +273,7 @@ fn daemon_router_with_staged_worker(
     });
     let response = stage_worker(
         &state,
+        env!("CARGO_PKG_VERSION").into(),
         fingerprint,
         "test-worker".into(),
         format!("http://{worker_address}"),

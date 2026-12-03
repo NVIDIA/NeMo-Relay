@@ -962,6 +962,40 @@ fn codex_preserves_profiles_and_prompt_arguments_without_temporary_config() {
 }
 
 #[test]
+fn shutdown_trace_endpoint_origins_omit_secrets_and_disabled_components() {
+    // These fake URL credentials exercise redaction; no connection is made.
+    let mut gateway = GatewayConfig {
+        plugin_config: Some(json!({
+            "version": 1,
+            "components": [{
+                "kind": OBSERVABILITY_PLUGIN_KIND,
+                "enabled": true,
+                "config": {
+                    "version": 4,
+                    "opentelemetry": {
+                        "enabled": true,
+                        "endpoints": [{
+                            "type": "openinference",
+                            "endpoint": "https://user:password@[::1]:4318/private?token=secret#fragment"
+                        }]
+                    }
+                }
+            }]
+        })),
+        ..GatewayConfig::default()
+    };
+    assert_eq!(trace_endpoint_origins(&gateway), ["https://[::1]:4318"]);
+    gateway.plugin_config.as_mut().unwrap()["components"][0]["config"]["opentelemetry"]["enabled"] =
+        json!(false);
+    assert!(trace_endpoint_origins(&gateway).is_empty());
+    gateway.plugin_config.as_mut().unwrap()["components"][0]["config"]["opentelemetry"]["enabled"] =
+        json!(true);
+    gateway.plugin_config.as_mut().unwrap()["components"][0]["enabled"] = json!(false);
+    assert!(trace_endpoint_origins(&gateway).is_empty());
+    assert!(trace_endpoint_origins(&GatewayConfig::default()).is_empty());
+}
+
+#[test]
 fn exporter_destinations_describe_observability_outputs() {
     let gateway = GatewayConfig {
         plugin_config: Some(json!({
@@ -1679,6 +1713,176 @@ fn prepares_claude_temp_plugin() {
     assert!(!plugin_dir.exists());
 }
 
+fn claude_overlay_custom_headers(prepared: &PreparedAgentLaunch) -> serde_json::Value {
+    let settings_index = prepared
+        .argv
+        .iter()
+        .rposition(|arg| arg == "--settings")
+        .unwrap();
+    let overlay: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&prepared.argv[settings_index + 1]).unwrap())
+            .unwrap();
+    overlay["env"]["ANTHROPIC_CUSTOM_HEADERS"].clone()
+}
+
+#[test]
+fn claude_transparent_proxy_header_joins_custom_headers_from_cli_settings() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = EnvScope::set(&[
+        ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("CLAUDE_CONFIG_DIR", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+    ]);
+    let resolved = ResolvedConfig {
+        gateway: GatewayConfig::default(),
+        agents: AgentConfigs::default(),
+        ..ResolvedConfig::default()
+    };
+
+    let prepared = PreparedAgentLaunch::new(
+        CodingAgent::ClaudeCode,
+        vec![
+            "claude".into(),
+            "--settings={\"env\":{\"ANTHROPIC_CUSTOM_HEADERS\":\"x-team: a\"}}".into(),
+        ],
+        "http://127.0.0.1:1234",
+        &resolved,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(
+        claude_overlay_custom_headers(&prepared),
+        format!(
+            "x-team: a\n{}: {}",
+            crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_HEADER,
+            prepared.proxy_credential.expose()
+        )
+    );
+    prepared.restore().unwrap();
+}
+
+#[test]
+fn claude_transparent_proxy_header_joins_custom_headers_from_user_settings() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".claude")).unwrap();
+    std::fs::write(
+        home.path().join(".claude/settings.json"),
+        br#"{"env":{"ANTHROPIC_CUSTOM_HEADERS":"x-team: a"}}"#,
+    )
+    .unwrap();
+    let _env = EnvScope::set(&[
+        ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("CLAUDE_CONFIG_DIR", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+    ]);
+    let resolved = ResolvedConfig {
+        gateway: GatewayConfig::default(),
+        agents: AgentConfigs::default(),
+        ..ResolvedConfig::default()
+    };
+
+    let prepared = PreparedAgentLaunch::new(
+        CodingAgent::ClaudeCode,
+        vec!["claude".into()],
+        "http://127.0.0.1:1234",
+        &resolved,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(
+        claude_overlay_custom_headers(&prepared),
+        format!(
+            "x-team: a\n{}: {}",
+            crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_HEADER,
+            prepared.proxy_credential.expose()
+        )
+    );
+    prepared.restore().unwrap();
+}
+
+#[test]
+fn claude_transparent_proxy_header_honors_config_dir_and_setting_sources() {
+    let home = tempfile::tempdir().unwrap();
+    let config_dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        config_dir.path().join("settings.json"),
+        br#"{"env":{"ANTHROPIC_CUSTOM_HEADERS":"x-team: a"}}"#,
+    )
+    .unwrap();
+    let _env = EnvScope::set(&[
+        ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+        ("CLAUDE_CONFIG_DIR", Some(config_dir.path().as_os_str())),
+    ]);
+    let resolved = ResolvedConfig {
+        gateway: GatewayConfig::default(),
+        agents: AgentConfigs::default(),
+        ..ResolvedConfig::default()
+    };
+    let launch = |argv: Vec<String>| {
+        PreparedAgentLaunch::new(
+            CodingAgent::ClaudeCode,
+            argv,
+            "http://127.0.0.1:1234",
+            &resolved,
+            false,
+        )
+        .unwrap()
+    };
+
+    let with_user_source = launch(vec!["claude".into()]);
+    assert_eq!(
+        claude_overlay_custom_headers(&with_user_source),
+        format!(
+            "x-team: a\n{}: {}",
+            crate::provider_auth::TRANSPARENT_PROXY_CREDENTIAL_HEADER,
+            with_user_source.proxy_credential.expose()
+        )
+    );
+    with_user_source.restore().unwrap();
+
+    let without_user_source = launch(vec![
+        "claude".into(),
+        "--setting-sources".into(),
+        "project,local".into(),
+    ]);
+    assert!(claude_overlay_custom_headers(&without_user_source).is_null());
+    without_user_source.restore().unwrap();
+}
+
+#[test]
+fn claude_transparent_overlay_leaves_custom_headers_unset_without_settings_value() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = EnvScope::set(&[
+        ("ANTHROPIC_CUSTOM_HEADERS", None),
+        ("CLAUDE_CONFIG_DIR", None),
+        ("HOME", Some(home.path().as_os_str())),
+        ("USERPROFILE", Some(home.path().as_os_str())),
+    ]);
+    let resolved = ResolvedConfig {
+        gateway: GatewayConfig::default(),
+        agents: AgentConfigs::default(),
+        ..ResolvedConfig::default()
+    };
+
+    let prepared = PreparedAgentLaunch::new(
+        CodingAgent::ClaudeCode,
+        vec!["claude".into()],
+        "http://127.0.0.1:1234",
+        &resolved,
+        false,
+    )
+    .unwrap();
+
+    assert!(claude_overlay_custom_headers(&prepared).is_null());
+    prepared.restore().unwrap();
+}
+
 #[test]
 fn claude_transparent_run_preserves_user_settings_and_prompt_boundary() {
     let temp = tempfile::tempdir().unwrap();
@@ -2376,7 +2580,11 @@ async fn gateway_failure_terminates_the_agent_and_restores_private_state() {
         ))
     });
     let (shutdown_tx, _shutdown_rx) = oneshot::channel();
-    let running_server = RunningGateway { shutdown_tx, task };
+    let running_server = RunningGateway {
+        shutdown_tx,
+        task,
+        trace_endpoints: Vec::new(),
+    };
 
     let error = tokio::time::timeout(
         Duration::from_secs(10),
@@ -2437,7 +2645,15 @@ async fn gateway_teardown_failure_keeps_agent_exit_code_and_restores_private_sta
         });
         let result = tokio::time::timeout(
             Duration::from_secs(5),
-            supervise_prepared_run(&prepared, RunningGateway { shutdown_tx, task }, false),
+            supervise_prepared_run(
+                &prepared,
+                RunningGateway {
+                    shutdown_tx,
+                    task,
+                    trace_endpoints: Vec::new(),
+                },
+                false,
+            ),
         )
         .await
         .expect("agent supervision did not finish")
@@ -2459,7 +2675,11 @@ async fn gateway_stop_aborts_a_task_that_exceeds_the_grace_period() {
         std::future::pending::<Result<(), CliError>>().await
     });
     started_rx.await.unwrap();
-    let gateway = RunningGateway { shutdown_tx, task };
+    let gateway = RunningGateway {
+        shutdown_tx,
+        task,
+        trace_endpoints: Vec::new(),
+    };
 
     tokio::time::timeout(
         Duration::from_secs(1),
@@ -2485,7 +2705,11 @@ async fn gateway_stop_interrupt_aborts_a_stuck_task() {
         std::future::pending::<Result<(), CliError>>().await
     });
     started_rx.await.unwrap();
-    let gateway = RunningGateway { shutdown_tx, task };
+    let gateway = RunningGateway {
+        shutdown_tx,
+        task,
+        trace_endpoints: Vec::new(),
+    };
 
     tokio::time::timeout(
         Duration::from_secs(1),
@@ -2864,7 +3088,11 @@ async fn resource_metrics_target_failure_terminates_child_and_stops_gateway() {
         Duration::from_secs(10),
         supervise_prepared_run_with_target(
             &prepared,
-            RunningGateway { shutdown_tx, task },
+            RunningGateway {
+                shutdown_tx,
+                task,
+                trace_endpoints: Vec::new(),
+            },
             true,
             |child| {
                 process_id.store(child.process_id().unwrap(), Ordering::SeqCst);
@@ -2964,7 +3192,15 @@ async fn supervised_resource_metrics_selects_the_owned_child_and_restores_target
     let (shutdown_tx, _shutdown_rx) = oneshot::channel();
     let error = tokio::time::timeout(
         Duration::from_secs(15),
-        supervise_prepared_run(&prepared, RunningGateway { shutdown_tx, task }, true),
+        supervise_prepared_run(
+            &prepared,
+            RunningGateway {
+                shutdown_tx,
+                task,
+                trace_endpoints: Vec::new(),
+            },
+            true,
+        ),
     )
     .await
     .unwrap()

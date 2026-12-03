@@ -9,6 +9,7 @@
 //! - `DoctorReport` is the resulting pure data shape.
 //! - `format_human(&report)` / `format_json(&report)` render the report.
 
+mod daemon;
 mod environment;
 mod model;
 mod policy_inventory;
@@ -177,6 +178,7 @@ pub(crate) async fn collect_report(
         host_plugins: crate::agents::collect_default_integration_readiness(probe_mode),
         observability,
         completions: collect_completions(home.as_deref()),
+        daemon: Vec::new(),
     })
 }
 
@@ -1069,22 +1071,13 @@ async fn probe_version(argv: &[String]) -> Option<String> {
 async fn collect_observability(gateway: &GatewayConfig, probe_mode: DoctorProbeMode) -> Vec<Check> {
     let mut checks = Vec::new();
 
-    let Some(plugin_value) = &gateway.plugin_config else {
-        checks.push(Check {
-            name: "Plugin validation",
-            status: Status::Info,
-            details: "plugins.toml not configured".into(),
-        });
-        checks.push(Check {
-            name: "PII redaction",
-            status: Status::Info,
-            details: "component not configured; no configured privacy policy".into(),
-        });
-        return checks;
-    };
-
-    let plugin_config = match serde_json::from_value::<PluginConfig>(plugin_value.clone()) {
-        Ok(config) => config,
+    let plugin_config = match gateway
+        .plugin_config
+        .as_ref()
+        .map(|value| serde_json::from_value::<PluginConfig>(value.clone()))
+        .transpose()
+    {
+        Ok(config) => config.unwrap_or_default(),
         Err(err) => {
             checks.push(Check {
                 name: "Plugin validation",
@@ -1094,6 +1087,23 @@ async fn collect_observability(gateway: &GatewayConfig, probe_mode: DoctorProbeM
             return checks;
         }
     };
+    let no_static_components = plugin_config.components.is_empty();
+    if no_static_components {
+        checks.push(Check {
+            name: "Plugin validation",
+            status: Status::Info,
+            details: "no static plugin components configured".into(),
+        });
+    }
+    let Some(plugin_value) = &gateway.plugin_config else {
+        checks.push(Check {
+            name: "PII redaction",
+            status: Status::Info,
+            details: "component not configured; no configured privacy policy".into(),
+        });
+        return checks;
+    };
+
     checks.extend(
         plugin_config.components.iter().enumerate()
             .filter(|(_, component)| !component.enabled)
@@ -1120,7 +1130,7 @@ async fn collect_observability(gateway: &GatewayConfig, probe_mode: DoctorProbeM
         diagnostic.level == DiagnosticLevel::Error
             && diagnostic.component.as_deref() == Some("pii_redaction")
     });
-    if report.diagnostics.is_empty() {
+    if report.diagnostics.is_empty() && !no_static_components {
         checks.push(Check {
             name: "Plugin validation",
             status: Status::Pass,
@@ -1960,8 +1970,12 @@ pub(crate) async fn run_doctor(
     probe_mode: DoctorProbeMode,
     gateway_overrides: &GatewayOverrides,
     logging_fallback_error: Option<&CliError>,
+    daemon_address: Option<&str>,
 ) -> Result<std::process::ExitCode, CliError> {
     let mut report = collect_report(target_agent, probe_mode, gateway_overrides).await?;
+    if let Some(address) = daemon_address {
+        report.daemon = daemon::collect_checks(address, probe_mode).await;
+    }
     if let Some(error) = logging_fallback_error {
         let logging_details = format!(
             "could not resolve logging configuration: {error}; repair or recreate the named logging configuration file"

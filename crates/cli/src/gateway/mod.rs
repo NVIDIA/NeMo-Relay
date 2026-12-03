@@ -460,8 +460,8 @@ pub(crate) async fn unmanaged_passthrough(
 
 /// Exact failure material from one ordinary upstream attempt.
 ///
-/// Retry-aware routing attempts use [`FlowError::Upstream`].
-/// Ordinary attempts keep their original HTTP bytes and multi-value headers so
+/// Failures use typed upstream errors for telemetry. Ordinary attempts also
+/// keep their original HTTP bytes and multi-value headers so
 /// the selected attempt can be relayed without a shared last-write-wins slot.
 enum CapturedUpstreamFailure {
     Response {
@@ -482,7 +482,29 @@ struct CapturedUpstreamFailures {
 
 impl CapturedUpstreamFailures {
     fn capture(&self, failure: CapturedUpstreamFailure) -> FlowError {
-        FlowError::Internal(self.marker(failure))
+        let source = match &failure {
+            CapturedUpstreamFailure::Response {
+                status,
+                headers,
+                bytes,
+            } => FlowError::Upstream(if status.is_success() {
+                invalid_json_failure(headers)
+            } else {
+                let mut failure = http_failure(*status, headers, bytes);
+                failure.body = provider_error_reason(bytes);
+                failure
+            }),
+            CapturedUpstreamFailure::Transport(error) => {
+                FlowError::Upstream(transport_failure(error))
+            }
+            CapturedUpstreamFailure::Authentication(error) => {
+                FlowError::Internal(error.to_string())
+            }
+            CapturedUpstreamFailure::StreamFailed => {
+                upstream_stream_error(FlowError::Internal("upstream stream failed".into()))
+            }
+        };
+        self.capture_with_source(failure, source)
     }
 
     /// Captures a failure while keeping the source error text for telemetry.
@@ -491,11 +513,17 @@ impl CapturedUpstreamFailures {
         failure: CapturedUpstreamFailure,
         source: FlowError,
     ) -> FlowError {
-        let source = match source {
-            FlowError::Internal(message) => message,
-            other => other.to_string(),
-        };
-        FlowError::Internal(format!("{source} ({})", self.marker(failure)))
+        let marker = self.marker(failure);
+        match source {
+            FlowError::Upstream(mut failure) => {
+                // Captured headers belong only to the client response, not managed diagnostics.
+                failure.headers.clear();
+                failure.body = format!("{} ({marker})", failure.body);
+                FlowError::Upstream(failure)
+            }
+            FlowError::Internal(message) => FlowError::Internal(format!("{message} ({marker})")),
+            other => FlowError::Internal(format!("{other} ({marker})")),
+        }
     }
 
     fn marker(&self, failure: CapturedUpstreamFailure) -> String {
@@ -512,8 +540,10 @@ impl CapturedUpstreamFailures {
     /// Repeated mentions of the same token are allowed in gRPC error dumps.
     /// Ambiguous messages leave every captured failure available for later retrieval.
     fn take(&self, error: &FlowError) -> Option<CapturedUpstreamFailure> {
-        let FlowError::Internal(message) = error else {
-            return None;
+        let message = match error {
+            FlowError::Internal(message) => message,
+            FlowError::Upstream(failure) => &failure.body,
+            _ => return None,
         };
         let mut entries = self
             .entries
@@ -680,6 +710,41 @@ impl futures_util::Stream for FirstEventTap {
 }
 
 impl LlmStreamInner for FirstEventTap {
+    fn cancel(self: std::pin::Pin<&mut Self>) {
+        self.get_mut().inner.cancel();
+    }
+
+    fn terminalize(self: std::pin::Pin<&mut Self>) {
+        self.get_mut().inner.terminalize();
+    }
+
+    fn close(
+        self: std::pin::Pin<&mut Self>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), FlowError>> + Send + '_>>
+    {
+        Box::pin(self.get_mut().inner.close())
+    }
+}
+
+/// Classifies provider validation errors while forwarding stream cleanup.
+struct ProviderStreamErrors {
+    inner: LlmJsonStream,
+}
+
+impl futures_util::Stream for ProviderStreamErrors {
+    type Item = Result<Value, FlowError>;
+
+    fn poll_next(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        std::pin::Pin::new(&mut self.get_mut().inner)
+            .poll_next(cx)
+            .map(|item| item.map(|item| item.map_err(upstream_stream_error)))
+    }
+}
+
+impl LlmStreamInner for ProviderStreamErrors {
     fn cancel(self: std::pin::Pin<&mut Self>) {
         self.get_mut().inner.cancel();
     }
@@ -1134,7 +1199,13 @@ async fn run_managed_streaming(
     let func: LlmStreamExecutionNextFn = Arc::new(move |request| {
         let future = func(request);
         let codec = Arc::clone(&codec_for_stream);
-        Box::pin(async move { Ok(codec.validate_stream(future.await?)) })
+        Box::pin(async move {
+            // Only provider/codec errors are classified here; middleware errors outside
+            // this callback retain their original runtime classification.
+            Ok(LlmJsonStream::from_closeable(ProviderStreamErrors {
+                inner: codec.validate_stream(future.await?),
+            }))
+        })
     });
     let collector = streaming_codec.collector();
     let borrowed_collector = streaming_codec.borrowed_collector();
@@ -1300,8 +1371,8 @@ fn gateway_response_completion(
     (finalizer, observer, receiver)
 }
 
-// Builds the streaming managed-execution callback. Each failure carries either retry-routing data
-// or an opaque token for that exact attempt, without publishing a shared last-response slot.
+// Builds the streaming managed-execution callback. Ordinary failures carry typed diagnostics
+// and a token for that exact attempt, without publishing a shared last-response slot.
 fn build_streaming_func(
     state: AppState,
     prepared: &PreparedGatewayRequest,
@@ -1404,8 +1475,10 @@ fn build_streaming_func(
             let index = upstream_successes.capture(None, response_headers);
             let json_stream = sse_json_stream(response, operational).map(move |item| {
                 item.map_err(|error| {
-                    upstream_failures
-                        .capture_with_source(CapturedUpstreamFailure::StreamFailed, error)
+                    upstream_failures.capture_with_source(
+                        CapturedUpstreamFailure::StreamFailed,
+                        upstream_stream_error(error),
+                    )
                 })
             });
             Ok(FirstEventTap::wrap(
@@ -1516,7 +1589,7 @@ fn sse_json_stream_with_thresholds(
                         FailureClass::Unknown,
                     );
                     operational::upstream_stream_read_failed(&operational);
-                    yield Err(FlowError::Internal(error.to_string()));
+                    yield Err(FlowError::Upstream(transport_failure(&error)));
                     return;
                 }
             }
@@ -2264,7 +2337,18 @@ fn upstream_client(state: &AppState, client_named_upstream: bool) -> &reqwest::C
 fn transport_failure(error: &reqwest::Error) -> UpstreamFailure {
     UpstreamFailure {
         status: error.status().map(|status| status.as_u16()),
-        body: bounded_error_body(error.to_string().as_bytes()),
+        // reqwest's display can include the destination URL. Keep transport
+        // diagnostics useful without exporting URL credentials, paths, or queries.
+        body: if error.is_timeout() {
+            "upstream request timed out"
+        } else if error.is_connect() {
+            "upstream connection failed"
+        } else if error.is_body() || error.is_decode() {
+            "upstream response body failed"
+        } else {
+            "upstream request failed"
+        }
+        .into(),
         headers: BTreeMap::new(),
         class: if error.is_timeout() {
             UpstreamFailureClass::Timeout
@@ -2301,6 +2385,72 @@ fn http_failure(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Upstrea
         body,
         headers: failure_headers(headers),
         class,
+    }
+}
+
+// Ordinary attempts retain the full response for the client. Telemetry emits
+// only fixed public identifiers, never arbitrary provider-authored string values.
+fn provider_error_reason(body: &[u8]) -> String {
+    const KNOWN_IDENTIFIERS: &[&str] = &[
+        "key_model_access_denied",
+        "invalid_api_key",
+        "authentication_error",
+        "permission_error",
+        "context_length_exceeded",
+        "model_not_found",
+        "model_overloaded",
+        "rate_limit_exceeded",
+        "rate_limit_error",
+        "insufficient_quota",
+        "invalid_request_error",
+        "server_error",
+        "overloaded_error",
+        "not_found_error",
+        "api_error",
+    ];
+    let fallback = "upstream returned an error response";
+    if body.len() > MAX_UPSTREAM_ERROR_BODY_BYTES {
+        return fallback.into();
+    }
+    let Ok(payload) = serde_json::from_slice::<Value>(body) else {
+        return fallback.into();
+    };
+    let error = payload
+        .get("error")
+        .filter(|error| error.is_object())
+        .unwrap_or(&payload);
+    let mut reason = serde_json::Map::new();
+    for field in ["code", "type"] {
+        let Some(value) = error.get(field).and_then(Value::as_str) else {
+            continue;
+        };
+        if let Some(identifier) = KNOWN_IDENTIFIERS
+            .iter()
+            .copied()
+            .find(|known| *known == value)
+        {
+            reason.insert(field.into(), Value::String(identifier.into()));
+        }
+    }
+    if reason.is_empty() {
+        fallback.into()
+    } else {
+        bounded_error_body(Value::Object(reason).to_string().as_bytes())
+    }
+}
+
+// Provider stream validation runs inside the gateway callback, before middleware sees
+// its output. Malformed events, explicit provider errors, and incomplete completion
+// are upstream failures, but must not trigger retries after output has been forwarded.
+fn upstream_stream_error(error: FlowError) -> FlowError {
+    match error {
+        FlowError::Internal(message) => FlowError::Upstream(UpstreamFailure {
+            status: None,
+            body: bounded_error_body(message.as_bytes()),
+            headers: BTreeMap::new(),
+            class: UpstreamFailureClass::Other,
+        }),
+        other => other,
     }
 }
 

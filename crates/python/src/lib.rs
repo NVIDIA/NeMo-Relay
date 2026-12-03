@@ -36,6 +36,7 @@ mod py_context;
 mod py_diagnostics;
 #[doc(hidden)]
 pub mod py_plugin;
+mod py_runtime;
 mod py_storage;
 #[doc(hidden)]
 pub mod py_types;
@@ -63,6 +64,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         ))
     })?;
     py_attach::register(m)?;
+    py_runtime::register(m)?;
     py_types::register(m)?;
     m.add_class::<py_types::PyScopeStackEntry>()?;
     m.add_class::<py_types::PyScopeStackSnapshot>()?;

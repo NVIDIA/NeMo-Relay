@@ -4579,6 +4579,76 @@ fn request_redaction_omits_only_the_gateway_turn_prompt_projection() {
 }
 
 #[test]
+fn prompt_profile_redacts_claude_hook_turn_start_before_subscriber_delivery() {
+    let _guard = crate::test_mutex().lock().unwrap();
+    for include_prompt_profile in [false, true] {
+        reset_runtime();
+        setup_isolated_thread();
+
+        let mut profiles = vec![json!({
+            "mode": "targeted",
+            "builtin": {"action": "redact", "pattern": "FAKE-SECRET-[0-9]+"},
+            "targets": [
+                {
+                    "document": "llm.response.normalized",
+                    "globs": ["/message/**", "/reasoning_parts/*/text", "/tool_calls/**"]
+                },
+                {"document": "llm.request.normalized", "globs": ["/messages/**"]}
+            ]
+        })];
+        if include_prompt_profile {
+            profiles.push(json!({
+                "mode": "builtin",
+                "builtin": {
+                    "action": "redact",
+                    "pattern": "FAKE-SECRET-[0-9]+",
+                    "target_paths": ["/prompt"]
+                }
+            }));
+        }
+        futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(
+            json!({"profiles": profiles}),
+        )))
+        .unwrap();
+
+        let subscriber = "claude-hook-prompt-redaction";
+        let events = capture_events(subscriber);
+        let hook_payload = json!({
+            "hook_event_name": "UserPromptSubmit",
+            "session_id": "session-1",
+            "prompt": "my account is FAKE-SECRET-61"
+        });
+        let scope = push_scope(
+            PushScopeParams::builder()
+                .name("claude-code-turn")
+                .scope_type(ScopeType::Custom)
+                .input(hook_payload.clone())
+                .metadata(json!({
+                    "nemo_relay_scope_role": "turn",
+                    "turn_source": "user_prompt"
+                }))
+                .build(),
+        )
+        .unwrap();
+        pop_scope(PopScopeParams::builder().handle_uuid(&scope.uuid).build()).unwrap();
+
+        let captured = captured_events_snapshot(&events);
+        let start = captured
+            .iter()
+            .find(|event| event.scope_category() == Some(ScopeCategory::Start))
+            .expect("the subscriber receives the turn-start event");
+        let mut expected = hook_payload.clone();
+        if include_prompt_profile {
+            expected["prompt"] = json!("my account is [REDACTED]");
+        }
+        assert_eq!(start.data(), Some(&expected));
+
+        deregister_subscriber(subscriber).unwrap();
+        test_close_plugin_host().unwrap();
+    }
+}
+
+#[test]
 fn builtin_backend_sanitizes_mark_and_generic_scope_observability_fields() {
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();

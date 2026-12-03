@@ -2838,11 +2838,19 @@ fn failed_provider_streams_keep_their_source_and_fall_back_to_bad_gateway() {
 /// Worker error context must preserve the captured response and single-use retrieval.
 #[tokio::test]
 async fn captured_upstream_failures_survive_worker_error_wrapping() {
-    for status in [401, 429, 500, 529] {
+    for status in [200, 401, 429, 500, 529] {
         for wrapper in ["direct", "buffered", "streaming"] {
             let failures = CapturedUpstreamFailures::default();
-            let bytes = Bytes::from_static(b"{\"error\":\"upstream failure\"}\n");
+            let bytes = if status == 200 {
+                Bytes::from_static(b"invalid JSON response\n")
+            } else {
+                Bytes::from_static(b"{\"error\":\"upstream failure\"}\n")
+            };
             let mut headers = HeaderMap::new();
+            headers.insert(
+                "x-provider-secret",
+                HeaderValue::from_static("private-provider-header"),
+            );
             headers.insert("retry-after", HeaderValue::from_static("7"));
             headers.append("set-cookie", HeaderValue::from_static("a=1"));
             headers.append("set-cookie", HeaderValue::from_static("b=2"));
@@ -2851,6 +2859,10 @@ async fn captured_upstream_failures_survive_worker_error_wrapping() {
                 headers: headers.clone(),
                 bytes: bytes.clone(),
             });
+            assert!(
+                matches!(&error, FlowError::Upstream(failure) if failure.headers.is_empty()),
+                "provider headers reached the managed error: {error:?}"
+            );
             let error = match wrapper {
                 "buffered" => {
                     FlowError::Internal(format!("worker.sdk_error: host.runtime_error: {error}"))
@@ -2899,7 +2911,10 @@ fn captured_upstream_failures_only_resolve_tokens_from_the_current_request() {
     for suffix in ["0", "g", "Z", "_", "é"] {
         assert!(
             failures
-                .take(&FlowError::Internal(format!("{error}{suffix}")))
+                .take(&FlowError::Internal(format!(
+                    "{}{suffix}",
+                    error.to_string().trim_end_matches(')')
+                )))
                 .is_none(),
             "an identifier suffix must not consume the failure: {suffix}"
         );
@@ -3076,9 +3091,9 @@ impl LlmStreamInner for RecordingStream {
     }
 }
 
-/// The tap sees only the first successful event, and leaves the stream's lifecycle untouched.
+/// Provider error classification and the first-event tap preserve explicit stream cleanup.
 #[tokio::test]
-async fn first_event_tap_observes_the_first_ok_event_and_delegates_lifecycle() {
+async fn provider_stream_adapters_delegate_lifecycle() {
     use futures_util::StreamExt;
     let closed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let terminalized = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -3095,11 +3110,13 @@ async fn first_event_tap_observes_the_first_ok_event_and_delegates_lifecycle() {
     let observed = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&observed);
     let mut tapped = FirstEventTap::wrap(
-        inner,
+        LlmJsonStream::from_closeable(ProviderStreamErrors { inner }),
         Box::new(move |event| record.lock().unwrap().push(event.clone())),
     );
 
-    assert!(tapped.next().await.unwrap().is_err());
+    let error = tapped.next().await.unwrap().unwrap_err();
+    assert_eq!(error.otel_error_type(), "upstream_error");
+    assert!(matches!(error, FlowError::Upstream(failure) if !failure.is_retryable()));
     assert!(observed.lock().unwrap().is_empty());
     assert_eq!(tapped.next().await.unwrap().unwrap(), json!({"event": 1}));
     assert_eq!(tapped.next().await.unwrap().unwrap(), json!({"event": 2}));
@@ -5628,4 +5645,251 @@ async fn buffered_gateway_call_response_timeout_records_the_llm_call_as_failed()
     release.notify_one();
     provider.abort();
     nemo_relay_runtime::api::subscriber::deregister_subscriber(subscriber_name).unwrap();
+}
+
+/// Exercise the actual gateway lifecycle so ATOF/exporters see typed provider failures.
+#[tokio::test]
+async fn upstream_failures_record_provider_classification_and_reason() {
+    let partial = "data: {\"id\":\"chat_test\",\"model\":\"test\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\n";
+    for (session, streaming, status, payload, chunked, error_type, reason) in [
+        (
+            "provider-forbidden-buffered",
+            false,
+            403,
+            "{\"error\":{\"type\":\"key_model_access_denied\",\"code\":\"private-provider-field\",\"message\":\"private-provider-field\",\"request\":\"private-provider-field\",\"api_key\":\"private-provider-field\"},\"debug\":\"private-provider-field\"}"
+                .to_string(),
+            false,
+            "authentication",
+            "key_model_access_denied",
+        ),
+        (
+            "provider-forbidden-streaming",
+            true,
+            403,
+            "{\"error\":{\"type\":\"key_model_access_denied\",\"code\":\"private-provider-field\",\"message\":\"private-provider-field\",\"request\":\"private-provider-field\",\"api_key\":\"private-provider-field\"},\"debug\":\"private-provider-field\"}"
+                .to_string(),
+            false,
+            "authentication",
+            "key_model_access_denied",
+        ),
+        (
+            "provider-model-unavailable",
+            true,
+            503,
+            "{\"error\":{\"message\":\"model unavailable\"}}".to_string(),
+            false,
+            "model_unavailable",
+            "upstream returned an error response",
+        ),
+        (
+            "provider-private-error-values",
+            false,
+            403,
+            json!({"error": {"code": "private-provider-field", "type": "private-provider-field",
+                "message": "private-provider-field"}}).to_string(),
+            false,
+            "authentication",
+            "upstream returned an error response",
+        ),
+        (
+            "provider-unstructured-error",
+            false,
+            403,
+            "<html>private-provider-field</html>".to_string(),
+            false,
+            "authentication",
+            "upstream returned an error response",
+        ),
+        (
+            "provider-malformed-first-event",
+            true,
+            200,
+            "data: {invalid\n\n".to_string(),
+            false,
+            "upstream_error",
+            "SSE",
+        ),
+        (
+            "provider-mid-stream",
+            true,
+            200,
+            format!(
+                "{partial}data: {{\"error\":{{\"type\":\"server_error\",\"code\":\"mid_stream\",\"message\":\"Generation failed\"}}}}\n\n"
+            ),
+            false,
+            "upstream_error",
+            "mid_stream: Generation failed",
+        ),
+        (
+            "provider-unfinished-stream",
+            true,
+            200,
+            partial.to_string(),
+            false,
+            "upstream_error",
+            "ended before all choices finished",
+        ),
+        (
+            "provider-broken-body",
+            true,
+            200,
+            partial.to_string(),
+            true,
+            "connection_error",
+            "upstream response body failed",
+        ),
+        (
+            "provider-malformed-event",
+            true,
+            200,
+            format!("{partial}data: {{invalid\n\n"),
+            false,
+            "upstream_error",
+            "SSE",
+        ),
+    ] {
+        let captured_metadata = Arc::new(Mutex::new(None::<Value>));
+        let captured = captured_metadata.clone();
+        nemo_relay_runtime::api::subscriber::register_subscriber(
+            session,
+            Arc::new(move |event| {
+                if event.scope_category()
+                    == Some(nemo_relay_runtime::api::event::ScopeCategory::End)
+                    && event.name() == "openai.chat_completions"
+                    && event.metadata().and_then(|m| m["session_id"].as_str()) == Some(session)
+                {
+                    *captured.lock().unwrap() = event.metadata().cloned();
+                }
+            }),
+        )
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let provider_payload = payload.clone();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0_u8; 8192];
+            let _ = socket.read(&mut request).await.unwrap();
+            let framing = if chunked {
+                "transfer-encoding: chunked".to_string()
+            } else {
+                format!("content-length: {}", provider_payload.len())
+            };
+            let body = if chunked {
+                // Deliberately omit the terminating zero chunk.
+                format!("{:x}\r\n{provider_payload}\r\n", provider_payload.len())
+            } else {
+                provider_payload
+            };
+            socket.write_all(format!(
+                "HTTP/1.1 {status} Test\r\ncontent-type: text/event-stream\r\n{framing}\r\nset-cookie: a=1\r\nset-cookie: b=2\r\nconnection: close\r\n\r\n{body}"
+            ).as_bytes()).await.unwrap();
+        });
+        let mut state = AppState::new(GatewayConfig {
+            openai_base_url: format!("http://{address}/v1"),
+            ..GatewayConfig::default()
+        });
+        state.http = Client::builder().no_proxy().build().unwrap();
+        let request = Request::post("/v1/chat/completions")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-nemo-relay-session-id", session)
+            .body(Body::from(
+                json!({
+                    "model": "test", "messages": [{"role": "user", "content": "hi"}],
+                    "stream": streaming
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let response = passthrough(State(state), request).await.unwrap();
+        assert_eq!(response.status().as_u16(), status, "{session}");
+        if status != 200 {
+            assert_eq!(response.headers().get_all("set-cookie").iter().count(), 2);
+        }
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        if status != 200 {
+            assert_eq!(body.as_ref(), payload.as_bytes(), "{session}");
+        } else {
+            let text = String::from_utf8_lossy(&body);
+            assert!(!text.contains("data: [DONE]"), "{session}");
+            if session == "provider-malformed-first-event" {
+                assert!(text.contains("\"stream_error\""), "{session}: {text}");
+            }
+        }
+        server.await.unwrap();
+        nemo_relay_runtime::api::subscriber::flush_subscribers().unwrap();
+        let metadata = captured_metadata.lock().unwrap().take().expect(session);
+        assert_eq!(
+            metadata["otel.status_code"], "ERROR",
+            "{session}: {metadata}"
+        );
+        assert_eq!(metadata["error.type"], error_type, "{session}: {metadata}");
+        assert!(
+            !metadata.to_string().contains("private-provider-field"),
+            "{session}: provider response fields leaked into telemetry: {metadata}"
+        );
+        assert!(
+            metadata["otel.status_description"]
+                .as_str()
+                .unwrap()
+                .contains(reason),
+            "{session}: {metadata}"
+        );
+        nemo_relay_runtime::api::subscriber::deregister_subscriber(session).unwrap();
+    }
+}
+
+#[test]
+fn ordinary_provider_error_reasons_exclude_arbitrary_response_data() {
+    for (body, expected) in [
+        (
+            json!({"error": {"code": 403, "type": "permission_error", "message": "private-provider-field",
+                "request": {"prompt": "private-provider-field"}, "api_key": "private-provider-field"},
+                "debug": "private-provider-field"}),
+            json!({"type": "permission_error"}),
+        ),
+        (
+            json!({"code": "model_not_found", "message": "private-provider-field",
+                "request": "private-provider-field"}),
+            json!({"code": "model_not_found"}),
+        ),
+        (
+            json!({"code": "model_not_found", "error": {"type": "permission_error"}}),
+            json!({"type": "permission_error"}),
+        ),
+        (
+            json!({"code": "model_not_found", "error": "private-provider-field"}),
+            json!({"code": "model_not_found"}),
+        ),
+    ] {
+        let reason = provider_error_reason(body.to_string().as_bytes());
+        assert_eq!(serde_json::from_str::<Value>(&reason).unwrap(), expected);
+        assert!(!reason.contains("private-provider-field"));
+    }
+    for body in [
+        b"private-provider-field".to_vec(),
+        br#"{"error":{"message":{"api_key":"private-provider-field"}}}"#.to_vec(),
+        br#"{"error":{"code":"private-provider-field","type":"private-provider-field","message":"private-provider-field"}}"#.to_vec(),
+        br#"{"error":{"code":"invalid_api_key_private-provider-field","type":"permission_error private-provider-field","message":"private-provider-field"}}"#.to_vec(),
+        br#"{"error":{"code":1234567890123456,"message":"private-provider-field"}}"#.to_vec(),
+        br#"{"code":"model_not_found","error":{}}"#.to_vec(),
+        vec![b'x'; MAX_UPSTREAM_ERROR_BODY_BYTES + 1],
+    ] {
+        assert_eq!(
+            provider_error_reason(&body),
+            "upstream returned an error response"
+        );
+    }
+
+    let mut body = br#"{"error":{"code":"model_not_found"}}"#.to_vec();
+    body.resize(MAX_UPSTREAM_ERROR_BODY_BYTES, b' ');
+    assert_eq!(
+        serde_json::from_str::<Value>(&provider_error_reason(&body)).unwrap(),
+        json!({"code": "model_not_found"})
+    );
+    body.push(b' ');
+    assert_eq!(
+        provider_error_reason(&body),
+        "upstream returned an error response"
+    );
 }

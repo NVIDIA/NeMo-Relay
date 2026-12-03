@@ -459,6 +459,7 @@ fn empty_report() -> DoctorReport {
     DoctorReport {
         schema_version: 2,
         binary_version: "0.0.0-test",
+        daemon: Vec::new(),
         target_agent: None,
         environment: EnvironmentInfo {
             os: "macos 25.3.0".into(),
@@ -2695,7 +2696,7 @@ async fn collect_observability_probes_atof_streaming_endpoint() {
 async fn collect_observability_covers_absent_invalid_and_componentless_configs() {
     let absent = collect_live_observability(&GatewayConfig::default()).await;
     assert_eq!(absent[0].status, Status::Info);
-    assert!(absent[0].details.contains("not configured"));
+    assert_eq!(absent[0].details, "no static plugin components configured");
 
     let invalid = collect_live_observability(&GatewayConfig {
         plugin_config: Some(serde_json::json!({"version": "bad"})),
@@ -2705,25 +2706,40 @@ async fn collect_observability_covers_absent_invalid_and_componentless_configs()
     assert_eq!(invalid[0].status, Status::Fail);
     assert!(invalid[0].details.contains("invalid plugin config"));
 
-    let no_observability = collect_live_observability(&GatewayConfig {
-        plugin_config: Some(serde_json::json!({
-            "version": 1,
-            "components": []
-        })),
-        ..GatewayConfig::default()
-    })
-    .await;
-    assert!(
-        no_observability
+    for config in [
+        json!({"version": 1}),
+        json!({"version": 1, "components": []}),
+    ] {
+        let no_observability = collect_live_observability(&GatewayConfig {
+            plugin_config: Some(config),
+            ..GatewayConfig::default()
+        })
+        .await;
+        let validation = no_observability
             .iter()
-            .any(|check| check.name == "Observability plugin"
-                && check.details.contains("component not configured"))
-    );
-    assert!(
-        no_observability
-            .iter()
-            .any(|check| check.name == "Model pricing" && check.details.contains("not configured"))
-    );
+            .filter(|check| check.name == "Plugin validation")
+            .collect::<Vec<_>>();
+        assert_eq!(validation.len(), 1);
+        assert_eq!(validation[0].status, absent[0].status);
+        assert_eq!(validation[0].details, absent[0].details);
+        assert!(
+            no_observability
+                .iter()
+                .any(|check| check.name == "Observability plugin"
+                    && check.details.contains("component not configured"))
+        );
+        assert!(
+            no_observability
+                .iter()
+                .any(|check| check.name == "Model pricing"
+                    && check.details.contains("not configured"))
+        );
+        assert!(
+            no_observability
+                .iter()
+                .any(|check| check.name == "PII redaction")
+        );
+    }
 }
 
 #[tokio::test]
@@ -4123,5 +4139,25 @@ fn doctor_activation_path_failures_affect_output_and_exit_status() {
     assert_eq!(
         json["configuration"]["plugin_activation_checks"][0]["status"],
         "fail"
+    );
+}
+
+#[test]
+fn daemon_version_warning_is_rendered_without_failing_doctor() {
+    let mut report = empty_report();
+    report.daemon.push(Check {
+        name: "Worker version",
+        status: Status::Warn,
+        details: "worker old: binary version 0.11.2 differs from daemon".into(),
+    });
+    assert_eq!(exit_code(&report), 0);
+    let human = format_human(&report);
+    assert!(human.contains("Daemon"));
+    assert!(human.contains("0.11.2"));
+    assert!(human.contains("some issued warnings"));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&format_json(&report).unwrap()).unwrap()["daemon"]
+            [0]["status"],
+        "warn"
     );
 }

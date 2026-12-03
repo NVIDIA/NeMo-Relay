@@ -39,7 +39,10 @@ directory with NeMo Relay hooks, and passes that plugin with `--plugin-dir`.
 Because Claude Code gives its first `--settings` source precedence over the
 process environment, Relay also creates a private settings overlay that
 preserves that source and overrides only `ANTHROPIC_BASE_URL` for the launched
-process. The source settings and installed plugin enablement remain unchanged.
+process. When that source or the project or user Claude settings define
+`env.ANTHROPIC_CUSTOM_HEADERS`, the overlay also carries those headers together
+with the header that authenticates the launched process to the gateway. The
+source settings and installed plugin enablement remain unchanged.
 The wrapper also defaults `CLAUDE_CODE_GATEWAY_HINT_HEADERS` to `1` in the
 launched process when no value is inherited. Supported Claude versions then
 report each model request's class. Claude's settings can override this process

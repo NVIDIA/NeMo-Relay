@@ -653,7 +653,12 @@ async fn managed_worker_dynamic_plugin_loading_reads_user_lifecycle_state() {
             DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
         let mut record = manifest.into_record(Some(manifest_ref)).unwrap();
         record.spec.enabled = true;
-        let environment = directory.join("plugin-environment");
+        let environment = directory.join(".dynamic-plugin-environments").join(
+            Sha256::digest(id.as_bytes())
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        );
         write_attested_python_environment(&environment, &manifest_path);
         record.source.environment_ref = Some(environment.to_string_lossy().into_owned());
         std::fs::write(

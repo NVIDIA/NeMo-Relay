@@ -1041,6 +1041,7 @@ impl PyPluginHostActivation {
     /// Clear callbacks and unload the dynamic plugin host.
     #[pyo3(signature = () -> "None", text_signature = "($self) -> None")]
     fn close<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        crate::py_runtime::ensure_runtime_usable()?;
         let close_state = Arc::clone(&self.close_state);
         close_state.begin_close(false);
         crate::py_api::safe_future_into_py(py, async move {

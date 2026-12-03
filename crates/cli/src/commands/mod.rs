@@ -434,6 +434,7 @@ async fn run_default(
             crate::doctor::DoctorProbeMode::Live,
             &runtime_args,
             None,
+            None,
         )
         .await
     } else {

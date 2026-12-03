@@ -1618,3 +1618,42 @@ fn chatgpt_codex_base_url_cli_accepts_flags_and_environment() {
         Some("https://run.example/codex")
     );
 }
+
+#[test]
+fn doctor_accepts_daemon_address_and_rejects_invalid_origins() {
+    let cli = Cli::try_parse_from([
+        "nemo-relay",
+        "doctor",
+        "--daemon-address",
+        "http://127.0.0.1:47633",
+        "--offline",
+    ])
+    .unwrap();
+    let Some(Command::Doctor(command)) = cli.command else {
+        panic!("expected doctor");
+    };
+    assert_eq!(
+        command.daemon_address.as_deref(),
+        Some("http://127.0.0.1:47633")
+    );
+    for address in [
+        "http://127.0.0.1",
+        "http://127.0.0.1:47632/path",
+        "http://0.0.0.0:47632",
+    ] {
+        assert!(
+            Cli::try_parse_from(["nemo-relay", "doctor", "--daemon-address", address]).is_err()
+        );
+    }
+    assert!(
+        Cli::try_parse_from([
+            "nemo-relay",
+            "doctor",
+            "--daemon-address",
+            "http://127.0.0.1:47632",
+            "--plugin",
+            "all"
+        ])
+        .is_err()
+    );
+}

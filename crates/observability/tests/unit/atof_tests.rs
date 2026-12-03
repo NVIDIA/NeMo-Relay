@@ -77,3 +77,54 @@ fn temp_dir(prefix: &str) -> PathBuf {
     fs::create_dir_all(&path).unwrap();
     path.canonicalize().unwrap()
 }
+
+#[test]
+fn concurrent_append_writers_keep_each_record_on_one_line() {
+    let dir = temp_dir("atof-concurrent-append");
+    create_private_dir_all(&dir).unwrap();
+    let path = dir.join("events.jsonl");
+    let writers = ["a", "b"].map(|fill| {
+        let mut file = open_file(&dir, &path, AtofExporterMode::Append).unwrap();
+        std::thread::spawn(move || {
+            let value = serde_json::json!({ "payload": fill.repeat(64 * 1024) });
+            for _ in 0..200 {
+                write_json_value(&mut file, &value).unwrap();
+            }
+        })
+    });
+    for writer in writers {
+        writer.join().unwrap();
+    }
+
+    let contents = fs::read_to_string(&path).unwrap();
+    let lines: Vec<&str> = contents.lines().collect();
+    assert_eq!(lines.len(), 400);
+    for line in lines {
+        let record: Json = serde_json::from_str(line).unwrap();
+        let payload = record["payload"].as_str().unwrap();
+        assert_eq!(payload.len(), 64 * 1024);
+        assert!(payload.bytes().all(|byte| byte == payload.as_bytes()[0]));
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn simultaneous_first_opens_of_one_append_file_both_succeed() {
+    let dir = temp_dir("atof-simultaneous-open");
+    create_private_dir_all(&dir).unwrap();
+    for round in 0..200 {
+        let path = dir.join(format!("events-{round}.jsonl"));
+        let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let openers = [(); 2].map(|()| {
+            let (dir, path, start) = (dir.clone(), path.clone(), std::sync::Arc::clone(&start));
+            std::thread::spawn(move || {
+                start.wait();
+                open_file(&dir, &path, AtofExporterMode::Append).map(drop)
+            })
+        });
+        for opener in openers {
+            opener.join().unwrap().unwrap();
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
