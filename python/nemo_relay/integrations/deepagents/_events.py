@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import nemo_relay
+from nemo_relay.integrations._json_values import relay_scalar
 
 _logger = logging.getLogger(__name__)
 
@@ -24,10 +25,16 @@ def event_base_name(kind: str) -> str:
 
 def json_safe(value: Any) -> nemo_relay.Json:
     """Return a conservative JSON-compatible value."""
-    if value is None or isinstance(value, str | int | float | bool):
+    if value is None or isinstance(value, bool):
         return value
+    if isinstance(value, int):
+        return relay_scalar(int.__int__(value))
+    if isinstance(value, float):
+        return relay_scalar(float.__float__(value))
+    if isinstance(value, str):
+        return relay_scalar(str.__str__(value))
     if isinstance(value, Mapping):
-        return {str(key): json_safe(item) for key, item in value.items()}
+        return {cast(str, relay_scalar(str(key))): json_safe(item) for key, item in value.items()}
     if isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray):
         return [json_safe(item) for item in value]
     if isinstance(value, bytes | bytearray):
