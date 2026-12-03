@@ -963,6 +963,7 @@ fn codex_preserves_profiles_and_prompt_arguments_without_temporary_config() {
 
 #[test]
 fn shutdown_trace_endpoint_origins_omit_secrets_and_disabled_components() {
+    // These fake URL credentials exercise redaction; no connection is made.
     let mut gateway = GatewayConfig {
         plugin_config: Some(json!({
             "version": 1,
