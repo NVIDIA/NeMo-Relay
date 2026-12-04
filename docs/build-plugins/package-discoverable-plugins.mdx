@@ -264,6 +264,16 @@ Save the following as `sign_plugin.py`. Run it with
 It creates a private key on the first run and reuses it on subsequent runs.
 Keep that key outside the distributed package and protect it as a release secret.
 
+On Windows, verify access controls **before creating or reusing the key**.
+Before the first run, inspect the permissions that a new file will inherit from
+`%USERPROFILE%`. Before each reuse, inspect the ACL on
+`%USERPROFILE%\.relay-plugin-signing-key.pem` itself. Use the Windows file
+Properties > Security > Advanced dialog to check effective read access. Only
+your signing account and authorized system or administrator principals should
+be able to read the key. Remove broader read grants before proceeding, or use
+an approved signing service instead. The `0o600` mode in the script does not
+configure a Windows ACL.
+
 ```python
 import base64
 import hashlib
