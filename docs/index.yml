@@ -213,7 +213,7 @@ navigation:
   - section: "Use Plugins"
     slug: configure-plugins
     contents:
-      - page: "About Use Plugins"
+      - page: "About Using Plugins"
         path: ./configure-plugins/about.mdx
         slug: about
       - page: "Configure"
@@ -280,7 +280,7 @@ navigation:
   - section: "Build Plugins"
     slug: build-plugins
     contents:
-      - page: "About Build Plugins"
+      - page: "About Building Plugins"
         path: ./build-plugins/about.mdx
         slug: about
       - section: "Plugin Fundamentals"
