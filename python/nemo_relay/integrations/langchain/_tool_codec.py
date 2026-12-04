@@ -332,6 +332,30 @@ class _Encoding:
     replayable: Annotated[bool, "Whether a new call can rebuild result from JSON alone."] = True
 
 
+class LangChainToolArgumentsCodec(Codec[Any]):
+    def __init__(self) -> None:
+        self._arguments: Mapping[str, object] = {}
+        self._shown: JsonObject = {}
+
+    def to_json(self, value: Any) -> Json:
+        shown = _display(value)
+        if isinstance(value, Mapping) and _is_json_object(shown):
+            self._arguments, self._shown = cast(Mapping[str, object], value), shown
+        return shown
+
+    def from_json(self, data: Json) -> Any:
+        if not _is_json_object(data):
+            return data
+        return {key: self._arguments[key] if self._unchanged(key, item) else item for key, item in data.items()}
+
+    def _unchanged(self, key: str, item: Json) -> bool:
+        return (
+            key in self._shown
+            and same_json(item, self._shown[key])
+            and same_json(_display(self._arguments[key]), self._shown[key])
+        )
+
+
 class LangChainToolResultCodec(Codec[ToolResultValue]):
     """Encode tool results without losing messages or graph updates.
 
