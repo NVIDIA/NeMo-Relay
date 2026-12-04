@@ -170,6 +170,22 @@ It saves the current parent and creates a separate child stack. Use
 `child.Run(...)` in the child goroutine and call `child.Close()` after the child
 finishes. Scope-local registrations are not copied.
 
+## Record Inference Across Goroutines
+
+Use one `Session` per sandbox when the proxy observes inference requests and
+responses in separate handlers. `NewSession("sandbox-42", ScopeTypeAgent)`
+creates the parent scope. Store the returned session in the sandbox state.
+On each request, call `session.StartLLM(name, request)` and store the returned
+`*SessionCall` in the request state. On the response, call
+`call.End(responseJSON)`. The handlers may run on different goroutines, and
+concurrent requests may finish in any order. The binding releases the OS
+thread between Relay operations.
+
+Call `session.Close()` on sandbox shutdown. Once closing begins, new calls
+return `ErrSessionClosed`. If close returns `ErrSessionBusy`, finish the
+outstanding calls and retry close. For a failed upstream request, end its call
+with JSON `null` and the appropriate status metadata.
+
 ## Streaming and Context Cancellation
 
 `LlmStreamCallExecute` accepts `LLMStreamExecutionFunc`, which opens an owned
