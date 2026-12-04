@@ -153,6 +153,9 @@ llm_call_end(
 
 ## Conditional Execution
 
+Rust helpers are asynchronous. Call `check_calls().await?` from an async
+function. With no middleware registered, it returns `Ok(())`.
+
 Use conditional-execution helpers when the framework needs an allow-or-block decision before it continues down its own invocation path.
 
 <Tabs>
@@ -176,20 +179,15 @@ await llmConditionalExecution(new LlmRequest({}, { messages: [] }));
 </Tab>
 
 <Tab title="Rust" language="rust">
-```rust
-use nemo_relay::llm::{llm_conditional_execution, LlmRequest};
-use nemo_relay::tool::tool_conditional_execution;
-use serde_json::json;
-
-tool_conditional_execution("search", &json!({"query": "weather"}))?;
-let request = LlmRequest { headers: Default::default(), content: json!({"messages": []}) };
-llm_conditional_execution(&request)?;
-```
+<Code src="_code/rust/fallbacks.rs" language="rust" title="Async fallback helpers" lines="4-16" showLineNumbers={false} />
 </Tab>
 
 </Tabs>
 
 ## Request Intercepts
+
+Call `rewrite_calls().await?` from an async function. With no intercepts
+registered, it returns the original tool arguments and LLM content.
 
 Use request-intercept helpers when the framework wants NeMo Relay to rewrite arguments or provider requests before the framework invokes its own downstream code.
 
@@ -219,16 +217,7 @@ const rewrittenRequest = outcome.request;
 </Tab>
 
 <Tab title="Rust" language="rust">
-```rust
-use nemo_relay::llm::{llm_request_intercepts, LlmRequest};
-use nemo_relay::tool::tool_request_intercepts;
-use serde_json::json;
-
-let rewritten_args = tool_request_intercepts("search", json!({"query": "weather"}))?;
-let request = LlmRequest { headers: Default::default(), content: json!({"messages": []}) };
-let outcome = llm_request_intercepts("demo-provider", request)?;
-let rewritten_request = outcome.request;
-```
+<Code src="_code/rust/fallbacks.rs" language="rust" title="Async fallback helpers" lines="4-26" showLineNumbers={false} />
 </Tab>
 
 </Tabs>

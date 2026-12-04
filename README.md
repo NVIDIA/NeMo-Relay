@@ -30,6 +30,10 @@ agent stack you already have.
 
 ## Quickstart
 
+Unpinned installation commands select the latest stable release. The APIs on
+`main` target 1.0; use the matching `1.0.0-rc.5` prerelease to evaluate them
+before stable 1.0 publication.
+
 > [!TIP]
 > Browse the [full Quick Starts](https://docs.nvidia.com/nemo/relay/getting-started/quick-start)
 > for coding agents, frameworks, and application APIs. The walkthrough below
@@ -85,7 +89,7 @@ Follow these steps to record a local session:
 > <summary>Linux or macOS</summary>
 >
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.sh | sh
+> curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.sh | sh
 > export PATH="$HOME/.local/bin:$PATH"
 > nemo-relay --version
 > ```
@@ -96,7 +100,7 @@ Follow these steps to record a local session:
 > <summary>Windows PowerShell</summary>
 >
 > ```powershell
-> irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 | iex
+> irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.ps1 | iex
 > nemo-relay --version
 > ```
 >

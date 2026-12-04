@@ -31,6 +31,50 @@ class PythonReferenceTests(unittest.TestCase):
             REFERENCE._write_module(output, modules[0], 1, modules)
             return (output / "sample-package/config.mdx").read_text(encoding="utf-8")
 
+    def test_function_details_and_implementation_defaults_survive_stubs(self) -> None:
+        rendered = self.render_source(
+            '''
+            def execute(name: str, enabled: bool = True, *, timeout: int = 30):
+                """Execute a call.
+
+                Args:
+                    name: Name passed to the provider.
+                    enabled: Whether to execute.
+
+                Returns:
+                    Provider result.
+                """
+            ''',
+            "def execute(name: str, enabled: bool = ..., *, timeout: int = ...) -> str: ...",
+        )
+        self.assertIn("enabled: bool = True, *, timeout: int = 30", rendered)
+        self.assertIn("Args:", rendered)
+        self.assertIn("name: Name passed to the provider.", rendered)
+        self.assertIn("Returns:", rendered)
+
+    def test_native_reexports_have_definitions_and_links_without_importing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            package_root = Path(directory) / "source"
+            package_root.mkdir()
+            (package_root / "__init__.py").write_text(
+                "from ._native import ScopeHandle, LLMRequest\nraise AssertionError('must not import')\n",
+                encoding="utf-8",
+            )
+            (package_root / "_native.pyi").write_text(
+                "class ScopeHandle:\n    def close(self) -> None: ...\n"
+                "class LLMRequest:\n    def __init__(self, headers: dict, content: object): ...\n",
+                encoding="utf-8",
+            )
+            package = REFERENCE.Package("sample-package", "sample", package_root, "Sample.")
+            modules = REFERENCE._discover_modules(package, package_root)
+            self.assertEqual(len(modules), 1)
+            output = Path(directory) / "generated"
+            REFERENCE._write_module(output, modules[0], 1, modules)
+            rendered = (output / "sample-package/index.mdx").read_text(encoding="utf-8")
+            self.assertIn("### `ScopeHandle`", rendered)
+            self.assertIn("def LLMRequest(headers: dict, content: object)", rendered)
+            self.assertIn("[`ScopeHandle`](/reference/api/python-library-reference/sample-package#classes)", rendered)
+
     def test_source_fields_preserve_required_defaults_and_factories_without_execution(self) -> None:
         rendered = self.render_source(
             """

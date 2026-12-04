@@ -8,6 +8,9 @@ position: 10
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
 
+<Note>These instructions use the 1.0.0-rc.5 prerelease. See the
+[installation version note](/getting-started/installation) before choosing a package.</Note>
+
 {/* quickstart-scenario
 {
   "schema": 1,
@@ -62,6 +65,13 @@ This example uses local tool and model callbacks. It does not require an
 inference key or a live model.
 </Note>
 
+<Warning>
+Relay telemetry can contain prompts, responses, and tool data, including in local
+files. Inherited OTLP endpoint variables can also enable network export. Review
+[data handling and export opt-outs](/configure-plugins/observability/configuration#data-handling-before-you-start)
+before running this guide with sensitive data.
+</Warning>
+
 ## Prerequisites
 
 Before you start, make sure you have:
@@ -85,7 +95,7 @@ For an existing `uv` project, run only the `uv add` command from its directory.
 mkdir relay-python-quickstart
 cd relay-python-quickstart
 uv init
-uv add nemo-relay==1.0.0
+uv add nemo-relay==1.0.0rc5
 ```
 
 ### Configure the plugin

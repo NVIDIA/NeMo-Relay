@@ -134,7 +134,8 @@ forward_env = ["EXAMPLE_CONTEXT_ID", "EXAMPLE_CONFIG_*"]
 ```
 
 This option requires Relay 0.11 or later. Set `compat.relay` to a range such as
-`>=0.11.0,<1.0` if your plugin needs forwarded variables.
+`>=1.0.0,<2.0` for a plugin targeting Relay 1.x that needs forwarded variables.
+The feature first appeared in 0.11.0; a range ending at `<1.0` rejects a 1.x host.
 
 Names must start with an ASCII letter or underscore. The rest of the name can
 contain ASCII letters, digits, and underscores. An optional `*` at the end matches
@@ -222,3 +223,119 @@ Tool and LLM execution intercepts, including streams, ignore these settings.
 Their callers control cancellation. Other worker calls, such as validation and
 shutdown, keep their 30,000-millisecond timeout. Native plugins run inside Relay
 and don't use worker deadlines.
+
+## Sign a Plugin Artifact
+
+Relay requires a signature from a configured trusted key by default. A SHA-256
+digest checks artifact integrity; it does not authenticate its publisher. Relay
+has no built-in signing command. The following example uses Python's
+`cryptography` package as an external Ed25519 signing tool.
+
+Run it from your package directory in a separate tooling environment:
+
+```bash
+uv venv .signing-venv
+uv pip install --python .signing-venv cryptography
+```
+
+Save the following as `sign_plugin.py`. Run it with
+`.signing-venv/bin/python sign_plugin.py path/to/artifact` on Linux or macOS, or
+`.signing-venv\Scripts\python.exe sign_plugin.py path\to\artifact` on Windows.
+It creates a private key on the first run and reuses it on subsequent runs.
+Keep that key outside the distributed package and protect it as a release secret.
+
+```python
+import base64
+import hashlib
+import os
+import sys
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+key_path = Path.home() / ".relay-plugin-signing-key.pem"
+if not key_path.exists():
+    generated = Ed25519PrivateKey.generate()
+    with open(key_path, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)) as output:
+        output.write(generated.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ))
+key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
+if not isinstance(key, Ed25519PrivateKey):
+    raise TypeError("Expected an Ed25519 private key")
+artifact = Path(sys.argv[1])
+payload = artifact.read_bytes()
+artifact.with_name(artifact.name + ".sig").write_text(
+    "ed25519:" + base64.b64encode(key.sign(payload)).decode("ascii") + "\n",
+    encoding="ascii",
+)
+public_key = key.public_key().public_bytes(
+    serialization.Encoding.Raw, serialization.PublicFormat.Raw
+)
+print("sha256:" + hashlib.sha256(payload).hexdigest())
+print("ed25519:" + base64.b64encode(public_key).decode("ascii"))
+```
+
+The signature covers the exact raw `source.artifact` bytes, not the manifest,
+SHA-256 text, archive name, or path. Its file contains a base64-encoded 64-byte
+Ed25519 signature, optionally prefixed with `ed25519:`. The trusted public key
+uses `ed25519:` followed by the base64-encoded raw 32-byte public key, not PEM.
+
+Set the printed digest and package-relative signature path in the manifest:
+
+```toml
+[integrity]
+sha256 = "sha256:<printed-digest>"
+signature = "path/to/artifact.sig"
+```
+
+Configure the public key through a trusted host configuration channel:
+
+```toml
+[[plugins.policy.rules]]
+match_plugin_id = "your.plugin.id"
+attestation = "signature_required"
+trusted_public_keys = ["ed25519:<printed-public-key>"]
+```
+
+Do not copy a package's claimed public key into host policy without independently
+confirming the publisher. Recalculate the digest and sign again after every
+artifact change. Native sidecar dependencies need their own digest and signature
+under `integrity.dependencies`; sign each dependency's exact bytes with the same
+procedure. Then run `nemo-relay plugins validate path/to/relay-plugin.toml`
+under the intended host policy before enabling the plugin.
+
+## Build Outside the Relay Repository
+
+For a standalone native plugin, create a separate Cargo project with this
+manifest, copy the checked example's `src/` directory, and keep its plugin
+manifest and schema beside it. Remove repository-relative `path` dependencies:
+
+```toml
+[package]
+name = "my-relay-plugin"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nemo-relay-plugin = "=1.0.0-rc.5"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "time"] }
+```
+
+This snapshot uses the published 1.0 release candidate SDK. Use the matching
+Relay prerelease host. After the stable SDK is published, select the stable
+version deliberately. Update `source.artifact` and `load.library` for the new
+crate name, recalculate the digest, and sign the resulting library. Follow
+[Build and Package](/build-plugins/native/build-and-package) for platform library
+names and activation. A manifest's `compat.relay` range must include the actual
+host version. Relay compares prerelease hosts against their release version
+unless the range explicitly selects that prerelease series.

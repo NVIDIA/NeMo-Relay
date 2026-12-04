@@ -78,6 +78,22 @@ instrumentation. Choose a [quick start](/getting-started/quick-start) for your
 existing agent or framework.
 </Tip>
 
+## When to Choose Relay
+
+Choose based on the boundary you need to observe or control. These tools can
+coexist; their coverage depends on your application and configuration.
+
+| Existing approach | When it fits | When to add Relay |
+|---|---|---|
+| OpenTelemetry GenAI auto-instrumentation | You need provider or framework spans in an existing OpenTelemetry pipeline. | You also need shared scope ownership and middleware that can block or rewrite managed calls. |
+| OpenLLMetry / Traceloop or OpenLIT | You want their supported instrumentation and telemetry workflows. | You need one runtime policy and event model across instrumented agents, tools, and model calls. |
+| Langfuse or LangSmith SDK tracers | You already use that platform's SDK and run-analysis workflow. | You need in-process controls at Relay-managed execution boundaries, with export to a compatible backend. |
+| An LLM gateway such as a LiteLLM proxy | You need a central model-request boundary for proxy routing and policy. | You also need tool execution, nested agent scopes, or middleware inside the agent process. Relay's gateway and a provider proxy can occupy different boundaries. |
+
+Relay's blocking and rewriting controls require a managed execution boundary.
+Adding event-only hooks does not grant those controls. Refer to the
+[Support Matrix](/about-nemo-relay/support-matrix) before selecting an integration.
+
 ## Integrations and Ecosystem Connections
 
 Choose an existing integration or connect your own application through the SDK.
@@ -127,7 +143,7 @@ agent activity to observability, evaluation, and improvement workflows.
 | **Prepare data** | [NeMo Data Designer](https://docs.nvidia.com/nemo/microservices/latest/generate-synthetic-data/index.html) and [Curator](https://docs.nvidia.com/nemo/curator/latest/) | Create and prepare datasets upstream of agent execution. Relay records the agent's instrumented work at runtime. |
 | **Train and customize models** | [NeMo Framework](https://docs.nvidia.com/nemo-framework/user-guide/latest/nemotoolkit/index.html) and [NeMo Customizer](https://docs.nvidia.com/nemo/microservices/latest/fine-tune/index.html) | Produce models an agent can use. Relay instruments client calls to their deployed endpoints. |
 | **Retrieve knowledge** | [NeMo Retriever](https://docs.nvidia.com/nemo/retriever/latest/) | Supplies retrieval capabilities for RAG. Retrieval calls can be instrumented as tools in an agent run. |
-| **Apply safety and policy** | [NeMo Guardrails](https://docs.nvidia.com/nemo/guardrails/latest/) | Defines safety behavior. Applications can connect policy checks through Relay middleware; there is no built-in NeMo Guardrails plugin. |
+| **Apply safety and policy** | [NeMo Guardrails](https://docs.nvidia.com/nemo/guardrails/latest/) | Defines safety behavior. Relay 1.0 has no built-in or maintained compatible NeMo Guardrails integration. Application authors can implement and maintain their own middleware adapter; see the [migration guidance](/about-nemo-relay/migration-guides). |
 | **Evaluate effectiveness** | [NeMo Evaluator](https://docs.nvidia.com/nemo/evaluator/latest/) | Evaluates model and agent quality. Relay's execution data complements quality scores, with export and ingestion configured separately. |
 
 Related NVIDIA infrastructure, **[NIM](https://docs.nvidia.com/nim/large-language-models/latest/introduction.html)**

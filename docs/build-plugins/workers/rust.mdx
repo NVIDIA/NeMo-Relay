@@ -124,6 +124,23 @@ same plugin identity and `nvidia.nemo.relay.worker.v1` protocol.
 
 Use the following procedure to register the manifest and inspect worker activation:
 
+Before validating or enabling this unsigned local example, create or edit the
+user `plugins.toml` that `plugins add --user` updates (see
+[configuration locations](/configure-plugins/plugin-configuration-files)). Keep
+this exception limited to the example plugin:
+
+```toml
+[[plugins.policy.rules]]
+match_plugin_id = "examples.rust_grpc_worker"
+attestation = "integrity_only"
+```
+
+Merge this rule into existing policy configuration rather than duplicating a
+TOML table. This permits the locally built artifact after digest validation;
+it does not verify its publisher. For shared or production packages, follow
+[Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
+and retain the default signature requirement.
+
 1. From the repository root, validate, add, and enable the local manifest.
 
    ```bash

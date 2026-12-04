@@ -17,11 +17,13 @@ lets the example integration tests call validation helpers without loading an un
 dynamic boundary. The dependencies use the current 1.0.0 public SDK rather than a Git
 revision or an older package line. The `path = "../../crates/plugin"` override exists
 only because this checked example builds inside the NeMo Relay repository. A standalone
-plugin depends on the published `nemo-relay-plugin = "1.0.0"` package without `path`.
+plugin uses a published SDK without `path`; see the
+[standalone project manifest](/build-plugins/package-discoverable-plugins#build-outside-the-relay-repository)
+for the currently published prerelease.
 
 The checked example uses the following package and dependency configuration:
 
-<Code src="../_code/native-rust/Cargo.toml" language="toml" title="Cargo.toml" lines="4-18" showLineNumbers={false} />
+<Code src="../_code/native-rust/Cargo.toml" language="toml" title="Cargo.toml" lines="4-21" showLineNumbers={false} />
 
 Build and materialize the platform-specific library as follows:
 
@@ -117,6 +119,23 @@ captured dependencies stay loaded until Relay exits.
 ## Validate and Activate
 
 Use the following procedure to validate the package, activate it, and remove it safely:
+
+Before validating or enabling this unsigned local example, create or edit the
+user `plugins.toml` that `plugins add --user` updates (see
+[configuration locations](/configure-plugins/plugin-configuration-files)). Keep
+this exception limited to the example plugin:
+
+```toml
+[[plugins.policy.rules]]
+match_plugin_id = "examples.rust_native_policy"
+attestation = "integrity_only"
+```
+
+Merge this rule into existing policy configuration rather than duplicating a
+TOML table. This permits the locally built artifact after digest validation;
+it does not verify its publisher. For shared or production packages, follow
+[Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
+and retain the default signature requirement.
 
 1. From the repository root, validate the local manifest before adding it.
 

@@ -383,6 +383,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     transport: "http_post".into(),
                     headers: Default::default(),
                     header_env: Default::default(),
+                    header_file: Default::default(),
                     timeout_millis: 3000,
                     field_name_policy: "replace_dots".into(),
                     name: Some("archive".into()),

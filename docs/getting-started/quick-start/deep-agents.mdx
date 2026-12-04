@@ -8,6 +8,9 @@ position: 9
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
 
+<Note>These instructions use the 1.0.0-rc.5 prerelease. See the
+[installation version note](/getting-started/installation) before choosing a package.</Note>
+
 {/* quickstart-scenario
 {
   "schema": 1,
@@ -64,6 +67,13 @@ Trajectory Observability Format (ATOF) file. For detailed setup, refer to the
 Use the event relationships to follow model and tool work through a run and
 check where the expected activity occurred.
 
+<Warning>
+Relay telemetry can contain prompts, responses, and tool data, including in local
+files. Inherited OTLP endpoint variables can also enable network export. Review
+[data handling and export opt-outs](/configure-plugins/observability/configuration#data-handling-before-you-start)
+before running this guide with sensitive data.
+</Warning>
+
 ## Prerequisites
 
 Before you start, make sure you have:
@@ -89,7 +99,7 @@ For an existing `uv` project, run only the `uv add` command from its directory.
 mkdir relay-deep-agents-quickstart
 cd relay-deep-agents-quickstart
 uv init
-uv add "nemo-relay[deepagents,langchain-nvidia]==1.0.0"
+uv add "nemo-relay[deepagents,langchain-nvidia]==1.0.0rc5"
 ```
 
 ### Set up your API key

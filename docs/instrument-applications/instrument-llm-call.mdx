@@ -189,7 +189,7 @@ subscriber delivery has been flushed, and the call uses `llm.execute`,
 ## Provider Metadata and Pricing
 
 For every managed LLM request, Relay automatically propagates agent lineage to
-Dynamo using `x-dynamo-session-id` and, when a parent agent scope is active,
+providers, including endpoints other than Dynamo, using `x-dynamo-session-id` and, when a parent agent scope is active,
 `x-dynamo-parent-session-id`. Relay takes these IDs from the most recent explicit
 `Agent` scopes in the active scope stack and ignores the implicit root scope.
 It uses harness session metadata when available and application scope names
@@ -201,6 +201,25 @@ used by OpenTelemetry export, so downstream HTTP spans can remain aligned with
 the Relay LLM span. Any existing `traceparent` values are replaced by the
 runtime-owned value. Use `capture_traceparent()` when an application needs to
 inject the current context into an arbitrary HTTP payload.
+
+There is no configuration switch to disable these propagation headers. If your
+provider must not receive them, filter them in the final provider callback or
+HTTP transport, after Relay's managed middleware has run. For example, pass
+only these filtered headers to the provider client:
+
+```python
+blocked_headers = {
+    "x-dynamo-session-id", "x-dynamo-parent-session-id", "traceparent", "tracestate"
+}
+provider_headers = {
+    name: value for name, value in request.headers.items()
+    if name.lower() not in blocked_headers
+}
+```
+
+This removes downstream correlation only; it does not disable telemetry export.
+Do not rely on a request intercept to remove these headers: Relay injects trace
+context after request interception.
 
 If you want Relay to add cost estimates, initialize the built-in `pricing`
 plugin before the LLM call and attach a response codec that decodes `model` and

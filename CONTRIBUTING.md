@@ -21,6 +21,11 @@ the published package for your language:
 - **Python package** -- `uv add nemo-relay` or `pip install nemo-relay`
 - **Node.js package** -- `npm install nemo-relay-node`
 
+These unpinned commands select the latest stable packages, which can differ
+from the APIs on `main`. For this 1.0 prerelease snapshot, use matching published
+release candidates: `nemo-relay==1.0.0rc5` (Python),
+`nemo-relay-node@1.0.0-rc.5` (Node.js), and `nemo-relay@1.0.0-rc.5` (Rust).
+
 Go and the raw FFI surface are currently experimental and remain source-first.
 
 ### Source Development
