@@ -44,12 +44,8 @@ class LangChainStructuredResponseCodec(Codec[object]):
 
     def from_json(self, data: Json) -> object:
         """Restore only types declared by this request's response format."""
-        if not isinstance(data, dict) or set(data) != {"schema_index", "data"}:
-            raise ValueError("Invalid structured response payload")
         key = canonical(data)
-        if key in self._produced:
-            return self._produced[key]
-        return self.validated(data)
+        return self._produced[key] if key in self._produced else self.validated(data)
 
     def validated(self, data: Json) -> object:
         if not isinstance(data, dict) or set(data) != {"schema_index", "data"}:

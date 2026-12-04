@@ -9,6 +9,7 @@ import copy
 import functools
 import importlib
 import json
+from collections import Counter, deque
 from typing import TYPE_CHECKING, Any, cast
 
 from langchain.agents.middleware import ModelResponse
@@ -498,22 +499,21 @@ def _projected_messages(messages: Sequence[BaseMessage]) -> list[Json]:
     return cast("list[Json]", _display(messages_to_dict(messages)))
 
 
-def _message_positions(raw_messages: Sequence[Json], projected: Sequence[Json]) -> list[int | None]:
-    shown = [canonical(item) for item in projected]
-    edited = [canonical(item) for item in raw_messages]
-    ambiguous = {key for key in set(shown) if shown.count(key) > 1 and edited.count(key) != shown.count(key)}
-    exact: dict[int, int] = {}
-    taken = {position for position, key in enumerate(shown) if key in ambiguous}
-    for index, key in enumerate(edited):
-        match = next((position for position, other in enumerate(shown) if other == key and position not in taken), None)
-        if match is not None:
-            exact[index] = match
-            taken.add(match)
+def _message_positions(edited: Sequence[str], shown: Sequence[str], pairs: Sequence[int | None]) -> list[int | None]:
+    originals, edits = Counter(shown), Counter(edited)
+    ambiguous = {key for key, count in originals.items() if count > 1 and edits[key] != count}
+    free: dict[str, deque[int]] = {}
+    for position, key in enumerate(shown):
+        if key not in ambiguous:
+            free.setdefault(key, deque()).append(position)
+    exact = {index: free[key].popleft() for index, key in enumerate(edited) if free.get(key)}
+    taken = set(exact.values()) | {position for position, key in enumerate(shown) if key in ambiguous}
     paired = [
         exact[index] if index in exact else None if position in taken else position
-        for index, position in enumerate(paired_items(raw_messages, projected))
+        for index, position in enumerate(pairs)
     ]
-    unpaired = (position for position in range(len(shown)) if position not in paired and position not in taken)
+    taken.update(position for position in paired if position is not None)
+    unpaired = (position for position in range(len(shown)) if position not in taken)
     return [
         position if position is not None or edited[index] in ambiguous else next(unpaired, None)
         for index, position in enumerate(paired)
@@ -521,10 +521,18 @@ def _message_positions(raw_messages: Sequence[Json], projected: Sequence[Json]) 
 
 
 def _restored_messages(raw_messages: Sequence[Json], originals: Sequence[BaseMessage]) -> list[BaseMessage]:
-    messages = _langchain_messages(raw_messages)
     projected = _projected_messages(originals)
+    shown_keys = [canonical(item) for item in projected]
+    edited_keys = [canonical(item) for item in raw_messages]
+    if edited_keys == shown_keys:
+        return list(originals)
+    positions = _message_positions(edited_keys, shown_keys, paired_items(raw_messages, projected))
     restored: list[BaseMessage] = []
-    for raw, message, position in zip(raw_messages, messages, _message_positions(raw_messages, projected), strict=True):
+    for index, (raw, position) in enumerate(zip(raw_messages, positions, strict=True)):
+        if position is not None and edited_keys[index] == shown_keys[position]:
+            restored.append(originals[position])
+            continue
+        (message,) = _langchain_messages([raw])
         edited = cast("dict[str, Any]", raw)
         shown = cast("dict[str, Any]", projected[position]) if position is not None else {}
         if position is None or edited["type"] != shown["type"]:
@@ -537,17 +545,14 @@ def _restored_messages(raw_messages: Sequence[Json], originals: Sequence[BaseMes
             or key not in shown["data"]
             or not same_json(edited["data"][key], shown["data"][key])
         }
-        if not changed:
-            restored.append(originals[position])
-            continue
         fields = type(message).model_fields
         parsed_extra = message.__pydantic_extra__ or {}
-        copy = originals[position].model_copy(
+        merged = originals[position].model_copy(
             update={key: getattr(message, key) for key in changed if key in fields or key in parsed_extra}
         )
         for key in changed - fields.keys() - parsed_extra.keys():
-            (copy.__pydantic_extra__ or {}).pop(key, None)
-        restored.append(copy)
+            (merged.__pydantic_extra__ or {}).pop(key, None)
+        restored.append(merged)
     return restored
 
 
