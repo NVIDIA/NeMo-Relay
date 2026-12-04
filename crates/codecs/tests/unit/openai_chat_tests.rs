@@ -1947,6 +1947,42 @@ fn openai_chat_streaming_codec_assembles_tool_call_arguments_from_fragments() {
 }
 
 #[test]
+fn openai_chat_streaming_codec_keeps_parallel_tool_calls_without_index() {
+    // Gemini's OpenAI-compatible endpoint streams each tool call whole and omits `index`.
+    let codec = OpenAIChatStreamingCodec::new();
+    let mut collector = codec.collector();
+    let finalizer = codec.finalizer();
+
+    for (name, arguments) in [
+        ("get_weather", r#"{"city":"Paris"}"#),
+        ("get_time", r#"{"tz":"CET"}"#),
+    ] {
+        collector(json!({
+            "id": "chatcmpl-g", "object": "chat.completion.chunk", "created": 1, "model": "gemini-2.5-flash",
+            "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [{
+                "id": "", "type": "function", "function": {"name": name, "arguments": arguments}
+            }]}, "finish_reason": null}]
+        }))
+        .unwrap();
+    }
+    collector(json!({
+        "id": "chatcmpl-g", "object": "chat.completion.chunk", "created": 1, "model": "gemini-2.5-flash",
+        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]
+    }))
+    .unwrap();
+
+    let assembled = finalizer();
+    let calls = assembled["choices"][0]["message"]["tool_calls"]
+        .as_array()
+        .expect("tool calls");
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["function"]["name"], "get_weather");
+    assert_eq!(calls[0]["function"]["arguments"], r#"{"city":"Paris"}"#);
+    assert_eq!(calls[1]["function"]["name"], "get_time");
+    assert_eq!(calls[1]["function"]["arguments"], r#"{"tz":"CET"}"#);
+}
+
+#[test]
 fn openai_chat_streaming_codec_emits_null_content_when_only_tool_calls_streamed() {
     // OpenAI's non-streaming wire format uses `content: null` when the assistant only emitted
     // tool calls. The streaming codec must preserve that distinction so downstream consumers
