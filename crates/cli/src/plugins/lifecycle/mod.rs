@@ -1139,7 +1139,10 @@ fn activation_snapshot_root() -> Result<PathBuf, CliError> {
             parent.display()
         ))
     })?;
-    let snapshot_id = uuid::Uuid::now_v7();
+    Ok(activation_snapshot_path(&parent, uuid::Uuid::now_v7()))
+}
+
+fn activation_snapshot_path(parent: &Path, snapshot_id: uuid::Uuid) -> PathBuf {
     // Encode the complete UUID more compactly on Windows without truncating its identity.
     #[cfg(windows)]
     let snapshot_id = {
@@ -1148,9 +1151,9 @@ fn activation_snapshot_root() -> Result<PathBuf, CliError> {
     };
     #[cfg(not(windows))]
     let snapshot_id = snapshot_id.simple();
-    Ok(parent.join(format!(
+    parent.join(format!(
         "{ACTIVATION_SNAPSHOT_DIRECTORY_PREFIX}-{snapshot_id}"
-    )))
+    ))
 }
 
 fn snapshot_python_environment(
@@ -1176,6 +1179,32 @@ fn snapshot_python_environment(
     let environment = PathBuf::from(environment);
     let expected_digest = verify_environment_attestation(&environment, source_artifact_sha256)
         .map_err(CliError::Config)?;
+    let copied_environment =
+        snapshot_python_environment_path(root, &environment, expected_plugin_id)?;
+    copy_snapshot_directory(
+        &environment,
+        &copied_environment,
+        copied_files,
+        budget,
+        true,
+        &mut Vec::new(),
+    )?;
+    let copied_digest = environment_tree_digest(&copied_environment).map_err(CliError::Config)?;
+    if copied_digest != expected_digest {
+        return Err(CliError::Config(format!(
+            "managed Python environment snapshot {} changed during copying",
+            copied_environment.display()
+        )));
+    }
+    Ok(Some(copied_environment.to_string_lossy().into_owned()))
+}
+
+/// Keep read-only preflight and activation on the same environment layout.
+fn snapshot_python_environment_path(
+    root: &Path,
+    environment: &Path,
+    expected_plugin_id: &str,
+) -> Result<PathBuf, CliError> {
     let environment_name = environment.file_name().ok_or_else(|| {
         CliError::Config(format!(
             "managed Python environment {} has no lifecycle environment name",
@@ -1197,23 +1226,9 @@ fn snapshot_python_environment(
             environment_name.to_os_string()
         }
     };
-    let copied_environment = root.join(SNAPSHOT_ENVIRONMENTS_DIR).join(environment_name);
-    copy_snapshot_directory(
-        &environment,
-        &copied_environment,
-        copied_files,
-        budget,
-        true,
-        &mut Vec::new(),
-    )?;
-    let copied_digest = environment_tree_digest(&copied_environment).map_err(CliError::Config)?;
-    if copied_digest != expected_digest {
-        return Err(CliError::Config(format!(
-            "managed Python environment snapshot {} changed during copying",
-            copied_environment.display()
-        )));
-    }
-    Ok(Some(copied_environment.to_string_lossy().into_owned()))
+    #[cfg(not(windows))]
+    let _ = expected_plugin_id;
+    Ok(root.join(SNAPSHOT_ENVIRONMENTS_DIR).join(environment_name))
 }
 
 struct SnapshotRootGuard(Option<PathBuf>);

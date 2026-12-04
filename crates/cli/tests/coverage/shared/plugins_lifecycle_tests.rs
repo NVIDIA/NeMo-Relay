@@ -6600,6 +6600,89 @@ async fn python_snapshot_preflight_rejects_long_paths_without_creating_snapshots
 
 #[cfg(windows)]
 #[test]
+fn python_snapshot_preflight_matches_activation_at_the_path_limit() {
+    use std::os::windows::ffi::OsStrExt;
+
+    if windows_long_paths_enabled() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let plugin_dir = temp.path().join("plugin");
+    std::fs::create_dir(&plugin_dir).unwrap();
+    let plugin_id = "acme.python-preflight-layout";
+    // Activation normalizes the manifest ID before selecting the managed environment.
+    let manifest_path = write_python_dynamic_manifest(&plugin_dir, &format!(" {plugin_id} "));
+    let (manifest, _) = DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
+    let hash = Sha256::digest(plugin_id.as_bytes());
+    let environment_name = hash
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+
+    for source_name in [environment_name.as_str(), "unexpected-environment-name"] {
+        let source = temp.path().join(source_name);
+        std::fs::create_dir(&source).unwrap();
+        for limit in [259, 260] {
+            // The configured parent does not exist. Preflight must normalize its
+            // existing ancestor without creating the parent or a snapshot.
+            let parent = temp.path().join(format!("snapshots-{limit}"));
+            let _env = EnvScope::set(&[(ACTIVATION_SNAPSHOT_DIR_ENV, Some(parent.as_os_str()))]);
+            let projected_root = preflight::projected_snapshot_root(&parent).unwrap();
+            let projected =
+                snapshot_python_environment_path(&projected_root, &source, plugin_id).unwrap();
+            assert_eq!(projected_root.file_name().unwrap().len(), 26);
+            assert_eq!(projected.parent().unwrap().file_name().unwrap(), "e");
+            if source_name == environment_name {
+                assert_eq!(projected.file_name().unwrap().len(), 43);
+            } else {
+                assert_eq!(projected.file_name().unwrap(), source_name);
+            }
+            let prefix_length = projected.join("x").as_os_str().encode_wide().count() - 4;
+            let filename = "x".repeat(limit - prefix_length + 1);
+            let source_file = source.join(&filename);
+            std::fs::write(&source_file, b"fixture").unwrap();
+            let preflight = preflight::validate_python_snapshot_paths(
+                &manifest,
+                Some(source.to_str().unwrap()),
+            );
+            assert!(!parent.exists());
+
+            let root = activation_snapshot_root().unwrap();
+            let root = std::fs::canonicalize(root.parent().unwrap())
+                .unwrap()
+                .join(root.file_name().unwrap());
+            let destination = snapshot_python_environment_path(&root, &source, plugin_id).unwrap();
+            let activation = copy_snapshot_directory(
+                &source,
+                &destination,
+                &mut HashMap::new(),
+                &mut SnapshotBudget::default(),
+                true,
+                &mut Vec::new(),
+            );
+            if limit == 259 {
+                preflight.unwrap();
+                activation.unwrap();
+                assert_eq!(
+                    std::fs::read(destination.join(&filename)).unwrap(),
+                    b"fixture"
+                );
+            } else {
+                for error in [preflight.unwrap_err(), activation.unwrap_err()] {
+                    assert!(
+                        error.to_string().contains("260 UTF-16 code units"),
+                        "{error}"
+                    );
+                }
+            }
+            std::fs::remove_file(source_file).unwrap();
+            std::fs::remove_dir_all(parent).unwrap();
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
 fn python_snapshot_preflight_skips_cache_and_checks_empty_directories() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("source");
