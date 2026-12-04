@@ -931,6 +931,23 @@ class TestObservabilityConfigHelpers:
         finally:
             scope.pop(handle)
 
+    @pytest.mark.parametrize("keep_events", [True, False])
+    async def test_atif_exports_terminal_agent_exception(self, tmp_path, keep_events) -> None:
+        config = AtifConfig(enabled=True, output_directory=str(tmp_path), include_observed_events=keep_events)
+        activation = await plugin.initialize(
+            plugin.PluginConfig(components=[ComponentSpec(ObservabilityConfig(atif=config))])
+        )
+        try:
+            with pytest.raises(LookupError, match="model not found"):
+                with scope.scope("failed-agent", ScopeType.Agent) as handle:
+                    raise LookupError("model not found")
+        finally:
+            await activation.close()
+
+        payload = json.loads((tmp_path / f"nemo-relay-atif-{handle.uuid}.json").read_text())
+        assert payload["extra"]["error"] == {"type": "LookupError", "message": "model not found"}
+        assert ("observed_events" in payload["extra"]) == keep_events
+
     async def test_atif_can_use_propagation_root_as_run_session_id(self, tmp_path) -> None:
         request_id = "018f47a4-3af7-7d94-8e61-9f0f89b5d312"
         stack = create_scope_stack_from_propagation(PropagationContext(request_id, request_id))
