@@ -2162,6 +2162,25 @@ def test_model_request_edits_restore_only_the_messages_they_leave_alone() -> Non
     assert restored[0].name == "bob"
     assert restored[2] is tool_message
 
+    restored = _restored_messages([shown_tool, shown_assistant, shown_human], originals)
+    assert [restored[0], restored[1], restored[2]] == [tool_message, assistant, human]
+    assert restored[0] is tool_message
+    assert restored[2] is human
+
+    renamed = {**shown_human, "data": {**shown_human["data"], "name": "alice"}}
+    restored = _restored_messages([shown_tool, renamed, shown_assistant], originals)
+    assert restored[0] is tool_message
+    assert restored[1].name == "alice"
+    assert restored[1].additional_kwargs == {"received_at": received_at}
+    assert restored[2] is assistant
+
+    twins = [HumanMessage(content="same", additional_kwargs={"raw": b"x"}) for _ in range(2)]
+    shown_twin = cast(dict[str, Any], _projected_messages(twins)[0])
+    restored = _restored_messages([shown_tool, shown_twin, shown_twin], [*twins, tool_message])
+    assert restored[0] is tool_message
+    assert restored[1] is twins[0]
+    assert restored[2] is twins[1]
+
     traced = AIMessage(content="working", provider_trace="t-1", response_metadata={"finished_at": received_at})
     shown_traced = cast(dict[str, Any], _projected_messages([traced])[0])
     untraced = {**shown_traced, "data": {k: v for k, v in shown_traced["data"].items() if k != "provider_trace"}}

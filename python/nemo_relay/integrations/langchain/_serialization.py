@@ -27,7 +27,7 @@ from pydantic import BaseModel
 
 from nemo_relay import AnnotatedLLMRequest, AnnotatedLLMResponse, LLMRequest
 from nemo_relay.codecs import LlmCodec
-from nemo_relay.integrations._json_values import paired_items, same_json
+from nemo_relay.integrations._json_values import canonical, paired_items, same_json
 from nemo_relay.integrations.langchain._tool_codec import _display
 
 if TYPE_CHECKING:
@@ -498,11 +498,36 @@ def _projected_messages(messages: Sequence[BaseMessage]) -> list[Json]:
     return cast("list[Json]", _display(messages_to_dict(messages)))
 
 
+def _message_positions(raw_messages: Sequence[Json], projected: Sequence[Json]) -> list[int | None]:
+    positions = paired_items(raw_messages, projected)
+    shown = [canonical(item) for item in projected]
+    edited = [canonical(item) for item in raw_messages]
+    exact = {
+        index: position
+        for index, position in enumerate(positions)
+        if position is not None and edited[index] == shown[position]
+    }
+    taken = set(exact.values())
+    for index, key in enumerate(edited):
+        if index in exact:
+            continue
+        match = next((position for position, other in enumerate(shown) if other == key and position not in taken), None)
+        if match is not None:
+            exact[index] = match
+            taken.add(match)
+    paired = [
+        exact[index] if index in exact else None if position in taken else position
+        for index, position in enumerate(positions)
+    ]
+    unpaired = (position for position in range(len(shown)) if position not in paired)
+    return [next(unpaired, None) if position is None else position for position in paired]
+
+
 def _restored_messages(raw_messages: Sequence[Json], originals: Sequence[BaseMessage]) -> list[BaseMessage]:
     messages = _langchain_messages(raw_messages)
     projected = _projected_messages(originals)
     restored: list[BaseMessage] = []
-    for raw, message, position in zip(raw_messages, messages, paired_items(raw_messages, projected), strict=True):
+    for raw, message, position in zip(raw_messages, messages, _message_positions(raw_messages, projected), strict=True):
         edited = cast("dict[str, Any]", raw)
         shown = cast("dict[str, Any]", projected[position]) if position is not None else {}
         if position is None or edited["type"] != shown["type"]:
