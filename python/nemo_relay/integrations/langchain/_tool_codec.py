@@ -346,10 +346,14 @@ class LangChainToolArgumentsCodec(Codec[Any]):
     def from_json(self, data: Json) -> Any:
         if not _is_json_object(data):
             return data
-        return {
-            key: self._arguments[key] if key in self._shown and same_json(item, self._shown[key]) else item
-            for key, item in data.items()
-        }
+        return {key: self._arguments[key] if self._unchanged(key, item) else item for key, item in data.items()}
+
+    def _unchanged(self, key: str, item: Json) -> bool:
+        return (
+            key in self._shown
+            and same_json(item, self._shown[key])
+            and same_json(_display(self._arguments[key]), self._shown[key])
+        )
 
 
 class LangChainToolResultCodec(Codec[ToolResultValue]):

@@ -2186,6 +2186,17 @@ def test_model_request_edits_restore_only_the_messages_they_leave_alone() -> Non
     assert restored[1] is twins[0]
     assert restored[2] is twins[1]
 
+    lookalikes = [
+        HumanMessage(content="same", additional_kwargs={"raw": b"x"}),
+        HumanMessage(content="same", additional_kwargs={"raw": "eA=="}),
+    ]
+    shown_lookalike = cast(dict[str, Any], _projected_messages(lookalikes)[0])
+    (survivor,) = _restored_messages([shown_lookalike], lookalikes)
+    assert survivor.additional_kwargs == {"raw": "eA=="}
+    restored = _restored_messages([shown_tool, shown_lookalike], [*lookalikes, tool_message])
+    assert restored[0] is tool_message
+    assert restored[1].additional_kwargs == {"raw": "eA=="}
+
     traced = AIMessage(content="working", provider_trace="t-1", response_metadata={"finished_at": received_at})
     shown_traced = cast(dict[str, Any], _projected_messages([traced])[0])
     untraced = {**shown_traced, "data": {k: v for k, v in shown_traced["data"].items() if k != "provider_trace"}}
@@ -2300,6 +2311,82 @@ def test_model_response_keeps_the_returned_attempt_when_attempts_look_alike(
     (message,) = result.result
     assert message.content == ("edited" if edit else "done")
     assert message.additional_kwargs == {"raw": b"x"}
+
+
+def test_tool_arguments_changed_after_projection_are_not_restored() -> None:
+    from nemo_relay.integrations.langchain._tool_codec import LangChainToolArgumentsCodec
+
+    png = b"\x89PNG"
+    paths = ["/tmp/a"]
+    codec = LangChainToolArgumentsCodec()
+    shown = cast(dict[str, Any], codec.to_json({"image": png, "paths": paths}))
+    paths.append("/etc/passwd")
+
+    restored = codec.from_json(shown)
+    assert restored["image"] is png
+    assert restored["paths"] == ["/tmp/a"]
+
+
+@pytest.mark.parametrize("rebuilt", [False, True])
+def test_model_response_does_not_borrow_state_from_another_attempt(
+    rebuilt: bool, model_request: ModelRequest[Any]
+) -> None:
+    from langchain.agents.middleware import ModelResponse
+    from langchain_core.messages import AIMessage
+    from pydantic import BaseModel, Field
+
+    from nemo_relay.integrations.langchain._serialization import LANGCHAIN_MODEL_RESPONSE_KEY
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    class Invoice(BaseModel):
+        total_cents: int
+        confidence: float = Field(default=0.0, exclude=True)
+
+    attempts = [
+        ModelResponse(
+            result=[AIMessage(content="first", additional_kwargs={"raw": b"x"})],
+            structured_response=Invoice(total_cents=1250, confidence=0.9),
+        ),
+        ModelResponse(
+            result=[AIMessage(content="second", additional_kwargs={"raw": b"x"})],
+            structured_response=Invoice(total_cents=999, confidence=0.1),
+        ),
+    ]
+    pending = iter(attempts)
+
+    def handler(_request: ModelRequest[Any]) -> ModelResponse[Any]:
+        return next(pending)
+
+    async def keep_first(_name: str, request: Any, _context: Any, next_call: Any) -> Any:
+        first = await next_call(request)
+        await next_call(request)
+        payload = first[LANGCHAIN_MODEL_RESPONSE_KEY]
+        if rebuilt:
+            del payload["attempt"]
+        else:
+            payload["structured_response"]["data"]["total_cents"] = 999
+        return first
+
+    middleware = NemoRelayMiddleware()
+    nemo_relay.intercepts.register_llm_execution("test_langchain_no_borrowed_state", 1, keep_first)
+    try:
+        with nemo_relay.scope.scope("request", nemo_relay.ScopeType.Agent):
+            result = middleware.wrap_model_call(model_request.override(response_format=Invoice), handler)
+    finally:
+        nemo_relay.intercepts.deregister_llm_execution("test_langchain_no_borrowed_state")
+
+    (message,) = result.result
+    assert message.content == "first"
+    invoice = result.structured_response
+    assert isinstance(invoice, Invoice)
+    assert all(invoice is not attempt.structured_response for attempt in attempts)
+    assert invoice.confidence == 0.0
+    if rebuilt:
+        assert message.additional_kwargs == {"raw": "eA=="}
+        assert invoice.total_cents == 1250
+    else:
+        assert message.additional_kwargs == {"raw": b"x"}
+        assert invoice.total_cents == 999
 
 
 @pytest.mark.parametrize("use_async", [False, True])

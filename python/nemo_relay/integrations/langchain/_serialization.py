@@ -500,10 +500,11 @@ def _projected_messages(messages: Sequence[BaseMessage]) -> list[Json]:
 
 def _message_positions(raw_messages: Sequence[Json], projected: Sequence[Json]) -> list[int | None]:
     shown = [canonical(item) for item in projected]
+    edited = [canonical(item) for item in raw_messages]
+    ambiguous = {key for key in set(shown) if shown.count(key) > 1 and edited.count(key) != shown.count(key)}
     exact: dict[int, int] = {}
-    taken: set[int] = set()
-    for index, item in enumerate(raw_messages):
-        key = canonical(item)
+    taken = {position for position, key in enumerate(shown) if key in ambiguous}
+    for index, key in enumerate(edited):
         match = next((position for position, other in enumerate(shown) if other == key and position not in taken), None)
         if match is not None:
             exact[index] = match
@@ -512,8 +513,11 @@ def _message_positions(raw_messages: Sequence[Json], projected: Sequence[Json]) 
         exact[index] if index in exact else None if position in taken else position
         for index, position in enumerate(paired_items(raw_messages, projected))
     ]
-    unpaired = (position for position in range(len(shown)) if position not in paired)
-    return [next(unpaired, None) if position is None else position for position in paired]
+    unpaired = (position for position in range(len(shown)) if position not in paired and position not in taken)
+    return [
+        position if position is not None or edited[index] in ambiguous else next(unpaired, None)
+        for index, position in enumerate(paired)
+    ]
 
 
 def _restored_messages(raw_messages: Sequence[Json], originals: Sequence[BaseMessage]) -> list[BaseMessage]:
@@ -823,7 +827,7 @@ def _model_response_from_payload(
         return None
 
     attempt = payload.get("attempt")
-    selected = produced[-1] if produced else None
+    selected = produced[0] if len(produced) == 1 else None
     if type(attempt) is int and 0 <= attempt < len(produced):
         selected = produced[attempt]
         if same_json(payload, _model_response_payload(selected, codec, attempt)):
@@ -834,7 +838,7 @@ def _model_response_from_payload(
         shown = payload["structured_response"]
         own = selected.structured_response if selected else None
         structured_response = (
-            own if own is not None and same_json(shown, codec.to_json(own)) else codec.from_json(shown)
+            own if own is not None and same_json(shown, codec.to_json(own)) else codec.validated(shown)
         )
     return ModelResponse(
         result=_restored_messages(raw_messages, selected.result if selected else []),
