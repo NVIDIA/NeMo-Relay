@@ -20,17 +20,27 @@ One-way flags for publishing sanitized bodies and their annotations. Cloned sani
 
 ### `impl AnnotationRefresh`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../struct-annotationrefresh\">AnnotationRefresh</a>"}} /></pre>
+```rust
+impl AnnotationRefresh
+```
+
+Referenced types: [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay/middleware/struct-annotationrefresh)
 
 #### `require`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn require(&amp;self)"}} /></pre>
+```rust
+pub fn require(&self)
+```
 
 Discard the supplied annotation even if the selected body is already clean.
 
 #### `is_required`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_required(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_required(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether a sanitizer requires decoding the accepted body again.
 
@@ -38,28 +48,56 @@ Whether a sanitizer requires decoding the accepted body again.
 
 ### `impl Clone for AnnotationRefresh`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"../struct-annotationrefresh\">AnnotationRefresh</a>"}} /></pre>
+```rust
+impl Clone for AnnotationRefresh
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay/middleware/struct-annotationrefresh)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"../struct-annotationrefresh\">AnnotationRefresh</a>"}} /></pre>
+```rust
+fn clone(&self) -> AnnotationRefresh
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay/middleware/struct-annotationrefresh)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AnnotationRefresh`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"../struct-annotationrefresh\">AnnotationRefresh</a>"}} /></pre>
+```rust
+impl Debug for AnnotationRefresh
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay/middleware/struct-annotationrefresh)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for AnnotationRefresh`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"../struct-annotationrefresh\">AnnotationRefresh</a>"}} /></pre>
+```rust
+impl Default for AnnotationRefresh
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay/middleware/struct-annotationrefresh)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"../struct-annotationrefresh\">AnnotationRefresh</a>"}} /></pre>
+```rust
+fn default() -> AnnotationRefresh
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay/middleware/struct-annotationrefresh)

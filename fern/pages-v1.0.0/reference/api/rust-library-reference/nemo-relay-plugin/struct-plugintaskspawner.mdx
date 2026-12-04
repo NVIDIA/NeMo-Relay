@@ -20,11 +20,21 @@ Cloneable admission handle for background tasks owned by one native component.
 
 ### `impl PluginTaskSpawner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-plugintaskspawner\">PluginTaskSpawner</a>"}} /></pre>
+```rust
+impl PluginTaskSpawner
+```
+
+Referenced types: [PluginTaskSpawner](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugintaskspawner)
 
 #### `spawn`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn spawn&lt;F, T&gt;(&amp;self, future: F) -&gt; Result&lt;JoinHandle&lt;Result&lt;T&gt;&gt;&gt;where\n    F: <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = Result&lt;T&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,\n    T: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,"}} /></pre>
+```rust
+pub fn spawn<F, T>(&self, future: F) -> Result<JoinHandle<Result<T>>>where
+    F: Future<Output = Result<T>> + Send + 'static,
+    T: Send + 'static,
+```
+
+Referenced types: [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Spawn work with the current Relay scope and cancel it when the component closes. Dropping the join handle detaches the waiter; component ownership remains tracked.
 
@@ -32,12 +42,24 @@ Spawn work with the current Relay scope and cancel it when the component closes.
 
 ### `impl Clone for PluginTaskSpawner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-plugintaskspawner\">PluginTaskSpawner</a>"}} /></pre>
+```rust
+impl Clone for PluginTaskSpawner
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [PluginTaskSpawner](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugintaskspawner)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-plugintaskspawner\">PluginTaskSpawner</a>"}} /></pre>
+```rust
+fn clone(&self) -> PluginTaskSpawner
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [PluginTaskSpawner](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugintaskspawner)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

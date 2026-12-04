@@ -21,33 +21,68 @@ nvidia.nemo.relay.worker.v1@1.0.0. Authentication, malformed input, and incompat
 
 ### `impl PluginWorkerServiceClient<Channel>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-pluginworkerserviceclient\">PluginWorkerServiceClient</a>&lt;Channel&gt;"}} /></pre>
+```rust
+impl PluginWorkerServiceClient<Channel>
+```
+
+Referenced types: [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
 
 #### `connect`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn connect&lt;D&gt;(dst: D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, Error&gt;where\n    D: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryInto.html\">TryInto</a>&lt;Endpoint&gt;,\n    D::<a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryInto.html#associatedtype.Error\">Error</a>: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;StdError&gt;,"}} /></pre>
+```rust
+pub async fn connect<D>(dst: D) -> Result<Self, Error>where
+    D: TryInto<Endpoint>,
+    D::Error: Into<StdError>,
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [TryInto](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryInto.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryInto.html#associatedtype.Error), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html)
 
 Attempt to create a new client by connecting to a given endpoint.
 
 ### `impl<T> PluginWorkerServiceClient<T>where T: GrpcService<Body>, T::Error: Into<StdError>, T::ResponseBody: Body<Data = Bytes> + Send + 'static, <T::ResponseBody as Body>::Error: Into<StdError> + Send,`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T&gt; <a href=\"struct-pluginworkerserviceclient\">PluginWorkerServiceClient</a>&lt;T&gt;where\n    T: GrpcService&lt;Body&gt;,\n    T::Error: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;StdError&gt;,\n    T::ResponseBody: Body&lt;Data = Bytes&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,\n    &lt;T::ResponseBody as Body&gt;::Error: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;StdError&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>,"}} /></pre>
+```rust
+impl<T> PluginWorkerServiceClient<T>where
+    T: GrpcService<Body>,
+    T::Error: Into<StdError>,
+    T::ResponseBody: Body<Data = Bytes> + Send + 'static,
+    <T::ResponseBody as Body>::Error: Into<StdError> + Send,
+```
+
+Referenced types: [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(inner: T) -&gt; Self"}} /></pre>
+```rust
+pub fn new(inner: T) -> Self
+```
 
 #### `with_origin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_origin(inner: T, origin: Uri) -&gt; Self"}} /></pre>
+```rust
+pub fn with_origin(inner: T, origin: Uri) -> Self
+```
 
 #### `with_interceptor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_interceptor&lt;F&gt;(\n    inner: T,\n    interceptor: F,\n) -&gt; <a href=\"struct-pluginworkerserviceclient\">PluginWorkerServiceClient</a>&lt;InterceptedService&lt;T, F&gt;&gt;where\n    F: Interceptor,\n    T::ResponseBody: <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a>,\n    T: Service&lt;Request&lt;Body&gt;, Response = Response&lt;&lt;T as GrpcService&lt;Body&gt;&gt;::ResponseBody&gt;&gt;,\n    &lt;T as Service&lt;Request&lt;Body&gt;&gt;&gt;::Error: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;StdError&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a>,"}} /></pre>
+```rust
+pub fn with_interceptor<F>(
+    inner: T,
+    interceptor: F,
+) -> PluginWorkerServiceClient<InterceptedService<T, F>>where
+    F: Interceptor,
+    T::ResponseBody: Default,
+    T: Service<Request<Body>, Response = Response<<T as GrpcService<Body>>::ResponseBody>>,
+    <T as Service<Request<Body>>>::Error: Into<StdError> + Send + Sync,
+```
+
+Referenced types: [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html)
 
 #### `send_compressed`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn send_compressed(self, encoding: CompressionEncoding) -&gt; Self"}} /></pre>
+```rust
+pub fn send_compressed(self, encoding: CompressionEncoding) -> Self
+```
 
 Compress requests with the given encoding.
 
@@ -55,13 +90,19 @@ This requires the server to support it otherwise it might respond with an error.
 
 #### `accept_compressed`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn accept_compressed(self, encoding: CompressionEncoding) -&gt; Self"}} /></pre>
+```rust
+pub fn accept_compressed(self, encoding: CompressionEncoding) -> Self
+```
 
 Enable decompressing responses.
 
 #### `max_decoding_message_size`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn max_decoding_message_size(self, limit: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>) -&gt; Self"}} /></pre>
+```rust
+pub fn max_decoding_message_size(self, limit: usize) -> Self
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Limits the maximum size of a decoded message.
 
@@ -69,7 +110,11 @@ Default: `4MB`
 
 #### `max_encoding_message_size`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn max_encoding_message_size(self, limit: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>) -&gt; Self"}} /></pre>
+```rust
+pub fn max_encoding_message_size(self, limit: usize) -> Self
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Limits the maximum size of an encoded message.
 
@@ -77,49 +122,105 @@ Default: `usize::MAX`
 
 #### `handshake`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn handshake(\n    &amp;mut self,\n    request: impl IntoRequest&lt;<a href=\"../struct-handshakerequest\">HandshakeRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Response&lt;<a href=\"../struct-handshakeresponse\">HandshakeResponse</a>&gt;, Status&gt;"}} /></pre>
+```rust
+pub async fn handshake(
+    &mut self,
+    request: impl IntoRequest<HandshakeRequest>,
+) -> Result<Response<HandshakeResponse>, Status>
+```
+
+Referenced types: [HandshakeRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-handshakerequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [HandshakeResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-handshakeresponse)
 
 Authenticates and confirms plugin identity and worker contract before registration.
 
 #### `health`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn health(\n    &amp;mut self,\n    request: impl IntoRequest&lt;<a href=\"../struct-healthrequest\">HealthRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Response&lt;<a href=\"../struct-healthresponse\">HealthResponse</a>&gt;, Status&gt;"}} /></pre>
+```rust
+pub async fn health(
+    &mut self,
+    request: impl IntoRequest<HealthRequest>,
+) -> Result<Response<HealthResponse>, Status>
+```
+
+Referenced types: [HealthRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-healthrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [HealthResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-healthresponse)
 
 Reports worker readiness and identity without installing callbacks.
 
 #### `validate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn validate(\n    &amp;mut self,\n    request: impl IntoRequest&lt;<a href=\"../struct-validaterequest\">ValidateRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Response&lt;<a href=\"../struct-validateresponse\">ValidateResponse</a>&gt;, Status&gt;"}} /></pre>
+```rust
+pub async fn validate(
+    &mut self,
+    request: impl IntoRequest<ValidateRequest>,
+) -> Result<Response<ValidateResponse>, Status>
+```
+
+Referenced types: [ValidateRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-validaterequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ValidateResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-validateresponse)
 
 Returns structured configuration diagnostics without registering the component.
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn register(\n    &amp;mut self,\n    request: impl IntoRequest&lt;<a href=\"../struct-registerrequest\">RegisterRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Response&lt;<a href=\"../struct-registerresponse\">RegisterResponse</a>&gt;, Status&gt;"}} /></pre>
+```rust
+pub async fn register(
+    &mut self,
+    request: impl IntoRequest<RegisterRequest>,
+) -> Result<Response<RegisterResponse>, Status>
+```
+
+Referenced types: [RegisterRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RegisterResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerresponse)
 
 Installs once per activation and semantic configuration, returning an idempotent plan.
 
 #### `invoke`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn invoke(\n    &amp;mut self,\n    request: impl IntoRequest&lt;<a href=\"../struct-invokerequest\">InvokeRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Response&lt;<a href=\"../struct-invokeresponse\">InvokeResponse</a>&gt;, Status&gt;"}} /></pre>
+```rust
+pub async fn invoke(
+    &mut self,
+    request: impl IntoRequest<InvokeRequest>,
+) -> Result<Response<InvokeResponse>, Status>
+```
+
+Referenced types: [InvokeRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokerequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [InvokeResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokeresponse)
 
 Runs one registered unary callback and returns its surface-specific result.
 
 #### `invoke_stream`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn invoke_stream(\n    &amp;mut self,\n    request: impl IntoRequest&lt;<a href=\"../struct-invokestreamrequest\">InvokeStreamRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Response&lt;Streaming&lt;<a href=\"../struct-invokestreamresponse\">InvokeStreamResponse</a>&gt;&gt;, Status&gt;"}} /></pre>
+```rust
+pub async fn invoke_stream(
+    &mut self,
+    request: impl IntoRequest<InvokeStreamRequest>,
+) -> Result<Response<Streaming<InvokeStreamResponse>>, Status>
+```
+
+Referenced types: [InvokeStreamRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokestreamrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [InvokeStreamResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokestreamresponse)
 
 Runs a streaming LLM execution callback; errors are terminal stream items.
 
 #### `cancel_invocation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn cancel_invocation(\n    &amp;mut self,\n    request: impl IntoRequest&lt;<a href=\"../struct-cancelinvocationrequest\">CancelInvocationRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Response&lt;<a href=\"../struct-cancelinvocationresponse\">CancelInvocationResponse</a>&gt;, Status&gt;"}} /></pre>
+```rust
+pub async fn cancel_invocation(
+    &mut self,
+    request: impl IntoRequest<CancelInvocationRequest>,
+) -> Result<Response<CancelInvocationResponse>, Status>
+```
+
+Referenced types: [CancelInvocationRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [CancelInvocationResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationresponse)
 
 Idempotently cancels active work and performs invocation resource cleanup.
 
 #### `shutdown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn shutdown(\n    &amp;mut self,\n    request: impl IntoRequest&lt;<a href=\"../struct-shutdownrequest\">ShutdownRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Response&lt;<a href=\"../struct-shutdownresponse\">ShutdownResponse</a>&gt;, Status&gt;"}} /></pre>
+```rust
+pub async fn shutdown(
+    &mut self,
+    request: impl IntoRequest<ShutdownRequest>,
+) -> Result<Response<ShutdownResponse>, Status>
+```
+
+Referenced types: [ShutdownRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-shutdownrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ShutdownResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-shutdownresponse)
 
 Requests bounded drain and cleanup of the worker activation.
 
@@ -127,20 +228,40 @@ Requests bounded drain and cleanup of the worker activation.
 
 ### `impl<T: Clone> Clone for PluginWorkerServiceClient<T>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T: <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a>&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-pluginworkerserviceclient\">PluginWorkerServiceClient</a>&lt;T&gt;"}} /></pre>
+```rust
+impl<T: Clone> Clone for PluginWorkerServiceClient<T>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-pluginworkerserviceclient\">PluginWorkerServiceClient</a>&lt;T&gt;"}} /></pre>
+```rust
+fn clone(&self) -> PluginWorkerServiceClient<T>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<T: Debug> Debug for PluginWorkerServiceClient<T>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T: <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a>&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-pluginworkerserviceclient\">PluginWorkerServiceClient</a>&lt;T&gt;"}} /></pre>
+```rust
+impl<T: Debug> Debug for PluginWorkerServiceClient<T>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)

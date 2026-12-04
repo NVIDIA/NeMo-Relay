@@ -10,7 +10,20 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum AttributeValue &#123;\n    String(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    Bool(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>),\n    I64(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>),\n    F64(<a href=\"struct-finitef64\">FiniteF64</a>),\n    StringArray(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;),\n    BoolArray(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;),\n    I64Array(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>&gt;),\n    F64Array(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-finitef64\">FiniteF64</a>&gt;),\n&#125;"}} /></pre>
+```rust
+pub enum AttributeValue {
+    String(String),
+    Bool(bool),
+    I64(i64),
+    F64(FiniteF64),
+    StringArray(Vec<String>),
+    BoolArray(Vec<bool>),
+    I64Array(Vec<i64>),
+    F64Array(Vec<FiniteF64>),
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Typed OpenTelemetry attribute values, including homogeneous primitive arrays.
 
@@ -18,49 +31,81 @@ Typed OpenTelemetry attribute values, including homogeneous primitive arrays.
 
 ### `String(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "String(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+String(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 String scalar.
 
 ### `Bool(bool)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Bool(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>)"}} /></pre>
+```rust
+Bool(bool)
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Boolean scalar.
 
 ### `I64(i64)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "I64(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>)"}} /></pre>
+```rust
+I64(i64)
+```
+
+Referenced types: [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
 
 Signed integer scalar.
 
 ### `F64(FiniteF64)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "F64(<a href=\"struct-finitef64\">FiniteF64</a>)"}} /></pre>
+```rust
+F64(FiniteF64)
+```
+
+Referenced types: [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
 
 Finite floating-point scalar.
 
 ### `StringArray(Vec<String>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "StringArray(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;)"}} /></pre>
+```rust
+StringArray(Vec<String>)
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 String array.
 
 ### `BoolArray(Vec<bool>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "BoolArray(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;)"}} /></pre>
+```rust
+BoolArray(Vec<bool>)
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Boolean array.
 
 ### `I64Array(Vec<i64>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "I64Array(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>&gt;)"}} /></pre>
+```rust
+I64Array(Vec<i64>)
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
 
 Signed integer array.
 
 ### `F64Array(Vec<FiniteF64>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "F64Array(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-finitef64\">FiniteF64</a>&gt;)"}} /></pre>
+```rust
+F64Array(Vec<FiniteF64>)
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
 
 Finite floating-point array.
 
@@ -68,36 +113,72 @@ Finite floating-point array.
 
 ### `impl Clone for AttributeValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-attributevalue\">AttributeValue</a>"}} /></pre>
+```rust
+impl Clone for AttributeValue
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AttributeValue](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-attributevalue)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-attributevalue\">AttributeValue</a>"}} /></pre>
+```rust
+fn clone(&self) -> AttributeValue
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AttributeValue](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-attributevalue)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AttributeValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-attributevalue\">AttributeValue</a>"}} /></pre>
+```rust
+impl Debug for AttributeValue
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AttributeValue](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-attributevalue)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for AttributeValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-attributevalue\">AttributeValue</a>"}} /></pre>
+```rust
+impl PartialEq for AttributeValue
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [AttributeValue](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-attributevalue)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-attributevalue\">AttributeValue</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &AttributeValue) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [AttributeValue](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-attributevalue), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for AttributeValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-attributevalue\">AttributeValue</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for AttributeValue
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [AttributeValue](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-attributevalue)

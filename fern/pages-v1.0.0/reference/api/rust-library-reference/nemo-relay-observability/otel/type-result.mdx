@@ -10,24 +10,41 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub type Result&lt;T&gt; = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;T, <a href=\"enum-opentelemetryerror\">OpenTelemetryError</a>&gt;;"}} /></pre>
+```rust
+pub type Result<T> = Result<T, OpenTelemetryError>;
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay-observability/otel/enum-opentelemetryerror)
 
 Result type for the OpenTelemetry subscriber crate.
 
 ## Aliased Type
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Result&lt;T&gt; &#123;\n    Ok(T),\n    Err(<a href=\"enum-opentelemetryerror\">OpenTelemetryError</a>),\n&#125;"}} /></pre>
+```rust
+pub enum Result<T> {
+    Ok(T),
+    Err(OpenTelemetryError),
+}
+```
+
+Referenced types: [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay-observability/otel/enum-opentelemetryerror)
 
 ## Variants
 
 ### `Ok(T)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Ok(T)"}} /></pre>
+```rust
+Ok(T)
+```
 
 Contains the success value
 
 ### `Err(OpenTelemetryError)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Err(<a href=\"enum-opentelemetryerror\">OpenTelemetryError</a>)"}} /></pre>
+```rust
+Err(OpenTelemetryError)
+```
+
+Referenced types: [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay-observability/otel/enum-opentelemetryerror)
 
 Contains the error value

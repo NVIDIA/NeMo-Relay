@@ -18,11 +18,19 @@ pub struct ScopeStackBinding<'a> { /* private fields */ }
 
 ### `impl ScopeStackBinding<'_>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-scopestackbinding\">ScopeStackBinding</a>&lt;'_&gt;"}} /></pre>
+```rust
+impl ScopeStackBinding<'_>
+```
+
+Referenced types: [ScopeStackBinding](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestackbinding)
 
 #### `restore`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn restore(self) -&gt; Result&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn restore(self) -> Result<()>
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Restore the captured thread scope binding and consume its host-issued token.
 
@@ -30,10 +38,18 @@ Restore the captured thread scope binding and consume its host-issued token.
 
 ### `impl Drop for ScopeStackBinding<'_>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html\">Drop</a> for <a href=\"struct-scopestackbinding\">ScopeStackBinding</a>&lt;'_&gt;"}} /></pre>
+```rust
+impl Drop for ScopeStackBinding<'_>
+```
+
+Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [ScopeStackBinding](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestackbinding)
 
 #### `drop`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop\">drop</a>(&amp;mut self)"}} /></pre>
+```rust
+fn drop(&mut self)
+```
+
+Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)
 
 Release an unused binding token without changing the current thread scope stack.

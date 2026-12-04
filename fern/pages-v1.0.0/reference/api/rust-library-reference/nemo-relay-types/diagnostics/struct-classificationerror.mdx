@@ -20,72 +20,144 @@ A cause is missing, forbidden, or unsupported by the selected catalogue code.
 
 ### `impl Clone for ClassificationError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+impl Clone for ClassificationError
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+fn clone(&self) -> ClassificationError
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ClassificationError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+impl Debug for ClassificationError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Display for ClassificationError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a> for <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+impl Display for ClassificationError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Error for ClassificationError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> for <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+impl Error for ClassificationError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source\">source</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;(dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> + 'static)&gt;"}} /></pre>
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `description`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description\">description</a>(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `cause`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause\">cause</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `provide`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide\">provide</a>&lt;'a&gt;(&amp;'a self, request: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html\">Request</a>&lt;'a&gt;)"}} /></pre>
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
 
 ### `impl PartialEq for ClassificationError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+impl PartialEq for ClassificationError
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-classificationerror\">ClassificationError</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ClassificationError) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for ClassificationError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+impl Copy for ClassificationError
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)
 
 ### `impl Eq for ClassificationError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+impl Eq for ClassificationError
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)
 
 ### `impl StructuralPartialEq for ClassificationError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-classificationerror\">ClassificationError</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ClassificationError
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-classificationerror)

@@ -25,25 +25,33 @@ Codec identity kind supplied to an LLM sanitizer.
 
 ### `None = 0`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "None = 0"}} /></pre>
+```rust
+None = 0
+```
 
 No codec was active.
 
 ### `BuiltIn = 1`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "BuiltIn = 1"}} /></pre>
+```rust
+BuiltIn = 1
+```
 
 A Relay built-in codec was active.
 
 ### `Runtime = 2`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Runtime = 2"}} /></pre>
+```rust
+Runtime = 2
+```
 
 A runtime-registered codec was active.
 
 ### `Opaque = 3`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Opaque = 3"}} /></pre>
+```rust
+Opaque = 3
+```
 
 A codec was active but has no registered identity.
 
@@ -51,44 +59,88 @@ A codec was active but has no registered identity.
 
 ### `impl Clone for NemoRelayLlmSanitizeCodecKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-nemorelayllmsanitizecodeckind\">NemoRelayLlmSanitizeCodecKind</a>"}} /></pre>
+```rust
+impl Clone for NemoRelayLlmSanitizeCodecKind
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [NemoRelayLlmSanitizeCodecKind](/reference/api/rust-library-reference/nemo-relay-ffi/callable/enum-nemorelayllmsanitizecodeckind)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-nemorelayllmsanitizecodeckind\">NemoRelayLlmSanitizeCodecKind</a>"}} /></pre>
+```rust
+fn clone(&self) -> NemoRelayLlmSanitizeCodecKind
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [NemoRelayLlmSanitizeCodecKind](/reference/api/rust-library-reference/nemo-relay-ffi/callable/enum-nemorelayllmsanitizecodeckind)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for NemoRelayLlmSanitizeCodecKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-nemorelayllmsanitizecodeckind\">NemoRelayLlmSanitizeCodecKind</a>"}} /></pre>
+```rust
+impl Debug for NemoRelayLlmSanitizeCodecKind
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [NemoRelayLlmSanitizeCodecKind](/reference/api/rust-library-reference/nemo-relay-ffi/callable/enum-nemorelayllmsanitizecodeckind)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for NemoRelayLlmSanitizeCodecKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-nemorelayllmsanitizecodeckind\">NemoRelayLlmSanitizeCodecKind</a>"}} /></pre>
+```rust
+impl PartialEq for NemoRelayLlmSanitizeCodecKind
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [NemoRelayLlmSanitizeCodecKind](/reference/api/rust-library-reference/nemo-relay-ffi/callable/enum-nemorelayllmsanitizecodeckind)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-nemorelayllmsanitizecodeckind\">NemoRelayLlmSanitizeCodecKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &NemoRelayLlmSanitizeCodecKind) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [NemoRelayLlmSanitizeCodecKind](/reference/api/rust-library-reference/nemo-relay-ffi/callable/enum-nemorelayllmsanitizecodeckind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for NemoRelayLlmSanitizeCodecKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-nemorelayllmsanitizecodeckind\">NemoRelayLlmSanitizeCodecKind</a>"}} /></pre>
+```rust
+impl Copy for NemoRelayLlmSanitizeCodecKind
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [NemoRelayLlmSanitizeCodecKind](/reference/api/rust-library-reference/nemo-relay-ffi/callable/enum-nemorelayllmsanitizecodeckind)
 
 ### `impl Eq for NemoRelayLlmSanitizeCodecKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-nemorelayllmsanitizecodeckind\">NemoRelayLlmSanitizeCodecKind</a>"}} /></pre>
+```rust
+impl Eq for NemoRelayLlmSanitizeCodecKind
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [NemoRelayLlmSanitizeCodecKind](/reference/api/rust-library-reference/nemo-relay-ffi/callable/enum-nemorelayllmsanitizecodeckind)
 
 ### `impl StructuralPartialEq for NemoRelayLlmSanitizeCodecKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-nemorelayllmsanitizecodeckind\">NemoRelayLlmSanitizeCodecKind</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for NemoRelayLlmSanitizeCodecKind
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [NemoRelayLlmSanitizeCodecKind](/reference/api/rust-library-reference/nemo-relay-ffi/callable/enum-nemorelayllmsanitizecodeckind)

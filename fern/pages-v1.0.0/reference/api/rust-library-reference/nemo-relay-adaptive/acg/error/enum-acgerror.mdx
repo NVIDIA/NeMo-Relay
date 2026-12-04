@@ -10,7 +10,19 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum AcgError &#123;\n    InvalidIntent(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    Serialization(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>),\n    Internal(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    PluginAlreadyRegistered(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    PluginNotFound(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    TranslationFailed(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    IrConstructionError(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n&#125;"}} /></pre>
+```rust
+pub enum AcgError {
+    InvalidIntent(String),
+    Serialization(Error),
+    Internal(String),
+    PluginAlreadyRegistered(String),
+    PluginNotFound(String),
+    TranslationFailed(String),
+    IrConstructionError(String),
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
 
 The error type for all Adaptive Cache Governor (ACG) operations.
 
@@ -18,43 +30,71 @@ The error type for all Adaptive Cache Governor (ACG) operations.
 
 ### `InvalidIntent(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidIntent(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+InvalidIntent(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 An intent validation failed.
 
 ### `Serialization(Error)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Serialization(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>)"}} /></pre>
+```rust
+Serialization(Error)
+```
+
+Referenced types: [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
 
 A serialization or deserialization error.
 
 ### `Internal(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Internal(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+Internal(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 An internal error.
 
 ### `PluginAlreadyRegistered(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "PluginAlreadyRegistered(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+PluginAlreadyRegistered(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 A plugin with this ID is already registered.
 
 ### `PluginNotFound(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "PluginNotFound(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+PluginNotFound(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 No plugin found with the given ID.
 
 ### `TranslationFailed(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "TranslationFailed(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+TranslationFailed(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Plugin translation failed.
 
 ### `IrConstructionError(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "IrConstructionError(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+IrConstructionError(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 IR construction failed due to invalid input.
 
@@ -62,44 +102,88 @@ IR construction failed due to invalid input.
 
 ### `impl Debug for AcgError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-acgerror\">AcgError</a>"}} /></pre>
+```rust
+impl Debug for AcgError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Display for AcgError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a> for <a href=\"enum-acgerror\">AcgError</a>"}} /></pre>
+```rust
+impl Display for AcgError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt\">fmt</a>(&amp;self, __formatter: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Error for AcgError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> for <a href=\"enum-acgerror\">AcgError</a>"}} /></pre>
+```rust
+impl Error for AcgError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source\">source</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;(dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> + 'static)&gt;"}} /></pre>
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `description`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description\">description</a>(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `cause`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause\">cause</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `provide`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide\">provide</a>&lt;'a&gt;(&amp;'a self, request: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html\">Request</a>&lt;'a&gt;)"}} /></pre>
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
 
 ### `impl From< Error> for AcgError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>&gt; for <a href=\"enum-acgerror\">AcgError</a>"}} /></pre>
+```rust
+impl From< Error> for AcgError
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(source: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(source: Error) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)

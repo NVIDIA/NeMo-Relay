@@ -20,11 +20,19 @@ A finite IEEE 754 double-precision value.
 
 ### `impl FiniteF64`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-finitef64\">FiniteF64</a>"}} /></pre>
+```rust
+impl FiniteF64
+```
+
+Referenced types: [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64)
 
 #### `get`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn get(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>"}} /></pre>
+```rust
+pub const fn get(self) -> f64
+```
+
+Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
 
 Return the contained finite value.
 
@@ -32,52 +40,104 @@ Return the contained finite value.
 
 ### `impl Clone for FiniteF64`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-finitef64\">FiniteF64</a>"}} /></pre>
+```rust
+impl Clone for FiniteF64
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-finitef64\">FiniteF64</a>"}} /></pre>
+```rust
+fn clone(&self) -> FiniteF64
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for FiniteF64`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-finitef64\">FiniteF64</a>"}} /></pre>
+```rust
+impl Debug for FiniteF64
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl PartialEq for FiniteF64`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-finitef64\">FiniteF64</a>"}} /></pre>
+```rust
+impl PartialEq for FiniteF64
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-finitef64\">FiniteF64</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &FiniteF64) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl TryFrom<f64> for FiniteF64`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html\">TryFrom</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>&gt; for <a href=\"struct-finitef64\">FiniteF64</a>"}} /></pre>
+```rust
+impl TryFrom<f64> for FiniteF64
+```
+
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64)
 
 #### `Error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a> = <a href=\"struct-metricvalidationerror\">MetricValidationError</a>"}} /></pre>
+```rust
+type Error = MetricValidationError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error), [MetricValidationError](/reference/api/rust-library-reference/nemo-relay/event/struct-metricvalidationerror)
 
 #### `try_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from\">try_from</a>(value: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-finitef64\">FiniteF64</a>, &lt;<a href=\"struct-finitef64\">FiniteF64</a> as <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html\">TryFrom</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>&gt;&gt;::<a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a>&gt;"}} /></pre>
+```rust
+fn try_from(value: f64) -> Result<FiniteF64, <FiniteF64 as TryFrom<f64>>::Error>
+```
+
+Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64), [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
 
 ### `impl Copy for FiniteF64`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-finitef64\">FiniteF64</a>"}} /></pre>
+```rust
+impl Copy for FiniteF64
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64)
 
 ### `impl StructuralPartialEq for FiniteF64`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-finitef64\">FiniteF64</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for FiniteF64
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay/event/struct-finitef64)

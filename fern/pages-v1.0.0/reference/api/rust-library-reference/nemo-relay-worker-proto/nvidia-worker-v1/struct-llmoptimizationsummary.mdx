@@ -11,7 +11,26 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct LlmOptimizationSummary &#123;Show 14 fields\n    pub schema_version: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub calculation_version: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub status: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    pub limitations: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub baseline_model: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-llmoptimizationmodel\">LlmOptimizationModel</a>&gt;,\n    pub effective_model: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-llmoptimizationmodel\">LlmOptimizationModel</a>&gt;,\n    pub effective_usage: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-usage\">Usage</a>&gt;,\n    pub baseline_usage: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-usage\">Usage</a>&gt;,\n    pub tokens_saved: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-llmoptimizationtokens\">LlmOptimizationTokens</a>&gt;,\n    pub baseline_cost: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-costestimate\">CostEstimate</a>&gt;,\n    pub actual_cost: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-costestimate\">CostEstimate</a>&gt;,\n    pub estimated_cost_saved: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>&gt;,\n    pub currency: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub contributions: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-llmoptimizationcontribution\">LlmOptimizationContribution</a>&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct LlmOptimizationSummary {Show 14 fields
+    pub schema_version: String,
+    pub calculation_version: String,
+    pub status: i32,
+    pub limitations: Vec<String>,
+    pub baseline_model: Option<LlmOptimizationModel>,
+    pub effective_model: Option<LlmOptimizationModel>,
+    pub effective_usage: Option<Usage>,
+    pub baseline_usage: Option<Usage>,
+    pub tokens_saved: Option<LlmOptimizationTokens>,
+    pub baseline_cost: Option<CostEstimate>,
+    pub actual_cost: Option<CostEstimate>,
+    pub estimated_cost_saved: Option<f64>,
+    pub currency: Option<String>,
+    pub contributions: Vec<LlmOptimizationContribution>,
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmOptimizationModel](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodel), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage), [LlmOptimizationTokens](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokens), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution)
 
 Host-computed optimization accounting at completed LLM scope closure.
 
@@ -77,29 +96,49 @@ Ordered, bounded source evidence used by the calculation.
 
 ### `impl LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl LlmOptimizationSummary
+```
+
+Referenced types: [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn status(&amp;self) -&gt; <a href=\"enum-llmoptimizationsummarystatus\">LlmOptimizationSummaryStatus</a>"}} /></pre>
+```rust
+pub fn status(&self) -> LlmOptimizationSummaryStatus
+```
+
+Referenced types: [LlmOptimizationSummaryStatus](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-llmoptimizationsummarystatus)
 
 Returns the enum value of `status`, or the default if the field is set to an invalid enum value.
 
 #### `set_status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn set_status(&amp;mut self, value: <a href=\"enum-llmoptimizationsummarystatus\">LlmOptimizationSummaryStatus</a>)"}} /></pre>
+```rust
+pub fn set_status(&mut self, value: LlmOptimizationSummaryStatus)
+```
+
+Referenced types: [LlmOptimizationSummaryStatus](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-llmoptimizationsummarystatus)
 
 Sets `status` to the provided enum value.
 
 #### `estimated_cost_saved`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn estimated_cost_saved(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>"}} /></pre>
+```rust
+pub fn estimated_cost_saved(&self) -> f64
+```
+
+Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
 
 Returns the value of `estimated_cost_saved`, or the default value if `estimated_cost_saved` is unset.
 
 #### `currency`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn currency(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn currency(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Returns the value of `currency`, or the default value if `currency` is unset.
 
@@ -107,120 +146,251 @@ Returns the value of `currency`, or the default value if `currency` is unset.
 
 ### `impl Clone for LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl Clone for LlmOptimizationSummary
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+fn clone(&self) -> LlmOptimizationSummary
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl Debug for LlmOptimizationSummary
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl Default for LlmOptimizationSummary
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Message for LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html\">Message</a> for <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl Message for LlmOptimizationSummary
+```
+
+Referenced types: [Message](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `encoded_len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len\">encoded_len</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+fn encoded_len(&self) -> usize
+```
+
+Referenced types: [encoded_len](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 #### `clear`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.clear\">clear</a>(&amp;mut self)"}} /></pre>
+```rust
+fn clear(&mut self)
+```
+
+Referenced types: [clear](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.clear)
 
 #### `encode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode\">encode</a>(&amp;self, buf: &amp;mut impl BufMut) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html\">EncodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode(&self, buf: &mut impl BufMut) -> Result<(), EncodeError>where
+    Self: Sized,
+```
+
+Referenced types: [encode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_to_vec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec\">encode_to_vec</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u8.html\">u8</a>&gt; where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_to_vec(&self) -> Vec<u8> where
+    Self: Sized,
+```
+
+Referenced types: [encode_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited\">encode_length_delimited</a>(\n    &amp;self,\n    buf: &amp;mut impl BufMut,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html\">EncodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_length_delimited(
+    &self,
+    buf: &mut impl BufMut,
+) -> Result<(), EncodeError>where
+    Self: Sized,
+```
+
+Referenced types: [encode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited_to_vec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec\">encode_length_delimited_to_vec</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u8.html\">u8</a>&gt; where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn encode_length_delimited_to_vec(&self) -> Vec<u8> where
+    Self: Sized,
+```
+
+Referenced types: [encode_length_delimited_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `decode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode\">decode</a>(buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a>,"}} /></pre>
+```rust
+fn decode(buf: impl Buf) -> Result<Self, DecodeError>where
+    Self: Default,
+```
+
+Referenced types: [decode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
 
 #### `decode_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited\">decode_length_delimited</a>(buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a>,"}} /></pre>
+```rust
+fn decode_length_delimited(buf: impl Buf) -> Result<Self, DecodeError>where
+    Self: Default,
+```
+
+Referenced types: [decode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
 
 #### `merge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge\">merge</a>(&amp;mut self, buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn merge(&mut self, buf: impl Buf) -> Result<(), DecodeError>where
+    Self: Sized,
+```
+
+Referenced types: [merge](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `merge_length_delimited`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited\">merge_length_delimited</a>(&amp;mut self, buf: impl Buf) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;where\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn merge_length_delimited(&mut self, buf: impl Buf) -> Result<(), DecodeError>where
+    Self: Sized,
+```
+
+Referenced types: [merge_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Name for LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html\">Name</a> for <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl Name for LlmOptimizationSummary
+```
+
+Referenced types: [Name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `NAME`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME\">NAME</a>: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = \"LlmOptimizationSummary\""}} /></pre>
+```rust
+const NAME: &'static str = "LlmOptimizationSummary"
+```
+
+Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `PACKAGE`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE\">PACKAGE</a>: &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a> = \"nvidia.nemo.relay.worker.v1\""}} /></pre>
+```rust
+const PACKAGE: &'static str = "nvidia.nemo.relay.worker.v1"
+```
+
+Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `full_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name\">full_name</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn full_name() -> String
+```
+
+Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `type_url`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url\">type_url</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn type_url() -> String
+```
+
+Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 ### `impl PartialEq for LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl PartialEq for LlmOptimizationSummary
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &LlmOptimizationSummary) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl WireValue<LlmOptimizationSummary> for LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>&gt; for <a href=\"../../nemo-relay-types/codec/optimization/struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl WireValue<LlmOptimizationSummary> for LlmOptimizationSummary
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationsummary)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"../conversions/type-result\">Result</a>&lt;<a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<LlmOptimizationSummary>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../conversions/trait-wirevalue\">from_wire</a>(value: <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>) -&gt; <a href=\"../conversions/type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+fn from_wire(value: LlmOptimizationSummary) -> Result<Self>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
 ### `impl StructuralPartialEq for LlmOptimizationSummary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-llmoptimizationsummary\">LlmOptimizationSummary</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for LlmOptimizationSummary
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)

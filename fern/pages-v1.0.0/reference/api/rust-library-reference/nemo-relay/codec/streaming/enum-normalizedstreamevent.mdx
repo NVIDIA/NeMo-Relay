@@ -10,7 +10,32 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum NormalizedStreamEvent &#123;\n    TextDelta &#123;\n        text: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    ToolCallStart &#123;\n        id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        name: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    ToolCallArgumentsDelta &#123;\n        id: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        delta: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    Finish &#123;\n        reason: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    &#125;,\n    Usage &#123;\n        usage: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    &#125;,\n    Error &#123;\n        error: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    &#125;,\n&#125;"}} /></pre>
+```rust
+pub enum NormalizedStreamEvent {
+    TextDelta {
+        text: String,
+    },
+    ToolCallStart {
+        id: String,
+        name: String,
+    },
+    ToolCallArgumentsDelta {
+        id: String,
+        delta: String,
+    },
+    Finish {
+        reason: Option<String>,
+    },
+    Usage {
+        usage: Value,
+    },
+    Error {
+        error: Value,
+    },
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Provider-neutral incremental stream item used by cross-protocol transcoders.
 
@@ -18,7 +43,9 @@ Provider-neutral incremental stream item used by cross-protocol transcoders.
 
 ### `TextDelta`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "TextDelta"}} /></pre>
+```rust
+TextDelta
+```
 
 Assistant text delta.
 
@@ -30,7 +57,9 @@ Newly generated text.
 
 ### `ToolCallStart`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolCallStart"}} /></pre>
+```rust
+ToolCallStart
+```
 
 Start of a function tool call.
 
@@ -46,7 +75,9 @@ Function name.
 
 ### `ToolCallArgumentsDelta`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolCallArgumentsDelta"}} /></pre>
+```rust
+ToolCallArgumentsDelta
+```
 
 Incremental JSON arguments for a function tool call.
 
@@ -62,7 +93,9 @@ Newly generated argument bytes.
 
 ### `Finish`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Finish"}} /></pre>
+```rust
+Finish
+```
 
 Provider-reported terminal reason.
 
@@ -74,7 +107,9 @@ Normalized or provider-native finish label.
 
 ### `Usage`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Usage"}} /></pre>
+```rust
+Usage
+```
 
 Incremental or terminal usage object.
 
@@ -86,7 +121,9 @@ Provider-neutral usage JSON.
 
 ### `Error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Error"}} /></pre>
+```rust
+Error
+```
 
 Provider stream error payload.
 
@@ -100,52 +137,111 @@ Structured provider error.
 
 ### `impl Clone for NormalizedStreamEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>"}} /></pre>
+```rust
+impl Clone for NormalizedStreamEvent
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>"}} /></pre>
+```rust
+fn clone(&self) -> NormalizedStreamEvent
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for NormalizedStreamEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>"}} /></pre>
+```rust
+impl Debug for NormalizedStreamEvent
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for NormalizedStreamEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for NormalizedStreamEvent
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<NormalizedStreamEvent, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl PartialEq for NormalizedStreamEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>"}} /></pre>
+```rust
+impl PartialEq for NormalizedStreamEvent
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &NormalizedStreamEvent) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for NormalizedStreamEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>"}} /></pre>
+```rust
+impl Serialize for NormalizedStreamEvent
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for NormalizedStreamEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"../../enum-normalizedstreamevent\">NormalizedStreamEvent</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for NormalizedStreamEvent
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [NormalizedStreamEvent](/reference/api/rust-library-reference/nemo-relay/enum-normalizedstreamevent)

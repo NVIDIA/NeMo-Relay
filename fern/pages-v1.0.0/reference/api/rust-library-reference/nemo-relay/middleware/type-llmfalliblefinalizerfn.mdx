@@ -10,7 +10,11 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub type LlmFallibleFinalizerFn = <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../enum-flowerror\">FlowError</a>&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>&gt;;"}} /></pre>
+```rust
+pub type LlmFallibleFinalizerFn = Box<dyn FnOnce() -> Result<Value, FlowError> + Send>;
+```
+
+Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Finalizer that can fail; see [`LlmFinalizer`](/reference/api/rust-library-reference/nemo-relay/middleware/enum-llmfinalizer).
 

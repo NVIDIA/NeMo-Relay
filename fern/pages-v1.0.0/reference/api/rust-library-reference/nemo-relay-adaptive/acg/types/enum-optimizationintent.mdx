@@ -10,7 +10,21 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum OptimizationIntent &#123;\n    CacheStability(<a href=\"struct-cachestabilityintent\">CacheStabilityIntent</a>),\n    ContentExtraction(<a href=\"struct-contentextractionintent\">ContentExtractionIntent</a>),\n    Serialization(<a href=\"struct-serializationintent\">SerializationIntent</a>),\n    Priority(<a href=\"struct-priorityintent\">PriorityIntent</a>),\n    ModelRouting(<a href=\"struct-modelroutingintent\">ModelRoutingIntent</a>),\n    Placement(<a href=\"struct-placementintent\">PlacementIntent</a>),\n    Retention(<a href=\"struct-retentionintent\">RetentionIntent</a>),\n    ToolScope(<a href=\"struct-toolscopeintent\">ToolScopeIntent</a>),\n    Compression(<a href=\"struct-compressionintent\">CompressionIntent</a>),\n&#125;"}} /></pre>
+```rust
+pub enum OptimizationIntent {
+    CacheStability(CacheStabilityIntent),
+    ContentExtraction(ContentExtractionIntent),
+    Serialization(SerializationIntent),
+    Priority(PriorityIntent),
+    ModelRouting(ModelRoutingIntent),
+    Placement(PlacementIntent),
+    Retention(RetentionIntent),
+    ToolScope(ToolScopeIntent),
+    Compression(CompressionIntent),
+}
+```
+
+Referenced types: [CacheStabilityIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-cachestabilityintent), [ContentExtractionIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-contentextractionintent), [SerializationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-serializationintent), [PriorityIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-priorityintent), [ModelRoutingIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-modelroutingintent), [PlacementIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-placementintent), [RetentionIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-retentionintent), [ToolScopeIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-toolscopeintent), [CompressionIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-compressionintent)
 
 A single optimization intent emitted by a behavioral model.
 
@@ -20,55 +34,91 @@ Each variant wraps a dedicated payload struct with fields specific to that inten
 
 ### `CacheStability(CacheStabilityIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "CacheStability(<a href=\"struct-cachestabilityintent\">CacheStabilityIntent</a>)"}} /></pre>
+```rust
+CacheStability(CacheStabilityIntent)
+```
+
+Referenced types: [CacheStabilityIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-cachestabilityintent)
 
 Cache stability analysis results.
 
 ### `ContentExtraction(ContentExtractionIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ContentExtraction(<a href=\"struct-contentextractionintent\">ContentExtractionIntent</a>)"}} /></pre>
+```rust
+ContentExtraction(ContentExtractionIntent)
+```
+
+Referenced types: [ContentExtractionIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-contentextractionintent)
 
 Content extraction and variable detection.
 
 ### `Serialization(SerializationIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Serialization(<a href=\"struct-serializationintent\">SerializationIntent</a>)"}} /></pre>
+```rust
+Serialization(SerializationIntent)
+```
+
+Referenced types: [SerializationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-serializationintent)
 
 Serialization and fanout optimization.
 
 ### `Priority(PriorityIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Priority(<a href=\"struct-priorityintent\">PriorityIntent</a>)"}} /></pre>
+```rust
+Priority(PriorityIntent)
+```
+
+Referenced types: [PriorityIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-priorityintent)
 
 Latency and priority routing.
 
 ### `ModelRouting(ModelRoutingIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ModelRouting(<a href=\"struct-modelroutingintent\">ModelRoutingIntent</a>)"}} /></pre>
+```rust
+ModelRouting(ModelRoutingIntent)
+```
+
+Referenced types: [ModelRoutingIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-modelroutingintent)
 
 Model routing and selection.
 
 ### `Placement(PlacementIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Placement(<a href=\"struct-placementintent\">PlacementIntent</a>)"}} /></pre>
+```rust
+Placement(PlacementIntent)
+```
+
+Referenced types: [PlacementIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-placementintent)
 
 Context placement optimization.
 
 ### `Retention(RetentionIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Retention(<a href=\"struct-retentionintent\">RetentionIntent</a>)"}} /></pre>
+```rust
+Retention(RetentionIntent)
+```
+
+Referenced types: [RetentionIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-retentionintent)
 
 Cache retention policy.
 
 ### `ToolScope(ToolScopeIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolScope(<a href=\"struct-toolscopeintent\">ToolScopeIntent</a>)"}} /></pre>
+```rust
+ToolScope(ToolScopeIntent)
+```
+
+Referenced types: [ToolScopeIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-toolscopeintent)
 
 Tool scope and phase management.
 
 ### `Compression(CompressionIntent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Compression(<a href=\"struct-compressionintent\">CompressionIntent</a>)"}} /></pre>
+```rust
+Compression(CompressionIntent)
+```
+
+Referenced types: [CompressionIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-compressionintent)
 
 Content compression.
 
@@ -76,11 +126,19 @@ Content compression.
 
 ### `impl OptimizationIntent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-optimizationintent\">OptimizationIntent</a>"}} /></pre>
+```rust
+impl OptimizationIntent
+```
+
+Referenced types: [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent)
 
 #### `discriminant`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn discriminant(&amp;self) -&gt; <a href=\"enum-intenttype\">IntentType</a>"}} /></pre>
+```rust
+pub fn discriminant(&self) -> IntentType
+```
+
+Referenced types: [IntentType](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-intenttype)
 
 Returns the intent type discriminant for this intent variant.
 
@@ -88,52 +146,106 @@ Returns the intent type discriminant for this intent variant.
 
 ### `impl Clone for OptimizationIntent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-optimizationintent\">OptimizationIntent</a>"}} /></pre>
+```rust
+impl Clone for OptimizationIntent
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-optimizationintent\">OptimizationIntent</a>"}} /></pre>
+```rust
+fn clone(&self) -> OptimizationIntent
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for OptimizationIntent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-optimizationintent\">OptimizationIntent</a>"}} /></pre>
+```rust
+impl Debug for OptimizationIntent
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for OptimizationIntent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-optimizationintent\">OptimizationIntent</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for OptimizationIntent
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for OptimizationIntent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-optimizationintent\">OptimizationIntent</a>"}} /></pre>
+```rust
+impl PartialEq for OptimizationIntent
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-optimizationintent\">OptimizationIntent</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &OptimizationIntent) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for OptimizationIntent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-optimizationintent\">OptimizationIntent</a>"}} /></pre>
+```rust
+impl Serialize for OptimizationIntent
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for OptimizationIntent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-optimizationintent\">OptimizationIntent</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for OptimizationIntent
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [OptimizationIntent](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/enum-optimizationintent)

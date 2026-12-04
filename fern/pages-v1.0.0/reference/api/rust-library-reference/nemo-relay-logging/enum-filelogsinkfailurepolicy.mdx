@@ -25,13 +25,17 @@ Only filesystem failures while opening the sink may be optional. Invalid configu
 
 ### `Required`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Required"}} /></pre>
+```rust
+Required
+```
 
 Fail logging initialization when the configured file cannot be opened.
 
 ### `Optional`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Optional"}} /></pre>
+```rust
+Optional
+```
 
 Disable an unavailable file for this logging runtime's lifetime, without retry or replay.
 
@@ -39,60 +43,121 @@ Disable an unavailable file for this logging runtime's lifetime, without retry o
 
 ### `impl Clone for FileLogSinkFailurePolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+impl Clone for FileLogSinkFailurePolicy
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+fn clone(&self) -> FileLogSinkFailurePolicy
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for FileLogSinkFailurePolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+impl Debug for FileLogSinkFailurePolicy
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for FileLogSinkFailurePolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+impl Default for FileLogSinkFailurePolicy
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+fn default() -> FileLogSinkFailurePolicy
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 ### `impl<'de> Deserialize<'de> for FileLogSinkFailurePolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for FileLogSinkFailurePolicy
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for FileLogSinkFailurePolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+impl PartialEq for FileLogSinkFailurePolicy
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &FileLogSinkFailurePolicy) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for FileLogSinkFailurePolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+impl Copy for FileLogSinkFailurePolicy
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 ### `impl Eq for FileLogSinkFailurePolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+impl Eq for FileLogSinkFailurePolicy
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)
 
 ### `impl StructuralPartialEq for FileLogSinkFailurePolicy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-filelogsinkfailurepolicy\">FileLogSinkFailurePolicy</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for FileLogSinkFailurePolicy
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [FileLogSinkFailurePolicy](/reference/api/rust-library-reference/nemo-relay-logging/enum-filelogsinkfailurepolicy)

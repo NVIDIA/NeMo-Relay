@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum MetricValue &#123;\n    U64(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>),\n    I64(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>),\n    F64(<a href=\"struct-finitef64\">FiniteF64</a>),\n&#125;"}} /></pre>
+```rust
+pub enum MetricValue {
+    U64(u64),
+    I64(i64),
+    F64(FiniteF64),
+}
+```
+
+Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-finitef64)
 
 One typed metric value accepted by Relay's metric schema.
 
@@ -18,19 +26,31 @@ One typed metric value accepted by Relay's metric schema.
 
 ### `U64(u64)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "U64(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>)"}} /></pre>
+```rust
+U64(u64)
+```
+
+Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
 
 Unsigned integer value.
 
 ### `I64(i64)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "I64(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>)"}} /></pre>
+```rust
+I64(i64)
+```
+
+Referenced types: [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
 
 Signed integer value.
 
 ### `F64(FiniteF64)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "F64(<a href=\"struct-finitef64\">FiniteF64</a>)"}} /></pre>
+```rust
+F64(FiniteF64)
+```
+
+Referenced types: [FiniteF64](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-finitef64)
 
 Finite floating-point value.
 
@@ -38,11 +58,19 @@ Finite floating-point value.
 
 ### `impl MetricValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-metricvalue\">MetricValue</a>"}} /></pre>
+```rust
+impl MetricValue
+```
+
+Referenced types: [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
 
 #### `value_type`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn value_type(self) -&gt; <a href=\"enum-metricvaluetype\">MetricValueType</a>"}} /></pre>
+```rust
+pub const fn value_type(self) -> MetricValueType
+```
+
+Referenced types: [MetricValueType](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvaluetype)
 
 Return the matching metric wire value type.
 
@@ -50,40 +78,80 @@ Return the matching metric wire value type.
 
 ### `impl Clone for MetricValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-metricvalue\">MetricValue</a>"}} /></pre>
+```rust
+impl Clone for MetricValue
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-metricvalue\">MetricValue</a>"}} /></pre>
+```rust
+fn clone(&self) -> MetricValue
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for MetricValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-metricvalue\">MetricValue</a>"}} /></pre>
+```rust
+impl Debug for MetricValue
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl PartialEq for MetricValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-metricvalue\">MetricValue</a>"}} /></pre>
+```rust
+impl PartialEq for MetricValue
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-metricvalue\">MetricValue</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &MetricValue) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for MetricValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-metricvalue\">MetricValue</a>"}} /></pre>
+```rust
+impl Copy for MetricValue
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
 
 ### `impl StructuralPartialEq for MetricValue`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-metricvalue\">MetricValue</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for MetricValue
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)

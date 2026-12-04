@@ -10,7 +10,17 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct PluginInput&lt;'a&gt; &#123;\n    pub original_request: &amp;'a <a href=\"../../../nemo-relay-types/api/llm/struct-llmrequest\">LlmRequest</a>,\n    pub rewritten_request: &amp;'a <a href=\"../../../nemo-relay-types/api/llm/struct-llmrequest\">LlmRequest</a>,\n    pub prompt_ir: &amp;'a <a href=\"../prompt_ir/struct-promptir\">PromptIR</a>,\n    pub intent_bundle: &amp;'a <a href=\"../types/struct-optimizationintentbundle\">OptimizationIntentBundle</a>,\n    pub agent_identity: &amp;'a <a href=\"../types/struct-agentidentity\">AgentIdentity</a>,\n&#125;"}} /></pre>
+```rust
+pub struct PluginInput<'a> {
+    pub original_request: &'a LlmRequest,
+    pub rewritten_request: &'a LlmRequest,
+    pub prompt_ir: &'a PromptIR,
+    pub intent_bundle: &'a OptimizationIntentBundle,
+    pub agent_identity: &'a AgentIdentity,
+}
+```
+
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [OptimizationIntentBundle](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-optimizationintentbundle), [AgentIdentity](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/types/struct-agentidentity)
 
 Input data provided to a plugin for translation.
 
@@ -42,8 +52,16 @@ The agent identity for context.
 
 ### `impl<'a> Debug for PluginInput<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-plugininput\">PluginInput</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Debug for PluginInput<'a>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginInput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-plugininput)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)

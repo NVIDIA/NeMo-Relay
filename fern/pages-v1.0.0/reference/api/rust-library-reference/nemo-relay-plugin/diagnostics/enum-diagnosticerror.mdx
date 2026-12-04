@@ -10,7 +10,23 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "#[non_exhaustive]pub enum DiagnosticError &#123;\n    Unsupported,\n    Unavailable,\n    Closed,\n    PermissionDenied,\n    Busy,\n    Capacity,\n    Invalid,\n    Conflict,\n    BufferTooSmall,\n    Internal,\n    Read(<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>),\n&#125;"}} /></pre>
+```rust
+#[non_exhaustive]pub enum DiagnosticError {
+    Unsupported,
+    Unavailable,
+    Closed,
+    PermissionDenied,
+    Busy,
+    Capacity,
+    Invalid,
+    Conflict,
+    BufferTooSmall,
+    Internal,
+    Read(DiagnosticReadReason),
+}
+```
+
+Referenced types: [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticreadreason)
 
 Diagnostic operation error. These values never classify plugin execution.
 
@@ -18,67 +34,91 @@ Diagnostic operation error. These values never classify plugin execution.
 
 ### `Unsupported`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unsupported"}} /></pre>
+```rust
+Unsupported
+```
 
 Host has no compatible native diagnostics extension.
 
 ### `Unavailable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unavailable"}} /></pre>
+```rust
+Unavailable
+```
 
 Diagnostic adapter backing could not be admitted.
 
 ### `Closed`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Closed"}} /></pre>
+```rust
+Closed
+```
 
 Activation or registration was closed.
 
 ### `PermissionDenied`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "PermissionDenied"}} /></pre>
+```rust
+PermissionDenied
+```
 
 Host did not grant whole-context read access.
 
 ### `Busy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Busy"}} /></pre>
+```rust
+Busy
+```
 
 Re-entrant call or exhausted bounded admission; no automatic retry occurs.
 
 ### `Capacity`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Capacity"}} /></pre>
+```rust
+Capacity
+```
 
 Registration or request exceeds its capacity.
 
 ### `Invalid`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Invalid"}} /></pre>
+```rust
+Invalid
+```
 
 Input or handle is invalid.
 
 ### `Conflict`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Conflict"}} /></pre>
+```rust
+Conflict
+```
 
 A local component name is already registered.
 
 ### `BufferTooSmall`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "BufferTooSmall"}} /></pre>
+```rust
+BufferTooSmall
+```
 
 Caller-owned output buffer is too small.
 
 ### `Internal`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Internal"}} /></pre>
+```rust
+Internal
+```
 
 Internal adapter failure; acceptance is not safe to retry.
 
 ### `Read(DiagnosticReadReason)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Read(<a href=\"enum-diagnosticreadreason\">DiagnosticReadReason</a>)"}} /></pre>
+```rust
+Read(DiagnosticReadReason)
+```
+
+Referenced types: [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticreadreason)
 
 Canonical core read reason.
 
@@ -86,23 +126,39 @@ Canonical core read reason.
 
 ### `impl DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl DiagnosticError
+```
+
+Referenced types: [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 #### `reason`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn reason(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn reason(self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Stable bounded error label without producer-supplied text.
 
 #### `from_status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_status(status: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>) -&gt; Self"}} /></pre>
+```rust
+pub fn from_status(status: u32) -> Self
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 Convert the frozen native status representation; unknown values fail closed.
 
 #### `status`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn status(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>"}} /></pre>
+```rust
+pub fn status(self) -> u32
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 Frozen native representation; 0 and 1 are reserved for accepted/disabled.
 
@@ -110,72 +166,144 @@ Frozen native representation; 0 and 1 are reserved for accepted/disabled.
 
 ### `impl Clone for DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl Clone for DiagnosticError
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+fn clone(&self) -> DiagnosticError
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl Debug for DiagnosticError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Display for DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a> for <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl Display for DiagnosticError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Error for DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> for <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl Error for DiagnosticError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source\">source</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;(dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> + 'static)&gt;"}} /></pre>
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `description`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description\">description</a>(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `cause`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause\">cause</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `provide`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide\">provide</a>&lt;'a&gt;(&amp;'a self, request: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html\">Request</a>&lt;'a&gt;)"}} /></pre>
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
 
 ### `impl PartialEq for DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl PartialEq for DiagnosticError
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-diagnosticerror\">DiagnosticError</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DiagnosticError) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl Copy for DiagnosticError
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 ### `impl Eq for DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl Eq for DiagnosticError
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 ### `impl StructuralPartialEq for DiagnosticError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-diagnosticerror\">DiagnosticError</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DiagnosticError
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)

@@ -10,7 +10,16 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct OtlpFileSinkSettings &#123;\n    pub output_directory: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n    pub filename: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub format: <a href=\"../otel_file/enum-otlpfileformat\">OtlpFileFormat</a>,\n    pub mode: <a href=\"enum-otlpfilesinkmode\">OtlpFileSinkMode</a>,\n&#125;"}} /></pre>
+```rust
+pub struct OtlpFileSinkSettings {
+    pub output_directory: PathBuf,
+    pub filename: String,
+    pub format: OtlpFileFormat,
+    pub mode: OtlpFileSinkMode,
+}
+```
+
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OtlpFileFormat](/reference/api/rust-library-reference/nemo-relay/exporter/otel_file/enum-otlpfileformat), [OtlpFileSinkMode](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlpfilesinkmode)
 
 A local file destination for exported spans.
 
@@ -36,21 +45,42 @@ Open mode used when the file is created.
 
 ### `impl OtlpFileSinkSettings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>"}} /></pre>
+```rust
+impl OtlpFileSinkSettings
+```
+
+Referenced types: [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `path`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn path(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>"}} /></pre>
+```rust
+pub fn path(&self) -> PathBuf
+```
+
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html)
 
 Returns the path this sink writes to.
 
 ### `impl OtlpFileSinkSettings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>"}} /></pre>
+```rust
+impl OtlpFileSinkSettings
+```
+
+Referenced types: [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `from_parts`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_parts(\n    output_directory: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    filename: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n    format: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n    mode: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;"}} /></pre>
+```rust
+pub fn from_parts(
+    output_directory: &str,
+    filename: Option<&str>,
+    format: Option<&str>,
+    mode: Option<&str>,
+) -> Result<OtlpFileSinkSettings, String>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Builds sink settings from the string forms every binding receives.
 
@@ -60,40 +90,80 @@ The normalization policy lives here so the FFI, Node.js and Python surfaces cann
 
 ### `impl Clone for OtlpFileSinkSettings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>"}} /></pre>
+```rust
+impl Clone for OtlpFileSinkSettings
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>"}} /></pre>
+```rust
+fn clone(&self) -> OtlpFileSinkSettings
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for OtlpFileSinkSettings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>"}} /></pre>
+```rust
+impl Debug for OtlpFileSinkSettings
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl PartialEq for OtlpFileSinkSettings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>"}} /></pre>
+```rust
+impl PartialEq for OtlpFileSinkSettings
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &OtlpFileSinkSettings) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Eq for OtlpFileSinkSettings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>"}} /></pre>
+```rust
+impl Eq for OtlpFileSinkSettings
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 ### `impl StructuralPartialEq for OtlpFileSinkSettings`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-otlpfilesinksettings\">OtlpFileSinkSettings</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for OtlpFileSinkSettings
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)

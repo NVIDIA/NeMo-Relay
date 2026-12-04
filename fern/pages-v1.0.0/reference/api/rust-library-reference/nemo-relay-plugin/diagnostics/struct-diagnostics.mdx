@@ -20,35 +20,62 @@ Cloneable activation-scoped diagnostic facade. It does not start a service. Clon
 
 ### `impl Diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-diagnostics\">Diagnostics</a>"}} /></pre>
+```rust
+impl Diagnostics
+```
+
+Referenced types: [Diagnostics](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnostics)
 
 #### `capabilities`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn capabilities(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;DiagnosticCapabilities, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn capabilities(&self) -> Result<DiagnosticCapabilities, DiagnosticError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 Non-sensitive limits and the separately resolved read grant.
 
 #### `availability`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn availability(&amp;self) -&gt; <a href=\"enum-diagnosticavailability\">DiagnosticAvailability</a>"}} /></pre>
+```rust
+pub fn availability(&self) -> DiagnosticAvailability
+```
+
+Referenced types: [DiagnosticAvailability](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticavailability)
 
 Live host availability; startup enablement remains host-owned.
 
 #### `delivery_stats`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn delivery_stats(&amp;self) -&gt; <a href=\"struct-deliverystats\">DeliveryStats</a>"}} /></pre>
+```rust
+pub fn delivery_stats(&self) -> DeliveryStats
+```
+
+Referenced types: [DeliveryStats](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-deliverystats)
 
 Fixed local delivery totals shared by runtime/component clones.
 
 #### `component_lazy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn component_lazy&lt;'a&gt;(\n    &amp;self,\n    make: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"struct-componentdeclaration\">ComponentDeclaration</a>&lt;'a&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-diagnosticcomponent\">DiagnosticComponent</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn component_lazy<'a>(
+    &self,
+    make: impl FnOnce() -> ComponentDeclaration<'a>,
+) -> Result<DiagnosticComponent, DiagnosticError>
+```
+
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [ComponentDeclaration](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-componentdeclaration), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticcomponent), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 Admit a component and its vocabulary, skipping the factory when inert.
 
 #### `reader`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn reader(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-diagnosticreader\">DiagnosticReader</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn reader(&self) -> Result<DiagnosticReader, DiagnosticError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticReader](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticreader), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 Obtain a reader only when the host explicitly grants whole-context access.
 
@@ -56,12 +83,24 @@ Obtain a reader only when the host explicitly grants whole-context access.
 
 ### `impl Clone for Diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-diagnostics\">Diagnostics</a>"}} /></pre>
+```rust
+impl Clone for Diagnostics
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Diagnostics](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnostics)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-diagnostics\">Diagnostics</a>"}} /></pre>
+```rust
+fn clone(&self) -> Diagnostics
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Diagnostics](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnostics)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

@@ -10,7 +10,23 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait LlmResponseRedaction: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> &#123;\n    // Provided methods\n    fn covers_normalized_output(&amp;self, _original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a> &#123; ... &#125;\n    fn edit_response(\n        &amp;self,\n        _original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n        _edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt; &#123; ... &#125;\n    fn project_response(\n        &amp;self,\n        _sanitized: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt; &#123; ... &#125;\n&#125;"}} /></pre>
+```rust
+pub trait LlmResponseRedaction: Send + Sync {
+    // Provided methods
+    fn covers_normalized_output(&self, _original: &Value) -> bool { ... }
+    fn edit_response(
+        &self,
+        _original: &Value,
+        _edits: NormalizedEdits<'_>,
+    ) -> Result<Option<Value>, FlowError> { ... }
+    fn project_response(
+        &self,
+        _sanitized: &AnnotatedLlmResponse,
+    ) -> Result<Option<Value>, FlowError> { ... }
+}
+```
+
+Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay/codec/redaction/struct-normalizededits), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse)
 
 Optional response editing and clean projection exposed by a response codec.
 
@@ -20,19 +36,38 @@ Implementations must account for content outside the normalized result (for exam
 
 #### `covers_normalized_output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn covers_normalized_output(&amp;self, _original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn covers_normalized_output(&self, _original: &Value) -> bool
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether normalized output edits can account for every modeled output in this particular response, including explicit reasoning sources. Explicit normalized policies omit the event payload without this assurance.
 
 #### `edit_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn edit_response(\n    &amp;self,\n    _original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    _edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn edit_response(
+    &self,
+    _original: &Value,
+    _edits: NormalizedEdits<'_>,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay/codec/redaction/struct-normalizededits), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Apply anchored edits to the original response, validating the result.
 
 #### `project_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn project_response(\n    &amp;self,\n    _sanitized: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn project_response(
+    &self,
+    _sanitized: &AnnotatedLlmResponse,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Construct clean provider output solely from approved sanitized data.
 
@@ -42,82 +77,197 @@ No original provider payload or retained per-call source data may be used. Exclu
 
 ### `impl LlmResponseRedaction for AnthropicMessagesCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponseredaction\">LlmResponseRedaction</a> for <a href=\"../../../nemo-relay-codecs/anthropic/struct-anthropicmessagescodec\">AnthropicMessagesCodec</a>"}} /></pre>
+```rust
+impl LlmResponseRedaction for AnthropicMessagesCodec
+```
+
+Referenced types: [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction), [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
 
 #### `covers_normalized_output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn covers_normalized_output(&amp;self, original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn covers_normalized_output(&self, original: &Value) -> bool
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `edit_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn edit_response(\n    &amp;self,\n    original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn edit_response(
+    &self,
+    original: &Value,
+    edits: NormalizedEdits<'_>,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay/codec/redaction/struct-normalizededits), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 #### `project_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn project_response(\n    &amp;self,\n    sanitized: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn project_response(
+    &self,
+    sanitized: &AnnotatedLlmResponse,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ### `impl LlmResponseRedaction for GeminiGenerateContentCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponseredaction\">LlmResponseRedaction</a> for <a href=\"../../../nemo-relay-codecs/gemini_generate_content/struct-geminigeneratecontentcodec\">GeminiGenerateContentCodec</a>"}} /></pre>
+```rust
+impl LlmResponseRedaction for GeminiGenerateContentCodec
+```
+
+Referenced types: [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction), [GeminiGenerateContentCodec](/reference/api/rust-library-reference/nemo-relay-codecs/gemini_generate_content/struct-geminigeneratecontentcodec)
 
 #### `covers_normalized_output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn covers_normalized_output(&amp;self, original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn covers_normalized_output(&self, original: &Value) -> bool
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `edit_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn edit_response(\n    &amp;self,\n    original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn edit_response(
+    &self,
+    original: &Value,
+    edits: NormalizedEdits<'_>,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay/codec/redaction/struct-normalizededits), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 #### `project_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn project_response(\n    &amp;self,\n    sanitized: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn project_response(
+    &self,
+    sanitized: &AnnotatedLlmResponse,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ### `impl LlmResponseRedaction for OCIGenAIChatCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponseredaction\">LlmResponseRedaction</a> for <a href=\"../../../nemo-relay-codecs/oci_genai/struct-ocigenaichatcodec\">OCIGenAIChatCodec</a>"}} /></pre>
+```rust
+impl LlmResponseRedaction for OCIGenAIChatCodec
+```
+
+Referenced types: [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction), [OCIGenAIChatCodec](/reference/api/rust-library-reference/nemo-relay-codecs/oci_genai/struct-ocigenaichatcodec)
 
 #### `covers_normalized_output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn covers_normalized_output(&amp;self, original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn covers_normalized_output(&self, original: &Value) -> bool
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `edit_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn edit_response(\n    &amp;self,\n    original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn edit_response(
+    &self,
+    original: &Value,
+    edits: NormalizedEdits<'_>,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay/codec/redaction/struct-normalizededits), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 #### `project_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn project_response(\n    &amp;self,\n    sanitized: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn project_response(
+    &self,
+    sanitized: &AnnotatedLlmResponse,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ### `impl LlmResponseRedaction for OpenAIChatCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponseredaction\">LlmResponseRedaction</a> for <a href=\"../../../nemo-relay-codecs/openai_chat/struct-openaichatcodec\">OpenAIChatCodec</a>"}} /></pre>
+```rust
+impl LlmResponseRedaction for OpenAIChatCodec
+```
+
+Referenced types: [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction), [OpenAIChatCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_chat/struct-openaichatcodec)
 
 #### `covers_normalized_output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn covers_normalized_output(&amp;self, original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn covers_normalized_output(&self, original: &Value) -> bool
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `edit_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn edit_response(\n    &amp;self,\n    original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn edit_response(
+    &self,
+    original: &Value,
+    edits: NormalizedEdits<'_>,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay/codec/redaction/struct-normalizededits), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 #### `project_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn project_response(\n    &amp;self,\n    sanitized: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn project_response(
+    &self,
+    sanitized: &AnnotatedLlmResponse,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ### `impl LlmResponseRedaction for OpenAIResponsesCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-llmresponseredaction\">LlmResponseRedaction</a> for <a href=\"../../../nemo-relay-codecs/openai_responses/struct-openairesponsescodec\">OpenAIResponsesCodec</a>"}} /></pre>
+```rust
+impl LlmResponseRedaction for OpenAIResponsesCodec
+```
+
+Referenced types: [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay/codec/redaction/trait-llmresponseredaction), [OpenAIResponsesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_responses/struct-openairesponsescodec)
 
 #### `covers_normalized_output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn covers_normalized_output(&amp;self, original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn covers_normalized_output(&self, original: &Value) -> bool
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `edit_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn edit_response(\n    &amp;self,\n    original: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    edits: <a href=\"struct-normalizededits\">NormalizedEdits</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn edit_response(
+    &self,
+    original: &Value,
+    edits: NormalizedEdits<'_>,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay/codec/redaction/struct-normalizededits), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 #### `project_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn project_response(\n    &amp;self,\n    sanitized: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn project_response(
+    &self,
+    sanitized: &AnnotatedLlmResponse,
+) -> Result<Option<Value>, FlowError>
+```
+
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 ## Implementors

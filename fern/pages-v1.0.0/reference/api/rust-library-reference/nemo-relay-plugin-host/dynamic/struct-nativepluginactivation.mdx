@@ -22,23 +22,37 @@ Dropping this value deregisters plugin definitions. Libraries and their staged d
 
 ### `impl NativePluginActivation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-nativepluginactivation\">NativePluginActivation</a>"}} /></pre>
+```rust
+impl NativePluginActivation
+```
+
+Referenced types: [NativePluginActivation](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-nativepluginactivation)
 
 #### `resident_libraries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn resident_libraries(&amp;self) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html\">Iterator</a>&lt;Item = &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html\">Path</a>&gt;"}} /></pre>
+```rust
+pub fn resident_libraries(&self) -> impl Iterator<Item = &Path>
+```
+
+Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [Path](https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html)
 
 Verified resident paths associated with this activation's definitions.
 
 #### `is_empty`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_empty(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_empty(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Returns `true` when no native plugins were loaded.
 
 #### `clear`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn clear(self)"}} /></pre>
+```rust
+pub fn clear(self)
+```
 
 Consumes the activation and deregisters loaded plugin kinds.
 
@@ -46,8 +60,16 @@ Consumes the activation and deregisters loaded plugin kinds.
 
 ### `impl Drop for NativePluginActivation`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html\">Drop</a> for <a href=\"struct-nativepluginactivation\">NativePluginActivation</a>"}} /></pre>
+```rust
+impl Drop for NativePluginActivation
+```
+
+Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [NativePluginActivation](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-nativepluginactivation)
 
 #### `drop`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop\">drop</a>(&amp;mut self)"}} /></pre>
+```rust
+fn drop(&mut self)
+```
+
+Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)

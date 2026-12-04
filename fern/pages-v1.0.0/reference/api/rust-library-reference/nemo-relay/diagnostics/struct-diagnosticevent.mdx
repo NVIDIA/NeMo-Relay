@@ -10,7 +10,24 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct DiagnosticEvent &#123;\n    pub sequence: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n    pub observed_at: <a href=\"https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html\">DateTime</a>&lt;<a href=\"https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html\">Utc</a>&gt;,\n    pub component: <a href=\"struct-componentidentity\">ComponentIdentity</a>,\n    pub origin: <a href=\"struct-diagnosticorigin\">DiagnosticOrigin</a>,\n    pub remote: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-remotediagnosticorigin\">RemoteDiagnosticOrigin</a>&gt;,\n    pub classification: <a href=\"struct-classification\">Classification</a>,\n    pub context: <a href=\"struct-pluginobservationcontext\">PluginObservationContext</a>,\n    pub severity: <a href=\"enum-diagnosticseverity\">DiagnosticSeverity</a>,\n    pub outcome: <a href=\"enum-diagnosticoutcome\">DiagnosticOutcome</a>,\n    pub detail: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-diagnosticdetail\">DiagnosticDetail</a>&gt;,\n    pub count: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n    pub correlation: <a href=\"struct-diagnosticcorrelation\">DiagnosticCorrelation</a>&lt;'static&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct DiagnosticEvent {
+    pub sequence: DiagnosticNumber,
+    pub observed_at: DateTime<Utc>,
+    pub component: ComponentIdentity,
+    pub origin: DiagnosticOrigin,
+    pub remote: Option<RemoteDiagnosticOrigin>,
+    pub classification: Classification,
+    pub context: PluginObservationContext,
+    pub severity: DiagnosticSeverity,
+    pub outcome: DiagnosticOutcome,
+    pub detail: Option<DiagnosticDetail>,
+    pub count: DiagnosticNumber,
+    pub correlation: DiagnosticCorrelation<'static>,
+}
+```
+
+Referenced types: [DiagnosticNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticnumber), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html), [ComponentIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentidentity), [DiagnosticOrigin](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticorigin), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [RemoteDiagnosticOrigin](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-remotediagnosticorigin), [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification), [PluginObservationContext](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-pluginobservationcontext), [DiagnosticSeverity](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticseverity), [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-diagnosticoutcome), [DiagnosticDetail](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticdetail), [DiagnosticCorrelation](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcorrelation)
 
 One recent observation with its actual class and original configuration attribution.
 
@@ -68,17 +85,29 @@ Restricted caller correlation, excluded from aggregation identity.
 
 ### `impl DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl DiagnosticEvent
+```
+
+Referenced types: [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `code`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn code(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn code(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Borrow the canonical code without allocating a second representation.
 
 #### `message`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn message(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn message(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Borrow retained detail, when available.
 
@@ -86,100 +115,207 @@ Borrow retained detail, when available.
 
 ### `impl Clone for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl Clone for DiagnosticEvent
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+fn clone(&self) -> DiagnosticEvent
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl Debug for DiagnosticEvent
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for DiagnosticEvent
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-diagnosticevent\">DiagnosticEvent</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<DiagnosticEvent, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl JsonSchema for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl JsonSchema for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl JsonSchema for DiagnosticEvent
+```
+
+Referenced types: [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `schema_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_name() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn schema_name() -> String
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `schema_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_id() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'static, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+fn schema_id() -> Cow<'static, str>
+```
+
+Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `json_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn json_schema(generator: &amp;mut SchemaGenerator) -&gt; Schema"}} /></pre>
+```rust
+fn json_schema(generator: &mut SchemaGenerator) -> Schema
+```
 
 #### `is_referenceable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn is_referenceable() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_referenceable() -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialEq for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl PartialEq for DiagnosticEvent
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-diagnosticevent\">DiagnosticEvent</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DiagnosticEvent) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl Serialize for DiagnosticEvent
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl WireValue<Box<DiagnosticEvent>> for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent\">DiagnosticEvent</a>&gt;&gt; for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl WireValue<Box<DiagnosticEvent>> for DiagnosticEvent
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent\">DiagnosticEvent</a>&gt;, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<Box<DiagnosticEvent>, ConversionError>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">from_wire</a>(\n    value: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent\">DiagnosticEvent</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-diagnosticevent\">DiagnosticEvent</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn from_wire(
+    value: Box<DiagnosticEvent>,
+) -> Result<DiagnosticEvent, ConversionError>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<DiagnosticEvent> for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent\">DiagnosticEvent</a>&gt; for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl WireValue<DiagnosticEvent> for DiagnosticEvent
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent\">DiagnosticEvent</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<DiagnosticEvent, ConversionError>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">from_wire</a>(value: <a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent\">DiagnosticEvent</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-diagnosticevent\">DiagnosticEvent</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn from_wire(value: DiagnosticEvent) -> Result<DiagnosticEvent, ConversionError>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticevent), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Eq for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl Eq for DiagnosticEvent
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)
 
 ### `impl StructuralPartialEq for DiagnosticEvent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-diagnosticevent\">DiagnosticEvent</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DiagnosticEvent
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent)

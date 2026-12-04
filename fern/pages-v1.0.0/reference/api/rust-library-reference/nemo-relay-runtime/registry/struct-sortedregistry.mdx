@@ -10,7 +10,11 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct SortedRegistry&lt;T: <a href=\"trait-registryentry\">RegistryEntry</a>&gt; &#123; /* private fields */ &#125;"}} /></pre>
+```rust
+pub struct SortedRegistry<T: RegistryEntry> { /* private fields */ }
+```
+
+Referenced types: [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry)
 
 A named registry that maintains a sorted order by priority.
 
@@ -30,11 +34,17 @@ Names must be unique within a registry. Attempting to [`register`](/reference/ap
 
 ### `impl<T: RegistryEntry> SortedRegistry<T>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T: <a href=\"trait-registryentry\">RegistryEntry</a>&gt; <a href=\"struct-sortedregistry\">SortedRegistry</a>&lt;T&gt;"}} /></pre>
+```rust
+impl<T: RegistryEntry> SortedRegistry<T>
+```
+
+Referenced types: [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Create a new empty registry.
 
@@ -44,7 +54,12 @@ A new empty [`SortedRegistry`](/reference/api/rust-library-reference/nemo-relay-
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register(&amp;mut self, entry: T) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;where\n    T: <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a>,"}} /></pre>
+```rust
+pub fn register(&mut self, entry: T) -> Result<(), String>where
+    T: Clone,
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html)
 
 Register a new entry under its embedded name.
 
@@ -66,7 +81,12 @@ Successful registration eagerly re-sorts the cached priority order.
 
 #### `deregister`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn deregister(&amp;mut self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>where\n    T: <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a>,"}} /></pre>
+```rust
+pub fn deregister(&mut self, name: &str) -> boolwhere
+    T: Clone,
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html)
 
 Deregister an entry by name.
 
@@ -84,7 +104,11 @@ Successful removal eagerly re-sorts the cached priority order.
 
 #### `sorted_values`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn sorted_values(&amp;self) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html\">Iterator</a>&lt;Item = <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;T</a>&gt;"}} /></pre>
+```rust
+pub fn sorted_values(&self) -> impl Iterator<Item = &T>
+```
+
+Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [&amp;T](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 Return entries sorted by priority (ascending).
 
@@ -96,13 +120,21 @@ Shared references ordered from lowest priority to highest priority, without allo
 
 #### `is_empty`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn is_empty(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn is_empty(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether this registry contains no entries, without scanning retained storage.
 
 #### `values`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn values(&amp;self) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html\">Iterator</a>&lt;Item = <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;T</a>&gt;"}} /></pre>
+```rust
+pub fn values(&self) -> impl Iterator<Item = &T>
+```
+
+Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [&amp;T](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 Return every entry without imposing priority order.
 
@@ -110,20 +142,40 @@ Return every entry without imposing priority order.
 
 ### `impl<T: Clone + RegistryEntry> Clone for SortedRegistry<T>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T: <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> + <a href=\"trait-registryentry\">RegistryEntry</a>&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-sortedregistry\">SortedRegistry</a>&lt;T&gt;"}} /></pre>
+```rust
+impl<T: Clone + RegistryEntry> Clone for SortedRegistry<T>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-sortedregistry\">SortedRegistry</a>&lt;T&gt;"}} /></pre>
+```rust
+fn clone(&self) -> SortedRegistry<T>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<T: RegistryEntry> Default for SortedRegistry<T>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T: <a href=\"trait-registryentry\">RegistryEntry</a>&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-sortedregistry\">SortedRegistry</a>&lt;T&gt;"}} /></pre>
+```rust
+impl<T: RegistryEntry> Default for SortedRegistry<T>
+```
+
+Referenced types: [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)

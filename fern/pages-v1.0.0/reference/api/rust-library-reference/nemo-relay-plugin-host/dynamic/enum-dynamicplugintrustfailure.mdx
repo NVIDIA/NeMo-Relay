@@ -10,7 +10,33 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum DynamicPluginTrustFailure &#123;\n    MissingArtifact,\n    MissingIntegrityDigest,\n    ArtifactRead &#123;\n        path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n        error: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    IntegrityMismatch &#123;\n        path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n        expected: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        actual: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    MissingSignature,\n    MissingTrustedKeys,\n    SignatureRead &#123;\n        path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n        error: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    SignatureVerification &#123;\n        path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n        parse_errors: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    &#125;,\n&#125;"}} /></pre>
+```rust
+pub enum DynamicPluginTrustFailure {
+    MissingArtifact,
+    MissingIntegrityDigest,
+    ArtifactRead {
+        path: PathBuf,
+        error: String,
+    },
+    IntegrityMismatch {
+        path: PathBuf,
+        expected: String,
+        actual: String,
+    },
+    MissingSignature,
+    MissingTrustedKeys,
+    SignatureRead {
+        path: PathBuf,
+        error: String,
+    },
+    SignatureVerification {
+        path: PathBuf,
+        parse_errors: Vec<String>,
+    },
+}
+```
+
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 A failed artifact trust check.
 
@@ -18,19 +44,25 @@ A failed artifact trust check.
 
 ### `MissingArtifact`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "MissingArtifact"}} /></pre>
+```rust
+MissingArtifact
+```
 
 The manifest omitted `source.artifact`.
 
 ### `MissingIntegrityDigest`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "MissingIntegrityDigest"}} /></pre>
+```rust
+MissingIntegrityDigest
+```
 
 The manifest omitted `integrity.sha256`.
 
 ### `ArtifactRead`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ArtifactRead"}} /></pre>
+```rust
+ArtifactRead
+```
 
 The artifact could not be safely read.
 
@@ -46,7 +78,9 @@ Read failure detail.
 
 ### `IntegrityMismatch`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "IntegrityMismatch"}} /></pre>
+```rust
+IntegrityMismatch
+```
 
 The artifact digest differs from the manifest value.
 
@@ -66,19 +100,25 @@ Observed digest.
 
 ### `MissingSignature`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "MissingSignature"}} /></pre>
+```rust
+MissingSignature
+```
 
 The effective policy requires a signature but none was declared.
 
 ### `MissingTrustedKeys`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "MissingTrustedKeys"}} /></pre>
+```rust
+MissingTrustedKeys
+```
 
 Signature verification was requested without trusted keys.
 
 ### `SignatureRead`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "SignatureRead"}} /></pre>
+```rust
+SignatureRead
+```
 
 The signature cannot be safely read or decoded.
 
@@ -94,7 +134,9 @@ Read or decode failure detail.
 
 ### `SignatureVerification`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "SignatureVerification"}} /></pre>
+```rust
+SignatureVerification
+```
 
 No trusted key verified the signature.
 
@@ -112,17 +154,29 @@ Malformed configured key diagnostics.
 
 ### `impl DynamicPluginTrustFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-dynamicplugintrustfailure\">DynamicPluginTrustFailure</a>"}} /></pre>
+```rust
+impl DynamicPluginTrustFailure
+```
+
+Referenced types: [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
 
 #### `refusal_code`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn refusal_code(&amp;self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn refusal_code(&self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Stable refusal code used in structured reports.
 
 #### `display`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn display(&amp;self, plugin_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+pub fn display(&self, plugin_id: &str) -> String
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Human-readable failure description.
 
@@ -130,40 +184,80 @@ Human-readable failure description.
 
 ### `impl Clone for DynamicPluginTrustFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-dynamicplugintrustfailure\">DynamicPluginTrustFailure</a>"}} /></pre>
+```rust
+impl Clone for DynamicPluginTrustFailure
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-dynamicplugintrustfailure\">DynamicPluginTrustFailure</a>"}} /></pre>
+```rust
+fn clone(&self) -> DynamicPluginTrustFailure
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DynamicPluginTrustFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-dynamicplugintrustfailure\">DynamicPluginTrustFailure</a>"}} /></pre>
+```rust
+impl Debug for DynamicPluginTrustFailure
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for DynamicPluginTrustFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-dynamicplugintrustfailure\">DynamicPluginTrustFailure</a>"}} /></pre>
+```rust
+impl PartialEq for DynamicPluginTrustFailure
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-dynamicplugintrustfailure\">DynamicPluginTrustFailure</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DynamicPluginTrustFailure) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Eq for DynamicPluginTrustFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-dynamicplugintrustfailure\">DynamicPluginTrustFailure</a>"}} /></pre>
+```rust
+impl Eq for DynamicPluginTrustFailure
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
 
 ### `impl StructuralPartialEq for DynamicPluginTrustFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-dynamicplugintrustfailure\">DynamicPluginTrustFailure</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DynamicPluginTrustFailure
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)

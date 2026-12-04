@@ -11,7 +11,14 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Result &#123;\n    Snapshot(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;<a href=\"../struct-diagnosticsnapshot\">DiagnosticSnapshot</a>&gt;),\n    ReadReason(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>),\n&#125;"}} /></pre>
+```rust
+pub enum Result {
+    Snapshot(Box<DiagnosticSnapshot>),
+    ReadReason(i32),
+}
+```
+
+Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticsnapshot), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 
 Exactly one result is required; a failed read must not look like empty evidence.
 
@@ -19,13 +26,21 @@ Exactly one result is required; a failed read must not look like empty evidence.
 
 ### `Snapshot(Box<DiagnosticSnapshot>)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Snapshot(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;<a href=\"../struct-diagnosticsnapshot\">DiagnosticSnapshot</a>&gt;)"}} /></pre>
+```rust
+Snapshot(Box<DiagnosticSnapshot>)
+```
+
+Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticsnapshot)
 
 Evidence owned by this result, with its original scope and coverage.
 
 ### `ReadReason(i32)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ReadReason(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>)"}} /></pre>
+```rust
+ReadReason(i32)
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 
 Stable shared read reason, separate from authentication or transport status.
 
@@ -33,23 +48,43 @@ Stable shared read reason, separate from authentication or transport status.
 
 ### `impl Result`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-result\">Result</a>"}} /></pre>
+```rust
+impl Result
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response/enum-result)
 
 #### `encode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encode(&amp;self, buf: &amp;mut impl BufMut)"}} /></pre>
+```rust
+pub fn encode(&self, buf: &mut impl BufMut)
+```
 
 Encodes the message to a buffer.
 
 #### `merge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn merge(\n    field: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-result\">Result</a>&gt;,\n    tag: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    wire_type: WireType,\n    buf: &amp;mut impl Buf,\n    ctx: DecodeContext,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;"}} /></pre>
+```rust
+pub fn merge(
+    field: &mut Option<Result>,
+    tag: u32,
+    wire_type: WireType,
+    buf: &mut impl Buf,
+    ctx: DecodeContext,
+) -> Result<(), DecodeError>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response/enum-result), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
 
 Decodes an instance of the message from a buffer, and merges it into self.
 
 #### `encoded_len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encoded_len(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+pub fn encoded_len(&self) -> usize
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Returns the encoded length of the message without a length delimiter.
 
@@ -57,36 +92,72 @@ Returns the encoded length of the message without a length delimiter.
 
 ### `impl Clone for Result`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-result\">Result</a>"}} /></pre>
+```rust
+impl Clone for Result
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response/enum-result)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-result\">Result</a>"}} /></pre>
+```rust
+fn clone(&self) -> Result
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response/enum-result)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Result`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-result\">Result</a>"}} /></pre>
+```rust
+impl Debug for Result
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response/enum-result)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for Result`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-result\">Result</a>"}} /></pre>
+```rust
+impl PartialEq for Result
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response/enum-result)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-result\">Result</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &Result) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response/enum-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for Result`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-result\">Result</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for Result
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/read_diagnostic_page_response/enum-result)

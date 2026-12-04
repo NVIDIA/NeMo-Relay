@@ -45,7 +45,7 @@ For a static API key, set `openai_api_key` or `anthropic_api_key` under
 `[upstream]`. The key must be one token with no whitespace inside it.
 Relay rejects invalid keys when it loads configuration. Keep static keys in
 private user configuration. Without a helper, an environment authorization
-header replaces a static key from a configuration file.
+header can replace a static key from the user file.
 
 Set `openai_auth_header` or `anthropic_auth_header` under `[upstream]` only when
 an enterprise gateway, proxy, or compatible endpoint requires a complete
@@ -61,11 +61,24 @@ export NEMO_RELAY_ANTHROPIC_AUTH_HEADER="Basic <anthropic-credential>"
 Configure a custom base URL and its authorization header in the same layer. For
 environment configuration, set `NEMO_RELAY_OPENAI_BASE_URL` with
 `NEMO_RELAY_OPENAI_AUTH_HEADER`, or set the corresponding Anthropic variables
-together. A CLI `--openai-base-url` or `--anthropic-base-url` override can
-inherit an environment header only when the environment selected the same URL.
-If the CLI flag changes the URL, Relay clears the environment header; use the
-paired environment variables instead when the new endpoint requires custom
-authentication.
+together. Settings written directly in the system file take priority over
+environment variables and CLI flags.
+
+Write the provider URL directly in the system file when you set system
+credentials. Relay rejects a system credential without that URL. It cannot
+inherit a URL from a user file or preset. Environment variables and CLI flags
+cannot change the URL or clear those credentials. If the system file
+sets neither the URL nor its credentials, you can change the URL with
+`--openai-base-url` or `--anthropic-base-url`. A flag keeps an eligible environment header
+when it leaves the effective URL unchanged. This also applies when the URL
+comes from a file and only the header comes from the environment. If the flag
+changes the URL, Relay clears the header. Use the paired environment variables
+when the new endpoint requires custom authentication.
+
+If Relay blocks an environment URL override, it also checks environment credentials.
+It ignores the paired header and the fallback `OPENAI_API_KEY` or
+`ANTHROPIC_API_KEY` when the environment URL differs from the URL Relay uses.
+This keeps credentials for one server from reaching another server.
 
 The exact configured base URL is the upstream identity during file,
 environment, and command-line layering. A higher layer that keeps the same URL

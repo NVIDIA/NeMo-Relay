@@ -21,11 +21,19 @@ Learner that discovers tool fan-out groups from run telemetry.
 
 ### `impl ToolParallelismLearner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-toolparallelismlearner\">ToolParallelismLearner</a>"}} /></pre>
+```rust
+impl ToolParallelismLearner
+```
+
+Referenced types: [ToolParallelismLearner](/reference/api/rust-library-reference/nemo-relay-adaptive/tool_parallelism_learner/struct-toolparallelismlearner)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(agent_id: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;) -&gt; Self"}} /></pre>
+```rust
+pub fn new(agent_id: impl Into<String>) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Create a new tool-parallelism learner.
 
@@ -41,8 +49,21 @@ A configured [`ToolParallelismLearner`](/reference/api/rust-library-reference/ne
 
 ### `impl Learner for ToolParallelismLearner`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../learner/traits/trait-learner\">Learner</a> for <a href=\"struct-toolparallelismlearner\">ToolParallelismLearner</a>"}} /></pre>
+```rust
+impl Learner for ToolParallelismLearner
+```
+
+Referenced types: [Learner](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/traits/trait-learner), [ToolParallelismLearner](/reference/api/rust-library-reference/nemo-relay-adaptive/tool_parallelism_learner/struct-toolparallelismlearner)
 
 #### `process_run`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../learner/traits/trait-learner\">process_run</a>&lt;'a&gt;(\n    &amp;'a self,\n    run: &amp;'a <a href=\"../types/records/struct-runrecord\">RunRecord</a>,\n    backend: &amp;'a dyn <a href=\"../storage/traits/trait-storagebackenddyn\">StorageBackendDyn</a>,\n    hot_cache: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html\">RwLock</a>&lt;<a href=\"../types/cache/struct-hotcache\">HotCache</a>&gt;&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn process_run<'a>(
+    &'a self,
+    run: &'a RunRecord,
+    backend: &'a dyn StorageBackendDyn,
+    hot_cache: &'a Arc<RwLock<HotCache>>,
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
+```
+
+Referenced types: [process_run](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/traits/trait-learner), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [RwLock](https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html), [HotCache](/reference/api/rust-library-reference/nemo-relay-adaptive/types/cache/struct-hotcache), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)

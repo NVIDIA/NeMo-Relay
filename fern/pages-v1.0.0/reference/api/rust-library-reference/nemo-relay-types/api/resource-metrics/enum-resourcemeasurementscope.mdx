@@ -25,19 +25,25 @@ System or process boundary measured by a snapshot.
 
 ### `Global`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Global"}} /></pre>
+```rust
+Global
+```
 
 All system resources visible to the running environment.
 
 ### `ApplicationProcess`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ApplicationProcess"}} /></pre>
+```rust
+ApplicationProcess
+```
 
 The process containing the Relay runtime.
 
 ### `ProcessTree`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ProcessTree"}} /></pre>
+```rust
+ProcessTree
+```
 
 A root process and every descendant under that process.
 
@@ -45,11 +51,19 @@ A root process and every descendant under that process.
 
 ### `impl ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl ResourceMeasurementScope
+```
+
+Referenced types: [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 #### `as_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn as_str(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub const fn as_str(self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the stable wire name used by metric projections.
 
@@ -57,60 +71,122 @@ Return the stable wire name used by metric projections.
 
 ### `impl Clone for ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl Clone for ResourceMeasurementScope
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+fn clone(&self) -> ResourceMeasurementScope
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl Debug for ResourceMeasurementScope
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for ResourceMeasurementScope
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl PartialEq for ResourceMeasurementScope
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ResourceMeasurementScope) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl Serialize for ResourceMeasurementScope
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl Copy for ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl Copy for ResourceMeasurementScope
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 ### `impl Eq for ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl Eq for ResourceMeasurementScope
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
 
 ### `impl StructuralPartialEq for ResourceMeasurementScope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-resourcemeasurementscope\">ResourceMeasurementScope</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ResourceMeasurementScope
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)

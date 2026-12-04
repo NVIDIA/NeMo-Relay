@@ -10,7 +10,17 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct InstrumentDescriptor &#123;\n    pub name: <a href=\"struct-instrumentname\">InstrumentName</a>,\n    pub kind: <a href=\"enum-metrickind\">MetricKind</a>,\n    pub unit: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub description: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub boundaries: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-histogramboundaries\">HistogramBoundaries</a>&gt;,\n&#125;"}} /></pre>
+```rust
+pub struct InstrumentDescriptor {
+    pub name: InstrumentName,
+    pub kind: MetricKind,
+    pub unit: Option<String>,
+    pub description: Option<String>,
+    pub boundaries: Option<HistogramBoundaries>,
+}
+```
+
+Referenced types: [InstrumentName](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-instrumentname), [MetricKind](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metrickind), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-histogramboundaries)
 
 Descriptor fields shared by all recordings of an instrument.
 
@@ -40,11 +50,19 @@ Optional non-identifying histogram bucket boundaries.
 
 ### `impl InstrumentDescriptor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-instrumentdescriptor\">InstrumentDescriptor</a>"}} /></pre>
+```rust
+impl InstrumentDescriptor
+```
+
+Referenced types: [InstrumentDescriptor](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-instrumentdescriptor)
 
 #### `descriptor_key`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn descriptor_key(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+pub fn descriptor_key(&self) -> String
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Return the canonical name used to group an instrument within an envelope.
 
@@ -52,36 +70,72 @@ Return the canonical name used to group an instrument within an envelope.
 
 ### `impl Clone for InstrumentDescriptor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-instrumentdescriptor\">InstrumentDescriptor</a>"}} /></pre>
+```rust
+impl Clone for InstrumentDescriptor
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [InstrumentDescriptor](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-instrumentdescriptor)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-instrumentdescriptor\">InstrumentDescriptor</a>"}} /></pre>
+```rust
+fn clone(&self) -> InstrumentDescriptor
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [InstrumentDescriptor](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-instrumentdescriptor)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for InstrumentDescriptor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-instrumentdescriptor\">InstrumentDescriptor</a>"}} /></pre>
+```rust
+impl Debug for InstrumentDescriptor
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [InstrumentDescriptor](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-instrumentdescriptor)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl PartialEq for InstrumentDescriptor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-instrumentdescriptor\">InstrumentDescriptor</a>"}} /></pre>
+```rust
+impl PartialEq for InstrumentDescriptor
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [InstrumentDescriptor](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-instrumentdescriptor)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-instrumentdescriptor\">InstrumentDescriptor</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &InstrumentDescriptor) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [InstrumentDescriptor](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-instrumentdescriptor), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for InstrumentDescriptor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-instrumentdescriptor\">InstrumentDescriptor</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for InstrumentDescriptor
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [InstrumentDescriptor](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-instrumentdescriptor)

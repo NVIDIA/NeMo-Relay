@@ -37,97 +37,129 @@ Supported general cause, independent of health, retries, and operation outcome.
 
 ### `InvalidInput`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidInput"}} /></pre>
+```rust
+InvalidInput
+```
 
 The supplied input is invalid.
 
 ### `InvalidState`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidState"}} /></pre>
+```rust
+InvalidState
+```
 
 The operation is invalid in the observed state.
 
 ### `NotFound`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "NotFound"}} /></pre>
+```rust
+NotFound
+```
 
 The requested resource was not found.
 
 ### `Conflict`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Conflict"}} /></pre>
+```rust
+Conflict
+```
 
 The operation conflicts with an existing resource or state.
 
 ### `Authentication`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Authentication"}} /></pre>
+```rust
+Authentication
+```
 
 Authentication or the existing authentication classification failed.
 
 ### `PermissionDenied`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "PermissionDenied"}} /></pre>
+```rust
+PermissionDenied
+```
 
 Structured evidence establishes denied permission.
 
 ### `Unsupported`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unsupported"}} /></pre>
+```rust
+Unsupported
+```
 
 The requested capability is unsupported.
 
 ### `Incompatible`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Incompatible"}} /></pre>
+```rust
+Incompatible
+```
 
 Observed versions or protocols are incompatible.
 
 ### `Timeout`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Timeout"}} /></pre>
+```rust
+Timeout
+```
 
 The operation exceeded its deadline.
 
 ### `Unavailable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unavailable"}} /></pre>
+```rust
+Unavailable
+```
 
 The dependency or service was unavailable.
 
 ### `ResourceExhausted`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ResourceExhausted"}} /></pre>
+```rust
+ResourceExhausted
+```
 
 An observed capacity limit was reached.
 
 ### `Io`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Io"}} /></pre>
+```rust
+Io
+```
 
 Structured evidence establishes an I/O failure.
 
 ### `ExecutionFailed`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ExecutionFailed"}} /></pre>
+```rust
+ExecutionFailed
+```
 
 A callback or operation failed during execution.
 
 ### `PolicyRejected`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "PolicyRejected"}} /></pre>
+```rust
+PolicyRejected
+```
 
 An existing policy refused the operation.
 
 ### `Internal`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Internal"}} /></pre>
+```rust
+Internal
+```
 
 The source reported an internal failure.
 
 ### `Unknown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Unknown"}} /></pre>
+```rust
+Unknown
+```
 
 A failure was observed without a supported more specific cause.
 
@@ -135,17 +167,29 @@ A failure was observed without a supported more specific cause.
 
 ### `impl FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl FailureClass
+```
+
+Referenced types: [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `from_canonical_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_canonical_name(name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn from_canonical_name(name: &str) -> Option<Self>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Interpret an exact supported canonical name without allocating.
 
 #### `as_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn as_str(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub const fn as_str(self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Stable portable name, also available in const contexts.
 
@@ -153,304 +197,603 @@ Stable portable name, also available in const contexts.
 
 ### `impl<O: Into<EnumSet<FailureClass>>> BitAnd<O> for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;O: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;&gt;&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html\">BitAnd</a>&lt;O&gt; for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl<O: Into<EnumSet<FailureClass>>> BitAnd<O> for FailureClass
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [BitAnd](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html)
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#associatedtype.Output\">Output</a> = EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;"}} /></pre>
+```rust
+type Output = EnumSet<FailureClass>
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#associatedtype.Output), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `bitand`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#tymethod.bitand\">bitand</a>(self, other: O) -&gt; Self::<a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#associatedtype.Output\">Output</a>"}} /></pre>
+```rust
+fn bitand(self, other: O) -> Self::Output
+```
+
+Referenced types: [bitand](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#tymethod.bitand), [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#associatedtype.Output)
 
 ### `impl<O: Into<EnumSet<FailureClass>>> BitOr<O> for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;O: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;&gt;&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html\">BitOr</a>&lt;O&gt; for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl<O: Into<EnumSet<FailureClass>>> BitOr<O> for FailureClass
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [BitOr](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html)
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#associatedtype.Output\">Output</a> = EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;"}} /></pre>
+```rust
+type Output = EnumSet<FailureClass>
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#associatedtype.Output), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `bitor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#tymethod.bitor\">bitor</a>(self, other: O) -&gt; Self::<a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#associatedtype.Output\">Output</a>"}} /></pre>
+```rust
+fn bitor(self, other: O) -> Self::Output
+```
+
+Referenced types: [bitor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#tymethod.bitor), [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#associatedtype.Output)
 
 ### `impl<O: Into<EnumSet<FailureClass>>> BitXor<O> for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;O: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;&gt;&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html\">BitXor</a>&lt;O&gt; for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl<O: Into<EnumSet<FailureClass>>> BitXor<O> for FailureClass
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [BitXor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html)
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#associatedtype.Output\">Output</a> = EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;"}} /></pre>
+```rust
+type Output = EnumSet<FailureClass>
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#associatedtype.Output), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `bitxor`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#tymethod.bitxor\">bitxor</a>(self, other: O) -&gt; Self::<a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#associatedtype.Output\">Output</a>"}} /></pre>
+```rust
+fn bitxor(self, other: O) -> Self::Output
+```
+
+Referenced types: [bitxor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#tymethod.bitxor), [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#associatedtype.Output)
 
 ### `impl Clone for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl Clone for FailureClass
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+fn clone(&self) -> FailureClass
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl Debug for FailureClass
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for FailureClass
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl EnumSetConstHelper for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl EnumSetConstHelper for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl EnumSetConstHelper for FailureClass
+```
+
+Referenced types: [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `CONST_INIT_HELPER`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const CONST_INIT_HELPER: __EnumSetInitHelper = __EnumSetInitHelper"}} /></pre>
+```rust
+const CONST_INIT_HELPER: __EnumSetInitHelper = __EnumSetInitHelper
+```
 
 #### `CONST_OP_HELPER`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const CONST_OP_HELPER: __EnumSetOpHelper = __EnumSetOpHelper"}} /></pre>
+```rust
+const CONST_OP_HELPER: __EnumSetOpHelper = __EnumSetOpHelper
+```
 
 #### `ConstInitHelper`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type ConstInitHelper = __EnumSetInitHelper"}} /></pre>
+```rust
+type ConstInitHelper = __EnumSetInitHelper
+```
 
 #### `ConstOpHelper`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type ConstOpHelper = __EnumSetOpHelper"}} /></pre>
+```rust
+type ConstOpHelper = __EnumSetOpHelper
+```
 
 ### `impl EnumSetTypePrivate for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl EnumSetTypePrivate for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl EnumSetTypePrivate for FailureClass
+```
+
+Referenced types: [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `ALL_BITS`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const ALL_BITS: Self::Repr = 65535"}} /></pre>
+```rust
+const ALL_BITS: Self::Repr = 65535
+```
 
 #### `BIT_WIDTH`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const BIT_WIDTH: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a> = 16u32"}} /></pre>
+```rust
+const BIT_WIDTH: u32 = 16u32
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 #### `VARIANT_COUNT`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "const VARIANT_COUNT: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a> = 16u32"}} /></pre>
+```rust
+const VARIANT_COUNT: u32 = 16u32
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 #### `Repr`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type Repr = <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u16.html\">u16</a>"}} /></pre>
+```rust
+type Repr = u16
+```
+
+Referenced types: [u16](https://doc.rust-lang.org/1.96.1/std/primitive.u16.html)
 
 #### `enum_into_u32`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn enum_into_u32(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>"}} /></pre>
+```rust
+fn enum_into_u32(self) -> u32
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 #### `enum_from_u32`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "unsafe fn enum_from_u32(val: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>) -&gt; Self"}} /></pre>
+```rust
+unsafe fn enum_from_u32(val: u32) -> Self
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 #### `enum_from_u32_checked`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "unsafe fn enum_from_u32_checked(val: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>) -&gt; Self"}} /></pre>
+```rust
+unsafe fn enum_from_u32_checked(val: u32) -> Self
+```
+
+Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 
 ### `impl<'_derivative_strum> From<&'_derivative_strum FailureClass> for &'static str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'_derivative_strum&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;&amp;'_derivative_strum <a href=\"enum-failureclass\">FailureClass</a>&gt; for &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+impl<'_derivative_strum> From<&'_derivative_strum FailureClass> for &'static str
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(x: &amp;'_derivative_strum <a href=\"enum-failureclass\">FailureClass</a>) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn from(x: &'_derivative_strum FailureClass) -> &'static str
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 ### `impl From<FailureClass> for &'static str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt; for &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+impl From<FailureClass> for &'static str
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(x: <a href=\"enum-failureclass\">FailureClass</a>) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn from(x: FailureClass) -> &'static str
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 ### `impl FromStr for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html\">FromStr</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl FromStr for FailureClass
+```
+
+Referenced types: [FromStr](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `Err`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#associatedtype.Err\">Err</a> = ParseError"}} /></pre>
+```rust
+type Err = ParseError
+```
+
+Referenced types: [Err](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#associatedtype.Err)
 
 #### `from_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#tymethod.from_str\">from_str</a>(s: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-failureclass\">FailureClass</a>, &lt;Self as <a href=\"https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html\">FromStr</a>&gt;::<a href=\"https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#associatedtype.Err\">Err</a>&gt;"}} /></pre>
+```rust
+fn from_str(s: &str) -> Result<FailureClass, <Self as FromStr>::Err>
+```
+
+Referenced types: [from_str](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#tymethod.from_str), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [FromStr](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html), [Err](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#associatedtype.Err)
 
 ### `impl Hash for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl Hash for FailureClass
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)"}} /></pre>
+```rust
+fn hash<__H: Hasher>(&self, state: &mut __H)
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl JsonSchema for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl JsonSchema for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl JsonSchema for FailureClass
+```
+
+Referenced types: [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `schema_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_name() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn schema_name() -> String
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `schema_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_id() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'static, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+fn schema_id() -> Cow<'static, str>
+```
+
+Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `json_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn json_schema(generator: &amp;mut SchemaGenerator) -&gt; Schema"}} /></pre>
+```rust
+fn json_schema(generator: &mut SchemaGenerator) -> Schema
+```
 
 #### `is_referenceable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn is_referenceable() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_referenceable() -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Not for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html\">Not</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl Not for FailureClass
+```
+
+Referenced types: [Not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#associatedtype.Output\">Output</a> = EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;"}} /></pre>
+```rust
+type Output = EnumSet<FailureClass>
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#associatedtype.Output), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `not`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#tymethod.not\">not</a>(self) -&gt; Self::<a href=\"https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#associatedtype.Output\">Output</a>"}} /></pre>
+```rust
+fn not(self) -> Self::Output
+```
+
+Referenced types: [not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#tymethod.not), [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#associatedtype.Output)
 
 ### `impl Ord for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html\">Ord</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl Ord for FailureClass
+```
+
+Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp\">cmp</a>(&amp;self, other: &amp;<a href=\"enum-failureclass\">FailureClass</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>"}} /></pre>
+```rust
+fn cmp(&self, other: &FailureClass) -> Ordering
+```
+
+Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `max`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max\">max</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn max(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `min`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min\">min</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn min(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `clamp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp\">clamp</a>(self, min: Self, max: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn clamp(self, min: Self, max: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl PartialEq<EnumSet<FailureClass>> for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a>&lt;EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;&gt; for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl PartialEq<EnumSet<FailureClass>> for FailureClass
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &EnumSet<FailureClass>) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialEq for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl PartialEq for FailureClass
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-failureclass\">FailureClass</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &FailureClass) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialOrd for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html\">PartialOrd</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl PartialOrd for FailureClass
+```
+
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `partial_cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp\">partial_cmp</a>(&amp;self, other: &amp;<a href=\"enum-failureclass\">FailureClass</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>&gt;"}} /></pre>
+```rust
+fn partial_cmp(&self, other: &FailureClass) -> Option<Ordering>
+```
+
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt\">lt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn lt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `le`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le\">le</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn le(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `gt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt\">gt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn gt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge\">ge</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ge(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl Serialize for FailureClass
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl<O: Into<EnumSet<FailureClass>>> Sub<O> for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;O: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;&gt;&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html\">Sub</a>&lt;O&gt; for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl<O: Into<EnumSet<FailureClass>>> Sub<O> for FailureClass
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [Sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html)
 
 #### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#associatedtype.Output\">Output</a> = EnumSet&lt;<a href=\"enum-failureclass\">FailureClass</a>&gt;"}} /></pre>
+```rust
+type Output = EnumSet<FailureClass>
+```
+
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#associatedtype.Output), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `sub`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#tymethod.sub\">sub</a>(self, other: O) -&gt; Self::<a href=\"https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#associatedtype.Output\">Output</a>"}} /></pre>
+```rust
+fn sub(self, other: O) -> Self::Output
+```
+
+Referenced types: [sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#tymethod.sub), [Output](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#associatedtype.Output)
 
 ### `impl TryFrom<&str> for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html\">TryFrom</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt; for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl TryFrom<&str> for FailureClass
+```
+
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 #### `Error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a> = ParseError"}} /></pre>
+```rust
+type Error = ParseError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
 
 #### `try_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from\">try_from</a>(s: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-failureclass\">FailureClass</a>, &lt;Self as <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html\">TryFrom</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;&gt;::<a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a>&gt;"}} /></pre>
+```rust
+fn try_from(s: &str) -> Result<FailureClass, <Self as TryFrom<&str>>::Error>
+```
+
+Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass), [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
 
 ### `impl Copy for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl Copy for FailureClass
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 ### `impl EnumSetType for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl EnumSetType for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl EnumSetType for FailureClass
+```
+
+Referenced types: [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 ### `impl Eq for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl Eq for FailureClass
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)
 
 ### `impl StructuralPartialEq for FailureClass`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-failureclass\">FailureClass</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for FailureClass
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-failureclass)

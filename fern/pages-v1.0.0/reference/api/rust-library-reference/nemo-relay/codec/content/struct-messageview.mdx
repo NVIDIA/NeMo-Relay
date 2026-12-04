@@ -20,29 +20,49 @@ Shared read-only view of a request item, response output, or instructions.
 
 ### `impl<'a> MessageView<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"struct-messageview\">MessageView</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> MessageView<'a>
+```
+
+Referenced types: [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
 
 #### `root`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn root(self) -&gt; <a href=\"enum-contentroot\">ContentRoot</a>"}} /></pre>
+```rust
+pub fn root(self) -> ContentRoot
+```
+
+Referenced types: [ContentRoot](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentroot)
 
 Normalized root of this selection, including when it contains no parts.
 
 #### `retain`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn retain(self) -&gt; <a href=\"enum-retainedcontent\">RetainedContent</a>"}} /></pre>
+```rust
+pub fn retain(self) -> RetainedContent
+```
+
+Referenced types: [RetainedContent](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-retainedcontent)
 
 Copy the selected source for lazy traversal. For output, retain only the response message and tool calls. Parts and eligible text are read on demand.
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn source(self) -&gt; <a href=\"enum-contentsource\">ContentSource</a>&lt;'a&gt;"}} /></pre>
+```rust
+pub fn source(self) -> ContentSource<'a>
+```
+
+Referenced types: [ContentSource](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentsource)
 
 Borrow the backing normalized item so callers can retain selected storage.
 
 #### `parts`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn parts(self) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html\">Iterator</a>&lt;Item = <a href=\"struct-contententry\">ContentEntry</a>&lt;'a&gt;&gt; + 'a"}} /></pre>
+```rust
+pub fn parts(self) -> impl Iterator<Item = ContentEntry<'a>> + 'a
+```
+
+Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
 
 Enumerate content in normalized array order, then separate tool calls.
 
@@ -50,7 +70,11 @@ Tool-result messages yield one result containing the entire payload. Original pr
 
 #### `text_parts`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn text_parts(self) -&gt; impl <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html\">Iterator</a>&lt;Item = &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt; + 'a"}} /></pre>
+```rust
+pub fn text_parts(self) -> impl Iterator<Item = &'a str> + 'a
+```
+
+Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Iterate explicit text/refusal strings, including known native fallbacks.
 
@@ -58,7 +82,11 @@ Tool payloads, media, reasoning, and arbitrary nested JSON are excluded.
 
 #### `text`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn text(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;&gt;"}} /></pre>
+```rust
+pub fn text(self) -> Option<Cow<'a, str>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Borrow a single text part, or join multiple parts with newlines.
 
@@ -66,11 +94,19 @@ Empty strings and whitespace are preserved. No eligible parts yields `None`.
 
 ### `impl MessageView<'_>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-messageview\">MessageView</a>&lt;'_&gt;"}} /></pre>
+```rust
+impl MessageView<'_>
+```
+
+Referenced types: [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
 
 #### `snapshot`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn snapshot(self) -&gt; <a href=\"struct-contentsnapshot\">ContentSnapshot</a>"}} /></pre>
+```rust
+pub fn snapshot(self) -> ContentSnapshot
+```
+
+Referenced types: [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentsnapshot)
 
 Copy selected typed content and eligible text into an owned transport snapshot.
 
@@ -78,24 +114,48 @@ Copy selected typed content and eligible text into an owned transport snapshot.
 
 ### `impl<'a> Clone for MessageView<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-messageview\">MessageView</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Clone for MessageView<'a>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-messageview\">MessageView</a>&lt;'a&gt;"}} /></pre>
+```rust
+fn clone(&self) -> MessageView<'a>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Debug for MessageView<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-messageview\">MessageView</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Debug for MessageView<'a>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'a> Copy for MessageView<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-messageview\">MessageView</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Copy for MessageView<'a>
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)

@@ -22,11 +22,19 @@ This is intentionally string-backed so consumers can preserve category values fr
 
 ### `impl EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `agent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn agent() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn agent() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Top-level agent or workflow scope.
 
@@ -36,7 +44,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `function`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn function() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn function() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Generic function or application step.
 
@@ -46,7 +58,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `llm`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn llm() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn llm() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 LLM call.
 
@@ -56,7 +72,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `tool`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn tool() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn tool() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Tool invocation.
 
@@ -66,7 +86,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `retriever`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn retriever() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn retriever() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Retrieval step.
 
@@ -76,7 +100,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `embedder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn embedder() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn embedder() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Embedding-generation step.
 
@@ -86,7 +114,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `reranker`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn reranker() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn reranker() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Result reranking step.
 
@@ -96,7 +128,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `guardrail`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn guardrail() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn guardrail() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Guardrail or validation step.
 
@@ -106,7 +142,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `evaluator`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn evaluator() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn evaluator() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Evaluation or scoring step.
 
@@ -116,7 +156,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `custom`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn custom() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn custom() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Vendor-defined custom category.
 
@@ -126,7 +170,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `unknown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn unknown() -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn unknown() -> EventCategory
+```
+
+Referenced types: [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Unknown or unclassified work.
 
@@ -136,7 +184,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(value: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;) -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+pub fn new(value: impl Into<String>) -> EventCategory
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 Create a category from an arbitrary producer-provided string.
 
@@ -150,7 +202,11 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay/event/stru
 
 #### `as_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn as_str(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn as_str(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the string form serialized on the wire.
 
@@ -160,7 +216,11 @@ The category value as a string slice.
 
 #### `to_scope_type`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn to_scope_type(&amp;self) -&gt; <a href=\"../scope/enum-scopetype\">ScopeType</a>"}} /></pre>
+```rust
+pub fn to_scope_type(&self) -> ScopeType
+```
+
+Referenced types: [ScopeType](/reference/api/rust-library-reference/nemo-relay/scope/enum-scopetype)
 
 Convert this category to the closest legacy scope type for internal adapters that still need span-kind classification.
 
@@ -172,140 +232,293 @@ The closest matching [`ScopeType`](/reference/api/rust-library-reference/nemo-re
 
 ### `impl Clone for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl Clone for EventCategory
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+fn clone(&self) -> EventCategory
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl Debug for EventCategory
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for EventCategory
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-eventcategory\">EventCategory</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<EventCategory, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl From<&EventCategory> for ScopeType`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;&amp;<a href=\"struct-eventcategory\">EventCategory</a>&gt; for <a href=\"../scope/enum-scopetype\">ScopeType</a>"}} /></pre>
+```rust
+impl From<&EventCategory> for ScopeType
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory), [ScopeType](/reference/api/rust-library-reference/nemo-relay/scope/enum-scopetype)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(value: &amp;<a href=\"struct-eventcategory\">EventCategory</a>) -&gt; <a href=\"../scope/enum-scopetype\">ScopeType</a>"}} /></pre>
+```rust
+fn from(value: &EventCategory) -> ScopeType
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory), [ScopeType](/reference/api/rust-library-reference/nemo-relay/scope/enum-scopetype)
 
 ### `impl From<ScopeType> for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"../scope/enum-scopetype\">ScopeType</a>&gt; for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl From<ScopeType> for EventCategory
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay/scope/enum-scopetype), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(value: <a href=\"../scope/enum-scopetype\">ScopeType</a>) -&gt; <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+fn from(value: ScopeType) -> EventCategory
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [ScopeType](/reference/api/rust-library-reference/nemo-relay/scope/enum-scopetype), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 ### `impl Hash for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html\">Hash</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl Hash for EventCategory
+```
+
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `hash`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash\">hash</a>&lt;__H&gt;(&amp;self, state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut __H</a>)where\n    __H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,"}} /></pre>
+```rust
+fn hash<__H>(&self, state: &mut __H)where
+    __H: Hasher,
+```
+
+Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html)
 
 #### `hash_slice`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice\">hash_slice</a>&lt;H&gt;(data: &amp;[Self], state: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;mut H</a>)where\n    H: <a href=\"https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html\">Hasher</a>,\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn hash_slice<H>(data: &[Self], state: &mut H)where
+    H: Hasher,
+    Self: Sized,
+```
+
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl Ord for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html\">Ord</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl Ord for EventCategory
+```
+
+Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp\">cmp</a>(&amp;self, other: &amp;<a href=\"struct-eventcategory\">EventCategory</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>"}} /></pre>
+```rust
+fn cmp(&self, other: &EventCategory) -> Ordering
+```
+
+Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `max`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max\">max</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn max(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `min`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min\">min</a>(self, other: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn min(self, other: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 #### `clamp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp\">clamp</a>(self, min: Self, max: Self) -&gt; Selfwhere\n    Self: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html\">Sized</a>,"}} /></pre>
+```rust
+fn clamp(self, min: Self, max: Self) -> Selfwhere
+    Self: Sized,
+```
+
+Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl PartialEq for EventCategory
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-eventcategory\">EventCategory</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &EventCategory) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialOrd for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html\">PartialOrd</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl PartialOrd for EventCategory
+```
+
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `partial_cmp`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp\">partial_cmp</a>(&amp;self, other: &amp;<a href=\"struct-eventcategory\">EventCategory</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html\">Ordering</a>&gt;"}} /></pre>
+```rust
+fn partial_cmp(&self, other: &EventCategory) -> Option<Ordering>
+```
+
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt\">lt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn lt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `le`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le\">le</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn le(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `gt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt\">gt</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn gt(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge\">ge</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ge(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl Serialize for EventCategory
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl WireValue<String> for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt; for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl WireValue<String> for EventCategory
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<String, ConversionError>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">from_wire</a>(value: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-eventcategory\">EventCategory</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn from_wire(value: String) -> Result<EventCategory, ConversionError>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Eq for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl Eq for EventCategory
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)
 
 ### `impl StructuralPartialEq for EventCategory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-eventcategory\">EventCategory</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for EventCategory
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay/event/struct-eventcategory)

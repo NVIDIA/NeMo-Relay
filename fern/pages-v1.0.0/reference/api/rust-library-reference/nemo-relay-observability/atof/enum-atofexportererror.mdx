@@ -10,7 +10,28 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum AtofExporterError &#123;\n    CurrentDirectory(<a href=\"https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html\">Error</a>),\n    OpenFile &#123;\n        path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n        source: <a href=\"https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html\">Error</a>,\n    &#125;,\n    Flush &#123;\n        path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n        source: <a href=\"https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html\">Error</a>,\n    &#125;,\n    StoredFailure &#123;\n        path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n        message: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    InvalidEndpoint(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    LockPoisoned,\n    Runtime(<a href=\"../../nemo-relay-types/error/enum-flowerror\">FlowError</a>),\n&#125;"}} /></pre>
+```rust
+pub enum AtofExporterError {
+    CurrentDirectory(Error),
+    OpenFile {
+        path: PathBuf,
+        source: Error,
+    },
+    Flush {
+        path: PathBuf,
+        source: Error,
+    },
+    StoredFailure {
+        path: PathBuf,
+        message: String,
+    },
+    InvalidEndpoint(String),
+    LockPoisoned,
+    Runtime(FlowError),
+}
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)
 
 Errors produced while configuring or operating the ATOF JSONL exporter.
 
@@ -18,13 +39,19 @@ Errors produced while configuring or operating the ATOF JSONL exporter.
 
 ### `CurrentDirectory(Error)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "CurrentDirectory(<a href=\"https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html\">Error</a>)"}} /></pre>
+```rust
+CurrentDirectory(Error)
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html)
 
 Failed to resolve the current working directory for default config.
 
 ### `OpenFile`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "OpenFile"}} /></pre>
+```rust
+OpenFile
+```
 
 Failed to open the output file.
 
@@ -40,7 +67,9 @@ Underlying I/O error.
 
 ### `Flush`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Flush"}} /></pre>
+```rust
+Flush
+```
 
 Failed while flushing the output file.
 
@@ -56,7 +85,9 @@ Underlying I/O error.
 
 ### `StoredFailure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "StoredFailure"}} /></pre>
+```rust
+StoredFailure
+```
 
 The exporter recorded an earlier write or serialization error.
 
@@ -72,19 +103,29 @@ Stored failure message.
 
 ### `InvalidEndpoint(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidEndpoint(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+InvalidEndpoint(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 A streaming endpoint configuration is invalid.
 
 ### `LockPoisoned`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LockPoisoned"}} /></pre>
+```rust
+LockPoisoned
+```
 
 The internal exporter state lock was poisoned.
 
 ### `Runtime(FlowError)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Runtime(<a href=\"../../nemo-relay-types/error/enum-flowerror\">FlowError</a>)"}} /></pre>
+```rust
+Runtime(FlowError)
+```
+
+Referenced types: [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)
 
 Runtime subscriber registration failed.
 
@@ -92,44 +133,88 @@ Runtime subscriber registration failed.
 
 ### `impl Debug for AtofExporterError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-atofexportererror\">AtofExporterError</a>"}} /></pre>
+```rust
+impl Debug for AtofExporterError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AtofExporterError](/reference/api/rust-library-reference/nemo-relay-observability/atof/enum-atofexportererror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Display for AtofExporterError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a> for <a href=\"enum-atofexportererror\">AtofExporterError</a>"}} /></pre>
+```rust
+impl Display for AtofExporterError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [AtofExporterError](/reference/api/rust-library-reference/nemo-relay-observability/atof/enum-atofexportererror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt\">fmt</a>(&amp;self, __formatter: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Error for AtofExporterError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> for <a href=\"enum-atofexportererror\">AtofExporterError</a>"}} /></pre>
+```rust
+impl Error for AtofExporterError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [AtofExporterError](/reference/api/rust-library-reference/nemo-relay-observability/atof/enum-atofexportererror)
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source\">source</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;(dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> + 'static)&gt;"}} /></pre>
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `description`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description\">description</a>(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `cause`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause\">cause</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `provide`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide\">provide</a>&lt;'a&gt;(&amp;'a self, request: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html\">Request</a>&lt;'a&gt;)"}} /></pre>
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
 
 ### `impl From<FlowError> for AtofExporterError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"../../nemo-relay-types/error/enum-flowerror\">FlowError</a>&gt; for <a href=\"enum-atofexportererror\">AtofExporterError</a>"}} /></pre>
+```rust
+impl From<FlowError> for AtofExporterError
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror), [AtofExporterError](/reference/api/rust-library-reference/nemo-relay-observability/atof/enum-atofexportererror)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(source: <a href=\"../../nemo-relay-types/error/enum-flowerror\">FlowError</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(source: FlowError) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)

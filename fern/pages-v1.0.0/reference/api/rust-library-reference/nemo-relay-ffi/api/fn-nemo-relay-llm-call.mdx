@@ -10,7 +10,23 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "#[unsafe(no_mangle)]pub unsafe extern \"C\" fn nemo_relay_llm_call(\n    name: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html\">c_char</a>,\n    native_json: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html\">c_char</a>,\n    parent: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"../types/struct-ffiscopehandle\">FfiScopeHandle</a>,\n    attributes: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    data_json: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html\">c_char</a>,\n    metadata_json: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html\">c_char</a>,\n    model_name: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html\">c_char</a>,\n    request_codec: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"../types/struct-fficodechandle\">FfiCodecHandle</a>,\n    annotated_request_json: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html\">c_char</a>,\n    timestamp_unix_micros: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*const </a><a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>,\n    out: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*mut </a><a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html\">*mut </a><a href=\"../types/struct-ffillmhandle\">FfiLLMHandle</a>,\n) -&gt; <a href=\"../error/enum-nemorelaystatus\">NemoRelayStatus</a>"}} /></pre>
+```rust
+#[unsafe(no_mangle)]pub unsafe extern "C" fn nemo_relay_llm_call(
+    name: *const c_char,
+    native_json: *const c_char,
+    parent: *const FfiScopeHandle,
+    attributes: u32,
+    data_json: *const c_char,
+    metadata_json: *const c_char,
+    model_name: *const c_char,
+    request_codec: *const FfiCodecHandle,
+    annotated_request_json: *const c_char,
+    timestamp_unix_micros: *const i64,
+    out: *mut *mut FfiLLMHandle,
+) -> NemoRelayStatus
+```
+
+Referenced types: [*const](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html), [FfiScopeHandle](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-ffiscopehandle), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [FfiCodecHandle](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-fficodechandle), [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html), [*mut](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [FfiLLMHandle](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-ffillmhandle), [NemoRelayStatus](/reference/api/rust-library-reference/nemo-relay-ffi/error/enum-nemorelaystatus)
 
 Begin a manual LLM call lifecycle span.
 

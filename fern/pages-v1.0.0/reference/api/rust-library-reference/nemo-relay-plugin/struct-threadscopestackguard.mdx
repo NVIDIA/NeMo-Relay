@@ -18,11 +18,19 @@ pub struct ThreadScopeStackGuard<'a> { /* private fields */ }
 
 ### `impl ThreadScopeStackGuard<'_>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-threadscopestackguard\">ThreadScopeStackGuard</a>&lt;'_&gt;"}} /></pre>
+```rust
+impl ThreadScopeStackGuard<'_>
+```
+
+Referenced types: [ThreadScopeStackGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-threadscopestackguard)
 
 #### `restore`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn restore(self) -&gt; Result&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn restore(self) -> Result<()>
+```
+
+Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Restore the previous scope stack explicitly, leaving guard drop with no remaining work.
 
@@ -30,10 +38,18 @@ Restore the previous scope stack explicitly, leaving guard drop with no remainin
 
 ### `impl Drop for ThreadScopeStackGuard<'_>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html\">Drop</a> for <a href=\"struct-threadscopestackguard\">ThreadScopeStackGuard</a>&lt;'_&gt;"}} /></pre>
+```rust
+impl Drop for ThreadScopeStackGuard<'_>
+```
+
+Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [ThreadScopeStackGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-threadscopestackguard)
 
 #### `drop`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop\">drop</a>(&amp;mut self)"}} /></pre>
+```rust
+fn drop(&mut self)
+```
+
+Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)
 
 Restore the previous thread scope stack when the guard leaves scope.

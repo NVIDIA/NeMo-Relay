@@ -21,59 +21,99 @@ Subscriber bound to the SDK's scope and diagnostic services.
 
 ### `impl OpenTelemetryLogSubscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-opentelemetrylogsubscriber\">OpenTelemetryLogSubscriber</a>"}} /></pre>
+```rust
+impl OpenTelemetryLogSubscriber
+```
+
+Referenced types: [OpenTelemetryLogSubscriber](/reference/api/rust-library-reference/nemo-relay/exporter/otel_logs/struct-opentelemetrylogsubscriber)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(config: <a href=\"struct-opentelemetrylogconfig\">OpenTelemetryLogConfig</a>) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub fn new(config: OpenTelemetryLogConfig) -> Result<Self>
+```
+
+Referenced types: [OpenTelemetryLogConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_logs/struct-opentelemetrylogconfig), [Result](/reference/api/rust-library-reference/nemo-relay/exporter/otel/type-result)
 
 Build the subscriber and bind the SDK runtime automatically.
 
 #### `shutdown_provider`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn shutdown_provider(&amp;self) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn shutdown_provider(&self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay/exporter/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Flush and shut down the provider after subscriber delivery settles.
 
 #### `delivery_failure_summary`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn delivery_failure_summary(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;"}} /></pre>
+```rust
+pub fn delivery_failure_summary(&self) -> Option<String>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Return a summary of unresolved delivery failures, if any.
 
 #### `subscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn subscriber(&amp;self) -&gt; <a href=\"../../middleware/type-eventsubscriberfn\">EventSubscriberFn</a>"}} /></pre>
+```rust
+pub fn subscriber(&self) -> EventSubscriberFn
+```
+
+Referenced types: [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay/middleware/type-eventsubscriberfn)
 
 Return the callback for global or scope-local subscriber registration.
 
 #### `runtime_diagnostics`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn runtime_diagnostics(&amp;self) -&gt; <a href=\"../struct-exporterruntimediagnostics\">ExporterRuntimeDiagnostics</a>"}} /></pre>
+```rust
+pub fn runtime_diagnostics(&self) -> ExporterRuntimeDiagnostics
+```
+
+Referenced types: [ExporterRuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay/exporter/struct-exporterruntimediagnostics)
 
 Read a bounded snapshot of exporter diagnostics.
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn register(&self, name: &str) -> Result<()>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay/exporter/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Register with the runtime used by the Rust SDK.
 
 #### `deregister`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn deregister(&amp;self, name: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>&gt;"}} /></pre>
+```rust
+pub fn deregister(&self, name: &str) -> Result<bool>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay/exporter/otel/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Remove a global registration from the runtime.
 
 #### `force_flush`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn force_flush(&amp;self) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn force_flush(&self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay/exporter/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Wait for accepted events and flush the exporter's pending output.
 
 #### `shutdown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn shutdown(&amp;self) -&gt; <a href=\"../otel/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn shutdown(&self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay/exporter/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Flush pending output and shut down the exporter.
 
@@ -81,12 +121,24 @@ Flush pending output and shut down the exporter.
 
 ### `impl Clone for OpenTelemetryLogSubscriber`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-opentelemetrylogsubscriber\">OpenTelemetryLogSubscriber</a>"}} /></pre>
+```rust
+impl Clone for OpenTelemetryLogSubscriber
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OpenTelemetryLogSubscriber](/reference/api/rust-library-reference/nemo-relay/exporter/otel_logs/struct-opentelemetrylogsubscriber)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-opentelemetrylogsubscriber\">OpenTelemetryLogSubscriber</a>"}} /></pre>
+```rust
+fn clone(&self) -> OpenTelemetryLogSubscriber
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OpenTelemetryLogSubscriber](/reference/api/rust-library-reference/nemo-relay/exporter/otel_logs/struct-opentelemetrylogsubscriber)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

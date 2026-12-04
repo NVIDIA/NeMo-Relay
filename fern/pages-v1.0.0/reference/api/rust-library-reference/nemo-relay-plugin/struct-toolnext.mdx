@@ -18,11 +18,19 @@ pub struct ToolNext(/* private fields */);
 
 ### `impl ToolNext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-toolnext\">ToolNext</a>"}} /></pre>
+```rust
+impl ToolNext
+```
+
+Referenced types: [ToolNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolnext)
 
 #### `call`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn call(&amp;self, args: <a href=\"type-json\">Json</a>) -&gt; Result&lt;<a href=\"struct-toolexecutionresult\">ToolExecutionResult</a>&gt;"}} /></pre>
+```rust
+pub async fn call(&self, args: Json) -> Result<ToolExecutionResult>
+```
+
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutionresult)
 
 Call downstream tool execution and retain both its application result and annotation.
 
@@ -30,12 +38,24 @@ Call downstream tool execution and retain both its application result and annota
 
 ### `impl Clone for ToolNext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-toolnext\">ToolNext</a>"}} /></pre>
+```rust
+impl Clone for ToolNext
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ToolNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolnext)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-toolnext\">ToolNext</a>"}} /></pre>
+```rust
+fn clone(&self) -> ToolNext
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ToolNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolnext)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

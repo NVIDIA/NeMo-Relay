@@ -10,7 +10,17 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait LlmResponseEncoder: <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a> &#123;\n    // Required method\n    fn encode_response(\n        &amp;self,\n        response: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../../enum-flowerror\">FlowError</a>&gt;;\n&#125;"}} /></pre>
+```rust
+pub trait LlmResponseEncoder: Send + Sync {
+    // Required method
+    fn encode_response(
+        &self,
+        response: &AnnotatedLlmResponse,
+    ) -> Result<Value, FlowError>;
+}
+```
+
+Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Additive encoder for materializing a normalized response in a provider wire format.
 
@@ -20,7 +30,14 @@ Existing response codecs remain decode-only. Components that perform cross-proto
 
 #### `encode_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn encode_response(\n    &amp;self,\n    response: &amp;<a href=\"../../struct-annotatedllmresponse\">AnnotatedLlmResponse</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+fn encode_response(
+    &self,
+    response: &AnnotatedLlmResponse,
+) -> Result<Value, FlowError>
+```
+
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmresponse), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Encode a normalized response into the target provider's buffered JSON representation.
 

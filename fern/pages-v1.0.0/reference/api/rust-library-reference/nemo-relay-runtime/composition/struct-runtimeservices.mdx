@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct RuntimeServices &#123;\n    pub pricing_snapshot: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.fn.html\">fn</a>() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../../nemo-relay-types/codec/pricing/trait-costestimator\">CostEstimator</a>&gt;,\n    pub infer_model_provider: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.fn.html\">fn</a>(&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub attach_estimated_cost: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.fn.html\">fn</a>(&amp;mut <a href=\"../../nemo-relay-types/codec/response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;),\n&#125;"}} /></pre>
+```rust
+pub struct RuntimeServices {
+    pub pricing_snapshot: fn() -> Arc<dyn CostEstimator>,
+    pub infer_model_provider: fn(&str, Option<&str>) -> Option<String>,
+    pub attach_estimated_cost: fn(&mut AnnotatedLlmResponse, Option<&str>),
+}
+```
+
+Referenced types: [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [CostEstimator](/reference/api/rust-library-reference/nemo-relay-types/codec/pricing/trait-costestimator), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 Composition callbacks owned by the embedding host, independent from the runtime engine.
 
@@ -32,24 +40,48 @@ Attach estimates without replacing provider-reported costs.
 
 ### `impl Clone for RuntimeServices`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-runtimeservices\">RuntimeServices</a>"}} /></pre>
+```rust
+impl Clone for RuntimeServices
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-runtimeservices\">RuntimeServices</a>"}} /></pre>
+```rust
+fn clone(&self) -> RuntimeServices
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Default for RuntimeServices`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-runtimeservices\">RuntimeServices</a>"}} /></pre>
+```rust
+impl Default for RuntimeServices
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Copy for RuntimeServices`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-runtimeservices\">RuntimeServices</a>"}} /></pre>
+```rust
+impl Copy for RuntimeServices
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)

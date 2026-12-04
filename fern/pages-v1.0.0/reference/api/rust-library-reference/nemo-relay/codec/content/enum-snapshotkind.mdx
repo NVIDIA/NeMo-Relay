@@ -10,7 +10,25 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum SnapshotKind &#123;\n    Text(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    Refusal(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n    ToolCall(<a href=\"struct-snapshottoolcall\">SnapshotToolCall</a>),\n    ToolResult(<a href=\"struct-snapshottoolresult\">SnapshotToolResult</a>),\n    ImageUrl(<a href=\"../request/struct-openaiimageurl\">OpenAiImageUrl</a>),\n    Image(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>),\n    Audio(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>),\n    File(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>),\n    ProviderNative &#123;\n        provider: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        kind: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        value: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n    &#125;,\n&#125;"}} /></pre>
+```rust
+pub enum SnapshotKind {
+    Text(String),
+    Refusal(String),
+    ToolCall(SnapshotToolCall),
+    ToolResult(SnapshotToolResult),
+    ImageUrl(OpenAiImageUrl),
+    Image(Value),
+    Audio(Value),
+    File(Value),
+    ProviderNative {
+        provider: String,
+        kind: String,
+        value: Value,
+    },
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [SnapshotToolCall](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-snapshottoolcall), [SnapshotToolResult](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-snapshottoolresult), [OpenAiImageUrl](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-openaiimageurl), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Owned counterpart of borrowed content kinds.
 
@@ -18,55 +36,89 @@ Owned counterpart of borrowed content kinds.
 
 ### `Text(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Text(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+Text(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Explicit text.
 
 ### `Refusal(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Refusal(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+Refusal(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Explicit refusal.
 
 ### `ToolCall(SnapshotToolCall)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolCall(<a href=\"struct-snapshottoolcall\">SnapshotToolCall</a>)"}} /></pre>
+```rust
+ToolCall(SnapshotToolCall)
+```
+
+Referenced types: [SnapshotToolCall](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-snapshottoolcall)
 
 Tool invocation.
 
 ### `ToolResult(SnapshotToolResult)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolResult(<a href=\"struct-snapshottoolresult\">SnapshotToolResult</a>)"}} /></pre>
+```rust
+ToolResult(SnapshotToolResult)
+```
+
+Referenced types: [SnapshotToolResult](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-snapshottoolresult)
 
 Tool result, excluded from default text.
 
 ### `ImageUrl(OpenAiImageUrl)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ImageUrl(<a href=\"../request/struct-openaiimageurl\">OpenAiImageUrl</a>)"}} /></pre>
+```rust
+ImageUrl(OpenAiImageUrl)
+```
+
+Referenced types: [OpenAiImageUrl](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-openaiimageurl)
 
 Image URL.
 
 ### `Image(Value)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Image(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>)"}} /></pre>
+```rust
+Image(Value)
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Image payload.
 
 ### `Audio(Value)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Audio(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>)"}} /></pre>
+```rust
+Audio(Value)
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Audio payload.
 
 ### `File(Value)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "File(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>)"}} /></pre>
+```rust
+File(Value)
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 File payload.
 
 ### `ProviderNative`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ProviderNative"}} /></pre>
+```rust
+ProviderNative
+```
 
 Opaque native data; extraction eligibility is supplied separately by the host.
 
@@ -88,44 +140,92 @@ Original normalized native value.
 
 ### `impl Clone for SnapshotKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-snapshotkind\">SnapshotKind</a>"}} /></pre>
+```rust
+impl Clone for SnapshotKind
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [SnapshotKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotkind)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-snapshotkind\">SnapshotKind</a>"}} /></pre>
+```rust
+fn clone(&self) -> SnapshotKind
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [SnapshotKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotkind)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for SnapshotKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-snapshotkind\">SnapshotKind</a>"}} /></pre>
+```rust
+impl Debug for SnapshotKind
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [SnapshotKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotkind)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl PartialEq for SnapshotKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-snapshotkind\">SnapshotKind</a>"}} /></pre>
+```rust
+impl PartialEq for SnapshotKind
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [SnapshotKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotkind)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-snapshotkind\">SnapshotKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &SnapshotKind) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [SnapshotKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotkind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for SnapshotKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-snapshotkind\">SnapshotKind</a>"}} /></pre>
+```rust
+impl Serialize for SnapshotKind
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [SnapshotKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotkind)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for SnapshotKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-snapshotkind\">SnapshotKind</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for SnapshotKind
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [SnapshotKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotkind)

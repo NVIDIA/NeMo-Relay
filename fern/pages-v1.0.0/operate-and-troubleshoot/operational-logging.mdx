@@ -82,6 +82,15 @@ runtime failures. These records use safe fields such as `error_kind`, `status_co
 `threshold_millis`, and `elapsed_millis`. A `limit_exceeded` record also includes
 `limit_name` and the configured `limit_bytes`.
 
+When a managed worker sends a provider request and fails before receiving headers,
+its `upstream_failed` record includes `phase = "headers"` and `error_chain`.
+In Codex, look in the Relay MCP server's captured stderr and correlate by
+`operation_id`. The chain uses the same bounded transport categories as
+`worker_communication_failed`. A `hyper:timeout` identifies a transport
+timeout whose specific trigger may be unknown. The distinct value
+`relay:response_head_timeout` means Relay's configured response-header deadline
+expired.
+
 These records never include tool names or call IDs, hook event names, arguments,
 results, prompts, model names, provider names, route names, upstream URLs, headers,
 bodies, body sizes, or credentials. Relay removes its internal correlation header
@@ -110,21 +119,28 @@ Use the source that matches how Relay is launched:
 For CLI commands, Relay applies logging settings in this order:
 
 1. Built-in defaults
-2. `[logging]` in the resolved Relay `config.toml`
+2. Preset defaults, then `[logging]` settings in the user file or the file selected
+   with `--config`
 3. `NEMO_RELAY_LOG`, `NEMO_RELAY_LOG_STDERR`, and `NEMO_RELAY_LOG_STDERR_FORMAT`
 4. `--log-level` and `--log-stderr-format`
+5. Settings written directly in the system file's `[logging]` section
 
 Each step changes only the fields it sets. If two steps set the same field,
 Relay uses the later value.
 
-For example, `NEMO_RELAY_LOG=info` changes the minimum log level. It keeps the
-file sinks, rotation settings, and flush interval from TOML.
+If the system file doesn't set the log level, `NEMO_RELAY_LOG=info` sets it to
+`info`. Relay keeps the file sinks, rotation settings, and flush interval from
+TOML.
 
-For the primary `nemo-relay daemon` service, step 2 reads `[daemon.logging]`.
+For the primary `nemo-relay daemon` service, steps 2 and 5 read `[daemon.logging]`.
 The daemon does not use `[logging]`.
 
-You can also choose a logging file directly. Relay then skips its usual search
-for `config.toml`:
+You can also choose a separate logging file. Relay uses it in place of user
+logging settings. Settings written directly in the system file still take
+priority. Relay keeps system log sinks and adds the sinks from the selected
+file. If both files set fields for the same sink path, the system values win.
+
+Choose a file with one of these options:
 
 - `NEMO_RELAY_LOG_CONFIG_PATH` loads the file you name. You can override its log
   level and stderr format with CLI options. Do not combine this variable with

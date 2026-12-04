@@ -35,11 +35,17 @@ Internal state lives behind `Arc<Mutex<...>>` so the `&self`-produced collector 
 
 ### `impl OpenAIResponsesStreamingCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-openairesponsesstreamingcodec\">OpenAIResponsesStreamingCodec</a>"}} /></pre>
+```rust
+impl OpenAIResponsesStreamingCodec
+```
+
+Referenced types: [OpenAIResponsesStreamingCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_responses/struct-openairesponsesstreamingcodec)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Creates a fresh streaming codec with empty accumulator state.
 
@@ -47,19 +53,35 @@ Creates a fresh streaming codec with empty accumulator state.
 
 ### `impl Default for OpenAIResponsesStreamingCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-openairesponsesstreamingcodec\">OpenAIResponsesStreamingCodec</a>"}} /></pre>
+```rust
+impl Default for OpenAIResponsesStreamingCodec
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [OpenAIResponsesStreamingCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_responses/struct-openairesponsesstreamingcodec)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; Self"}} /></pre>
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
 
 ### `impl StreamingCodec for OpenAIResponsesStreamingCodec`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">StreamingCodec</a> for <a href=\"struct-openairesponsesstreamingcodec\">OpenAIResponsesStreamingCodec</a>"}} /></pre>
+```rust
+impl StreamingCodec for OpenAIResponsesStreamingCodec
+```
+
+Referenced types: [StreamingCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [OpenAIResponsesStreamingCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_responses/struct-openairesponsesstreamingcodec)
 
 #### `validate_stream`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">validate_stream</a>(&amp;self, stream: <a href=\"../../nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream\">LlmJsonStream</a>) -&gt; <a href=\"../../nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream\">LlmJsonStream</a>"}} /></pre>
+```rust
+fn validate_stream(&self, stream: LlmJsonStream) -> LlmJsonStream
+```
+
+Referenced types: [validate_stream](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream)
 
 Forwards a failed response or error event before reporting its error on the next poll. Reports an error at EOF unless a final response event was seen.
 
@@ -67,16 +89,28 @@ The check passes when this stream forwarded a final response event or when this 
 
 #### `collector`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">collector</a>(&amp;self) -&gt; <a href=\"../../nemo-relay-types/api/runtime/callbacks/type-llmcollectorfn\">LlmCollectorFn</a>"}} /></pre>
+```rust
+fn collector(&self) -> LlmCollectorFn
+```
+
+Referenced types: [collector](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmcollectorfn)
 
 Collects response snapshots and output items into this codec's shared state.
 
 #### `finalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">finalizer</a>(&amp;self) -&gt; <a href=\"../../nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn\">LlmFinalizerFn</a>"}} /></pre>
+```rust
+fn finalizer(&self) -> LlmFinalizerFn
+```
+
+Referenced types: [finalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn)
 
 Takes the collected state and returns the final provider response.
 
 #### `borrowed_collector`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/streaming/trait-streamingcodec\">borrowed_collector</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn\">LlmBorrowedCollectorFn</a>&gt;"}} /></pre>
+```rust
+fn borrowed_collector(&self) -> Option<LlmBorrowedCollectorFn>
+```
+
+Referenced types: [borrowed_collector](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmBorrowedCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn)

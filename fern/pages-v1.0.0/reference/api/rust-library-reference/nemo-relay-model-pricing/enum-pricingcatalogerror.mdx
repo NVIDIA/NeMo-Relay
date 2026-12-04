@@ -10,7 +10,38 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum PricingCatalogError &#123;\n    DuplicateCacheWriteDuration &#123;\n        entry_index: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n        field: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        duration: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>&gt;,\n    &#125;,\n    Json(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>),\n    DuplicateModelAlias &#123;\n        model: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    UnsupportedVersion &#123;\n        version: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    &#125;,\n    EmptyField &#123;\n        entry_index: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n        field: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    &#125;,\n    InvalidRate &#123;\n        entry_index: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n        field: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n        value: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>,\n    &#125;,\n    FileRead &#123;\n        path: <a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>,\n        source: <a href=\"https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html\">Error</a>,\n    &#125;,\n    LockPoisoned(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>),\n&#125;"}} /></pre>
+```rust
+pub enum PricingCatalogError {
+    DuplicateCacheWriteDuration {
+        entry_index: usize,
+        field: String,
+        duration: Option<u64>,
+    },
+    Json(Error),
+    DuplicateModelAlias {
+        model: String,
+    },
+    UnsupportedVersion {
+        version: u32,
+    },
+    EmptyField {
+        entry_index: usize,
+        field: String,
+    },
+    InvalidRate {
+        entry_index: usize,
+        field: String,
+        value: f64,
+    },
+    FileRead {
+        path: PathBuf,
+        source: Error,
+    },
+    LockPoisoned(String),
+}
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [Error](https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html)
 
 Errors produced while parsing or validating a model pricing catalog.
 
@@ -18,7 +49,9 @@ Errors produced while parsing or validating a model pricing catalog.
 
 ### `DuplicateCacheWriteDuration`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "DuplicateCacheWriteDuration"}} /></pre>
+```rust
+DuplicateCacheWriteDuration
+```
 
 Two cache write rates in one rate set name the same duration.
 
@@ -38,13 +71,19 @@ Repeated duration in seconds; `None` is the default entry.
 
 ### `Json(Error)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Json(<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>)"}} /></pre>
+```rust
+Json(Error)
+```
+
+Referenced types: [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
 
 The catalog was not valid JSON for the catalog schema.
 
 ### `DuplicateModelAlias`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "DuplicateModelAlias"}} /></pre>
+```rust
+DuplicateModelAlias
+```
 
 Two entries or aliases normalize to the same model key.
 
@@ -56,7 +95,9 @@ Normalized model key that appeared more than once.
 
 ### `UnsupportedVersion`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "UnsupportedVersion"}} /></pre>
+```rust
+UnsupportedVersion
+```
 
 The catalog schema version is not supported by this Relay build.
 
@@ -68,7 +109,9 @@ Version number from the catalog payload.
 
 ### `EmptyField`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "EmptyField"}} /></pre>
+```rust
+EmptyField
+```
 
 A required text field was empty.
 
@@ -84,7 +127,9 @@ Name of the invalid field.
 
 ### `InvalidRate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "InvalidRate"}} /></pre>
+```rust
+InvalidRate
+```
 
 A price was negative or non-finite.
 
@@ -104,7 +149,9 @@ Invalid field value.
 
 ### `FileRead`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "FileRead"}} /></pre>
+```rust
+FileRead
+```
 
 A model pricing catalog file could not be read.
 
@@ -120,7 +167,11 @@ Underlying I/O error.
 
 ### `LockPoisoned(String)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LockPoisoned(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)"}} /></pre>
+```rust
+LockPoisoned(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 The active model pricing resolver lock was poisoned.
 
@@ -128,44 +179,88 @@ The active model pricing resolver lock was poisoned.
 
 ### `impl Debug for PricingCatalogError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-pricingcatalogerror\">PricingCatalogError</a>"}} /></pre>
+```rust
+impl Debug for PricingCatalogError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Display for PricingCatalogError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a> for <a href=\"enum-pricingcatalogerror\">PricingCatalogError</a>"}} /></pre>
+```rust
+impl Display for PricingCatalogError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt\">fmt</a>(&amp;self, __formatter: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Error for PricingCatalogError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> for <a href=\"enum-pricingcatalogerror\">PricingCatalogError</a>"}} /></pre>
+```rust
+impl Error for PricingCatalogError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
 
 #### `source`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source\">source</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;(dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a> + 'static)&gt;"}} /></pre>
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `description`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description\">description</a>(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `cause`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause\">cause</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
 
 #### `provide`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide\">provide</a>&lt;'a&gt;(&amp;'a self, request: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html\">Request</a>&lt;'a&gt;)"}} /></pre>
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
 
 ### `impl From< Error> for PricingCatalogError`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>&gt; for <a href=\"enum-pricingcatalogerror\">PricingCatalogError</a>"}} /></pre>
+```rust
+impl From< Error> for PricingCatalogError
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(source: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html\">Error</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(source: Error) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)

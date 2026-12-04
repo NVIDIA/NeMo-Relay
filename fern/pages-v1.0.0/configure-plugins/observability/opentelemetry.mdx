@@ -789,6 +789,34 @@ own error message is not included, because it can contain payload data. The
 export still counts as successful, so `force_flush()` and `shutdown()` can
 succeed.
 
+For CLI gateways, coding-agent sessions, and daemon workers, inspect
+[operational logs](/operate-and-troubleshoot/operational-logging) for the
+warning event `otel_partial_success` from `nemo_relay.observability`. The default
+minimum log level is `error`, which hides this warning. Start the process that
+runs the exporter with `NEMO_RELAY_LOG=warn` or `--log-level warn`.
+For example, start a gateway with warning logs enabled:
+
+```bash
+NEMO_RELAY_LOG=warn nemo-relay --bind 127.0.0.1:4040 gateway start
+```
+
+For `nemo-relay claude` or `nemo-relay pi`, use the same setting when you start
+the process that runs the gateway. To change an existing gateway's log level,
+restart it with the new setting. For daemon workers, refer to
+[Find Logs](/daemon/operations#find-logs) for log settings and output locations.
+
+The warning message names the telemetry type, endpoint origin, and number of
+items rejected in that export. Relay limits repeated warnings. It logs the
+first rejection. It logs again when the total number of rejected items reaches
+or passes a power of two, such as 2, 4, or 8. The logs do not include every
+rejection. For totals, use exporter runtime diagnostics from SDK code or the
+collector's rejection metrics.
+
+`nemo-relay doctor` checks configuration. Without `--offline`, it also checks
+whether endpoints respond. It does not inspect export responses. Neither
+`nemo-relay doctor` nor `nemo-relay diagnostics` reports these exporter rejection
+counts. A passing check does not mean that the collector accepted every item.
+
 In Node.js, `runtimeDiagnostics()` and the plugin activation report cap each
 diagnostic count at `Number.MAX_SAFE_INTEGER` (2^53 − 1). The counts remain
 safe integers and serialize with `JSON.stringify()`.
@@ -834,6 +862,13 @@ continues to report the error.
 
 If cleanup finishes but trace delivery fails, closing the plugin reports the
 error. You can start a new plugin without closing the old one again.
+
+When you run an agent through `nemo-relay`, Relay keeps the agent's exit
+code even if exporter cleanup fails. Relay waits up to three seconds for
+gateway shutdown. If shutdown takes longer, Relay logs an error. The error
+says that Relay cannot confirm telemetry delivery. It warns that pending
+exports can be lost and names the configured trace endpoints. It omits URL
+credentials, paths, queries, and fragments.
 
 `subscribers.flush_async()` waits for callbacks. It does not confirm trace
 delivery. For direct subscribers, use `force_flush()` to check for export
@@ -1482,6 +1517,34 @@ For managed LLM, tool, and stream failures, NeMo Relay maps structured
 | Other upstream failure | `upstream_error` |
 | `Internal` | `internal_error` |
 | Application or binding callback exception (`CallbackException`) | `application_error` |
+
+The CLI gateway uses these error types for buffered and streaming requests.
+For HTTP 401 and 403 responses, it records `authentication`. For ordinary HTTP
+failures, the status description includes only known provider error codes and
+types, such as `key_model_access_denied` and `model_not_found`. The gateway uses
+a fixed list of identifiers. Values must match that list exactly.
+
+The gateway reads the nested `error` object when one exists. In that case, it
+ignores codes and types at the top level. Otherwise, it reads them from the top
+level of the JSON. It does not parse error bodies larger than 64 KiB.
+It uses a generic reason for these bodies or when no known identifier is present.
+
+These errors do not include provider messages, unknown codes or types, other
+response fields, or non-JSON error bodies. They also omit provider response
+headers. The client still receives the original HTTP response, including its
+headers and body.
+
+The gateway records `upstream_error` for stream error events, malformed events,
+and streams that end before completion. Stream transport failures use
+`connection_error` or `timeout`. Their status descriptions do not include the
+upstream URL.
+
+This mapping does not add retries after the gateway sends stream output.
+If a response codec rejects the provider's stream before the first event, the gateway
+returns HTTP 502. For example, an empty stream can fail this check.
+If the first server-sent event (SSE) frame contains invalid JSON, the gateway keeps
+HTTP 200 and sends an error event in the response body. The LLM span still records
+the upstream error.
 
 Application callback failures emit `application_error`, with the plain error
 message in `otel.status_description`. Relay does not add an `internal error:`

@@ -29,17 +29,33 @@ Fallback chain:
 
 ### `impl<'a> PredictionTrieLookup<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"struct-predictiontrielookup\">PredictionTrieLookup</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> PredictionTrieLookup<'a>
+```
+
+Referenced types: [PredictionTrieLookup](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/lookup/struct-predictiontrielookup)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(root: &amp;'a <a href=\"../data_models/struct-predictiontrienode\">PredictionTrieNode</a>) -&gt; Self"}} /></pre>
+```rust
+pub fn new(root: &'a PredictionTrieNode) -> Self
+```
+
+Referenced types: [PredictionTrieNode](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/data_models/struct-predictiontrienode)
 
 Create a new lookup over the given trie root.
 
 #### `find`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn find(\n    &amp;self,\n    path: &amp;[<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>],\n    call_index: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;'a <a href=\"../data_models/struct-llmcallprediction\">LlmCallPrediction</a>&gt;"}} /></pre>
+```rust
+pub fn find(
+    &self,
+    path: &[String],
+    call_index: u32,
+) -> Option<&'a LlmCallPrediction>
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmCallPrediction](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/data_models/struct-llmcallprediction)
 
 Find the best matching prediction for the given path and call index.
 

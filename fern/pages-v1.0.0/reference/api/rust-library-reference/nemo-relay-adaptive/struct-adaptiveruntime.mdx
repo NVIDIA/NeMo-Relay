@@ -22,11 +22,19 @@ This type validates configuration, builds the configured storage backend, regist
 
 ### `impl AdaptiveRuntime`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-adaptiveruntime\">AdaptiveRuntime</a>"}} /></pre>
+```rust
+impl AdaptiveRuntime
+```
+
+Referenced types: [AdaptiveRuntime](/reference/api/rust-library-reference/nemo-relay-adaptive/struct-adaptiveruntime)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn new(config: <a href=\"config/struct-adaptiveconfig\">AdaptiveConfig</a>) -&gt; <a href=\"error/type-result\">Result</a>&lt;Self&gt;"}} /></pre>
+```rust
+pub async fn new(config: AdaptiveConfig) -> Result<Self>
+```
+
+Referenced types: [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result)
 
 Create a new adaptive runtime from configuration.
 
@@ -44,7 +52,11 @@ Returns [`AdaptiveError::InvalidConfig`](/reference/api/rust-library-reference/n
 
 #### `validate_config`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn validate_config(config: &amp;<a href=\"config/struct-adaptiveconfig\">AdaptiveConfig</a>) -&gt; <a href=\"../nemo-relay-plugin-host/struct-configreport\">ConfigReport</a>"}} /></pre>
+```rust
+pub fn validate_config(config: &AdaptiveConfig) -> ConfigReport
+```
+
+Referenced types: [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig), [ConfigReport](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configreport)
 
 Validate an adaptive runtime configuration without constructing a runtime.
 
@@ -58,7 +70,13 @@ A [`ConfigReport`](/reference/api/rust-library-reference/nemo-relay-plugin-host/
 
 #### `validate_document`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn validate_document(\n    document: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>,\n) -&gt; <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/error/type.Result.html\">Result</a>&lt;(<a href=\"config/struct-adaptiveconfig\">AdaptiveConfig</a>, <a href=\"../nemo-relay-plugin-host/struct-configreport\">ConfigReport</a>)&gt;"}} /></pre>
+```rust
+pub fn validate_document(
+    document: Value,
+) -> Result<(AdaptiveConfig, ConfigReport)>
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://docs.rs/serde_json/1.0.149/serde_json/error/type.Result.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig), [ConfigReport](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configreport)
 
 Parse and validate an adaptive config document from a binding or FFI caller.
 
@@ -70,7 +88,11 @@ Returns the deserialization error when the document is not an adaptive config.
 
 #### `report`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn report(&amp;self) -&gt; &amp;<a href=\"../nemo-relay-plugin-host/struct-configreport\">ConfigReport</a>"}} /></pre>
+```rust
+pub fn report(&self) -> &ConfigReport
+```
+
+Referenced types: [ConfigReport](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configreport)
 
 Return the configuration report captured during construction.
 
@@ -80,7 +102,9 @@ The [`ConfigReport`](/reference/api/rust-library-reference/nemo-relay-plugin-hos
 
 #### `wait_for_idle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn wait_for_idle(&amp;self)"}} /></pre>
+```rust
+pub fn wait_for_idle(&self)
+```
 
 Block until the telemetry drain has processed all pending events.
 
@@ -90,7 +114,16 @@ This method performs a simple polling wait and is intended for tests, shutdown p
 
 #### `build_cache_request_facts`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn build_cache_request_facts(\n    &amp;self,\n    agent_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    provider: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    annotated_request: &amp;<a href=\"../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"acg/telemetry/struct-cacherequestfacts\">CacheRequestFacts</a>&gt;"}} /></pre>
+```rust
+pub fn build_cache_request_facts(
+    &self,
+    agent_id: &str,
+    provider: &str,
+    annotated_request: &AnnotatedLlmRequest,
+) -> Option<CacheRequestFacts>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [CacheRequestFacts](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/telemetry/struct-cacherequestfacts)
 
 Build cache-diagnostics facts for an annotated request.
 
@@ -106,7 +139,11 @@ Build cache-diagnostics facts for an annotated request.
 
 #### `bind_scope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn bind_scope(&amp;mut self, scope_uuid: <a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>) -&gt; <a href=\"error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn bind_scope(&mut self, scope_uuid: Uuid) -> Result<()>
+```
+
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Bind the runtime's ACG request rewrite to an active scope.
 
@@ -118,7 +155,11 @@ Returns an error when the runtime is not yet registered, when ACG is not configu
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn register(&amp;mut self) -&gt; <a href=\"error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub async fn register(&mut self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Register all configured adaptive features with the shared runtime.
 
@@ -132,7 +173,11 @@ Returns any error raised while seeding state or registering features.
 
 #### `deregister`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn deregister(&amp;mut self) -&gt; <a href=\"error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn deregister(&mut self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Deregister all previously registered adaptive features.
 
@@ -150,7 +195,11 @@ This method returns before the telemetry drain finishes. Callers using a Tokio `
 
 #### `shutdown`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn shutdown(self) -&gt; <a href=\"error/type-result\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub async fn shutdown(self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Deregister the runtime and consume it.
 
@@ -166,16 +215,32 @@ This method currently always returns `Ok(())` after deregistering features and e
 
 ### `impl Debug for AdaptiveRuntime`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-adaptiveruntime\">AdaptiveRuntime</a>"}} /></pre>
+```rust
+impl Debug for AdaptiveRuntime
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AdaptiveRuntime](/reference/api/rust-library-reference/nemo-relay-adaptive/struct-adaptiveruntime)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Drop for AdaptiveRuntime`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html\">Drop</a> for <a href=\"struct-adaptiveruntime\">AdaptiveRuntime</a>"}} /></pre>
+```rust
+impl Drop for AdaptiveRuntime
+```
+
+Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [AdaptiveRuntime](/reference/api/rust-library-reference/nemo-relay-adaptive/struct-adaptiveruntime)
 
 #### `drop`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop\">drop</a>(&amp;mut self)"}} /></pre>
+```rust
+fn drop(&mut self)
+```
+
+Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)

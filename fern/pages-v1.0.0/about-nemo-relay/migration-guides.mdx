@@ -22,6 +22,54 @@ references during the upgrade. Follow the
 [response-cache migration steps](#move-the-response-cache-to-its-plugin-for-nemo-relay-100)
 before upgrading a deployment that requires caching.
 
+## Review CLI Configuration Priority
+
+**What changed.** This is a breaking change. In earlier releases, environment
+variables and CLI flags could replace settings from the system file. Settings
+written directly in the system file now take priority. This rule applies to
+provider URLs, credentials, gateway limits, logging, and diagnostics. Presets
+still supply defaults, even when the system file defines them.
+
+System credentials require their provider URL directly in the system file.
+Relay rejects a system credential without that URL. A user file or preset
+cannot supply the missing URL. Environment variables and CLI flags cannot
+change that URL or clear those credentials.
+Relay ignores an environment authorization header or fallback API key when its
+paired environment URL differs from the URL Relay uses.
+
+A separate logging file replaces user logging settings. It no longer replaces
+settings written directly in the system file. Relay keeps system log sinks.
+
+**How to migrate.** Review launch scripts and service environment variables.
+Find settings that were meant to replace values from the system file. If users
+need to change those settings, ask the administrator to move the values to a
+user file or a preset. Keep required settings directly in the system file.
+Remove environment variables and flags that no longer apply.
+
+An incomplete system credential pair blocks normal startup, even when the
+launch uses the other provider. Ask the administrator to add the matching URL
+or remove the credentials from the system file. A user file, environment
+variable, or CLI flag cannot repair the pair.
+
+Keep each provider URL and its credentials together. For system credentials,
+write both directly in the system file. If an environment URL is
+blocked by system settings, remove that URL override. Only supply environment
+credentials that belong to the URL Relay uses.
+
+**Validate.** Run the following command with the same environment, top-level
+flags, and `--config` path that your service uses:
+
+```bash
+nemo-relay config show --origin
+```
+
+Check the source of each provider URL, credential, gateway limit, logging
+setting, and diagnostic setting. Credential values and URL paths appear as
+`<redacted>`. Check the source file locally to confirm the full provider URL.
+The command doesn't start a gateway or run credential helpers. Restart the
+service and confirm that it uses the expected destinations and log files.
+Refer to [Inspect Effective Settings](/nemo-relay-cli/configuration#inspect-effective-settings).
+
 ## Update Packages and Rust Imports
 
 **What changed.** The `nemo-relay` crate now exposes the public Rust SDK
@@ -158,8 +206,8 @@ For Go, make these updates before you rebuild.
 library. Run `go test ./...` in affected Go projects. Exercise regular
 completion, cancellation, and early stream close. Confirm that cleanup
 runs and errors reach the caller. Refer to the
-[C header](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0-rc.4/crates/ffi/nemo_relay.h)
-and [Go binding guide](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0-rc.4/go/nemo_relay/README.md).
+[C header](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0-rc.5/crates/ffi/nemo_relay.h)
+and [Go binding guide](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0-rc.5/go/nemo_relay/README.md).
 
 ## Rebuild Native Plugins
 

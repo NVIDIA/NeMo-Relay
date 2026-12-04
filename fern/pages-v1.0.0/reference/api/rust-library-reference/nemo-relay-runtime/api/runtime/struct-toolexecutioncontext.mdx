@@ -22,53 +22,95 @@ The context carries the tool name, the argument payload entering this intercept,
 
 ### `impl ToolExecutionContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+impl ToolExecutionContext
+```
+
+Referenced types: [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(tool_name: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;, args: <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>) -&gt; <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+pub fn new(tool_name: impl Into<String>, args: Value) -> ToolExecutionContext
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 Construct a context for a tool name and argument payload.
 
 #### `with_tool_call_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_tool_call_id(\n    self,\n    tool_call_id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+pub fn with_tool_call_id(
+    self,
+    tool_call_id: Option<String>,
+) -> ToolExecutionContext
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 Attach the provider-issued tool-call correlation identifier.
 
 #### `with_execution_context`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_execution_context(\n    self,\n    execution_context: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../tool/struct-applicationexecutioncontext\">ApplicationExecutionContext</a>&gt;,\n) -&gt; <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+pub fn with_execution_context(
+    self,
+    execution_context: Option<ApplicationExecutionContext>,
+) -> ToolExecutionContext
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-applicationexecutioncontext), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 Attach invocation-local application context, separate from tool arguments. Managed execution validates the Relay envelope and resource limits at admission. Application-specific keys and policy belong under its `data` field.
 
 #### `execution_context`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn execution_context(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../tool/struct-applicationexecutioncontext\">ApplicationExecutionContext</a>&gt;"}} /></pre>
+```rust
+pub fn execution_context(&self) -> Option<&ApplicationExecutionContext>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-applicationexecutioncontext)
 
 Inspect the caller-supplied context. Relay assigns no authorization meaning. It is not emitted in lifecycle events or inherited by nested calls.
 
 #### `tool_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn tool_name(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub fn tool_name(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the tool name associated with the execution.
 
 #### `args`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn args(&amp;self) -&gt; &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>"}} /></pre>
+```rust
+pub fn args(&self) -> &Value
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Return the JSON argument payload entering this intercept.
 
 #### `into_args`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn into_args(self) -&gt; <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>"}} /></pre>
+```rust
+pub fn into_args(self) -> Value
+```
+
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 Consume the context and return its JSON argument payload.
 
 #### `tool_call_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn tool_call_id(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+pub fn tool_call_id(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the provider-issued tool-call correlation identifier, when the managed tool call recorded one.
 
@@ -76,28 +118,56 @@ Return the provider-issued tool-call correlation identifier, when the managed to
 
 ### `impl Clone for ToolExecutionContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+impl Clone for ToolExecutionContext
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+fn clone(&self) -> ToolExecutionContext
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ToolExecutionContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+impl Debug for ToolExecutionContext
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, formatter: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, formatter: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for ToolExecutionContext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+impl Default for ToolExecutionContext
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-toolexecutioncontext\">ToolExecutionContext</a>"}} /></pre>
+```rust
+fn default() -> ToolExecutionContext
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)

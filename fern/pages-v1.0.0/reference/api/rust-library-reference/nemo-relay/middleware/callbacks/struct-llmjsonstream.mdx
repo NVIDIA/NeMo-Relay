@@ -22,35 +22,59 @@ In addition to ordinary stream polling, managed streams provide an explicit asyn
 
 ### `impl LlmJsonStream`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../struct-llmjsonstream\">LlmJsonStream</a>"}} /></pre>
+```rust
+impl LlmJsonStream
+```
+
+Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new&lt;S&gt;(stream: S) -&gt; <a href=\"../struct-llmjsonstream\">LlmJsonStream</a>where\n    S: Stream&lt;Item = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../../enum-flowerror\">FlowError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,"}} /></pre>
+```rust
+pub fn new<S>(stream: S) -> LlmJsonStreamwhere
+    S: Stream<Item = Result<Value, FlowError>> + Send + 'static,
+```
+
+Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Wrap a stream whose producer has no asynchronous teardown work.
 
 #### `from_closeable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn from_closeable&lt;S&gt;(stream: S) -&gt; <a href=\"../struct-llmjsonstream\">LlmJsonStream</a>where\n    S: <a href=\"../trait-llmstreaminner\">LlmStreamInner</a> + 'static,"}} /></pre>
+```rust
+pub fn from_closeable<S>(stream: S) -> LlmJsonStreamwhere
+    S: LlmStreamInner + 'static,
+```
+
+Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [LlmStreamInner](/reference/api/rust-library-reference/nemo-relay/middleware/trait-llmstreaminner)
 
 Wrap a stream that implements explicit asynchronous teardown.
 
 #### `close`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn close(&amp;mut self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+pub async fn close(&mut self) -> Result<(), FlowError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Stop the producer and wait for its cleanup to complete.
 
 #### `close_outcome`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn close_outcome(&amp;mut self) -&gt; <a href=\"../struct-llmstreamcloseoutcome\">LlmStreamCloseOutcome</a>"}} /></pre>
+```rust
+pub async fn close_outcome(&mut self) -> LlmStreamCloseOutcome
+```
+
+Referenced types: [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmstreamcloseoutcome)
 
 Close the stream and return cleanup and finalizer results apart.
 
 #### `cancel`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn cancel(&amp;mut self)"}} /></pre>
+```rust
+pub fn cancel(&mut self)
+```
 
 Record that the consumer stopped reading before the stream ended.
 
@@ -58,16 +82,35 @@ Record that the consumer stopped reading before the stream ended.
 
 ### `impl Stream for LlmJsonStream`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl Stream for <a href=\"../struct-llmjsonstream\">LlmJsonStream</a>"}} /></pre>
+```rust
+impl Stream for LlmJsonStream
+```
+
+Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream)
 
 #### `Item`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type Item = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>, <a href=\"../../enum-flowerror\">FlowError</a>&gt;"}} /></pre>
+```rust
+type Item = Result<Value, FlowError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 #### `poll_next`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn poll_next(\n    self: <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;&amp;mut <a href=\"../struct-llmjsonstream\">LlmJsonStream</a>&gt;,\n    cx: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/task/wake/struct.Context.html\">Context</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/task/poll/enum.Poll.html\">Poll</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&lt;<a href=\"../struct-llmjsonstream\">LlmJsonStream</a> as Stream&gt;::Item&gt;&gt;"}} /></pre>
+```rust
+fn poll_next(
+    self: Pin<&mut LlmJsonStream>,
+    cx: &mut Context<'_>,
+) -> Poll<Option<<LlmJsonStream as Stream>::Item>>
+```
+
+Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [Context](https://doc.rust-lang.org/1.96.1/core/task/wake/struct.Context.html), [Poll](https://doc.rust-lang.org/1.96.1/core/task/poll/enum.Poll.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 #### `size_hint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn size_hint(&amp;self) -&gt; (<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>&gt;)"}} /></pre>
+```rust
+fn size_hint(&self) -> (usize, Option<usize>)
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)

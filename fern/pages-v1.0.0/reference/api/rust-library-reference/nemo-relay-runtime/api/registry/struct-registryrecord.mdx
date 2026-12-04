@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct RegistryRecord&lt;T&gt; &#123;\n    pub name: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>,\n    pub payload: T,\n&#125;"}} /></pre>
+```rust
+pub struct RegistryRecord<T> {
+    pub name: String,
+    pub priority: i32,
+    pub payload: T,
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 
 A priority-ordered registration record.
 
@@ -34,11 +42,19 @@ The caller-provided registry payload.
 
 ### `impl<T> RegistryRecord<T>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T&gt; <a href=\"struct-registryrecord\">RegistryRecord</a>&lt;T&gt;"}} /></pre>
+```rust
+impl<T> RegistryRecord<T>
+```
+
+Referenced types: [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(name: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;, priority: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>, payload: T) -&gt; Self"}} /></pre>
+```rust
+pub fn new(name: impl Into<String>, priority: i32, payload: T) -> Self
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 
 Create a new priority-ordered registry record.
 
@@ -46,24 +62,48 @@ Create a new priority-ordered registry record.
 
 ### `impl<T: Clone> Clone for RegistryRecord<T>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T: <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a>&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-registryrecord\">RegistryRecord</a>&lt;T&gt;"}} /></pre>
+```rust
+impl<T: Clone> Clone for RegistryRecord<T>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-registryrecord\">RegistryRecord</a>&lt;T&gt;"}} /></pre>
+```rust
+fn clone(&self) -> RegistryRecord<T>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<T> RegistryEntry for RegistryRecord<T>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;T&gt; <a href=\"../../registry/trait-registryentry\">RegistryEntry</a> for <a href=\"struct-registryrecord\">RegistryRecord</a>&lt;T&gt;"}} /></pre>
+```rust
+impl<T> RegistryEntry for RegistryRecord<T>
+```
+
+Referenced types: [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [RegistryRecord](/reference/api/rust-library-reference/nemo-relay-runtime/api/registry/struct-registryrecord)
 
 #### `name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../registry/trait-registryentry\">name</a>(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn name(&self) -> &str
+```
+
+Referenced types: [name](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `priority`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../registry/trait-registryentry\">priority</a>(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>"}} /></pre>
+```rust
+fn priority(&self) -> i32
+```
+
+Referenced types: [priority](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)

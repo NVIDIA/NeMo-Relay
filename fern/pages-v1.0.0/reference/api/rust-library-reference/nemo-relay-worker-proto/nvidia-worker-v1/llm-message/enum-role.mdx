@@ -11,7 +11,21 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum Role &#123;\n    System(<a href=\"../struct-namedmessage\">NamedMessage</a>),\n    User(<a href=\"../struct-namedmessage\">NamedMessage</a>),\n    Developer(<a href=\"../struct-namedmessage\">NamedMessage</a>),\n    Assistant(<a href=\"../struct-assistantmessage\">AssistantMessage</a>),\n    Tool(<a href=\"../struct-toolmessage\">ToolMessage</a>),\n    Function(<a href=\"../struct-functionmessage\">FunctionMessage</a>),\n    ToolCall(<a href=\"../struct-toolcallitem\">ToolCallItem</a>),\n    ToolResult(<a href=\"../struct-toolresultitem\">ToolResultItem</a>),\n    ProviderNative(<a href=\"../struct-providernativecomponent\">ProviderNativeComponent</a>),\n&#125;"}} /></pre>
+```rust
+pub enum Role {
+    System(NamedMessage),
+    User(NamedMessage),
+    Developer(NamedMessage),
+    Assistant(AssistantMessage),
+    Tool(ToolMessage),
+    Function(FunctionMessage),
+    ToolCall(ToolCallItem),
+    ToolResult(ToolResultItem),
+    ProviderNative(ProviderNativeComponent),
+}
+```
+
+Referenced types: [NamedMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-namedmessage), [AssistantMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-assistantmessage), [ToolMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolmessage), [FunctionMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functionmessage), [ToolCallItem](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolcallitem), [ToolResultItem](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolresultitem), [ProviderNativeComponent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-providernativecomponent)
 
 Exactly one recognized alternative is required when this message is present.
 
@@ -19,55 +33,91 @@ Exactly one recognized alternative is required when this message is present.
 
 ### `System(NamedMessage)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "System(<a href=\"../struct-namedmessage\">NamedMessage</a>)"}} /></pre>
+```rust
+System(NamedMessage)
+```
+
+Referenced types: [NamedMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-namedmessage)
 
 System instruction message with required content.
 
 ### `User(NamedMessage)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "User(<a href=\"../struct-namedmessage\">NamedMessage</a>)"}} /></pre>
+```rust
+User(NamedMessage)
+```
+
+Referenced types: [NamedMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-namedmessage)
 
 User input message with required content.
 
 ### `Developer(NamedMessage)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Developer(<a href=\"../struct-namedmessage\">NamedMessage</a>)"}} /></pre>
+```rust
+Developer(NamedMessage)
+```
+
+Referenced types: [NamedMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-namedmessage)
 
 Developer instruction message with required content.
 
 ### `Assistant(AssistantMessage)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Assistant(<a href=\"../struct-assistantmessage\">AssistantMessage</a>)"}} /></pre>
+```rust
+Assistant(AssistantMessage)
+```
+
+Referenced types: [AssistantMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-assistantmessage)
 
 Assistant output with independently optional content and tool calls.
 
 ### `Tool(ToolMessage)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Tool(<a href=\"../struct-toolmessage\">ToolMessage</a>)"}} /></pre>
+```rust
+Tool(ToolMessage)
+```
+
+Referenced types: [ToolMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolmessage)
 
 Tool result correlated to a provider-issued call identity.
 
 ### `Function(FunctionMessage)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Function(<a href=\"../struct-functionmessage\">FunctionMessage</a>)"}} /></pre>
+```rust
+Function(FunctionMessage)
+```
+
+Referenced types: [FunctionMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functionmessage)
 
 Legacy function-result message with nullable text content.
 
 ### `ToolCall(ToolCallItem)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolCall(<a href=\"../struct-toolcallitem\">ToolCallItem</a>)"}} /></pre>
+```rust
+ToolCall(ToolCallItem)
+```
+
+Referenced types: [ToolCallItem](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolcallitem)
 
 Portable top-level tool-call item, including parsed arguments.
 
 ### `ToolResult(ToolResultItem)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ToolResult(<a href=\"../struct-toolresultitem\">ToolResultItem</a>)"}} /></pre>
+```rust
+ToolResult(ToolResultItem)
+```
+
+Referenced types: [ToolResultItem](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolresultitem)
 
 Portable top-level tool-result item, including its open result payload.
 
 ### `ProviderNative(ProviderNativeComponent)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "ProviderNative(<a href=\"../struct-providernativecomponent\">ProviderNativeComponent</a>)"}} /></pre>
+```rust
+ProviderNative(ProviderNativeComponent)
+```
+
+Referenced types: [ProviderNativeComponent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-providernativecomponent)
 
 Provider-owned component preserved with its provider, native discriminator, and JSON value.
 
@@ -75,23 +125,43 @@ Provider-owned component preserved with its provider, native discriminator, and 
 
 ### `impl Role`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-role\">Role</a>"}} /></pre>
+```rust
+impl Role
+```
+
+Referenced types: [Role](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_message/enum-role)
 
 #### `encode`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encode(&amp;self, buf: &amp;mut impl BufMut)"}} /></pre>
+```rust
+pub fn encode(&self, buf: &mut impl BufMut)
+```
 
 Encodes the message to a buffer.
 
 #### `merge`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn merge(\n    field: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"enum-role\">Role</a>&gt;,\n    tag: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n    wire_type: WireType,\n    buf: &amp;mut impl Buf,\n    ctx: DecodeContext,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html\">DecodeError</a>&gt;"}} /></pre>
+```rust
+pub fn merge(
+    field: &mut Option<Role>,
+    tag: u32,
+    wire_type: WireType,
+    buf: &mut impl Buf,
+    ctx: DecodeContext,
+) -> Result<(), DecodeError>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Role](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_message/enum-role), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
 
 Decodes an instance of the message from a buffer, and merges it into self.
 
 #### `encoded_len`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn encoded_len(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>"}} /></pre>
+```rust
+pub fn encoded_len(&self) -> usize
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
 
 Returns the encoded length of the message without a length delimiter.
 
@@ -99,36 +169,72 @@ Returns the encoded length of the message without a length delimiter.
 
 ### `impl Clone for Role`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-role\">Role</a>"}} /></pre>
+```rust
+impl Clone for Role
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Role](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_message/enum-role)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-role\">Role</a>"}} /></pre>
+```rust
+fn clone(&self) -> Role
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Role](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_message/enum-role)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Role`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-role\">Role</a>"}} /></pre>
+```rust
+impl Debug for Role
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Role](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_message/enum-role)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for Role`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-role\">Role</a>"}} /></pre>
+```rust
+impl PartialEq for Role
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Role](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_message/enum-role)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-role\">Role</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &Role) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Role](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_message/enum-role), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for Role`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-role\">Role</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for Role
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Role](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_message/enum-role)

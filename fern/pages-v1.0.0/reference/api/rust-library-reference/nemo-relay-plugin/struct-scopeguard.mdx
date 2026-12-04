@@ -18,21 +18,46 @@ pub struct ScopeGuard<'a> { /* private fields */ }
 
 ### `impl<'a> ScopeGuard<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"struct-scopeguard\">ScopeGuard</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> ScopeGuard<'a>
+```
+
+Referenced types: [ScopeGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeguard)
 
 #### `handle`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn handle(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"struct-scopehandle\">ScopeHandle</a>&lt;'a&gt;&gt;"}} /></pre>
+```rust
+pub fn handle(&self) -> Option<&ScopeHandle<'a>>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopehandle)
 
 #### `close`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn close(\n    &amp;mut self,\n    output: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"type-json\">Json</a>&gt;,\n    metadata: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"type-json\">Json</a>&gt;,\n) -&gt; Result&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn close(
+    &mut self,
+    output: Option<&Json>,
+    metadata: Option<&Json>,
+) -> Result<()>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Close this scope and retain its handle when the host reports a cleanup failure.
 
 #### `close_at`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn close_at(\n    &amp;mut self,\n    output: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"type-json\">Json</a>&gt;,\n    metadata: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"type-json\">Json</a>&gt;,\n    ended_at: <a href=\"https://doc.rust-lang.org/1.96.1/std/time/struct.SystemTime.html\">SystemTime</a>,\n) -&gt; Result&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn close_at(
+    &mut self,
+    output: Option<&Json>,
+    metadata: Option<&Json>,
+    ended_at: SystemTime,
+) -> Result<()>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [SystemTime](https://doc.rust-lang.org/1.96.1/std/time/struct.SystemTime.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Pop this scope at an explicit timestamp and release its handle only after successful cleanup.
 
@@ -40,8 +65,16 @@ Pop this scope at an explicit timestamp and release its handle only after succes
 
 ### `impl Drop for ScopeGuard<'_>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html\">Drop</a> for <a href=\"struct-scopeguard\">ScopeGuard</a>&lt;'_&gt;"}} /></pre>
+```rust
+impl Drop for ScopeGuard<'_>
+```
+
+Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [ScopeGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeguard)
 
 #### `drop`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop\">drop</a>(&amp;mut self)"}} /></pre>
+```rust
+fn drop(&mut self)
+```
+
+Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)

@@ -20,17 +20,32 @@ Component-scoped authoring handle; code IDs are one-based registration positions
 
 ### `impl DiagnosticComponent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-diagnosticcomponent\">DiagnosticComponent</a>"}} /></pre>
+```rust
+impl DiagnosticComponent
+```
+
+Referenced types: [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcomponent)
 
 #### `try_record_lazy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn try_record_lazy(\n    &amp;self,\n    make: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"struct-diagnosticobservation\">DiagnosticObservation</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"enum-diagnosticdeliveryerror\">DiagnosticDeliveryError</a>&gt;"}} /></pre>
+```rust
+pub fn try_record_lazy(
+    &self,
+    make: impl FnOnce() -> DiagnosticObservation,
+) -> Result<(), DiagnosticDeliveryError>
+```
+
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [DiagnosticObservation](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticobservation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
 
 Enqueue a distinct internal sub-operation. Callback completion remains host-owned. Disabled or full facades skip the factory; encoding freezes caller-owned data.
 
 #### `close`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn close(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"enum-diagnosticdeliveryerror\">DiagnosticDeliveryError</a>&gt;"}} /></pre>
+```rust
+pub async fn close(&self) -> Result<(), DiagnosticDeliveryError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
 
 Close registration through the same ordered receipt boundary.
 
@@ -38,12 +53,24 @@ Close registration through the same ordered receipt boundary.
 
 ### `impl Clone for DiagnosticComponent`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-diagnosticcomponent\">DiagnosticComponent</a>"}} /></pre>
+```rust
+impl Clone for DiagnosticComponent
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcomponent)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-diagnosticcomponent\">DiagnosticComponent</a>"}} /></pre>
+```rust
+fn clone(&self) -> DiagnosticComponent
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcomponent)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

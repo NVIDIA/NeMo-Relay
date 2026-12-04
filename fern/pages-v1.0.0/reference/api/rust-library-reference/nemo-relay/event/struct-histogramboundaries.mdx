@@ -20,11 +20,19 @@ Explicit histogram bucket boundaries that are finite and strictly increasing.
 
 ### `impl HistogramBoundaries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-histogramboundaries\">HistogramBoundaries</a>"}} /></pre>
+```rust
+impl HistogramBoundaries
+```
+
+Referenced types: [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries)
 
 #### `values`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn values(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>&gt;"}} /></pre>
+```rust
+pub fn values(&self) -> Vec<f64>
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
 
 Return the validated boundaries as floating-point values.
 
@@ -32,48 +40,98 @@ Return the validated boundaries as floating-point values.
 
 ### `impl Clone for HistogramBoundaries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-histogramboundaries\">HistogramBoundaries</a>"}} /></pre>
+```rust
+impl Clone for HistogramBoundaries
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-histogramboundaries\">HistogramBoundaries</a>"}} /></pre>
+```rust
+fn clone(&self) -> HistogramBoundaries
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for HistogramBoundaries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-histogramboundaries\">HistogramBoundaries</a>"}} /></pre>
+```rust
+impl Debug for HistogramBoundaries
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl PartialEq for HistogramBoundaries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-histogramboundaries\">HistogramBoundaries</a>"}} /></pre>
+```rust
+impl PartialEq for HistogramBoundaries
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-histogramboundaries\">HistogramBoundaries</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &HistogramBoundaries) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl TryFrom<Vec<f64>> for HistogramBoundaries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html\">TryFrom</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>&gt;&gt; for <a href=\"struct-histogramboundaries\">HistogramBoundaries</a>"}} /></pre>
+```rust
+impl TryFrom<Vec<f64>> for HistogramBoundaries
+```
+
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries)
 
 #### `Error`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "type <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a> = <a href=\"struct-metricvalidationerror\">MetricValidationError</a>"}} /></pre>
+```rust
+type Error = MetricValidationError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error), [MetricValidationError](/reference/api/rust-library-reference/nemo-relay/event/struct-metricvalidationerror)
 
 #### `try_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from\">try_from</a>(\n    boundaries: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-histogramboundaries\">HistogramBoundaries</a>, &lt;<a href=\"struct-histogramboundaries\">HistogramBoundaries</a> as <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html\">TryFrom</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.f64.html\">f64</a>&gt;&gt;&gt;::<a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error\">Error</a>&gt;"}} /></pre>
+```rust
+fn try_from(
+    boundaries: Vec<f64>,
+) -> Result<HistogramBoundaries, <HistogramBoundaries as TryFrom<Vec<f64>>>::Error>
+```
+
+Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries), [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for HistogramBoundaries`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-histogramboundaries\">HistogramBoundaries</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for HistogramBoundaries
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [HistogramBoundaries](/reference/api/rust-library-reference/nemo-relay/event/struct-histogramboundaries)

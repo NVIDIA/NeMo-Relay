@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum LlmFinalizer &#123;\n    Sync(<a href=\"type-llmfinalizerfn\">LlmFinalizerFn</a>),\n    Fallible(<a href=\"type-llmfalliblefinalizerfn\">LlmFallibleFinalizerFn</a>),\n    Async(<a href=\"type-llmasyncfinalizerfn\">LlmAsyncFinalizerFn</a>),\n&#125;"}} /></pre>
+```rust
+pub enum LlmFinalizer {
+    Sync(LlmFinalizerFn),
+    Fallible(LlmFallibleFinalizerFn),
+    Async(LlmAsyncFinalizerFn),
+}
+```
+
+Referenced types: [LlmFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn), [LlmFallibleFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfalliblefinalizerfn), [LlmAsyncFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmasyncfinalizerfn)
 
 Finalizer used to synthesize the aggregate streaming response payload.
 
@@ -20,19 +28,31 @@ A failed finalizer yields a `null` aggregate with no `data` fallback and marks t
 
 ### `Sync(LlmFinalizerFn)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Sync(<a href=\"type-llmfinalizerfn\">LlmFinalizerFn</a>)"}} /></pre>
+```rust
+Sync(LlmFinalizerFn)
+```
+
+Referenced types: [LlmFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn)
 
 Returns the aggregate directly.
 
 ### `Fallible(LlmFallibleFinalizerFn)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Fallible(<a href=\"type-llmfalliblefinalizerfn\">LlmFallibleFinalizerFn</a>)"}} /></pre>
+```rust
+Fallible(LlmFallibleFinalizerFn)
+```
+
+Referenced types: [LlmFallibleFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfalliblefinalizerfn)
 
 Returns the aggregate or a failure.
 
 ### `Async(LlmAsyncFinalizerFn)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Async(<a href=\"type-llmasyncfinalizerfn\">LlmAsyncFinalizerFn</a>)"}} /></pre>
+```rust
+Async(LlmAsyncFinalizerFn)
+```
+
+Referenced types: [LlmAsyncFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmasyncfinalizerfn)
 
 Awaited before the END publication, so a flush inside it does not wait on this stream or other unfinished terminal publications.
 
@@ -40,11 +60,21 @@ Awaited before the END publication, so a flush inside it does not wait on this s
 
 ### `impl LlmFinalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-llmfinalizer\">LlmFinalizer</a>"}} /></pre>
+```rust
+impl LlmFinalizer
+```
+
+Referenced types: [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/enum-llmfinalizer)
 
 #### `new_async`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new_async&lt;F, Fut&gt;(finalizer: F) -&gt; Selfwhere\n    F: <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; Fut + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,\n    Fut: <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"../../../error/type-result\">Result</a>&lt;<a href=\"../../../type-json\">Json</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,"}} /></pre>
+```rust
+pub fn new_async<F, Fut>(finalizer: F) -> Selfwhere
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<Json>> + Send + 'static,
+```
+
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Wrap a future-returning closure as an asynchronous finalizer.
 
@@ -52,8 +82,17 @@ Wrap a future-returning closure as an asynchronous finalizer.
 
 ### `impl<F> From<F> for LlmFinalizerwhere F: FnOnce() -> Json + Send + 'static,`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;F&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;F&gt; for <a href=\"enum-llmfinalizer\">LlmFinalizer</a>where\n    F: <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"../../../type-json\">Json</a> + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'static,"}} /></pre>
+```rust
+impl<F> From<F> for LlmFinalizerwhere
+    F: FnOnce() -> Json + Send + 'static,
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/enum-llmfinalizer), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(finalizer: F) -&gt; Self"}} /></pre>
+```rust
+fn from(finalizer: F) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from)

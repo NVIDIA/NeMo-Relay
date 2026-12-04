@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum DiagnosticDetailRef&lt;'a&gt; &#123;\n    None,\n    Text(&amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>),\n    Display(&amp;'a dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a>),\n&#125;"}} /></pre>
+```rust
+pub enum DiagnosticDetailRef<'a> {
+    None,
+    Text(&'a str),
+    Display(&'a dyn Display),
+}
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html)
 
 Borrowed producer-approved detail. A Display source is formatted into capped storage only when the enabled recorder invokes its lazy observation factory.
 
@@ -18,19 +26,29 @@ Borrowed producer-approved detail. A Display source is formatted into capped sto
 
 ### `None`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "None"}} /></pre>
+```rust
+None
+```
 
 Supply no optional text evidence.
 
 ### `Text(&'a str)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Text(&amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>)"}} /></pre>
+```rust
+Text(&'a str)
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Borrow restricted text for a capped copy; bounding does not redact secrets.
 
 ### `Display(&'a dyn Display)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Display(&amp;'a dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html\">Display</a>)"}} /></pre>
+```rust
+Display(&'a dyn Display)
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html)
 
 Format into capped scratch only when enabled; retain no source value.
 
@@ -38,32 +56,64 @@ Format into capped scratch only when enabled; retain no source value.
 
 ### `impl<'a> Clone for DiagnosticDetailRef<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Clone for DiagnosticDetailRef<'a>
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'a&gt;"}} /></pre>
+```rust
+fn clone(&self) -> DiagnosticDetailRef<'a>
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticDetailRef<'_>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'_&gt;"}} /></pre>
+```rust
+impl Debug for DiagnosticDetailRef<'_>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl<'a> From<&'a str> for DiagnosticDetailRef<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;&amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt; for <a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> From<&'a str> for DiagnosticDetailRef<'a>
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(value: &amp;'a <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(value: &'a str) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 ### `impl<'a> Copy for DiagnosticDetailRef<'a>`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'a&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-diagnosticdetailref\">DiagnosticDetailRef</a>&lt;'a&gt;"}} /></pre>
+```rust
+impl<'a> Copy for DiagnosticDetailRef<'a>
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref)

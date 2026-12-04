@@ -11,7 +11,32 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct OpenTelemetryMetricConfig &#123;Show 20 fields\n    pub endpoint: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub headers: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub header_env: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub header_file: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub tls: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../struct-opentelemetrytlsconfig\">OpenTelemetryTlsConfig</a>&gt;,\n    pub plaintext: PlaintextPolicy,\n    pub resource_attributes: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub service_name: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub promote_resource_metadata_prefixes: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub service_namespace: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub service_version: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub instrumentation_scope: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    pub timeout: <a href=\"https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html\">Duration</a>,\n    pub transport: <a href=\"../otel/enum-otlptransport\">OtlpTransport</a>,\n    pub export_interval: <a href=\"https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html\">Duration</a>,\n    pub temporality: <a href=\"enum-metrictemporality\">MetricTemporality</a>,\n    pub max_instruments: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n    pub cardinality_limit: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n    pub diagnostic_field: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub automatic: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n&#125;"}} /></pre>
+```rust
+pub struct OpenTelemetryMetricConfig {Show 20 fields
+    pub endpoint: String,
+    pub headers: HashMap<String, String>,
+    pub header_env: HashMap<String, String>,
+    pub header_file: HashMap<String, String>,
+    pub tls: Option<OpenTelemetryTlsConfig>,
+    pub plaintext: PlaintextPolicy,
+    pub resource_attributes: HashMap<String, String>,
+    pub service_name: Option<String>,
+    pub promote_resource_metadata_prefixes: Vec<String>,
+    pub service_namespace: Option<String>,
+    pub service_version: Option<String>,
+    pub instrumentation_scope: String,
+    pub timeout: Duration,
+    pub transport: OtlpTransport,
+    pub export_interval: Duration,
+    pub temporality: MetricTemporality,
+    pub max_instruments: usize,
+    pub cardinality_limit: usize,
+    pub diagnostic_field: Option<String>,
+    pub automatic: bool,
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [HashMap](https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [OpenTelemetryTlsConfig](/reference/api/rust-library-reference/nemo-relay/exporter/struct-opentelemetrytlsconfig), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport), [MetricTemporality](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/enum-metrictemporality), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Configuration for an OTLP metric subscriber.
 
@@ -61,101 +86,216 @@ Configuration for an OTLP metric subscriber.
 
 ### `impl OpenTelemetryMetricConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+impl OpenTelemetryMetricConfig
+```
+
+Referenced types: [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 #### `with_transport`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_transport(\n    self,\n    transport: <a href=\"../otel/enum-otlptransport\">OtlpTransport</a>,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_transport(
+    self,
+    transport: OtlpTransport,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [OtlpTransport](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlptransport), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Select the OTLP transport.
 
 #### `with_header`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_header(\n    self,\n    key: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    value: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_header(
+    self,
+    key: impl Into<String>,
+    value: impl Into<String>,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Add an exporter header or gRPC metadata entry.
 
 #### `with_header_env`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_header_env(\n    self,\n    key: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    variable: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_header_env(
+    self,
+    key: impl Into<String>,
+    variable: impl Into<String>,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Map an exporter header name to the environment variable supplying its value.
 
 #### `with_allow_insecure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_allow_insecure(\n    self,\n    allow_insecure: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_allow_insecure(
+    self,
+    allow_insecure: bool,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Allows plain HTTP to any host; data and configured headers travel unencrypted.
 
 #### `with_tls`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_tls(self, tls: <a href=\"../struct-opentelemetrytlsconfig\">OpenTelemetryTlsConfig</a>) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_tls(self, tls: OpenTelemetryTlsConfig) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [OpenTelemetryTlsConfig](/reference/api/rust-library-reference/nemo-relay/exporter/struct-opentelemetrytlsconfig), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Sets the certificate and private key file paths for this endpoint.
 
 #### `with_resource_attribute`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_resource_attribute(\n    self,\n    key: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    value: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_resource_attribute(
+    self,
+    key: impl Into<String>,
+    value: impl Into<String>,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Add an OpenTelemetry resource attribute.
 
 #### `with_promote_resource_metadata_prefixes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_promote_resource_metadata_prefixes&lt;I, S&gt;(\n    self,\n    prefixes: I,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>where\n    I: <a href=\"https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html\">IntoIterator</a>&lt;Item = S&gt;,\n    S: <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,"}} /></pre>
+```rust
+pub fn with_promote_resource_metadata_prefixes<I, S>(
+    self,
+    prefixes: I,
+) -> OpenTelemetryMetricConfigwhere
+    I: IntoIterator<Item = S>,
+    S: Into<String>,
+```
+
+Referenced types: [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Promote matching root-scope Event metadata to OTLP resource attributes.
 
 #### `with_service_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_service_name(\n    self,\n    service_name: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_service_name(
+    self,
+    service_name: impl Into<String>,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the `service.name` resource attribute.
 
 #### `with_service_namespace`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_service_namespace(\n    self,\n    namespace: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_service_namespace(
+    self,
+    namespace: impl Into<String>,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the optional `service.namespace` resource attribute.
 
 #### `with_service_version`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_service_version(\n    self,\n    version: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_service_version(
+    self,
+    version: impl Into<String>,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the optional `service.version` resource attribute.
 
 #### `with_instrumentation_scope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_instrumentation_scope(\n    self,\n    scope: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html\">Into</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_instrumentation_scope(
+    self,
+    scope: impl Into<String>,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the instrumentation scope name.
 
 #### `with_timeout`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_timeout(self, timeout: <a href=\"https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html\">Duration</a>) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_timeout(self, timeout: Duration) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the OTLP request timeout.
 
 #### `with_export_interval`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_export_interval(\n    self,\n    interval: <a href=\"https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html\">Duration</a>,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_export_interval(
+    self,
+    interval: Duration,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the interval between metric collections.
 
 #### `with_temporality`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_temporality(\n    self,\n    temporality: <a href=\"enum-metrictemporality\">MetricTemporality</a>,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_temporality(
+    self,
+    temporality: MetricTemporality,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [MetricTemporality](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/enum-metrictemporality), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the preferred aggregation temporality.
 
 #### `with_max_instruments`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_max_instruments(\n    self,\n    max_instruments: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_max_instruments(
+    self,
+    max_instruments: usize,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the maximum number of distinct instrument names retained by this endpoint.
 
 #### `with_cardinality_limit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_cardinality_limit(\n    self,\n    cardinality_limit: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.usize.html\">usize</a>,\n) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+pub fn with_cardinality_limit(
+    self,
+    cardinality_limit: usize,
+) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 Set the SDK series cardinality limit per instrument.
 
@@ -163,20 +303,40 @@ Set the SDK series cardinality limit per instrument.
 
 ### `impl Clone for OpenTelemetryMetricConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+impl Clone for OpenTelemetryMetricConfig
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+fn clone(&self) -> OpenTelemetryMetricConfig
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for OpenTelemetryMetricConfig`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-opentelemetrymetricconfig\">OpenTelemetryMetricConfig</a>"}} /></pre>
+```rust
+impl Debug for OpenTelemetryMetricConfig
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OpenTelemetryMetricConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel_metrics/struct-opentelemetrymetricconfig)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)

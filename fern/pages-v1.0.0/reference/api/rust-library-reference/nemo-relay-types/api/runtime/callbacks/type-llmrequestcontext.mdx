@@ -10,7 +10,11 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub type LlmRequestContext = <a href=\"struct-llmsanitizerequestcontext\">LlmSanitizeRequestContext</a>;"}} /></pre>
+```rust
+pub type LlmRequestContext = LlmSanitizeRequestContext;
+```
+
+Referenced types: [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmsanitizerequestcontext)
 
 Request codec context exposed to an LLM execution intercept.
 
@@ -18,7 +22,14 @@ This is the same context passed to request sanitizers. The alias keeps the execu
 
 ## Aliased Type
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct LlmRequestContext &#123;\n    pub annotation_refresh: <a href=\"struct-annotationrefresh\">AnnotationRefresh</a>,\n    /* private fields */\n&#125;"}} /></pre>
+```rust
+pub struct LlmRequestContext {
+    pub annotation_refresh: AnnotationRefresh,
+    /* private fields */
+}
+```
+
+Referenced types: [AnnotationRefresh](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-annotationrefresh)
 
 ## Fields
 

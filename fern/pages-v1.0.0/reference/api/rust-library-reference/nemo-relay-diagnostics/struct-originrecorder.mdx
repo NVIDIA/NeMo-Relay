@@ -22,17 +22,35 @@ A refresh never invalidates this recorder. Observations update lifetime and curr
 
 ### `impl OriginRecorder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-originrecorder\">OriginRecorder</a>"}} /></pre>
+```rust
+impl OriginRecorder
+```
+
+Referenced types: [OriginRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-originrecorder)
 
 #### `record_lazy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn record_lazy&lt;'a&gt;(\n    &amp;self,\n    make: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-recordoutcome\">RecordOutcome</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn record_lazy<'a>(
+    &self,
+    make: impl FnOnce() -> Observation<'a>,
+) -> Result<RecordOutcome, DiagnosticError>
+```
+
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Record one completion with its captured origin and optional projections. The synchronous factory is skipped while collection is disabled.
 
 #### `record_without_projection_lazy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn record_without_projection_lazy&lt;'a&gt;(\n    &amp;self,\n    make: impl <a href=\"https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html\">FnOnce</a>() -&gt; <a href=\"struct-observation\">Observation</a>&lt;'a&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-recordoutcome\">RecordOutcome</a>, <a href=\"enum-diagnosticerror\">DiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn record_without_projection_lazy<'a>(
+    &self,
+    make: impl FnOnce() -> Observation<'a>,
+) -> Result<RecordOutcome, DiagnosticError>
+```
+
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Record with captured origin while bypassing optional output projections.
 
@@ -40,20 +58,40 @@ Record with captured origin while bypassing optional output projections.
 
 ### `impl Clone for OriginRecorder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-originrecorder\">OriginRecorder</a>"}} /></pre>
+```rust
+impl Clone for OriginRecorder
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OriginRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-originrecorder)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-originrecorder\">OriginRecorder</a>"}} /></pre>
+```rust
+fn clone(&self) -> OriginRecorder
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OriginRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-originrecorder)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for OriginRecorder`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-originrecorder\">OriginRecorder</a>"}} /></pre>
+```rust
+impl Debug for OriginRecorder
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OriginRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-originrecorder)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)

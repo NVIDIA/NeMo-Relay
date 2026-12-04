@@ -10,7 +10,31 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub trait Plugin:\n    <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a>\n    + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html\">Sync</a>\n    + 'static &#123;\n    // Required methods\n    fn plugin_kind(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>;\n    fn register&lt;'a&gt;(\n        &amp;'a self,\n        plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n        ctx: &amp;'a mut dyn <a href=\"trait-pluginregistrationcontext\">PluginRegistrationContext</a>,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"enum-pluginerror\">PluginError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;;\n&#8203;\n    // Provided methods\n    fn allows_multiple_components(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a> &#123; ... &#125;\n    fn validate(&amp;self, _config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>&gt; &#123; ... &#125;\n    fn validate_with_policy(\n        &amp;self,\n        plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n        _policy: &amp;<a href=\"struct-configpolicy\">ConfigPolicy</a>,\n    ) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>&gt; &#123; ... &#125;\n&#125;"}} /></pre>
+```rust
+pub trait Plugin:
+    Send
+    + Sync
+    + 'static {
+    // Required methods
+    fn plugin_kind(&self) -> &str;
+    fn register<'a>(
+        &'a self,
+        plugin_config: &Map<String, Value>,
+        ctx: &'a mut dyn PluginRegistrationContext,
+    ) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>;
+
+    // Provided methods
+    fn allows_multiple_components(&self) -> bool { ... }
+    fn validate(&self, _config: &Map<String, Value>) -> Vec<ConfigDiagnostic> { ... }
+    fn validate_with_policy(
+        &self,
+        plugin_config: &Map<String, Value>,
+        _policy: &ConfigPolicy,
+    ) -> Vec<ConfigDiagnostic> { ... }
+}
+```
+
+Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configpolicy)
 
 Implemented by custom plugins that register runtime middleware.
 
@@ -18,13 +42,25 @@ Implemented by custom plugins that register runtime middleware.
 
 #### `plugin_kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn plugin_kind(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn plugin_kind(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Returns the unique plugin kind.
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn register&lt;'a&gt;(\n    &amp;'a self,\n    plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    ctx: &amp;'a mut dyn <a href=\"trait-pluginregistrationcontext\">PluginRegistrationContext</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"enum-pluginerror\">PluginError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn register<'a>(
+    &'a self,
+    plugin_config: &Map<String, Value>,
+    ctx: &'a mut dyn PluginRegistrationContext,
+) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Registers runtime middleware/subscribers for one plugin component.
 
@@ -34,19 +70,35 @@ The provided [`PluginRegistrationContext`](/reference/api/rust-library-reference
 
 #### `allows_multiple_components`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn allows_multiple_components(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn allows_multiple_components(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Whether multiple configured components may use this plugin kind.
 
 #### `validate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate(&amp;self, _config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>&gt;"}} /></pre>
+```rust
+fn validate(&self, _config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
 
 Validate one component before runtime registration.
 
 #### `validate_with_policy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate_with_policy(\n    &amp;self,\n    plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    _policy: &amp;<a href=\"struct-configpolicy\">ConfigPolicy</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>&gt;"}} /></pre>
+```rust
+fn validate_with_policy(
+    &self,
+    plugin_config: &Map<String, Value>,
+    _policy: &ConfigPolicy,
+) -> Vec<ConfigDiagnostic>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configpolicy), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
 
 Validates one plugin component config using the host's global policy.
 
@@ -56,66 +108,146 @@ The default calls [`Self::validate`](/reference/api/rust-library-reference/nemo-
 
 ### `impl Plugin for PricingPlugin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-plugin\">Plugin</a> for <a href=\"../../nemo-relay-model-pricing/plugin/struct-pricingplugin\">PricingPlugin</a>"}} /></pre>
+```rust
+impl Plugin for PricingPlugin
+```
+
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay/plugin/trait-plugin), [PricingPlugin](/reference/api/rust-library-reference/nemo-relay-model-pricing/plugin/struct-pricingplugin)
 
 #### `plugin_kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn plugin_kind(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn plugin_kind(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `allows_multiple_components`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn allows_multiple_components(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn allows_multiple_components(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `validate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate(&amp;self, plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>&gt;"}} /></pre>
+```rust
+fn validate(&self, plugin_config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn register&lt;'a&gt;(\n    &amp;'a self,\n    plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    ctx: &amp;'a mut dyn <a href=\"trait-pluginregistrationcontext\">PluginRegistrationContext</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"enum-pluginerror\">PluginError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn register<'a>(
+    &'a self,
+    plugin_config: &Map<String, Value>,
+    ctx: &'a mut dyn PluginRegistrationContext,
+) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 ### `impl Plugin for ObservabilityPlugin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-plugin\">Plugin</a> for <a href=\"../../nemo-relay-observability/plugin/struct-observabilityplugin\">ObservabilityPlugin</a>"}} /></pre>
+```rust
+impl Plugin for ObservabilityPlugin
+```
+
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay/plugin/trait-plugin), [ObservabilityPlugin](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-observabilityplugin)
 
 #### `plugin_kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn plugin_kind(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn plugin_kind(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `allows_multiple_components`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn allows_multiple_components(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn allows_multiple_components(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `validate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate(&amp;self, plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>&gt;"}} /></pre>
+```rust
+fn validate(&self, plugin_config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
 
 #### `validate_with_policy`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate_with_policy(\n    &amp;self,\n    plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    policy: &amp;<a href=\"struct-configpolicy\">ConfigPolicy</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>&gt;"}} /></pre>
+```rust
+fn validate_with_policy(
+    &self,
+    plugin_config: &Map<String, Value>,
+    policy: &ConfigPolicy,
+) -> Vec<ConfigDiagnostic>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configpolicy), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn register&lt;'a&gt;(\n    &amp;'a self,\n    plugin_config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    ctx: &amp;'a mut dyn <a href=\"trait-pluginregistrationcontext\">PluginRegistrationContext</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"enum-pluginerror\">PluginError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn register<'a>(
+    &'a self,
+    plugin_config: &Map<String, Value>,
+    ctx: &'a mut dyn PluginRegistrationContext,
+) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 ### `impl Plugin for ResourceMetricsPlugin`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-plugin\">Plugin</a> for <a href=\"../../nemo-relay-resource-metrics/plugin/struct-resourcemetricsplugin\">ResourceMetricsPlugin</a>"}} /></pre>
+```rust
+impl Plugin for ResourceMetricsPlugin
+```
+
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay/plugin/trait-plugin), [ResourceMetricsPlugin](/reference/api/rust-library-reference/nemo-relay-resource-metrics/plugin/struct-resourcemetricsplugin)
 
 #### `plugin_kind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn plugin_kind(&amp;self) -&gt; &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn plugin_kind(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `allows_multiple_components`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn allows_multiple_components(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn allows_multiple_components(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `validate`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn validate(&amp;self, config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"struct-configdiagnostic\">ConfigDiagnostic</a>&gt;"}} /></pre>
+```rust
+fn validate(&self, config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
 
 #### `register`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn register&lt;'a&gt;(\n    &amp;'a self,\n    config: &amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html\">Map</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Value</a>&gt;,\n    ctx: &amp;'a mut dyn <a href=\"trait-pluginregistrationcontext\">PluginRegistrationContext</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html\">Pin</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;dyn <a href=\"https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html\">Future</a>&lt;Output = <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"enum-pluginerror\">PluginError</a>&gt;&gt; + <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html\">Send</a> + 'a&gt;&gt;"}} /></pre>
+```rust
+fn register<'a>(
+    &'a self,
+    config: &Map<String, Value>,
+    ctx: &'a mut dyn PluginRegistrationContext,
+) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
+```
+
+Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 ## Implementors

@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct AtifOutputOptions &#123;\n    pub include_observed_events: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n    pub include_llm_requests: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n    pub compact: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>,\n&#125;"}} /></pre>
+```rust
+pub struct AtifOutputOptions {
+    pub include_observed_events: bool,
+    pub include_llm_requests: bool,
+    pub compact: bool,
+}
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ## Fields
 
@@ -24,24 +32,48 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 
 ### `impl Clone for AtifOutputOptions`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-atifoutputoptions\">AtifOutputOptions</a>"}} /></pre>
+```rust
+impl Clone for AtifOutputOptions
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AtifOutputOptions](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifoutputoptions)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-atifoutputoptions\">AtifOutputOptions</a>"}} /></pre>
+```rust
+fn clone(&self) -> AtifOutputOptions
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AtifOutputOptions](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifoutputoptions)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl From<&AtifSectionConfig> for AtifOutputOptions`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html\">From</a>&lt;&amp;<a href=\"struct-atifsectionconfig\">AtifSectionConfig</a>&gt; for <a href=\"struct-atifoutputoptions\">AtifOutputOptions</a>"}} /></pre>
+```rust
+impl From<&AtifSectionConfig> for AtifOutputOptions
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [AtifSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifsectionconfig), [AtifOutputOptions](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifoutputoptions)
 
 #### `from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from\">from</a>(config: &amp;<a href=\"struct-atifsectionconfig\">AtifSectionConfig</a>) -&gt; Self"}} /></pre>
+```rust
+fn from(config: &AtifSectionConfig) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [AtifSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifsectionconfig)
 
 ### `impl Copy for AtifOutputOptions`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-atifoutputoptions\">AtifOutputOptions</a>"}} /></pre>
+```rust
+impl Copy for AtifOutputOptions
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [AtifOutputOptions](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifoutputoptions)

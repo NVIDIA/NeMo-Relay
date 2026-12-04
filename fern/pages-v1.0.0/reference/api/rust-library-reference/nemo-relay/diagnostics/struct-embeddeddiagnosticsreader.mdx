@@ -20,35 +20,71 @@ Read-only embedded capability. Clones share the service's copy admission pool. D
 
 ### `impl EmbeddedDiagnosticsReader`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-embeddeddiagnosticsreader\">EmbeddedDiagnosticsReader</a>"}} /></pre>
+```rust
+impl EmbeddedDiagnosticsReader
+```
+
+Referenced types: [EmbeddedDiagnosticsReader](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticsreader)
 
 #### `info`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn info(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-embeddeddiagnosticinfo\">EmbeddedDiagnosticInfo</a>, <a href=\"enum-embeddeddiagnosticerror\">EmbeddedDiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn info(&self) -> Result<EmbeddedDiagnosticInfo, EmbeddedDiagnosticError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [EmbeddedDiagnosticInfo](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticinfo), [EmbeddedDiagnosticError](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-embeddeddiagnosticerror)
 
 Inspect capacities without allocating a core query workspace.
 
 #### `snapshot`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn snapshot(\n    &amp;self,\n    query: &amp;<a href=\"struct-diagnosticquery\">DiagnosticQuery</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-embeddeddiagnosticpage\">EmbeddedDiagnosticPage</a>, <a href=\"enum-embeddeddiagnosticerror\">EmbeddedDiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn snapshot(
+    &self,
+    query: &DiagnosticQuery,
+) -> Result<EmbeddedDiagnosticPage, EmbeddedDiagnosticError>
+```
+
+Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [EmbeddedDiagnosticPage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticpage), [EmbeddedDiagnosticError](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-embeddeddiagnosticerror)
 
 Capture one admitted copy. Drop the core lease before foreign conversion; hold this page until conversion finishes to retain adapter admission.
 
 #### `inspect_memory`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn inspect_memory(\n    &amp;self,\n    query: &amp;<a href=\"struct-diagnosticquery\">DiagnosticQuery</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-embeddeddiagnosticpage\">EmbeddedDiagnosticPage</a>, <a href=\"enum-embeddeddiagnosticerror\">EmbeddedDiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn inspect_memory(
+    &self,
+    query: &DiagnosticQuery,
+) -> Result<EmbeddedDiagnosticPage, EmbeddedDiagnosticError>
+```
+
+Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [EmbeddedDiagnosticPage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticpage), [EmbeddedDiagnosticError](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-embeddeddiagnosticerror)
 
 Inspect memory through the same bounded adapter-copy pool.
 
 #### `inspect_memory_json`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn inspect_memory_json(\n    &amp;self,\n    query: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-embeddeddiagnosticpage\">EmbeddedDiagnosticPage</a>, <a href=\"enum-embeddeddiagnosticerror\">EmbeddedDiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn inspect_memory_json(
+    &self,
+    query: &str,
+) -> Result<EmbeddedDiagnosticPage, EmbeddedDiagnosticError>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [EmbeddedDiagnosticPage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticpage), [EmbeddedDiagnosticError](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-embeddeddiagnosticerror)
 
 Bounded canonical JSON query for the separate memory view.
 
 #### `snapshot_json`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn snapshot_json(\n    &amp;self,\n    query: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-embeddeddiagnosticpage\">EmbeddedDiagnosticPage</a>, <a href=\"enum-embeddeddiagnosticerror\">EmbeddedDiagnosticError</a>&gt;"}} /></pre>
+```rust
+pub fn snapshot_json(
+    &self,
+    query: &str,
+) -> Result<EmbeddedDiagnosticPage, EmbeddedDiagnosticError>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [EmbeddedDiagnosticPage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticpage), [EmbeddedDiagnosticError](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-embeddeddiagnosticerror)
 
 Bounded canonical JSON query. Missing fields use the core defaults; unknown fields and oversized input are rejected before capture.
 
@@ -56,20 +92,40 @@ Bounded canonical JSON query. Missing fields use the core defaults; unknown fiel
 
 ### `impl Clone for EmbeddedDiagnosticsReader`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-embeddeddiagnosticsreader\">EmbeddedDiagnosticsReader</a>"}} /></pre>
+```rust
+impl Clone for EmbeddedDiagnosticsReader
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EmbeddedDiagnosticsReader](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticsreader)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-embeddeddiagnosticsreader\">EmbeddedDiagnosticsReader</a>"}} /></pre>
+```rust
+fn clone(&self) -> EmbeddedDiagnosticsReader
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EmbeddedDiagnosticsReader](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticsreader)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for EmbeddedDiagnosticsReader`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-embeddeddiagnosticsreader\">EmbeddedDiagnosticsReader</a>"}} /></pre>
+```rust
+impl Debug for EmbeddedDiagnosticsReader
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EmbeddedDiagnosticsReader](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticsreader)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)

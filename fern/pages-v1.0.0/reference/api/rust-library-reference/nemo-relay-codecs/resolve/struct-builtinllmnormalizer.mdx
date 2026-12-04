@@ -20,52 +20,115 @@ Stateless provider normalization, preserving usage and provider-reported costs.
 
 ### `impl Clone for BuiltinLlmNormalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-builtinllmnormalizer\">BuiltinLlmNormalizer</a>"}} /></pre>
+```rust
+impl Clone for BuiltinLlmNormalizer
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-builtinllmnormalizer\">BuiltinLlmNormalizer</a>"}} /></pre>
+```rust
+fn clone(&self) -> BuiltinLlmNormalizer
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for BuiltinLlmNormalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-builtinllmnormalizer\">BuiltinLlmNormalizer</a>"}} /></pre>
+```rust
+impl Debug for BuiltinLlmNormalizer
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for BuiltinLlmNormalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-builtinllmnormalizer\">BuiltinLlmNormalizer</a>"}} /></pre>
+```rust
+impl Default for BuiltinLlmNormalizer
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-builtinllmnormalizer\">BuiltinLlmNormalizer</a>"}} /></pre>
+```rust
+fn default() -> BuiltinLlmNormalizer
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 ### `impl LlmNormalizer for BuiltinLlmNormalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">LlmNormalizer</a> for <a href=\"struct-builtinllmnormalizer\">BuiltinLlmNormalizer</a>"}} /></pre>
+```rust
+impl LlmNormalizer for BuiltinLlmNormalizer
+```
+
+Referenced types: [LlmNormalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `normalize_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">normalize_request</a>(\n    &amp;self,\n    request: &amp;<a href=\"../../nemo-relay-types/api/llm/struct-llmrequest\">LlmRequest</a>,\n    provider_hint: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;"}} /></pre>
+```rust
+fn normalize_request(
+    &self,
+    request: &LlmRequest,
+    provider_hint: Option<&str>,
+) -> Option<AnnotatedLlmRequest>
+```
+
+Referenced types: [normalize_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `normalize_response`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">normalize_response</a>(&amp;self, raw: &amp;<a href=\"../../nemo-relay-types/type-json\">Json</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../nemo-relay-types/codec/response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;"}} /></pre>
+```rust
+fn normalize_response(&self, raw: &Json) -> Option<AnnotatedLlmResponse>
+```
+
+Referenced types: [normalize_response](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `telemetry_request`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">telemetry_request</a>&lt;'a&gt;(\n    &amp;self,\n    request: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'a, <a href=\"../../nemo-relay-types/codec/request/struct-annotatedllmrequest\">AnnotatedLlmRequest</a>&gt;"}} /></pre>
+```rust
+fn telemetry_request<'a>(
+    &self,
+    request: Cow<'a, AnnotatedLlmRequest>,
+) -> Cow<'a, AnnotatedLlmRequest>
+```
+
+Referenced types: [telemetry_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `telemetry_tool_calls`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-types/codec/normalization/trait-llmnormalizer\">telemetry_tool_calls</a>(\n    &amp;self,\n    annotation: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../../nemo-relay-types/codec/response/struct-annotatedllmresponse\">AnnotatedLlmResponse</a>&gt;,\n    output: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"../../nemo-relay-types/type-json\">Json</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../nemo-relay-types/codec/normalization/struct-telemetrytoolcall\">TelemetryToolCall</a>&gt;&gt;"}} /></pre>
+```rust
+fn telemetry_tool_calls(
+    &self,
+    annotation: Option<&AnnotatedLlmResponse>,
+    output: Option<&Json>,
+) -> Option<Vec<TelemetryToolCall>>
+```
+
+Referenced types: [telemetry_tool_calls](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
 
 ### `impl Copy for BuiltinLlmNormalizer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-builtinllmnormalizer\">BuiltinLlmNormalizer</a>"}} /></pre>
+```rust
+impl Copy for BuiltinLlmNormalizer
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)

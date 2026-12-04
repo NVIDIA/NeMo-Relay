@@ -10,7 +10,21 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct AtifDispatcher &#123;\n    pub host: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../host/trait-observabilityhost\">ObservabilityHost</a>&gt;,\n    pub config: <a href=\"struct-atifsectionconfig\">AtifSectionConfig</a>,\n    pub agents: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>, <a href=\"struct-managedatifexporter\">ManagedAtifExporter</a>&gt;,\n    pub scope_owners: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>, <a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>&gt;,\n    pub scope_subscribers: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html\">HashMap</a>&lt;<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub fatal_error: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    pub runtime_failures: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;RuntimeDiagnostic&gt;,\n    pub validated_sinks: <a href=\"https://doc.rust-lang.org/1.96.1/std/collections/hash/set/struct.HashSet.html\">HashSet</a>&lt;<a href=\"enum-sinklabel\">SinkLabel</a>&gt;,\n    /* private fields */\n&#125;"}} /></pre>
+```rust
+pub struct AtifDispatcher {
+    pub host: Arc<dyn ObservabilityHost>,
+    pub config: AtifSectionConfig,
+    pub agents: HashMap<Uuid, ManagedAtifExporter>,
+    pub scope_owners: HashMap<Uuid, Uuid>,
+    pub scope_subscribers: HashMap<Uuid, String>,
+    pub fatal_error: Option<String>,
+    pub runtime_failures: Vec<RuntimeDiagnostic>,
+    pub validated_sinks: HashSet<SinkLabel>,
+    /* private fields */
+}
+```
+
+Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [AtifSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifsectionconfig), [HashMap](https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [ManagedAtifExporter](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-managedatifexporter), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [HashSet](https://doc.rust-lang.org/1.96.1/std/collections/hash/set/struct.HashSet.html), [SinkLabel](/reference/api/rust-library-reference/nemo-relay-observability/plugin/enum-sinklabel)
 
 ## Fields
 
@@ -36,52 +50,131 @@ Fatal dispatcher errors (subscriber registration, payload serialization) that ca
 
 ### `impl AtifDispatcher`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-atifdispatcher\">AtifDispatcher</a>"}} /></pre>
+```rust
+impl AtifDispatcher
+```
+
+Referenced types: [AtifDispatcher](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifdispatcher)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new(config: <a href=\"struct-atifsectionconfig\">AtifSectionConfig</a>, host: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;dyn <a href=\"../host/trait-observabilityhost\">ObservabilityHost</a>&gt;) -&gt; Self"}} /></pre>
+```rust
+pub fn new(config: AtifSectionConfig, host: Arc<dyn ObservabilityHost>) -> Self
+```
+
+Referenced types: [AtifSectionConfig](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifsectionconfig), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 #### `observe_global`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn observe_global(\n    &amp;mut self,\n    event: &amp;<a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>,\n    subscriber_prefix: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    state: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html\">Arc</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/sync/poison/mutex/struct.Mutex.html\">Mutex</a>&lt;Self&gt;&gt;,\n    storage: <a href=\"type-atifstoragelist\">AtifStorageList</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;(<a href=\"struct-pendingatifwrite\">PendingAtifWrite</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"enum-sinklabel\">SinkLabel</a>&gt;)&gt;"}} /></pre>
+```rust
+pub fn observe_global(
+    &mut self,
+    event: &Event,
+    subscriber_prefix: &str,
+    state: Arc<Mutex<Self>>,
+    storage: AtifStorageList,
+) -> Option<(PendingAtifWrite, Vec<SinkLabel>)>
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Mutex](https://doc.rust-lang.org/1.96.1/std/sync/poison/mutex/struct.Mutex.html), [AtifStorageList](/reference/api/rust-library-reference/nemo-relay-observability/plugin/type-atifstoragelist), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [PendingAtifWrite](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-pendingatifwrite), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [SinkLabel](/reference/api/rust-library-reference/nemo-relay-observability/plugin/enum-sinklabel)
 
 #### `observe_descendant_from_global`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn observe_descendant_from_global(\n    &amp;mut self,\n    event: &amp;<a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;(<a href=\"struct-pendingatifwrite\">PendingAtifWrite</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"enum-sinklabel\">SinkLabel</a>&gt;)&gt;"}} /></pre>
+```rust
+pub fn observe_descendant_from_global(
+    &mut self,
+    event: &Event,
+) -> Option<(PendingAtifWrite, Vec<SinkLabel>)>
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [PendingAtifWrite](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-pendingatifwrite), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [SinkLabel](/reference/api/rust-library-reference/nemo-relay-observability/plugin/enum-sinklabel)
 
 #### `observe_scope`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn observe_scope(\n    &amp;mut self,\n    event: &amp;<a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>,\n    agent_uuid: <a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;(<a href=\"struct-pendingatifwrite\">PendingAtifWrite</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"enum-sinklabel\">SinkLabel</a>&gt;)&gt;"}} /></pre>
+```rust
+pub fn observe_scope(
+    &mut self,
+    event: &Event,
+    agent_uuid: Uuid,
+) -> Option<(PendingAtifWrite, Vec<SinkLabel>)>
+```
+
+Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [PendingAtifWrite](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-pendingatifwrite), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [SinkLabel](/reference/api/rust-library-reference/nemo-relay-observability/plugin/enum-sinklabel)
 
 #### `complete_scope_write`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn complete_scope_write(\n    &amp;mut self,\n    agent_uuid: <a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>,\n    results: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;(<a href=\"enum-sinklabel\">SinkLabel</a>, <a href=\"https://doc.rust-lang.org/1.96.1/std/io/error/type.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;)&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;(<a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>, <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>)&gt;"}} /></pre>
+```rust
+pub fn complete_scope_write(
+    &mut self,
+    agent_uuid: Uuid,
+    results: Vec<(SinkLabel, Result<()>)>,
+) -> Option<(Uuid, String)>
+```
+
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [SinkLabel](/reference/api/rust-library-reference/nemo-relay-observability/plugin/enum-sinklabel), [Result](https://doc.rust-lang.org/1.96.1/std/io/error/type.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `flush_open_agents`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn flush_open_agents(&amp;mut self) -&gt; <a href=\"struct-atifflushwork\">AtifFlushWork</a>"}} /></pre>
+```rust
+pub fn flush_open_agents(&mut self) -> AtifFlushWork
+```
+
+Referenced types: [AtifFlushWork](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-atifflushwork)
 
 #### `observed_events`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn observed_events(&amp;self, agent_uuid: <a href=\"https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html\">Uuid</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"../../nemo-relay-types/api/event/enum-event\">Event</a>&gt;"}} /></pre>
+```rust
+pub fn observed_events(&self, agent_uuid: Uuid) -> Vec<Event>
+```
+
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
 
 #### `last_error_result`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn last_error_result(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/io/error/type.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>&gt;"}} /></pre>
+```rust
+pub fn last_error_result(&self) -> Result<()>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/std/io/error/type.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `agent_info`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn agent_info(&amp;self) -&gt; <a href=\"../atif/struct-atifagentinfo\">AtifAgentInfo</a>"}} /></pre>
+```rust
+pub fn agent_info(&self) -> AtifAgentInfo
+```
+
+Referenced types: [AtifAgentInfo](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atifagentinfo)
 
 #### `prepare_destination`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn prepare_destination(\n    &amp;self,\n    session_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    metadata: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html\">Json</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;(<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>&gt;, <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html\">PathBuf</a>&gt;), <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;"}} /></pre>
+```rust
+pub fn prepare_destination(
+    &self,
+    session_id: &str,
+    metadata: Option<&Json>,
+) -> Result<(String, Option<PathBuf>, Option<PathBuf>), String>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html)
 
 #### `sink_targets`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn sink_targets(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"enum-sinklabel\">SinkLabel</a>&gt;"}} /></pre>
+```rust
+pub fn sink_targets(&self) -> Vec<SinkLabel>
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [SinkLabel](/reference/api/rust-library-reference/nemo-relay-observability/plugin/enum-sinklabel)
 
 #### `record_runtime_failure`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn record_runtime_failure(\n    &amp;mut self,\n    code: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    field: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n    message: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>,\n    session_id: <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;,\n)"}} /></pre>
+```rust
+pub fn record_runtime_failure(
+    &mut self,
+    code: &str,
+    field: Option<String>,
+    message: String,
+    session_id: Option<String>,
+)
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)

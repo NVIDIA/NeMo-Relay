@@ -10,7 +10,15 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct DiagnosticDeliveryStats &#123;\n    pub dropped: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>,\n    pub rejected: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>,\n    pub uncertain: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u64.html\">u64</a>,\n&#125;"}} /></pre>
+```rust
+pub struct DiagnosticDeliveryStats {
+    pub dropped: u64,
+    pub rejected: u64,
+    pub uncertain: u64,
+}
+```
+
+Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
 
 SDK-local saturating delivery totals; never replayed as host observations.
 
@@ -32,52 +40,104 @@ Submissions with uncertain acceptance.
 
 ### `impl Clone for DiagnosticDeliveryStats`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+impl Clone for DiagnosticDeliveryStats
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+fn clone(&self) -> DiagnosticDeliveryStats
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticDeliveryStats`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+impl Debug for DiagnosticDeliveryStats
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for DiagnosticDeliveryStats`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+impl Default for DiagnosticDeliveryStats
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+fn default() -> DiagnosticDeliveryStats
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 ### `impl PartialEq for DiagnosticDeliveryStats`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+impl PartialEq for DiagnosticDeliveryStats
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &DiagnosticDeliveryStats) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for DiagnosticDeliveryStats`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+impl Copy for DiagnosticDeliveryStats
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 ### `impl Eq for DiagnosticDeliveryStats`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+impl Eq for DiagnosticDeliveryStats
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 ### `impl StructuralPartialEq for DiagnosticDeliveryStats`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-diagnosticdeliverystats\">DiagnosticDeliveryStats</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for DiagnosticDeliveryStats
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)

@@ -10,7 +10,14 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn compute_default_hints(\n    trie_root: &amp;<a href=\"../../trie/data_models/struct-predictiontrienode\">PredictionTrieNode</a>,\n    sensitivity_scale: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.u32.html\">u32</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"../../types/metadata/struct-agenthints\">AgentHints</a>&gt;"}} /></pre>
+```rust
+pub fn compute_default_hints(
+    trie_root: &PredictionTrieNode,
+    sensitivity_scale: u32,
+) -> Option<AgentHints>
+```
+
+Referenced types: [PredictionTrieNode](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/data_models/struct-predictiontrienode), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AgentHints](/reference/api/rust-library-reference/nemo-relay-adaptive/types/metadata/struct-agenthints)
 
 Compute default agent hints from the root trie prediction.
 

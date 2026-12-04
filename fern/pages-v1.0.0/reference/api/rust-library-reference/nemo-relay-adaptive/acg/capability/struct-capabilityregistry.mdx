@@ -22,41 +22,74 @@ Provides feature discovery so the policy engine and validation framework know wh
 
 ### `impl CapabilityRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-capabilityregistry\">CapabilityRegistry</a>"}} /></pre>
+```rust
+impl CapabilityRegistry
+```
+
+Referenced types: [CapabilityRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-capabilityregistry)
 
 #### `new`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn new() -&gt; Self"}} /></pre>
+```rust
+pub fn new() -> Self
+```
 
 Create a new empty capability registry.
 
 #### `with_defaults`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn with_defaults() -&gt; Self"}} /></pre>
+```rust
+pub fn with_defaults() -> Self
+```
 
 Create a registry pre-populated with known Anthropic and OpenAI capabilities.
 
 #### `register_backend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn register_backend(&amp;mut self, caps: <a href=\"struct-backendcapabilities\">BackendCapabilities</a>)"}} /></pre>
+```rust
+pub fn register_backend(&mut self, caps: BackendCapabilities)
+```
+
+Referenced types: [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 Register a backend's capabilities in the registry.
 
 #### `get_backend`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn get_backend(&amp;self, backend_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;&amp;<a href=\"struct-backendcapabilities\">BackendCapabilities</a>&gt;"}} /></pre>
+```rust
+pub fn get_backend(&self, backend_id: &str) -> Option<&BackendCapabilities>
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 Retrieve a backend's capabilities by ID.
 
 #### `supports_feature`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn supports_feature(\n    &amp;self,\n    backend_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    feature: <a href=\"enum-providerfeature\">ProviderFeature</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn supports_feature(
+    &self,
+    backend_id: &str,
+    feature: ProviderFeature,
+) -> bool
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Check if a backend supports a feature at the backend level.
 
 #### `model_supports_feature`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn model_supports_feature(\n    &amp;self,\n    backend_id: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    model_family: &amp;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>,\n    feature: <a href=\"enum-providerfeature\">ProviderFeature</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+pub fn model_supports_feature(
+    &self,
+    backend_id: &str,
+    model_family: &str,
+    feature: ProviderFeature,
+) -> bool
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Check if a specific model family on a backend supports a feature.
 
@@ -64,7 +97,11 @@ Falls back to backend-level if the model family is not registered.
 
 #### `list_backend_ids`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn list_backend_ids(&amp;self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html\">Vec</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>&gt;"}} /></pre>
+```rust
+pub fn list_backend_ids(&self) -> Vec<String>
+```
+
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Return a sorted list of all registered backend IDs.
 
@@ -72,44 +109,90 @@ Return a sorted list of all registered backend IDs.
 
 ### `impl Clone for CapabilityRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-capabilityregistry\">CapabilityRegistry</a>"}} /></pre>
+```rust
+impl Clone for CapabilityRegistry
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [CapabilityRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-capabilityregistry)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-capabilityregistry\">CapabilityRegistry</a>"}} /></pre>
+```rust
+fn clone(&self) -> CapabilityRegistry
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [CapabilityRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-capabilityregistry)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for CapabilityRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-capabilityregistry\">CapabilityRegistry</a>"}} /></pre>
+```rust
+impl Debug for CapabilityRegistry
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [CapabilityRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-capabilityregistry)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl Default for CapabilityRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-capabilityregistry\">CapabilityRegistry</a>"}} /></pre>
+```rust
+impl Default for CapabilityRegistry
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [CapabilityRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-capabilityregistry)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-capabilityregistry\">CapabilityRegistry</a>"}} /></pre>
+```rust
+fn default() -> CapabilityRegistry
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [CapabilityRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-capabilityregistry)
 
 ### `impl<'de> Deserialize<'de> for CapabilityRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-capabilityregistry\">CapabilityRegistry</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for CapabilityRegistry
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [CapabilityRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-capabilityregistry)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(__deserializer: __D) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;Self, __D::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl Serialize for CapabilityRegistry`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-capabilityregistry\">CapabilityRegistry</a>"}} /></pre>
+```rust
+impl Serialize for CapabilityRegistry
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [CapabilityRegistry](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-capabilityregistry)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(&amp;self, __serializer: __S) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;__S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, __S::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)

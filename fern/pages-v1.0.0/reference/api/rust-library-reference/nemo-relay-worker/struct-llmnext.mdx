@@ -20,11 +20,19 @@ Continuation handle for LLM execution intercepts.
 
 ### `impl LlmNext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"struct-llmnext\">LlmNext</a>"}} /></pre>
+```rust
+impl LlmNext
+```
+
+Referenced types: [LlmNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmnext)
 
 #### `call`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub async fn call(&amp;self, request: <a href=\"struct-llmrequest\">LlmRequest</a>) -&gt; <a href=\"type-result\">Result</a>&lt;<a href=\"type-json\">Json</a>&gt;"}} /></pre>
+```rust
+pub async fn call(&self, request: LlmRequest) -> Result<Json>
+```
+
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json)
 
 Calls the remaining LLM execution chain.
 
@@ -34,12 +42,24 @@ Calls may be repeated or concurrent while the owning interceptor is active. Each
 
 ### `impl Clone for LlmNext`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-llmnext\">LlmNext</a>"}} /></pre>
+```rust
+impl Clone for LlmNext
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmnext)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-llmnext\">LlmNext</a>"}} /></pre>
+```rust
+fn clone(&self) -> LlmNext
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmnext)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)

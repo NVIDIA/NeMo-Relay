@@ -10,7 +10,19 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub enum ContentSelection &#123;\n    LastMessage,\n    Message(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>),\n    Instructions,\n    SystemPrompt,\n    LastUserMessage,\n    Output,\n    All,\n&#125;"}} /></pre>
+```rust
+pub enum ContentSelection {
+    LastMessage,
+    Message(i64),
+    Instructions,
+    SystemPrompt,
+    LastUserMessage,
+    Output,
+    All,
+}
+```
+
+Referenced types: [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
 
 Selection applied before extraction. Invalid source/selection pairs are errors.
 
@@ -18,43 +30,59 @@ Selection applied before extraction. Invalid source/selection pairs are errors.
 
 ### `LastMessage`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LastMessage"}} /></pre>
+```rust
+LastMessage
+```
 
 Exactly the final supplied request item.
 
 ### `Message(i64)`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Message(<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i64.html\">i64</a>)"}} /></pre>
+```rust
+Message(i64)
+```
+
+Referenced types: [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
 
 Request history index; negative values count from the end.
 
 ### `Instructions`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Instructions"}} /></pre>
+```rust
+Instructions
+```
 
 Top-level instructions only.
 
 ### `SystemPrompt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "SystemPrompt"}} /></pre>
+```rust
+SystemPrompt
+```
 
 Instructions, otherwise the first system/developer item.
 
 ### `LastUserMessage`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "LastUserMessage"}} /></pre>
+```rust
+LastUserMessage
+```
 
 Last portable or recognized native user item.
 
 ### `Output`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Output"}} /></pre>
+```rust
+Output
+```
 
 Current response message and separate tool calls.
 
 ### `All`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "All"}} /></pre>
+```rust
+All
+```
 
 All parts of standalone message/content input.
 
@@ -62,11 +90,22 @@ All parts of standalone message/content input.
 
 ### `impl ContentSelection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-contentselection\">ContentSelection</a>"}} /></pre>
+```rust
+impl ContentSelection
+```
+
+Referenced types: [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection)
 
 #### `select`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub fn select(\n    self,\n    source: <a href=\"enum-contentsource\">ContentSource</a>&lt;'_&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html\">Option</a>&lt;<a href=\"struct-messageview\">MessageView</a>&lt;'_&gt;&gt;, <a href=\"enum-contentselectionerror\">ContentSelectionError</a>&gt;"}} /></pre>
+```rust
+pub fn select(
+    self,
+    source: ContentSource<'_>,
+) -> Result<Option<MessageView<'_>>, ContentSelectionError>
+```
+
+Referenced types: [ContentSource](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentsource), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [MessageView](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-messageview), [ContentSelectionError](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselectionerror)
 
 Select borrowed normalized content without searching past a selected textless item.
 
@@ -78,44 +117,88 @@ Returns an error for incompatible sources or an out-of-range explicit index.
 
 ### `impl Clone for ContentSelection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-contentselection\">ContentSelection</a>"}} /></pre>
+```rust
+impl Clone for ContentSelection
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-contentselection\">ContentSelection</a>"}} /></pre>
+```rust
+fn clone(&self) -> ContentSelection
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ContentSelection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-contentselection\">ContentSelection</a>"}} /></pre>
+```rust
+impl Debug for ContentSelection
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for ContentSelection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-contentselection\">ContentSelection</a>"}} /></pre>
+```rust
+impl PartialEq for ContentSelection
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-contentselection\">ContentSelection</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ContentSelection) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for ContentSelection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-contentselection\">ContentSelection</a>"}} /></pre>
+```rust
+impl Copy for ContentSelection
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection)
 
 ### `impl Eq for ContentSelection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-contentselection\">ContentSelection</a>"}} /></pre>
+```rust
+impl Eq for ContentSelection
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection)
 
 ### `impl StructuralPartialEq for ContentSelection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-contentselection\">ContentSelection</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ContentSelection
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-types/codec/content/enum-contentselection)

@@ -31,55 +31,73 @@ Units for memory and filesystem capacity.
 
 ### `Bytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Bytes"}} /></pre>
+```rust
+Bytes
+```
 
 Bytes.
 
 ### `Kilobytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Kilobytes"}} /></pre>
+```rust
+Kilobytes
+```
 
 Kilobytes.
 
 ### `Megabytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Megabytes"}} /></pre>
+```rust
+Megabytes
+```
 
 Megabytes.
 
 ### `Gigabytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Gigabytes"}} /></pre>
+```rust
+Gigabytes
+```
 
 Gigabytes.
 
 ### `Terabytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Terabytes"}} /></pre>
+```rust
+Terabytes
+```
 
 Terabytes.
 
 ### `Kibibytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Kibibytes"}} /></pre>
+```rust
+Kibibytes
+```
 
 Kibibytes.
 
 ### `Mebibytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Mebibytes"}} /></pre>
+```rust
+Mebibytes
+```
 
 Mebibytes.
 
 ### `Gibibytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Gibibytes"}} /></pre>
+```rust
+Gibibytes
+```
 
 Gibibytes.
 
 ### `Tebibytes`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Tebibytes"}} /></pre>
+```rust
+Tebibytes
+```
 
 Tebibytes.
 
@@ -87,11 +105,19 @@ Tebibytes.
 
 ### `impl CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl CapacityUnit
+```
+
+Referenced types: [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `as_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub const fn as_str(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+pub const fn as_str(self) -> &'static str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 Return the canonical snake_case unit name.
 
@@ -99,88 +125,183 @@ Return the canonical snake_case unit name.
 
 ### `impl Clone for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl Clone for CapacityUnit
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+fn clone(&self) -> CapacityUnit
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl Debug for CapacityUnit
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl Default for CapacityUnit
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+fn default() -> CapacityUnit
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 ### `impl<'de> Deserialize<'de> for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for CapacityUnit
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-capacityunit\">CapacityUnit</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<CapacityUnit, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl PartialEq for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl PartialEq for CapacityUnit
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-capacityunit\">CapacityUnit</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &CapacityUnit) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl ResourceUnit for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"trait-resourceunit\">ResourceUnit</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl ResourceUnit for CapacityUnit
+```
+
+Referenced types: [ResourceUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/trait-resourceunit), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `as_str`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"trait-resourceunit\">as_str</a>(self) -&gt; &amp;'static <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>"}} /></pre>
+```rust
+fn as_str(self) -> &'static str
+```
+
+Referenced types: [as_str](/reference/api/rust-library-reference/nemo-relay/resource_metrics/trait-resourceunit), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 ### `impl Serialize for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl Serialize for CapacityUnit
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl WireValue<i32> for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>&gt; for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl WireValue<i32> for CapacityUnit
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<i32, ConversionError>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">from_wire</a>(value: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.i32.html\">i32</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"enum-capacityunit\">CapacityUnit</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn from_wire(value: i32) -> Result<CapacityUnit, ConversionError>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Copy for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl Copy for CapacityUnit
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 ### `impl Eq for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl Eq for CapacityUnit
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)
 
 ### `impl StructuralPartialEq for CapacityUnit`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-capacityunit\">CapacityUnit</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for CapacityUnit
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit)

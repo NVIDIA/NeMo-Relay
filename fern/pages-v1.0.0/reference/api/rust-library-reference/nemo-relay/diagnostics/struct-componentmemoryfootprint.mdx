@@ -10,7 +10,19 @@ SPDX-License-Identifier: Apache-2.0 */}
 
 Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "pub struct ComponentMemoryFootprint &#123;\n    pub registration_bytes: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n    pub counter_bytes: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n    pub window_bytes: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n    pub extension_bytes: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n    pub retained_event_count: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n    pub retained_event_bytes: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n    pub occupied_bytes: <a href=\"struct-diagnosticnumber\">DiagnosticNumber</a>,\n&#125;"}} /></pre>
+```rust
+pub struct ComponentMemoryFootprint {
+    pub registration_bytes: DiagnosticNumber,
+    pub counter_bytes: DiagnosticNumber,
+    pub window_bytes: DiagnosticNumber,
+    pub extension_bytes: DiagnosticNumber,
+    pub retained_event_count: DiagnosticNumber,
+    pub retained_event_bytes: DiagnosticNumber,
+    pub occupied_bytes: DiagnosticNumber,
+}
+```
+
+Referenced types: [DiagnosticNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticnumber)
 
 Assigned diagnostic storage for one component incarnation, not its heap or RSS.
 
@@ -48,112 +60,233 @@ Sum of assigned backing and retained-event bytes.
 
 ### `impl Clone for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl Clone for ComponentMemoryFootprint
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+fn clone(&self) -> ComponentMemoryFootprint
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl Debug for ComponentMemoryFootprint
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.unit.html\">()</a>, <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html\">Error</a>&gt;"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
 
 ### `impl Default for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html\">Default</a> for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl Default for ComponentMemoryFootprint
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `default`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default\">default</a>() -&gt; <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+fn default() -> ComponentMemoryFootprint
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 ### `impl<'de> Deserialize<'de> for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl&lt;'de&gt; <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html\">Deserialize</a>&lt;'de&gt; for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl<'de> Deserialize<'de> for ComponentMemoryFootprint
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `deserialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize\">deserialize</a>&lt;__D&gt;(\n    __deserializer: __D,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>, &lt;__D as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error\">Error</a>&gt;where\n    __D: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html\">Deserializer</a>&lt;'de&gt;,"}} /></pre>
+```rust
+fn deserialize<__D>(
+    __deserializer: __D,
+) -> Result<ComponentMemoryFootprint, <__D as Deserializer<'de>>::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl JsonSchema for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl JsonSchema for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl JsonSchema for ComponentMemoryFootprint
+```
+
+Referenced types: [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `schema_name`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_name() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html\">String</a>"}} /></pre>
+```rust
+fn schema_name() -> String
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 #### `schema_id`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn schema_id() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html\">Cow</a>&lt;'static, <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.str.html\">str</a>&gt;"}} /></pre>
+```rust
+fn schema_id() -> Cow<'static, str>
+```
+
+Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `json_schema`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn json_schema(generator: &amp;mut SchemaGenerator) -&gt; Schema"}} /></pre>
+```rust
+fn json_schema(generator: &mut SchemaGenerator) -> Schema
+```
 
 #### `is_referenceable`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn is_referenceable() -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn is_referenceable() -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl PartialEq for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl PartialEq for ComponentMemoryFootprint
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &ComponentMemoryFootprint) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Serialize for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html\">Serialize</a> for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl Serialize for ComponentMemoryFootprint
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `serialize`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize\">serialize</a>&lt;__S&gt;(\n    &amp;self,\n    __serializer: __S,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;&lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok\">Ok</a>, &lt;__S as <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>&gt;::<a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error\">Error</a>&gt;where\n    __S: <a href=\"https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html\">Serializer</a>,"}} /></pre>
+```rust
+fn serialize<__S>(
+    &self,
+    __serializer: __S,
+) -> Result<<__S as Serializer>::Ok, <__S as Serializer>::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl WireValue<Box<ComponentMemoryFootprint>> for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>&gt;&gt; for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl WireValue<Box<ComponentMemoryFootprint>> for ComponentMemoryFootprint
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>&gt;, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<Box<ComponentMemoryFootprint>, ConversionError>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">from_wire</a>(\n    value: <a href=\"https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html\">Box</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>&gt;,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn from_wire(
+    value: Box<ComponentMemoryFootprint>,
+) -> Result<ComponentMemoryFootprint, ConversionError>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<ComponentMemoryFootprint> for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">WireValue</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>&gt; for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl WireValue<ComponentMemoryFootprint> for ComponentMemoryFootprint
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 #### `to_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">to_wire</a>(self) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn to_wire(self) -> Result<ComponentMemoryFootprint, ConversionError>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"../../nemo-relay-worker-proto/conversions/trait-wirevalue\">from_wire</a>(\n    value: <a href=\"../../nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>,\n) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html\">Result</a>&lt;<a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>, <a href=\"../../nemo-relay-worker-proto/conversions/struct-conversionerror\">ConversionError</a>&gt;"}} /></pre>
+```rust
+fn from_wire(
+    value: ComponentMemoryFootprint,
+) -> Result<ComponentMemoryFootprint, ConversionError>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-componentmemoryfootprint), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Copy for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl Copy for ComponentMemoryFootprint
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 ### `impl Eq for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl Eq for ComponentMemoryFootprint
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)
 
 ### `impl StructuralPartialEq for ComponentMemoryFootprint`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"struct-componentmemoryfootprint\">ComponentMemoryFootprint</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for ComponentMemoryFootprint
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ComponentMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentmemoryfootprint)

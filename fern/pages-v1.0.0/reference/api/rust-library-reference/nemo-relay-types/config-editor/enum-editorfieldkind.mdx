@@ -35,79 +35,105 @@ Editor control shape for one configuration field.
 
 ### `Boolean`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Boolean"}} /></pre>
+```rust
+Boolean
+```
 
 Boolean toggle.
 
 ### `String`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "String"}} /></pre>
+```rust
+String
+```
 
 String-like value, including paths.
 
 ### `Integer`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Integer"}} /></pre>
+```rust
+Integer
+```
 
 Integer value.
 
 ### `Float`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Float"}} /></pre>
+```rust
+Float
+```
 
 Floating-point number value.
 
 ### `Enum`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Enum"}} /></pre>
+```rust
+Enum
+```
 
 Value selected from a fixed set of allowed choices.
 
 ### `IntegerEnum`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "IntegerEnum"}} /></pre>
+```rust
+IntegerEnum
+```
 
 Integer value selected from a fixed set of allowed choices.
 
 ### `StringMap`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "StringMap"}} /></pre>
+```rust
+StringMap
+```
 
 Object with string keys and string values.
 
 ### `Json`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Json"}} /></pre>
+```rust
+Json
+```
 
 Arbitrary JSON value.
 
 ### `List`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "List"}} /></pre>
+```rust
+List
+```
 
 A collection whose entries are edited recursively.
 
 ### `Map`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Map"}} /></pre>
+```rust
+Map
+```
 
 A string-keyed map whose values are edited recursively.
 
 ### `TaggedUnion`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "TaggedUnion"}} /></pre>
+```rust
+TaggedUnion
+```
 
 A tagged object whose variant is selected from a discriminator field.
 
 ### `DiscriminatedSection`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "DiscriminatedSection"}} /></pre>
+```rust
+DiscriminatedSection
+```
 
 A nested section selected by a discriminator field in its parent object.
 
 ### `Section`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "Section"}} /></pre>
+```rust
+Section
+```
 
 Nested configuration section.
 
@@ -115,44 +141,88 @@ Nested configuration section.
 
 ### `impl Clone for EditorFieldKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html\">Clone</a> for <a href=\"enum-editorfieldkind\">EditorFieldKind</a>"}} /></pre>
+```rust
+impl Clone for EditorFieldKind
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
 
 #### `clone`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone\">clone</a>(&amp;self) -&gt; <a href=\"enum-editorfieldkind\">EditorFieldKind</a>"}} /></pre>
+```rust
+fn clone(&self) -> EditorFieldKind
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
 
 #### `clone_from`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from\">clone_from</a>(&amp;mut self, source: &amp;Self)"}} /></pre>
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for EditorFieldKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html\">Debug</a> for <a href=\"enum-editorfieldkind\">EditorFieldKind</a>"}} /></pre>
+```rust
+impl Debug for EditorFieldKind
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
 
 #### `fmt`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt\">fmt</a>(&amp;self, f: &amp;mut <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html\">Formatter</a>&lt;'_&gt;) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html\">Result</a>"}} /></pre>
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
 
 ### `impl PartialEq for EditorFieldKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html\">PartialEq</a> for <a href=\"enum-editorfieldkind\">EditorFieldKind</a>"}} /></pre>
+```rust
+impl PartialEq for EditorFieldKind
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
 
 #### `eq`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq\">eq</a>(&amp;self, other: &amp;<a href=\"enum-editorfieldkind\">EditorFieldKind</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn eq(&self, other: &EditorFieldKind) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "fn <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne\">ne</a>(&amp;self, other: <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.reference.html\">&amp;Rhs</a>) -&gt; <a href=\"https://doc.rust-lang.org/1.96.1/std/primitive.bool.html\">bool</a>"}} /></pre>
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 ### `impl Copy for EditorFieldKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html\">Copy</a> for <a href=\"enum-editorfieldkind\">EditorFieldKind</a>"}} /></pre>
+```rust
+impl Copy for EditorFieldKind
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
 
 ### `impl Eq for EditorFieldKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html\">Eq</a> for <a href=\"enum-editorfieldkind\">EditorFieldKind</a>"}} /></pre>
+```rust
+impl Eq for EditorFieldKind
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
 
 ### `impl StructuralPartialEq for EditorFieldKind`
 
-<pre className="rust-signature"><code dangerouslySetInnerHTML={{"__html": "impl <a href=\"https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html\">StructuralPartialEq</a> for <a href=\"enum-editorfieldkind\">EditorFieldKind</a>"}} /></pre>
+```rust
+impl StructuralPartialEq for EditorFieldKind
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
