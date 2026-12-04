@@ -188,19 +188,25 @@ subscriber delivery has been flushed, and the call uses `llm.execute`,
 
 ## Provider Metadata and Pricing
 
-For every managed LLM request, Relay automatically propagates agent lineage to
-providers, including endpoints other than Dynamo, using `x-dynamo-session-id` and, when a parent agent scope is active,
-`x-dynamo-parent-session-id`. Relay takes these IDs from the most recent explicit
-`Agent` scopes in the active scope stack and ignores the implicit root scope.
-It uses harness session metadata when available and application scope names
-otherwise. No plugin or configuration is required.
+For every managed LLM request, Relay adds agent lineage to the request passed
+to the application-owned provider callback using `x-dynamo-session-id` and,
+when a parent agent scope is active, `x-dynamo-parent-session-id`. Relay takes
+these IDs from the most recent explicit `Agent` scopes in the active scope
+stack and ignores the implicit root scope. It uses harness session metadata
+when available and application scope names otherwise. No plugin or
+configuration is required.
 
-Relay also adds a W3C `traceparent` header to every managed buffered or
-streaming LLM provider request. The value is derived from the same Relay IDs
-used by OpenTelemetry export, so downstream HTTP spans can remain aligned with
-the Relay LLM span. Any existing `traceparent` values are replaced by the
-runtime-owned value. Use `capture_traceparent()` when an application needs to
-inject the current context into an arbitrary HTTP payload.
+The callback must forward `request.headers` to the provider client for
+provider-side lineage. This applies to Dynamo and other providers. A callback
+that sends only `request.content` does not forward Relay's headers.
+
+Relay also adds a W3C `traceparent` header to the request passed to the callback
+for every managed buffered or streaming LLM call. The value is derived from the
+same Relay IDs used by OpenTelemetry export, so downstream HTTP spans can
+remain aligned with the Relay LLM span when the callback forwards it. Any
+existing `traceparent` values are replaced by the runtime-owned value. Use
+`capture_traceparent()` when an application needs to inject the current context
+into an arbitrary HTTP payload.
 
 There is no configuration switch to disable these propagation headers. If your
 provider must not receive them, filter them in the final provider callback or
