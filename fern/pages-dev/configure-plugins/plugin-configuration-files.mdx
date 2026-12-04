@@ -501,8 +501,10 @@ follows:
    effective config that Relay validates and activates.
 
 Programmatic lists participate in the same concatenation rules. Programmatic
-trace, log, and metric destinations appear before destinations inherited from
-system and explicit-or-user files. Use the same trace key in every layer. Refer to
+trace, log, and metric destinations appear before destinations inherited from the
+[system and explicit-or-user files](#default-discovery-locations).
+Relay combines trace destinations across layers that use `traces` or its alias
+`endpoints`. Refer to
 [OpenTelemetry](/configure-plugins/observability/opentelemetry).
 
 For a log or metric signal, an explicitly empty higher-precedence `endpoints`
