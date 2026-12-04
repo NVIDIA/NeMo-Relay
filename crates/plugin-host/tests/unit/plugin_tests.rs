@@ -727,6 +727,81 @@ fn test_layer_config_concatenates_nested_observability_lists() {
 }
 
 #[test]
+fn test_resolved_observability_trace_aliases_merge_across_layers() {
+    use nemo_relay_observability::plugin::parse_observability_config;
+
+    let lower_url = "http://localhost:4318/v1/traces";
+    let higher_url = "http://localhost:4319/v1/traces";
+    let trace_config = |key: &str, url: &str| {
+        json!({
+            "version": 4,
+            "opentelemetry": {
+                "enabled": true,
+                (key): [{"type": "gen_ai", "endpoint": url}]
+            }
+        })
+    };
+    let file = |path: &str, config: Json| {
+        (
+            PathBuf::from(path),
+            json!({"components": [{"kind": "observability", "config": config}]}),
+        )
+    };
+
+    for (lower_key, higher_key) in [("endpoints", "traces"), ("traces", "endpoints")] {
+        let lower = file("lower/plugins.toml", trace_config(lower_key, lower_url));
+        let higher_config = trace_config(higher_key, higher_url);
+        let higher = file("higher/plugins.toml", higher_config.clone());
+        let from_files = resolve_plugin_config_documents(
+            PluginConfig::default(),
+            None,
+            vec![lower.clone(), higher],
+            None,
+        )
+        .unwrap();
+        let from_overlay = resolve_plugin_config_documents(
+            programmatic_observability_config(higher_config),
+            None,
+            vec![lower],
+            None,
+        )
+        .unwrap();
+
+        for resolved in [from_files, from_overlay] {
+            let config = &resolved.config.components[0].config;
+            let traces = parse_observability_config(config)
+                .unwrap()
+                .opentelemetry
+                .unwrap();
+            assert_eq!(
+                traces
+                    .endpoints
+                    .iter()
+                    .map(|trace| trace.endpoint.as_str())
+                    .collect::<Vec<_>>(),
+                [higher_url, lower_url]
+            );
+        }
+    }
+
+    let mut conflicting = trace_config("traces", lower_url);
+    conflicting["opentelemetry"]["endpoints"] =
+        trace_config("endpoints", higher_url)["opentelemetry"]["endpoints"].clone();
+    let resolved = resolve_plugin_config_documents(
+        programmatic_observability_config(trace_config("traces", higher_url)),
+        None,
+        vec![file("lower/plugins.toml", conflicting)],
+        None,
+    )
+    .unwrap();
+    let error = parse_observability_config(&resolved.config.components[0].config).unwrap_err();
+    assert!(
+        error.to_string().contains("duplicate field `traces`"),
+        "{error}"
+    );
+}
+
+#[test]
 fn test_layer_config_preserves_signal_endpoint_option_semantics() {
     let lower = json!({
         "components": [{

@@ -391,7 +391,10 @@ client_certificate = "/run/secrets/relay-client-chain.pem"
 private_key = "/run/secrets/relay-client-key.pem"
 ```
 
-You can also use `endpoints` as an alias for `traces` in this example.
+Relay accepts `endpoints` as an alias for `traces`. When you use different
+spellings in different configuration layers, Relay combines the trace
+destinations with higher-precedence entries first. Use one spelling per
+layer.
 Set TLS files for log and metric endpoints in
 `opentelemetry.logs.endpoints[].tls` and
 `opentelemetry.metrics.endpoints[].tls`.
