@@ -57,11 +57,13 @@ pub trait ObservabilityHost: LlmNormalizer {
     fn scope_deregister_subscriber(&self, scope: &uuid::Uuid, name: &str) -> Result<bool>;
     /// Whether a scope's parent is the active root or a propagated parent.
     fn is_trajectory_parent(&self, parent: uuid::Uuid) -> bool;
+    /// Return whether the scope is the runtime-created implicit root.
     fn is_implicit_root(&self, root: uuid::Uuid) -> bool;
     /// Record an ATIF diagnostic, retaining its session correlation.
     fn record_plugin_diagnostic(&self, diagnostic: nemo_relay_plugin::component::RuntimeDiagnostic);
 }
 
+/// Shared, once-bound runtime host with a detached fallback before binding.
 #[derive(Clone, Default)]
 pub struct HostCell(Arc<OnceLock<Arc<dyn ObservabilityHost>>>);
 
@@ -74,9 +76,11 @@ impl std::fmt::Debug for HostCell {
 }
 
 impl HostCell {
+    /// Bind the host once; subsequent calls leave the original host in place.
     pub fn bind(&self, host: Arc<dyn ObservabilityHost>) {
         let _ = self.0.set(host);
     }
+    /// Return the bound host, or a detached host when none has been bound.
     pub fn get(&self) -> Arc<dyn ObservabilityHost> {
         self.0
             .get()
@@ -85,6 +89,7 @@ impl HostCell {
     }
 }
 
+/// Standalone host using catalog pricing without runtime registration or normalization.
 pub struct DetachedHost;
 impl LlmNormalizer for DetachedHost {
     fn normalize_request(
@@ -151,6 +156,7 @@ impl ObservabilityHost for DetachedHost {
     fn is_trajectory_parent(&self, _: uuid::Uuid) -> bool {
         false
     }
+    /// Return whether the scope is the runtime-created implicit root.
     fn is_implicit_root(&self, _: uuid::Uuid) -> bool {
         false
     }

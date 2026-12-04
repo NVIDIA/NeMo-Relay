@@ -28,7 +28,7 @@ async def register_lookup_diagnostics(
                 extension=DiagnosticExtensionDefinition(
                     name="lookup_failed",
                     description="The lookup backend was unavailable",
-                    outcome=Outcome.DIAGNOSTIC_OBSERVATION_OUTCOME_FAILURE,
+                    outcome=Outcome.FAILURE,
                     allowed_failure_classes=["unavailable"],
                 )
             ),
@@ -36,7 +36,7 @@ async def register_lookup_diagnostics(
                 extension=DiagnosticExtensionDefinition(
                     name="lookup_completed",
                     description="A lookup completed",
-                    outcome=Outcome.DIAGNOSTIC_OBSERVATION_OUTCOME_SUCCESS,
+                    outcome=Outcome.SUCCESS,
                     allowed_failure_classes=[],
                 )
             ),
@@ -50,8 +50,8 @@ def record_lookup_failure(component: DiagnosticComponent, request_id: str) -> No
         lambda: DiagnosticObservation(
             code=1,
             count=1,
-            outcome=Outcome.DIAGNOSTIC_OBSERVATION_OUTCOME_FAILURE,
-            severity=Severity.DIAGNOSTIC_OBSERVATION_SEVERITY_ERROR,
+            outcome=Outcome.FAILURE,
+            severity=Severity.ERROR,
             failure_class="unavailable",
             detail="The lookup backend was unavailable",
             request_id=request_id,
@@ -64,8 +64,8 @@ def record_lookup_success(component: DiagnosticComponent, request_id: str) -> No
         lambda: DiagnosticObservation(
             code=2,
             count=1,
-            outcome=Outcome.DIAGNOSTIC_OBSERVATION_OUTCOME_SUCCESS,
-            severity=Severity.DIAGNOSTIC_OBSERVATION_SEVERITY_INFO,
+            outcome=Outcome.SUCCESS,
+            severity=Severity.INFO,
             detail="A lookup completed",
             request_id=request_id,
         )

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-#![allow(missing_docs)]
-
 //! Built-in observability plugin component.
 //!
 //! This module packages NeMo Relay's first-party observability exporters behind
@@ -19,6 +17,10 @@
 //! trajectory run. Coding-agent turns that need bounded traces carry role
 //! metadata; their declared scope type is preserved in the exported event
 //! stream.
+//!
+//! Configuration types form the public reference. Registration, dispatch, and
+//! upload helpers marked `doc(hidden)` retain public visibility for existing
+//! cross-crate callers but are implementation details of the built-in plugin.
 
 use crate::OpenTelemetryTlsConfig;
 
@@ -89,6 +91,7 @@ use nemo_relay_plugin::component::{
 
 /// The plugin kind registered by the core crate.
 pub const OBSERVABILITY_PLUGIN_KIND: &str = "observability";
+/// Environment variable listing hosts allowed to receive automatic OTLP exports over plaintext HTTP.
 pub const AUTOMATIC_INSECURE_HTTP_HOSTS_VARIABLE: &str = "NEMO_RELAY_OTEL_INSECURE_HTTP_HOSTS";
 /// Top-level observability component wrapper.
 ///
@@ -272,6 +275,7 @@ pub struct OpenTelemetryLogSectionConfig {
     pub completed_span_context_ttl_millis: u64,
 }
 
+/// Return the default completed-span context lifetime in milliseconds used by observability configuration.
 pub fn default_completed_span_context_ttl_millis() -> u64 {
     60_000
 }
@@ -597,6 +601,7 @@ pub struct AtifSectionConfig {
     pub include_llm_requests: bool,
 }
 
+/// Return the default inclusion flag for ATIF payloads used by observability configuration.
 pub fn default_atif_include_payloads() -> bool {
     true
 }
@@ -817,6 +822,7 @@ nemo_relay_types::editor_config! {
     }
 }
 
+#[doc(hidden)]
 pub const fn otel_editor_field(
     name: &'static str,
     kind: EditorFieldKind,
@@ -836,6 +842,7 @@ pub const fn otel_editor_field(
     }
 }
 
+#[doc(hidden)]
 pub const fn otel_list_editor_field(
     name: &'static str,
     optional: bool,
@@ -867,6 +874,7 @@ impl EditorConfig for OpenTelemetryTlsConfig {
     }
 }
 
+#[doc(hidden)]
 pub const fn otel_tls_editor_field() -> EditorFieldSpec {
     EditorFieldSpec {
         nested_schema: Some(<OpenTelemetryTlsConfig as EditorConfig>::editor_schema),
@@ -1066,6 +1074,7 @@ impl EditorConfig for OpenTelemetrySignalEndpointConfig {
     }
 }
 
+/// Return the default OpenTelemetry endpoint editor value used by observability configuration.
 pub fn default_opentelemetry_endpoint_editor_value() -> Json {
     serde_json::json!({
         "type": "full",
@@ -1089,6 +1098,7 @@ static OPENTELEMETRY_ENDPOINT_LIST: EditorListItemSpec = EditorListItemSpec {
     list_item: None,
 };
 
+/// Return the default OpenTelemetry file sink editor value used by observability configuration.
 pub fn default_opentelemetry_file_sink_editor_value() -> Json {
     serde_json::json!({
         "type": "full",
@@ -1109,6 +1119,7 @@ static OPENTELEMETRY_FILE_SINK_LIST: EditorListItemSpec = EditorListItemSpec {
     list_item: None,
 };
 
+/// Return the default OpenTelemetry signal endpoint editor value used by observability configuration.
 pub fn default_opentelemetry_signal_endpoint_editor_value() -> Json {
     serde_json::json!({
         "endpoint": "",
@@ -1182,10 +1193,12 @@ nemo_relay_types::editor_config! {
     }
 }
 
+/// Return the default HTTP storage editor value used by observability configuration.
 pub fn default_http_storage_editor_value() -> Json {
     serde_json::json!({"type": "http", "endpoint": "", "headers": {}, "header_env": {}, "header_file": {}, "timeout_millis": 3000})
 }
 
+/// Return the default S3 storage editor value used by observability configuration.
 pub fn default_s3_storage_editor_value() -> Json {
     serde_json::json!({"type": "s3", "bucket": ""})
 }
@@ -1234,10 +1247,12 @@ nemo_relay_types::editor_config! {
     }
 }
 
+/// Return the default ATOF file sink editor value used by observability configuration.
 pub fn default_atof_file_sink_editor_value() -> Json {
     serde_json::json!({"type": "file", "mode": "append"})
 }
 
+/// Return the default ATOF stream sink editor value used by observability configuration.
 pub fn default_atof_stream_sink_editor_value() -> Json {
     serde_json::json!({
         "type": "stream",
@@ -1324,6 +1339,7 @@ pub fn observability_config_schema() -> serde_json::Value {
         .expect("observability config schema should serialize")
 }
 
+#[doc(hidden)]
 pub fn atof_mode_schema(
     generator: &mut schemars::r#gen::SchemaGenerator,
 ) -> schemars::schema::Schema {
@@ -1338,6 +1354,7 @@ pub fn otlp_file_sink_mode_schema(
     string_enum_schema(generator, &["append", "overwrite"], Some("overwrite"))
 }
 
+#[doc(hidden)]
 pub fn atof_endpoint_transport_schema(
     generator: &mut schemars::r#gen::SchemaGenerator,
 ) -> schemars::schema::Schema {
@@ -1348,24 +1365,28 @@ pub fn atof_endpoint_transport_schema(
     )
 }
 
+#[doc(hidden)]
 pub fn otlp_transport_schema(
     generator: &mut schemars::r#gen::SchemaGenerator,
 ) -> schemars::schema::Schema {
     string_enum_schema(generator, &["http_binary", "grpc"], Some("http_binary"))
 }
 
+#[doc(hidden)]
 pub fn otlp_file_format_schema(
     generator: &mut schemars::r#gen::SchemaGenerator,
 ) -> schemars::schema::Schema {
     string_enum_schema(generator, &["json_lines", "proto"], Some("json_lines"))
 }
 
+#[doc(hidden)]
 pub fn mark_projection_schema(
     generator: &mut schemars::r#gen::SchemaGenerator,
 ) -> schemars::schema::Schema {
     string_enum_schema(generator, &["inherit", "event", "tool"], Some("inherit"))
 }
 
+#[doc(hidden)]
 pub fn log_severity_schema(
     generator: &mut schemars::r#gen::SchemaGenerator,
 ) -> schemars::schema::Schema {
@@ -1376,6 +1397,7 @@ pub fn log_severity_schema(
     )
 }
 
+#[doc(hidden)]
 pub fn metric_temporality_schema(
     generator: &mut schemars::r#gen::SchemaGenerator,
 ) -> schemars::schema::Schema {
@@ -1386,6 +1408,7 @@ pub fn metric_temporality_schema(
     )
 }
 
+#[doc(hidden)]
 pub fn string_enum_schema(
     generator: &mut schemars::r#gen::SchemaGenerator,
     values: &[&str],
@@ -1405,6 +1428,7 @@ pub fn string_enum_schema(
     schema.into()
 }
 
+#[doc(hidden)]
 pub fn register_observability(
     config: ObservabilityConfig,
     ctx: &mut dyn PluginRegistrationContext,
@@ -1456,6 +1480,7 @@ pub fn register_observability(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn opentelemetry_section_is_empty(section: &OpenTelemetrySectionConfig) -> bool {
     section.endpoints.is_empty()
         && section.file_sinks.is_empty()
@@ -1466,6 +1491,7 @@ pub fn opentelemetry_section_is_empty(section: &OpenTelemetrySectionConfig) -> b
             .is_some_and(|metrics| metrics.enabled)
 }
 
+#[doc(hidden)]
 pub fn register_full_payload_policy(
     enabled: bool,
     ctx: &mut dyn PluginRegistrationContext,
@@ -1485,6 +1511,7 @@ pub fn register_full_payload_policy(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn register_atof_exporter(
     section: AtofSectionConfig,
     plaintext: &PlaintextPolicy,
@@ -1536,6 +1563,7 @@ pub fn register_atof_exporter(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn build_atof_sink_config(
     index: usize,
     sink: AtofSinkSectionConfig,
@@ -1586,8 +1614,10 @@ pub fn build_atof_sink_config(
     }
 }
 
+#[doc(hidden)]
 pub type AtifStorageList = Arc<Vec<Arc<AtifRemoteStorage>>>;
 
+#[doc(hidden)]
 pub fn register_atif_dispatcher(
     section: AtifSectionConfig,
     plaintext: &PlaintextPolicy,
@@ -1622,6 +1652,7 @@ pub fn register_atif_dispatcher(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn atif_shutdown_cleanup(
     manager: Arc<Mutex<AtifDispatcher>>,
     shutdown_storage: AtifStorageList,
@@ -1657,6 +1688,7 @@ pub fn atif_shutdown_cleanup(
     }
 }
 
+#[doc(hidden)]
 pub fn flush_atif_shutdown_work(
     manager: &Arc<Mutex<AtifDispatcher>>,
 ) -> PluginResult<(AtifFlushWork, Option<PluginError>)> {
@@ -1682,6 +1714,7 @@ pub fn flush_atif_shutdown_work(
     Ok((work, deregistration_error))
 }
 
+#[doc(hidden)]
 pub fn write_atif_shutdown_exports(
     manager: &Arc<Mutex<AtifDispatcher>>,
     shutdown_storage: &AtifStorageList,
@@ -1698,6 +1731,7 @@ pub fn write_atif_shutdown_exports(
     first_error.map_or(Ok(()), Err)
 }
 
+#[doc(hidden)]
 pub fn write_atif_shutdown_export(
     manager: &Arc<Mutex<AtifDispatcher>>,
     shutdown_storage: &AtifStorageList,
@@ -1717,6 +1751,7 @@ pub fn write_atif_shutdown_export(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn deregister_atif_shutdown_subscriber(
     scope_uuid: &Uuid,
     name: &str,
@@ -1728,6 +1763,7 @@ pub fn deregister_atif_shutdown_subscriber(
     }
 }
 
+#[doc(hidden)]
 pub fn build_atif_storage(
     index: usize,
     config: &AtifStorageConfig,
@@ -1748,12 +1784,14 @@ pub fn build_atif_storage(
     Ok(storage)
 }
 
+#[doc(hidden)]
 #[derive(Clone)]
 pub enum OpenTelemetryResource<T> {
     Active(T),
     Skipped(SkippedResource),
 }
 
+#[doc(hidden)]
 #[derive(Clone)]
 pub struct SkippedResource {
     pub destination: String,
@@ -1800,16 +1838,19 @@ impl<T> OpenTelemetryResource<T> {
     }
 }
 
+#[doc(hidden)]
 #[derive(Clone)]
 pub struct IndexedOpenTelemetryResource<T> {
     pub index: usize,
     pub value: OpenTelemetryResource<T>,
 }
 
+#[doc(hidden)]
 pub struct ResolvedSignalEndpoints {
     pub endpoints: Vec<IndexedOpenTelemetryResource<OpenTelemetrySignalEndpointConfig>>,
 }
 
+#[doc(hidden)]
 pub fn register_opentelemetry(
     section: OpenTelemetrySectionConfig,
     plaintext: &PlaintextPolicy,
@@ -1897,6 +1938,7 @@ pub fn register_opentelemetry(
     )
 }
 
+#[doc(hidden)]
 pub fn register_opentelemetry_resources(
     subscriber_name: &'static str,
     trace_subscribers: Vec<IndexedOpenTelemetryResource<Arc<OpenTelemetrySubscriber>>>,
@@ -2042,6 +2084,7 @@ pub fn register_opentelemetry_resources(
     Ok(())
 }
 
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AutomaticOtlpSignals {
     pub traces: bool,
@@ -2049,14 +2092,17 @@ pub struct AutomaticOtlpSignals {
     pub metrics: bool,
 }
 
+#[doc(hidden)]
 pub fn otel_sdk_disabled() -> bool {
     std::env::var("OTEL_SDK_DISABLED").is_ok_and(|value| value.eq_ignore_ascii_case("true"))
 }
 
+#[doc(hidden)]
 pub fn environment_has_nonblank_value(variable: &str) -> bool {
     std::env::var(variable).is_ok_and(|value| !value.trim().is_empty())
 }
 
+#[doc(hidden)]
 pub fn automatic_otlp_signals() -> Option<AutomaticOtlpSignals> {
     if otel_sdk_disabled() {
         return None;
@@ -2073,6 +2119,7 @@ pub fn automatic_otlp_signals() -> Option<AutomaticOtlpSignals> {
     (signals.traces || signals.logs || signals.metrics).then_some(signals)
 }
 
+#[doc(hidden)]
 pub fn environment_signal_enabled(variable: &'static str) -> bool {
     match std::env::var(variable) {
         Ok(value) if value.eq_ignore_ascii_case("none") => false,
@@ -2089,6 +2136,7 @@ pub fn environment_signal_enabled(variable: &'static str) -> bool {
     }
 }
 
+#[doc(hidden)]
 pub fn register_automatic_opentelemetry(
     signals: AutomaticOtlpSignals,
     configured_hosts: &[String],
@@ -2140,6 +2188,7 @@ pub fn register_automatic_opentelemetry(
     Ok(true)
 }
 
+#[doc(hidden)]
 pub fn automatic_plaintext_policy(
     configured_hosts: &[String],
     configured_plaintext: &PlaintextPolicy,
@@ -2168,6 +2217,7 @@ pub fn automatic_plaintext_policy(
     }
 }
 
+#[doc(hidden)]
 pub fn record_invalid_automatic_insecure_hosts(ctx: &mut dyn PluginRegistrationContext) {
     ctx.record_activation_diagnostic(ConfigDiagnostic {
         level: DiagnosticLevel::Warning,
@@ -2306,11 +2356,13 @@ pub fn automatic_subscriber<T>(
     }
 }
 
+#[doc(hidden)]
 pub struct OpenTelemetrySignalSubscribers {
     pub logs: Vec<IndexedOpenTelemetryResource<Arc<OpenTelemetryLogSubscriber>>>,
     pub metrics: Vec<IndexedOpenTelemetryResource<Arc<OpenTelemetryMetricSubscriber>>>,
 }
 
+#[doc(hidden)]
 pub fn build_opentelemetry_signal_subscribers(
     logs: Option<OpenTelemetryLogSectionConfig>,
     log_resolution: Option<ResolvedSignalEndpoints>,
@@ -2345,12 +2397,14 @@ pub fn build_opentelemetry_signal_subscribers(
     Ok(OpenTelemetrySignalSubscribers { logs, metrics })
 }
 
+#[doc(hidden)]
 pub fn has_active_opentelemetry_resource<T>(resources: &[IndexedOpenTelemetryResource<T>]) -> bool {
     resources
         .iter()
         .any(|resource| resource.value.as_active().is_some())
 }
 
+#[doc(hidden)]
 pub fn log_opentelemetry_resource_access<T>(
     signal: &str,
     subscribers: &[IndexedOpenTelemetryResource<T>],
@@ -2373,6 +2427,7 @@ pub fn log_opentelemetry_resource_access<T>(
     }
 }
 
+#[doc(hidden)]
 pub fn shutdown_all_opentelemetry_subscribers(
     traces: &[IndexedOpenTelemetryResource<Arc<OpenTelemetrySubscriber>>],
     logs: &[IndexedOpenTelemetryResource<Arc<OpenTelemetryLogSubscriber>>],
@@ -2410,6 +2465,7 @@ pub fn shutdown_all_opentelemetry_subscribers(
 }
 
 // Keep the signal fan-out explicit while injecting diagnostic delivery.
+#[doc(hidden)]
 #[allow(clippy::too_many_arguments)]
 pub fn deliver_opentelemetry_event(
     trace_callbacks: &[IndexedOpenTelemetryResource<EventSubscriberFn>],
@@ -2442,12 +2498,14 @@ pub fn deliver_opentelemetry_event(
     }
 }
 
+#[doc(hidden)]
 pub type MetricEventCallback = Arc<
     dyn for<'event, 'measurements> Fn(&'event Event, &'measurements [ValidatedMetricMeasurement])
         + Send
         + Sync,
 >;
 
+#[doc(hidden)]
 pub fn deliver_opentelemetry_callbacks(
     callbacks: &[IndexedOpenTelemetryResource<EventSubscriberFn>],
     event: &Event,
@@ -2469,6 +2527,7 @@ pub fn deliver_opentelemetry_callbacks(
     }
 }
 
+#[doc(hidden)]
 pub fn deliver_opentelemetry_metric_callbacks(
     callbacks: &[IndexedOpenTelemetryResource<MetricEventCallback>],
     event: &Event,
@@ -2491,6 +2550,7 @@ pub fn deliver_opentelemetry_metric_callbacks(
     }
 }
 
+#[doc(hidden)]
 pub fn reject_opentelemetry_metric_mark(
     event: &Event,
     rejected_metric_marks: &AtomicU64,
@@ -2518,6 +2578,7 @@ pub fn reject_opentelemetry_metric_mark(
     );
 }
 
+#[doc(hidden)]
 pub fn build_opentelemetry_subscribers(
     endpoints: Vec<OpenTelemetryEndpointConfig>,
     plaintext: &PlaintextPolicy,
@@ -2555,6 +2616,7 @@ pub fn build_opentelemetry_subscribers(
     Ok(subscribers)
 }
 
+#[doc(hidden)]
 pub fn build_opentelemetry_file_sink_subscribers(
     file_sinks: Vec<OpenTelemetryFileSinkConfig>,
     index_offset: usize,
@@ -2604,6 +2666,7 @@ pub fn build_opentelemetry_file_sink_subscribers(
     Ok(subscribers)
 }
 
+#[doc(hidden)]
 pub fn skipped_opentelemetry_endpoints<T>(
     signal: &str,
     resources: &[IndexedOpenTelemetryResource<T>],
@@ -2622,6 +2685,7 @@ pub fn skipped_opentelemetry_endpoints<T>(
         .collect()
 }
 
+#[doc(hidden)]
 pub fn no_active_opentelemetry_destination_error(
     ctx: &dyn PluginRegistrationContext,
     skipped_endpoints: Vec<String>,
@@ -2654,6 +2718,7 @@ pub fn no_active_opentelemetry_destination_error(
     }
 }
 
+#[doc(hidden)]
 pub fn resolve_signal_endpoints(
     signal: &'static str,
     explicit: Option<&Vec<OpenTelemetrySignalEndpointConfig>>,
@@ -2702,6 +2767,7 @@ pub fn resolve_signal_endpoints(
     Ok(ResolvedSignalEndpoints { endpoints })
 }
 
+#[doc(hidden)]
 pub fn warn_skipped_signal_endpoints(
     signal: &str,
     endpoints: &[IndexedOpenTelemetryResource<OpenTelemetrySignalEndpointConfig>],
@@ -2723,6 +2789,7 @@ pub fn warn_skipped_signal_endpoints(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_explicit_signal_endpoint(
     signal: &str,
     index: usize,
@@ -2751,6 +2818,7 @@ pub fn validate_explicit_signal_endpoint(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn derive_signal_endpoint(
     signal: &str,
     index: usize,
@@ -2778,6 +2846,7 @@ pub fn derive_signal_endpoint(
     })
 }
 
+#[doc(hidden)]
 pub fn derive_http_signal_endpoint(
     signal: &str,
     index: usize,
@@ -2809,6 +2878,7 @@ pub fn derive_http_signal_endpoint(
     )))
 }
 
+#[doc(hidden)]
 pub fn parse_signal_transport(
     signal: &str,
     index: usize,
@@ -2823,6 +2893,7 @@ pub fn parse_signal_transport(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_distinct_signal_destinations(
     signal: &str,
     endpoints: &[IndexedOpenTelemetryResource<OpenTelemetrySignalEndpointConfig>],
@@ -2849,6 +2920,7 @@ pub fn validate_distinct_signal_destinations(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn signal_destination(
     signal: &str,
     endpoint: &OpenTelemetrySignalEndpointConfig,
@@ -2866,6 +2938,7 @@ pub fn signal_destination(
     canonicalize_opentelemetry_destination(&effective)
 }
 
+#[doc(hidden)]
 pub fn build_opentelemetry_log_subscribers(
     section: OpenTelemetryLogSectionConfig,
     endpoints: Vec<IndexedOpenTelemetryResource<OpenTelemetrySignalEndpointConfig>>,
@@ -2925,6 +2998,7 @@ pub fn build_opentelemetry_log_subscribers(
     Ok(subscribers)
 }
 
+#[doc(hidden)]
 pub fn build_opentelemetry_metric_subscribers(
     section: OpenTelemetryMetricSectionConfig,
     endpoints: Vec<IndexedOpenTelemetryResource<OpenTelemetrySignalEndpointConfig>>,
@@ -2982,6 +3056,7 @@ pub fn build_opentelemetry_metric_subscribers(
     Ok(subscribers)
 }
 
+#[doc(hidden)]
 pub fn build_log_config(
     index: usize,
     endpoint: OpenTelemetrySignalEndpointConfig,
@@ -3019,6 +3094,7 @@ pub fn build_log_config(
     Ok(config)
 }
 
+#[doc(hidden)]
 pub fn build_metric_config(
     index: usize,
     endpoint: OpenTelemetrySignalEndpointConfig,
@@ -3069,6 +3145,7 @@ pub fn build_metric_config(
     Ok(config)
 }
 
+#[doc(hidden)]
 pub fn apply_signal_common(
     mut config: CoreOpenTelemetryLogConfig,
     endpoint: &OpenTelemetrySignalEndpointConfig,
@@ -3093,6 +3170,7 @@ pub fn apply_signal_common(
     config
 }
 
+#[doc(hidden)]
 pub fn resolve_signal_headers(
     signal: &str,
     index: usize,
@@ -3141,11 +3219,13 @@ pub fn resolve_signal_headers(
     Ok((headers, endpoint.header_file.clone()))
 }
 
+#[doc(hidden)]
 pub enum OpenTelemetryShutdownFailure {
     Delivery(PluginError),
     Other(PluginError),
 }
 
+#[doc(hidden)]
 pub struct OpenTelemetryShutdownIssue {
     pub message: String,
     pub delivery_failure: bool,
@@ -3169,6 +3249,7 @@ impl OpenTelemetryShutdownIssue {
     }
 }
 
+#[doc(hidden)]
 pub fn signal_shutdown_issue(
     result: crate::otel::Result<()>,
     delivery_summary: Option<String>,
@@ -3186,6 +3267,7 @@ pub fn signal_shutdown_issue(
     }
 }
 
+#[doc(hidden)]
 pub fn shutdown_failure_from_errors(
     errors: Vec<OpenTelemetryShutdownIssue>,
 ) -> Option<OpenTelemetryShutdownFailure> {
@@ -3212,6 +3294,7 @@ pub fn shutdown_failure_from_errors(
     })
 }
 
+#[doc(hidden)]
 pub fn shutdown_indexed_opentelemetry_providers(
     subscribers: &[IndexedOpenTelemetryResource<Arc<OpenTelemetrySubscriber>>],
 ) -> Vec<OpenTelemetryShutdownIssue> {
@@ -3301,6 +3384,7 @@ impl AtifDeliveryQueue {
     }
 }
 
+#[doc(hidden)]
 pub struct AtifDispatcher {
     pub host: Arc<dyn crate::host::ObservabilityHost>,
     pub config: AtifSectionConfig,
@@ -3316,6 +3400,7 @@ pub struct AtifDispatcher {
     delivery_queue: Arc<AtifDeliveryQueue>,
 }
 
+#[doc(hidden)]
 #[derive(Clone, Copy)]
 pub struct AtifOutputOptions {
     pub include_observed_events: bool,
@@ -3333,6 +3418,7 @@ impl From<&AtifSectionConfig> for AtifOutputOptions {
     }
 }
 
+#[doc(hidden)]
 pub struct ManagedAtifExporter {
     pub exporter: AtifExporter,
     pub filename: String,
@@ -3345,6 +3431,7 @@ pub struct ManagedAtifExporter {
     pub output_options: AtifOutputOptions,
 }
 
+#[doc(hidden)]
 pub struct PendingAtifWrite {
     pub agent_uuid: Uuid,
     pub session_id: String,
@@ -3355,11 +3442,13 @@ pub struct PendingAtifWrite {
     pub payload: Vec<u8>,
 }
 
+#[doc(hidden)]
 pub struct AtifFlushWork {
     pub exports: Vec<PendingAtifExport>,
     pub scope_subscribers: Vec<(Uuid, String)>,
 }
 
+#[doc(hidden)]
 pub struct PendingAtifExport {
     pub agent_uuid: Uuid,
     pub exporter: AtifExporter,
@@ -3370,6 +3459,7 @@ pub struct PendingAtifExport {
     pub output_options: AtifOutputOptions,
 }
 
+#[doc(hidden)]
 #[derive(Clone)]
 pub struct AtifCorrelation {
     pub session_id: Option<String>,
@@ -3415,6 +3505,7 @@ impl AtifCorrelation {
 /// (the legacy local-file path); `Remote(i)` indexes into the configured
 /// storage backends.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[doc(hidden)]
 pub enum SinkLabel {
     Local,
     Remote(usize),
@@ -3795,6 +3886,7 @@ impl AtifDispatcher {
     }
 }
 
+#[doc(hidden)]
 pub fn is_safe_atif_session_id(value: &str) -> bool {
     !matches!(value, "" | "." | "..")
         && value
@@ -3802,6 +3894,7 @@ pub fn is_safe_atif_session_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~'))
 }
 
+#[doc(hidden)]
 pub fn is_valid_atif_metadata_selector(selector: &str) -> bool {
     !selector.is_empty()
         && selector.split('.').all(|segment| {
@@ -3812,6 +3905,7 @@ pub fn is_valid_atif_metadata_selector(selector: &str) -> bool {
         })
 }
 
+#[doc(hidden)]
 pub fn parse_atif_metadata_expression(expression: &str) -> Result<(&str, Option<&str>), String> {
     let (selector, fallback) = expression
         .split_once(":-")
@@ -3824,6 +3918,7 @@ pub fn parse_atif_metadata_expression(expression: &str) -> Result<(&str, Option<
     Ok((selector, fallback))
 }
 
+#[doc(hidden)]
 pub fn validate_atif_filename_template(template: &str) -> Result<(), String> {
     pub const PREFIX: &str = "{metadata.";
 
@@ -3870,6 +3965,7 @@ pub fn validate_atif_filename_template(template: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn render_atif_filename(
     template: &str,
     session_id: &str,
@@ -3926,6 +4022,7 @@ pub fn render_atif_filename(
     Ok(rendered)
 }
 
+#[doc(hidden)]
 pub fn sanitize_atif_metadata_fragment(value: &str) -> String {
     let mut characters = value.chars().peekable();
     let mut sanitized = String::with_capacity(value.len());
@@ -3954,6 +4051,7 @@ pub fn sanitize_atif_metadata_fragment(value: &str) -> String {
     sanitized
 }
 
+#[doc(hidden)]
 pub fn is_safe_atif_metadata_path(value: &str) -> bool {
     !value.is_empty()
         && value.split('/').all(|segment| {
@@ -3964,6 +4062,7 @@ pub fn is_safe_atif_metadata_path(value: &str) -> bool {
         })
 }
 
+#[doc(hidden)]
 pub fn atif_dispatcher_subscriber(
     manager: Arc<Mutex<AtifDispatcher>>,
     subscriber_prefix: String,
@@ -3989,6 +4088,7 @@ pub fn atif_dispatcher_subscriber(
     })
 }
 
+#[doc(hidden)]
 pub fn atif_scope_subscriber(
     manager: Arc<Mutex<AtifDispatcher>>,
     agent_uuid: Uuid,
@@ -4063,6 +4163,7 @@ fn complete_atif_write(
     }
 }
 
+#[doc(hidden)]
 pub fn prepare_atif_file(
     agent_uuid: Uuid,
     agent: &mut ManagedAtifExporter,
@@ -4085,6 +4186,7 @@ pub fn prepare_atif_file(
     )
 }
 
+#[doc(hidden)]
 pub fn prepare_atif_shutdown_file(
     export: &PendingAtifExport,
     manager: Arc<Mutex<AtifDispatcher>>,
@@ -4111,6 +4213,7 @@ pub fn prepare_atif_shutdown_file(
     )
 }
 
+#[doc(hidden)]
 #[allow(clippy::too_many_arguments)]
 pub fn prepare_atif_payload(
     agent_uuid: Uuid,
@@ -4167,6 +4270,7 @@ pub fn prepare_atif_payload(
 }
 
 // Remove requests after building the trajectory. Matching and codecs still use full requests.
+#[doc(hidden)]
 pub fn omit_atif_llm_requests(trajectory: &mut crate::atif::AtifTrajectory) {
     for step in &mut trajectory.steps {
         if let Some(Json::Object(extra)) = &mut step.extra {
@@ -4180,6 +4284,7 @@ pub fn omit_atif_llm_requests(trajectory: &mut crate::atif::AtifTrajectory) {
     }
 }
 
+#[doc(hidden)]
 pub fn write_atif(
     write: &PendingAtifWrite,
     storage: &[Arc<AtifRemoteStorage>],
@@ -4217,10 +4322,12 @@ pub fn write_atif(
     results
 }
 
+#[doc(hidden)]
 pub fn write_atif_local(root: &Path, path: &Path, payload: &[u8]) -> std::io::Result<()> {
     atomic_private_write(root, path, payload)
 }
 
+#[doc(hidden)]
 pub fn write_atif_remote(
     storage: &[Arc<AtifRemoteStorage>],
     index: usize,
@@ -4232,6 +4339,7 @@ pub fn write_atif_remote(
     sink.put(&write.filename, &write.session_id, &write.payload)
 }
 
+#[doc(hidden)]
 pub fn event_observation_key(event: &Event) -> String {
     format!(
         "{}:{}:{:?}",
@@ -4241,6 +4349,7 @@ pub fn event_observation_key(event: &Event) -> String {
     )
 }
 
+#[doc(hidden)]
 pub fn is_top_level_trajectory_start(
     event: &Event,
     host: &dyn crate::host::ObservabilityHost,
@@ -4264,6 +4373,7 @@ pub fn is_top_level_trajectory_start(
     host.is_trajectory_parent(parent_uuid)
 }
 
+#[doc(hidden)]
 pub fn build_otel_config(
     index: usize,
     section: OpenTelemetryEndpointConfig,
@@ -4344,6 +4454,7 @@ pub fn build_otel_config(
     Ok(config)
 }
 
+#[doc(hidden)]
 pub fn build_otel_file_config(
     index: usize,
     section: OpenTelemetryFileSinkConfig,
@@ -4468,6 +4579,7 @@ pub fn validate_otel_file_sink_batch_config(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn validate_otel_batch_config(
     index: usize,
     section: &OpenTelemetryEndpointConfig,
@@ -4503,6 +4615,7 @@ pub fn validate_otel_batch_config(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn validate_otel_header_env(
     index: usize,
     section: &OpenTelemetryEndpointConfig,
@@ -4526,6 +4639,7 @@ pub fn validate_otel_header_env(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn apply_otel_environment_headers(
     mut config: CoreOpenTelemetryConfig,
     index: usize,
@@ -4547,6 +4661,7 @@ pub fn apply_otel_environment_headers(
     Ok(config)
 }
 
+#[doc(hidden)]
 pub fn parse_observability_config(
     plugin_config: &Map<String, Json>,
 ) -> PluginResult<ObservabilityConfig> {
@@ -4555,6 +4670,7 @@ pub fn parse_observability_config(
     })
 }
 
+#[doc(hidden)]
 pub fn validate_observability_plaintext_destinations(
     plugin_configuration: &Map<String, Json>,
 ) -> Vec<ConfigDiagnostic> {
@@ -4640,6 +4756,7 @@ pub fn validate_observability_plaintext_destinations(
     diagnostics
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_plaintext_destinations(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     configuration: &ObservabilityConfig,
@@ -4718,6 +4835,7 @@ pub fn validate_opentelemetry_plaintext_destinations(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_automatic_plaintext_destinations(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     signals: AutomaticOtlpSignals,
@@ -4754,6 +4872,7 @@ pub fn validate_automatic_plaintext_destinations(
     }
 }
 
+#[doc(hidden)]
 pub fn push_plaintext_preflight_diagnostic(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     component: &str,
@@ -4771,12 +4890,14 @@ pub fn push_plaintext_preflight_diagnostic(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_observability_plugin_config(
     plugin_config: &Map<String, Json>,
 ) -> Vec<ConfigDiagnostic> {
     validate_observability_plugin_config_with_policy(plugin_config, None)
 }
 
+#[doc(hidden)]
 pub fn validate_observability_plugin_config_with_policy(
     plugin_config: &Map<String, Json>,
     policy: Option<&ConfigPolicy>,
@@ -4807,6 +4928,7 @@ pub fn validate_observability_plugin_config_with_policy(
     diagnostics
 }
 
+#[doc(hidden)]
 pub fn validate_top_level_observability_fields(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -4840,6 +4962,7 @@ pub fn validate_top_level_observability_fields(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_observability_section_fields(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -4954,6 +5077,7 @@ pub fn validate_observability_section_fields(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_signal_fields(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5032,6 +5156,7 @@ pub fn validate_opentelemetry_signal_fields(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_endpoint_fields(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5152,6 +5277,7 @@ pub fn validate_opentelemetry_file_sink_fields(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_observability_section_values(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     config: &ObservabilityConfig,
@@ -5179,6 +5305,7 @@ pub fn validate_observability_section_values(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atof_section(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5187,6 +5314,7 @@ pub fn validate_atof_section(
     validate_atof_values(diagnostics, policy, section);
 }
 
+#[doc(hidden)]
 pub fn validate_atif_section(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5196,6 +5324,7 @@ pub fn validate_atif_section(
     validate_atif_file_export_support(diagnostics, policy, section);
 }
 
+#[doc(hidden)]
 pub fn validate_atif_file_export_support(
     _diagnostics: &mut Vec<ConfigDiagnostic>,
     _policy: &ConfigPolicy,
@@ -5305,6 +5434,7 @@ pub fn validate_opentelemetry_file_sinks(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_section(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5424,6 +5554,7 @@ pub fn validate_opentelemetry_section(
     validate_opentelemetry_feature_support(diagnostics, policy, section);
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_log_section(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5471,6 +5602,7 @@ pub fn validate_opentelemetry_log_section(
     );
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_metric_section(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5521,6 +5653,7 @@ pub fn validate_opentelemetry_metric_section(
     );
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_signal_endpoints(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5572,6 +5705,7 @@ pub fn validate_opentelemetry_signal_endpoints(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_signal_endpoint_values(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5662,6 +5796,7 @@ pub fn validate_opentelemetry_signal_endpoint_values(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_case_insensitive_signal_header_duplicates<'a>(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5684,6 +5819,7 @@ pub fn validate_case_insensitive_signal_header_duplicates<'a>(
     }
 }
 
+#[doc(hidden)]
 pub fn push_otel_signal_diagnostic(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5701,6 +5837,7 @@ pub fn push_otel_signal_diagnostic(
     );
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_batch_config(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     _policy: &ConfigPolicy,
@@ -5746,6 +5883,7 @@ pub fn validate_opentelemetry_batch_config(
     }
 }
 
+#[doc(hidden)]
 pub fn push_skipped_opentelemetry_endpoint_diagnostic(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     component: Option<String>,
@@ -5761,11 +5899,13 @@ pub fn push_skipped_opentelemetry_endpoint_diagnostic(
     });
 }
 
+#[doc(hidden)]
 pub struct OpenTelemetryDestinationCollision {
     pub index: usize,
     pub message: String,
 }
 
+#[doc(hidden)]
 #[derive(Debug, PartialEq, Eq)]
 pub enum OpenTelemetryDestinationKey {
     Url {
@@ -5778,11 +5918,13 @@ pub enum OpenTelemetryDestinationKey {
     Raw(String),
 }
 
+#[doc(hidden)]
 pub struct OpenTelemetryDestination {
     pub key: OpenTelemetryDestinationKey,
     pub display: String,
 }
 
+#[doc(hidden)]
 pub fn validate_distinct_opentelemetry_destinations(
     endpoints: &[OpenTelemetryEndpointConfig],
 ) -> PluginResult<()> {
@@ -5823,6 +5965,7 @@ pub fn validate_distinct_opentelemetry_file_sinks(
     Ok(())
 }
 
+#[doc(hidden)]
 pub fn opentelemetry_destination_collision_errors(
     endpoints: &[OpenTelemetryEndpointConfig],
 ) -> Vec<OpenTelemetryDestinationCollision> {
@@ -5851,6 +5994,7 @@ pub fn opentelemetry_destination_collision_errors(
     errors
 }
 
+#[doc(hidden)]
 pub fn opentelemetry_destination(
     endpoint: &OpenTelemetryEndpointConfig,
 ) -> OpenTelemetryDestination {
@@ -5863,6 +6007,7 @@ pub fn opentelemetry_destination(
     canonicalize_opentelemetry_destination(&effective_endpoint)
 }
 
+#[doc(hidden)]
 pub fn canonicalize_opentelemetry_destination(endpoint: &str) -> OpenTelemetryDestination {
     let Ok(url) = reqwest::Url::parse(endpoint) else {
         return raw_opentelemetry_destination(endpoint);
@@ -5899,6 +6044,7 @@ pub fn canonicalize_opentelemetry_destination(endpoint: &str) -> OpenTelemetryDe
     }
 }
 
+#[doc(hidden)]
 pub fn raw_opentelemetry_destination(endpoint: &str) -> OpenTelemetryDestination {
     OpenTelemetryDestination {
         key: OpenTelemetryDestinationKey::Raw(endpoint.to_string()),
@@ -5906,6 +6052,7 @@ pub fn raw_opentelemetry_destination(endpoint: &str) -> OpenTelemetryDestination
     }
 }
 
+#[doc(hidden)]
 pub fn canonical_opentelemetry_host(host: &str) -> String {
     let domain = host.strip_suffix('.').unwrap_or(host);
     let unbracketed = host
@@ -5923,6 +6070,7 @@ pub fn canonical_opentelemetry_host(host: &str) -> String {
     }
 }
 
+#[doc(hidden)]
 pub fn normalize_opentelemetry_path(path: &str) -> String {
     let mut normalized = String::with_capacity(path.len());
     let mut previous_was_slash = false;
@@ -5943,6 +6091,7 @@ pub fn normalize_opentelemetry_path(path: &str) -> String {
     normalized
 }
 
+#[doc(hidden)]
 pub const fn opentelemetry_type_name(otel_type: OpenTelemetryType) -> &'static str {
     match otel_type {
         OpenTelemetryType::Full => "full",
@@ -5951,6 +6100,7 @@ pub const fn opentelemetry_type_name(otel_type: OpenTelemetryType) -> &'static s
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_headers(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -5999,6 +6149,7 @@ pub fn validate_opentelemetry_headers(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_case_insensitive_header_duplicates<'a>(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6023,6 +6174,7 @@ pub fn validate_case_insensitive_header_duplicates<'a>(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_header_name(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6044,6 +6196,7 @@ pub fn validate_opentelemetry_header_name(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_header_value(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6063,6 +6216,7 @@ pub fn validate_opentelemetry_header_value(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_header_env(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6091,6 +6245,7 @@ pub fn validate_opentelemetry_header_env(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_opentelemetry_feature_support(
     _diagnostics: &mut Vec<ConfigDiagnostic>,
     _policy: &ConfigPolicy,
@@ -6098,6 +6253,7 @@ pub fn validate_opentelemetry_feature_support(
 ) {
 }
 
+#[doc(hidden)]
 pub fn validate_version(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6115,6 +6271,7 @@ pub fn validate_version(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_policy_fields(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6131,6 +6288,7 @@ pub fn validate_policy_fields(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_section_fields(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6149,6 +6307,7 @@ pub fn validate_section_fields(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atof_values(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6170,6 +6329,7 @@ pub fn validate_atof_values(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atof_sink<'a>(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6197,6 +6357,7 @@ pub fn validate_atof_sink<'a>(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atof_stream_sink_name<'a>(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6231,6 +6392,7 @@ pub fn validate_atof_stream_sink_name<'a>(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atof_stream_sink_values(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6323,6 +6485,7 @@ pub fn validate_atof_stream_sink_values(
     }
 }
 
+#[doc(hidden)]
 pub fn is_valid_atof_stream_url(url: &str, transport: AtofEndpointTransport) -> bool {
     let Ok(url) = reqwest::Url::parse(url) else {
         return false;
@@ -6336,6 +6499,7 @@ pub fn is_valid_atof_stream_url(url: &str, transport: AtofEndpointTransport) -> 
         }
 }
 
+#[doc(hidden)]
 pub fn validate_atof_stream_header(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6357,6 +6521,7 @@ pub fn validate_atof_stream_header(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atof_stream_header_name(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6377,6 +6542,7 @@ pub fn validate_atof_stream_header_name(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atof_stream_header_env(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6425,6 +6591,7 @@ pub fn validate_atof_stream_header_env(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atif_values(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6445,6 +6612,7 @@ pub fn validate_atif_values(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atif_storage_values(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6520,6 +6688,7 @@ pub fn validate_atif_storage_values(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atif_http_header(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6540,6 +6709,7 @@ pub fn validate_atif_http_header(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atif_http_header_name(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6560,6 +6730,7 @@ pub fn validate_atif_http_header_name(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atif_http_endpoint(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6587,6 +6758,7 @@ pub fn validate_atif_http_endpoint(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_atif_storage_env_var(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6648,6 +6820,7 @@ pub fn validate_atif_storage_env_var(
     }
 }
 
+#[doc(hidden)]
 pub fn validate_unknown_fields(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     policy: &ConfigPolicy,
@@ -6673,6 +6846,7 @@ pub fn validate_unknown_fields(
     }
 }
 
+#[doc(hidden)]
 pub fn push_policy_diag(
     diagnostics: &mut Vec<ConfigDiagnostic>,
     behavior: UnsupportedBehavior,
@@ -6695,94 +6869,117 @@ pub fn push_policy_diag(
     });
 }
 
+#[doc(hidden)]
 pub fn observability_registration_error(error: impl std::fmt::Display) -> PluginError {
     PluginError::RegistrationFailed(error.to_string())
 }
 
+/// Return the default observability config version used by observability configuration.
 pub fn default_observability_config_version() -> u32 {
     4
 }
 
+/// Return the default ATOF mode used by observability configuration.
 pub fn default_atof_mode() -> String {
     "append".to_string()
 }
 
+/// Return the default ATOF endpoint transport used by observability configuration.
 pub fn default_atof_endpoint_transport() -> String {
     AtofEndpointTransport::default().as_str().to_string()
 }
 
+/// Return the default ATOF endpoint field name policy used by observability configuration.
 pub fn default_atof_endpoint_field_name_policy() -> String {
     AtofEndpointFieldNamePolicy::default().as_str().to_string()
 }
 
+/// Return the default agent name used by observability configuration.
 pub fn default_agent_name() -> String {
     "NeMo Relay".to_string()
 }
 
+/// Return the default agent version used by observability configuration.
 pub fn default_agent_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// Return the default model name used by observability configuration.
 pub fn default_model_name() -> String {
     "unknown".to_string()
 }
 
+/// Return the default ATIF filename template used by observability configuration.
 pub fn default_atif_filename_template() -> String {
     "nemo-relay-atif-{session_id}.json".to_string()
 }
 
+/// Return the default OTLP transport used by observability configuration.
 pub fn default_otlp_transport() -> String {
     "http_binary".to_string()
 }
 
+/// Return the default OTLP file sink mode used by observability configuration.
 pub fn default_otlp_file_sink_mode() -> String {
     "overwrite".to_string()
 }
 
+/// Return the default OpenTelemetry service name used by observability configuration.
 pub fn default_otel_service_name() -> String {
     "unknown_service".to_string()
 }
 
+/// Return the default OpenTelemetry instrumentation scope used by observability configuration.
 pub fn default_otel_instrumentation_scope() -> String {
     "opentelemetry".to_string()
 }
 
+/// Return the default timeout in milliseconds used by observability configuration.
 pub fn default_timeout_millis() -> u64 {
     3_000
 }
 
+/// Return the default OpenTelemetry log minimum severity used by observability configuration.
 pub fn default_otel_log_minimum_severity() -> String {
     "info".to_string()
 }
 
+/// Return the default OpenTelemetry log queue capacity used by observability configuration.
 pub fn default_otel_log_max_queue_size() -> usize {
     2_048
 }
 
+/// Return the default OpenTelemetry log maximum export batch size used by observability configuration.
 pub fn default_otel_log_max_export_batch_size() -> usize {
     512
 }
 
+/// Return the default OpenTelemetry log scheduled delay in milliseconds used by observability configuration.
 pub fn default_otel_log_scheduled_delay_millis() -> u64 {
     1_000
 }
 
+/// Return the default OpenTelemetry metric export interval in milliseconds used by observability configuration.
 pub fn default_otel_metric_export_interval_millis() -> u64 {
     60_000
 }
 
+/// Return the default OpenTelemetry metric temporality used by observability configuration.
 pub fn default_otel_metric_temporality() -> String {
     "cumulative".to_string()
 }
 
+/// Return the default OpenTelemetry metric maximum instrument count used by observability configuration.
 pub fn default_otel_metric_max_instruments() -> usize {
     256
 }
 
+/// Return the default OpenTelemetry metric cardinality limit used by observability configuration.
 pub fn default_otel_metric_cardinality_limit() -> usize {
     2_000
 }
 
+/// Return the default output directory used by observability configuration.
 pub fn default_output_directory() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
@@ -6794,6 +6991,7 @@ pub fn default_output_directory() -> PathBuf {
 /// event) submit uploads over a synchronous channel and block on the reply, so
 /// the handle stays safe to drive from any thread regardless of whether the
 /// caller is already inside another tokio runtime.
+#[doc(hidden)]
 pub struct AtifRemoteStorage {
     pub sender: std::sync::mpsc::Sender<AtifUploadRequest>,
     pub key_prefix: String,
@@ -6802,6 +7000,7 @@ pub struct AtifRemoteStorage {
     pub access_state: AtomicU8,
 }
 
+#[doc(hidden)]
 pub struct AtifUploadRequest {
     pub key: String,
     pub filename: String,
@@ -6810,6 +7009,7 @@ pub struct AtifUploadRequest {
     pub reply: std::sync::mpsc::Sender<std::io::Result<()>>,
 }
 
+#[doc(hidden)]
 #[derive(Clone)]
 pub struct HttpUploadConfig {
     pub endpoint: String,
@@ -6818,6 +7018,7 @@ pub struct HttpUploadConfig {
     pub timeout: Duration,
 }
 
+#[doc(hidden)]
 #[derive(Default)]
 pub struct S3BuilderOverrides {
     pub access_key_id: Option<String>,
@@ -6872,6 +7073,7 @@ impl S3BuilderOverrides {
     }
 }
 
+#[doc(hidden)]
 pub fn resolve_env_var_field(
     field: &str,
     var_name: Option<&str>,
@@ -7178,6 +7380,7 @@ impl HttpUploadConfig {
     }
 }
 
+#[doc(hidden)]
 pub fn validate_http_headers(
     index: usize,
     headers: &HashMap<String, String>,
@@ -7197,6 +7400,7 @@ pub fn validate_http_headers(
     Ok(())
 }
 
+#[doc(hidden)]
 pub async fn post_atif_http(
     client: &reqwest::Client,
     config: &HttpUploadConfig,
@@ -7238,6 +7442,7 @@ pub async fn post_atif_http(
     }
 }
 
+#[doc(hidden)]
 pub fn normalize_storage_key_prefix(raw: Option<&str>) -> String {
     let trimmed = raw.unwrap_or("").trim();
     if trimmed.is_empty() {

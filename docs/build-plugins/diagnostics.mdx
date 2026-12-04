@@ -111,7 +111,7 @@ operation. Extension names are local to the host-assigned namespace.
 All SDKs record an outcome independently of its severity. Extensions can declare
 failure, success, or an unspecified outcome. Native uses `DiagnosticOutcome::Unknown`
 for unspecified outcomes. Rust workers use `DiagnosticObservationOutcome::Unknown`.
-Python workers use `Outcome.DIAGNOSTIC_OBSERVATION_OUTCOME_UNKNOWN` with the import
+Python workers use `Outcome.UNKNOWN` with the import
 alias from the example. Nonfailure extensions have no allowed failure classes.
 
 The SDKs expose the same information with different field types:

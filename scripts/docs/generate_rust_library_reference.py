@@ -401,7 +401,15 @@ def _render_paragraph(node: Tag, page: Page, pages_by_html: dict[Path, Page], _d
 
 
 def _render_pre(node: Tag, page: Page, pages_by_html: dict[Path, Page], _depth: int) -> str:
-    return (
+    example = node.find_parent(class_="example-wrap")
+    classes = _tag_classes(node) | (_tag_classes(example) if example else set())
+    warnings = []
+    if "compile_fail" in classes:
+        warnings.append("This example intentionally does not compile.")
+    if "ignore" in classes:
+        warnings.append("This example is ignored by Rust documentation tests (not tested).")
+    notice = f"<Warning>{' '.join(warnings)}</Warning>\n\n" if warnings else ""
+    return notice + (
         _linked_signature_block(node, page, pages_by_html)
         if node.find("a", href=True)
         else _rust_fence(_plain_code(node))

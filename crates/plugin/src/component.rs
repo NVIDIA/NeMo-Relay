@@ -222,7 +222,11 @@ impl PluginRegistration {
     }
 }
 
-/// Implemented by custom plugins that register runtime middleware.
+/// In-process component contract used by built-in plugins and runtime hosts.
+///
+/// Dynamically loaded Rust plugins should implement [`crate::Plugin`] (also
+/// named [`crate::NativePlugin`]) and register through [`crate::PluginContext`].
+/// This trait instead registers directly through [`PluginRegistrationContext`].
 pub trait Plugin: Send + Sync + 'static {
     /// Returns the unique plugin kind.
     fn plugin_kind(&self) -> &str;
