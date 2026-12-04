@@ -78,22 +78,6 @@ instrumentation. Choose a [quick start](/getting-started/quick-start) for your
 existing agent or framework.
 </Tip>
 
-## When to Choose Relay
-
-Choose based on the boundary you need to observe or control. These tools can
-coexist; their coverage depends on your application and configuration.
-
-| Existing approach | When it fits | When to add Relay |
-|---|---|---|
-| OpenTelemetry GenAI auto-instrumentation | You need provider or framework spans in an existing OpenTelemetry pipeline. | You also need shared scope ownership and middleware that can block or rewrite managed calls. |
-| OpenLLMetry / Traceloop or OpenLIT | You want their supported instrumentation and telemetry workflows. | You need one runtime policy and event model across instrumented agents, tools, and model calls. |
-| Langfuse or LangSmith SDK tracers | You already use that platform's SDK and run-analysis workflow. | You need in-process controls at Relay-managed execution boundaries, with export to a compatible backend. |
-| An LLM gateway such as a LiteLLM proxy | You need a central model-request boundary for proxy routing and policy. | You also need tool execution, nested agent scopes, or middleware inside the agent process. Relay's gateway and a provider proxy can occupy different boundaries. |
-
-Relay's blocking and rewriting controls require a managed execution boundary.
-Adding event-only hooks does not grant those controls. Refer to the
-[Support Matrix](/about-nemo-relay/support-matrix) before selecting an integration.
-
 ## Integrations and Ecosystem Connections
 
 Choose an existing integration or connect your own application through the SDK.

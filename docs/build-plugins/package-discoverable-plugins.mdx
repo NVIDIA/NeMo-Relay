@@ -339,33 +339,3 @@ artifact change. Native sidecar dependencies need their own digest and signature
 under `integrity.dependencies`; sign each dependency's exact bytes with the same
 procedure. Then run `nemo-relay plugins validate path/to/relay-plugin.toml`
 under the intended host policy before enabling the plugin.
-
-## Build Outside the Relay Repository
-
-For a standalone native plugin, create a separate Cargo project with this
-manifest, copy the checked example's `src/` directory, and keep its plugin
-manifest and schema beside it. Remove repository-relative `path` dependencies:
-
-```toml
-[package]
-name = "my-relay-plugin"
-version = "0.1.0"
-edition = "2024"
-
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[dependencies]
-nemo-relay-plugin = "1.0.0"
-futures = "0.3"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tokio = { version = "1", features = ["io-util", "macros", "time"] }
-```
-
-Use matching Relay host and SDK versions. Update `source.artifact` and `load.library` for the new
-crate name, recalculate the digest, and sign the resulting library. Follow
-[Build and Package](/build-plugins/native/build-and-package) for platform library
-names and activation. A manifest's `compat.relay` range must include the actual
-host version. Relay compares prerelease hosts against their release version
-unless the range explicitly selects that prerelease series.
