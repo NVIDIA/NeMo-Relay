@@ -82,6 +82,15 @@ runtime failures. These records use safe fields such as `error_kind`, `status_co
 `threshold_millis`, and `elapsed_millis`. A `limit_exceeded` record also includes
 `limit_name` and the configured `limit_bytes`.
 
+When a managed worker sends a provider request and fails before receiving headers,
+its `upstream_failed` record includes `phase = "headers"` and `error_chain`.
+In Codex, look in the Relay MCP server's captured stderr and correlate by
+`operation_id`. The chain uses the same bounded transport categories as
+`worker_communication_failed`. A `hyper:timeout` identifies a transport
+timeout whose specific trigger may be unknown. The distinct value
+`relay:response_head_timeout` means Relay's configured response-header deadline
+expired.
+
 These records never include tool names or call IDs, hook event names, arguments,
 results, prompts, model names, provider names, route names, upstream URLs, headers,
 bodies, body sizes, or credentials. Relay removes its internal correlation header

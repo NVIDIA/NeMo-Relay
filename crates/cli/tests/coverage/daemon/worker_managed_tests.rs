@@ -4317,3 +4317,97 @@ async fn managed_runtime_reuses_helper_credentials_for_streaming_requests() {
     runtime.close().await.unwrap();
     provider.abort();
 }
+
+/// Capture the production JSONL sink in a child because logger configuration is process-wide.
+#[tokio::test]
+async fn pre_header_failures_log_safe_transport_causes() {
+    const CHILD: &str = "NEMO_RELAY_TEST_PRE_HEADER_LOG_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = tokio::time::timeout(
+            Duration::from_secs(30),
+            tokio::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "daemon::worker::managed::tests::pre_header_failures_log_safe_transport_causes",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .expect("pre-header log test timed out")
+        .unwrap();
+        let logs = String::from_utf8(output.stderr).unwrap();
+        assert!(output.status.success(), "{logs}");
+        assert!(
+            !logs.contains("private-sentinel"),
+            "private request or session data reached stderr"
+        );
+        let failures: Vec<Value> = logs
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|record| record["event"] == "upstream_failed")
+            .map(|record| record["fields"].clone())
+            .collect();
+        assert_eq!(failures.len(), 2);
+        for fields in &failures {
+            assert_eq!(fields["phase"], "headers");
+            assert_eq!(fields["boundary"], "upstream");
+            assert_eq!(fields["error_kind"], "transport");
+            assert!(fields["elapsed_millis"].as_u64().is_some());
+            assert!(uuid::Uuid::parse_str(fields["operation_id"].as_str().unwrap()).is_ok());
+        }
+        assert_ne!(failures[0]["operation_id"], failures[1]["operation_id"]);
+        assert!(
+            failures[0]["error_chain"]
+                .as_str()
+                .unwrap()
+                .contains("h2:reset:reason=8:remote=true")
+        );
+        assert_eq!(failures[1]["error_chain"], "relay:response_head_timeout");
+        return;
+    }
+
+    let logging = nemo_relay_logging::init_logging(&nemo_relay_logging::LoggingConfig {
+        stderr_format: nemo_relay_logging::LogFormat::Jsonl,
+        ..Default::default()
+    })
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!(
+        "http://{}/private-sentinel-path?q=private-sentinel-query",
+        listener.local_addr().unwrap()
+    );
+    let server = tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut conn = h2::server::handshake(socket).await.unwrap();
+        let (_request, mut first) = conn.accept().await.unwrap().unwrap();
+        first.send_reset(h2::Reason::CANCEL);
+        let (_request, _pending_response) = conn.accept().await.unwrap().unwrap();
+        while conn.accept().await.is_some() {}
+    });
+    let client = crate::daemon::common::transport::pooled_worker_h2c_client().unwrap();
+    for deadline in [0, 1] {
+        let request = Request::post(&endpoint)
+            .header(AUTHORIZATION, "Bearer private-sentinel-credential")
+            .body(box_body(Body::from("private-sentinel-prompt")))
+            .unwrap();
+        let error = request_worker_upstream(
+            client.clone(),
+            false,
+            request,
+            &OperationalContext::new().with_session("private-sentinel-session"),
+            true,
+            &GatewayConfig {
+                response_timeout_secs: deadline,
+                ..GatewayConfig::default()
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
+    }
+    server.abort();
+    logging.shutdown();
+}
