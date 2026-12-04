@@ -499,25 +499,18 @@ def _projected_messages(messages: Sequence[BaseMessage]) -> list[Json]:
 
 
 def _message_positions(raw_messages: Sequence[Json], projected: Sequence[Json]) -> list[int | None]:
-    positions = paired_items(raw_messages, projected)
     shown = [canonical(item) for item in projected]
-    edited = [canonical(item) for item in raw_messages]
-    exact = {
-        index: position
-        for index, position in enumerate(positions)
-        if position is not None and edited[index] == shown[position]
-    }
-    taken = set(exact.values())
-    for index, key in enumerate(edited):
-        if index in exact:
-            continue
+    exact: dict[int, int] = {}
+    taken: set[int] = set()
+    for index, item in enumerate(raw_messages):
+        key = canonical(item)
         match = next((position for position, other in enumerate(shown) if other == key and position not in taken), None)
         if match is not None:
             exact[index] = match
             taken.add(match)
     paired = [
         exact[index] if index in exact else None if position in taken else position
-        for index, position in enumerate(positions)
+        for index, position in enumerate(paired_items(raw_messages, projected))
     ]
     unpaired = (position for position in range(len(shown)) if position not in paired)
     return [next(unpaired, None) if position is None else position for position in paired]

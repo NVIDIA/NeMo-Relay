@@ -2181,6 +2181,11 @@ def test_model_request_edits_restore_only_the_messages_they_leave_alone() -> Non
     assert restored[1] is twins[0]
     assert restored[2] is twins[1]
 
+    restored = _restored_messages([shown_tool, shown_twin, shown_twin], [twins[0], tool_message, twins[1]])
+    assert restored[0] is tool_message
+    assert restored[1] is twins[0]
+    assert restored[2] is twins[1]
+
     traced = AIMessage(content="working", provider_trace="t-1", response_metadata={"finished_at": received_at})
     shown_traced = cast(dict[str, Any], _projected_messages([traced])[0])
     untraced = {**shown_traced, "data": {k: v for k, v in shown_traced["data"].items() if k != "provider_trace"}}
