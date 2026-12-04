@@ -279,7 +279,7 @@ requires no ChatGPT or Claude subscription and no OpenAI or Anthropic API key.
 </Note>
 
 <Note title="Example version pins">
-Use Relay `1.0.0-rc.5` and Switchyard plugin `0.4.1` for this example.
+Use Relay `1.0.0` and Switchyard plugin `0.4.1` for this example.
 For current version requirements, refer to
 [Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard).
 </Note>
@@ -287,8 +287,8 @@ For current version requirements, refer to
 Install the pinned Relay version and obtain the example files:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.sh -o /tmp/install-relay.sh
-NEMO_RELAY_VERSION=1.0.0-rc.5 sh /tmp/install-relay.sh
+curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0/install.sh -o /tmp/install-relay.sh
+NEMO_RELAY_VERSION=1.0.0 sh /tmp/install-relay.sh
 export PATH="$HOME/.local/bin:$PATH"
 git clone --depth 1 https://github.com/NVIDIA/NeMo-Relay.git relay-routing
 cd relay-routing/docs/user-guides/_examples/model-routing

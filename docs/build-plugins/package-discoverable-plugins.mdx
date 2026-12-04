@@ -346,16 +346,14 @@ edition = "2024"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-nemo-relay-plugin = "=1.0.0-rc.5"
+nemo-relay-plugin = "1.0.0"
 futures = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["io-util", "macros", "time"] }
 ```
 
-This snapshot uses the published 1.0 release candidate SDK. Use the matching
-Relay prerelease host. After the stable SDK is published, select the stable
-version deliberately. Update `source.artifact` and `load.library` for the new
+Use matching Relay host and SDK versions. Update `source.artifact` and `load.library` for the new
 crate name, recalculate the digest, and sign the resulting library. Follow
 [Build and Package](/build-plugins/native/build-and-package) for platform library
 names and activation. A manifest's `compat.relay` range must include the actual

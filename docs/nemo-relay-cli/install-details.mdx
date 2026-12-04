@@ -13,8 +13,7 @@ This page covers platform support and detailed installer management.
 <Note>
 The installers compare downloads against SHA-256 checksums from the same GitHub
 release. This detects mismatched bytes; it is not independent publisher
-signature verification. The installer source below is pinned to a release tag;
-unpinned binary selection still chooses the latest stable release.
+signature verification.
 </Note>
 
 ## Supported Platforms
@@ -53,9 +52,9 @@ refer to the [Support Matrix](/about-nemo-relay/support-matrix).
 
 ## Installer Behavior
 
-The installer commands download the installer source from the `1.0.0-rc.5` tag
-and select the latest stable CLI binary unless a version is specified. The
-version of this documentation page does not select the CLI version; set `NEMO_RELAY_VERSION` to install a
+The shell installer commands intentionally download the installer from `main`
+and install the latest stable CLI release. The version of this documentation
+page does not select the CLI version; set `NEMO_RELAY_VERSION` to install a
 specific release.
 
 On Linux and macOS, the shell installer downloads the matching GitHub Release binary to
@@ -76,13 +75,13 @@ user `PATH`; the Unix installer does not edit shell configuration.
 Install a specific version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.sh | NEMO_RELAY_VERSION=1.0.0-rc.5 sh
+curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.sh | NEMO_RELAY_VERSION=1.0.0 sh
 ```
 
 Install into another directory:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.sh | sh -s -- --install-dir "$HOME/bin"
+curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.sh | sh -s -- --install-dir "$HOME/bin"
 ```
 
 Add the selected directory to `PATH` before running `nemo-relay` if it is not
@@ -101,14 +100,14 @@ Set the same environment variable before invoking the installer to install a
 specific version:
 
 ```powershell
-$env:NEMO_RELAY_VERSION = '1.0.0-rc.5'
-irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.ps1 | iex
+$env:NEMO_RELAY_VERSION = '1.0.0'
+irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 | iex
 ```
 
 To choose an installation directory, download the script and pass `-InstallDir`:
 
 ```powershell
-iwr https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.ps1 -OutFile install.ps1
+iwr https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 -OutFile install.ps1
 .\install.ps1 -InstallDir "$HOME\bin"
 ```
 
@@ -149,13 +148,13 @@ running these commands:
 <Tab title="Unix shell">
 ```bash
 export GH_TOKEN="$(gh auth token)"
-curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.sh | sh
 ```
 </Tab>
 <Tab title="Windows PowerShell">
 ```powershell
 $env:GH_TOKEN = gh auth token
-irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.ps1 | iex
+irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 | iex
 ```
 </Tab>
 </Tabs>
@@ -176,7 +175,7 @@ For the default installation directory, install Relay and add it to the current
 shell's `PATH` before checking the version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/1.0.0-rc.5/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.sh | sh
 export PATH="$(cygpath -u "$LOCALAPPDATA")/nemo-relay/bin:$PATH"
 nemo-relay --version
 ```
