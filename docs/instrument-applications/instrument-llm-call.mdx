@@ -210,8 +210,8 @@ into an arbitrary HTTP payload.
 
 There is no configuration switch to disable these propagation headers. If your
 provider must not receive them, filter them in the final provider callback or
-HTTP transport, after Relay's managed middleware has run. For example, pass
-only these filtered headers to the provider client:
+HTTP transport, after Relay's managed middleware has run. The callback filter
+below removes Relay's headers before passing the request to the provider client:
 
 ```python
 blocked_headers = {
@@ -223,9 +223,18 @@ provider_headers = {
 }
 ```
 
-This removes downstream correlation only; it does not disable telemetry export.
-Do not rely on a request intercept to remove these headers: Relay injects trace
-context after request interception.
+An instrumented provider client can inject `traceparent` again after this
+callback filter. For example, OpenTelemetry HTTPX instrumentation injects trace
+context after its request hook and immediately before calling the transport.
+To prevent propagation for that client, exclude it from HTTP client
+instrumentation, disable propagation for that client, or filter headers in a
+transport layer after all instrumentation has injected them. Filtering only in
+the callback or an instrumentation request hook does not ensure that the
+outbound request has no trace context.
+
+These controls affect downstream correlation; they do not disable Relay's
+telemetry export. Do not rely on a Relay request intercept to remove these
+headers: Relay injects trace context after request interception.
 
 If you want Relay to add cost estimates, initialize the built-in `pricing`
 plugin before the LLM call and attach a response codec that decodes `model` and
