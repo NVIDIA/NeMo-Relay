@@ -51,7 +51,7 @@ pub(super) fn validate_python_snapshot_paths(
             let root = projected_snapshot_root(&activation_snapshot_parent())?;
             let environment = Path::new(environment);
             let destination =
-                snapshot_python_environment_path(&root, environment, &manifest.plugin.id)?;
+                snapshot_python_environment_path(&root, environment, manifest.plugin.id.trim())?;
             validate_python_environment_paths(
                 environment,
                 &destination,

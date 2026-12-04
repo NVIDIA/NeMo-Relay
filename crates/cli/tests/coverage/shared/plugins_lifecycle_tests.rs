@@ -6610,7 +6610,8 @@ fn python_snapshot_preflight_matches_activation_at_the_path_limit() {
     let plugin_dir = temp.path().join("plugin");
     std::fs::create_dir(&plugin_dir).unwrap();
     let plugin_id = "acme.python-preflight-layout";
-    let manifest_path = write_python_dynamic_manifest(&plugin_dir, plugin_id);
+    // Activation normalizes the manifest ID before selecting the managed environment.
+    let manifest_path = write_python_dynamic_manifest(&plugin_dir, &format!(" {plugin_id} "));
     let (manifest, _) = DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
     let hash = Sha256::digest(plugin_id.as_bytes());
     let environment_name = hash
