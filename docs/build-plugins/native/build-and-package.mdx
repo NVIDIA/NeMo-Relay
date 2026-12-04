@@ -118,33 +118,48 @@ captured dependencies stay loaded until Relay exits.
 
 Use the following procedure to validate the package, activate it, and remove it safely:
 
-1. From the repository root, validate the local manifest before adding it.
+1. Create a temporary Relay configuration. The example artifact is unsigned.
+   This override allows only the example plugin and keeps SHA-256 verification active.
 
    ```bash
-   nemo-relay plugins validate ./examples/rust-native-plugin/relay-plugin.local.toml
+   relay_tmp="$(mktemp -d)"
+   relay_config="$relay_tmp/config.toml"
+   : > "$relay_config"
+   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   [plugins.policy.overrides."examples.rust_native_policy"]
+   attestation = "integrity_only"
+   TOML
    ```
 
-2. Register and enable the package in the user configuration.
+2. From the repository root, validate, register, and enable the local manifest
+   using the same configuration.
 
    ```bash
-   nemo-relay plugins add --user ./examples/rust-native-plugin/relay-plugin.local.toml
-   nemo-relay plugins enable examples.rust_native_policy
+   nemo-relay --config "$relay_config" plugins validate ./examples/rust-native-plugin/relay-plugin.local.toml
+   nemo-relay --config "$relay_config" plugins add ./examples/rust-native-plugin/relay-plugin.local.toml
+   nemo-relay --config "$relay_config" plugins enable examples.rust_native_policy
    ```
 
-3. Add the shared scenario configuration under the dynamic record, including
+3. Edit the dynamic record in `"$relay_tmp/plugins.toml"` to add the shared
+   scenario configuration, including
    `executor.worker_threads = 2`. Start Relay with the package enabled, inspect the
    activation report, and execute the documented tool and LLM calls.
+
+   ```bash
+   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
+   ```
 
 4. Change `requests.mode` to an unsupported value and validate again. Then restore the
    valid value, add an unknown property, and verify that static package validation
    rejects the schema violation. During component validation, confirm that the plugin's
    diagnostic also reports the field rather than ignoring it.
 
-5. Disable and remove the package after clearing the active component.
+5. Stop the gateway, then disable and remove the package.
 
    ```bash
-   nemo-relay plugins disable examples.rust_native_policy
-   nemo-relay plugins remove examples.rust_native_policy
+   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway stop
+   nemo-relay --config "$relay_config" plugins disable examples.rust_native_policy
+   nemo-relay --config "$relay_config" plugins remove examples.rust_native_policy
    ```
 
 Success means manifest and schema validation fail before loading altered or invalid
