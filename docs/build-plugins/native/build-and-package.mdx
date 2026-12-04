@@ -140,10 +140,10 @@ Use the following procedure to validate the package, activate it, and remove it 
    nemo-relay --config "$relay_config" plugins enable examples.rust_native_policy
    ```
 
-3. Edit the dynamic record in `"$relay_tmp/plugins.toml"` to add the shared
-   scenario configuration, including
-   `executor.worker_threads = 2`. Start Relay with the package enabled, inspect the
-   activation report, and execute the documented tool and LLM calls.
+3. Edit the dynamic record in `"$relay_tmp/plugins.toml"` to add
+   the shared scenario configuration, including `executor.worker_threads = 2`.
+   Start Relay with the package enabled, inspect the activation report,
+   and execute the documented tool and LLM calls.
 
    ```bash
    nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
