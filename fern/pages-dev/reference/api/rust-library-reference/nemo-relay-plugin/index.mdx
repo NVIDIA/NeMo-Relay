@@ -39,7 +39,7 @@ This crate intentionally does not depend on the `nemo-relay` runtime crate. Nati
 - [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-plugin/struct-annotatedllmresponse): Structured view of an LLM response, produced by a response codec from raw JSON API output.
 - [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-applicationexecutioncontext): Concrete invocation-local context owned by Relay.
 - [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-plugin/struct-categoryprofile): Category-specific profile data.
-- [ConditionalMiddlewareGuardrailHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-conditionalmiddlewareguardrailhandle)
+- [ConditionalMiddlewareGuardrailHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-conditionalmiddlewareguardrailhandle): Registration token used to deregister a conditional middleware guardrail.
 - [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/struct-configdiagnostic): Structured diagnostic reported while validating or activating plugin configuration.
 - [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-plugin/struct-contentsnapshot): Owned snapshot; materialization copies selected content for transport or independent retention.
 - [CostEstimate](/reference/api/rust-library-reference/nemo-relay-plugin/struct-costestimate): Normalized LLM response cost.
@@ -49,9 +49,9 @@ This crate intentionally does not depend on the `nemo-relay` runtime crate. Nati
 - [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-plugin/struct-eventsanitizefields): Observability fields that event sanitizers may rewrite.
 - [LlmApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmapplicationexecutioncontext): Application data passed to execution intercepts for one LLM call. Application context for one LLM call.
 - [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes): Bitflags that modify LLM-call behavior and observability.
-- [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmexecutioncontext)
+- [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmexecutioncontext): Application execution data and codec capabilities for an LLM execution intercept.
 - [LlmInputStream](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llminputstream): Downstream LLM stream that reports whether its cleanup succeeded.
-- [LlmNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmnext)
+- [LlmNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmnext): Downstream continuation passed to a unary LLM execution intercept.
 - [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmoptimizationcontribution): One optimizer's evidence for a change to an LLM call.
 - [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmoptimizationkind): Open, forward-compatible optimization classification.
 - [LlmOptimizationModel](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmoptimizationmodel): Model identity used for counterfactual and effective pricing.
@@ -60,38 +60,38 @@ This crate intentionally does not depend on the `nemo-relay` runtime crate. Nati
 - [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmoptimizationtokenimpact): Shared token evidence that Relay can aggregate without understanding a plugin payload.
 - [LlmOptimizationTokens](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmoptimizationtokens): Token quantities retained independently from pricing arithmetic.
 - [LlmRequest](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmrequest): JSON-shaped LLM request payload passed through the runtime.
-- [LlmRequestContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmrequestcontext)
+- [LlmRequestContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmrequestcontext): Request codec identity and optional decoding and encoding capability for an LLM callback.
 - [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmrequestinterceptoutcome): Result of an LLM request intercept that can schedule lifecycle marks.
-- [LlmResponseContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmresponsecontext)
-- [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmsanitizerequestcontext)
-- [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmsanitizeresponsecontext)
-- [LlmStreamNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmstreamnext)
+- [LlmResponseContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmresponsecontext): Response codec identity and optional decoding capability for an LLM callback.
+- [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmsanitizerequestcontext): Request codec identity and capabilities borrowed for one request sanitizer invocation.
+- [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmsanitizeresponsecontext): Response codec identity and capabilities borrowed for one response sanitizer invocation.
+- [LlmStreamNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmstreamnext): Downstream continuation that opens component-owned LLM response streams.
 - [Map](/reference/api/rust-library-reference/nemo-relay-plugin/struct-map): Represents a JSON key/value type.
 - [MetricEnvelope](/reference/api/rust-library-reference/nemo-relay-plugin/struct-metricenvelope): Payload stored in a mark using [`METRIC_DATA_SCHEMA_NAME`](/reference/api/rust-library-reference/nemo-relay-plugin/constant-metric-data-schema-name).
 - [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-plugin/struct-metricmeasurement): One recording operation in a Relay metric mark.
 - [NativeExecutorConfig](/reference/api/rust-library-reference/nemo-relay-plugin/struct-nativeexecutorconfig): Configuration used when a native plugin opts into a shared Tokio runtime.
 - [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-plugin/struct-pendingmarkspec): Mark requested by middleware for materialization by a lifecycle owner.
-- [PluginContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugincontext)
-- [PluginRuntime](/reference/api/rust-library-reference/nemo-relay-plugin/struct-pluginruntime)
+- [PluginContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugincontext): Registration context supplied to [`Plugin::register`](/reference/api/rust-library-reference/nemo-relay-plugin/trait-nativeplugin) for one native component.
+- [PluginRuntime](/reference/api/rust-library-reference/nemo-relay-plugin/struct-pluginruntime): Cloneable runtime capabilities supplied by the host to a native plugin.
 - [PluginTaskSpawner](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugintaskspawner): Cloneable admission handle for background tasks owned by one native component.
 - [RuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/struct-runtimediagnostic): One bounded runtime diagnostic reported by the Relay host.
 - [RuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay-plugin/struct-runtimediagnostics): Bounded snapshot of active host runtime diagnostics.
 - [RuntimeRegistrationIdentity](/reference/api/rust-library-reference/nemo-relay-plugin/struct-runtimeregistrationidentity): Structured identity for a global gateable runtime registration.
 - [RuntimeRegistrationOwner](/reference/api/rust-library-reference/nemo-relay-plugin/struct-runtimeregistrationowner): Discovery metadata describing the owner of a runtime registration.
 - [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeattributes): Bitflags that modify scope behavior and observability.
-- [ScopeGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeguard)
-- [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopehandle)
+- [ScopeGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeguard): Scope owner that closes the scope when dropped.
+- [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopehandle): Opaque host-issued reference to a scope, borrowed for the runtime lifetime.
 - [ScopeOptions](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeoptions): Optional parent, behavior flags, and start time for a native scope.
-- [ScopeStack](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestack)
-- [ScopeStackBinding](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestackbinding)
+- [ScopeStack](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestack): Owned scope stack that releases its host reference when dropped.
+- [ScopeStackBinding](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestackbinding): Captured thread scope-stack binding that can be restored once.
 - [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestackentry): Identity of one entry in the visible Relay scope stack.
 - [ScopeStackSnapshot](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestacksnapshot): Owned root-to-top values from one coherent read of a visible scope stack.
-- [ThreadScopeStackGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-threadscopestackguard)
+- [ThreadScopeStackGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-threadscopestackguard): Thread binding guard that restores the previous scope stack when dropped.
 - [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolattributes): Bitflags that modify tool-call behavior and observability.
 - [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext): Transport-independent input supplied to a plugin tool execution interceptor.
 - [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioninterceptoutcome): Canonical result returned by a tool execution intercept.
 - [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutionresult): Canonical application-visible result of tool execution.
-- [ToolNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolnext)
+- [ToolNext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolnext): Downstream continuation passed to a tool execution intercept.
 - [Usage](/reference/api/rust-library-reference/nemo-relay-plugin/struct-usage): Token usage statistics from an LLM API response.
 
 ## Enums
@@ -125,8 +125,8 @@ This crate intentionally does not depend on the `nemo-relay` runtime crate. Nati
 ## Traits
 
 - [LlmOptimizationPayload](/reference/api/rust-library-reference/nemo-relay-plugin/trait-llmoptimizationpayload): Trait implemented by typed plugin payloads embedded in an optimization contribution.
-- [NativePlugin](/reference/api/rust-library-reference/nemo-relay-plugin/trait-nativeplugin)
-- [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin/trait-plugin)
+- [NativePlugin](/reference/api/rust-library-reference/nemo-relay-plugin/trait-nativeplugin): Explicit name for the native authoring [`Plugin`](/reference/api/rust-library-reference/nemo-relay-plugin/trait-nativeplugin) trait; both names refer to the same trait. Native plugin authoring contract exported as both `Plugin` and [`NativePlugin`](/reference/api/rust-library-reference/nemo-relay-plugin/trait-nativeplugin).
+- [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin/trait-plugin): Native plugin authoring contract exported as both `Plugin` and [`NativePlugin`](/reference/api/rust-library-reference/nemo-relay-plugin/trait-nativeplugin).
 
 ## Functions
 
@@ -135,6 +135,6 @@ This crate intentionally does not depend on the `nemo-relay` runtime crate. Nati
 ## Type Aliases
 
 - [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json): Type alias for [`serde_json::Value`](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), used as the universal JSON representation throughout NeMo Relay APIs.
-- [LlmJsonAsyncStream](/reference/api/rust-library-reference/nemo-relay-plugin/type-llmjsonasyncstream)
+- [LlmJsonAsyncStream](/reference/api/rust-library-reference/nemo-relay-plugin/type-llmjsonasyncstream): Owned asynchronous stream of provider JSON chunks or native SDK errors.
 - [PluginFuture](/reference/api/rust-library-reference/nemo-relay-plugin/type-pluginfuture): Shared future returned by Rust plugin activation methods.
 - [Result](/reference/api/rust-library-reference/nemo-relay-plugin/type-result): Result returned by native SDK helpers.

@@ -130,6 +130,10 @@ void (async () => {
 </Tab>
 
 <Tab title="Rust" language="rust">
+
+Add `nemo-relay` and `nemo-relay-adaptive` as direct Cargo dependencies.
+Enable the `macros` and `rt-multi-thread` features on `tokio` for this example.
+
 ```rust
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

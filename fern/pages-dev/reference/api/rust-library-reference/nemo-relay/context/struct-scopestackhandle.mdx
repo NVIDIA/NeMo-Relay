@@ -18,10 +18,14 @@ A shared scope-stack identity, without access to the runtime's locks or registri
 
 Cloning shares the stack. Use [`fork_scope_stack`](/reference/api/rust-library-reference/nemo-relay/context/fn-fork-scope-stack) for independent child work and [`Self::snapshot`](/reference/api/rust-library-reference/nemo-relay/context/struct-scopestackhandle) for read-only inspection.
 
+<Warning>This example intentionally does not compile.</Warning>
+
 ```rust
 let stack = nemo_relay::context::create_scope_stack();
 let _ = stack.write();
 ```
+
+<Warning>This example intentionally does not compile.</Warning>
 
 ```rust
 let stack = nemo_relay::context::create_scope_stack();

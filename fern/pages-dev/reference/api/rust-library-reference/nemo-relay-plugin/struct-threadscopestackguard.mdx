@@ -2,7 +2,7 @@
 title: "Struct Thread Scope Stack Guard"
 sidebar-title: "ThreadScopeStackGuard"
 noindex: true
-description: "API documentation for the Rust `ThreadScopeStackGuard` struct in crate `nemo_relay_plugin`."
+description: "Thread binding guard that restores the previous scope stack when dropped."
 position: 62
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -13,6 +13,8 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 ```rust
 pub struct ThreadScopeStackGuard<'a> { /* private fields */ }
 ```
+
+Thread binding guard that restores the previous scope stack when dropped.
 
 ## Implementations
 

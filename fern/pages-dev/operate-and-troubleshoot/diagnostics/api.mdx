@@ -41,10 +41,11 @@ for that permission and its lifecycle.
 ## Discover Capabilities and Limits
 
 Before choosing page sizes, inspect the running context's capabilities.
-To inspect an existing gateway from the CLI, run this command:
+The CLI examples target a gateway listening on port 4040. Replace the URL if
+your gateway listens on a different address. To discover its capabilities, run:
 
 ```bash title="CLI" showLineNumbers={false}
-nemo-relay diagnostics --capabilities
+nemo-relay diagnostics --gateway-url http://127.0.0.1:4040 --capabilities
 ```
 
 For a language-hosted runtime, choose your binding below. These examples assume
@@ -88,21 +89,20 @@ older response mean that the capability is unadvertised.
 For example, request up to ten recent events and omit component rows:
 
 ```bash
-nemo-relay diagnostics --query '{"max_components":0,"max_events":10}'
+nemo-relay diagnostics --gateway-url http://127.0.0.1:4040 --query '{"max_components":0,"max_events":10}'
 ```
 
 This form works in Bash and PowerShell 7 with modern native argument passing.
 For Windows PowerShell 5.1, escape the embedded JSON quotes:
 
 ```powershell
-nemo-relay diagnostics --query '{\"max_components\":0,\"max_events\":10}'
+nemo-relay diagnostics --gateway-url http://127.0.0.1:4040 --query '{\"max_components\":0,\"max_events\":10}'
 ```
 
 Refer to [JSON Queries in Windows Shells](/operate-and-troubleshoot/diagnostics/cli#json-queries-in-windows-shells)
 for PowerShell's legacy argument-passing mode.
 
-Use a `max_events` value within the limits returned by discovery. Add
-`--gateway-url http://127.0.0.1:4040` when selecting an existing gateway explicitly.
+Use a `max_events` value within the limits returned by discovery.
 The command uses Relay's authenticated, pinned TLS tunnel. That URL is not a
 plain-HTTP read credential.
 
@@ -340,7 +340,7 @@ Use the same authorized reader to request a separate bounded memory page.
 Choose the operation for your reader:
 
 - In Rust, call `reader.inspect_memory(&query)`.
-- In the CLI, run `nemo-relay diagnostics --memory`.
+- In the CLI, run `nemo-relay diagnostics --gateway-url http://127.0.0.1:4040 --memory`.
 - Over the existing authorized HTTP transport, use
   `GET /_nemo_relay/v1/diagnostics/memory`.
 

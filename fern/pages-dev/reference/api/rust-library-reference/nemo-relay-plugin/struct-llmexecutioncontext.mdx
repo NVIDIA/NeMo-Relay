@@ -2,7 +2,7 @@
 title: "Struct LlmExecution Context"
 sidebar-title: "LlmExecutionContext"
 noindex: true
-description: "API documentation for the Rust `LlmExecutionContext` struct in crate `nemo_relay_plugin`."
+description: "Application execution data and codec capabilities for an LLM execution intercept."
 position: 25
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -13,6 +13,10 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 ```rust
 pub struct LlmExecutionContext { /* private fields */ }
 ```
+
+Application execution data and codec capabilities for an LLM execution intercept.
+
+Streaming execution may omit the response codec; check [`Self::response_codec`](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmexecutioncontext) before decoding a unary response.
 
 ## Implementations
 
@@ -42,6 +46,8 @@ pub fn request_codec(&self) -> &LlmRequestContext
 
 Referenced types: [LlmRequestContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmrequestcontext)
 
+Return the request codec context for this invocation.
+
 #### `response_codec`
 
 ```rust
@@ -49,3 +55,5 @@ pub fn response_codec(&self) -> Option<&LlmResponseContext>
 ```
 
 Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmresponsecontext)
+
+Return the response codec context when supplied for unary execution.

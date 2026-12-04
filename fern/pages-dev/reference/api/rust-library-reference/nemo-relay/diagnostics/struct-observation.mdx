@@ -26,6 +26,8 @@ Referenced types: [DiagnosticDetailRef](/reference/api/rust-library-reference/ne
 
 One observation. Its count is a positive input delta, never a cumulative total.
 
+<Warning>This example intentionally does not compile.</Warning>
+
 ```rust
 use nemo_relay_diagnostics::{Classification, Observation, SuccessCode};
 // Constructors require NonZeroU64, so a zero integer is not a valid input.

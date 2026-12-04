@@ -2,7 +2,7 @@
 title: "Trait Plugin"
 sidebar-title: "Plugin"
 noindex: true
-description: "API documentation for the Rust `Plugin` trait in crate `nemo_relay_plugin`."
+description: "Native plugin authoring contract exported as both `Plugin` and `NativePlugin`."
 position: 93
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -36,6 +36,10 @@ pub trait Plugin:
 
 Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [PluginContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugincontext), [PluginFuture](/reference/api/rust-library-reference/nemo-relay-plugin/type-pluginfuture), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [NativeExecutorConfig](/reference/api/rust-library-reference/nemo-relay-plugin/struct-nativeexecutorconfig), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/struct-configdiagnostic)
 
+Native plugin authoring contract exported as both `Plugin` and [`NativePlugin`](/reference/api/rust-library-reference/nemo-relay-plugin/trait-nativeplugin).
+
+Implement this trait for a dynamically loaded Rust plugin and export it with [`crate::nemo_relay_plugin!`](/reference/api/rust-library-reference/nemo-relay-plugin/macro-nemo-relay-plugin). Register callbacks through [`PluginContext`](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugincontext). The host-facing [`crate::component::Plugin`](/reference/api/rust-library-reference/nemo-relay-plugin/component/trait-plugin) trait is for in-process components and uses the runtime registration context instead of the checked native interface.
+
 ## Required Methods
 
 #### `plugin_kind`
@@ -45,6 +49,8 @@ fn plugin_kind(&self) -> &str
 ```
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+
+Return the plugin kind used to select this plugin from component configuration.
 
 #### `register`
 
@@ -58,6 +64,8 @@ fn register<'a>(
 
 Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [PluginContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugincontext), [PluginFuture](/reference/api/rust-library-reference/nemo-relay-plugin/type-pluginfuture), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
+Register this component's callbacks through the host-provided native context.
+
 ## Provided Methods
 
 #### `allows_multiple_components`
@@ -67,6 +75,8 @@ fn allows_multiple_components(&self) -> bool
 ```
 
 Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+
+Whether multiple configured components of this plugin may be active; defaults to true.
 
 #### `executor_config`
 
@@ -98,5 +108,7 @@ fn validate(&self, config: &Map<String, Json>) -> Vec<ConfigDiagnostic>
 ```
 
 Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/struct-configdiagnostic)
+
+Validate component configuration before registration, including native executor settings.
 
 ## Implementors

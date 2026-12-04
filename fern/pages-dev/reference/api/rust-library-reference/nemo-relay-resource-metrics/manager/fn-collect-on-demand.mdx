@@ -2,7 +2,7 @@
 title: "Function collect_on_demand"
 sidebar-title: "collect_on_demand"
 noindex: true
-description: "API documentation for the Rust `collect_on_demand` fn in crate `nemo_relay_resource_metrics`."
+description: "Collect a fresh snapshot on a Tokio blocking worker."
 position: 2
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -15,3 +15,7 @@ pub async fn collect_on_demand() -> Result<ResourceMetricsSnapshot>
 ```
 
 Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-resource-metrics/type-result), [ResourceMetricsSnapshot](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/struct-resourcemetricssnapshot)
+
+Collect a fresh snapshot on a Tokio blocking worker.
+
+Returns an error if the active runtime was inherited across a fork.

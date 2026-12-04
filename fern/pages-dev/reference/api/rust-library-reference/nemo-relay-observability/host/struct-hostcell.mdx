@@ -2,7 +2,7 @@
 title: "Struct Host Cell"
 sidebar-title: "HostCell"
 noindex: true
-description: "API documentation for the Rust `HostCell` struct in crate `nemo_relay_observability`."
+description: "Shared, once-bound runtime host with a detached fallback before binding."
 position: 2
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -13,6 +13,8 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 ```rust
 pub struct HostCell(/* private fields */);
 ```
+
+Shared, once-bound runtime host with a detached fallback before binding.
 
 ## Implementations
 
@@ -32,6 +34,8 @@ pub fn bind(&self, host: Arc<dyn ObservabilityHost>)
 
 Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
+Bind the host once; subsequent calls leave the original host in place.
+
 #### `get`
 
 ```rust
@@ -39,6 +43,8 @@ pub fn get(&self) -> Arc<dyn ObservabilityHost>
 ```
 
 Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
+
+Return the bound host, or a detached host when none has been bound.
 
 ## Trait Implementations
 

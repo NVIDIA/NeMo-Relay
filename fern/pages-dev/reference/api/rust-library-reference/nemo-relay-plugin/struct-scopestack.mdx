@@ -2,7 +2,7 @@
 title: "Struct Scope Stack"
 sidebar-title: "ScopeStack"
 noindex: true
-description: "API documentation for the Rust `ScopeStack` struct in crate `nemo_relay_plugin`."
+description: "Owned scope stack that releases its host reference when dropped."
 position: 58
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -13,6 +13,8 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 ```rust
 pub struct ScopeStack<'a> { /* private fields */ }
 ```
+
+Owned scope stack that releases its host reference when dropped.
 
 ## Implementations
 
@@ -31,6 +33,8 @@ pub fn set_thread(&self) -> Result<()>
 ```
 
 Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Select this scope stack on the current thread without automatic restoration.
 
 #### `with_current`
 

@@ -75,9 +75,9 @@ Choose a worker language to register a callback that proposes metadata additions
 <CodeBlocks>
 
 ```python title="Python"
-from nemo_relay_plugin import Event, EventMetadata, EventSanitizeFields, Json, LlmRequest, LlmSanitizeRequestContext
+from nemo_relay_plugin import Event, Json
 
-async def add_plugin_context(event: Event) -> EventMetadata:
+async def add_plugin_context(event: Event) -> dict[str, Json]:
     del event
     return {"app.source": "plugin"}
 

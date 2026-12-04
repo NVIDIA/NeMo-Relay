@@ -2,7 +2,7 @@
 title: "Struct Detached Host"
 sidebar-title: "DetachedHost"
 noindex: true
-description: "API documentation for the Rust `DetachedHost` struct in crate `nemo_relay_observability`."
+description: "Standalone host using catalog pricing without runtime registration or normalization."
 position: 1
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -13,6 +13,8 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 ```rust
 pub struct DetachedHost;
 ```
+
+Standalone host using catalog pricing without runtime registration or normalization.
 
 ## Trait Implementations
 
@@ -74,6 +76,16 @@ impl ObservabilityHost for DetachedHost
 ```
 
 Referenced types: [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [DetachedHost](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-detachedhost)
+
+#### `is_implicit_root`
+
+```rust
+fn is_implicit_root(&self, _: Uuid) -> bool
+```
+
+Referenced types: [is_implicit_root](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+
+Return whether the scope is the runtime-created implicit root.
 
 #### `pricing_snapshot`
 
@@ -177,14 +189,6 @@ fn is_trajectory_parent(&self, _: Uuid) -> bool
 ```
 
 Referenced types: [is_trajectory_parent](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `is_implicit_root`
-
-```rust
-fn is_implicit_root(&self, _: Uuid) -> bool
-```
-
-Referenced types: [is_implicit_root](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `record_plugin_diagnostic`
 

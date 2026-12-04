@@ -2,7 +2,7 @@
 title: "Struct Plugin Runtime"
 sidebar-title: "PluginRuntime"
 noindex: true
-description: "API documentation for the Rust `PluginRuntime` struct in crate `nemo_relay_plugin`."
+description: "Cloneable runtime capabilities supplied by the host to a native plugin."
 position: 48
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -13,6 +13,10 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 ```rust
 pub struct PluginRuntime { /* private fields */ }
 ```
+
+Cloneable runtime capabilities supplied by the host to a native plugin.
+
+Access scopes, emit telemetry, and inspect runtime state without depending on the runtime implementation. Obtain it from [`PluginContext::runtime`](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugincontext).
 
 ## Implementations
 
@@ -32,6 +36,8 @@ pub fn diagnostics(&self) -> Diagnostics
 
 Referenced types: [Diagnostics](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnostics)
 
+Access diagnostic submission and authorized reads for this plugin.
+
 #### `current_scope_stack_snapshot`
 
 ```rust
@@ -39,6 +45,8 @@ pub fn current_scope_stack_snapshot(&self) -> Result<Option<ScopeStackSnapshot>>
 ```
 
 Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeStackSnapshot](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopestacksnapshot)
+
+Capture the current scope stack, or return `None` when no stack is active.
 
 #### `list_runtime_registrations`
 
@@ -51,6 +59,8 @@ pub fn list_runtime_registrations(
 
 Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-plugin/enum-runtimeregistrationkind), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [RuntimeRegistrationIdentity](/reference/api/rust-library-reference/nemo-relay-plugin/struct-runtimeregistrationidentity)
 
+List active runtime registrations, optionally restricted to the supplied kinds.
+
 #### `scope_stack_active`
 
 ```rust
@@ -58,6 +68,8 @@ pub fn scope_stack_active(&self) -> bool
 ```
 
 Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+
+Return whether a scope stack is active; return false if the host lookup fails.
 
 #### `current_scope`
 
@@ -83,6 +95,8 @@ pub fn push_scope(
 ```
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-plugin/enum-scopetype), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopehandle)
+
+Push a scope using the default parent, attributes, and start time.
 
 #### `push_scope_with_options`
 
@@ -114,6 +128,8 @@ pub fn pop_scope(
 ```
 
 Referenced types: [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopehandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Close a scope with optional output and final metadata.
 
 #### `scope`
 
@@ -166,6 +182,8 @@ pub fn scope_at(
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-plugin/enum-scopetype), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [SystemTime](https://doc.rust-lang.org/1.96.1/std/time/struct.SystemTime.html), [ScopeGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeguard)
 
+Open a scope guard with an explicit start time.
+
 #### `emit_mark`
 
 ```rust
@@ -178,6 +196,8 @@ pub fn emit_mark(
 ```
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Emit a mark with optional data and metadata in the current scope.
 
 #### `emit_mark_with_options`
 
@@ -193,6 +213,8 @@ pub fn emit_mark_with_options(
 ```
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [DataSchema](/reference/api/rust-library-reference/nemo-relay-plugin/struct-dataschema), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-plugin/enum-logseverity), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Emit a mark in the current scope with an optional schema and severity.
 
 #### `emit_mark_with_context`
 
@@ -232,6 +254,8 @@ pub fn runtime_diagnostics(&self) -> Result<RuntimeDiagnostics>
 ```
 
 Referenced types: [RuntimeDiagnostics](/reference/api/rust-library-reference/nemo-relay-plugin/struct-runtimediagnostics)
+
+Read the runtime diagnostic report exposed by the host.
 
 #### `estimate_cost_for_provider`
 
@@ -343,6 +367,8 @@ pub fn deregister_conditional_middleware_guardrail(
 
 Referenced types: [ConditionalMiddlewareGuardrailHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-conditionalmiddlewareguardrailhandle), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
+Remove the conditional middleware guardrail identified by its registration token.
+
 ### `impl PluginRuntime`
 
 ```rust
@@ -363,6 +389,8 @@ pub fn trace(
 ```
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Emit a `trace` plugin log record through the host.
 
 ### `impl PluginRuntime`
 
@@ -385,6 +413,8 @@ pub fn debug(
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
+Emit a `debug` plugin log record through the host.
+
 ### `impl PluginRuntime`
 
 ```rust
@@ -405,6 +435,8 @@ pub fn info(
 ```
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Emit a `info` plugin log record through the host.
 
 ### `impl PluginRuntime`
 
@@ -427,6 +459,8 @@ pub fn warn(
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
+Emit a `warn` plugin log record through the host.
+
 ### `impl PluginRuntime`
 
 ```rust
@@ -447,6 +481,8 @@ pub fn error(
 ```
 
 Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Emit a `error` plugin log record through the host.
 
 ## Trait Implementations
 
