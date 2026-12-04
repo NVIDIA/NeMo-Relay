@@ -1569,7 +1569,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<JsonObject> for Map<String, Value>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 #### `to_wire`
 
@@ -1577,7 +1577,7 @@ Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-w
 fn to_wire(self) -> Result<JsonObject, ConversionError>
 ```
 
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html)
 
 #### `from_wire`
 
@@ -1585,7 +1585,7 @@ Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-wor
 fn from_wire(value: JsonObject) -> Result<Map<String, Value>, ConversionError>
 ```
 
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
 
 ### `impl Eq for Map<String, Value>`
 
