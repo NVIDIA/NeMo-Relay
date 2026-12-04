@@ -210,7 +210,7 @@ navigation:
     title: "Supported Integrations"
     slug: supported-integrations
     title-source: frontmatter
-  - section: "Use Plugins"
+  - section: "About Using Plugins"
     slug: configure-plugins
     contents:
       - page: "About Using Plugins"
@@ -274,10 +274,10 @@ navigation:
             path: ./configure-plugins/switchyard.mdx
             slug: switchyard
   - folder: ./integrate-into-frameworks
-    title: "Integrate into Frameworks"
+    title: "About Integrating into Frameworks"
     slug: integrate-into-frameworks
     title-source: frontmatter
-  - section: "Build Plugins"
+  - section: "About Building Plugins"
     slug: build-plugins
     contents:
       - page: "About Building Plugins"
