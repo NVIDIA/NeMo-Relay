@@ -234,8 +234,18 @@ cleanly:
 2. After in-flight invocations have settled, press Ctrl+C in the terminal
    running this walkthrough's foreground gateway. If startup failed, skip this
    interruption step: there is no gateway from this walkthrough to stop. Do not
-   stop another listener merely because it uses port 4040. In the original shell,
-   disable and remove the component using the temporary configuration.
+   stop another listener merely because it uses port 4040.
+
+   Wait for the original gateway to report `Gateway server stopped`
+   (`server_stopped`) and return successfully to the shell before continuing.
+   That message follows session closure, subscriber flushing, and plugin
+   deactivation. Listener disappearance alone does not confirm cleanup. Forced
+   termination, including Windows `gateway stop` process-tree termination, is
+   not a clean shutdown; keep the configuration and inspect any shutdown errors
+   before discarding it.
+
+   After successful shutdown, disable and remove the component in the original
+   shell using the temporary configuration.
 
    ```bash
    nemo-relay --config "$relay_config" plugins disable examples.rust_grpc_worker
