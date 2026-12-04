@@ -155,11 +155,11 @@ and retain the default signature requirement.
    and confirm the handshake reports plugin identity, SDK and runtime metadata,
    `nvidia.nemo.relay.worker.v1`, multiple-component behavior, and all 17 surfaces.
 
-   Run the gateway in the background and perform teardown in this same shell
-   so `relay_config` and `relay_tmp` remain available:
+   Keep the gateway in the foreground. Use this same terminal for shutdown
+   and teardown so `relay_config` and `relay_tmp` remain available:
 
    ```bash
-   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start &
+   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
    ```
 
 ## Build the Worker Implementation
@@ -231,11 +231,13 @@ cleanly:
 1. Exercise allowed and blocked calls, unary and streaming continuations, codec decode and
    encode proxies, pending marks, optimization contributions, nested and isolated scopes,
    and cancellation.
-2. In the original shell, after in-flight invocations have settled, stop the
-   gateway, then disable and remove the component using the temporary configuration.
+2. After in-flight invocations have settled, press Ctrl+C in the terminal
+   running this walkthrough's foreground gateway. If startup failed, skip this
+   interruption step: there is no gateway from this walkthrough to stop. Do not
+   stop another listener merely because it uses port 4040. In the original shell,
+   disable and remove the component using the temporary configuration.
 
    ```bash
-   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway stop
    nemo-relay --config "$relay_config" plugins disable examples.rust_grpc_worker
    nemo-relay --config "$relay_config" plugins remove examples.rust_grpc_worker
    ```
