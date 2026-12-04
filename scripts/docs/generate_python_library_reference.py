@@ -53,11 +53,21 @@ class FunctionDoc:
 
 
 @dataclass(slots=True)
+class AttributeDoc:
+    name: str
+    annotation: str | None
+    summary: str
+    documentation: str
+    writable: bool = False
+
+
+@dataclass(slots=True)
 class ClassDoc:
     name: str
     bases: list[str]
     summary: str
     methods: list[FunctionDoc] = field(default_factory=list)
+    attributes: list[AttributeDoc] = field(default_factory=list)
     documentation: str = ""
 
 
@@ -246,11 +256,45 @@ def _class_doc(node: ast.ClassDef, impl_node: ast.ClassDef | None = None) -> Cla
         for item in (impl_node.body if impl_node is not None else [])
         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
-    methods = [
-        _function_doc(item, drop_self=True, impl_node=impl_methods.get(item.name))
-        for item in node.body
-        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_public(item.name)
-    ]
+    methods: list[FunctionDoc] = []
+    attributes: dict[str, AttributeDoc] = {}
+    setters: set[str] = set()
+    for item in node.body:
+        if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) or not _is_public(item.name):
+            continue
+        if any(_annotation(decorator) in {"property", "builtins.property"} for decorator in item.decorator_list):
+            implementation = next(
+                (
+                    candidate
+                    for candidate in (impl_node.body if impl_node is not None else [])
+                    if isinstance(candidate, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and candidate.name == item.name
+                    and any(
+                        _annotation(decorator) in {"property", "builtins.property"}
+                        for decorator in candidate.decorator_list
+                    )
+                ),
+                item,
+            )
+            documentation = ast.get_docstring(implementation) or ast.get_docstring(item) or ""
+            attributes[item.name] = AttributeDoc(
+                name=item.name,
+                annotation=_annotation(item.returns),
+                summary=_summary(documentation),
+                documentation=documentation,
+            )
+        elif any(
+            isinstance(decorator, ast.Attribute) and decorator.attr in {"setter", "deleter", "getter"}
+            for decorator in item.decorator_list
+        ):
+            if any(
+                isinstance(decorator, ast.Attribute) and decorator.attr == "setter" for decorator in item.decorator_list
+            ):
+                setters.add(item.name)
+        else:
+            methods.append(_function_doc(item, drop_self=True, impl_node=impl_methods.get(item.name)))
+    for name in setters & attributes.keys():
+        attributes[name].writable = True
     init_signature = _class_init_signature(node)
     if init_signature is not None:
         methods.insert(
@@ -262,6 +306,7 @@ def _class_doc(node: ast.ClassDef, impl_node: ast.ClassDef | None = None) -> Cla
         bases=_class_bases(node),
         summary=_summary(ast.get_docstring(impl_node) if impl_node is not None else ast.get_docstring(node)),
         methods=methods,
+        attributes=list(attributes.values()),
         documentation=ast.get_docstring(impl_node or node) or "",
     )
 
@@ -573,6 +618,15 @@ def _write_classes(lines: list[str], module: ModuleDoc) -> None:
         lines.append(f"### `{class_doc.name}{bases}`\n\n")
         _write_summary(lines, class_doc.summary)
         _write_documentation(lines, class_doc.documentation)
+        if class_doc.attributes:
+            lines.append("#### Attributes\n\n")
+            for attribute in class_doc.attributes:
+                annotation = f": {attribute.annotation}" if attribute.annotation else ""
+                lines.append(f"##### `{attribute.name}`\n\n```python\n{attribute.name}{annotation}\n```\n\n")
+                access = "Read/write" if attribute.writable else "Read-only"
+                lines.append(f"{access} property.\n\n")
+                _write_summary(lines, attribute.summary)
+                _write_documentation(lines, attribute.documentation)
         if class_doc.methods:
             lines.append("#### Methods\n\n")
             for method in class_doc.methods:

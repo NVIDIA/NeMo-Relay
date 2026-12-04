@@ -75,6 +75,47 @@ class PythonReferenceTests(unittest.TestCase):
             self.assertIn("def LLMRequest(headers: dict, content: object)", rendered)
             self.assertIn("[`ScopeHandle`](/reference/api/python-library-reference/sample-package#classes)", rendered)
 
+    def test_properties_render_once_as_attributes_and_preserve_real_methods(self) -> None:
+        rendered = self.render_source(
+            '''
+            class Request:
+                @property
+                def headers(self) -> dict:
+                    """Return request headers."""
+                    return {}
+
+                @property
+                def content(self) -> str:
+                    """Return content."""
+                    return ""
+
+                @content.setter
+                def content(self, value: str) -> None:
+                    pass
+
+                def copy(self) -> "Request":
+                    """Copy this request."""
+            '''
+        )
+        self.assertIn("#### Attributes", rendered)
+        self.assertIn("headers: dict", rendered)
+        self.assertIn("Read-only property.", rendered)
+        self.assertIn("Read/write property.", rendered)
+        self.assertIn("Return request headers.", rendered)
+        self.assertEqual(rendered.count("##### `content`"), 1)
+        self.assertNotIn("def headers(", rendered)
+        self.assertNotIn("def content(", rendered)
+        self.assertIn("def copy() -> 'Request'", rendered)
+
+    def test_native_request_properties_are_not_callable_methods(self) -> None:
+        repository_root = Path(__file__).resolve().parents[2]
+        package = REFERENCE.PACKAGES[0]
+        modules = REFERENCE._discover_modules(package, repository_root / package.source_root)
+        root = next(module for module in modules if module.name == "nemo_relay")
+        request = next(cls for cls in root.classes if cls.name == "LLMRequest")
+        self.assertIn("headers", {attribute.name for attribute in request.attributes})
+        self.assertNotIn("headers", {method.name for method in request.methods})
+
     def test_source_fields_preserve_required_defaults_and_factories_without_execution(self) -> None:
         rendered = self.render_source(
             """
