@@ -228,12 +228,21 @@ cleanly:
 1. Exercise allowed and blocked calls, unary and streaming continuations, codec decode and
    encode proxies, pending marks, optimization contributions, nested and isolated scopes,
    and cancellation.
-2. Disable and remove the component only after in-flight invocations have settled.
+2. After in-flight invocations have settled, stop the gateway, then disable and
+   remove the component using the temporary configuration.
 
    ```bash
-   nemo-relay plugins disable examples.rust_grpc_worker
-   nemo-relay plugins remove examples.rust_grpc_worker
+   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway stop
+   nemo-relay --config "$relay_config" plugins disable examples.rust_grpc_worker
+   nemo-relay --config "$relay_config" plugins remove examples.rust_grpc_worker
    ```
+
+3. Remove `[plugins.policy.overrides."examples.rust_grpc_worker"]` from
+   `"$relay_tmp/plugins.toml"`, or discard the temporary configuration directory
+   after the gateway has stopped. Do this after an aborted setup as well.
+   `plugins remove` removes the registration but leaves host trust policy intact.
+   If you adapted the walkthrough to an existing configuration, restore its
+   previous policy instead of leaving the integrity-only exception enabled.
 
 Success means shutdown rejects new invocations, cancels or drains active work, closes the
 authenticated endpoint, stops the process, and leaves no owned runtime registrations.

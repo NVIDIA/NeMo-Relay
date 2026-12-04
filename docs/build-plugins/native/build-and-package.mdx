@@ -169,6 +169,13 @@ and retain the default signature requirement.
    nemo-relay --config "$relay_config" plugins remove examples.rust_native_policy
    ```
 
+6. Remove `[plugins.policy.overrides."examples.rust_native_policy"]` from
+   `"$relay_tmp/plugins.toml"`, or discard the temporary configuration directory
+   after the gateway has stopped. Do this after an aborted setup as well.
+   `plugins remove` removes the registration but leaves host trust policy intact.
+   If you adapted the walkthrough to an existing configuration, restore its
+   previous policy instead of leaving the integrity-only exception enabled.
+
 Success means manifest and schema validation fail before loading altered or invalid
 artifacts, a valid component produces an active runtime report, representative calls
 show the configured behavior, and removal occurs only after the host reports that the
