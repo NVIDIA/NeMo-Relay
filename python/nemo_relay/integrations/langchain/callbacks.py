@@ -179,7 +179,11 @@ class NemoRelayCallbackHandler(BaseCallbackHandler):
         self._pop_scope(
             run_id,
             output={"error": repr(error)},
-            metadata={"otel.status_code": "ERROR", "otel.status_description": str(error)},
+            metadata={
+                "otel.status_code": "ERROR",
+                "otel.status_description": str(error),
+                "exception.type": type(error).__name__,
+            },
         )
 
     def _pop_scope(
