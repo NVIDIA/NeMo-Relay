@@ -50,12 +50,11 @@ pub(super) fn validate_python_snapshot_paths(
         if let Some(environment) = environment_ref {
             let root = projected_snapshot_root(&activation_snapshot_parent())?;
             let environment = Path::new(environment);
-            let name = environment.file_name().ok_or_else(|| {
-                CliError::Config("managed Python environment has no directory name".into())
-            })?;
+            let destination =
+                snapshot_python_environment_path(&root, environment, &manifest.plugin.id)?;
             validate_python_environment_paths(
                 environment,
-                &root.join(MANAGED_ENVIRONMENTS_DIR).join(name),
+                &destination,
                 &mut SnapshotBudget::default(),
                 &mut Vec::new(),
             )?;
@@ -66,7 +65,7 @@ pub(super) fn validate_python_snapshot_paths(
 }
 
 #[cfg(windows)]
-fn projected_snapshot_root(parent: &Path) -> Result<PathBuf, CliError> {
+pub(super) fn projected_snapshot_root(parent: &Path) -> Result<PathBuf, CliError> {
     let absolute =
         std::path::absolute(parent).map_err(|error| CliError::Config(error.to_string()))?;
     // Resolve existing junctions just as activation's canonicalize does, without
@@ -82,12 +81,10 @@ fn projected_snapshot_root(parent: &Path) -> Result<PathBuf, CliError> {
         })?;
     let normalized =
         fs::canonicalize(ancestor).map_err(|error| CliError::Config(error.to_string()))?;
-    Ok(normalized
-        .join(absolute.strip_prefix(ancestor).expect("ancestor prefix"))
-        .join(format!(
-            "{ACTIVATION_SNAPSHOT_DIRECTORY_PREFIX}-{}",
-            "0".repeat(32)
-        )))
+    Ok(activation_snapshot_path(
+        &normalized.join(absolute.strip_prefix(ancestor).expect("ancestor prefix")),
+        uuid::Uuid::nil(),
+    ))
 }
 
 #[cfg(windows)]
