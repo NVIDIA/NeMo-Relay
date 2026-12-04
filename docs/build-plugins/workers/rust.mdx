@@ -155,8 +155,11 @@ and retain the default signature requirement.
    and confirm the handshake reports plugin identity, SDK and runtime metadata,
    `nvidia.nemo.relay.worker.v1`, multiple-component behavior, and all 17 surfaces.
 
+   Run the gateway in the background and perform teardown in this same shell
+   so `relay_config` and `relay_tmp` remain available:
+
    ```bash
-   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
+   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start &
    ```
 
 ## Build the Worker Implementation
@@ -228,8 +231,8 @@ cleanly:
 1. Exercise allowed and blocked calls, unary and streaming continuations, codec decode and
    encode proxies, pending marks, optimization contributions, nested and isolated scopes,
    and cancellation.
-2. After in-flight invocations have settled, stop the gateway, then disable and
-   remove the component using the temporary configuration.
+2. In the original shell, after in-flight invocations have settled, stop the
+   gateway, then disable and remove the component using the temporary configuration.
 
    ```bash
    nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway stop
