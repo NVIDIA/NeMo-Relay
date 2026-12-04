@@ -188,13 +188,14 @@ subscriber delivery has been flushed, and the call uses `llm.execute`,
 
 ## Provider Metadata and Pricing
 
-For every managed LLM request, Relay adds agent lineage to the request passed
-to the application-owned provider callback using `x-dynamo-session-id` and,
-when a parent agent scope is active, `x-dynamo-parent-session-id`. Relay takes
-these IDs from the most recent explicit `Agent` scopes in the active scope
-stack and ignores the implicit root scope. It uses harness session metadata
-when available and application scope names otherwise. No plugin or
-configuration is required.
+When an explicit `Agent` scope is available in the active scope stack, Relay
+adds agent lineage to the managed LLM request passed to the application-owned
+provider callback using `x-dynamo-session-id` and, when a parent agent scope is
+active, `x-dynamo-parent-session-id`. Relay takes these IDs from the most recent
+explicit `Agent` scopes and ignores the implicit root scope. Without an explicit
+`Agent` scope, Relay does not inject session headers and leaves existing session
+headers unchanged. It uses harness session metadata when available and
+application scope names otherwise. No plugin or configuration is required.
 
 The callback must forward `request.headers` to the provider client for
 provider-side lineage. This applies to Dynamo and other providers. A callback
