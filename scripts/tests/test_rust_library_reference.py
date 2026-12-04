@@ -15,6 +15,36 @@ with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "docs"
 
 
 class RustReferenceTests(unittest.TestCase):
+    def test_example_test_status_survives_rustdoc_conversion(self) -> None:
+        from markdown_it import MarkdownIt
+
+        cases = (
+            ("compile_fail", "This example intentionally does not compile."),
+            ("ignore", "This example is ignored by Rust documentation tests (not tested)."),
+            ("", None),
+        )
+        for marker, warning in cases:
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "index.html"
+                source.write_text(
+                    '<main id="main-content"><div class="docblock">'
+                    f'<div class="example-wrap {marker}">'
+                    '<a class="tooltip" title="Rustdoc example status">ⓘ</a>'
+                    '<pre class="rust rust-example-rendered"><code>'
+                    '<span class="kw">let </span>x = 1;</code></pre></div></div></main>',
+                    encoding="utf-8",
+                )
+                page = REFERENCE.Page(source, root / "index.mdx", "/sample", "sample", "sample")
+                rendered = REFERENCE._render_page(page, {source: page}, 1)
+                if warning:
+                    self.assertIn(f"<Warning>{warning}</Warning>", rendered)
+                    self.assertLess(rendered.index(warning), rendered.index("```rust"))
+                else:
+                    self.assertNotIn("<Warning>", rendered)
+                code = [token.content for token in MarkdownIt().parse(rendered) if token.type == "fence"]
+                self.assertEqual(code, ["let x = 1;\n"])
+
     def test_deref_heading_escapes_generic_parameters(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

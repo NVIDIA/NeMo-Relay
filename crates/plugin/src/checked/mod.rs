@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! SDK implementation of the checked native interface.
-#![allow(missing_docs)]
 
 use crate::{
     AnnotatedLlmRequest, ConfigDiagnostic, DataSchema, DiagnosticLevel, Event, EventSanitizeFields,
@@ -37,8 +36,10 @@ use std::{
     task::{Context, Poll},
 };
 
+/// Result of a native SDK operation, with a host or plugin error message.
 pub type Result<T> = std::result::Result<T, String>;
 pub use nemo_relay_types::api::tool::ToolExecutionContext;
+/// Owned asynchronous stream of provider JSON chunks or native SDK errors.
 pub type LlmJsonAsyncStream = Pin<Box<dyn Stream<Item = Result<Json>> + Send>>;
 fn encode<T: Serialize>(value: T) -> Result<abi::Json> {
     serde_json::to_value(value)
@@ -73,8 +74,16 @@ fn local<T>(value: a::Result<T>) -> Result<T> {
     })
 }
 
+/// Native plugin authoring contract exported as both `Plugin` and [`NativePlugin`].
+///
+/// Implement this trait for a dynamically loaded Rust plugin and export it with
+/// [`crate::nemo_relay_plugin!`]. Register callbacks through [`PluginContext`].
+/// The host-facing [`crate::component::Plugin`] trait is for in-process components
+/// and uses the runtime registration context instead of the checked native interface.
 pub trait Plugin: Send + Sync + 'static {
+    /// Return the plugin kind used to select this plugin from component configuration.
     fn plugin_kind(&self) -> &str;
+    /// Whether multiple configured components of this plugin may be active; defaults to true.
     fn allows_multiple_components(&self) -> bool {
         true
     }
@@ -99,6 +108,7 @@ pub trait Plugin: Send + Sync + 'static {
                 .transpose()
         }
     }
+    /// Validate component configuration before registration, including native executor settings.
     fn validate(&self, config: &Map<String, Json>) -> Vec<ConfigDiagnostic> {
         self.executor_config_for_component(config)
             .err()
@@ -112,14 +122,20 @@ pub trait Plugin: Send + Sync + 'static {
             .into_iter()
             .collect()
     }
+    /// Register this component’s callbacks through the host-provided native context.
     fn register<'a>(
         &'a self,
         config: &'a Map<String, Json>,
         ctx: &'a mut PluginContext<'_>,
     ) -> PluginFuture<'a, ()>;
 }
+/// Explicit name for the native authoring [`Plugin`] trait; both names refer to the same trait.
 pub use Plugin as NativePlugin;
 
+/// Registration context supplied to [`Plugin::register`] for one native component.
+///
+/// Use its registration methods to install component-owned callbacks and
+/// [`Self::runtime`] to obtain the host’s runtime capabilities.
 pub struct PluginContext<'a> {
     registrations: Vec<a::Registration>,
     runtime: PluginRuntime,
@@ -640,6 +656,7 @@ impl PluginContext<'_> {
             },
         )
     }
+    /// Clone the runtime capabilities available to this native component.
     pub fn runtime(&self) -> PluginRuntime {
         self.runtime.clone()
     }
@@ -1222,6 +1239,9 @@ impl PluginContext<'_> {
     }
 }
 
+/// Downstream continuation passed to a tool execution intercept.
+///
+/// Call [`Self::call`] with the arguments to forward to downstream execution.
 #[derive(Clone)]
 pub struct ToolNext(Arc<a::ContinuationBox>);
 impl ToolNext {
@@ -1239,6 +1259,7 @@ impl ToolNext {
     }
 }
 
+/// Downstream continuation passed to a unary LLM execution intercept.
 #[derive(Clone)]
 pub struct LlmNext(Arc<a::ContinuationBox>);
 impl LlmNext {
@@ -1247,6 +1268,7 @@ impl LlmNext {
         from_abi(local(self.0.call(encode(request)?).await)?)
     }
 }
+/// Downstream continuation that opens component-owned LLM response streams.
 #[derive(Clone)]
 pub struct LlmStreamNext {
     next: Arc<a::ContinuationBox>,
@@ -1443,6 +1465,7 @@ pub use runtime::*;
 /// Adapt an author plugin only after bootstrap/module verification.
 pub struct Adapter<P>(pub Arc<P>);
 impl<P: Plugin> a::Plugin for Adapter<P> {
+    /// Whether multiple configured components of this plugin may be active; defaults to true.
     fn allows_multiple_components(&self) -> bool {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.0.allows_multiple_components()
@@ -1450,6 +1473,7 @@ impl<P: Plugin> a::Plugin for Adapter<P> {
         .unwrap_or(false)
     }
     /// Convert author validation results to ABI diagnostics and report conversion failures or panics.
+    /// Validate component configuration before registration, including native executor settings.
     fn validate(&self, config: abi::Json) -> Vec<a::ConfigDiagnostic> {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let config = decode(config)?;
