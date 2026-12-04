@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
 use nemo_relay_types::codec::response::AnnotatedLlmResponse;
+/// Host-provided capability for decoding and re-encoding provider requests.
 #[derive(Clone)]
 pub struct RequestCodec(Arc<a::CodecBox>);
 impl RequestCodec {
@@ -18,6 +19,7 @@ impl RequestCodec {
         decode(local(self.0.encode(encode(annotated)?, encode(original)?))?)
     }
 }
+/// Host-provided capability for decoding provider responses.
 #[derive(Clone)]
 pub struct ResponseCodec(Arc<a::CodecBox>);
 impl ResponseCodec {
@@ -52,7 +54,9 @@ fn response(value: Option<a::CodecBox>) -> Result<(LlmCodecIdentity, Option<Resp
         }
     }
 }
+/// Request codec identity and capabilities borrowed for one request sanitizer invocation.
 pub struct LlmSanitizeRequestContext<'a> {
+    /// Identity of the codec selected by the host, including unavailable codecs.
     pub codec: LlmCodecIdentity,
     resolved: Option<RequestCodec>,
     _borrow: PhantomData<&'a ()>,
@@ -67,11 +71,14 @@ impl LlmSanitizeRequestContext<'_> {
             _borrow: PhantomData,
         })
     }
+    /// Return the codec capability when the host made it available for this invocation.
     pub fn resolve_codec(&self) -> Option<&RequestCodec> {
         self.resolved.as_ref()
     }
 }
+/// Response codec identity and capabilities borrowed for one response sanitizer invocation.
 pub struct LlmSanitizeResponseContext<'a> {
+    /// Identity of the codec selected by the host, including unavailable codecs.
     pub codec: LlmCodecIdentity,
     resolved: Option<ResponseCodec>,
     _borrow: PhantomData<&'a ()>,
@@ -86,28 +93,39 @@ impl LlmSanitizeResponseContext<'_> {
             _borrow: PhantomData,
         })
     }
+    /// Return the codec capability when the host made it available for this invocation.
     pub fn resolve_codec(&self) -> Option<&ResponseCodec> {
         self.resolved.as_ref()
     }
 }
+/// Request codec identity and optional decoding and encoding capability for an LLM callback.
 pub struct LlmRequestContext {
+    /// Identity of the codec selected by the host, including unavailable codecs.
     pub codec: LlmCodecIdentity,
     resolved: Option<RequestCodec>,
 }
 impl LlmRequestContext {
+    /// Return the codec capability when the host made it available for this invocation.
     pub fn resolve_codec(&self) -> Option<&RequestCodec> {
         self.resolved.as_ref()
     }
 }
+/// Response codec identity and optional decoding capability for an LLM callback.
 pub struct LlmResponseContext {
+    /// Identity of the codec selected by the host, including unavailable codecs.
     pub codec: LlmCodecIdentity,
     resolved: Option<ResponseCodec>,
 }
 impl LlmResponseContext {
+    /// Return the codec capability when the host made it available for this invocation.
     pub fn resolve_codec(&self) -> Option<&ResponseCodec> {
         self.resolved.as_ref()
     }
 }
+/// Application execution data and codec capabilities for an LLM execution intercept.
+///
+/// Streaming execution may omit the response codec; check [`Self::response_codec`]
+/// before decoding a unary response.
 pub struct LlmExecutionContext {
     execution_context: Option<nemo_relay_types::api::llm::ApplicationExecutionContext>,
     request_codec: LlmRequestContext,
@@ -142,9 +160,11 @@ impl LlmExecutionContext {
             response_codec,
         })
     }
+    /// Return the request codec context for this invocation.
     pub fn request_codec(&self) -> &LlmRequestContext {
         &self.request_codec
     }
+    /// Return the response codec context when supplied for unary execution.
     pub fn response_codec(&self) -> Option<&LlmResponseContext> {
         self.response_codec.as_ref()
     }

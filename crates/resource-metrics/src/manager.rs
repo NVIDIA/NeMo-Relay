@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-#![allow(missing_docs)]
-
 //! Process resource collection, sampling ownership, and polling lifecycle.
 
 /// Receives each periodic resource snapshot.
@@ -38,11 +36,15 @@ static GLOBAL_MANAGER: Mutex<Option<Arc<ResourceMetricsManager>>> = Mutex::new(N
 static MANAGER_OWNER_PID: AtomicU32 = AtomicU32::new(0);
 static ACTIVE_OWNER_PID: AtomicU32 = AtomicU32::new(0);
 
+/// Return whether the active runtime belongs to a different process after a fork.
 pub fn runtime_inherited_across_fork() -> bool {
     let owner = ACTIVE_OWNER_PID.load(Ordering::Acquire);
     owner != 0 && owner != std::process::id()
 }
 
+/// Reject collection through a runtime inherited across a fork.
+///
+/// The child must exec and activate its own resource metrics runtime.
 pub fn ensure_process_owner() -> Result<()> {
     if runtime_inherited_across_fork() {
         return Err(FlowError::InvalidArgument(
@@ -193,6 +195,9 @@ impl ResourceMetricsManager {
         }
     }
 
+    /// Select an owned process tree, returning a guard that restores the application target.
+    ///
+    /// Returns `None` when no resource metrics configuration is active.
     pub fn target_owned_process_tree(&self, target: CollectionTarget) -> Option<u64> {
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         state.active_runtime_generation?;
@@ -408,6 +413,7 @@ impl ResourceMetricsManager {
     }
 }
 
+/// Clear measurements that are no longer valid after the collection target changes.
 pub fn invalidated_snapshot(mut snapshot: ResourceMetricsSnapshot) -> ResourceMetricsSnapshot {
     snapshot.timestamp = Utc::now();
     snapshot.process_sampling = None;
@@ -667,6 +673,9 @@ fn derive_disk_rates(
     }
 }
 
+/// Collect a fresh snapshot on a Tokio blocking worker.
+///
+/// Returns an error if the active runtime was inherited across a fork.
 pub async fn collect_on_demand() -> Result<ResourceMetricsSnapshot> {
     // Reject an inherited runtime before attempting to schedule work on it.
     ensure_process_owner()?;
@@ -748,6 +757,7 @@ impl Drop for CliResourceMetricsLaunchGuard {
     }
 }
 
+/// Reserve a CLI process-tree launch until the returned guard is dropped.
 pub fn prepare_cli_owned_process_tree() -> Result<CliResourceMetricsLaunchGuard> {
     global_manager()?.prepare_cli_owned_target()
 }
@@ -761,6 +771,9 @@ impl Drop for ResourceMetricsTargetGuard {
     }
 }
 
+/// Select an owned process tree, returning a guard that restores the application target.
+///
+/// Returns `None` when no resource metrics configuration is active.
 #[cfg(not(windows))]
 pub fn target_owned_process_tree(process_id: u32) -> Result<Option<ResourceMetricsTargetGuard>> {
     let manager = global_manager()?;
@@ -773,6 +786,7 @@ pub fn target_owned_process_tree(process_id: u32) -> Result<Option<ResourceMetri
         }))
 }
 
+/// Select a Windows process tree using its job handle, restoring the target on guard drop.
 #[cfg(windows)]
 pub fn target_owned_process_tree_with_job_handle(
     process_id: u32,
@@ -789,6 +803,7 @@ pub fn target_owned_process_tree_with_job_handle(
 }
 
 impl ResourceMetricsRuntime {
+    /// Activate collection for the current process and optionally start polling into `emit`.
     pub fn configure_current_process(
         config: ResourceMetricsConfig,
         emit: SnapshotSink,
@@ -812,6 +827,7 @@ impl ResourceMetricsRuntime {
         Self::configure_target(config, current_process_target(scope)?, emit)
     }
 
+    /// Activate collection for an explicit target and optionally start polling into `emit`.
     pub fn configure_target(
         config: ResourceMetricsConfig,
         target: CollectionTarget,

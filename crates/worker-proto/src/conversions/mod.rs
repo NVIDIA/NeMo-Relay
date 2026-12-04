@@ -15,7 +15,8 @@
 //! explicitly. Shared helpers here check required values, integer widths,
 //! timestamps, and JSON syntax while preserving native null semantics.
 //!
-//! See the crate's `CONTRACT.md`, "Rust domain conversions", for field modes,
+//! See [Rust domain conversions](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0-rc.5/crates/worker-proto/CONTRACT.md#rust-domain-conversions)
+//! for field modes,
 //! representation differences, and the maintenance workflow.
 
 use crate::nvidia_worker_v1 as pb;
