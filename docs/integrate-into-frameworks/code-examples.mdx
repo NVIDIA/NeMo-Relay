@@ -181,9 +181,12 @@ use nemo_relay::llm::{llm_conditional_execution, LlmRequest};
 use nemo_relay::tool::tool_conditional_execution;
 use serde_json::json;
 
-tool_conditional_execution("search", &json!({"query": "weather"}))?;
-let request = LlmRequest { headers: Default::default(), content: json!({"messages": []}) };
-llm_conditional_execution(&request)?;
+async fn check_execution() -> nemo_relay::Result<()> {
+    tool_conditional_execution("search", &json!({"query": "weather"})).await?;
+    let request = LlmRequest { headers: Default::default(), content: json!({"messages": []}) };
+    llm_conditional_execution(&request).await?;
+    Ok(())
+}
 ```
 </Tab>
 
@@ -224,10 +227,12 @@ use nemo_relay::llm::{llm_request_intercepts, LlmRequest};
 use nemo_relay::tool::tool_request_intercepts;
 use serde_json::json;
 
-let rewritten_args = tool_request_intercepts("search", json!({"query": "weather"}))?;
-let request = LlmRequest { headers: Default::default(), content: json!({"messages": []}) };
-let outcome = llm_request_intercepts("demo-provider", request)?;
-let rewritten_request = outcome.request;
+async fn rewrite_requests() -> nemo_relay::Result<(serde_json::Value, LlmRequest)> {
+    let tool_arguments = tool_request_intercepts("search", json!({"query": "weather"})).await?;
+    let request = LlmRequest { headers: Default::default(), content: json!({"messages": []}) };
+    let outcome = llm_request_intercepts("demo-provider", request).await?;
+    Ok((tool_arguments, outcome.request))
+}
 ```
 </Tab>
 

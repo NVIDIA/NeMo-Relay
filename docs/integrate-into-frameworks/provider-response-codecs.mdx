@@ -450,6 +450,9 @@ await flushSubscribers();
 </Tab>
 
 <Tab title="Rust" language="rust">
+
+Add `nemo-relay`, `nemo-relay-codecs`, `nemo-relay-types`, and `serde_json` as direct Cargo dependencies.
+
 ```rust
 use nemo_relay::llm::{llm_call_execute, LlmCallExecuteParams, LlmRequest};
 use nemo_relay_codecs::openai_chat::OpenAIChatCodec;
@@ -616,7 +619,8 @@ Streaming LLM wrappers decode the aggregated response produced by the stream fin
 
 Rust callers can use `LlmStreamCallExecuteParams::borrowed_collector` to read each
 JSON chunk without copying the whole chunk. Built-in streaming codecs provide
-this callback through `StreamingCodec::borrowed_collector()`:
+this callback through `StreamingCodec::borrowed_collector()`. Add `nemo-relay`,
+`nemo-relay-codecs`, and `nemo-relay-types` as direct Cargo dependencies.
 
 ```rust
 use nemo_relay::llm::LlmStreamCallExecuteParams;
