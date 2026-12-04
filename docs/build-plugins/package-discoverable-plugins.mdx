@@ -304,21 +304,23 @@ SHA-256 text, archive name, or path. Its file contains a base64-encoded 64-byte
 Ed25519 signature, optionally prefixed with `ed25519:`. The trusted public key
 uses `ed25519:` followed by the base64-encoded raw 32-byte public key, not PEM.
 
-Set the printed digest and package-relative signature path in the manifest:
+Copy the complete printed digest, including its `sha256:` prefix, and set the
+package-relative signature path in the manifest:
 
 ```toml
 [integrity]
-sha256 = "sha256:<printed-digest>"
+sha256 = "<printed-digest>"
 signature = "path/to/artifact.sig"
 ```
 
-Configure the public key through a trusted host configuration channel:
+Copy the complete printed public key, including its `ed25519:` prefix, through
+a trusted host configuration channel:
 
 ```toml
 [[plugins.policy.rules]]
 match_plugin_id = "your.plugin.id"
 attestation = "signature_required"
-trusted_public_keys = ["ed25519:<printed-public-key>"]
+trusted_public_keys = ["<printed-public-key>"]
 ```
 
 Do not copy a package's claimed public key into host policy without independently
