@@ -37,6 +37,10 @@ pub struct EmitMarkOptions<'a> {
     pub severity: Option<LogSeverity>,
 }
 
+/// Cloneable runtime capabilities supplied by the host to a native plugin.
+///
+/// Access scopes, emit telemetry, and inspect runtime state without depending
+/// on the runtime implementation. Obtain it from [`PluginContext::runtime`].
 #[derive(Clone)]
 pub struct PluginRuntime {
     pub(super) raw: Arc<a::RuntimeBox>,
@@ -56,6 +60,7 @@ impl PluginRuntime {
         }
     }
 
+    /// Access diagnostic submission and authorized reads for this plugin.
     pub fn diagnostics(&self) -> crate::diagnostics::Diagnostics {
         crate::diagnostics::Diagnostics::new(
             self.diagnostic_transport.clone(),
@@ -70,15 +75,18 @@ impl PluginRuntime {
     ) -> Result<T> {
         decode(local(self.raw.call_sync(operation.into(), encode(args)?))?)
     }
+    /// Capture the current scope stack, or return `None` when no stack is active.
     pub fn current_scope_stack_snapshot(&self) -> Result<Option<ScopeStackSnapshot>> {
         self.call("scope.snapshot", Json::Null)
     }
+    /// List active runtime registrations, optionally restricted to the supplied kinds.
     pub fn list_runtime_registrations(
         &self,
         kinds: Option<&BTreeSet<RuntimeRegistrationKind>>,
     ) -> Result<Vec<RuntimeRegistrationIdentity>> {
         self.call("registry.list", kinds)
     }
+    /// Return whether a scope stack is active; return false if the host lookup fails.
     pub fn scope_stack_active(&self) -> bool {
         self.call("scope.active", Json::Null).unwrap_or(false)
     }
@@ -89,6 +97,7 @@ impl PluginRuntime {
             _borrow: PhantomData,
         })
     }
+    /// Push a scope using the default parent, attributes, and start time.
     pub fn push_scope(
         &self,
         name: &str,
@@ -123,6 +132,7 @@ impl PluginRuntime {
             _borrow: PhantomData,
         })
     }
+    /// Close a scope with optional output and final metadata.
     pub fn pop_scope(
         &self,
         handle: &ScopeHandle<'_>,
@@ -165,6 +175,7 @@ impl PluginRuntime {
             ),
         })
     }
+    /// Open a scope guard with an explicit start time.
     pub fn scope_at(
         &self,
         name: &str,
@@ -187,6 +198,7 @@ impl PluginRuntime {
         )
     }
 
+    /// Emit a mark with optional data and metadata in the current scope.
     pub fn emit_mark(
         &self,
         name: &str,
@@ -195,6 +207,7 @@ impl PluginRuntime {
     ) -> Result<()> {
         self.emit_mark_with_options(name, data, metadata, None, None)
     }
+    /// Emit a mark in the current scope with an optional schema and severity.
     pub fn emit_mark_with_options(
         &self,
         name: &str,
@@ -242,6 +255,7 @@ impl PluginRuntime {
             .build();
         self.emit_mark_with_options(name, Some(&data), metadata, Some(&schema), None)
     }
+    /// Read the runtime diagnostic report exposed by the host.
     pub fn runtime_diagnostics(&self) -> Result<RuntimeDiagnostics> {
         self.call("runtime.diagnostics", Json::Null)
     }
@@ -345,6 +359,7 @@ impl PluginRuntime {
             local(self.raw.register_gate(descriptor))?.to_string(),
         ))
     }
+    /// Remove the conditional middleware guardrail identified by its registration token.
     pub fn deregister_conditional_middleware_guardrail(
         &self,
         handle: &ConditionalMiddlewareGuardrailHandle,
@@ -353,6 +368,7 @@ impl PluginRuntime {
     }
 }
 macro_rules! logs{($($name:ident=>$level:ident),*)=>{$(impl PluginRuntime{
+#[doc = concat!("Emit a `", stringify!($name), "` plugin log record through the host.")]
 pub fn $name(&self,target:&str,message:&str,fields:Option<&Json>)->Result<()>{self.log(PluginLogLevel::$level,target,message,fields)}})*}}
 logs!(trace=>Trace,debug=>Debug,info=>Info,warn=>Warn,error=>Error);
 /// Convert a system timestamp to signed Unix microseconds, flooring fractional values before the epoch.
@@ -368,15 +384,20 @@ fn micros(value: SystemTime) -> Result<i64> {
     .map_err(|_| "timestamp overflow".to_owned())?;
     i64::try_from(micros).map_err(|_| "timestamp overflow".into())
 }
+/// Opaque host-issued reference to a scope, borrowed for the runtime lifetime.
 pub struct ScopeHandle<'a> {
     pub(super) value: Json,
     _borrow: PhantomData<&'a ()>,
 }
+/// Scope owner that closes the scope when dropped.
+///
+/// Use [`Self::close`] or [`Self::close_at`] to observe cleanup errors explicitly.
 pub struct ScopeGuard<'a> {
     runtime: &'a PluginRuntime,
     handle: Option<ScopeHandle<'a>>,
 }
 impl<'a> ScopeGuard<'a> {
+    /// Borrow the scope handle while the guard still owns an open scope.
     pub fn handle(&self) -> Option<&ScopeHandle<'a>> {
         self.handle.as_ref()
     }
@@ -407,11 +428,13 @@ impl Drop for ScopeGuard<'_> {
         let _ = self.close(None, None);
     }
 }
+/// Owned scope stack that releases its host reference when dropped.
 pub struct ScopeStack<'a> {
     runtime: &'a PluginRuntime,
     id: String,
 }
 impl ScopeStack<'_> {
+    /// Select this scope stack on the current thread without automatic restoration.
     pub fn set_thread(&self) -> Result<()> {
         self.runtime.call("stack.set", &self.id)
     }
@@ -429,6 +452,9 @@ impl Drop for ScopeStack<'_> {
         let _ = self.runtime.call::<()>("stack.release", &self.id);
     }
 }
+/// Captured thread scope-stack binding that can be restored once.
+///
+/// Dropping an unused binding releases its token without changing the current stack.
 pub struct ScopeStackBinding<'a> {
     runtime: &'a PluginRuntime,
     id: Option<String>,
@@ -450,6 +476,7 @@ impl Drop for ScopeStackBinding<'_> {
         }
     }
 }
+/// Thread binding guard that restores the previous scope stack when dropped.
 pub struct ThreadScopeStackGuard<'a> {
     previous: Option<ScopeStackBinding<'a>>,
 }
@@ -470,6 +497,7 @@ impl Drop for ThreadScopeStackGuard<'_> {
         }
     }
 }
+/// Registration token used to deregister a conditional middleware guardrail.
 pub struct ConditionalMiddlewareGuardrailHandle(String);
 struct Gate<F>(F, Option<ComponentExecutor>);
 impl<F: Fn(&BTreeSet<RuntimeRegistrationKind>, &str) -> Option<String> + Send + Sync + 'static>

@@ -103,16 +103,36 @@ Relay can validate and activate:
 
    The local manifest is deliberately untracked. Rebuilding the executable changes its
    bytes, so recalculate the digest before every validation attempt.
-4. Validate the materialized manifest. For the compiled example above, run
-   `nemo-relay plugins validate ./relay-plugin.local.toml`. The Python example keeps its
-   checked digest and uses `./relay-plugin.toml` directly. The command checks the manifest
-   structure and whether the plugin supports your Relay version. It also checks the
-   entrypoint, loads the configuration schema, and checks integrity metadata. It does not
-   activate the component.
-5. Register the same path with `nemo-relay plugins add --user <materialized-manifest>`, or
-   add an explicit `[[plugins.dynamic]]` reference to the intended `plugins.toml`.
-6. Activate a valid component, inspect the runtime report, execute a representative
-   managed call, then close the component or stop the worker.
+4. For the unsigned Rust worker example, create a temporary Relay configuration
+   with a trust override for that plugin. The default policy requires a trusted
+   signature. The override still verifies the SHA-256 digest.
+
+   ```bash
+   relay_tmp="$(mktemp -d)"
+   relay_config="$relay_tmp/config.toml"
+   : > "$relay_config"
+   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   [plugins.policy.overrides."examples.rust_grpc_worker"]
+   attestation = "integrity_only"
+   TOML
+   ```
+
+5. Validate, register, and enable the materialized manifest using the same
+   configuration. Run these commands from the example package directory:
+
+   ```bash
+   nemo-relay --config "$relay_config" plugins validate ./relay-plugin.local.toml
+   nemo-relay --config "$relay_config" plugins add ./relay-plugin.local.toml
+   nemo-relay --config "$relay_config" plugins enable examples.rust_grpc_worker
+   ```
+
+   To follow the Python worker walkthrough, use its
+   [installation and activation steps](/build-plugins/workers/python#install-and-activate-the-package)
+   with its checked manifest.
+
+6. Start the gateway with `nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start`.
+   Inspect the runtime report, execute a representative managed call, then stop
+   the gateway with `nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway stop`.
 
 Success means package validation passes before activation, tampering causes integrity
 validation to fail, the runtime report identifies the dynamic component, and teardown
@@ -133,9 +153,9 @@ entrypoint = "example_plugin"
 forward_env = ["EXAMPLE_CONTEXT_ID", "EXAMPLE_CONFIG_*"]
 ```
 
-This option requires Relay 0.11 or later. Set `compat.relay` to a range such as
-`>=1.0.0,<2.0` for a plugin targeting Relay 1.x that needs forwarded variables.
-The feature first appeared in 0.11.0; a range ending at `<1.0` rejects a 1.x host.
+This option is available starting in Relay 0.11. Set `compat.relay` to the
+range your plugin supports. For a plugin built and tested with the Relay 1.0
+SDK, use `compat.relay = ">=1.0.0,<2.0"`.
 
 Names must start with an ASCII letter or underscore. The rest of the name can
 contain ASCII letters, digits, and underscores. An optional `*` at the end matches

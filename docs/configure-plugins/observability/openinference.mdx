@@ -12,16 +12,23 @@ subscriber class, or Cargo feature.
 
 ## Plugin Configuration
 
-Select `openinference` on an endpoint in the `opentelemetry` section:
+Save the following configuration in `plugins.toml`. It selects the
+`openinference` projection for one trace destination.
 
 ```toml
+version = 1
+
+[[components]]
+kind = "observability"
+enabled = true
+
 [components.config]
 version = 4
 
 [components.config.opentelemetry]
 enabled = true
 
-[[components.config.opentelemetry.endpoints]]
+[[components.config.opentelemetry.traces]]
 type = "openinference"
 endpoint = "http://localhost:6006/v1/traces"
 transport = "http_binary"
@@ -29,10 +36,10 @@ service_name = "agent-service"
 instrumentation_scope = "opentelemetry"
 timeout_millis = 3000
 
-[components.config.opentelemetry.endpoints.header_env]
+[components.config.opentelemetry.traces.header_env]
 authorization = "OTEL_AUTHORIZATION"
 
-[components.config.opentelemetry.endpoints.resource_attributes]
+[components.config.opentelemetry.traces.resource_attributes]
 "deployment.environment" = "dev"
 ```
 

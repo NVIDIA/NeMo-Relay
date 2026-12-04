@@ -124,37 +124,39 @@ same plugin identity and `nvidia.nemo.relay.worker.v1` protocol.
 
 Use the following procedure to register the manifest and inspect worker activation:
 
-Before validating or enabling this unsigned local example, create or edit the
-user `plugins.toml` that `plugins add --user` updates (see
-[configuration locations](/configure-plugins/plugin-configuration-files)). Keep
-this exception limited to the example plugin:
-
-```toml
-[[plugins.policy.rules]]
-match_plugin_id = "examples.rust_grpc_worker"
-attestation = "integrity_only"
-```
-
-Merge this rule into existing policy configuration rather than duplicating a
-TOML table. This permits the locally built artifact after digest validation;
-it does not verify its publisher. For shared or production packages, follow
+The local exception below verifies the digest without authenticating the publisher.
+For shared or production packages, follow
 [Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
 and retain the default signature requirement.
 
-1. From the repository root, validate, add, and enable the local manifest.
+1. Create a temporary Relay configuration. The example artifact is unsigned.
+   This override allows only the example plugin and keeps SHA-256 verification active.
 
    ```bash
-   nemo-relay plugins validate ./examples/rust-grpc-worker-plugin/relay-plugin.local.toml
-   nemo-relay plugins add --user ./examples/rust-grpc-worker-plugin/relay-plugin.local.toml
-   nemo-relay plugins enable examples.rust_grpc_worker
+   relay_tmp="$(mktemp -d)"
+   relay_config="$relay_tmp/config.toml"
+   : > "$relay_config"
+   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   [plugins.policy.overrides."examples.rust_grpc_worker"]
+   attestation = "integrity_only"
+   TOML
    ```
 
-2. Start Relay from the repository root. Inspect the activation report
+2. From the repository root, validate, register, and enable the local manifest
+   using the same configuration.
+
+   ```bash
+   nemo-relay --config "$relay_config" plugins validate ./examples/rust-grpc-worker-plugin/relay-plugin.local.toml
+   nemo-relay --config "$relay_config" plugins add ./examples/rust-grpc-worker-plugin/relay-plugin.local.toml
+   nemo-relay --config "$relay_config" plugins enable examples.rust_grpc_worker
+   ```
+
+3. Start Relay from the repository root. Inspect the activation report
    and confirm the handshake reports plugin identity, SDK and runtime metadata,
    `nvidia.nemo.relay.worker.v1`, multiple-component behavior, and all 17 surfaces.
 
    ```bash
-   nemo-relay --bind 127.0.0.1:4040
+   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
    ```
 
 ## Build the Worker Implementation

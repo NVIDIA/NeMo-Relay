@@ -83,7 +83,7 @@ filename_template = "trajectory-{session_id}.json"
 [components.config.opentelemetry]
 enabled = true
 
-[[components.config.opentelemetry.endpoints]]
+[[components.config.opentelemetry.traces]]
 type = "gen_ai"
 endpoint = "http://localhost:4318/v1/traces"
 service_name = "agent-service"
@@ -218,7 +218,7 @@ for queue sizing and drop-warning behavior.
 
 Top-level component `config` lists concatenate across configuration layers,
 with higher-precedence entries first. The observability destination lists
-`atof.sinks`, `opentelemetry.endpoints`,
+`atof.sinks`, `opentelemetry.traces`,
 `opentelemetry.logs.endpoints`, `opentelemetry.metrics.endpoints`, and
 `atif.storage` follow the same rule for nonempty lists, so explicit-or-user,
 system, and programmatic layers can contribute destinations. An explicitly
