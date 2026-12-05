@@ -1209,3 +1209,56 @@ def test_tool_arguments_remain_json(use_async: bool, tag: str) -> None:
     assert seen == [args]
     assert isinstance(result, ToolMessage)
     assert result.content == "done"
+
+
+def test_parent_graph_handoff_is_not_recorded_as_an_error(
+    subscribed_events: list[nemo_relay.Event],
+) -> None:
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.types import Command
+
+    from nemo_relay.integrations.langgraph import configure_graph
+
+    class RouteState(TypedDict):
+        route: Annotated[list[str], operator.add]
+
+    def handoff(state: RouteState) -> Command:
+        return Command(graph=Command.PARENT, goto="billing", update={"route": ["handoff"]})
+
+    def billing(state: RouteState) -> RouteState:
+        return {"route": ["billing"]}
+
+    triage = StateGraph(RouteState)
+    triage.add_node("handoff", handoff)
+    triage.add_edge(START, "handoff")
+
+    support = StateGraph(RouteState)
+    support.add_node("triage", triage.compile(name="triage"))
+    support.add_node("billing", billing)
+    support.add_edge(START, "triage")
+    support.add_edge("billing", END)
+    graph = configure_graph(support.compile(name="support"))
+
+    result = graph.invoke({"route": []})
+    nemo_relay.subscribers.flush()
+
+    assert result == {"route": ["handoff", "billing"]}
+    ends = [
+        event
+        for event in subscribed_events
+        if isinstance(event, nemo_relay.ScopeEvent) and event.scope_category == "end"
+    ]
+    statuses = {(event.name, cast(dict[str, Any], event.metadata)["otel.status_code"]) for event in ends}
+    assert statuses == {
+        ("handoff", "UNSET"),
+        ("triage", "UNSET"),
+        ("billing", "OK"),
+        ("support", "OK"),
+    }
+    handoff_ends = [event for event in ends if event.name in {"handoff", "triage"}]
+    assert {event.name for event in handoff_ends} == {"handoff", "triage"}
+    for event in handoff_ends:
+        metadata = cast(dict[str, Any], event.metadata)
+        assert "otel.status_description" not in metadata
+        assert "exception.type" not in metadata
+        assert event.data is None
