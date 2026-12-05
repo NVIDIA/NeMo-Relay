@@ -1243,14 +1243,22 @@ def test_parent_graph_handoff_is_not_recorded_as_an_error(
     nemo_relay.subscribers.flush()
 
     assert result == {"route": ["handoff", "billing"]}
-    statuses = {
-        (event.name, cast(dict[str, Any], event.metadata)["otel.status_code"])
+    ends = [
+        event
         for event in subscribed_events
         if isinstance(event, nemo_relay.ScopeEvent) and event.scope_category == "end"
-    }
+    ]
+    statuses = {(event.name, cast(dict[str, Any], event.metadata)["otel.status_code"]) for event in ends}
     assert statuses == {
         ("handoff", "UNSET"),
         ("triage", "UNSET"),
         ("billing", "OK"),
         ("support", "OK"),
     }
+    handoff_ends = [event for event in ends if event.name in {"handoff", "triage"}]
+    assert {event.name for event in handoff_ends} == {"handoff", "triage"}
+    for event in handoff_ends:
+        metadata = cast(dict[str, Any], event.metadata)
+        assert "otel.status_description" not in metadata
+        assert "exception.type" not in metadata
+        assert event.data is None
