@@ -96,7 +96,7 @@ class NemoRelayMiddleware(AgentMiddleware):
         model_name = get_model_name(request.model)
         llm_request = nemo_relay.LLMRequest({}, model_request_to_payload(model_name, request))
         model_codec = LangChainCodec()
-        return (object_codec, llm_request, model_name, model_codec)
+        return (object_codec, llm_request, model_name or type(request.model).__name__, model_codec)
 
     def wrap_model_call(
         self,
