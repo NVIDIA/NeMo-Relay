@@ -891,14 +891,18 @@ pub async fn tool_call_execute(params: ToolCallExecuteParams) -> Result<ToolExec
     tool_call_execute_with_interruption(params, None).await
 }
 
-/// Run [`tool_call_execute`], recording a failed call as `UNSET` once `interrupted` is set.
+/// Internal check that decides whether a failed managed tool call was interrupted.
+#[doc(hidden)]
+pub type ToolInterruptionCheck = Arc<dyn Fn(&FlowError) -> bool + Send + Sync>;
+
+/// Run [`tool_call_execute`], recording a failed call as `UNSET` when `is_interruption` matches its error.
 ///
 /// This is an internal seam for Relay-owned integrations whose tools pause execution by
 /// raising, such as a LangGraph interrupt. Public callers should use [`tool_call_execute`].
 #[doc(hidden)]
 pub async fn tool_call_execute_with_interruption(
     params: ToolCallExecuteParams,
-    interrupted: Option<Arc<std::sync::atomic::AtomicBool>>,
+    is_interruption: Option<ToolInterruptionCheck>,
 ) -> Result<ToolExecutionResult> {
     let ToolCallExecuteParams {
         name,
@@ -1097,9 +1101,9 @@ pub async fn tool_call_execute_with_interruption(
             Ok(execution_result)
         }
         Err(error) => {
-            let end_metadata = if interrupted
+            let end_metadata = if is_interruption
                 .as_ref()
-                .is_some_and(|interrupted| interrupted.load(std::sync::atomic::Ordering::SeqCst))
+                .is_some_and(|is_interruption| is_interruption(&error))
             {
                 metadata_with_otel_status(metadata, "UNSET", None)
             } else {

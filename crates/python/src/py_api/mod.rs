@@ -1191,7 +1191,10 @@ fn tool_call_execute_with_interruption<'py>(
     interruption: Option<crate::py_types::PyToolInterruption>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let args_json = py_tool_arguments_to_json(args)?;
-    let interrupted = interruption.map(|interruption| interruption.inner);
+    let is_interruption = interruption.map(|interruption| {
+        Arc::new(move |error: &FlowError| interruption.matches(error))
+            as core_tool_api::ToolInterruptionCheck
+    });
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
     let attrs = attributes
         .map(|a| a.inner)
@@ -1225,7 +1228,7 @@ fn tool_call_execute_with_interruption<'py>(
                             .tool_call_id_opt(tool_call_id)
                             .execution_context_opt(execution_context_json)
                             .build(),
-                        interrupted,
+                        is_interruption,
                     )
                     .await
                     .map_err(flow_error_to_py_err)?;
