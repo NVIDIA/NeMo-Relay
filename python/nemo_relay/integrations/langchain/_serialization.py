@@ -903,6 +903,12 @@ def _message_usage(message: BaseMessage) -> dict[str, Any] | None:
         if isinstance(value, int):
             mapped[target] = value
 
+    input_details = usage.get("input_token_details")
+    if isinstance(input_details, dict):
+        cache_read = input_details.get("cache_read")
+        if isinstance(cache_read, int):
+            mapped["cache_read_tokens"] = cache_read
+
     return mapped or None
 
 
