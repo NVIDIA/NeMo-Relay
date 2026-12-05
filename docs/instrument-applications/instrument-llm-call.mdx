@@ -211,18 +211,10 @@ into an arbitrary HTTP payload.
 
 There is no configuration switch to disable these propagation headers. If your
 provider must not receive them, filter them in the final provider callback or
-HTTP transport, after Relay's managed middleware has run. The callback filter
-below removes Relay's headers before passing the request to the provider client:
+HTTP transport, after Relay's managed middleware has run. Pass the result of
+`filter_provider_headers(request)` below as the provider client's headers:
 
-```python
-blocked_headers = {
-    "x-dynamo-session-id", "x-dynamo-parent-session-id", "traceparent", "tracestate"
-}
-provider_headers = {
-    name: value for name, value in request.headers.items()
-    if name.lower() not in blocked_headers
-}
-```
+<Code src="_code/python/provider_headers.py" language="python" title="Filter provider headers" />
 
 An instrumented provider client can inject `traceparent` again after this
 callback filter. For example, OpenTelemetry HTTPX instrumentation injects trace
