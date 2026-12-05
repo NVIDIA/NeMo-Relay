@@ -13,6 +13,7 @@ import threading
 import typing
 
 from langchain_core.callbacks.base import BaseCallbackHandler
+from langgraph.errors import GraphBubbleUp
 
 import nemo_relay
 from nemo_relay._native import capture_thread_scope_stack, restore_thread_scope_stack
@@ -176,6 +177,9 @@ class NemoRelayCallbackHandler(BaseCallbackHandler):
         **kwargs: typing.Any,
     ) -> typing.Any:
         """Pop the NeMo Relay scope associated with a failed LangChain chain run."""
+        if isinstance(error, GraphBubbleUp):
+            self._pop_scope(run_id, metadata={"otel.status_code": "UNSET"})
+            return
         self._pop_scope(
             run_id,
             output={"error": repr(error)},
