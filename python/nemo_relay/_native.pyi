@@ -2226,11 +2226,9 @@ def tool_call_end(
     ...
 
 class _ToolInterruption:
-    """Internal flag that marks a managed tool call as interrupted instead of failed."""
+    """Internal check that records a tool call that raised one of ``exception_types`` as ``UNSET``."""
 
-    def __init__(self) -> None: ...
-    def interrupt(self) -> None:
-        """Mark the call as interrupted."""
+    def __init__(self, exception_types: type[BaseException] | tuple[type[BaseException], ...]) -> None: ...
 
 def _tool_call_execute_with_interruption(
     name: str,

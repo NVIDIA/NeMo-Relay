@@ -457,27 +457,47 @@ impl PyScopeAttributes {
 // ToolAttributes (bitflag wrapper)
 // ---------------------------------------------------------------------------
 
-/// Internal flag that marks a managed tool call as interrupted instead of failed.
+/// Internal check that records a failed managed tool call as interrupted instead of failed.
 ///
-/// Relay-owned integrations create one per call and call ``interrupt()`` before
-/// re-raising a framework exception that pauses execution, such as a LangGraph
-/// interrupt. The tool span then ends as ``UNSET`` instead of ``ERROR``.
+/// Relay-owned integrations pass the exception classes that pause execution, such as
+/// LangGraph's ``GraphBubbleUp``. When the tool body or a tool execution intercept raises an
+/// instance of one of them, the tool span ends as ``UNSET`` instead of ``ERROR``.
 #[pyclass(name = "_ToolInterruption", from_py_object)]
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct PyToolInterruption {
-    pub inner: Arc<std::sync::atomic::AtomicBool>,
+    pub exception_types: Arc<Py<PyAny>>,
 }
 
 #[pymethods]
 impl PyToolInterruption {
     #[new]
-    pub(crate) fn new() -> Self {
-        Self::default()
+    pub(crate) fn new(exception_types: Py<PyAny>) -> Self {
+        Self {
+            exception_types: Arc::new(exception_types),
+        }
     }
+}
 
-    /// Mark the call as interrupted.
-    pub(crate) fn interrupt(&self) {
-        self.inner.store(true, std::sync::atomic::Ordering::SeqCst);
+impl PyToolInterruption {
+    /// Return whether `error` came from an instance of the configured exception classes.
+    pub(crate) fn matches(&self, error: &FlowError) -> bool {
+        let FlowError::CallbackException {
+            source: Some(source),
+            ..
+        } = error
+        else {
+            return false;
+        };
+        let Some(original) = source.downcast_ref::<PyErr>() else {
+            return false;
+        };
+        crate::py_attach::try_attach(|py| {
+            original
+                .value(py)
+                .is_instance(self.exception_types.bind(py))
+                .unwrap_or(false)
+        })
+        .unwrap_or(false)
     }
 }
 
