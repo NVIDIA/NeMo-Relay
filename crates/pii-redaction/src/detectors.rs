@@ -73,7 +73,7 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::Url,
         name: "url",
         category: BuiltinDetectorCategory::CommonPii,
-        regex_pattern: r"https?://[^\s]+",
+        regex_pattern: r#"https?://[^\s"<>]+"#,
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Uuid,
