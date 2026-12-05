@@ -72,6 +72,8 @@ managed execution pipeline while preserving LangGraph state, store, and runtime
 argument injection.
 
 ```python
+import nemo_relay
+
 from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
 from langgraph.graph import END, START, MessagesState, StateGraph
