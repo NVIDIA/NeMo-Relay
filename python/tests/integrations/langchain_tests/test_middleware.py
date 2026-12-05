@@ -2426,3 +2426,29 @@ def test_structured_response_is_not_validated_twice(use_async: bool, model_reque
     assert result.structured_response is answer
     assert answer.total_cents == 1250
     assert answer.token.get_secret_value() == "s3cr3t"
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+async def test_middleware_runs_a_model_that_has_no_name_attribute(
+    use_async: bool,
+    subscribed_events: list[nemo_relay.Event],
+) -> None:
+    from langchain.agents import create_agent
+    from langchain_core.language_models.fake_chat_models import FakeListChatModel
+
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    agent = create_agent(FakeListChatModel(responses=["hello"]), tools=[], middleware=[NemoRelayMiddleware()])
+    request = {"messages": [("user", "hi")]}
+
+    result = await agent.ainvoke(request) if use_async else agent.invoke(request)
+    await nemo_relay.subscribers.flush_async()
+
+    assert result["messages"][-1].content == "hello"
+    llm_scopes = [
+        event for event in subscribed_events if isinstance(event, nemo_relay.ScopeEvent) and event.category == "llm"
+    ]
+    assert {event.name for event in llm_scopes} == {"FakeListChatModel"}
+    requests = [cast(dict[str, Any], event.data)["content"] for event in llm_scopes if event.scope_category == "start"]
+    assert len(requests) == 1
+    assert "model" not in requests[0]
