@@ -334,6 +334,10 @@ fn path_is_dangling_symlink(path: &Path) -> Result<bool, String> {
 }
 
 pub(crate) fn claude_settings_path() -> Result<PathBuf, String> {
+    if let Some(directory) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|value| !value.is_empty())
+    {
+        return Ok(PathBuf::from(directory).join("settings.json"));
+    }
     Ok(home_dir()?.join(".claude").join("settings.json"))
 }
 

@@ -321,10 +321,7 @@ fn main_checkout_root(worktree: &Path) -> Option<PathBuf> {
 }
 
 fn user_settings_path() -> Option<PathBuf> {
-    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|value| !value.is_empty()) {
-        Some(directory) => Some(PathBuf::from(directory).join("settings.json")),
-        None => super::host::claude_settings_path().ok(),
-    }
+    super::host::claude_settings_path().ok()
 }
 
 pub(crate) fn claude_settings_custom_headers(

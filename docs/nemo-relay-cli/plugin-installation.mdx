@@ -219,8 +219,8 @@ its settings and generated plugin files when a new process starts.
 
 | Files | Writer and Reader | Purpose |
 | --- | --- | --- |
-| `~/.claude/settings.json` | Relay updates it; Claude Code reads it. | Sets `env.ANTHROPIC_BASE_URL` for Relay routing and adds `CLAUDE_CODE_GATEWAY_HINT_HEADERS` when absent. |
-| `~/.claude/settings.json.nemo-relay.bak` | Relay writes and reads it. | Records prior settings needed to restore Relay-managed changes. |
+| `$CLAUDE_CONFIG_DIR/settings.json`, default `~/.claude/settings.json` | Relay updates it; Claude Code reads it. | Sets `env.ANTHROPIC_BASE_URL` for Relay routing and adds `CLAUDE_CODE_GATEWAY_HINT_HEADERS` when absent. |
+| `$CLAUDE_CONFIG_DIR/settings.json.nemo-relay.bak`, default `~/.claude/settings.json.nemo-relay.bak` | Relay writes and reads it. | Records prior settings needed to restore Relay-managed changes. |
 | `$CODEX_HOME/config.toml`, default `~/.codex/config.toml` | Relay updates it; Codex reads it. | Configures provider routing, hooks, and related managed settings. |
 | `$CODEX_HOME/config.toml.nemo-relay.bak`, default `~/.codex/config.toml.nemo-relay.bak` | Relay writes and reads it. | Records prior Codex configuration for restoration. |
 | `$CODEX_HOME/.env`, default `~/.codex/.env` | Relay manages an authentication block; Codex reads it after restart. | Supplies the `OPENAI_PROJECT` assignment used for Relay client proof while preserving unrelated settings. |
