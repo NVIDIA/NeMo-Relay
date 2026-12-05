@@ -13,7 +13,8 @@ submitter remains responsible for the contribution.
 
 - Disclose AI assistance in the pull request description when AI tools create or
   substantially modify code, tests, docs, issues, or comments. Include the tool
-  used and the extent of assistance.
+  used and the extent of assistance. For issue-only contributions, disclose the
+  tool used and the extent of assistance in the issue itself.
 - GitHub issues must be opened manually by a human through the repository issue
   templates. AI tools may help draft an issue, but agents must not submit issues
   directly. NVIDIA contributors may also use a human-submitted Linear issue, as

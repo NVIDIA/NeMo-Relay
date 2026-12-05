@@ -11,9 +11,10 @@ Thank you for your interest in contributing to NeMo Relay. This guide covers the
 
 AI-assisted contributions must follow the [AI Usage Policy](AI_POLICY.md).
 Disclose the tools used and the extent of assistance in the pull request
-description. Review and verify all generated content; the human submitter
-remains responsible for the contribution, including its DCO sign-off. Issues
-must be submitted manually by a human.
+description. For issue-only contributions, disclose the tools used and the
+extent of assistance in the issue itself. Review and verify all generated
+content; the human submitter remains responsible for the contribution, including
+its DCO sign-off. Issues must be submitted manually by a human.
 
 ## Development Setup
 
