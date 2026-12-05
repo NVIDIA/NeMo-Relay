@@ -2445,9 +2445,10 @@ async def test_middleware_runs_a_model_that_has_no_name_attribute(
     await nemo_relay.subscribers.flush_async()
 
     assert result["messages"][-1].content == "hello"
-    llm_scopes = {
-        event.name
-        for event in subscribed_events
-        if isinstance(event, nemo_relay.ScopeEvent) and event.category == "llm"
-    }
-    assert llm_scopes == {"FakeListChatModel"}
+    llm_scopes = [
+        event for event in subscribed_events if isinstance(event, nemo_relay.ScopeEvent) and event.category == "llm"
+    ]
+    assert {event.name for event in llm_scopes} == {"FakeListChatModel"}
+    requests = [cast(dict[str, Any], event.data)["content"] for event in llm_scopes if event.scope_category == "start"]
+    assert len(requests) == 1
+    assert "model" not in requests[0]
