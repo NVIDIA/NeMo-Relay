@@ -7,6 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 
 Thank you for your interest in contributing to NeMo Relay. This guide covers the development workflow, coding standards, and pull request process.
 
+## AI-Assisted Contributions
+
+AI-assisted contributions must follow the [AI Usage Policy](AI_POLICY.md).
+Disclose the tools used and the extent of assistance in the pull request
+description. Review and verify all generated content; the human submitter
+remains responsible for the contribution, including its DCO sign-off. Issues
+must be submitted manually by a human.
+
 ## Development Setup
 
 This section collects the setup steps needed before building, testing, or contributing
@@ -290,6 +298,8 @@ Include the following in your pull request description:
 - **Why**: The motivation or issue being addressed.
 - **How**: Key implementation details, especially for non-obvious design decisions.
 - **Testing**: Which test suites you ran and any new tests added.
+- **AI assistance**: Tools used and the extent of assistance, when applicable,
+  as required by the [AI Usage Policy](AI_POLICY.md).
 - **Breaking changes**: Note any API changes that affect existing users.
 
 ### Review Expectations
