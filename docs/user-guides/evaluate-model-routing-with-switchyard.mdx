@@ -136,17 +136,23 @@ Cost per accepted task = workload cost / accepted tasks
 Compare the result with the fixed-capable baseline. Apply your task-quality
 requirement before accepting a cost improvement.
 
-## Refine and Validate the Policy
+## Refine the Policy
 
-To refine and validate the policy, complete the following steps:
+To refine the policy, complete the following steps:
 
 If routing misses required tasks, inspect the chosen target and judge verdict.
 If task quality holds but latency or usage grows, check judge frequency and
 retries. If the efficient baseline already meets your requirements, consider
 whether routing adds useful value.
 
-Change one setting at a time and repeat the comparison. Adopt a policy when it
-meets your task-quality and resource requirements across repeated trials.
+Change one setting at a time and repeat the comparison.
+
+## Validate the Policy
+
+To validate the policy, complete the following steps:
+
+Adopt a policy when it meets your task-quality and resource requirements across
+repeated trials.
 Re-evaluate after changes to models, providers, or the harness.
 
 <CardGroup cols={2}>
@@ -180,9 +186,9 @@ Codex sends OpenAI Responses requests; Claude Code sends Anthropic Messages.
 Switchyard translates either format to the configured NVIDIA Chat Completions
 targets. Repeat acceptance when changing a harness, model, or plugin version.
 
-### Provision and Connect to a VM
+### Provision a VM
 
-To provision and connect to a VM, complete the following steps:
+To provision a VM, complete the following steps:
 
 In the [Brev Console](https://brev.nvidia.com/), create a fresh instance using
 these recommended starting resources. Refer to [Brev provisioning](https://docs.nvidia.com/brev/cli/instance-creation)
@@ -207,6 +213,10 @@ runs with your VM user's file and network access. Keep only this example's
 credentials and synthetic data on the VM.
 </Warning>
 
+### Install the Brev CLI
+
+To install the Brev CLI, complete the following steps:
+
 On your **local computer**, install the Brev CLI if needed. On macOS:
 
 ```bash
@@ -214,6 +224,11 @@ brew install brevdev/homebrew-brev/brev
 ```
 
 For other operating systems, use the [Brev CLI installation instructions](https://docs.nvidia.com/brev/getting-started/quickstart).
+
+### Connect to a VM
+
+To connect to a VM, complete the following steps:
+
 Connect to the instance you created:
 
 ```bash
@@ -264,12 +279,16 @@ node --version
 
 Expect `x86_64`, a glibc version, Python 3.12+, and Node.js 24.13.1.
 
-### Choose a Harness and Install Relay and the Plugin
+### Choose a Harness
 
-To choose a harness and install Relay and the plugin, complete the following steps:
+To choose a harness, complete the following steps:
 
 Choose **one** harness. For its Relay integration details, refer to
 [Claude Code](/nemo-relay-cli/claude-code) or [Codex](/nemo-relay-cli/codex).
+
+### Install the Harness
+
+To install the harness, complete the following steps:
 
 <Tabs>
 <Tab title="Claude Code">
@@ -298,6 +317,10 @@ and routing judge on NVIDIA's inference endpoint. Claude Code or Codex supplies
 the agent interface; the runner connects it to Relay automatically. This example
 requires no ChatGPT or Claude subscription and no OpenAI or Anthropic API key.
 </Note>
+
+### Install Relay and the Plugin
+
+To install Relay and the plugin, complete the following steps:
 
 <Note title="Example version pins">
 Use Relay `1.0.0` and Switchyard plugin `0.4.1` for this example.
@@ -352,9 +375,9 @@ enables and probes the native plugin, and starts/stops its task gateways.
 You supply the plugin manifest, model IDs, and provider credentials.
 </Note>
 
-### Configure Inference and Run One Comparison
+### Choose Models
 
-To configure inference and run one comparison, complete the following steps:
+To choose models, complete the following steps:
 
 Choose models from [build.nvidia.com](https://build.nvidia.com/) and use the
 [NVIDIA inference API](https://docs.api.nvidia.com/nim/reference).
@@ -366,6 +389,10 @@ verdict support. This example reuses the efficient model as the judge.
 | --- | --- |
 | Efficient target and judge | [NVIDIA Nemotron 3.5 Lightning 30B A3B](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b) |
 | Capable target | [NVIDIA Nemotron 3 Ultra 550B A55B](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) |
+
+### Set Model IDs and Credentials
+
+To set model IDs and credentials, complete the following steps:
 
 Set your chosen model IDs and API credentials in the same shell you use to run
 the comparison:
@@ -379,6 +406,10 @@ IFS= read -r -s -p 'NVIDIA API key: ' NVIDIA_API_KEY; printf '\n'
 export NVIDIA_API_KEY
 ```
 
+### Prepare the Configuration
+
+To prepare the configuration, complete the following steps:
+
 Prepare configuration and task scaffolds without making model calls:
 
 ```bash
@@ -386,8 +417,14 @@ python3.12 run.py --harness "$RELAY_EXAMPLE_HARNESS" --output /tmp/relay-routing
 ```
 
 This checks configuration generation and TOML syntax. It does not load the
-plugin, validate provider access, or test model behavior. Inspect the generated
-files, then start with one task across three policies in a **different output directory**:
+plugin, validate provider access, or test model behavior.
+
+### Run One Comparison
+
+To run one comparison, complete the following steps:
+
+Inspect the generated files, then start with one task across three policies in a
+**different output directory**:
 
 ```bash
 python3.12 run.py --harness "$RELAY_EXAMPLE_HARNESS" --output /tmp/relay-routing --task ticket-id --repeat 1
