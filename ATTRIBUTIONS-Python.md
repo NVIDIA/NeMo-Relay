@@ -2686,7 +2686,7 @@ Copyright (c) 2019, Omer Katz
  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## filelock (4.2.4)
+## filelock (4.3.3)
 
 ### Licenses
 License: `MIT`

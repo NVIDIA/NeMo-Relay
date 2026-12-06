@@ -440,6 +440,7 @@ struct HomeScope<'a> {
     prev_home: Option<std::ffi::OsString>,
     prev_userprofile: Option<std::ffi::OsString>,
     prev_codex_home: Option<std::ffi::OsString>,
+    prev_claude_config_dir: Option<std::ffi::OsString>,
 }
 
 impl<'a> HomeScope<'a> {
@@ -450,17 +451,20 @@ impl<'a> HomeScope<'a> {
         let prev_home = std::env::var_os("HOME");
         let prev_userprofile = std::env::var_os("USERPROFILE");
         let prev_codex_home = std::env::var_os("CODEX_HOME");
+        let prev_claude_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR");
         // SAFETY: This test holds a process-wide mutex for the lifetime of the env override.
         unsafe {
             std::env::set_var("HOME", path);
             std::env::remove_var("USERPROFILE");
             std::env::remove_var("CODEX_HOME");
+            std::env::remove_var("CLAUDE_CONFIG_DIR");
         }
         Self {
             _guard: guard,
             prev_home,
             prev_userprofile,
             prev_codex_home,
+            prev_claude_config_dir,
         }
     }
 
@@ -471,17 +475,20 @@ impl<'a> HomeScope<'a> {
         let prev_home = std::env::var_os("HOME");
         let prev_userprofile = std::env::var_os("USERPROFILE");
         let prev_codex_home = std::env::var_os("CODEX_HOME");
+        let prev_claude_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR");
         // SAFETY: This test holds a process-wide mutex for the lifetime of the env override.
         unsafe {
             std::env::remove_var("HOME");
             std::env::remove_var("USERPROFILE");
             std::env::remove_var("CODEX_HOME");
+            std::env::remove_var("CLAUDE_CONFIG_DIR");
         }
         Self {
             _guard: guard,
             prev_home,
             prev_userprofile,
             prev_codex_home,
+            prev_claude_config_dir,
         }
     }
 }
@@ -502,6 +509,10 @@ impl Drop for HomeScope<'_> {
                 Some(value) => std::env::set_var("CODEX_HOME", value),
                 None => std::env::remove_var("CODEX_HOME"),
             }
+            match self.prev_claude_config_dir.take() {
+                Some(value) => std::env::set_var("CLAUDE_CONFIG_DIR", value),
+                None => std::env::remove_var("CLAUDE_CONFIG_DIR"),
+            }
         }
     }
 }
@@ -520,6 +531,7 @@ struct PathScope<'a> {
     previous: Option<OsString>,
     previous_home: Option<OsString>,
     previous_codex_home: Option<OsString>,
+    previous_claude_config_dir: Option<OsString>,
 }
 
 impl<'a> PathScope<'a> {
@@ -530,17 +542,20 @@ impl<'a> PathScope<'a> {
         let previous = std::env::var_os("PATH");
         let previous_home = std::env::var_os("HOME");
         let previous_codex_home = std::env::var_os("CODEX_HOME");
+        let previous_claude_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR");
         // SAFETY: This test holds the process-wide environment mutex for the override lifetime.
         unsafe {
             std::env::set_var("PATH", path);
             std::env::set_var("HOME", home);
             std::env::remove_var("CODEX_HOME");
+            std::env::remove_var("CLAUDE_CONFIG_DIR");
         }
         Self {
             _guard: guard,
             previous,
             previous_home,
             previous_codex_home,
+            previous_claude_config_dir,
         }
     }
 }
@@ -560,6 +575,10 @@ impl Drop for PathScope<'_> {
             match self.previous_codex_home.take() {
                 Some(value) => std::env::set_var("CODEX_HOME", value),
                 None => std::env::remove_var("CODEX_HOME"),
+            }
+            match self.previous_claude_config_dir.take() {
+                Some(value) => std::env::set_var("CLAUDE_CONFIG_DIR", value),
+                None => std::env::remove_var("CLAUDE_CONFIG_DIR"),
             }
         }
     }

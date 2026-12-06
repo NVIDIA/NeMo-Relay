@@ -391,9 +391,9 @@ client_certificate = "/run/secrets/relay-client-chain.pem"
 private_key = "/run/secrets/relay-client-key.pem"
 ```
 
-Use `traces` for trace destinations in every configuration layer. The legacy
-`endpoints` spelling still works if every layer uses it. Mixing the two spellings
-in the same component produces a duplicate `traces` field after Relay merges the layers.
+Use `traces` to configure trace destinations. Relay also accepts `endpoints`
+as an alias and combines destinations across layers in higher-precedence-first
+order, even when layers use different spellings. Use one spelling per layer.
 Set TLS files for log and metric endpoints in
 `opentelemetry.logs.endpoints[].tls` and
 `opentelemetry.metrics.endpoints[].tls`.

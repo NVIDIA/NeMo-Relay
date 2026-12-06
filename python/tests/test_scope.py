@@ -210,6 +210,7 @@ class TestScope:
         assert end.metadata == {
             "otel.status_code": "ERROR",
             "otel.status_description": expected_status_description,
+            "exception.type": "CancelledError",
         }
 
 

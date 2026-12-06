@@ -9180,3 +9180,67 @@ async fn managed_trajectory_publishes_the_opaque_codecs_clean_request_and_respon
     deregister_subscriber("widget-projection").unwrap();
     test_close_plugin_host().unwrap();
 }
+
+#[test]
+fn builtin_mask_with_url_detector_keeps_text_after_a_delimited_url() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+        "mode": "builtin",
+        "codec": "openai_chat",
+        "input": false,
+        "output": false,
+        "tool_input": true,
+        "tool_output": false,
+        "builtin": {
+            "action": "mask",
+            "detector": "url",
+            "target_paths": ["/text"]
+        }
+    }))))
+    .unwrap();
+
+    let cases = [
+        (
+            r#"{"url":"https://example.com/a","status":"ok","count":3}"#,
+            r#"{"url":"https://example.com/*","status":"ok","count":3}"#,
+        ),
+        (
+            r#"<a href="https://example.com/a">docs</a><p>keep</p>"#,
+            r#"<a href="https://example.com/*">docs</a><p>keep</p>"#,
+        ),
+        (
+            "see <https://example.com/a>,<https://example.org/b>",
+            "see <https://example.com/*>,<https://example.org/*>",
+        ),
+    ];
+
+    let events = capture_events("pii-redaction-url-delimited-mask-events");
+    let _handles = cases
+        .iter()
+        .map(|(input, _)| {
+            tool_call(
+                ToolCallParams::builder()
+                    .name("fetch")
+                    .args(json!({"text": input}))
+                    .build(),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+
+    let captured_events = captured_events_snapshot(&events);
+    assert_eq!(captured_events.len(), cases.len());
+    for (event, (input, expected)) in captured_events.iter().zip(cases) {
+        assert_eq!(
+            event.input(),
+            Some(&json!({"text": expected})),
+            "input: {input}"
+        );
+    }
+
+    deregister_subscriber("pii-redaction-url-delimited-mask-events").unwrap();
+    test_close_plugin_host().unwrap();
+}

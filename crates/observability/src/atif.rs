@@ -3883,13 +3883,61 @@ pub(crate) fn events_to_trajectory(
     }
 
     let steps = events_to_steps(&sorted);
+    let owner = trajectory_owner(&sorted, trajectory_id, tree.choose_root(trajectory_id));
     trajectory_from_parts(
         session_id.to_string(),
         Some(trajectory_id.to_string()),
         agent_info,
         steps,
         None,
+        owner.and_then(|uuid| terminal_scope_extra(&sorted, uuid)),
     )
+}
+
+// Plugin-managed trajectories can also be rooted at a custom coding-agent turn. Its
+// own end event decides its outcome, even when the projection contains one Agent child.
+fn trajectory_owner(
+    events: &[&EventView<'_>],
+    trajectory_id: &str,
+    agent: Option<Uuid>,
+) -> Option<Uuid> {
+    Uuid::parse_str(trajectory_id)
+        .ok()
+        .filter(|uuid| {
+            events.iter().any(|event| {
+                event.uuid() == *uuid
+                    && is_start_event(event)
+                    && event.scope_type() == Some(nemo_relay_types::api::scope::ScopeType::Custom)
+                    && agent_scope_role(event) == Some("turn")
+            })
+        })
+        .or(agent)
+}
+
+fn terminal_scope_extra(events: &[&EventView<'_>], owner: Uuid) -> Option<Json> {
+    let end = events.iter().rev().find(|event| {
+        event.uuid() == owner
+            && event.scope_category() == Some(nemo_relay_types::api::event::ScopeCategory::End)
+    })?;
+    let metadata = end.metadata()?;
+    if metadata.get("otel.status_code").and_then(Json::as_str) != Some("ERROR") {
+        return None;
+    }
+    let mut error = serde_json::Map::new();
+    if let Some(kind) = ["exception.type", "error.type"]
+        .iter()
+        .find_map(|key| metadata.get(*key).and_then(Json::as_str))
+    {
+        error.insert("type".into(), Json::from(kind));
+    }
+    if let Some(message) = ["exception.message", "otel.status_description"]
+        .iter()
+        .find_map(|key| metadata.get(*key).and_then(Json::as_str))
+        .or_else(|| end.output()?.get("error")?.as_str())
+    {
+        error.insert("message".into(), Json::from(message));
+    }
+    Some(serde_json::json!({"error": error}))
 }
 
 pub(crate) fn can_use_agent_scope_tree(tree: &AgentScopeTree, events: &[&EventView<'_>]) -> bool {
@@ -3951,6 +3999,10 @@ pub(crate) fn agent_scope_to_trajectory(
                 .filter(|trajectory| {
                     !trajectory.steps.is_empty()
                         || trajectory
+                            .extra
+                            .as_ref()
+                            .is_some_and(|extra| extra.get("error").is_some())
+                        || trajectory
                             .trajectory_id
                             .as_deref()
                             .and_then(|trajectory_id| Uuid::parse_str(trajectory_id).ok())
@@ -3981,12 +4033,18 @@ pub(crate) fn agent_scope_to_trajectory(
             .unwrap_or_else(|| session_id.to_string())
     };
 
+    let owner = if is_root {
+        trajectory_owner(sorted_events, root_trajectory_id, Some(agent_uuid))
+    } else {
+        Some(agent_uuid)
+    };
     trajectory_from_parts(
         trajectory_session_id,
         Some(trajectory_id),
         agent_info.clone(),
         steps,
         subagent_trajectories,
+        owner.and_then(|uuid| terminal_scope_extra(sorted_events, uuid)),
     )
 }
 
@@ -3996,6 +4054,7 @@ pub(crate) fn trajectory_from_parts(
     agent: AtifAgentInfo,
     steps: Vec<AtifStep>,
     subagent_trajectories: Option<Vec<AtifTrajectory>>,
+    extra: Option<Json>,
 ) -> AtifTrajectory {
     let final_metrics = compute_final_metrics(&steps);
 
@@ -4009,7 +4068,7 @@ pub(crate) fn trajectory_from_parts(
         final_metrics,
         continued_trajectory_ref: None,
         subagent_trajectories,
-        extra: None,
+        extra,
     }
 }
 

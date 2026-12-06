@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Sequence
 
-from nemo_relay import DataSchema, Json
+from nemo_relay import DataSchema, Json, JsonObject
 from nemo_relay._context import ensure_scope_stack as _ensure_scope_stack
 from nemo_relay._native import (
     LogSeverity,
@@ -282,8 +282,7 @@ def scope(
     """
     _ensure_scope_stack()
     pushed_handle = None
-    status_code = "UNSET"
-    status_message = None
+    end_metadata: JsonObject = {"otel.status_code": "UNSET"}
     try:
         pushed_handle = _native_push_scope(
             name,
@@ -296,21 +295,17 @@ def scope(
             timestamp=timestamp,
         )
         yield pushed_handle
-        status_code = "OK"
-    except asyncio.CancelledError as e:
-        status_code = "ERROR"
-        status_message = str(e) or "cancelled"
-        raise
-    except Exception as e:
-        status_code = "ERROR"
-        status_message = str(e)
+        end_metadata["otel.status_code"] = "OK"
+    except (asyncio.CancelledError, Exception) as e:
+        end_metadata = {
+            "otel.status_code": "ERROR",
+            "exception.type": type(e).__name__,
+            "otel.status_description": str(e) or ("cancelled" if isinstance(e, asyncio.CancelledError) else ""),
+        }
         raise
     finally:
         if pushed_handle is not None:
-            metadata = {"otel.status_code": status_code}
-            if status_message is not None:
-                metadata["otel.status_description"] = status_message
-            pop(pushed_handle, metadata=metadata, timestamp=end_timestamp)
+            pop(pushed_handle, metadata=end_metadata, timestamp=end_timestamp)
 
 
 __all__ = ["event", "get_handle", "metric", "pop", "push", "scope"]

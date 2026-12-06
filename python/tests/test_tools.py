@@ -1887,3 +1887,31 @@ class TestToolGuardrailsEdgeCases:
             guardrails.deregister_tool_conditional_execution("py_cond_error_original")
 
         assert error.value is raised[0]
+
+
+class TestPrivateToolInterruption:
+    @pytest.mark.parametrize(
+        ("error", "status"),
+        [(ValueError("paused"), "UNSET"), (TypeError("failed"), "ERROR")],
+    )
+    def test_execute_with_interruption_records_matching_exceptions_as_unset(
+        self, error: Exception, status: str, subscribed_events: list[Event]
+    ) -> None:
+        from typing import Any, cast
+
+        import nemo_relay
+        from nemo_relay._native import _ToolInterruption
+
+        def func(args: object) -> object:
+            raise error
+
+        async def run() -> object:
+            return await nemo_relay.tools._execute_with_interruption(
+                "interruption_tool", {}, func, interruption=_ToolInterruption((ValueError,))
+            )
+
+        with pytest.raises(type(error)):
+            asyncio.run(run())
+        nemo_relay.subscribers.flush()
+        end = _tool_event(subscribed_events, "interruption_tool", "end")
+        assert cast(dict[str, Any], end.metadata)["otel.status_code"] == status
