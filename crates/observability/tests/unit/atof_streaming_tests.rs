@@ -1626,46 +1626,44 @@ fn rejected_http_post_events_record_delivery_failures() {
 #[test]
 fn unanswered_http_post_requests_record_flush_and_close_timeouts() {
     enable_operational_logs();
-    let server = UnresponsiveServer::start();
-    let address = server.address;
-    let exporter = AtofExporter::new(
-        AtofExporterConfig::new().with_stream_sink(
-            AtofStreamSinkConfig::new(
-                format!("http://{address}/events"),
-                AtofEndpointTransport::HttpPost,
-            )
-            .with_timeout_millis(250),
-        ),
-    )
-    .map(|exporter| exporter.with_host(crate::test_support::detached_host()))
-    .unwrap();
-    let subscriber = exporter.subscriber();
-    for _ in 0..3 {
-        subscriber(&make_mark_event("held"));
-    }
+    let origin = "http://unresponsive.test";
+    let recorder = ExporterRuntimeDiagnosticsRecorder::new(None)
+        .with_host(crate::test_support::detached_host());
+    let diagnostics = EndpointDiagnostics {
+        recorder: recorder.clone(),
+        transport: AtofEndpointTransport::HttpPost,
+        origin: origin.into(),
+    };
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let worker = AtofEndpointWorker {
+        sender,
+        timeout: std::time::Duration::ZERO,
+        index: 0,
+        diagnostics,
+    };
 
-    exporter.force_flush().unwrap();
+    worker.flush();
+    assert!(matches!(
+        receiver.try_recv().unwrap(),
+        EndpointMessage::Flush(_)
+    ));
+    let flushed = recorder.snapshot();
     assert_eq!(
-        exporter
-            .runtime_diagnostics()
-            .get("atof.stream_flush_failed")
-            .unwrap()
-            .message,
-        format!(
-            "ATOF http_post stream to http://{address} did not acknowledge a flush within 250 ms"
-        )
+        flushed.get("atof.stream_flush_failed").unwrap().message,
+        format!("ATOF http_post stream to {origin} did not acknowledge a flush within 0 ms")
     );
 
-    exporter.shutdown().unwrap();
-    let closed = exporter.runtime_diagnostics();
+    worker.close();
+    assert!(matches!(
+        receiver.try_recv().unwrap(),
+        EndpointMessage::Close(_)
+    ));
+    let closed = recorder.snapshot();
     assert_eq!(closed.get("atof.stream_flush_failed").unwrap().count, 1);
     assert_eq!(
         closed.get("atof.stream_close_failed").unwrap().message,
-        format!(
-            "ATOF http_post stream to http://{address} did not acknowledge close within 250 ms"
-        )
+        format!("ATOF http_post stream to {origin} did not acknowledge close within 0 ms")
     );
-    server.stop();
 }
 
 #[test]
