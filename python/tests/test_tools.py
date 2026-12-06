@@ -112,24 +112,34 @@ class TestTools:
             """
             import asyncio
             import atexit
+            import sys
             import threading
-            import time
 
             from nemo_relay import ToolExecutionResult, tools
 
             MAIN_THREAD = threading.get_ident()
             tool_ran = threading.Event()
-            exiting = threading.Event()
-            atexit.register(exiting.set)
+            release_delivery = threading.Event()
+            delivery_finished = threading.Event()
+
+            def finish_delivery():
+                print("finalizing", flush=True)
+                assert sys.stdin.readline() == "release\\n"
+                release_delivery.set()
+                delivery_finished.wait()
+                print("delivery complete", flush=True)
+
+            atexit.register(finish_delivery)
 
             class HeldDeliveryLoop(asyncio.SelectorEventLoop):
                 def call_soon_threadsafe(self, callback, *args, context=None):
                     hold_delivery = threading.get_ident() != MAIN_THREAD and tool_ran.is_set()
                     handle = super().call_soon_threadsafe(callback, *args, context=context)
                     if hold_delivery:
-                        exiting.wait()
-                        time.sleep(0.5)
+                        print("delivery held", flush=True)
+                        release_delivery.wait()
                         print("delivered", flush=True)
+                        delivery_finished.set()
                     return handle
 
             async def lookup(_args):
@@ -144,15 +154,24 @@ class TestTools:
             print("main done", flush=True)
             """
         )
-        completed = subprocess.run(
+        process = subprocess.Popen(
             [sys.executable, "-c", script],
-            check=False,
-            capture_output=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=30,
         )
-        assert completed.returncode == 0, completed.stderr
-        assert completed.stdout.splitlines() == ["main done", "delivered"]
+        assert process.stdout is not None
+        prefix = [process.stdout.readline().rstrip() for _ in range(3)]
+        stdout, stderr = process.communicate("release\n")
+        assert process.returncode == 0, stderr
+        assert prefix + stdout.splitlines() == [
+            "delivery held",
+            "main done",
+            "finalizing",
+            "delivered",
+            "delivery complete",
+        ]
 
     def test_async_call_after_interpreter_shutdown_raises(self) -> None:
         script = textwrap.dedent(
