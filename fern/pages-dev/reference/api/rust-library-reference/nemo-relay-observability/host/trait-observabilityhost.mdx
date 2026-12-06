@@ -62,7 +62,7 @@ Show 14 methods    // Required methods
 }
 ```
 
-Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [LlmNormalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [CostEstimator](/reference/api/rust-library-reference/nemo-relay-types/codec/pricing/trait-costestimator), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [RuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-runtimediagnostic), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Runtime operations used by the built-in exporters.
 
@@ -74,7 +74,7 @@ Runtime operations used by the built-in exporters.
 fn pricing_snapshot(&self) -> Arc<dyn CostEstimator>
 ```
 
-Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html)
+Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [CostEstimator](/reference/api/rust-library-reference/nemo-relay-types/codec/pricing/trait-costestimator)
 
 Capture the selected estimator for one projection operation. Detached exporters use the standalone catalog; runtime adapters override this with the embedding application's selected pricing service.
 
@@ -88,7 +88,7 @@ fn register_subscriber(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Register an exporter callback.
 
@@ -98,7 +98,7 @@ Register an exporter callback.
 fn deregister_subscriber(&self, name: &str) -> Result<bool>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Remove an exporter callback.
 
@@ -108,7 +108,7 @@ Remove an exporter callback.
 fn flush_subscribers(&self) -> Result<()>
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Establish the runtime's subscriber-delivery barrier.
 
@@ -148,7 +148,7 @@ Mirror an exporter diagnostic into the active plugin session.
 fn set_full_payloads_enabled(&self, enabled: bool) -> Result<()>
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Configure whether active scopes retain full observability payloads.
 
@@ -163,7 +163,7 @@ fn try_scope_register_subscriber(
 ) -> Result<()>
 ```
 
-Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Register a subscriber on an open scope without emitting lookup diagnostics.
 
@@ -177,7 +177,7 @@ fn try_scope_deregister_subscriber(
 ) -> Result<bool>
 ```
 
-Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Remove a scoped subscriber without emitting lookup diagnostics.
 
@@ -187,7 +187,7 @@ Remove a scoped subscriber without emitting lookup diagnostics.
 fn scope_deregister_subscriber(&self, scope: &Uuid, name: &str) -> Result<bool>
 ```
 
-Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Remove a scoped subscriber with ordinary runtime lookup behavior.
 
@@ -216,6 +216,8 @@ Return whether the scope is the runtime-created implicit root.
 ```rust
 fn record_plugin_diagnostic(&self, diagnostic: RuntimeDiagnostic)
 ```
+
+Referenced types: [RuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-runtimediagnostic)
 
 Record an ATIF diagnostic, retaining its session correlation.
 

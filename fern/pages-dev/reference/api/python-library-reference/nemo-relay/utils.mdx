@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/utils.py`.
 
 Module `nemo_relay.utils`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Run async work synchronously while preserving NeMo Relay scope context.
 
 ## Functions
@@ -22,4 +24,10 @@ def run_sync(coro: Any) -> Any
 ```
 
 Run *coro* synchronously, handling the case where an event loop is already running.
+
+```text
+When offloading to a ThreadPoolExecutor worker, this helper propagates
+both Python contextvars and the Rust thread-local scope stack so that
+NeMo Relay telemetry is preserved on the worker thread.
+```
 

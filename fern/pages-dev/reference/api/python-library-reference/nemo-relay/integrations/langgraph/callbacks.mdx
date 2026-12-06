@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/integrations/langgraph/callbacks.py`.
 
 Module `nemo_relay.integrations.langgraph.callbacks`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 LangGraph callback handler that reuses the LangChain NeMo Relay integration.
 
 ## Classes
@@ -18,6 +20,13 @@ LangGraph callback handler that reuses the LangChain NeMo Relay integration.
 ### `NemoRelayCallbackHandler(LangChainNemoRelayCallbackHandler, GraphCallbackHandler)`
 
 Bridge LangChain and LangGraph runs to NeMo Relay using public callback APIs.
+
+```text
+This handler inherits the existing LangChain callback integration, so normal
+runnable scopes from LangGraph and LangChain are recorded by the same code
+path. It also implements LangGraph's public lifecycle callback hooks for
+interrupt and resume marks.
+```
 
 #### Methods
 
@@ -46,4 +55,17 @@ def configure_graph(graph: _GraphT) -> _GraphT
 ```
 
 Install Relay lifecycle callbacks in a compiled graph's base config.
+
+```text
+Keeping the callback in the graph config preserves it when a LangGraph
+server does not accept callback objects from an invocation request. The
+graph is updated in place so it remains a compiled graph that the server
+can load.
+
+Args:
+    graph: Compiled LangGraph graph to configure.
+
+Returns:
+    The same graph with a ``NemoRelayCallbackHandler`` in its base config.
+```
 

@@ -11,7 +11,15 @@ Generated from `python/nemo_relay/event_metadata.py`.
 
 Module `nemo_relay.event_metadata`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Global event metadata injector registration.
+
+```text
+Injectors receive an immutable ``ScopeEvent`` or ``MarkEvent`` and return
+metadata additions. Relay validates and merges accepted additions before the
+event sanitizer chain runs.
+```
 
 ## Functions
 
@@ -23,6 +31,19 @@ def register_injector(name: str, priority: int, injector: EventMetadataInjectorC
 
 Register a global event metadata injector.
 
+```text
+The registration applies to every subsequently published canonical Relay
+event until it is deregistered. Lower numeric priorities run first.
+
+Args:
+    name: Unique registration name for the injector.
+    priority: Injector execution order; lower values run first.
+    injector: Callback that returns metadata additions for each event.
+
+Returns:
+    None: The injector is registered for future published events.
+```
+
 ### `deregister_injector`
 
 ```python
@@ -30,4 +51,12 @@ def deregister_injector(name: str) -> bool
 ```
 
 Remove a global event metadata injector by registration name.
+
+```text
+Args:
+    name: Registration name previously passed to ``register_injector``.
+
+Returns:
+    bool: ``True`` if an injector was removed; otherwise ``False``.
+```
 

@@ -24,7 +24,7 @@ Built-in codec for the Anthropic Messages API.
 impl LlmCodec for AnthropicMessagesCodec
 ```
 
-Referenced types: [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
+Referenced types: [LlmCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec), [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
 
 #### `redaction`
 
@@ -32,7 +32,7 @@ Referenced types: [AnthropicMessagesCodec](/reference/api/rust-library-reference
 fn redaction(&self) -> Option<&dyn LlmRequestRedaction>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [redaction](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmRequestRedaction](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmrequestredaction)
 
 #### `codec_identity`
 
@@ -40,11 +40,15 @@ Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Opt
 fn codec_identity(&self) -> LlmCodecIdentity
 ```
 
+Referenced types: [codec_identity](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+
 #### `decode`
 
 ```rust
 fn decode(&self, request: &LlmRequest) -> Result<AnnotatedLlmRequest>
 ```
+
+Referenced types: [decode](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `encode`
 
@@ -55,6 +59,8 @@ fn encode(
     original: &LlmRequest,
 ) -> Result<LlmRequest>
 ```
+
+Referenced types: [encode](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result)
 
 #### `encode_with_baseline`
 
@@ -67,6 +73,8 @@ fn encode_with_baseline(
 ) -> Result<LlmRequest>
 ```
 
+Referenced types: [encode_with_baseline](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result)
+
 #### `encode_owned_with_baseline`
 
 ```rust
@@ -78,13 +86,15 @@ fn encode_owned_with_baseline(
 ) -> Result<LlmRequest>
 ```
 
+Referenced types: [encode_owned_with_baseline](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result)
+
 ### `impl LlmRequestRedaction for AnthropicMessagesCodec`
 
 ```rust
 impl LlmRequestRedaction for AnthropicMessagesCodec
 ```
 
-Referenced types: [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
+Referenced types: [LlmRequestRedaction](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmrequestredaction), [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
 
 #### `covers_normalized_input`
 
@@ -92,7 +102,7 @@ Referenced types: [AnthropicMessagesCodec](/reference/api/rust-library-reference
 fn covers_normalized_input(&self, original: &LlmRequest) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [covers_normalized_input](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmrequestredaction), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `edit_request`
 
@@ -104,7 +114,7 @@ fn edit_request(
 ) -> Result<Option<LlmRequest>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [edit_request](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmrequestredaction), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 #### `project_request`
 
@@ -115,7 +125,7 @@ fn project_request(
 ) -> Result<Option<LlmRequest>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [project_request](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmrequestredaction), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest)
 
 ### `impl LlmResponseCodec for AnthropicMessagesCodec`
 
@@ -123,7 +133,7 @@ Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Opt
 impl LlmResponseCodec for AnthropicMessagesCodec
 ```
 
-Referenced types: [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
+Referenced types: [LlmResponseCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmresponsecodec), [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
 
 #### `redaction`
 
@@ -131,7 +141,7 @@ Referenced types: [AnthropicMessagesCodec](/reference/api/rust-library-reference
 fn redaction(&self) -> Option<&dyn LlmResponseRedaction>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [redaction](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmresponsecodec), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction)
 
 #### `codec_identity`
 
@@ -139,13 +149,15 @@ Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Opt
 fn codec_identity(&self) -> LlmCodecIdentity
 ```
 
+Referenced types: [codec_identity](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmresponsecodec), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+
 #### `allows_estimated_cost`
 
 ```rust
 fn allows_estimated_cost(&self, response: &Json) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [allows_estimated_cost](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmresponsecodec), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `decode_response`
 
@@ -153,13 +165,15 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn decode_response(&self, response: &Json) -> Result<AnnotatedLlmResponse>
 ```
 
+Referenced types: [decode_response](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmresponsecodec), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+
 ### `impl LlmResponseRedaction for AnthropicMessagesCodec`
 
 ```rust
 impl LlmResponseRedaction for AnthropicMessagesCodec
 ```
 
-Referenced types: [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
+Referenced types: [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction), [AnthropicMessagesCodec](/reference/api/rust-library-reference/nemo-relay-codecs/anthropic/struct-anthropicmessagescodec)
 
 #### `covers_normalized_output`
 
@@ -167,7 +181,7 @@ Referenced types: [AnthropicMessagesCodec](/reference/api/rust-library-reference
 fn covers_normalized_output(&self, original: &Json) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [covers_normalized_output](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `edit_response`
 
@@ -179,7 +193,7 @@ fn edit_response(
 ) -> Result<Option<Json>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [edit_response](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 #### `project_response`
 
@@ -190,4 +204,4 @@ fn project_response(
 ) -> Result<Option<Json>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [project_response](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)

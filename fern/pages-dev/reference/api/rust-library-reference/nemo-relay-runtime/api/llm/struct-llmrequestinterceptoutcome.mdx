@@ -19,7 +19,7 @@ pub struct LlmRequestInterceptOutcome {
 }
 ```
 
-Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-pendingmarkspec)
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-pendingmarkspec), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
 
 Result of an LLM request intercept that can schedule lifecycle marks.
 
@@ -64,7 +64,7 @@ pub fn new(
 ) -> LlmRequestInterceptOutcome
 ```
 
-Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
 
 Create an outcome without pending marks.
 
@@ -90,7 +90,7 @@ pub fn with_optimization_contribution(
 ) -> LlmRequestInterceptOutcome
 ```
 
-Referenced types: [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
+Referenced types: [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
 
 Append one optimization contribution while preserving interceptor order.
 
@@ -161,7 +161,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl From<(LlmRequest, AnnotatedLlmRequest)> for LlmRequestInterceptOutcome
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
 
 #### `from`
 
@@ -169,7 +169,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(_: (LlmRequest, AnnotatedLlmRequest)) -> LlmRequestInterceptOutcome
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
 
 ### `impl From<(LlmRequest, Option<AnnotatedLlmRequest>)> for LlmRequestInterceptOutcome`
 
@@ -177,7 +177,7 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl From<(LlmRequest, Option<AnnotatedLlmRequest>)> for LlmRequestInterceptOutcome
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
 
 #### `from`
 
@@ -187,7 +187,7 @@ fn from(
 ) -> LlmRequestInterceptOutcome
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequestinterceptoutcome)
 
 ### `impl From<LlmRequest> for LlmRequestInterceptOutcome`
 

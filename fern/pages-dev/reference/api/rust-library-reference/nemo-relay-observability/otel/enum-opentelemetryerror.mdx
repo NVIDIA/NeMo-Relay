@@ -33,7 +33,7 @@ pub enum OpenTelemetryError {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)
 
 Errors produced while configuring or operating the OpenTelemetry subscriber.
 
@@ -155,6 +155,8 @@ Metadata promotion prefix configuration was invalid.
 Core(FlowError)
 ```
 
+Referenced types: [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)
+
 Registration errors from the core runtime.
 
 ## Trait Implementations
@@ -237,7 +239,7 @@ Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Er
 impl From<FlowError> for OpenTelemetryError
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay-observability/otel/enum-opentelemetryerror)
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay-observability/otel/enum-opentelemetryerror)
 
 #### `from`
 
@@ -245,4 +247,4 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(source: FlowError) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from)
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)

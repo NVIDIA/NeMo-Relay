@@ -11,7 +11,15 @@ Generated from `python/plugin/src/nemo_relay_plugin/codecs.py`.
 
 Module `nemo_relay_plugin.codecs`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Typed adapters for host-projected normalized content.
+
+```text
+Selection and extraction execute in Rust through one authenticated gRPC call.
+Returned snapshots are independent and read-only; all subsequent inspection is
+local. This module contains no provider recognition or text eligibility policy.
+```
 
 ## Classes
 
@@ -33,6 +41,18 @@ Create an instance.
 
 Original tool payload representation, without JSON parsing or rendering.
 
+#### Attributes
+
+##### `value`
+
+```python
+value: Any
+```
+
+Read-only property.
+
+Return an independent Python value; JSON strings retain kind json.
+
 #### Methods
 
 ##### `PayloadView`
@@ -42,14 +62,6 @@ def PayloadView(kind: PayloadKind, _value: Any) -> None
 ```
 
 Create an instance.
-
-##### `value`
-
-```python
-def value() -> Any
-```
-
-Return an independent Python value; JSON strings retain kind json.
 
 ### `ToolCallView`
 
@@ -83,6 +95,18 @@ Create an instance.
 
 Typed content entry sharing immutable snapshot data.
 
+#### Attributes
+
+##### `value`
+
+```python
+value: Any
+```
+
+Read-only property.
+
+Return independent media/native data, or None for text and tools.
+
 #### Methods
 
 ##### `ContentEntry`
@@ -92,14 +116,6 @@ def ContentEntry(kind: ContentKind, location: ContentLocation, text: str | None 
 ```
 
 Create an instance.
-
-##### `value`
-
-```python
-def value() -> Any
-```
-
-Return independent media/native data, or None for text and tools.
 
 ### `MessageView`
 

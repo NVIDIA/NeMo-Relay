@@ -26,7 +26,7 @@ pub struct ResourceMetricsConfig {
 }
 ```
 
-Referenced types: [ResourceMetricsMeasurementScope](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/enum-resourcemetricsmeasurementscope), [ResourceMetricsPollingConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricspollingconfig), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricscpuconfig), [ResourceMetricsMemoryConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsmemoryconfig), [ResourceMetricsProcessConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsprocessconfig), [ResourceMetricsDiskConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsdiskconfig), [ResourceMetricsGpuConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsgpuconfig), [ResourceMetricsNetworkConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsnetworkconfig), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsunits)
+Referenced types: [ResourceMetricsMeasurementScope](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/enum-resourcemetricsmeasurementscope), [ResourceMetricsPollingConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricspollingconfig), [ResourceMemoryInspectionConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcememoryinspectionconfig), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricscpuconfig), [ResourceMetricsMemoryConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsmemoryconfig), [ResourceMetricsProcessConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsprocessconfig), [ResourceMetricsDiskConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsdiskconfig), [ResourceMetricsGpuConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsgpuconfig), [ResourceMetricsNetworkConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsnetworkconfig), [ResourceMetricsUnits](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsunits)
 
 Configuration for the built-in `resource_metrics` plugin component.
 
@@ -156,13 +156,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl EditorConfig for ResourceMetricsConfig
 ```
 
-Referenced types: [ResourceMetricsConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsconfig)
+Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay-types/config_editor/trait-editorconfig), [ResourceMetricsConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/struct-resourcemetricsconfig)
 
 #### `editor_schema`
 
 ```rust
 fn editor_schema() -> &'static EditorSchema
 ```
+
+Referenced types: [editor_schema](/reference/api/rust-library-reference/nemo-relay-types/config_editor/trait-editorconfig), [EditorSchema](/reference/api/rust-library-reference/nemo-relay-types/config_editor/struct-editorschema)
 
 ### `impl PartialEq for ResourceMetricsConfig`
 

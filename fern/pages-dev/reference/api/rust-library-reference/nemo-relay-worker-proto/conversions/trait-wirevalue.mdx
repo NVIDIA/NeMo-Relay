@@ -100,13 +100,61 @@ fn from_wire(value: f64) -> Result<Self>
 
 Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
-### `impl WireValue<i32> for i32`
+### `impl WireValue<i32> for LogSeverity`
 
 ```rust
-impl WireValue<i32> for i32
+impl WireValue<i32> for LogSeverity
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for ScopeCategory`
+
+```rust
+impl WireValue<i32> for ScopeCategory
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ScopeCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-scopecategory)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for RuntimeRegistrationKind`
+
+```rust
+impl WireValue<i32> for RuntimeRegistrationKind
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind)
 
 #### `to_wire`
 
@@ -130,31 +178,7 @@ Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 impl WireValue<i32> for CapacityUnit
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for CostSource`
-
-```rust
-impl WireValue<i32> for CostSource
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-capacityunit)
 
 #### `to_wire`
 
@@ -178,175 +202,7 @@ Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 impl WireValue<i32> for CountUnit
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for DiagnosticAvailability`
-
-```rust
-impl WireValue<i32> for DiagnosticAvailability
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for DiagnosticDomain`
-
-```rust
-impl WireValue<i32> for DiagnosticDomain
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for DiagnosticLevel`
-
-```rust
-impl WireValue<i32> for DiagnosticLevel
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for DiagnosticOutcome`
-
-```rust
-impl WireValue<i32> for DiagnosticOutcome
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for DiagnosticReadReason`
-
-```rust
-impl WireValue<i32> for DiagnosticReadReason
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for DiagnosticSeverity`
-
-```rust
-impl WireValue<i32> for DiagnosticSeverity
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for DiagnosticSummaryScope`
-
-```rust
-impl WireValue<i32> for DiagnosticSummaryScope
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [CountUnit](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-countunit)
 
 #### `to_wire`
 
@@ -370,7 +226,127 @@ Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 impl WireValue<i32> for DurationUnit
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [DurationUnit](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-durationunit)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for ResourceLimitEventKind`
+
+```rust
+impl WireValue<i32> for ResourceLimitEventKind
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ResourceLimitEventKind](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcelimiteventkind)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for ResourceLimitResource`
+
+```rust
+impl WireValue<i32> for ResourceLimitResource
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ResourceLimitResource](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcelimitresource)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for ResourceMeasurementScope`
+
+```rust
+impl WireValue<i32> for ResourceMeasurementScope
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ResourceMeasurementScope](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourcemeasurementscope)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for ResourceOperatingSystem`
+
+```rust
+impl WireValue<i32> for ResourceOperatingSystem
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ResourceOperatingSystem](/reference/api/rust-library-reference/nemo-relay-types/api/resource_metrics/enum-resourceoperatingsystem)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for ScopeType`
+
+```rust
+impl WireValue<i32> for ScopeType
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
 
 #### `to_wire`
 
@@ -394,7 +370,7 @@ Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 impl WireValue<i32> for LlmOptimizationEvidenceQuality
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmOptimizationEvidenceQuality](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/enum-llmoptimizationevidencequality)
 
 #### `to_wire`
 
@@ -418,7 +394,7 @@ Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 impl WireValue<i32> for LlmOptimizationSummaryStatus
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmOptimizationSummaryStatus](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/enum-llmoptimizationsummarystatus)
 
 #### `to_wire`
 
@@ -436,13 +412,13 @@ fn from_wire(value: i32) -> Result<Self>
 
 Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
-### `impl WireValue<i32> for LogSeverity`
+### `impl WireValue<i32> for CostSource`
 
 ```rust
-impl WireValue<i32> for LogSeverity
+impl WireValue<i32> for CostSource
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [CostSource](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-costsource)
 
 #### `to_wire`
 
@@ -460,10 +436,10 @@ fn from_wire(value: i32) -> Result<Self>
 
 Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
-### `impl WireValue<i32> for MemoryFieldScope`
+### `impl WireValue<i32> for DiagnosticDomain`
 
 ```rust
-impl WireValue<i32> for MemoryFieldScope
+impl WireValue<i32> for DiagnosticDomain
 ```
 
 Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
@@ -508,82 +484,154 @@ fn from_wire(value: i32) -> Result<Self>
 
 Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
+### `impl WireValue<i32> for DiagnosticAvailability`
+
+```rust
+impl WireValue<i32> for DiagnosticAvailability
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for DiagnosticSummaryScope`
+
+```rust
+impl WireValue<i32> for DiagnosticSummaryScope
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for DiagnosticOutcome`
+
+```rust
+impl WireValue<i32> for DiagnosticOutcome
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for DiagnosticSeverity`
+
+```rust
+impl WireValue<i32> for DiagnosticSeverity
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for DiagnosticReadReason`
+
+```rust
+impl WireValue<i32> for DiagnosticReadReason
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<i32> for MemoryFieldScope`
+
+```rust
+impl WireValue<i32> for MemoryFieldScope
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<Self>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
 ### `impl WireValue<i32> for ResourceAssociation`
 
 ```rust
 impl WireValue<i32> for ResourceAssociation
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for ResourceLimitEventKind`
-
-```rust
-impl WireValue<i32> for ResourceLimitEventKind
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for ResourceLimitResource`
-
-```rust
-impl WireValue<i32> for ResourceLimitResource
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for ResourceMeasurementScope`
-
-```rust
-impl WireValue<i32> for ResourceMeasurementScope
 ```
 
 Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
@@ -628,30 +676,6 @@ fn from_wire(value: i32) -> Result<Self>
 
 Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
-### `impl WireValue<i32> for ResourceOperatingSystem`
-
-```rust
-impl WireValue<i32> for ResourceOperatingSystem
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
 ### `impl WireValue<i32> for ResourceSampleStream`
 
 ```rust
@@ -676,13 +700,13 @@ fn from_wire(value: i32) -> Result<Self>
 
 Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
-### `impl WireValue<i32> for RuntimeRegistrationKind`
+### `impl WireValue<i32> for DiagnosticLevel`
 
 ```rust
-impl WireValue<i32> for RuntimeRegistrationKind
+impl WireValue<i32> for DiagnosticLevel
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [DiagnosticLevel](/reference/api/rust-library-reference/nemo-relay-types/plugin/enum-diagnosticlevel)
 
 #### `to_wire`
 
@@ -700,34 +724,10 @@ fn from_wire(value: i32) -> Result<Self>
 
 Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
-### `impl WireValue<i32> for ScopeCategory`
+### `impl WireValue<i32> for i32`
 
 ```rust
-impl WireValue<i32> for ScopeCategory
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<Self>
-```
-
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<i32> for ScopeType`
-
-```rust
-impl WireValue<i32> for ScopeType
+impl WireValue<i32> for i32
 ```
 
 Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
@@ -874,7 +874,7 @@ Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
 impl WireValue<AnnotatedLlmRequest> for AnnotatedLlmRequest
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `to_wire`
 
@@ -898,7 +898,7 @@ Referenced types: [AnnotatedLlmRequest](/reference/api/rust-library-reference/ne
 impl WireValue<AnnotatedLlmResponse> for AnnotatedLlmResponse
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmresponse)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmresponse), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `to_wire`
 
@@ -922,7 +922,7 @@ Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/n
 impl WireValue<ApplicationExecutionContext> for ApplicationExecutionContext
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-applicationexecutioncontext)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-applicationexecutioncontext), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-types/api/tool/application_context/struct-applicationexecutioncontext)
 
 #### `to_wire`
 
@@ -946,7 +946,7 @@ Referenced types: [ApplicationExecutionContext](/reference/api/rust-library-refe
 impl WireValue<BaseEvent> for BaseEvent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-baseevent)
 
 #### `to_wire`
 
@@ -970,7 +970,7 @@ Referenced types: [BaseEvent](/reference/api/rust-library-reference/nemo-relay-w
 impl WireValue<CacheWriteTokenCounts> for CacheWriteTokenCounts
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CacheWriteTokenCounts](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cachewritetokencounts)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CacheWriteTokenCounts](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cachewritetokencounts), [CacheWriteTokenCounts](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-cachewritetokencounts)
 
 #### `to_wire`
 
@@ -994,7 +994,7 @@ Referenced types: [CacheWriteTokenCounts](/reference/api/rust-library-reference/
 impl WireValue<CacheWriteTokenCountsList> for Vec<CacheWriteTokenCounts>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CacheWriteTokenCountsList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cachewritetokencountslist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CacheWriteTokenCountsList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cachewritetokencountslist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [CacheWriteTokenCounts](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-cachewritetokencounts)
 
 #### `to_wire`
 
@@ -1018,7 +1018,7 @@ Referenced types: [CacheWriteTokenCountsList](/reference/api/rust-library-refere
 impl WireValue<CategoryProfile> for CategoryProfile
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-categoryprofile)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-categoryprofile), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 #### `to_wire`
 
@@ -1090,7 +1090,7 @@ Referenced types: [ComponentMemoryUsage](/reference/api/rust-library-reference/n
 impl WireValue<ConfigDiagnostic> for ConfigDiagnostic
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-configdiagnostic)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-configdiagnostic), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-types/plugin/struct-configdiagnostic)
 
 #### `to_wire`
 
@@ -1114,7 +1114,7 @@ Referenced types: [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-
 impl WireValue<ContentPart> for ContentPart
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ContentPart](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-contentpart)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ContentPart](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-contentpart), [ContentPart](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-contentpart)
 
 #### `to_wire`
 
@@ -1138,7 +1138,7 @@ Referenced types: [ContentPart](/reference/api/rust-library-reference/nemo-relay
 impl WireValue<ContentPartList> for Vec<ContentPart>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ContentPartList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-contentpartlist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ContentPartList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-contentpartlist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ContentPart](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-contentpart)
 
 #### `to_wire`
 
@@ -1162,7 +1162,7 @@ Referenced types: [ContentPartList](/reference/api/rust-library-reference/nemo-r
 impl WireValue<CostEstimate> for CostEstimate
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-costestimate)
 
 #### `to_wire`
 
@@ -1186,7 +1186,7 @@ Referenced types: [CostEstimate](/reference/api/rust-library-reference/nemo-rela
 impl WireValue<DataSchema> for DataSchema
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DataSchema](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-dataschema)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DataSchema](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-dataschema), [DataSchema](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-dataschema)
 
 #### `to_wire`
 
@@ -1450,7 +1450,7 @@ Referenced types: [DiagnosticDetail](/reference/api/rust-library-reference/nemo-
 impl WireValue<DiagnosticDiscovery> for DiagnosticDiscovery
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticdiscovery)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticdiscovery), [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticdiscovery)
 
 #### `to_wire`
 
@@ -1642,7 +1642,7 @@ Referenced types: [DiagnosticPluginContext](/reference/api/rust-library-referenc
 impl WireValue<DiagnosticProducerSupport> for DiagnosticProducerSupport
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticProducerSupport](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticproducersupport)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticProducerSupport](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticproducersupport), [DiagnosticProducerSupport](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticproducersupport)
 
 #### `to_wire`
 
@@ -1930,7 +1930,7 @@ Referenced types: [EntryMemoryUsage](/reference/api/rust-library-reference/nemo-
 impl WireValue<Event> for Event
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
 
 #### `to_wire`
 
@@ -1954,7 +1954,7 @@ Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worke
 impl WireValue<EventSanitizeFields> for EventSanitizeFields
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-eventsanitizefields)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-eventsanitizefields), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
 
 #### `to_wire`
 
@@ -1978,7 +1978,7 @@ Referenced types: [EventSanitizeFields](/reference/api/rust-library-reference/ne
 impl WireValue<FinishReason> for FinishReason
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FinishReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-finishreason)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FinishReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-finishreason), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
 
 #### `to_wire`
 
@@ -2002,7 +2002,7 @@ Referenced types: [FinishReason](/reference/api/rust-library-reference/nemo-rela
 impl WireValue<FunctionCall> for FunctionCall
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FunctionCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functioncall)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FunctionCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functioncall), [FunctionCall](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-functioncall)
 
 #### `to_wire`
 
@@ -2026,7 +2026,7 @@ Referenced types: [FunctionCall](/reference/api/rust-library-reference/nemo-rela
 impl WireValue<FunctionDefinition> for FunctionDefinition
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-functiondefinition)
 
 #### `to_wire`
 
@@ -2050,7 +2050,7 @@ Referenced types: [FunctionDefinition](/reference/api/rust-library-reference/nem
 impl WireValue<GenerationParams> for GenerationParams
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [GenerationParams](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-generationparams)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [GenerationParams](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-generationparams), [GenerationParams](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-generationparams)
 
 #### `to_wire`
 
@@ -2074,7 +2074,7 @@ Referenced types: [GenerationParams](/reference/api/rust-library-reference/nemo-
 impl WireValue<ImageUrl> for OpenAiImageUrl
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ImageUrl](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-imageurl)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ImageUrl](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-imageurl), [OpenAiImageUrl](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-openaiimageurl)
 
 #### `to_wire`
 
@@ -2098,7 +2098,7 @@ Referenced types: [ImageUrl](/reference/api/rust-library-reference/nemo-relay-wo
 impl WireValue<JsonArray> for Vec<Json>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonArray](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonarray), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonArray](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonarray), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 #### `to_wire`
 
@@ -2122,7 +2122,7 @@ Referenced types: [JsonArray](/reference/api/rust-library-reference/nemo-relay-w
 impl WireValue<JsonArray> for Json
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonArray](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonarray)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonArray](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonarray), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 #### `to_wire`
 
@@ -2146,7 +2146,7 @@ Referenced types: [JsonArray](/reference/api/rust-library-reference/nemo-relay-w
 impl WireValue<JsonObject> for BTreeMap<String, Json>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 #### `to_wire`
 
@@ -2170,7 +2170,7 @@ Referenced types: [JsonObject](/reference/api/rust-library-reference/nemo-relay-
 impl WireValue<JsonObject> for Map<String, Json>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 #### `to_wire`
 
@@ -2194,7 +2194,7 @@ Referenced types: [JsonObject](/reference/api/rust-library-reference/nemo-relay-
 impl WireValue<JsonObject> for Json
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 #### `to_wire`
 
@@ -2218,7 +2218,7 @@ Referenced types: [JsonObject](/reference/api/rust-library-reference/nemo-relay-
 impl WireValue<JsonValue> for ApiSpecificRequest
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue), [ApiSpecificRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-apispecificrequest)
 
 #### `to_wire`
 
@@ -2242,7 +2242,7 @@ Referenced types: [JsonValue](/reference/api/rust-library-reference/nemo-relay-w
 impl WireValue<JsonValue> for ApiSpecificResponse
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue), [ApiSpecificResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-apispecificresponse)
 
 #### `to_wire`
 
@@ -2266,7 +2266,7 @@ Referenced types: [JsonValue](/reference/api/rust-library-reference/nemo-relay-w
 impl WireValue<JsonValue> for Json
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 #### `to_wire`
 
@@ -2290,7 +2290,7 @@ Referenced types: [JsonValue](/reference/api/rust-library-reference/nemo-relay-w
 impl WireValue<LlmCodecReference> for LlmCodecIdentity
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmCodecReference](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcodecreference)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmCodecReference](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcodecreference), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
 
 #### `to_wire`
 
@@ -2338,7 +2338,7 @@ Referenced types: [LlmContentEntry](/reference/api/rust-library-reference/nemo-r
 impl WireValue<LlmContentLocation> for ContentLocation
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentLocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentlocation)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentLocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentlocation), [ContentLocation](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-contentlocation)
 
 #### `to_wire`
 
@@ -2482,7 +2482,7 @@ Referenced types: [LlmContentToolResult](/reference/api/rust-library-reference/n
 impl WireValue<LlmMessage> for Message
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmmessage)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmMessage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmmessage), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
 
 #### `to_wire`
 
@@ -2506,7 +2506,7 @@ Referenced types: [LlmMessage](/reference/api/rust-library-reference/nemo-relay-
 impl WireValue<LlmOptimizationContribution> for LlmOptimizationContribution
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
 
 #### `to_wire`
 
@@ -2530,7 +2530,7 @@ Referenced types: [LlmOptimizationContribution](/reference/api/rust-library-refe
 impl WireValue<LlmOptimizationModel> for LlmOptimizationModel
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationModel](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodel)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationModel](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodel), [LlmOptimizationModel](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationmodel)
 
 #### `to_wire`
 
@@ -2554,7 +2554,7 @@ Referenced types: [LlmOptimizationModel](/reference/api/rust-library-reference/n
 impl WireValue<LlmOptimizationModelTransition> for LlmOptimizationModelTransition
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationModelTransition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodeltransition)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationModelTransition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodeltransition), [LlmOptimizationModelTransition](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationmodeltransition)
 
 #### `to_wire`
 
@@ -2578,7 +2578,7 @@ Referenced types: [LlmOptimizationModelTransition](/reference/api/rust-library-r
 impl WireValue<LlmOptimizationSummary> for LlmOptimizationSummary
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationsummary)
 
 #### `to_wire`
 
@@ -2602,7 +2602,7 @@ Referenced types: [LlmOptimizationSummary](/reference/api/rust-library-reference
 impl WireValue<LlmOptimizationTokenImpact> for LlmOptimizationTokenImpact
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokenimpact)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokenimpact), [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationtokenimpact)
 
 #### `to_wire`
 
@@ -2626,7 +2626,7 @@ Referenced types: [LlmOptimizationTokenImpact](/reference/api/rust-library-refer
 impl WireValue<LlmOptimizationTokens> for LlmOptimizationTokens
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationTokens](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokens)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationTokens](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokens), [LlmOptimizationTokens](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationtokens)
 
 #### `to_wire`
 
@@ -2650,7 +2650,7 @@ Referenced types: [LlmOptimizationTokens](/reference/api/rust-library-reference/
 impl WireValue<LlmRequest> for LlmRequest
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequest)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequest), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest)
 
 #### `to_wire`
 
@@ -2674,7 +2674,7 @@ Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-
 impl WireValue<LlmRequestInterceptOutcome> for LlmRequestInterceptOutcome
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequestinterceptoutcome)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequestinterceptoutcome), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequestinterceptoutcome)
 
 #### `to_wire`
 
@@ -2698,7 +2698,7 @@ Referenced types: [LlmRequestInterceptOutcome](/reference/api/rust-library-refer
 impl WireValue<MarkEvent> for MarkEvent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [MarkEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-markevent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [MarkEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-markevent), [MarkEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-markevent)
 
 #### `to_wire`
 
@@ -2794,7 +2794,7 @@ Referenced types: [MemorySelectionTotals](/reference/api/rust-library-reference/
 impl WireValue<MessageContent> for MessageContent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [MessageContent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-messagecontent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [MessageContent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-messagecontent), [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent)
 
 #### `to_wire`
 
@@ -2818,7 +2818,7 @@ Referenced types: [MessageContent](/reference/api/rust-library-reference/nemo-re
 impl WireValue<PendingMarkSpec> for PendingMarkSpec
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-pendingmarkspec)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-pendingmarkspec), [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-pendingmarkspec)
 
 #### `to_wire`
 
@@ -2842,7 +2842,7 @@ Referenced types: [PendingMarkSpec](/reference/api/rust-library-reference/nemo-r
 impl WireValue<ProviderNativeComponent> for ProviderNativeComponent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ProviderNativeComponent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-providernativecomponent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ProviderNativeComponent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-providernativecomponent), [ProviderNativeComponent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-providernativecomponent)
 
 #### `to_wire`
 
@@ -2866,7 +2866,7 @@ Referenced types: [ProviderNativeComponent](/reference/api/rust-library-referenc
 impl WireValue<ReasoningPart> for ReasoningPart
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ReasoningPart](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-reasoningpart)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ReasoningPart](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-reasoningpart), [ReasoningPart](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-reasoningpart)
 
 #### `to_wire`
 
@@ -3082,7 +3082,7 @@ Referenced types: [ResourceProcessIdentity](/reference/api/rust-library-referenc
 impl WireValue<ResponseToolCall> for ResponseToolCall
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-responsetoolcall)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-responsetoolcall), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-responsetoolcall)
 
 #### `to_wire`
 
@@ -3106,7 +3106,7 @@ Referenced types: [ResponseToolCall](/reference/api/rust-library-reference/nemo-
 impl WireValue<ResponseToolCallList> for Vec<ResponseToolCall>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResponseToolCallList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-responsetoolcalllist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResponseToolCallList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-responsetoolcalllist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-responsetoolcall)
 
 #### `to_wire`
 
@@ -3130,7 +3130,7 @@ Referenced types: [ResponseToolCallList](/reference/api/rust-library-reference/n
 impl WireValue<RuntimeRegistrationIdentity> for RuntimeRegistrationIdentity
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [RuntimeRegistrationIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-runtimeregistrationidentity)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [RuntimeRegistrationIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-runtimeregistrationidentity), [RuntimeRegistrationIdentity](/reference/api/rust-library-reference/nemo-relay-types/api/registry/struct-runtimeregistrationidentity)
 
 #### `to_wire`
 
@@ -3154,7 +3154,7 @@ Referenced types: [RuntimeRegistrationIdentity](/reference/api/rust-library-refe
 impl WireValue<RuntimeRegistrationOwner> for RuntimeRegistrationOwner
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [RuntimeRegistrationOwner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-runtimeregistrationowner)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [RuntimeRegistrationOwner](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-runtimeregistrationowner), [RuntimeRegistrationOwner](/reference/api/rust-library-reference/nemo-relay-types/api/registry/struct-runtimeregistrationowner)
 
 #### `to_wire`
 
@@ -3178,7 +3178,7 @@ Referenced types: [RuntimeRegistrationOwner](/reference/api/rust-library-referen
 impl WireValue<ScopeEvent> for ScopeEvent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopeevent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopeevent), [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-scopeevent)
 
 #### `to_wire`
 
@@ -3202,7 +3202,7 @@ Referenced types: [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-
 impl WireValue<ScopeStackEntry> for ScopeStackEntry
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopestackentry)
 
 #### `to_wire`
 
@@ -3226,7 +3226,7 @@ Referenced types: [ScopeStackEntry](/reference/api/rust-library-reference/nemo-r
 impl WireValue<ScopeStackSnapshot> for ScopeStackSnapshot
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ScopeStackSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestacksnapshot)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ScopeStackSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestacksnapshot), [ScopeStackSnapshot](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopestacksnapshot)
 
 #### `to_wire`
 
@@ -3274,7 +3274,7 @@ Referenced types: [StringList](/reference/api/rust-library-reference/nemo-relay-
 impl WireValue<ToolCall> for ToolCall
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolcall)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolcall), [ToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolcall)
 
 #### `to_wire`
 
@@ -3298,7 +3298,7 @@ Referenced types: [ToolCall](/reference/api/rust-library-reference/nemo-relay-wo
 impl WireValue<ToolCallList> for Vec<ToolCall>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolCallList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolcalllist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolCallList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolcalllist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolcall)
 
 #### `to_wire`
 
@@ -3322,7 +3322,7 @@ Referenced types: [ToolCallList](/reference/api/rust-library-reference/nemo-rela
 impl WireValue<ToolChoice> for ToolChoice
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoice), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-toolchoice)
 
 #### `to_wire`
 
@@ -3346,7 +3346,7 @@ Referenced types: [ToolChoice](/reference/api/rust-library-reference/nemo-relay-
 impl WireValue<ToolChoiceFunction> for ToolChoiceFunction
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolChoiceFunction](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoicefunction)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolChoiceFunction](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoicefunction), [ToolChoiceFunction](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolchoicefunction)
 
 #### `to_wire`
 
@@ -3370,7 +3370,7 @@ Referenced types: [ToolChoiceFunction](/reference/api/rust-library-reference/nem
 impl WireValue<ToolChoiceFunctionName> for ToolChoiceFunctionName
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolChoiceFunctionName](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoicefunctionname)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolChoiceFunctionName](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoicefunctionname), [ToolChoiceFunctionName](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolchoicefunctionname)
 
 #### `to_wire`
 
@@ -3394,7 +3394,7 @@ Referenced types: [ToolChoiceFunctionName](/reference/api/rust-library-reference
 impl WireValue<ToolDefinition> for ToolDefinition
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-tooldefinition)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-tooldefinition), [ToolDefinition](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-tooldefinition)
 
 #### `to_wire`
 
@@ -3418,7 +3418,7 @@ Referenced types: [ToolDefinition](/reference/api/rust-library-reference/nemo-re
 impl WireValue<ToolDefinitionList> for Vec<ToolDefinition>
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolDefinitionList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-tooldefinitionlist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolDefinitionList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-tooldefinitionlist), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ToolDefinition](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-tooldefinition)
 
 #### `to_wire`
 
@@ -3442,7 +3442,7 @@ Referenced types: [ToolDefinitionList](/reference/api/rust-library-reference/nem
 impl WireValue<ToolExecutionInterceptOutcome> for ToolExecutionInterceptOutcome
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutioninterceptoutcome)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutioninterceptoutcome), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-types/api/tool/struct-toolexecutioninterceptoutcome)
 
 #### `to_wire`
 
@@ -3466,7 +3466,7 @@ Referenced types: [ToolExecutionInterceptOutcome](/reference/api/rust-library-re
 impl WireValue<ToolExecutionResult> for ToolExecutionResult
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-types/api/tool/struct-toolexecutionresult)
 
 #### `to_wire`
 
@@ -3490,7 +3490,7 @@ Referenced types: [ToolExecutionResult](/reference/api/rust-library-reference/ne
 impl WireValue<Usage> for Usage
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage), [Usage](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-usage)
 
 #### `to_wire`
 
@@ -3514,7 +3514,7 @@ Referenced types: [Usage](/reference/api/rust-library-reference/nemo-relay-worke
 impl WireValue<Box<AnnotatedLlmRequest>> for AnnotatedLlmRequest
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `to_wire`
 
@@ -3538,7 +3538,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<AnnotatedLlmResponse>> for AnnotatedLlmResponse
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmresponse)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmresponse), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `to_wire`
 
@@ -3562,7 +3562,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<BaseEvent>> for BaseEvent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-baseevent)
 
 #### `to_wire`
 
@@ -3586,7 +3586,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<CacheWriteTokenCounts>> for CacheWriteTokenCounts
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [CacheWriteTokenCounts](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cachewritetokencounts)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [CacheWriteTokenCounts](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cachewritetokencounts), [CacheWriteTokenCounts](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-cachewritetokencounts)
 
 #### `to_wire`
 
@@ -3610,7 +3610,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<CategoryProfile>> for CategoryProfile
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-categoryprofile)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-categoryprofile), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 #### `to_wire`
 
@@ -3682,7 +3682,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ConfigDiagnostic>> for ConfigDiagnostic
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-configdiagnostic)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-configdiagnostic), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-types/plugin/struct-configdiagnostic)
 
 #### `to_wire`
 
@@ -3706,7 +3706,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<CostEstimate>> for CostEstimate
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-costestimate)
 
 #### `to_wire`
 
@@ -3730,7 +3730,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<DataSchema>> for DataSchema
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DataSchema](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-dataschema)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DataSchema](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-dataschema), [DataSchema](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-dataschema)
 
 #### `to_wire`
 
@@ -3970,7 +3970,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<DiagnosticDiscovery>> for DiagnosticDiscovery
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticdiscovery)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticdiscovery), [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticdiscovery)
 
 #### `to_wire`
 
@@ -4162,7 +4162,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<DiagnosticProducerSupport>> for DiagnosticProducerSupport
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticProducerSupport](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticproducersupport)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticProducerSupport](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticproducersupport), [DiagnosticProducerSupport](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticproducersupport)
 
 #### `to_wire`
 
@@ -4450,7 +4450,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<EventSanitizeFields>> for EventSanitizeFields
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-eventsanitizefields)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-eventsanitizefields), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
 
 #### `to_wire`
 
@@ -4474,7 +4474,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<FunctionCall>> for FunctionCall
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FunctionCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functioncall)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FunctionCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functioncall), [FunctionCall](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-functioncall)
 
 #### `to_wire`
 
@@ -4498,7 +4498,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<FunctionDefinition>> for FunctionDefinition
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-functiondefinition)
 
 #### `to_wire`
 
@@ -4522,7 +4522,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<GenerationParams>> for GenerationParams
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [GenerationParams](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-generationparams)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [GenerationParams](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-generationparams), [GenerationParams](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-generationparams)
 
 #### `to_wire`
 
@@ -4546,7 +4546,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ImageUrl>> for OpenAiImageUrl
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ImageUrl](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-imageurl)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ImageUrl](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-imageurl), [OpenAiImageUrl](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-openaiimageurl)
 
 #### `to_wire`
 
@@ -4642,7 +4642,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<LlmOptimizationContribution>> for LlmOptimizationContribution
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
 
 #### `to_wire`
 
@@ -4666,7 +4666,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<LlmOptimizationModel>> for LlmOptimizationModel
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationModel](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodel)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationModel](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodel), [LlmOptimizationModel](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationmodel)
 
 #### `to_wire`
 
@@ -4690,7 +4690,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<LlmOptimizationModelTransition>> for LlmOptimizationModelTransition
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationModelTransition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodeltransition)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationModelTransition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationmodeltransition), [LlmOptimizationModelTransition](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationmodeltransition)
 
 #### `to_wire`
 
@@ -4714,7 +4714,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<LlmOptimizationSummary>> for LlmOptimizationSummary
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationsummary), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationsummary)
 
 #### `to_wire`
 
@@ -4738,7 +4738,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<LlmOptimizationTokenImpact>> for LlmOptimizationTokenImpact
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokenimpact)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokenimpact), [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationtokenimpact)
 
 #### `to_wire`
 
@@ -4762,7 +4762,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<LlmOptimizationTokens>> for LlmOptimizationTokens
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationTokens](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokens)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmOptimizationTokens](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationtokens), [LlmOptimizationTokens](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationtokens)
 
 #### `to_wire`
 
@@ -4786,7 +4786,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<LlmRequest>> for LlmRequest
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequest)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequest), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest)
 
 #### `to_wire`
 
@@ -4810,7 +4810,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<LlmRequestInterceptOutcome>> for LlmRequestInterceptOutcome
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequestinterceptoutcome)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmrequestinterceptoutcome), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequestinterceptoutcome)
 
 #### `to_wire`
 
@@ -4834,7 +4834,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<MarkEvent>> for MarkEvent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [MarkEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-markevent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [MarkEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-markevent), [MarkEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-markevent)
 
 #### `to_wire`
 
@@ -4906,7 +4906,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<PendingMarkSpec>> for PendingMarkSpec
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-pendingmarkspec)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-pendingmarkspec), [PendingMarkSpec](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-pendingmarkspec)
 
 #### `to_wire`
 
@@ -4930,7 +4930,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ProviderNativeComponent>> for ProviderNativeComponent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ProviderNativeComponent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-providernativecomponent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ProviderNativeComponent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-providernativecomponent), [ProviderNativeComponent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-providernativecomponent)
 
 #### `to_wire`
 
@@ -5098,7 +5098,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ResponseToolCall>> for ResponseToolCall
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-responsetoolcall)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-responsetoolcall), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-responsetoolcall)
 
 #### `to_wire`
 
@@ -5122,7 +5122,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<RuntimeRegistrationIdentity>> for RuntimeRegistrationIdentity
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [RuntimeRegistrationIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-runtimeregistrationidentity)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [RuntimeRegistrationIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-runtimeregistrationidentity), [RuntimeRegistrationIdentity](/reference/api/rust-library-reference/nemo-relay-types/api/registry/struct-runtimeregistrationidentity)
 
 #### `to_wire`
 
@@ -5146,7 +5146,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ScopeEvent>> for ScopeEvent
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopeevent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopeevent), [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-scopeevent)
 
 #### `to_wire`
 
@@ -5170,7 +5170,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ScopeStackEntry>> for ScopeStackEntry
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopestackentry)
 
 #### `to_wire`
 
@@ -5194,7 +5194,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ScopeStackSnapshot>> for ScopeStackSnapshot
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeStackSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestacksnapshot)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeStackSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestacksnapshot), [ScopeStackSnapshot](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopestacksnapshot)
 
 #### `to_wire`
 
@@ -5218,7 +5218,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ToolCall>> for ToolCall
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolcall)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolCall](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolcall), [ToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolcall)
 
 #### `to_wire`
 
@@ -5242,7 +5242,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ToolChoiceFunction>> for ToolChoiceFunction
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolChoiceFunction](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoicefunction)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolChoiceFunction](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoicefunction), [ToolChoiceFunction](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolchoicefunction)
 
 #### `to_wire`
 
@@ -5266,7 +5266,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ToolChoiceFunctionName>> for ToolChoiceFunctionName
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolChoiceFunctionName](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoicefunctionname)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolChoiceFunctionName](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolchoicefunctionname), [ToolChoiceFunctionName](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolchoicefunctionname)
 
 #### `to_wire`
 
@@ -5290,7 +5290,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<ToolExecutionResult>> for ToolExecutionResult
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-types/api/tool/struct-toolexecutionresult)
 
 #### `to_wire`
 
@@ -5314,7 +5314,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<Box<Usage>> for Usage
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage), [Usage](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-usage)
 
 #### `to_wire`
 
@@ -5332,61 +5332,13 @@ fn from_wire(value: Box<Usage>) -> Result<Self>
 
 Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
-### `impl WireValue<String> for String`
-
-```rust
-impl WireValue<String> for String
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<String>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: String) -> Result<Self>
-```
-
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl WireValue<String> for Uuid`
-
-```rust
-impl WireValue<String> for Uuid
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<String>
-```
-
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: String) -> Result<Self>
-```
-
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
 ### `impl WireValue<String> for EventCategory`
 
 ```rust
 impl WireValue<String> for EventCategory
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventcategory)
 
 #### `to_wire`
 
@@ -5410,7 +5362,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 impl WireValue<String> for LlmOptimizationKind
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `to_wire`
 
@@ -5459,6 +5411,54 @@ impl WireValue<String> for PluginPhaseName
 ```
 
 Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<String>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: String) -> Result<Self>
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<String> for String`
+
+```rust
+impl WireValue<String> for String
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<String>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: String) -> Result<Self>
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
+
+### `impl WireValue<String> for Uuid`
+
+```rust
+impl WireValue<String> for Uuid
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 #### `to_wire`
 

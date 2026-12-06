@@ -17,6 +17,8 @@ pub enum Event {
 }
 ```
 
+Referenced types: [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-scopeevent), [MarkEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-markevent)
+
 Tagged union covering the two ATOF event kinds emitted by the runtime.
 
 ## Variants
@@ -27,6 +29,8 @@ Tagged union covering the two ATOF event kinds emitted by the runtime.
 Scope(ScopeEvent)
 ```
 
+Referenced types: [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-scopeevent)
+
 Scope lifecycle event.
 
 ### `Mark(MarkEvent)`
@@ -34,6 +38,8 @@ Scope lifecycle event.
 ```rust
 Mark(MarkEvent)
 ```
+
+Referenced types: [MarkEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-markevent)
 
 Point-in-time checkpoint event.
 
@@ -97,7 +103,7 @@ Return this event as canonical JSON.
 pub fn scope_category(&self) -> Option<ScopeCategory>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-scopecategory)
 
 Return the lifecycle phase for scope events.
 
@@ -125,7 +131,7 @@ Return the semantic category if present.
 pub fn category_profile(&self) -> Option<&CategoryProfile>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 Return the category-specific profile if present.
 
@@ -139,7 +145,7 @@ Return the category-specific profile if present.
 pub fn category_profile_mut(&mut self) -> Option<&mut CategoryProfile>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 Return the mutable category-specific profile if present.
 

@@ -31,7 +31,7 @@ pub enum AtofExporterError {
 }
 ```
 
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)
 
 Errors produced while configuring or operating the ATOF JSONL exporter.
 
@@ -125,6 +125,8 @@ The internal exporter state lock was poisoned.
 Runtime(FlowError)
 ```
 
+Referenced types: [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)
+
 Runtime subscriber registration failed.
 
 ## Trait Implementations
@@ -207,7 +209,7 @@ Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Er
 impl From<FlowError> for AtofExporterError
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [AtofExporterError](/reference/api/rust-library-reference/nemo-relay-observability/atof/enum-atofexportererror)
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror), [AtofExporterError](/reference/api/rust-library-reference/nemo-relay-observability/atof/enum-atofexportererror)
 
 #### `from`
 
@@ -215,4 +217,4 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(source: FlowError) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from)
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FlowError](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror)

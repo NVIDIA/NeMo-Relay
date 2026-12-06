@@ -11,13 +11,103 @@ Generated from `python/nemo_relay/__init__.pyi`.
 
 Module `nemo_relay`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
+Native re-export definitions also come from `python/nemo_relay/_native.pyi`.
+
 Python bindings for the NeMo Relay runtime.
+
+```text
+This package exposes the runtime's scope stack, lifecycle events, middleware
+registries, typed wrappers, and adaptive helpers from Python.
+
+The main entry points are:
+
+- ``nemo_relay.scope`` for creating and nesting scopes
+- ``nemo_relay.tools`` for tool lifecycle management
+- ``nemo_relay.llm`` for non-streaming and streaming LLM lifecycle management
+- ``nemo_relay.guardrails`` and ``nemo_relay.intercepts`` for global middleware
+- ``nemo_relay.event_metadata`` for global event metadata injection
+- ``nemo_relay.scope_local`` for middleware scoped to a specific ``ScopeHandle``
+- ``nemo_relay.typed`` for codec-based typed wrappers
+- ``nemo_relay.plugin`` for global plugin configuration and custom plugin registration
+- ``nemo_relay.adaptive`` for adaptive component configuration helpers
+- ``nemo_relay.observability`` for observability component configuration helpers
+- ``nemo_relay.pii_redaction`` for PII redaction component configuration helpers
+- ``nemo_relay.model_pricing`` for model pricing component configuration helpers
+- ``nemo_relay.resource_metrics`` for resource metric snapshots
+
+Top-level exports also include:
+
+- scope stack helpers such as ``get_scope_stack()``, ``create_scope_stack()``,
+  ``fork_scope_stack()``, ``use_scope_stack()``, ``fork_asyncio_context()``,
+  ``set_thread_scope_stack()``, and ``scope_stack_active()``
+- native runtime types such as ``ScopeHandle``, ``ToolHandle``, ``LLMHandle``,
+  ``LLMRequest``, ``ScopeType``, and the lifecycle event classes
+- observability helpers such as ``AtifExporter``, ``AtofExporter``,
+  and ``OpenTelemetrySubscriber``
+- JSON and callback type aliases used by middleware, typed wrappers, and
+  plugin-facing configuration helpers
+
+Example::
+
+    import asyncio
+
+    import nemo_relay
+
+    def redact_args(tool_name, args):
+        return {**args, "api_key": "***"}
+
+    def add_header(
+        name: str,
+        request: nemo_relay.LLMRequest,
+        annotated: nemo_relay.AnnotatedLLMRequest | None
+    ) -> nemo_relay.LLMRequestInterceptOutcome:
+        # The request object is immutable, however we can return a new instance with updated headers.
+        headers = request.headers.copy()
+        headers["Authorization"] = "Bearer test-token"
+        return nemo_relay.LLMRequestInterceptOutcome(
+            nemo_relay.LLMRequest(headers=headers, content=request.content), annotated
+        )
+
+    async def tool_impl(args):
+        return nemo_relay.ToolExecutionResult({"echo": args["query"]})
+
+    async def llm_impl(request):
+        content = request.content
+        if not isinstance(content, dict):
+            raise TypeError("Provider request content must be an object")
+        return {"messages": content["messages"], "ok": True}
+
+    async def main():
+        nemo_relay.guardrails.register_tool_sanitize_request("redact", 10, redact_args)
+        nemo_relay.intercepts.register_llm_request("auth", 10, False, add_header)
+
+        with nemo_relay.scope.scope("demo-agent", nemo_relay.ScopeType.Agent):
+            tool_result = await nemo_relay.tools.execute("search", {"query": "hello"}, tool_impl)
+            llm_result = await nemo_relay.llm.execute(
+                "demo-model",
+                nemo_relay.LLMRequest({}, {"messages": [{"role": "user", "content": "hi"}]}),
+                llm_impl,
+            )
+
+            print(tool_result, llm_result)
+
+    asyncio.run(main())
+```
 
 ## Classes
 
 ### `ApplicationExecutionContext(TypedDict)`
 
 Concrete invocation context with optional application-owned JSON data.
+
+```text
+Relay reserves the outer fields for its API. Application-specific fields
+belong inside ``data`` and are interpreted and validated by middleware.
+The complete context is limited to 16 KiB and 64 object/array levels.
+Supplying context does not establish authorization.
+```
 
 ### `DataSchema(TypedDict)`
 
@@ -35,31 +125,2524 @@ Optional application data for the execution intercepts of one LLM call.
 
 Immutable UUID and canonical type of one visible scope.
 
-#### Methods
+#### Attributes
 
 ##### `scope_id`
 
 ```python
-def scope_id() -> str
+scope_id: str
 ```
+
+Read-only property.
 
 ##### `scope_type`
 
 ```python
-def scope_type() -> ScopeType
+scope_type: ScopeType
 ```
+
+Read-only property.
 
 ### `ScopeStackSnapshot`
 
 Detached root-to-top scope identities.
 
-#### Methods
+#### Attributes
 
 ##### `scopes`
 
 ```python
-def scopes() -> list[ScopeStackEntry]
+scopes: list[ScopeStackEntry]
 ```
+
+Read-only property.
+
+### `AnnotatedLLMRequest`
+
+Structured view of an LLM request produced by a codec.
+
+```text
+Summary:
+    Provider-neutral request view for annotated LLM middleware.
+
+Description:
+    Codecs decode provider-specific request bodies into this normalized
+    shape so request intercepts can operate on messages, model name,
+    parameters, tools, and extra provider fields.
+```
+
+#### Attributes
+
+##### `messages`
+
+```python
+messages: list[_JsonObject]
+```
+
+Read/write property.
+
+Return normalized message objects.
+
+##### `instructions`
+
+```python
+instructions: Optional[_MessageContent]
+```
+
+Read/write property.
+
+Return provider-level instructions, if present.
+
+##### `model`
+
+```python
+model: Optional[str]
+```
+
+Read/write property.
+
+Return the normalized model name, if present.
+
+##### `params`
+
+```python
+params: Optional[_JsonObject]
+```
+
+Read/write property.
+
+Return provider parameters, if present.
+
+##### `tools`
+
+```python
+tools: Optional[list[_JsonObject]]
+```
+
+Read/write property.
+
+Return normalized tool declarations, if present.
+
+##### `tool_choice`
+
+```python
+tool_choice: Optional[str | _JsonObject]
+```
+
+Read/write property.
+
+Return the normalized tool-choice directive, if present.
+
+##### `store`
+
+```python
+store: Optional[bool]
+```
+
+Read/write property.
+
+Return the response storage setting, if present.
+
+##### `previous_response_id`
+
+```python
+previous_response_id: Optional[str]
+```
+
+Read/write property.
+
+Return the previous response identifier, if present.
+
+##### `truncation`
+
+```python
+truncation: _JsonValue
+```
+
+Read/write property.
+
+Return the truncation setting, or None.
+
+##### `reasoning`
+
+```python
+reasoning: _JsonValue
+```
+
+Read/write property.
+
+Return reasoning settings, or None.
+
+##### `include`
+
+```python
+include: _JsonValue
+```
+
+Read/write property.
+
+Return requested additional response fields, or None.
+
+##### `user`
+
+```python
+user: Optional[str]
+```
+
+Read/write property.
+
+Return the user identifier, if present.
+
+##### `metadata`
+
+```python
+metadata: _JsonValue
+```
+
+Read/write property.
+
+Return request metadata, or None.
+
+##### `service_tier`
+
+```python
+service_tier: Optional[str]
+```
+
+Read/write property.
+
+Return the service tier, if present.
+
+##### `parallel_tool_calls`
+
+```python
+parallel_tool_calls: Optional[bool]
+```
+
+Read/write property.
+
+Return the parallel tool call setting, if present.
+
+##### `max_output_tokens`
+
+```python
+max_output_tokens: Optional[int]
+```
+
+Read/write property.
+
+Return the maximum output token count, if present.
+
+##### `max_tool_calls`
+
+```python
+max_tool_calls: Optional[int]
+```
+
+Read/write property.
+
+Return the maximum tool call count, if present.
+
+##### `top_logprobs`
+
+```python
+top_logprobs: Optional[int]
+```
+
+Read/write property.
+
+Return the requested top log probability count, if present.
+
+##### `stream`
+
+```python
+stream: Optional[bool]
+```
+
+Read/write property.
+
+Return the streaming setting, if present.
+
+##### `api_specific`
+
+```python
+api_specific: Optional[_JsonObject]
+```
+
+Read/write property.
+
+Return tagged provider-specific request fields, if present.
+
+##### `extra`
+
+```python
+extra: _JsonObject
+```
+
+Read/write property.
+
+Return unknown future top-level request fields.
+
+#### Methods
+
+##### `AnnotatedLLMRequest`
+
+```python
+def AnnotatedLLMRequest(messages: Sequence[Mapping[str, _JsonValue]], *, instructions: Optional[_MessageContent] = None, model: Optional[str] = None, params: Optional[Mapping[str, _JsonValue]] = None, tools: Optional[Sequence[Mapping[str, _JsonValue]]] = None, tool_choice: Optional[str | Mapping[str, _JsonValue]] = None, api_specific: Optional[Mapping[str, _JsonValue]] = None, extra: Optional[Mapping[str, _JsonValue]] = None) -> None
+```
+
+Create an instance.
+
+##### `last_message`
+
+```python
+def last_message() -> MessageView | None
+```
+
+Snapshot exactly the final supplied request item, or None for empty history.
+
+##### `message`
+
+```python
+def message(index: int) -> MessageView
+```
+
+Snapshot a history item by Python index; raise IndexError if out of bounds.
+
+##### `instructions_view`
+
+```python
+def instructions_view() -> MessageView | None
+```
+
+Snapshot top-level instructions without searching history.
+
+##### `system_prompt`
+
+```python
+def system_prompt() -> Optional[str]
+```
+
+Join text/refusals from instructions or the first system/developer item with newlines.
+
+##### `last_user_message`
+
+```python
+def last_user_message() -> Optional[str]
+```
+
+Join text/refusals from the last user item; do not skip textless items.
+
+##### `has_tool_calls`
+
+```python
+def has_tool_calls() -> bool
+```
+
+Return whether the normalized request includes tool declarations.
+
+### `AnnotatedLLMResponse`
+
+Structured view of an LLM response produced by a response codec.
+
+```text
+Summary:
+    Provider-neutral response view for LLM end-event annotations.
+
+Description:
+    Response codecs decode provider responses into this normalized shape so
+    subscribers can inspect model, text, tool-call, usage, and
+    provider-specific fields consistently.
+```
+
+#### Attributes
+
+##### `reasoning_parts`
+
+```python
+reasoning_parts: list[dict[str, str]]
+```
+
+Read-only property.
+
+##### `id`
+
+```python
+id: Optional[str]
+```
+
+Read-only property.
+
+Return the provider response identifier, if present.
+
+##### `model`
+
+```python
+model: Optional[str]
+```
+
+Read-only property.
+
+Return the provider model name, if present.
+
+##### `message`
+
+```python
+message: Optional[_Json]
+```
+
+Read-only property.
+
+Return the normalized primary message payload, if present.
+
+##### `tool_calls`
+
+```python
+tool_calls: Optional[list[_JsonObject]]
+```
+
+Read-only property.
+
+Return normalized tool-call payloads, if present.
+
+##### `finish_reason`
+
+```python
+finish_reason: Optional[str]
+```
+
+Read-only property.
+
+Return the provider finish reason, if present.
+
+##### `usage`
+
+```python
+usage: Optional[_JsonObject]
+```
+
+Read-only property.
+
+Return normalized usage accounting, if present.
+
+##### `optimization_summary`
+
+```python
+optimization_summary: Optional[_JsonObject]
+```
+
+Read-only property.
+
+Return Relay's close-time optimization accounting, if present.
+
+##### `api_specific`
+
+```python
+api_specific: Optional[_JsonObject]
+```
+
+Read-only property.
+
+Return provider-specific response fields, if present.
+
+##### `extra`
+
+```python
+extra: _JsonObject
+```
+
+Read-only property.
+
+Return additional normalized response fields.
+
+#### Methods
+
+##### `AnnotatedLLMResponse`
+
+```python
+def AnnotatedLLMResponse(id: Optional[str] = None, model: Optional[str] = None, message: Optional[_JsonValue] = None, tool_calls: Optional[Sequence[Mapping[str, _JsonValue]]] = None, finish_reason: Optional[str | Mapping[str, _JsonValue]] = None, usage: Optional[Mapping[str, _JsonValue]] = None, api_specific: Optional[Mapping[str, _JsonValue]] = None, extra: Optional[Mapping[str, _JsonValue]] = None, reasoning_parts: Optional[Sequence[Mapping[str, str]]] = None) -> None
+```
+
+Create an instance.
+
+##### `output`
+
+```python
+def output() -> MessageView
+```
+
+Snapshot current message and separate tool calls, including textless output.
+
+##### `response_text`
+
+```python
+def response_text() -> Optional[str]
+```
+
+Join output text/refusals with newlines, excluding tool payloads.
+
+##### `has_tool_calls`
+
+```python
+def has_tool_calls() -> bool
+```
+
+Return whether the response contains tool-call payloads.
+
+### `AtifExporter`
+
+ATIF trajectory exporter that collects events and exports trajectories.
+
+```text
+Summary:
+    Subscriber implementation that accumulates lifecycle events.
+
+Description:
+    Register the exporter under a subscriber name, run application code, and
+    export the collected event set as an ATIF trajectory dictionary or JSON
+    string.
+```
+
+#### Methods
+
+##### `AtifExporter`
+
+```python
+def AtifExporter(session_id: str, agent_name: str, agent_version: str, *, model_name: Optional[str] = None, tool_definitions: Optional[list[_JsonObject]] = None, extra: Optional[_Json] = None) -> None
+```
+
+Create an instance.
+
+##### `register`
+
+```python
+def register(name: str) -> None
+```
+
+Register this exporter as a global event subscriber.
+
+##### `deregister`
+
+```python
+def deregister(name: str) -> bool
+```
+
+Deregister this exporter and return whether a subscriber was removed.
+
+##### `export`
+
+```python
+def export() -> _JsonObject
+```
+
+Return collected events as an ATIF trajectory object.
+
+##### `export_json`
+
+```python
+def export_json() -> str
+```
+
+Return collected events as an ATIF trajectory JSON string.
+
+##### `clear`
+
+```python
+def clear() -> None
+```
+
+Clear collected events without changing subscriber registration.
+
+### `AtofExporter`
+
+Single-sink exporter that writes or streams raw ATOF events.
+
+#### Attributes
+
+##### `path`
+
+```python
+path: str | None
+```
+
+Read-only property.
+
+Return the JSONL output path, or `None` for a stream sink.
+
+#### Methods
+
+##### `AtofExporter`
+
+```python
+def AtofExporter(config: AtofExporterConfig) -> None
+```
+
+Create an instance.
+
+##### `register`
+
+```python
+def register(name: str) -> None
+```
+
+Register the exporter under `name`.
+
+##### `deregister`
+
+```python
+def deregister(name: str) -> bool
+```
+
+Deregister `name` and return whether it existed.
+
+##### `force_flush`
+
+```python
+def force_flush() -> None
+```
+
+Flush the exporter.
+
+```text
+Outside subscriber and middleware callbacks, wait for queued
+subscriber delivery, then flush the file sink or ask the stream sink
+to drain up to its timeout. A stream timeout is logged and does not by
+itself return an error.
+```
+
+##### `shutdown`
+
+```python
+def shutdown() -> None
+```
+
+Flush the exporter and shut it down.
+
+```text
+Outside subscriber and middleware callbacks, wait for queued
+subscriber delivery, then flush the file sink or ask the stream sink
+to drain and close up to its timeout. A stream timeout is logged and
+does not by itself return an error.
+```
+
+##### `runtime_diagnostics`
+
+```python
+def runtime_diagnostics() -> ExporterRuntimeDiagnostics
+```
+
+Return delivery diagnostics recorded by a stream sink.
+
+### `AtofExporterConfig`
+
+One tagged sink configuration for the manual ATOF exporter.
+
+#### Methods
+
+##### `AtofExporterConfig`
+
+```python
+def AtofExporterConfig() -> None
+```
+
+Create an instance.
+
+### `AtofExporterMode`
+
+File write mode for `AtofExporter`.
+
+### `AtofStreamSinkConfig`
+
+One stream sink for raw ATOF events.
+
+#### Methods
+
+##### `AtofStreamSinkConfig`
+
+```python
+def AtofStreamSinkConfig(url: str, *, transport: str = 'http_post', headers: dict[str, str] | None = None, header_env: dict[str, str] | None = None, timeout_millis: int = 3000, field_name_policy: str = 'preserve', allow_insecure: bool = False) -> None
+```
+
+Create an instance.
+
+### `ExecutionOptions`
+
+Choose which stages run for one call. All stages run by default.
+
+#### Attributes
+
+##### `conditional_execution`
+
+```python
+conditional_execution: bool
+```
+
+Read-only property.
+
+##### `request_intercepts`
+
+```python
+request_intercepts: bool
+```
+
+Read-only property.
+
+##### `execution_intercepts`
+
+```python
+execution_intercepts: bool
+```
+
+Read-only property.
+
+#### Methods
+
+##### `ExecutionOptions`
+
+```python
+def ExecutionOptions(*, conditional_execution: bool = True, request_intercepts: bool = True, execution_intercepts: bool = True) -> None
+```
+
+Create an instance.
+
+### `ExporterRuntimeDiagnostic`
+
+One runtime diagnostic recorded by an exporter or subscriber.
+
+#### Attributes
+
+##### `code`
+
+```python
+code: str
+```
+
+Read-only property.
+
+##### `message`
+
+```python
+message: str
+```
+
+Read-only property.
+
+##### `count`
+
+```python
+count: int
+```
+
+Read-only property.
+
+### `ExporterRuntimeDiagnostics`
+
+Snapshot of runtime diagnostics from an exporter or subscriber.
+
+#### Attributes
+
+##### `entries`
+
+```python
+entries: list[ExporterRuntimeDiagnostic]
+```
+
+Read-only property.
+
+#### Methods
+
+##### `get`
+
+```python
+def get(code: str) -> ExporterRuntimeDiagnostic | None
+```
+
+### `LLMAttributes`
+
+Bitflags describing LLM call properties.
+
+```text
+Summary:
+    Compact flag container attached to LLM handles and LLM events.
+
+Description:
+    ``LLMAttributes`` records semantic properties of an LLM call. Values can
+    be created from raw integer bitmasks and combined with bit operators.
+
+Flag constants:
+    ``STATEFUL`` indicates that the LLM call uses stateful context.
+    ``STREAMING`` indicates that the LLM call returns a stream.
+```
+
+#### Attributes
+
+##### `is_stateful`
+
+```python
+is_stateful: bool
+```
+
+Read-only property.
+
+Return whether the `STATEFUL` flag is set.
+
+##### `is_streaming`
+
+```python
+is_streaming: bool
+```
+
+Read-only property.
+
+Return whether the `STREAMING` flag is set.
+
+##### `value`
+
+```python
+value: int
+```
+
+Read-only property.
+
+Return the raw integer bitmask.
+
+#### Methods
+
+##### `LLMAttributes`
+
+```python
+def LLMAttributes(value: int = 0) -> None
+```
+
+Create an instance.
+
+### `LLMHandle`
+
+An active LLM call.
+
+```text
+Summary:
+    Native handle returned by manual LLM-call start APIs.
+
+Description:
+    Pass this handle to ``llm_call_end`` or wrapper APIs to close the LLM
+    lifecycle span and emit the corresponding end event.
+```
+
+#### Attributes
+
+##### `uuid`
+
+```python
+uuid: str
+```
+
+Read-only property.
+
+Return the globally unique LLM-call identifier.
+
+##### `name`
+
+```python
+name: str
+```
+
+Read-only property.
+
+Return the LLM provider or logical call name.
+
+##### `attributes`
+
+```python
+attributes: LLMAttributes
+```
+
+Read-only property.
+
+Return the LLM attribute bitmask.
+
+##### `parent_uuid`
+
+```python
+parent_uuid: Optional[str]
+```
+
+Read-only property.
+
+Return the parent scope UUID, if any.
+
+##### `data`
+
+```python
+data: Optional[_Json]
+```
+
+Read-only property.
+
+Return application data captured on the LLM call, if any.
+
+##### `metadata`
+
+```python
+metadata: Optional[_Json]
+```
+
+Read-only property.
+
+Return metadata captured on the LLM call, if any.
+
+### `LLMRequest`
+
+An LLM request carrying headers and a content payload.
+
+```text
+Summary:
+    Provider request object passed through LLM middleware.
+
+Description:
+    ``headers`` stores provider or transport metadata. ``content`` stores
+    a JSON-compatible request body: an object, array, string, number,
+    boolean, or null. Request intercepts and codecs consume this object
+    to normalize, rewrite, and execute LLM calls. Provider codecs validate
+    their own payload shapes and required fields.
+```
+
+#### Attributes
+
+##### `headers`
+
+```python
+headers: _JsonObject
+```
+
+Read-only property.
+
+Return the request headers as a JSON object.
+
+##### `content`
+
+```python
+content: _Json
+```
+
+Read-only property.
+
+Return the request content as a JSON-compatible value.
+
+#### Methods
+
+##### `LLMRequest`
+
+```python
+def LLMRequest(headers: Mapping[str, _JsonValue], content: _Json) -> None
+```
+
+Create an instance.
+
+### `LLMRequestInterceptOutcome`
+
+Canonical result returned by an LLM request intercept.
+
+#### Attributes
+
+##### `request`
+
+```python
+request: LLMRequest
+```
+
+Read-only property.
+
+##### `annotated_request`
+
+```python
+annotated_request: Optional[AnnotatedLLMRequest]
+```
+
+Read-only property.
+
+##### `pending_marks`
+
+```python
+pending_marks: list[PendingMarkSpec]
+```
+
+Read-only property.
+
+##### `optimization_contributions`
+
+```python
+optimization_contributions: list[_JsonObject]
+```
+
+Read-only property.
+
+Return ordered plugin-neutral optimization contribution objects.
+
+#### Methods
+
+##### `LLMRequestInterceptOutcome`
+
+```python
+def LLMRequestInterceptOutcome(request: LLMRequest, annotated_request: Optional[AnnotatedLLMRequest] = ..., pending_marks: list[PendingMarkSpec] = ..., optimization_contributions: Optional[Sequence[Mapping[str, _JsonValue]]] = ...) -> None
+```
+
+Create an instance.
+
+### `LlmCodecIdentity`
+
+Structured identity of the active managed LLM codec.
+
+#### Attributes
+
+##### `kind`
+
+```python
+kind: Literal['none', 'builtin', 'runtime', 'opaque']
+```
+
+Read-only property.
+
+##### `id`
+
+```python
+id: str | None
+```
+
+Read-only property.
+
+### `LlmExecutionContext`
+
+Codec access and application data for one managed LLM call.
+
+#### Attributes
+
+##### `request_codec`
+
+```python
+request_codec: LlmRequestContext
+```
+
+Read-only property.
+
+##### `response_codec`
+
+```python
+response_codec: LlmResponseContext | None
+```
+
+Read-only property.
+
+##### `execution_context`
+
+```python
+execution_context: _LlmApplicationExecutionContext | None
+```
+
+Read-only property.
+
+### `LlmSanitizeRequestCodec`
+
+#### Methods
+
+##### `decode`
+
+```python
+def decode(request: LLMRequest) -> AnnotatedLLMRequest
+```
+
+##### `encode`
+
+```python
+def encode(annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest
+```
+
+### `LlmSanitizeRequestContext`
+
+Request codec context shared by sanitizer and execution callbacks.
+
+#### Attributes
+
+##### `codec`
+
+```python
+codec: LlmCodecIdentity
+```
+
+Read-only property.
+
+#### Methods
+
+##### `resolve_codec`
+
+```python
+def resolve_codec() -> LlmSanitizeRequestCodec | None
+```
+
+### `LlmSanitizeResponseCodec`
+
+#### Methods
+
+##### `decode_response`
+
+```python
+def decode_response(response: _Json) -> AnnotatedLLMResponse
+```
+
+### `LlmSanitizeResponseContext`
+
+Response codec context shared by sanitizer and execution callbacks.
+
+#### Attributes
+
+##### `codec`
+
+```python
+codec: LlmCodecIdentity
+```
+
+Read-only property.
+
+#### Methods
+
+##### `resolve_codec`
+
+```python
+def resolve_codec() -> LlmSanitizeResponseCodec | None
+```
+
+### `LogSeverity`
+
+Typed severity attached to marks exported as OpenTelemetry logs.
+
+### `MarkEvent`
+
+ATOF point-in-time mark event emitted to subscribers.
+
+```text
+Summary:
+    Event emitted for standalone marks and guardrail rejections.
+
+Description:
+    Mark events record a named point in time under the current scope
+    hierarchy. They do not have a start/end lifecycle pair.
+```
+
+#### Attributes
+
+##### `kind`
+
+```python
+kind: Literal['mark']
+```
+
+Read-only property.
+
+Return the discriminant value `"mark"`.
+
+##### `atof_version`
+
+```python
+atof_version: str
+```
+
+Read-only property.
+
+Return the ATOF schema version used for this event.
+
+##### `parent_uuid`
+
+```python
+parent_uuid: Optional[str]
+```
+
+Read-only property.
+
+Return the parent event UUID, if present.
+
+##### `uuid`
+
+```python
+uuid: str
+```
+
+Read-only property.
+
+Return the event UUID.
+
+##### `timestamp`
+
+```python
+timestamp: str
+```
+
+Read-only property.
+
+Return the event timestamp as an RFC 3339 string.
+
+##### `name`
+
+```python
+name: str
+```
+
+Read-only property.
+
+Return the mark event name.
+
+##### `data`
+
+```python
+data: Optional[_Json]
+```
+
+Read-only property.
+
+Return application data attached to the event, if any.
+
+##### `metadata`
+
+```python
+metadata: Optional[_Json]
+```
+
+Read-only property.
+
+Return metadata attached to the event, if any.
+
+##### `severity`
+
+```python
+severity: Optional[LogSeverity]
+```
+
+Read-only property.
+
+Return the typed log severity, if one is present.
+
+##### `category`
+
+```python
+category: Optional[str]
+```
+
+Read-only property.
+
+Return the semantic mark category, if present.
+
+##### `category_profile`
+
+```python
+category_profile: Optional[_JsonObject]
+```
+
+Read-only property.
+
+Return category-specific profile data, if any.
+
+##### `data_schema`
+
+```python
+data_schema: Optional[_DataSchema]
+```
+
+Read-only property.
+
+Return a schema descriptor for `data`, if one is present.
+
+#### Methods
+
+##### `to_dict`
+
+```python
+def to_dict() -> _JsonObject
+```
+
+Return this event as the canonical subscriber JSON dictionary.
+
+##### `to_json`
+
+```python
+def to_json() -> str
+```
+
+Return this event as canonical subscriber JSON.
+
+### `MetricKind`
+
+OpenTelemetry instrument kind recorded by a metric measurement.
+
+### `MetricMeasurement`
+
+One typed recording operation emitted by `scope.metric`.
+
+#### Attributes
+
+##### `name`
+
+```python
+name: str
+```
+
+Read-only property.
+
+##### `kind`
+
+```python
+kind: MetricKind
+```
+
+Read-only property.
+
+##### `value_type`
+
+```python
+value_type: MetricValueType
+```
+
+Read-only property.
+
+##### `value`
+
+```python
+value: int | float
+```
+
+Read-only property.
+
+##### `unit`
+
+```python
+unit: str | None
+```
+
+Read-only property.
+
+##### `description`
+
+```python
+description: str | None
+```
+
+Read-only property.
+
+##### `attributes`
+
+```python
+attributes: _JsonObject | None
+```
+
+Read-only property.
+
+##### `boundaries`
+
+```python
+boundaries: list[float] | None
+```
+
+Read-only property.
+
+#### Methods
+
+##### `MetricMeasurement`
+
+```python
+def MetricMeasurement(name: str, kind: MetricKind, value_type: MetricValueType, value: int | float, unit: str | None = ..., description: str | None = ..., attributes: Mapping[str, _JsonValue] | None = ..., boundaries: Sequence[float] | None = ...) -> None
+```
+
+Create an instance.
+
+### `MetricTemporality`
+
+Preferred aggregation temporality for OTLP metric export.
+
+### `MetricValueType`
+
+Explicit numeric representation used by a metric measurement.
+
+### `OpenTelemetryConfig`
+
+Mutable configuration for `OpenTelemetrySubscriber`.
+
+```text
+Summary:
+    Native OpenTelemetry exporter configuration object.
+
+Description:
+    Configure transport, endpoint, service identity, exporter timeout,
+    headers, and resource attributes before constructing a subscriber.
+```
+
+#### Attributes
+
+##### `headers`
+
+```python
+headers: dict[str, str]
+```
+
+Read/write property.
+
+Return additional exporter headers.
+
+##### `header_env`
+
+```python
+header_env: dict[str, str]
+```
+
+Read/write property.
+
+Return header names mapped to environment variable names.
+
+##### `resource_attributes`
+
+```python
+resource_attributes: dict[str, str]
+```
+
+Read/write property.
+
+Return additional OpenTelemetry resource attributes.
+
+##### `attribute_mappings`
+
+```python
+attribute_mappings: list[dict[str, str]]
+```
+
+Read/write property.
+
+Return configured full/OpenInference attribute aliases.
+
+#### Methods
+
+##### `OpenTelemetryConfig`
+
+```python
+def OpenTelemetryConfig(otel_type: Literal['full', 'gen_ai', 'openinference'], endpoint: str) -> None
+```
+
+Create an instance.
+
+##### `set_header`
+
+```python
+def set_header(key: str, value: str) -> None
+```
+
+Set one exporter header key/value pair.
+
+##### `set_header_from_env`
+
+```python
+def set_header_from_env(key: str, variable: str) -> None
+```
+
+Map one exporter header to an environment variable.
+
+##### `set_resource_attribute`
+
+```python
+def set_resource_attribute(key: str, value: str) -> None
+```
+
+Set one OpenTelemetry resource attribute key/value pair.
+
+### `OpenTelemetryFileSinkConfig`
+
+Configuration for a subscriber that writes OTLP to a local file.
+
+```text
+Description:
+    Carries no endpoint, transport, headers, or timeout: a file
+    destination has no use for them. ``json_lines`` is the OpenTelemetry
+    file-exporter specification's serialization; ``proto`` writes each
+    record length-delimited.
+```
+
+#### Attributes
+
+##### `attribute_mappings`
+
+```python
+attribute_mappings: list[dict[str, str]]
+```
+
+Read/write property.
+
+Return configured full/OpenInference attribute aliases.
+
+#### Methods
+
+##### `OpenTelemetryFileSinkConfig`
+
+```python
+def OpenTelemetryFileSinkConfig(otel_type: Literal['full', 'gen_ai', 'openinference'], output_directory: str, filename: Optional[str] = None, format: Literal['json_lines', 'proto'] = 'json_lines', mode: Literal['append', 'overwrite'] = 'overwrite') -> None
+```
+
+Create an instance.
+
+##### `set_resource_attribute`
+
+```python
+def set_resource_attribute(key: str, value: str) -> None
+```
+
+Add an OpenTelemetry resource attribute.
+
+### `OpenTelemetryLogConfig`
+
+Mutable configuration for `OpenTelemetryLogSubscriber`.
+
+#### Attributes
+
+##### `headers`
+
+```python
+headers: dict[str, str]
+```
+
+Read/write property.
+
+##### `header_env`
+
+```python
+header_env: dict[str, str]
+```
+
+Read/write property.
+
+##### `resource_attributes`
+
+```python
+resource_attributes: dict[str, str]
+```
+
+Read/write property.
+
+#### Methods
+
+##### `OpenTelemetryLogConfig`
+
+```python
+def OpenTelemetryLogConfig(endpoint: str) -> None
+```
+
+Create an instance.
+
+##### `set_header`
+
+```python
+def set_header(key: str, value: str) -> None
+```
+
+##### `set_header_from_env`
+
+```python
+def set_header_from_env(key: str, variable: str) -> None
+```
+
+##### `set_resource_attribute`
+
+```python
+def set_resource_attribute(key: str, value: str) -> None
+```
+
+### `OpenTelemetryLogSubscriber`
+
+Subscriber that exports severity-tagged marks through OTLP logs.
+
+#### Methods
+
+##### `OpenTelemetryLogSubscriber`
+
+```python
+def OpenTelemetryLogSubscriber(config: OpenTelemetryLogConfig) -> None
+```
+
+Create an instance.
+
+##### `register`
+
+```python
+def register(name: str) -> None
+```
+
+##### `deregister`
+
+```python
+def deregister(name: str) -> bool
+```
+
+##### `force_flush`
+
+```python
+def force_flush() -> None
+```
+
+##### `shutdown`
+
+```python
+def shutdown() -> None
+```
+
+##### `runtime_diagnostics`
+
+```python
+def runtime_diagnostics() -> ExporterRuntimeDiagnostics
+```
+
+### `OpenTelemetryMetricConfig`
+
+Mutable configuration for `OpenTelemetryMetricSubscriber`.
+
+#### Attributes
+
+##### `headers`
+
+```python
+headers: dict[str, str]
+```
+
+Read/write property.
+
+##### `header_env`
+
+```python
+header_env: dict[str, str]
+```
+
+Read/write property.
+
+##### `resource_attributes`
+
+```python
+resource_attributes: dict[str, str]
+```
+
+Read/write property.
+
+#### Methods
+
+##### `OpenTelemetryMetricConfig`
+
+```python
+def OpenTelemetryMetricConfig(endpoint: str) -> None
+```
+
+Create an instance.
+
+##### `set_header`
+
+```python
+def set_header(key: str, value: str) -> None
+```
+
+##### `set_header_from_env`
+
+```python
+def set_header_from_env(key: str, variable: str) -> None
+```
+
+##### `set_resource_attribute`
+
+```python
+def set_resource_attribute(key: str, value: str) -> None
+```
+
+### `OpenTelemetryMetricSubscriber`
+
+Subscriber that records metric marks and exports them through OTLP metrics.
+
+#### Methods
+
+##### `OpenTelemetryMetricSubscriber`
+
+```python
+def OpenTelemetryMetricSubscriber(config: OpenTelemetryMetricConfig) -> None
+```
+
+Create an instance.
+
+##### `register`
+
+```python
+def register(name: str) -> None
+```
+
+##### `deregister`
+
+```python
+def deregister(name: str) -> bool
+```
+
+##### `force_flush`
+
+```python
+def force_flush() -> None
+```
+
+##### `shutdown`
+
+```python
+def shutdown() -> None
+```
+
+##### `runtime_diagnostics`
+
+```python
+def runtime_diagnostics() -> ExporterRuntimeDiagnostics
+```
+
+### `OpenTelemetrySubscriber`
+
+OpenTelemetry-backed NeMo Relay event subscriber.
+
+```text
+Summary:
+    Native subscriber that exports lifecycle events as OpenTelemetry spans.
+
+Description:
+    Register the subscriber under a name to receive runtime events. Flush or
+    shut it down before process exit when deterministic export is required.
+```
+
+#### Methods
+
+##### `OpenTelemetrySubscriber`
+
+```python
+def OpenTelemetrySubscriber(config: OpenTelemetryConfig | OpenTelemetryFileSinkConfig) -> None
+```
+
+Create an instance.
+
+##### `register`
+
+```python
+def register(name: str) -> None
+```
+
+Register the subscriber under `name`.
+
+##### `deregister`
+
+```python
+def deregister(name: str) -> bool
+```
+
+Deregister `name` and return whether it existed.
+
+##### `force_flush`
+
+```python
+def force_flush() -> None
+```
+
+Flush pending telemetry through the configured exporter.
+
+##### `shutdown`
+
+```python
+def shutdown() -> None
+```
+
+Shut down native OpenTelemetry resources.
+
+##### `runtime_diagnostics`
+
+```python
+def runtime_diagnostics() -> ExporterRuntimeDiagnostics
+```
+
+Return a bounded snapshot of exporter and event-processing diagnostics.
+
+### `OpenTelemetryTlsConfig`
+
+Paths to PEM certificate and private key files for one OTLP endpoint.
+
+#### Methods
+
+##### `OpenTelemetryTlsConfig`
+
+```python
+def OpenTelemetryTlsConfig(certificate: str | None = None, client_certificate: str | None = None, private_key: str | None = None) -> None
+```
+
+Create an instance.
+
+### `PendingMarkSpec`
+
+A runtime-owned mark specification returned by lifecycle middleware.
+
+#### Attributes
+
+##### `name`
+
+```python
+name: str
+```
+
+Read-only property.
+
+##### `category`
+
+```python
+category: Optional[str]
+```
+
+Read-only property.
+
+##### `category_profile`
+
+```python
+category_profile: Optional[_Json]
+```
+
+Read-only property.
+
+##### `data`
+
+```python
+data: Optional[_Json]
+```
+
+Read-only property.
+
+##### `data_schema`
+
+```python
+data_schema: Optional[_DataSchema]
+```
+
+Read-only property.
+
+##### `metadata`
+
+```python
+metadata: Optional[_Json]
+```
+
+Read-only property.
+
+##### `severity`
+
+```python
+severity: Optional[LogSeverity]
+```
+
+Read-only property.
+
+#### Methods
+
+##### `PendingMarkSpec`
+
+```python
+def PendingMarkSpec(name: str, category: Optional[str] = ..., category_profile: Optional[_Json] = ..., data: Optional[_Json] = ..., metadata: Optional[_Json] = ..., data_schema: Optional[_DataSchema] = ..., severity: Optional[LogSeverity] = ...) -> None
+```
+
+Create an instance.
+
+### `PropagationContext`
+
+Transport-neutral Relay causal context.
+
+#### Attributes
+
+##### `version`
+
+```python
+version: int
+```
+
+Read-only property.
+
+##### `root_uuid`
+
+```python
+root_uuid: str | None
+```
+
+Read-only property.
+
+##### `parent_uuid`
+
+```python
+parent_uuid: str
+```
+
+Read-only property.
+
+##### `traceparent`
+
+```python
+traceparent: str | None
+```
+
+Read-only property.
+
+##### `tracestate`
+
+```python
+tracestate: str | None
+```
+
+Read-only property.
+
+#### Methods
+
+##### `PropagationContext`
+
+```python
+def PropagationContext(parent_uuid: str, root_uuid: str | None = None, version: int = 1, traceparent: str | None = None, tracestate: str | None = None) -> None
+```
+
+Create an instance.
+
+##### `to_json`
+
+```python
+def to_json() -> str
+```
+
+Serialize this context to the Relay JSON wire format.
+
+##### `to_traceparent`
+
+```python
+def to_traceparent() -> str
+```
+
+Convert this context to a W3C traceparent value.
+
+##### `from_json`
+
+```python
+def from_json(value: str) -> PropagationContext
+```
+
+Deserialize and validate a Relay JSON wire context.
+
+### `ScopeAttributes`
+
+Bitflags describing scope properties.
+
+```text
+Summary:
+    Compact flag container attached to scope handles and scope events.
+
+Description:
+    ``ScopeAttributes`` values can be created from a raw integer bitmask and
+    combined with ``|`` or intersected with ``&``. The native runtime uses
+    these flags to record semantic execution properties on scopes.
+
+Flag constants:
+    ``PARALLEL`` indicates child work may execute in parallel.
+    ``RELOCATABLE`` indicates work may move to another execution context.
+
+Exceptional flow:
+    Construction or bit operations may raise native type errors when values
+    cannot be converted to the expected bitmask representation.
+```
+
+#### Attributes
+
+##### `is_parallel`
+
+```python
+is_parallel: bool
+```
+
+Read-only property.
+
+Return whether the `PARALLEL` flag is set.
+
+##### `is_relocatable`
+
+```python
+is_relocatable: bool
+```
+
+Read-only property.
+
+Return whether the `RELOCATABLE` flag is set.
+
+##### `value`
+
+```python
+value: int
+```
+
+Read-only property.
+
+Return the raw integer bitmask.
+
+#### Methods
+
+##### `ScopeAttributes`
+
+```python
+def ScopeAttributes(value: int = 0) -> None
+```
+
+Create an instance.
+
+### `ScopeEvent`
+
+ATOF scope lifecycle event emitted to subscribers.
+
+```text
+Summary:
+    Event emitted when a scope, tool call, or LLM call starts or ends.
+
+Description:
+    Scope events contain hierarchy identifiers, semantic category data,
+    user payloads, metadata, and optional normalized LLM request/response
+    annotations.
+```
+
+#### Attributes
+
+##### `kind`
+
+```python
+kind: Literal['scope']
+```
+
+Read-only property.
+
+Return the discriminant value `"scope"`.
+
+##### `scope_category`
+
+```python
+scope_category: Literal['start', 'end']
+```
+
+Read-only property.
+
+Return whether this is a start or end lifecycle event.
+
+##### `atof_version`
+
+```python
+atof_version: str
+```
+
+Read-only property.
+
+Return the ATOF schema version used for this event.
+
+##### `parent_uuid`
+
+```python
+parent_uuid: Optional[str]
+```
+
+Read-only property.
+
+Return the parent event UUID, if present.
+
+##### `uuid`
+
+```python
+uuid: str
+```
+
+Read-only property.
+
+Return the event UUID.
+
+##### `timestamp`
+
+```python
+timestamp: str
+```
+
+Read-only property.
+
+Return the event timestamp as an RFC 3339 string.
+
+##### `name`
+
+```python
+name: str
+```
+
+Read-only property.
+
+Return the event or scope name.
+
+##### `data`
+
+```python
+data: Optional[_Json]
+```
+
+Read-only property.
+
+Return application data attached to the event, if any.
+
+##### `metadata`
+
+```python
+metadata: Optional[_Json]
+```
+
+Read-only property.
+
+Return metadata attached to the event, if any.
+
+##### `attributes`
+
+```python
+attributes: list[str]
+```
+
+Read-only property.
+
+Return stringified semantic attributes attached to the event.
+
+##### `category`
+
+```python
+category: str
+```
+
+Read-only property.
+
+Return the semantic event category.
+
+##### `category_profile`
+
+```python
+category_profile: Optional[_JsonObject]
+```
+
+Read-only property.
+
+Return category-specific profile data, if any.
+
+##### `data_schema`
+
+```python
+data_schema: Optional[_DataSchema]
+```
+
+Read-only property.
+
+Return a schema descriptor for `data`, if one is present.
+
+##### `annotated_request`
+
+```python
+annotated_request: Optional[AnnotatedLLMRequest]
+```
+
+Read-only property.
+
+Return the normalized LLM request annotation, if present.
+
+##### `annotated_response`
+
+```python
+annotated_response: Optional[AnnotatedLLMResponse]
+```
+
+Read-only property.
+
+Return the normalized LLM response annotation, if present.
+
+#### Methods
+
+##### `to_dict`
+
+```python
+def to_dict() -> _JsonObject
+```
+
+Return this event as the canonical subscriber JSON dictionary.
+
+##### `to_json`
+
+```python
+def to_json() -> str
+```
+
+Return this event as canonical subscriber JSON.
+
+### `ScopeHandle`
+
+An active execution scope in the scope stack.
+
+```text
+Summary:
+    Immutable native handle returned by scope creation APIs.
+
+Description:
+    A ``ScopeHandle`` identifies one pushed scope. Pass it back to
+    ``pop_scope`` or wrapper APIs to close the scope, attach child work, or
+    register scope-local middleware.
+
+Exceptional flow:
+    Accessing properties may propagate native errors if the handle has been
+    invalidated by the runtime.
+```
+
+#### Attributes
+
+##### `uuid`
+
+```python
+uuid: str
+```
+
+Read-only property.
+
+Return the globally unique scope identifier.
+
+##### `name`
+
+```python
+name: str
+```
+
+Read-only property.
+
+Return the human-readable scope name.
+
+##### `scope_type`
+
+```python
+scope_type: ScopeType
+```
+
+Read-only property.
+
+Return the semantic scope type.
+
+##### `attributes`
+
+```python
+attributes: ScopeAttributes
+```
+
+Read-only property.
+
+Return the scope attribute bitmask.
+
+##### `parent_uuid`
+
+```python
+parent_uuid: Optional[str]
+```
+
+Read-only property.
+
+Return the parent scope UUID, or `None` for a root scope.
+
+##### `data`
+
+```python
+data: Optional[_Json]
+```
+
+Read-only property.
+
+Return application data captured on the scope, if any.
+
+##### `metadata`
+
+```python
+metadata: Optional[_Json]
+```
+
+Read-only property.
+
+Return metadata captured on the scope, if any.
+
+### `ScopeStack`
+
+An isolated scope stack for per-request or per-task isolation.
+
+```text
+Summary:
+    Native stack object containing active scope hierarchy state.
+
+Description:
+    Scope stacks are installed into Python context variables or native
+    thread-local storage so nested scope, tool, and LLM events share the
+    correct hierarchy.
+```
+
+### `ScopeType`
+
+Enum identifying the kind of execution scope.
+
+```text
+Summary:
+    Native scope category used when creating scopes.
+
+Description:
+    The selected ``ScopeType`` is recorded on handles and emitted events so
+    subscribers can distinguish agents, tools, LLM calls, guardrails, and
+    other semantic units of work.
+```
+
+### `ToolAttributes`
+
+Bitflags describing tool call properties.
+
+```text
+Summary:
+    Compact flag container attached to tool handles and tool events.
+
+Description:
+    ``ToolAttributes`` records semantic properties of a tool call. Values
+    can be created from raw integer bitmasks and combined with bit
+    operators.
+
+Flag constants:
+    ``REMOTE`` indicates that the tool call is remote.
+```
+
+#### Attributes
+
+##### `is_remote`
+
+```python
+is_remote: bool
+```
+
+Read-only property.
+
+Return whether the `REMOTE` flag is set.
+
+##### `value`
+
+```python
+value: int
+```
+
+Read-only property.
+
+Return the raw integer bitmask.
+
+#### Methods
+
+##### `ToolAttributes`
+
+```python
+def ToolAttributes(value: int = 0) -> None
+```
+
+Create an instance.
+
+### `ToolExecutionContext`
+
+Per-call context delivered to a tool execution intercept.
+
+```text
+``tool_call_id`` is the provider-issued correlation identifier recorded on
+the managed tool call, or ``None`` when the call did not record one. It
+lets an intercept that completes execution without invoking the remaining
+chain associate its result with the originating tool call.
+```
+
+#### Attributes
+
+##### `tool_name`
+
+```python
+tool_name: str
+```
+
+Read-only property.
+
+##### `args`
+
+```python
+args: _Json
+```
+
+Read-only property.
+
+##### `tool_call_id`
+
+```python
+tool_call_id: str | None
+```
+
+Read-only property.
+
+##### `execution_context`
+
+```python
+execution_context: ApplicationExecutionContext | None
+```
+
+Read-only property.
+
+A defensive copy of the host-supplied invocation object; not metadata or authority.
+
+### `ToolExecutionInterceptOutcome`
+
+Canonical result returned by a tool execution intercept.
+
+```text
+``result`` and ``annotation`` are passed to the remaining middleware and application.
+``pending_marks`` are Relay-owned lifecycle metadata emitted after the
+tool-end event and are not included in the application-visible result.
+```
+
+#### Attributes
+
+##### `result`
+
+```python
+result: _Json
+```
+
+Read-only property.
+
+##### `annotation`
+
+```python
+annotation: _Json | None
+```
+
+Read-only property.
+
+##### `pending_marks`
+
+```python
+pending_marks: list[PendingMarkSpec]
+```
+
+Read-only property.
+
+#### Methods
+
+##### `ToolExecutionInterceptOutcome`
+
+```python
+def ToolExecutionInterceptOutcome(result: _Json, pending_marks: list[PendingMarkSpec] = ..., *, annotation: _Json | None = ...) -> None
+```
+
+Create an instance.
+
+### `ToolExecutionResult(Generic[_TToolResult])`
+
+Canonical application-visible result of tool execution.
+
+```text
+``result`` is owned by the application. ``annotation`` is an optional opaque
+adjacent metadata value that Relay transports without interpretation.
+```
+
+#### Attributes
+
+##### `result`
+
+```python
+result: _TToolResult
+```
+
+Read-only property.
+
+##### `annotation`
+
+```python
+annotation: _Json | None
+```
+
+Read-only property.
+
+#### Methods
+
+##### `ToolExecutionResult`
+
+```python
+def ToolExecutionResult(result: _TToolResult, annotation: _Json | None = ...) -> None
+```
+
+Create an instance.
+
+### `ToolHandle`
+
+An active tool call.
+
+```text
+Summary:
+    Native handle returned by manual tool-call start APIs.
+
+Description:
+    Pass this handle to ``tool_call_end`` or wrapper APIs to close the tool
+    lifecycle span and emit the corresponding end event.
+```
+
+#### Attributes
+
+##### `uuid`
+
+```python
+uuid: str
+```
+
+Read-only property.
+
+Return the globally unique tool-call identifier.
+
+##### `name`
+
+```python
+name: str
+```
+
+Read-only property.
+
+Return the tool name.
+
+##### `attributes`
+
+```python
+attributes: ToolAttributes
+```
+
+Read-only property.
+
+Return the tool attribute bitmask.
+
+##### `parent_uuid`
+
+```python
+parent_uuid: Optional[str]
+```
+
+Read-only property.
+
+Return the parent scope UUID, if any.
+
+##### `data`
+
+```python
+data: Optional[_Json]
+```
+
+Read-only property.
+
+Return application data captured on the tool call, if any.
+
+##### `metadata`
+
+```python
+metadata: Optional[_Json]
+```
+
+Read-only property.
+
+Return metadata captured on the tool call, if any.
 
 ## Functions
 
@@ -109,6 +2692,39 @@ def get_scope_stack() -> ScopeStack
 
 Return the current task's active scope stack.
 
+```text
+If the current async context does not yet own a scope stack, this function
+creates one and synchronizes it into the Rust thread-local storage used by
+the native runtime. Most callers do not need to invoke this directly
+because higher-level helpers such as ``nemo_relay.scope.push()`` do it
+automatically.
+
+Returns:
+    ScopeStack: The scope stack associated with the current Python context.
+
+Raises:
+    Exception: Propagates any exception raised by native scope-stack
+        creation or synchronization.
+
+Behavior:
+    The function first checks the Python ``ContextVar``. If no stack is
+    present, it creates one with the native runtime, stores it in the
+    current context, and synchronizes that stack into native thread-local
+    storage before returning.
+
+Notes:
+    Calling this function synchronizes the Python ``ContextVar`` state into
+    the native thread-local slot so subsequent native runtime calls observe
+    the same scope hierarchy.
+
+Example::
+
+    import nemo_relay
+
+    stack = nemo_relay.get_scope_stack()
+    assert stack is not None
+```
+
 ### `scope_stack_active`
 
 ```python
@@ -116,6 +2732,34 @@ def scope_stack_active() -> bool
 ```
 
 Report whether the current context already owns a scope stack.
+
+```text
+Returns:
+    bool: ``True`` when the current Python context already has an active
+    stack, either because it was created in this context or because a stack
+    was explicitly installed for the current thread.
+
+Raises:
+    Exception: Propagates any exception raised by the native active-stack
+        status check.
+
+Behavior:
+    The Python ``ContextVar`` is checked first. If it has no stack, the
+    native runtime is asked whether the current thread has an explicitly
+    active stack.
+
+Notes:
+    This function does not create a scope stack. It is a pure status check
+    used to decide whether scope propagation work is required.
+
+Example::
+
+    import nemo_relay
+
+    assert nemo_relay.scope_stack_active() is False
+    nemo_relay.get_scope_stack()
+    assert nemo_relay.scope_stack_active() is True
+```
 
 ### `propagate_scope_to_thread`
 
@@ -125,6 +2769,47 @@ def propagate_scope_to_thread() -> ScopeStack
 
 Capture the active scope stack for use in another thread.
 
+```text
+The returned stack can be passed to ``set_thread_scope_stack()`` inside a
+worker thread so that the worker emits events into the same scope hierarchy
+as the parent context.
+
+Returns:
+    ScopeStack: The active stack from the current context.
+
+Raises:
+    RuntimeError: If the current context does not yet have an active scope
+        stack to propagate.
+    Exception: Propagates any exception raised while synchronizing an
+        already-active native stack into the Python context.
+
+Behavior:
+    This function does not clone the scope hierarchy. It shares the current
+    stack reference with the target thread, which is appropriate when the
+    worker should contribute events to the same logical trace.
+
+Example::
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    import nemo_relay
+
+    with nemo_relay.scope.scope("parent", nemo_relay.ScopeType.Agent) as handle:
+        stack = nemo_relay.propagate_scope_to_thread()
+
+        def worker() -> None:
+            nemo_relay.set_thread_scope_stack(stack)
+            nemo_relay.scope.event(
+                "worker-ran",
+                handle=handle,
+                data={"source": "thread"},
+                metadata={"thread": "pool-1"},
+            )
+
+        with ThreadPoolExecutor() as pool:
+            pool.submit(worker).result()
+```
+
 ### `create_scope_stack`
 
 ```python
@@ -132,6 +2817,34 @@ def create_scope_stack() -> ScopeStack
 ```
 
 Create a new isolated scope stack.
+
+```text
+Returns:
+    ScopeStack: A fresh scope stack that is not yet attached to the current
+    Python context or thread.
+
+Raises:
+    Exception: Propagates any native error raised while allocating the
+        stack.
+
+Behavior:
+    This is a direct top-level wrapper around the native stack factory. It
+    does not mutate the Python ``ContextVar`` and does not install the stack
+    into native thread-local storage.
+
+Notes:
+    Use this helper when you need explicit scope isolation, such as test
+    fixtures, manual context propagation, or framework-managed request
+    boundaries. Most application code should prefer ``get_scope_stack()``
+    so the current context is initialized lazily.
+
+Example::
+
+    import nemo_relay
+
+    stack = nemo_relay.create_scope_stack()
+    nemo_relay.set_thread_scope_stack(stack)
+```
 
 ### `capture_propagation_context`
 
@@ -141,6 +2854,12 @@ def capture_propagation_context() -> PropagationContext
 
 Capture the current Relay causal parent for application-managed transport.
 
+```text
+Returns:
+    PropagationContext: Context carrying the current parent and root scope
+    identities for propagation to another execution boundary.
+```
+
 ### `capture_rootless_propagation_context`
 
 ```python
@@ -148,6 +2867,12 @@ def capture_rootless_propagation_context() -> PropagationContext
 ```
 
 Capture the current causal parent without a propagation root.
+
+```text
+Returns:
+    PropagationContext: Context with no root UUID, opting out of Relay
+        session propagation when it is installed in another scope stack.
+```
 
 ### `capture_propagation_context_with_root`
 
@@ -157,6 +2882,18 @@ def capture_propagation_context_with_root(root_uuid: str | None) -> PropagationC
 
 Capture the current parent with an optional stable application session root.
 
+```text
+Args:
+    root_uuid: Root identity to include in the propagated context. Pass
+        ``None`` to omit the Relay root and locally derived W3C context.
+        An explicit root determines the receiver's trace unless an
+        imported W3C parent is present.
+
+Returns:
+    PropagationContext: Context carrying the current parent and selected
+    root identities.
+```
+
 ### `capture_traceparent`
 
 ```python
@@ -164,6 +2901,11 @@ def capture_traceparent() -> str
 ```
 
 Capture the current Relay context as a W3C `traceparent` value.
+
+```text
+Returns:
+    str: Encoded W3C traceparent value for the current Relay context.
+```
 
 ### `create_scope_stack_from_propagation`
 
@@ -173,6 +2915,16 @@ def create_scope_stack_from_propagation(context: PropagationContext) -> ScopeSta
 
 Create an isolated stack seeded from a received propagation context.
 
+```text
+Args:
+    context: Parent and root context received from another execution
+        boundary.
+
+Returns:
+    ScopeStack: New isolated stack whose root retains the propagated
+    causal relationship.
+```
+
 ### `fork_scope_stack`
 
 ```python
@@ -180,6 +2932,25 @@ def fork_scope_stack() -> ScopeStack
 ```
 
 Copy the active stack and its Relay execution context without installing it.
+
+```text
+Use one fork per concurrent operation with ``use_scope_stack()``. Scope
+UUIDs/types and scope-local registrations are retained; inherited scopes
+must remain open until all forked operations finish.
+
+Registration membership is copied at capture time. Callback objects retain
+their existing shared state. Forking emits no scope lifecycle events.
+Consume and close streams inside the bound operation before it finishes.
+
+Unlike ``fork_asyncio_context()``, this copies the original local hierarchy
+rather than reconstructing a stack from propagation metadata.
+
+Returns:
+    ScopeStack: An independent copy to install with ``use_scope_stack()``.
+
+Raises:
+    RuntimeError: No explicitly active Relay context exists or capture fails.
+```
 
 ### `fork_asyncio_context`
 
@@ -189,6 +2960,42 @@ def fork_asyncio_context() -> contextvars.Context
 
 Create an asyncio child context with an isolated Relay scope stack.
 
+```text
+Capture the current Relay parent, then install an isolated stack seeded
+from that parent into a copy of the current Python context. Use the
+returned context when creating a child task so concurrent tasks cannot
+mutate the same scope stack.
+
+Returns:
+    contextvars.Context: A copy of the current context with an isolated
+        Relay scope stack. Other context variable values are preserved.
+
+Notes:
+    The child stack preserves event parentage but does not transfer
+    scope-local middleware or subscribers. Call this before the child task
+    starts; it cannot retrofit isolation onto an already-running task. Pass
+    the returned context to ``asyncio.create_task(..., context=...)`` or
+    ``asyncio.TaskGroup.create_task(..., context=...)``.
+
+Example::
+
+    import asyncio
+
+    import nemo_relay
+
+    async def worker() -> None:
+        with nemo_relay.scope.scope("worker", nemo_relay.ScopeType.Function):
+            await asyncio.sleep(0)
+
+    async def main() -> None:
+        with nemo_relay.scope.scope("parent", nemo_relay.ScopeType.Agent):
+            task = asyncio.create_task(
+                worker(),
+                context=nemo_relay.fork_asyncio_context(),
+            )
+            await task
+```
+
 ### `use_scope_stack`
 
 ```python
@@ -196,6 +3003,18 @@ def use_scope_stack(stack: ScopeStack) -> AbstractContextManager[ScopeStack]
 ```
 
 Temporarily install `stack` in the current Python context.
+
+```text
+Args:
+    stack: Scope stack to make current for the body of the ``with`` block.
+
+Yields:
+    ScopeStack: The installed scope stack.
+
+Returns:
+    Iterator[ScopeStack]: Context-manager iterator that restores the prior
+    context after the block exits.
+```
 
 ### `set_thread_scope_stack`
 
@@ -205,6 +3024,44 @@ def set_thread_scope_stack(stack: ScopeStack) -> None
 
 Install a scope stack into the current thread's native runtime context.
 
+```text
+Args:
+    stack: Scope stack that should become active for subsequent NeMo Relay
+        API calls on the current thread.
+
+Returns:
+    None: This function returns after the native thread-local slot has been
+    updated.
+
+Raises:
+    Exception: Propagates native errors raised when installing ``stack``.
+
+Behavior:
+    The supplied stack is installed into the native thread-local slot for
+    the current OS thread. The function does not create, clone, or validate
+    a Python ``ContextVar`` entry.
+
+Notes:
+    This helper is primarily used when propagating an existing logical
+    trace into worker threads. It does not create or clone a scope stack;
+    it installs the supplied stack reference for the current thread.
+
+Example::
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    import nemo_relay
+
+    with nemo_relay.scope.scope("parent", nemo_relay.ScopeType.Agent):
+        stack = nemo_relay.propagate_scope_to_thread()
+
+        def worker() -> None:
+            nemo_relay.set_thread_scope_stack(stack)
+
+        with ThreadPoolExecutor() as pool:
+            pool.submit(worker).result()
+```
+
 ### `current_scope_stack_snapshot`
 
 ```python
@@ -212,6 +3069,16 @@ def current_scope_stack_snapshot() -> ScopeStackSnapshot | None
 ```
 
 Return detached root-to-top UUID/type entries, or None without a binding.
+
+```text
+Includes implicit and synthetic roots. An Agent UUID identifies that
+scope's lifetime; synthetic entries do not establish complete ancestry.
+Later push/pop operations do not modify an earlier snapshot.
+
+Returns:
+    ScopeStackSnapshot | None: Detached scope entries, or None when no
+    explicit scope-stack binding is active.
+```
 
 ## Type Aliases And Constants
 
@@ -238,71 +3105,73 @@ Return detached root-to-top UUID/type entries, or None without a binding.
 - `ToolRequestIntercept`
 - `ToolSanitizeGuardrail`
 - `UnsupportedBehavior`
+- `LlmRequestContext`
+- `LlmResponseContext`
 
 ## Re-exports
 
-- `AnnotatedLLMRequest`
-- `AnnotatedLLMResponse`
-- `AtifExporter`
-- `AtofExporter`
-- `AtofExporterConfig`
-- `AtofExporterMode`
-- `AtofStreamSinkConfig`
-- `ExecutionOptions`
-- `ExporterRuntimeDiagnostic`
-- `ExporterRuntimeDiagnostics`
-- `LLMAttributes`
-- `LLMHandle`
-- `LLMRequest`
-- `LLMRequestInterceptOutcome`
-- `LlmCodecIdentity`
-- `LlmExecutionContext`
-- `LlmRequestContext`
-- `LlmResponseContext`
-- `LlmSanitizeRequestCodec`
-- `LlmSanitizeRequestContext`
-- `LlmSanitizeResponseCodec`
-- `LlmSanitizeResponseContext`
-- `LogSeverity`
-- `MarkEvent`
-- `MetricKind`
-- `MetricMeasurement`
-- `MetricTemporality`
-- `MetricValueType`
-- `OpenTelemetryConfig`
-- `OpenTelemetryFileSinkConfig`
-- `OpenTelemetryLogConfig`
-- `OpenTelemetryLogSubscriber`
-- `OpenTelemetryMetricConfig`
-- `OpenTelemetryMetricSubscriber`
-- `OpenTelemetrySubscriber`
-- `OpenTelemetryTlsConfig`
-- `PendingMarkSpec`
-- `PropagationContext`
-- `ScopeAttributes`
-- `ScopeEvent`
-- `ScopeHandle`
-- `ScopeStack`
-- `ScopeType`
-- `ToolAttributes`
-- `ToolExecutionContext`
-- `ToolExecutionInterceptOutcome`
-- `ToolExecutionResult`
-- `ToolHandle`
-- `adaptive`
-- `codecs`
-- `event_metadata`
-- `guardrails`
-- `intercepts`
-- `llm`
-- `model_pricing`
-- `observability`
-- `pii_redaction`
-- `plugin`
-- `resource_metrics`
-- `scope`
-- `scope_local`
-- `subscribers`
-- `tools`
-- `typed`
+- [`AnnotatedLLMRequest`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`AnnotatedLLMResponse`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`AtifExporter`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`AtofExporter`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`AtofExporterConfig`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`AtofExporterMode`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`AtofStreamSinkConfig`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ExecutionOptions`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ExporterRuntimeDiagnostic`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ExporterRuntimeDiagnostics`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LLMAttributes`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LLMHandle`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LLMRequest`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LLMRequestInterceptOutcome`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LlmCodecIdentity`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LlmExecutionContext`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LlmRequestContext`](/reference/api/python-library-reference/nemo-relay#type-aliases-and-constants)
+- [`LlmResponseContext`](/reference/api/python-library-reference/nemo-relay#type-aliases-and-constants)
+- [`LlmSanitizeRequestCodec`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LlmSanitizeRequestContext`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LlmSanitizeResponseCodec`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LlmSanitizeResponseContext`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`LogSeverity`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`MarkEvent`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`MetricKind`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`MetricMeasurement`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`MetricTemporality`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`MetricValueType`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`OpenTelemetryConfig`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`OpenTelemetryFileSinkConfig`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`OpenTelemetryLogConfig`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`OpenTelemetryLogSubscriber`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`OpenTelemetryMetricConfig`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`OpenTelemetryMetricSubscriber`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`OpenTelemetrySubscriber`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`OpenTelemetryTlsConfig`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`PendingMarkSpec`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`PropagationContext`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ScopeAttributes`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ScopeEvent`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ScopeHandle`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ScopeStack`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ScopeType`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ToolAttributes`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ToolExecutionContext`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ToolExecutionInterceptOutcome`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ToolExecutionResult`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`ToolHandle`](/reference/api/python-library-reference/nemo-relay#classes)
+- [`adaptive`](/reference/api/python-library-reference/nemo-relay/adaptive)
+- [`codecs`](/reference/api/python-library-reference/nemo-relay/codecs)
+- [`event_metadata`](/reference/api/python-library-reference/nemo-relay/event-metadata)
+- [`guardrails`](/reference/api/python-library-reference/nemo-relay/guardrails)
+- [`intercepts`](/reference/api/python-library-reference/nemo-relay/intercepts)
+- [`llm`](/reference/api/python-library-reference/nemo-relay/llm)
+- [`model_pricing`](/reference/api/python-library-reference/nemo-relay/model-pricing)
+- [`observability`](/reference/api/python-library-reference/nemo-relay/observability)
+- [`pii_redaction`](/reference/api/python-library-reference/nemo-relay/pii-redaction)
+- [`plugin`](/reference/api/python-library-reference/nemo-relay/plugin)
+- [`resource_metrics`](/reference/api/python-library-reference/nemo-relay/resource-metrics)
+- [`scope`](/reference/api/python-library-reference/nemo-relay/scope#functions)
+- [`scope_local`](/reference/api/python-library-reference/nemo-relay/scope-local)
+- [`subscribers`](/reference/api/python-library-reference/nemo-relay/subscribers)
+- [`tools`](/reference/api/python-library-reference/nemo-relay/tools)
+- [`typed`](/reference/api/python-library-reference/nemo-relay/typed)
 

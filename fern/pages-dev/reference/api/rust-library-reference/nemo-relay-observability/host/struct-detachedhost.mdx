@@ -24,7 +24,7 @@ Standalone host using catalog pricing without runtime registration or normalizat
 impl LlmNormalizer for DetachedHost
 ```
 
-Referenced types: [DetachedHost](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-detachedhost)
+Referenced types: [LlmNormalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [DetachedHost](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-detachedhost)
 
 #### `normalize_request`
 
@@ -36,7 +36,7 @@ fn normalize_request(
 ) -> Option<AnnotatedLlmRequest>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [normalize_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `normalize_response`
 
@@ -44,7 +44,7 @@ Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Opt
 fn normalize_response(&self, _: &Json) -> Option<AnnotatedLlmResponse>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [normalize_response](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `telemetry_request`
 
@@ -55,7 +55,7 @@ fn telemetry_request<'a>(
 ) -> Cow<'a, AnnotatedLlmRequest>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html)
+Referenced types: [telemetry_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 #### `telemetry_tool_calls`
 
@@ -67,7 +67,7 @@ fn telemetry_tool_calls(
 ) -> Option<Vec<TelemetryToolCall>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [telemetry_tool_calls](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
 
 ### `impl ObservabilityHost for DetachedHost`
 
@@ -93,7 +93,7 @@ Return whether the scope is the runtime-created implicit root.
 fn pricing_snapshot(&self) -> Arc<dyn CostEstimator>
 ```
 
-Referenced types: [pricing_snapshot](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html)
+Referenced types: [pricing_snapshot](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [CostEstimator](/reference/api/rust-library-reference/nemo-relay-types/codec/pricing/trait-costestimator)
 
 #### `register_subscriber`
 
@@ -101,7 +101,7 @@ Referenced types: [pricing_snapshot](/reference/api/rust-library-reference/nemo-
 fn register_subscriber(&self, _: &str, _: EventSubscriberFn) -> Result<()>
 ```
 
-Referenced types: [register_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `deregister_subscriber`
 
@@ -109,7 +109,7 @@ Referenced types: [register_subscriber](/reference/api/rust-library-reference/ne
 fn deregister_subscriber(&self, _: &str) -> Result<bool>
 ```
 
-Referenced types: [deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `flush_subscribers`
 
@@ -117,7 +117,7 @@ Referenced types: [deregister_subscriber](/reference/api/rust-library-reference/
 fn flush_subscribers(&self) -> Result<()>
 ```
 
-Referenced types: [flush_subscribers](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [flush_subscribers](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `w3c_span_context`
 
@@ -151,7 +151,7 @@ Referenced types: [record_runtime_diagnostic](/reference/api/rust-library-refere
 fn set_full_payloads_enabled(&self, _: bool) -> Result<()>
 ```
 
-Referenced types: [set_full_payloads_enabled](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [set_full_payloads_enabled](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `try_scope_register_subscriber`
 
@@ -164,7 +164,7 @@ fn try_scope_register_subscriber(
 ) -> Result<()>
 ```
 
-Referenced types: [try_scope_register_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [try_scope_register_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 #### `try_scope_deregister_subscriber`
 
@@ -172,7 +172,7 @@ Referenced types: [try_scope_register_subscriber](/reference/api/rust-library-re
 fn try_scope_deregister_subscriber(&self, _: &Uuid, _: &str) -> Result<bool>
 ```
 
-Referenced types: [try_scope_deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [try_scope_deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `scope_deregister_subscriber`
 
@@ -180,7 +180,7 @@ Referenced types: [try_scope_deregister_subscriber](/reference/api/rust-library-
 fn scope_deregister_subscriber(&self, _: &Uuid, _: &str) -> Result<bool>
 ```
 
-Referenced types: [scope_deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [scope_deregister_subscriber](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `is_trajectory_parent`
 
@@ -196,7 +196,7 @@ Referenced types: [is_trajectory_parent](/reference/api/rust-library-reference/n
 fn record_plugin_diagnostic(&self, _: RuntimeDiagnostic)
 ```
 
-Referenced types: [record_plugin_diagnostic](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
+Referenced types: [record_plugin_diagnostic](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost), [RuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-runtimediagnostic)
 
 #### `prepare_delivery`
 

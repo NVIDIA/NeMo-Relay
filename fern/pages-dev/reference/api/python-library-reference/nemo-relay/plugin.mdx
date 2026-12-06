@@ -11,7 +11,15 @@ Generated from `python/nemo_relay/plugin.pyi`.
 
 Module `nemo_relay.plugin`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Generic plugin configuration and registration helpers.
+
+```text
+This module exposes the top-level plugin system used to validate and activate
+adaptive and custom plugin components. Component registration names are scoped
+per component by the runtime, so end users do not provide instance ids.
+```
 
 ## Classes
 
@@ -195,6 +203,17 @@ def validate(plugin_config: JsonObject) -> list[ConfigDiagnostic] | None
 
 Validate one component-local config object.
 
+```text
+Args:
+    plugin_config: The `config` object from a single component.
+
+Returns:
+    A list of diagnostics, or `None` for no diagnostics.
+
+Behavior:
+    Error diagnostics block `initialize(...)`.
+```
+
 ##### `register`
 
 ```python
@@ -203,9 +222,36 @@ def register(plugin_config: JsonObject, context: PluginContext) -> None
 
 Install middleware and subscribers for one component instance.
 
+```text
+Args:
+    plugin_config: The `config` object from a single component.
+    context: Component-scoped registration context used to install
+        middleware and subscribers.
+
+Returns:
+    `None`.
+
+Behavior:
+    Any exception aborts the current initialization and triggers
+    rollback of partial registrations.
+```
+
 ### `ConfigPolicy`
 
 Policy for unsupported plugin configuration.
+
+```text
+Args:
+    unknown_component: Policy available to plugin validators for unknown kinds.
+        The host always rejects enabled unregistered kinds and skips disabled ones.
+    unknown_field: How to handle unknown fields inside known components.
+    unsupported_value: How to handle known fields with unsupported values.
+
+Behavior:
+    `"warn"` emits a warning diagnostic, `"error"` emits an error
+    diagnostic that blocks initialization, and `"ignore"` suppresses the
+    diagnostic entirely.
+```
 
 #### Methods
 
@@ -229,6 +275,17 @@ Serialize this policy to the canonical JSON object shape.
 
 One top-level custom plugin component.
 
+```text
+Args:
+    kind: Registered plugin kind string.
+    enabled: Whether the component should be activated.
+    config: Component-local JSON config object.
+
+Behavior:
+    Disabled components are still validated but skipped during runtime
+    registration.
+```
+
 #### Methods
 
 ##### `ComponentSpec`
@@ -250,6 +307,19 @@ Serialize this component to the canonical JSON object shape.
 ### `PluginConfig`
 
 Canonical plugin configuration document.
+
+```text
+Args:
+    version: Plugin config schema version.
+    components: Ordered list of top-level components. This may mix
+        `plugin.ComponentSpec(...)` and `adaptive.ComponentSpec(...)`.
+    policy: Plugin-level unsupported-config policy.
+    diagnostics: Optional startup-only host service settings. Omission uses
+        file layers; supplying settings overrides the complete service profile.
+
+Behavior:
+    Component order is preserved during initialization.
+```
 
 #### Methods
 
@@ -273,23 +343,39 @@ Serialize this config to the canonical JSON document shape.
 
 Owned lifetime for one process-wide static and dynamic plugin host.
 
-#### Methods
+```text
+Keep this object alive while agent code may invoke callbacks from the
+loaded plugins. Prefer ``async with`` or call :meth:`close` explicitly.
+Native finalization performs best-effort cleanup when an object is dropped.
+```
+
+#### Attributes
 
 ##### `report`
 
 ```python
-def report() -> PluginHostReport
+report: PluginHostReport
 ```
+
+Read-only property.
 
 Return the validation report captured during activation.
 
 ##### `is_active`
 
 ```python
-def is_active() -> bool
+is_active: bool
 ```
 
+Read-only property.
+
 Return whether this activation handle has not begun teardown.
+
+```text
+Failed teardown leaves the handle active so :meth:`close` can retry.
+```
+
+#### Methods
 
 ##### `close`
 
@@ -298,6 +384,11 @@ async def close() -> None
 ```
 
 Clear callbacks and unload plugins; repeated calls are safe.
+
+```text
+Raises ``RuntimeError`` before starting teardown if the async runtime
+was inherited through a Python-managed fork.
+```
 
 ## Functions
 
@@ -309,6 +400,27 @@ async def initialize(config: PluginConfig | JsonObject, additional_plugins_toml:
 
 Initialize the core-owned static and dynamic plugin host.
 
+```text
+An optional explicit ``plugins.toml`` replaces user-file discovery. Relay
+merges the selected file with the system file, then applies programmatic
+configuration. The returned handle owns every activated plugin.
+
+Args:
+    config: Programmatic plugin configuration. It overrides file values.
+    additional_plugins_toml: Optional explicit configuration layer. A
+        missing file is reported as a warning in the activation report.
+
+Returns:
+    An owned activation whose report includes static and dynamic results.
+
+Raises:
+    ValueError: If the supplied configuration is malformed or fails plugin
+        validation.
+    FileNotFoundError: If a referenced plugin resource is unavailable.
+    RuntimeError: If activation cannot acquire the host or a plugin cannot
+        be registered.
+```
+
 ### `activate`
 
 ```python
@@ -316,6 +428,26 @@ def activate(config: PluginConfig | JsonObject, additional_plugins_toml: str | o
 ```
 
 Initialize and close the plugin host around an async context.
+
+```text
+Use :func:`initialize` instead when the activation lifetime must extend
+beyond one ``async with`` block.
+
+Args:
+    config: Programmatic plugin configuration. It overrides file values.
+    additional_plugins_toml: Optional explicit configuration layer. A
+        missing file is reported as a warning in the activation report.
+
+Returns:
+    An async context manager that yields the owned activation.
+
+Raises:
+    ValueError: If the supplied configuration is malformed or fails plugin
+        validation.
+    FileNotFoundError: If a referenced plugin resource is unavailable.
+    RuntimeError: If activation cannot acquire the host or a plugin cannot
+        be registered.
+```
 
 ### `validate`
 
@@ -325,6 +457,30 @@ def validate(config: PluginConfig | JsonObject, additional_plugins_toml: str | o
 
 Validate the core-owned static and dynamic plugin host.
 
+```text
+This resolves the same configuration layers as :func:`initialize` without
+loading plugin code or acquiring the process-wide activation lease.
+
+Args:
+    config: Programmatic plugin configuration. It overrides file values.
+    additional_plugins_toml: Optional explicit configuration layer. A
+        missing file is reported as a warning in the returned report.
+
+Returns:
+    A static configuration report and selected dynamic validation reports.
+
+Raises:
+    ValueError: If the supplied configuration or a resolved configuration
+        layer is malformed.
+    FileNotFoundError: If a referenced plugin resource is unavailable.
+    RuntimeError: If validation encounters an internal host failure.
+
+Notes:
+    Static plugin validation errors are returned in the report rather than
+    raised. Use :func:`validate_exact` when only the supplied static
+    configuration should be checked.
+```
+
 ### `validate_exact`
 
 ```python
@@ -332,6 +488,22 @@ def validate_exact(config: PluginConfig | JsonObject) -> PluginHostReport
 ```
 
 Validate only the supplied static plugin configuration.
+
+```text
+Unlike :func:`validate`, this does not discover or merge ``plugins.toml``
+files. Use it for component-specific validation when ``config`` is the
+complete document to check. Host-only ``diagnostics`` settings are rejected;
+use :func:`validate` to validate those settings.
+
+Args:
+    config: Complete static plugin configuration.
+
+Returns:
+    The static validation report with no dynamic plugin results.
+
+Raises:
+    ValueError: If ``config`` contains host-only diagnostics settings.
+```
 
 ### `list_kinds`
 
@@ -341,6 +513,15 @@ def list_kinds() -> list[str]
 
 List registered custom plugin kinds.
 
+```text
+Returns:
+    A sorted list of plugin kind strings known to the plugin registry.
+
+Behavior:
+    This reports available plugin kinds, not the currently active
+    component set.
+```
+
 ### `register`
 
 ```python
@@ -349,6 +530,18 @@ def register(plugin_kind: str, plugin: Plugin) -> None
 
 Register a custom plugin implementation.
 
+```text
+Args:
+    plugin_kind: Unique top-level component kind string.
+    plugin: Custom plugin implementation.
+
+Returns:
+    `None`.
+
+Behavior:
+    Registering the same kind twice raises an error.
+```
+
 ### `deregister`
 
 ```python
@@ -356,6 +549,19 @@ def deregister(plugin_kind: str) -> bool
 ```
 
 Deregister a custom plugin kind.
+
+```text
+Args:
+    plugin_kind: Kind string to remove from the plugin registry.
+
+Returns:
+    `True` if a plugin was removed, otherwise `False`.
+
+Behavior:
+    This affects future validation and initialization only. Active runtime
+    registrations remain until the owning :class:`PluginHostActivation`
+    closes.
+```
 
 ## Type Aliases And Constants
 

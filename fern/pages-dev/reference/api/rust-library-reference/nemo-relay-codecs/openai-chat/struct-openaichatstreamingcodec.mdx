@@ -17,7 +17,7 @@ pub struct OpenAIChatStreamingCodec { /* private fields */ }
 
 Streaming counterpart to [`OpenAIChatCodec`](/reference/api/rust-library-reference/nemo-relay-codecs/openai_chat/struct-openaichatcodec).
 
-Replays the OpenAI Chat Completions SSE chunk sequence into the same JSON shape returned for a non-streaming request (`{id, object, created, model, choices: [{message, finish_reason}], usage}`). Once finalized, the assembled JSON can be fed back through [`OpenAIChatCodec::decode_response`](/reference/api/rust-library-reference/nemo-relay-codecs/openai_chat/struct-openaichatcodec) to produce the canonical [`AnnotatedLlmResponse`].
+Replays the OpenAI Chat Completions SSE chunk sequence into the same JSON shape returned for a non-streaming request (`{id, object, created, model, choices: [{message, finish_reason}], usage}`). Once finalized, the assembled JSON can be fed back through [`OpenAIChatCodec::decode_response`](/reference/api/rust-library-reference/nemo-relay-codecs/openai_chat/struct-openaichatcodec) to produce the canonical [`AnnotatedLlmResponse`](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse).
 
 ## Strategy
 
@@ -25,9 +25,9 @@ Chat Completions streams untyped SSE chunks of `{choices: [{index, delta: {...},
 
 The OpenAI `[DONE]` end-of-stream sentinel is dropped by the SSE event decoder before reaching the collector, so this codec never sees it.
 
-Use `StreamingCodec::validate_stream` to report provider errors carried in top-level `error` objects.
+Use [`StreamingCodec::validate_stream`](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec) to report provider errors carried in top-level `error` objects.
 
-Internal state lives behind `Arc<Mutex<...>>` so the `&self`-produced collector and finalizer closures share access. Each instance is single-use because `LlmFinalizerFn` consumes the finalize step.
+Internal state lives behind `Arc<Mutex<...>>` so the `&self`-produced collector and finalizer closures share access. Each instance is single-use because [`LlmFinalizerFn`](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn) consumes the finalize step.
 
 ## Implementations
 
@@ -71,13 +71,15 @@ Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 impl StreamingCodec for OpenAIChatStreamingCodec
 ```
 
-Referenced types: [OpenAIChatStreamingCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_chat/struct-openaichatstreamingcodec)
+Referenced types: [StreamingCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [OpenAIChatStreamingCodec](/reference/api/rust-library-reference/nemo-relay-codecs/openai_chat/struct-openaichatstreamingcodec)
 
 #### `validate_stream`
 
 ```rust
 fn validate_stream(&self, stream: LlmJsonStream) -> LlmJsonStream
 ```
+
+Referenced types: [validate_stream](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream)
 
 Reports provider errors and rejects EOF before every observed choice has finished.
 
@@ -87,16 +89,20 @@ Reports provider errors and rejects EOF before every observed choice has finishe
 fn collector(&self) -> LlmCollectorFn
 ```
 
+Referenced types: [collector](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmcollectorfn)
+
 #### `borrowed_collector`
 
 ```rust
 fn borrowed_collector(&self) -> Option<LlmBorrowedCollectorFn>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [borrowed_collector](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmBorrowedCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn)
 
 #### `finalizer`
 
 ```rust
 fn finalizer(&self) -> LlmFinalizerFn
 ```
+
+Referenced types: [finalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/streaming/trait-streamingcodec), [LlmFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn)
