@@ -37,7 +37,7 @@ pub struct OpenTelemetryLogConfig {Show 21 fields
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [HashMap](https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [OpenTelemetryTlsConfig](/reference/api/rust-library-reference/nemo-relay-observability/struct-opentelemetrytlsconfig), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay-observability/otel/enum-otlptransport), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [HashMap](https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [OpenTelemetryTlsConfig](/reference/api/rust-library-reference/nemo-relay-observability/struct-opentelemetrytlsconfig), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html), [OtlpTransport](/reference/api/rust-library-reference/nemo-relay-observability/otel/enum-otlptransport), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Configuration for an OTLP log subscriber.
 
@@ -234,8 +234,6 @@ Set the OTLP request timeout.
 ```rust
 pub fn with_minimum_severity(self, severity: LogSeverity) -> Self
 ```
-
-Referenced types: [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 Set the minimum mark severity exported as a log.
 

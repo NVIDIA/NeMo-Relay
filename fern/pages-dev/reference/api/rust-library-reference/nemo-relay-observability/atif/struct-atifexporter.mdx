@@ -69,7 +69,7 @@ An [`EventSubscriberFn`](/reference/api/rust-library-reference/nemo-relay-observ
 pub fn export(&self) -> Result<AtifTrajectory>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [AtifTrajectory](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atiftrajectory)
+Referenced types: [AtifTrajectory](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atiftrajectory)
 
 Export the collected event history as an [`AtifTrajectory`](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atiftrajectory).
 
@@ -91,7 +91,7 @@ Exporting does not clear the buffered events. Call [`AtifExporter::clear`](/refe
 pub fn try_export(&self) -> Result<AtifTrajectory>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [AtifTrajectory](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atiftrajectory)
+Referenced types: [AtifTrajectory](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atiftrajectory)
 
 Try to export the collected event history as an [`AtifTrajectory`](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atiftrajectory).
 

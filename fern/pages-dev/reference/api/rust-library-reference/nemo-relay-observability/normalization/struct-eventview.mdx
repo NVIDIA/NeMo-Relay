@@ -17,7 +17,7 @@ pub struct EventView<'a> {
 }
 ```
 
-Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
+Referenced types: [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 Borrowed event and runtime services used to normalize exporter payloads.
 
@@ -47,7 +47,7 @@ Referenced types: [EventView](/reference/api/rust-library-reference/nemo-relay-o
 pub fn new(event: &'a Event, host: &'a dyn ObservabilityHost) -> Self
 ```
 
-Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
+Referenced types: [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 Borrow an event and its projection host.
 
@@ -57,8 +57,6 @@ Borrow an event and its projection host.
 pub fn as_event(&self) -> &'a Event
 ```
 
-Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
-
 Return the underlying canonical event.
 
 #### `normalized_llm_request`
@@ -67,7 +65,7 @@ Return the underlying canonical event.
 pub fn normalized_llm_request(&self) -> Option<Cow<'a, AnnotatedLlmRequest>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html)
 
 Borrow an existing request annotation or normalize the event input through the host.
 
@@ -77,7 +75,7 @@ Borrow an existing request annotation or normalize the event input through the h
 pub fn normalized_llm_response(&self) -> Option<Cow<'a, AnnotatedLlmResponse>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html)
 
 Borrow an existing response annotation or normalize the event output through the host.
 
@@ -87,7 +85,7 @@ Borrow an existing response annotation or normalize the event output through the
 pub fn telemetry_llm_request(&self) -> Option<Cow<'a, AnnotatedLlmRequest>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html)
 
 Apply the host telemetry policy to the normalized request.
 
@@ -97,11 +95,11 @@ Apply the host telemetry policy to the normalized request.
 pub fn telemetry_llm_tool_calls(&self) -> Option<Vec<TelemetryToolCall>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 Extract telemetry tool calls from the response annotation or raw event output.
 
-## Methods from Deref &lt;Target = Event &gt;
+## Methods from Deref &lt;Target = Event&gt;
 
 #### `kind`
 
@@ -115,7 +113,7 @@ Return the ATOF event kind.
 
 ##### Returns
 
-`"scope"` for [`Event::Scope`](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event) and `"mark"` for [`Event::Mark`](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event).
+`"scope"` for [`Event::Scope`] and `"mark"` for [`Event::Mark`].
 
 #### `try_to_json_value`
 
@@ -153,7 +151,7 @@ Return this event as canonical JSON.
 pub fn scope_category(&self) -> Option<ScopeCategory>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-scopecategory)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Return the lifecycle phase for scope events.
 
@@ -167,7 +165,7 @@ Return the lifecycle phase for scope events.
 pub fn category(&self) -> Option<&EventCategory>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventcategory)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Return the semantic category if present.
 
@@ -181,7 +179,7 @@ Return the semantic category if present.
 pub fn category_profile(&self) -> Option<&CategoryProfile>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Return the category-specific profile if present.
 
@@ -317,8 +315,6 @@ Return the optional application payload attached to the event.
 pub fn sanitize_fields(&self) -> EventSanitizeFields
 ```
 
-Referenced types: [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
-
 Snapshot the observability fields that sanitizers may rewrite.
 
 #### `data_schema`
@@ -327,7 +323,7 @@ Snapshot the observability fields that sanitizers may rewrite.
 pub fn data_schema(&self) -> Option<&DataSchema>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DataSchema](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-dataschema)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Return the optional data schema.
 
@@ -369,13 +365,13 @@ Return attributes for scope events.
 pub fn scope_type(&self) -> Option<ScopeType>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Return the semantic scope category for scope events.
 
 ##### Returns
 
-`Some` legacy [`ScopeType`](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype) when the event has a category.
+`Some` legacy [`ScopeType`] when the event has a category.
 
 #### `input`
 
@@ -439,7 +435,7 @@ Return the provider-specific tool-call correlation identifier.
 pub fn annotated_request(&self) -> Option<&Arc<AnnotatedLlmRequest>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html)
 
 Return the runtime-only annotated LLM request.
 
@@ -453,7 +449,7 @@ Return the runtime-only annotated LLM request.
 pub fn annotated_response(&self) -> Option<&Arc<AnnotatedLlmResponse>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html)
 
 Return the runtime-only annotated LLM response.
 
@@ -543,7 +539,7 @@ Referenced types: [Deref](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.
 type Target = Event
 ```
 
-Referenced types: [Target](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html#associatedtype.Target), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
+Referenced types: [Target](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html#associatedtype.Target)
 
 #### `deref`
 
@@ -551,7 +547,7 @@ Referenced types: [Target](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait
 fn deref(&self) -> &Event
 ```
 
-Referenced types: [deref](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html#tymethod.deref), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
+Referenced types: [deref](https://doc.rust-lang.org/1.96.1/core/ops/deref/trait.Deref.html#tymethod.deref)
 
 ### `impl<'a> Copy for EventView<'a>`
 

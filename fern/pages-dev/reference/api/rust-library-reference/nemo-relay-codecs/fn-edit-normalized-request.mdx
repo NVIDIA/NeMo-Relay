@@ -18,6 +18,6 @@ pub fn edit_normalized_request(
 ) -> Option<LlmRequest>
 ```
 
-Referenced types: [LlmCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Apply normalized request edits using an opted-in codec's source-preserving encoder. Reject ambiguous structural edits and verify the result by decoding the wire payload.

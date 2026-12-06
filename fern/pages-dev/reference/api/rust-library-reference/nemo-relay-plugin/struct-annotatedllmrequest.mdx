@@ -36,7 +36,7 @@ pub struct AnnotatedLlmRequest {Show 21 fields
 }
 ```
 
-Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [GenerationParams](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-generationparams), [ToolDefinition](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-tooldefinition), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-toolchoice), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [ApiSpecificRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-apispecificrequest), [Map](/reference/api/rust-library-reference/nemo-relay-plugin/struct-map)
+Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin/struct-map)
 
 Structured view of an LLM request, produced by a Codec from opaque [`LlmRequest`](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmrequest) content.
 
@@ -148,7 +148,7 @@ Referenced types: [AnnotatedLlmRequest](/reference/api/rust-library-reference/ne
 pub fn last_message(&self) -> Option<MessageView<'_>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [MessageView](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-messageview)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Select exactly the final supplied request item, without searching backward.
 
@@ -184,7 +184,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 
 Check if any assistant message in the conversation contains tool calls.
 
-Returns `true` if at least one [`Message::Assistant`](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message) variant has a non-empty `tool_calls` field.
+Returns `true` if at least one [`Message::Assistant`] variant has a non-empty `tool_calls` field.
 
 ## Trait Implementations
 

@@ -80,7 +80,7 @@ Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 impl LlmNormalizer for RuntimeLlmNormalizer
 ```
 
-Referenced types: [LlmNormalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [RuntimeLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-runtime/codec/struct-runtimellmnormalizer)
+Referenced types: [RuntimeLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-runtime/codec/struct-runtimellmnormalizer)
 
 #### `normalize_request`
 
@@ -92,7 +92,7 @@ fn normalize_request(
 ) -> Option<AnnotatedLlmRequest>
 ```
 
-Referenced types: [normalize_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
+Referenced types: [LlmRequest](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `normalize_response`
 
@@ -100,7 +100,7 @@ Referenced types: [normalize_request](/reference/api/rust-library-reference/nemo
 fn normalize_response(&self, raw: &Json) -> Option<AnnotatedLlmResponse>
 ```
 
-Referenced types: [normalize_response](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 #### `telemetry_request`
 
@@ -111,7 +111,7 @@ fn telemetry_request<'a>(
 ) -> Cow<'a, AnnotatedLlmRequest>
 ```
 
-Referenced types: [telemetry_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
+Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html)
 
 #### `telemetry_tool_calls`
 
@@ -123,7 +123,7 @@ fn telemetry_tool_calls(
 ) -> Option<Vec<TelemetryToolCall>>
 ```
 
-Referenced types: [telemetry_tool_calls](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 ### `impl Copy for RuntimeLlmNormalizer`
 

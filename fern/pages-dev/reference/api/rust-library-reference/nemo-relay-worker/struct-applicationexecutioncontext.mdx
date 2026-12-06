@@ -48,7 +48,7 @@ pub fn validate_json(
 ) -> Result<(), ApplicationExecutionContextError>
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/tool/application_context/enum-applicationexecutioncontexterror)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Validate the concrete envelope, JSON data and shared resource limits.
 
@@ -62,7 +62,7 @@ pub fn into_validated(
 ) -> Result<ApplicationExecutionContext, ApplicationExecutionContextError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-applicationexecutioncontext), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/tool/application_context/enum-applicationexecutioncontexterror)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-applicationexecutioncontext)
 
 Validate owned context and release rejected application values without recursion.
 
@@ -82,7 +82,7 @@ Return the concrete JSON envelope, including application-owned data.
 pub fn validate(&self) -> Result<(), ApplicationExecutionContextError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/tool/application_context/enum-applicationexecutioncontexterror)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
 
 Revalidate programmatically supplied data before managed execution.
 
@@ -221,7 +221,7 @@ Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.
 type Error = ApplicationExecutionContextError
 ```
 
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/tool/application_context/enum-applicationexecutioncontexterror)
+Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
 
 #### `try_from`
 
@@ -239,7 +239,7 @@ Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait
 impl WireValue<ApplicationExecutionContext> for ApplicationExecutionContext
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-applicationexecutioncontext), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-applicationexecutioncontext)
+Referenced types: [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-applicationexecutioncontext)
 
 #### `to_wire`
 
@@ -247,7 +247,7 @@ Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-w
 fn to_wire(self) -> Result<ApplicationExecutionContext, ConversionError>
 ```
 
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-applicationexecutioncontext), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html)
 
 #### `from_wire`
 
@@ -257,7 +257,7 @@ fn from_wire(
 ) -> Result<ApplicationExecutionContext, ConversionError>
 ```
 
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-applicationexecutioncontext), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-applicationexecutioncontext), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-applicationexecutioncontext)
 
 ### `impl StructuralPartialEq for ApplicationExecutionContext`
 

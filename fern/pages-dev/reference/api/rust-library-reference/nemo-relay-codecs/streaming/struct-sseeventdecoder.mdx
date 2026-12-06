@@ -44,13 +44,13 @@ Creates a new decoder with an empty buffer.
 pub fn push_bytes(&mut self, bytes: &[u8]) -> Result<Vec<SseEvent>>
 ```
 
-Referenced types: [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [SseEvent](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-sseevent)
+Referenced types: [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [SseEvent](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-sseevent)
 
 Appends `bytes` to the internal buffer and returns every now-complete SSE event.
 
 Bytes are interpreted as UTF-8 with replacement characters for invalid sequences; provider SSE streams are well-formed UTF-8 in practice. Decoding happens only after a complete frame is buffered, preserving valid characters split across incoming chunks.
 
-Returns `Ok(events)` containing zero or more events whose `data:` payloads parsed successfully. Frames whose `data:` line is non-empty but does not parse as JSON are surfaced as [`FlowError::Internal`](/reference/api/rust-library-reference/nemo-relay-types/error/enum-flowerror) so the caller can decide whether to abort the stream or skip the frame; frames with no `data:` line at all (e.g. SSE heartbeats) are silently dropped.
+Returns `Ok(events)` containing zero or more events whose `data:` payloads parsed successfully. Frames whose `data:` line is non-empty but does not parse as JSON are surfaced as [`FlowError::Internal`] so the caller can decide whether to abort the stream or skip the frame; frames with no `data:` line at all (e.g. SSE heartbeats) are silently dropped.
 
 #### `push_bytes_results`
 
@@ -58,7 +58,7 @@ Returns `Ok(events)` containing zero or more events whose `data:` payloads parse
 pub fn push_bytes_results(&mut self, bytes: &[u8]) -> Vec<Result<SseEvent>>
 ```
 
-Referenced types: [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [SseEvent](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-sseevent)
+Referenced types: [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [SseEvent](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-sseevent)
 
 Appends `bytes` and returns each completed frame's result in wire order.
 
@@ -70,7 +70,7 @@ Unlike [`Self::push_bytes`](/reference/api/rust-library-reference/nemo-relay-cod
 pub fn finish(self) -> Result<Option<SseEvent>>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [SseEvent](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-sseevent)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [SseEvent](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-sseevent)
 
 Drains any remaining buffered frame at end of stream.
 

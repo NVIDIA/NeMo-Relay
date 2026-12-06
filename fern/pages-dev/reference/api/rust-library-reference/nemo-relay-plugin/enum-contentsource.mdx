@@ -19,7 +19,7 @@ pub enum ContentSource<'a> {
 }
 ```
 
-Referenced types: [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-plugin/struct-annotatedllmrequest), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-plugin/struct-annotatedllmresponse), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message), [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent)
+Referenced types: [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-plugin/struct-annotatedllmrequest), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-plugin/struct-annotatedllmresponse)
 
 Borrowed normalized input for content inspection; no provider decoding occurs.
 
@@ -51,8 +51,6 @@ Current normalized response output.
 Message(&'a Message)
 ```
 
-Referenced types: [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
-
 Standalone normalized message.
 
 ### `Content(&'a MessageContent)`
@@ -60,8 +58,6 @@ Standalone normalized message.
 ```rust
 Content(&'a MessageContent)
 ```
-
-Referenced types: [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent)
 
 Standalone content, including instructions.
 
