@@ -871,6 +871,14 @@ func GetHandle() (*ScopeHandle, error) {
 //
 // Pins calling goroutine to its OS thread until [PopScope].
 func PushScope(name string, scopeType ScopeType, opts ...ScopeOption) (*ScopeHandle, error) {
+	handle, err := pushScope(pushPinned, name, scopeType, opts...)
+	if err == nil {
+		claimScope(handle.UUID())
+	}
+	return handle, err
+}
+
+func pushScope(invoke func(func() C.int32_t) error, name string, scopeType ScopeType, opts ...ScopeOption) (*ScopeHandle, error) {
 	o := &scopeOptions{}
 	for _, opt := range opts {
 		opt(o)
@@ -893,14 +901,12 @@ func PushScope(name string, scopeType ScopeType, opts ...ScopeOption) (*ScopeHan
 	}
 
 	var out *C.FfiScopeHandle
-	if err := pushPinned(func() C.int32_t {
+	if err := invoke(func() C.int32_t {
 		return C.nemo_relay_push_scope(cName, C.int32_t(scopeType), o.parent, C.uint32_t(o.attributes), o.data, o.metadata, o.input, o.timestamp, &out)
 	}); err != nil {
 		return nil, err
 	}
-	handle := newScopeHandle(out)
-	claimScope(handle.UUID())
-	return handle, nil
+	return newScopeHandle(out), nil
 }
 
 // PopScope removes the given scope from the scope stack and emits an End event
@@ -912,6 +918,20 @@ func PushScope(name string, scopeType ScopeType, opts ...ScopeOption) (*ScopeHan
 //
 // Releases the [PushScope] pin on success.
 func PopScope(handle *ScopeHandle, opts ...ScopeEndOption) error {
+	pinned, err := scopeOwnedHere(handle.UUID())
+	if err != nil {
+		return err
+	}
+	if err := popScope(handle, opts...); err != nil {
+		return err
+	}
+	if pinned {
+		releaseScope(handle.UUID())
+	}
+	return nil
+}
+
+func popScope(handle *ScopeHandle, opts ...ScopeEndOption) error {
 	defer runtime.KeepAlive(handle)
 	o := &scopeEndOptions{}
 	for _, opt := range opts {
@@ -926,17 +946,9 @@ func PopScope(handle *ScopeHandle, opts ...ScopeEndOption) error {
 	if o.timestamp != nil {
 		defer C.free(unsafe.Pointer(o.timestamp))
 	}
-	pinned, err := scopeOwnedHere(handle.UUID())
-	if err != nil {
-		return err
-	}
-	if err := callStatus(func() C.int32_t { return C.nemo_relay_pop_scope(handle.ptr, o.output, o.metadata, o.timestamp) }); err != nil {
-		return err
-	}
-	if pinned {
-		releaseScope(handle.UUID())
-	}
-	return nil
+	return callStatus(func() C.int32_t {
+		return C.nemo_relay_pop_scope(handle.ptr, o.output, o.metadata, o.timestamp)
+	})
 }
 
 // ---------------------------------------------------------------------------
@@ -3000,23 +3012,27 @@ func (s *ScopeStack) Close() {
 //
 // This is the canonical way to propagate a scope stack to a worker goroutine.
 func (s *ScopeStack) Run(fn func()) {
+	if err := s.runBound(func() error { fn(); return nil }); err != nil {
+		panic(err)
+	}
+}
+
+func (s *ScopeStack) runBound(fn func() error) (err error) {
 	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	var binding *C.FfiThreadScopeStackBinding
 	if err := callStatus(func() C.int32_t { return C.nemo_relay_scope_stack_capture_thread(&binding) }); err != nil {
-		runtime.UnlockOSThread()
-		panic(err)
+		return err
 	}
 	defer func() {
-		if err := callStatus(func() C.int32_t { return C.nemo_relay_scope_stack_restore_thread(binding) }); err != nil {
-			runtime.UnlockOSThread()
-			panic(err)
+		if restoreErr := callStatus(func() C.int32_t { return C.nemo_relay_scope_stack_restore_thread(binding) }); restoreErr != nil {
+			err = errors.Join(err, restoreErr)
 		}
-		runtime.UnlockOSThread()
 	}()
 	if err := callStatus(func() C.int32_t { return C.nemo_relay_scope_stack_set_thread(s.ptr) }); err != nil {
-		panic(err)
+		return err
 	}
-	fn()
+	return fn()
 }
 
 // ScopeStackActive returns true if the current OS thread has an explicitly-bound
