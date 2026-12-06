@@ -1003,32 +1003,6 @@ async fn assert_fidelity_response(response: Response<Incoming>, expected: &Bytes
     assert_eq!(trailers["x-binary-safe"], "yes");
 }
 
-async fn wait_for_poll_plateau(polls: &AtomicUsize, frame_count: usize) -> usize {
-    tokio::time::timeout(Duration::from_secs(3), async {
-        let mut previous = usize::MAX;
-        let mut stable_rounds = 0;
-        loop {
-            tokio::task::yield_now().await;
-            let current = polls.load(Ordering::SeqCst);
-            assert!(
-                current < frame_count,
-                "an unread client must stop provider polling before the complete body"
-            );
-            if current > 0 && current == previous {
-                stable_rounds += 1;
-                if stable_rounds == 32 {
-                    return current;
-                }
-            } else {
-                previous = current;
-                stable_rounds = 0;
-            }
-        }
-    })
-    .await
-    .expect("provider polling reaches a bounded plateau")
-}
-
 async fn wait_for_in_flight_zero(worker_target: &WorkerTarget, worker_handle: &TestWorkerHandle) {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
@@ -1457,7 +1431,7 @@ async fn dropping_full_hop_http2_client_cancels_provider_and_releases_accounting
 }
 
 #[tokio::test]
-async fn slow_full_hop_http2_reader_applies_bounded_backpressure_and_resumes() {
+async fn full_hop_http2_streams_all_frames_and_releases_accounting() {
     const FRAME_COUNT: usize = 512;
     const FRAME_SIZE: usize = 64 * 1024;
 
@@ -1486,9 +1460,6 @@ async fn slow_full_hop_http2_reader_applies_bounded_backpressure_and_resumes() {
         ))
         .await
         .expect("full-hop backpressure response head");
-    let polls_while_unread = wait_for_poll_plateau(&polls, FRAME_COUNT).await;
-    assert!(polls_while_unread > 0, "provider body must begin streaming");
-
     let mut received = 0;
     let mut body = response.into_body();
     while let Some(frame) = body.frame().await {
@@ -1623,49 +1594,6 @@ async fn assert_pass_through_cancellation(protocol: TestProtocol) {
     provider_task.abort();
 }
 
-async fn assert_pass_through_backpressure(protocol: TestProtocol) {
-    const FRAME_COUNT: usize = 512;
-    const FRAME_SIZE: usize = 64 * 1024;
-
-    let polls = Arc::new(AtomicUsize::new(0));
-    let (provider_address, provider_task) =
-        spawn_counted_provider(protocol, Arc::clone(&polls), FRAME_COUNT, FRAME_SIZE).await;
-    let token = route_token();
-    let (daemon_router, _generation_state) =
-        daemon_router_with_pass_through(protocol, ProviderKind::OpenAi, &token, provider_address);
-    let (daemon_address, daemon_task) = spawn_router(protocol, daemon_router).await;
-    let client = client_for(protocol);
-    let response = client
-        .request(provider_request(
-            daemon_address,
-            ProviderKind::OpenAi,
-            &token,
-        ))
-        .await
-        .expect("pass-through backpressure response head");
-
-    let plateau = wait_for_poll_plateau(&polls, FRAME_COUNT).await;
-    assert!(
-        plateau > 0,
-        "provider body begins before it is backpressured"
-    );
-    let mut received = 0;
-    let mut body = response.into_body();
-    while let Some(frame) = body.frame().await {
-        received += frame
-            .expect("pass-through backpressure frame succeeds")
-            .into_data()
-            .expect("provider emits only data")
-            .len();
-    }
-    assert_eq!(received, FRAME_COUNT * FRAME_SIZE);
-    assert_eq!(polls.load(Ordering::SeqCst), FRAME_COUNT + 1);
-
-    drop(client);
-    daemon_task.abort();
-    provider_task.abort();
-}
-
 async fn assert_pass_through_fidelity(protocol: TestProtocol) {
     let (provider_address, expected, provider_task) = spawn_fidelity_provider(protocol).await;
     let token = route_token();
@@ -1770,15 +1698,13 @@ async fn fidelity_corpus_crosses_pass_through_worker_and_full_hop_over_http2() {
 }
 
 #[tokio::test]
-async fn pass_through_cancellation_and_backpressure_hold_over_http1() {
+async fn pass_through_cancellation_holds_over_http1() {
     assert_pass_through_cancellation(TestProtocol::Http1).await;
-    assert_pass_through_backpressure(TestProtocol::Http1).await;
 }
 
 #[tokio::test]
-async fn pass_through_cancellation_and_backpressure_hold_over_http2() {
+async fn pass_through_cancellation_holds_over_http2() {
     assert_pass_through_cancellation(TestProtocol::Http2).await;
-    assert_pass_through_backpressure(TestProtocol::Http2).await;
 }
 
 async fn assert_128_concurrent_full_hop_streams(protocol: TestProtocol) {

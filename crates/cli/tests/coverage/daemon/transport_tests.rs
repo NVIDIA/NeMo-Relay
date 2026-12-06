@@ -410,6 +410,37 @@ impl Body for CountedBody {
     }
 }
 
+struct DemandBody {
+    remaining: usize,
+    polls: Arc<AtomicUsize>,
+    dropped: Option<oneshot::Sender<()>>,
+}
+
+impl Body for DemandBody {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
+        self.polls.fetch_add(1, Ordering::SeqCst);
+        if self.remaining == 0 {
+            return Poll::Ready(None);
+        }
+        self.remaining -= 1;
+        Poll::Ready(Some(Ok(Frame::data(Bytes::from_static(b"frame")))))
+    }
+}
+
+impl Drop for DemandBody {
+    fn drop(&mut self) {
+        if let Some(dropped) = self.dropped.take() {
+            let _ = dropped.send(());
+        }
+    }
+}
+
 struct CancellationBody {
     first_sent: bool,
     dropped: Option<oneshot::Sender<()>>,
@@ -438,6 +469,41 @@ impl Drop for CancellationBody {
             let _ = dropped.send(());
         }
     }
+}
+
+#[tokio::test]
+async fn forwarded_response_body_is_pull_driven_and_drop_propagates() {
+    let polls = Arc::new(AtomicUsize::new(0));
+    let (dropped, wait_for_drop) = oneshot::channel();
+    let response = prepare_forward_response(
+        Response::new(DemandBody {
+            remaining: 2,
+            polls: Arc::clone(&polls),
+            dropped: Some(dropped),
+        }),
+        &[],
+    )
+    .expect("response head is valid");
+    let mut body = box_body(response.into_body());
+
+    assert_eq!(polls.load(Ordering::SeqCst), 0);
+    for expected_polls in 1..=2 {
+        let frame = body.frame();
+        tokio::pin!(frame);
+        let Poll::Ready(frame) = futures_util::poll!(frame.as_mut()) else {
+            panic!("ready source body must produce a frame");
+        };
+        let frame = frame
+            .expect("ready body must produce a frame")
+            .expect("source frame succeeds");
+        assert_eq!(frame.into_data().expect("source emits data"), "frame");
+        assert_eq!(polls.load(Ordering::SeqCst), expected_polls);
+    }
+
+    drop(body);
+    wait_for_drop
+        .await
+        .expect("dropping the relay body drops its source");
 }
 
 #[test]
