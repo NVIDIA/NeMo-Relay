@@ -358,6 +358,7 @@ release, as reported by `nemo-relay --version`.
 Contributions are welcome. For source builds, tests, and the contribution
 workflow, refer to [CONTRIBUTING.md](CONTRIBUTING.md) and
 [Development Setup](https://docs.nvidia.com/nemo/relay/contribute/development-setup).
+For AI-assisted contributions, follow the [AI Usage Policy](AI_POLICY.md).
 
 ## License
 
