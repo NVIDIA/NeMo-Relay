@@ -2775,22 +2775,28 @@ async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
         .expect("invocation scope stack should be bound")
         .lifetime
         .clone();
+    let mut scope_complete = scope_lifetime.complete.subscribe();
     let callback_task = callback.clone();
     let task = tokio::spawn(async move { callback_task.invoke_async(request).await });
-    tokio::time::timeout(std::time::Duration::from_secs(1), started_rx)
-        .await
-        .expect("worker invocation should start before caller abort")
-        .expect("worker invocation should start");
+    started_rx.await.expect("worker invocation should start");
 
     task.abort();
-    let _ = task.await;
-    let cancellation = tokio::time::timeout(std::time::Duration::from_secs(1), cancel_rx.recv())
+    assert!(
+        task.await
+            .expect_err("aborted invocation task should be cancelled")
+            .is_cancelled()
+    );
+    let cancellation = cancel_rx
+        .recv()
         .await
-        .expect("host should send cancellation when caller drops")
         .expect("cancellation channel should remain open");
-    wait_for_scope_cleanup(Some(scope_lifetime))
+    let cleanup = scope_complete
+        .wait_for(Option::is_some)
         .await
-        .expect("host should finish scope cleanup when caller drops");
+        .expect("scope cleanup channel should remain open")
+        .clone()
+        .expect("scope cleanup should complete");
+    cleanup.expect("host should finish scope cleanup when caller drops");
 
     assert_eq!(cancellation.invocation_id, invocation_id);
     assert!(cancellation.reason.contains("caller cancelled"));
