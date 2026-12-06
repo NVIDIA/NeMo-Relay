@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [advisories]
+yanked = "deny"
 # Remove the zstd exceptions when opentelemetry-otlp and tonic support zstd >=0.14.3.
 # The CLI uses the patched release; telemetry still requires zstd 0.13.
 ignore = [

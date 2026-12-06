@@ -35614,7 +35614,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-## pin-project-lite - 0.2.17
+## pin-project-lite - 0.2.19
 
 **Repository URL**: https://github.com/taiki-e/pin-project-lite
 **License Type(s)**: Apache-2.0
