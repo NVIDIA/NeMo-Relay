@@ -243,3 +243,53 @@ Tool and LLM execution intercepts, including streams, ignore these settings.
 Their callers control cancellation. Other worker calls, such as validation and
 shutdown, keep their 30,000-millisecond timeout. Native plugins run inside Relay
 and don't use worker deadlines.
+
+## Sign a Plugin Artifact
+
+Relay requires a signature from a configured trusted key by default. A SHA-256
+digest checks artifact integrity; it does not authenticate its publisher. Relay
+has no built-in signing command. Use your signing tool or library to perform
+the following steps. This is pseudocode, not an executable script:
+
+```text
+signing_key = access_protected_ed25519_key()
+artifact_bytes = read_bytes(source.artifact)
+signature_bytes = ed25519_sign(signing_key, artifact_bytes)
+write_text(signature_path, "ed25519:" + base64(signature_bytes))
+digest_value = "sha256:" + lowercase_hex(sha256(artifact_bytes))
+public_key_value = "ed25519:" + base64(raw_public_key(signing_key))
+```
+
+Keep the private key outside the distributed package and restrict access to
+authorized signers. Choose a package-relative `signature_path` for the manifest.
+
+The signature covers the exact raw `source.artifact` bytes, not the manifest,
+SHA-256 text, archive name, or path. Its file contains a base64-encoded 64-byte
+Ed25519 signature, optionally prefixed with `ed25519:`. The trusted public key
+uses `ed25519:` followed by the base64-encoded raw 32-byte public key, not PEM.
+
+Use the complete `digest_value`, including its `sha256:` prefix, and set the
+package-relative signature path in the manifest:
+
+```toml
+[integrity]
+sha256 = "<digest_value>"
+signature = "path/to/artifact.sig"
+```
+
+Configure the complete `public_key_value`, including its `ed25519:` prefix,
+through a trusted host configuration channel:
+
+```toml
+[[plugins.policy.rules]]
+match_plugin_id = "your.plugin.id"
+attestation = "signature_required"
+trusted_public_keys = ["<public_key_value>"]
+```
+
+Do not copy a package's claimed public key into host policy without independently
+confirming the publisher. Recalculate the digest and sign again after every
+artifact change. Native sidecar dependencies need their own digest and signature
+under `integrity.dependencies`; sign each dependency's exact bytes with the same
+procedure. Then run `nemo-relay plugins validate path/to/relay-plugin.toml`
+under the intended host policy before enabling the plugin.

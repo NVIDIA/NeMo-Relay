@@ -16,6 +16,13 @@ inference requests identifies the credentials and model access it needs.
 The application API examples below use local callbacks.
 </Note>
 
+<Warning>
+Relay telemetry can contain prompts, responses, and tool data, including in local
+files. Inherited OTLP endpoint variables can also enable network export. Review
+[data handling and export opt-outs](/configure-plugins/observability/configuration#data-handling-before-you-start)
+before running this guide with sensitive data.
+</Warning>
+
 ## Agent Harnesses
 
 For a first coding-agent workflow, choose the

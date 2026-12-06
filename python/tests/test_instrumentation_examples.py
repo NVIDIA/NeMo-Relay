@@ -81,6 +81,7 @@ def test_displayed_sources_match_registered_examples():
             expected.add((GUIDES / "_code" / language / f"{filename}.{source_extension}").resolve())
     expected.add((EXAMPLES / "tool_result_message.py").resolve())
     expected.add((EXAMPLES / "application_execution_context.py").resolve())
+    expected.add((EXAMPLES / "provider_headers.py").resolve())
     displayed = set()
     for page in (*GUIDES.glob("*.mdx"), GUIDES / "middleware/index.mdx"):
         content = page.read_text(encoding="utf-8")
@@ -90,6 +91,21 @@ def test_displayed_sources_match_registered_examples():
     assert displayed == expected
     actual = {path.resolve() for path in (GUIDES / "_code").rglob("*") if path.suffix in {".py", ".js", ".ts", ".rs"}}
     assert actual == expected
+
+
+def test_provider_header_filter_preserves_application_headers_without_mutating_request():
+    original = {
+        "X-Dynamo-Session-ID": "agent-session",
+        "x-dynamo-parent-session-id": "parent-session",
+        "TraceParent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+        "TRACESTATE": "vendor=value",
+        "Authorization": "Bearer example-token",
+        "Content-Type": "application/json",
+    }
+    request = nemo_relay.LLMRequest(original, {"messages": []})
+    filtered = example("provider_headers").filter_provider_headers(request)
+    assert filtered == {"Authorization": "Bearer example-token", "Content-Type": "application/json"}
+    assert request.headers == original
 
 
 @pytest.mark.parametrize(

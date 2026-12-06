@@ -32,3 +32,50 @@ For normalized codec content, see the [C](/integrate-into-frameworks/provider-co
 and [Go](/integrate-into-frameworks/provider-codecs#go-content-snapshots) snapshot references.
 
 ## Language References
+
+- [Python library reference](/reference/api/python-library-reference)
+- [Node.js library reference](/reference/api/nodejs-library-reference)
+- [Rust library reference](/reference/api/rust-library-reference)
+
+## Primary Entry Points
+
+### Python: Scopes and Managed LLM Calls
+
+`scope.push` returns a handle that must be popped. `llm.execute` takes an async
+provider callback; this example uses a local callback without network access.
+
+```python
+import asyncio
+import nemo_relay
+
+async def provider(request):
+    return {"answer": "hello"}
+
+async def main():
+    handle = nemo_relay.scope.push("demo", nemo_relay.ScopeType.Agent)
+    try:
+        response = await nemo_relay.llm.execute(
+            "local", nemo_relay.LLMRequest({}, {"messages": []}), provider
+        )
+        print(response)  # {"answer": "hello"}
+    finally:
+        nemo_relay.scope.pop(handle)
+
+asyncio.run(main())
+```
+
+### Node.js: Scopes
+
+```javascript
+import { pushScope, popScope, ScopeType } from 'nemo-relay-node';
+
+const handle = pushScope('demo', ScopeType.Agent);
+try {
+  console.log('scope active');
+} finally {
+  popScope(handle);
+}
+```
+
+See [Instrument Applications](/instrument-applications/about) for complete
+programs, lifecycle ownership, and exporter configuration.
