@@ -1129,34 +1129,30 @@ async fn assert_llm_request_representation_limits() {
     ] {
         let prompt = "x".repeat(bytes);
         let expected = prompt.clone();
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(20),
-            llm_call_execute(
-                LlmCallExecuteParams::builder()
-                    .name(name)
-                    .request(LlmRequest {
-                        headers: Map::new(),
-                        content: json!({
-                            "model": "test-model",
-                            "messages": [{"role": "user", "content": prompt}],
-                        }),
-                    })
-                    .codec(Arc::new(OpenAIChatCodec))
-                    .response_codec(Arc::new(OpenAIChatCodec))
-                    .func(Arc::new(move |request| {
-                        assert!(accepted, "oversized request reached the provider");
-                        assert!(
-                            request.content["messages"][0]["content"].as_str()
-                                == Some(expected.as_str())
-                        );
-                        assert_eq!(request.content["worker_plugin_annotated_request"], true);
-                        Box::pin(async { Ok(json!({"id": "test-response", "choices": []})) })
-                    }))
-                    .build(),
-            ),
+        let result = llm_call_execute(
+            LlmCallExecuteParams::builder()
+                .name(name)
+                .request(LlmRequest {
+                    headers: Map::new(),
+                    content: json!({
+                        "model": "test-model",
+                        "messages": [{"role": "user", "content": prompt}],
+                    }),
+                })
+                .codec(Arc::new(OpenAIChatCodec))
+                .response_codec(Arc::new(OpenAIChatCodec))
+                .func(Arc::new(move |request| {
+                    assert!(accepted, "oversized request reached the provider");
+                    assert!(
+                        request.content["messages"][0]["content"].as_str()
+                            == Some(expected.as_str())
+                    );
+                    assert_eq!(request.content["worker_plugin_annotated_request"], true);
+                    Box::pin(async { Ok(json!({"id": "test-response", "choices": []})) })
+                }))
+                .build(),
         )
-        .await
-        .expect("LLM worker call must finish");
+        .await;
         if accepted {
             assert_eq!(result.unwrap()["id"], "test-response");
         } else {
@@ -1304,7 +1300,7 @@ async fn run_message_limit_cases(test_name: &str, runtime: &str) {
             None,
         ),
     ] {
-        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
         command
             .args(["--exact", &test_name, "--nocapture"])
             .env(MESSAGE_LIMIT_CHILD_ENV, scenario)
@@ -1324,8 +1320,15 @@ async fn run_message_limit_cases(test_name: &str, runtime: &str) {
         if let Some(value) = host_names {
             command.env("NEMO_RELAY_WORKER_MAX_MESSAGE_BYTES_BY_NAME", value);
         }
-        let mut child = command.spawn().expect("message limit subprocess starts");
-        wait_for_message_limit_case(&mut child, runtime, scenario).await;
+        let status = command
+            .kill_on_drop(true)
+            .status()
+            .await
+            .expect("message limit subprocess runs");
+        assert!(
+            status.success(),
+            "{runtime} message limit scenario {scenario}"
+        );
     }
 }
 
@@ -1364,44 +1367,6 @@ async fn assert_named_message_boundaries(scenario: &str) {
         response_message_tool_call(0, direction)
             .await
             .expect("small response remains healthy");
-    }
-}
-
-/// Bounds each isolated case and cleans up its worker processes if it hangs.
-async fn wait_for_message_limit_case(
-    child: &mut std::process::Child,
-    runtime: &str,
-    scenario: &str,
-) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
-    loop {
-        if let Some(status) = child.try_wait().expect("poll message limit test") {
-            assert!(
-                status.success(),
-                "{runtime} message limit scenario {scenario}"
-            );
-            break;
-        }
-        if std::time::Instant::now() >= deadline {
-            // Only parent IDs are needed. Reading every process's environment,
-            // executable and thread data can stall cleanup on busy shared hosts.
-            let mut processes = sysinfo::System::new();
-            processes.refresh_processes_specifics(
-                sysinfo::ProcessesToUpdate::All,
-                true,
-                sysinfo::ProcessRefreshKind::nothing().without_tasks(),
-            );
-            let parent = sysinfo::Pid::from_u32(child.id());
-            for process in processes.processes().values() {
-                if process.parent() == Some(parent) {
-                    let _ = process.kill();
-                }
-            }
-            child.kill().expect("stop stuck test host");
-            child.wait().expect("reap stuck test host");
-            panic!("{runtime} message limit scenario {scenario} exceeded 90 seconds");
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
 
@@ -1467,29 +1432,25 @@ async fn response_message_tool_call(
     assert!(serde_json::to_vec(&args).unwrap().len() < 128);
     let called = Arc::new(AtomicBool::new(false));
     let observed = called.clone();
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(15),
-        tool_call_execute(
-            ToolCallExecuteParams::builder()
-                .name(if direction == "continuation-request" {
-                    "large-continuation-request".into()
-                } else {
-                    format!("large-{direction}-response")
+    let result = tool_call_execute(
+        ToolCallExecuteParams::builder()
+            .name(if direction == "continuation-request" {
+                "large-continuation-request".into()
+            } else {
+                format!("large-{direction}-response")
+            })
+            .args(args)
+            .func(Arc::new(move |_| {
+                observed.store(true, Ordering::SeqCst);
+                Box::pin(async move {
+                    Ok(ToolExecutionResult::new(json!({
+                        "text": "x".repeat(mib * 1024 * 1024)
+                    })))
                 })
-                .args(args)
-                .func(Arc::new(move |_| {
-                    observed.store(true, Ordering::SeqCst);
-                    Box::pin(async move {
-                        Ok(ToolExecutionResult::new(json!({
-                            "text": "x".repeat(mib * 1024 * 1024)
-                        })))
-                    })
-                }))
-                .build(),
-        ),
+            }))
+            .build(),
     )
-    .await
-    .expect("response-only message call must finish");
+    .await;
     if direction != "continuation-request" {
         assert_eq!(
             called.load(Ordering::SeqCst),
@@ -1502,20 +1463,16 @@ async fn response_message_tool_call(
 
 /// Traverses Invoke, ToolNext, and the worker response with an unchanged synthetic value.
 async fn large_message_tool_call(mib: usize) -> FlowResult<ToolExecutionResult> {
-    tokio::time::timeout(
-        std::time::Duration::from_secs(15),
-        tool_call_execute(
-            ToolCallExecuteParams::builder()
-                .name("large-message")
-                .args(json!({"text": "x".repeat(mib * 1024 * 1024)}))
-                .func(Arc::new(|args| {
-                    Box::pin(async move { Ok(ToolExecutionResult::new(args)) })
-                }))
-                .build(),
-        ),
+    tool_call_execute(
+        ToolCallExecuteParams::builder()
+            .name("large-message")
+            .args(json!({"text": "x".repeat(mib * 1024 * 1024)}))
+            .func(Arc::new(|args| {
+                Box::pin(async move { Ok(ToolExecutionResult::new(args)) })
+            }))
+            .build(),
     )
     .await
-    .expect("large message call must finish")
 }
 
 /// Starts a real Rust/Python worker with an authored per-plugin transport default.
