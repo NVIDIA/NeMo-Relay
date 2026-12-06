@@ -67,7 +67,7 @@ Component behavior independent of a concrete runtime host.
 impl Plugin for PricingPlugin
 ```
 
-Referenced types: [PricingPlugin](/reference/api/rust-library-reference/nemo-relay-model-pricing/plugin/struct-pricingplugin)
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin/component/trait-plugin), [PricingPlugin](/reference/api/rust-library-reference/nemo-relay-model-pricing/plugin/struct-pricingplugin)
 
 #### `plugin_kind`
 
@@ -75,7 +75,7 @@ Referenced types: [PricingPlugin](/reference/api/rust-library-reference/nemo-rel
 fn plugin_kind(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [plugin_kind](/reference/api/rust-library-reference/nemo-relay-plugin/component/trait-plugin), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 
 #### `allows_multiple_components`
 
@@ -83,7 +83,7 @@ Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 fn allows_multiple_components(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [allows_multiple_components](/reference/api/rust-library-reference/nemo-relay-plugin/component/trait-plugin), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `validate`
 
@@ -91,7 +91,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn validate(&self, plugin_config: &Map<String, Json>) -> Vec<ConfigDiagnostic>
 ```
 
-Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-types/plugin/struct-configdiagnostic)
+Referenced types: [validate](/reference/api/rust-library-reference/nemo-relay-plugin/component/trait-plugin), [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-types/plugin/struct-configdiagnostic)
 
 #### `register`
 
@@ -103,7 +103,7 @@ fn register<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
 ```
 
-Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [register](/reference/api/rust-library-reference/nemo-relay-plugin/component/trait-plugin), [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin/component/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin/component/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 #### `validate_with_policy`
 
@@ -115,4 +115,4 @@ fn validate_with_policy(
 ) -> Vec<ConfigDiagnostic>
 ```
 
-Referenced types: [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-types/plugin/struct-configdiagnostic)
+Referenced types: [validate_with_policy](/reference/api/rust-library-reference/nemo-relay-plugin/component/trait-plugin), [Map](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Map.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-configpolicy), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-types/plugin/struct-configdiagnostic)

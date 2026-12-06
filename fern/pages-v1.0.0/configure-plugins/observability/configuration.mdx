@@ -17,6 +17,40 @@ can install ATOF, ATIF, and OpenTelemetry exporters.
 
 Observability configuration requires `version = 4`.
 
+## Data Handling Before You Start
+
+<Warning>
+Exported events and traces can contain prompts, model responses, tool arguments,
+and tool results even with `enable_full_payloads = false`. That setting controls
+conversation history filtering, not content capture. Review destinations and
+configure [PII redaction](/configure-plugins/pii-redaction/configuration) before
+processing sensitive data. Local ATOF and ATIF files can contain the same content.
+</Warning>
+
+Inherited `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`
+values can automatically enable content-bearing `gen_ai` trace export.
+Signal-specific `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` and
+`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` values enable their respective signals;
+they do not by themselves enable traces. An explicit observability component
+can also configure destinations. Refer to
+[OpenTelemetry](/configure-plugins/observability/opentelemetry) for precedence.
+
+To disable OpenTelemetry setup by the observability plugin before starting Relay:
+
+```bash
+export OTEL_SDK_DISABLED=true
+```
+
+```powershell
+$env:OTEL_SDK_DISABLED = "true"
+```
+
+This disables both automatic and explicitly configured OpenTelemetry destinations
+owned by the observability plugin. It does not disable ATOF, ATIF, or subscribers
+registered independently through manual APIs. Disable those separately when needed.
+To keep automatic logs and metrics but suppress automatic traces, set
+`OTEL_TRACES_EXPORTER=none` instead.
+
 ## Complete Example
 
 ```toml
@@ -49,7 +83,7 @@ filename_template = "trajectory-{session_id}.json"
 [components.config.opentelemetry]
 enabled = true
 
-[[components.config.opentelemetry.endpoints]]
+[[components.config.opentelemetry.traces]]
 type = "gen_ai"
 endpoint = "http://localhost:4318/v1/traces"
 service_name = "agent-service"
@@ -184,7 +218,7 @@ for queue sizing and drop-warning behavior.
 
 Top-level component `config` lists concatenate across configuration layers,
 with higher-precedence entries first. The observability destination lists
-`atof.sinks`, `opentelemetry.endpoints`,
+`atof.sinks`, `opentelemetry.traces`,
 `opentelemetry.logs.endpoints`, `opentelemetry.metrics.endpoints`, and
 `atif.storage` follow the same rule for nonempty lists, so explicit-or-user,
 system, and programmatic layers can contribute destinations. An explicitly

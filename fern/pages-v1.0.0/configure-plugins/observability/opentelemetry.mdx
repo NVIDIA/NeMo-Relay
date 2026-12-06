@@ -263,7 +263,7 @@ version = 4
 [components.config.opentelemetry]
 enabled = true
 
-[[components.config.opentelemetry.endpoints]]
+[[components.config.opentelemetry.traces]]
 type = "gen_ai"
 endpoint = "http://localhost:4318/v1/traces"
 transport = "http_binary"
@@ -275,10 +275,10 @@ max_export_batch_size = 512
 scheduled_delay_millis = 1000
 completed_span_context_ttl_millis = 60000
 
-[components.config.opentelemetry.endpoints.header_env]
+[components.config.opentelemetry.traces.header_env]
 authorization = "OTEL_AUTHORIZATION"
 
-[components.config.opentelemetry.endpoints.resource_attributes]
+[components.config.opentelemetry.traces.resource_attributes]
 "nv.project" = "observability-dev"
 
 [components.config.opentelemetry.logs]
@@ -391,7 +391,9 @@ client_certificate = "/run/secrets/relay-client-chain.pem"
 private_key = "/run/secrets/relay-client-key.pem"
 ```
 
-You can also use `endpoints` as an alias for `traces` in this example.
+Use `traces` to configure trace destinations. Relay also accepts `endpoints`
+as an alias and combines destinations across layers in higher-precedence-first
+order, even when layers use different spellings. Use one spelling per layer.
 Set TLS files for log and metric endpoints in
 `opentelemetry.logs.endpoints[].tls` and
 `opentelemetry.metrics.endpoints[].tls`.
@@ -1231,7 +1233,7 @@ with high-cardinality attributes.
 Set an OpenTelemetry endpoint's `type` to `gen_ai` to select this projection:
 
 ```toml
-[[components.config.opentelemetry.endpoints]]
+[[components.config.opentelemetry.traces]]
 type = "gen_ai"
 endpoint = "http://localhost:4318/v1/traces"
 ```

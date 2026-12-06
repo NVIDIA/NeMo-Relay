@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/integrations/deepagents/__init__.py`.
 
 Module `nemo_relay.integrations.deepagents`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 NeMo Relay integrations for Deep Agents.
 
 ## Functions
@@ -23,8 +25,34 @@ def add_nemo_relay_integration(kwargs: Mapping[str, Any] | None = None, *, instr
 
 Attach NeMo Relay observability to `create_deep_agent` keyword arguments.
 
+```text
+Use this helper as ``create_deep_agent(**add_nemo_relay_integration(...))``.
+It injects Deep Agents-aware middleware at the top level, adds the same
+middleware to dictionary-style custom subagents that do not inherit parent
+middleware, and leaves any provided backend unchanged.
+
+Args:
+    kwargs: Existing keyword arguments for ``create_deep_agent``.
+    instrument_subagents: Whether to add Relay middleware to dictionary
+        subagents that do not inherit parent middleware.
+    position: Where to add Relay in the user middleware list. ``"inner"``
+        adds it at the end by default. ``"outer"`` adds it at the start.
+        With ``"outer"``, Relay records tool results after user wrappers
+        change them.
+        This setting also applies to custom subagents defined as dictionaries.
+        Deep Agents controls the order of built-in middleware. Existing
+        Relay middleware keeps its position.
+    **overrides: Keyword arguments that override values from ``kwargs``.
+
+Returns:
+    dict[str, Any]: Arguments ready to pass to ``create_deep_agent``.
+
+Raises:
+    ValueError: If ``position`` is not ``"outer"`` or ``"inner"``.
+```
+
 ## Re-exports
 
-- `NemoRelayDeepAgentsCallbackHandler`
-- `NemoRelayDeepAgentsMiddleware`
+- [`NemoRelayDeepAgentsCallbackHandler`](/reference/api/python-library-reference/nemo-relay/integrations/deepagents/callbacks#classes)
+- [`NemoRelayDeepAgentsMiddleware`](/reference/api/python-library-reference/nemo-relay/integrations/deepagents/middleware#classes)
 

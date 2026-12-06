@@ -11,7 +11,14 @@ Generated from `python/nemo_relay/adaptive.pyi`.
 
 Module `nemo_relay.adaptive`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Adaptive plugin configuration helpers.
+
+```text
+Adaptive is configured as a single flat top-level plugin component. Hosted
+plugins remain separate top-level components managed through ``nemo_relay.plugin``.
+```
 
 ## Classes
 
@@ -26,6 +33,13 @@ Validation report for adaptive configuration.
 ### `ConfigPolicy`
 
 Policy for unsupported adaptive configuration.
+
+```text
+Args:
+    unknown_component: How to handle unknown component kinds.
+    unknown_field: How to handle unknown adaptive config fields.
+    unsupported_value: How to handle known fields with unsupported values.
+```
 
 #### Methods
 
@@ -49,6 +63,12 @@ Serialize this policy to the canonical JSON object shape.
 
 Adaptive state backend selection.
 
+```text
+Args:
+    kind: Backend kind string such as ``"in_memory"`` or ``"redis"``.
+    config: Backend-specific JSON object.
+```
+
 #### Methods
 
 ##### `BackendSpec`
@@ -70,7 +90,7 @@ Return an in-memory adaptive backend spec.
 ##### `redis`
 
 ```python
-def redis(url: str, key_prefix: str = ...) -> 'BackendSpec'
+def redis(url: str, key_prefix: str = 'nemo_relay:') -> 'BackendSpec'
 ```
 
 Return a Redis adaptive backend spec.
@@ -86,6 +106,12 @@ Serialize this backend spec to the canonical JSON object shape.
 ### `StateConfig`
 
 Adaptive state configuration.
+
+```text
+Args:
+    backend: State backend selection for adaptive features that persist or
+        learn over time.
+```
 
 #### Methods
 
@@ -109,6 +135,12 @@ Serialize this state config to the canonical JSON object shape.
 
 Built-in adaptive telemetry subscriber settings.
 
+```text
+Args:
+    subscriber_name: Optional subscriber registration name override.
+    learners: Enabled learner identifiers.
+```
+
 #### Methods
 
 ##### `TelemetryConfig`
@@ -130,6 +162,14 @@ Serialize this telemetry config to the canonical JSON object shape.
 ### `AdaptiveHintsConfig`
 
 Built-in adaptive hints injection settings.
+
+```text
+Args:
+    priority: Intercept priority. Lower values run first.
+    break_chain: Whether to stop later request intercepts after this one.
+    inject_header: Whether to inject the adaptive hints HTTP header.
+    inject_body_path: JSON body path used when injecting request-body hints.
+```
 
 #### Methods
 
@@ -153,6 +193,14 @@ Serialize this adaptive-hints config to the canonical JSON object shape.
 
 Built-in adaptive tool scheduling settings.
 
+```text
+Args:
+    priority: Intercept priority. Lower values run first.
+    mode: Scheduling mode. ``"observe_only"`` records signals without
+        changing behavior, while other modes enable stronger adaptive
+        scheduling behavior.
+```
+
 #### Methods
 
 ##### `ToolParallelismConfig`
@@ -174,6 +222,14 @@ Serialize this tool-parallelism config to the canonical JSON object shape.
 ### `AcgStabilityThresholds`
 
 Prompt-stability classification thresholds for ACG.
+
+```text
+Args:
+    stable_threshold: Minimum effective score classified as stable.
+    semi_stable_threshold: Minimum effective score classified as semi-stable.
+    min_observations_for_full_confidence: Observation count required to
+        reach full confidence.
+```
 
 #### Methods
 
@@ -197,6 +253,14 @@ Serialize these ACG stability thresholds to the canonical JSON object shape.
 
 Adaptive Cache Governor settings.
 
+```text
+Args:
+    provider: Provider cache plugin name.
+    observation_window: Rolling PromptIR observation window size.
+    priority: LLM execution intercept priority.
+    stability_thresholds: Prompt-stability classification thresholds.
+```
+
 #### Methods
 
 ##### `AcgConfig`
@@ -218,6 +282,22 @@ Serialize this ACG config to the canonical JSON object shape.
 ### `AdaptiveConfig`
 
 Canonical config document for the top-level adaptive component.
+
+```text
+Args:
+    version: Adaptive config schema version.
+    agent_id: Optional explicit agent identifier for learned state.
+    state: Adaptive state backend configuration.
+    telemetry: Built-in adaptive telemetry settings.
+    adaptive_hints: Built-in LLM hint-injection settings.
+    tool_parallelism: Built-in tool scheduling settings.
+    acg: Adaptive Cache Governor settings.
+    policy: Unsupported-config policy applied within the adaptive config.
+
+Behavior:
+    This document configures only the adaptive component. Plugins are
+    configured separately through top-level plugin components.
+```
 
 #### Methods
 
@@ -241,6 +321,15 @@ Serialize this adaptive config to the canonical JSON object shape.
 
 Top-level adaptive component wrapper.
 
+```text
+Args:
+    config: ``AdaptiveConfig`` or an equivalent JSON object.
+    enabled: Whether the adaptive component should be activated.
+
+Behavior:
+    The component kind is always ``"adaptive"``.
+```
+
 #### Methods
 
 ##### `ComponentSpec`
@@ -262,6 +351,13 @@ Serialize this component to the canonical plugin shape.
 ### `AdaptiveRuntime`
 
 Hosted adaptive runtime wrapper used by external framework integrations.
+
+```text
+``AdaptiveRuntime`` validates and stores one adaptive config, registers the
+configured adaptive features into the shared NeMo Relay runtime, and exposes
+helpers that depend on the runtime's hot cache and registered agent
+identity.
+```
 
 #### Methods
 
@@ -321,6 +417,12 @@ def bind_scope(scope_handle: ScopeHandle) -> None
 
 Bind this runtime's ACG request rewriting to an active scope.
 
+```text
+After binding, requests emitted under ``scope_handle`` can explicitly
+call ``nemo_relay.llm.request_intercepts(...)`` to apply the runtime's
+provider-native ACG rewrite path.
+```
+
 ##### `build_cache_request_facts`
 
 ```python
@@ -328,6 +430,19 @@ def build_cache_request_facts(*, provider: str, request_id: str, annotated_reque
 ```
 
 Build cache-diagnostics facts for an annotated request.
+
+```text
+Args:
+    provider: Logical provider name associated with the request.
+    request_id: Stable request UUID.
+    annotated_request: ``AnnotatedLLMRequest`` or equivalent mapping.
+    agent_id: Agent identifier associated with the request.
+    timestamp: Optional RFC 3339 timestamp override.
+
+Returns:
+    dict | None: Derived cache facts when enough hot-cache state exists,
+    otherwise ``None``.
+```
 
 ## Functions
 
@@ -342,7 +457,7 @@ Validate an adaptive config document without constructing a runtime.
 ### `build_cache_telemetry_event`
 
 ```python
-def build_cache_telemetry_event(*, provider: str, request_id: str, usage: JsonObject | None = ..., request_facts: JsonObject | None = ..., agent_id: str, template_version: str, toolset_hash: str, model_family: str, tenant_scope: str, timestamp: str | None = ...) -> JsonObject | None
+def build_cache_telemetry_event(*, provider: str, request_id: str, usage: JsonObject | None = None, request_facts: JsonObject | None = None, agent_id: str, template_version: str, toolset_hash: str, model_family: str, tenant_scope: str, timestamp: str | None = None) -> JsonObject | None
 ```
 
 Build one canonical cache telemetry event from usage plus request facts.
@@ -354,6 +469,20 @@ def set_latency_sensitivity(level: int) -> None
 ```
 
 Set a request-local latency-sensitivity hint.
+
+```text
+Args:
+    level: Positive integer sensitivity value for the current execution
+        context.
+
+Returns:
+    `None`.
+
+Behavior:
+    This is an execution-time hint for the current request/scope context,
+    not persistent adaptive configuration. The native adaptive layer stores
+    this as a positive integer.
+```
 
 ## Type Aliases And Constants
 

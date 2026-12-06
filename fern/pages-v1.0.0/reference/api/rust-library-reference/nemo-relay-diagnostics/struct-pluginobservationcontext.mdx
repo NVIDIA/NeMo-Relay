@@ -23,6 +23,8 @@ Shared plugin-operation facts for producers, projections, and decoded evidence.
 
 Known producer values borrow canonical static names; decoded values own their strings, including future names. Core validates and encodes recording input into private fixed-size storage. Missing values remain distinct from names unrecognized by a reader, and context never establishes counter dimensions. Execution and phase have distinct wrappers, so mixing their typed values is rejected before recording:
 
+<Warning>This example intentionally does not compile.</Warning>
+
 ```rust
 use nemo_relay_types::diagnostics::{PluginObservationContext, PluginPhase};
 let context = PluginObservationContext {

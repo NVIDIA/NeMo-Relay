@@ -28,15 +28,21 @@ fn entries(snapshot: &ExporterRuntimeDiagnostics) -> &[ExporterRuntimeDiagnostic
 }
 ```
 
+<Warning>This example intentionally does not compile.</Warning>
+
 ```rust
 use nemo_relay::exporter::otel::OpenTelemetrySubscriber;
 fn pipeline(subscriber: &OpenTelemetrySubscriber) { let _ = &subscriber.inner; }
 ```
 
+<Warning>This example intentionally does not compile.</Warning>
+
 ```rust
 use nemo_relay::exporter::otel_logs::OpenTelemetryLogSubscriber;
 fn pipeline(subscriber: &OpenTelemetryLogSubscriber) { let _ = &subscriber.inner; }
 ```
+
+<Warning>This example intentionally does not compile.</Warning>
 
 ```rust
 use nemo_relay::exporter::otel_metrics::OpenTelemetryMetricSubscriber;

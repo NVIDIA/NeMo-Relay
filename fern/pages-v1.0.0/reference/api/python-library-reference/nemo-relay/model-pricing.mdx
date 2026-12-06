@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/model_pricing.py`.
 
 Module `nemo_relay.model_pricing`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Model pricing plugin configuration helpers.
 
 ## Classes
@@ -274,6 +276,15 @@ def validate_config(config: PricingConfig | JsonObject) -> ConfigReport
 ```
 
 Validate a model pricing config document without activating it.
+
+```text
+Args:
+    config: Pricing configuration model or equivalent JSON object.
+
+Returns:
+    ConfigReport: Diagnostics describing whether the configuration is
+    valid and can be activated.
+```
 
 ## Type Aliases And Constants
 

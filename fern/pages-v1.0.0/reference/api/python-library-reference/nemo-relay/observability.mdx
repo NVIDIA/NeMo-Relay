@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/observability.pyi`.
 
 Module `nemo_relay.observability`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Observability plugin configuration helpers.
 
 ## Classes
@@ -104,6 +106,14 @@ def to_dict() -> JsonObject
 ### `S3StorageConfig`
 
 S3-compatible remote storage settings for ATIF trajectory upload.
+
+```text
+Every connection field is optional. Unset fields fall back to the matching
+``AWS_*`` environment variable. Secret credentials are referenced by env
+var *name* (the ``_var`` suffix), validated at plugin initialization time,
+so multiple destinations can each carry their own credentials without
+leaking secret material into the config.
+```
 
 #### Methods
 
@@ -302,6 +312,12 @@ Serialize this section to the canonical plugin shape.
 ### `ObservabilityConfig`
 
 Canonical config document for the top-level observability component.
+
+```text
+``enable_full_payloads`` retains complete sanitized request data on every
+LLM start event. ``insecure_http_hosts`` lists non-loopback hosts that may
+receive exports and configured headers over unencrypted HTTP or WebSocket.
+```
 
 #### Methods
 

@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/runtime_registrations.py`.
 
 Module `nemo_relay.runtime_registrations`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Dynamic eligibility controls for global runtime registrations.
 
 ## Classes
@@ -61,6 +63,18 @@ def register_conditional_middleware_guardrail(name: str, kinds: set[RuntimeRegis
 
 Register a global gate for registrations matching kind and effective name.
 
+```text
+Args:
+    name: Unique name for this gate registration.
+    kinds: Registration kinds to which this gate applies.
+    registration_name: Effective registration name to match.
+    guardrail: Callback returning a rejection message or ``None`` to allow
+        the registration.
+
+Returns:
+    None: The gate is registered for subsequent matching registrations.
+```
+
 ### `deregister_conditional_middleware_guardrail`
 
 ```python
@@ -69,6 +83,15 @@ def deregister_conditional_middleware_guardrail(name: str) -> bool
 
 Remove a named global registration gate.
 
+```text
+Args:
+    name: Gate name previously passed to
+        ``register_conditional_middleware_guardrail``.
+
+Returns:
+    bool: ``True`` if a gate was removed; otherwise ``False``.
+```
+
 ### `list_runtime_registrations`
 
 ```python
@@ -76,6 +99,15 @@ def list_runtime_registrations(kinds: Iterable[RuntimeRegistrationKind] | None =
 ```
 
 List a deterministic snapshot of global gateable registrations.
+
+```text
+Args:
+    kinds: Optional registration kinds to include. When omitted, includes
+        every gateable global registration.
+
+Returns:
+    list[RuntimeRegistrationIdentity]: Ordered registration identities.
+```
 
 ## Type Aliases And Constants
 

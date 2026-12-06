@@ -11,7 +11,29 @@ Generated from `python/nemo_relay/subscribers.py`.
 
 Module `nemo_relay.subscribers`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Global event subscriber registration.
+
+```text
+Subscribers observe all lifecycle events emitted by the current process,
+including scope, tool, LLM, and mark events. They are typically used for
+logging, metrics, tracing, and custom observability pipelines.
+
+Example::
+
+    import nemo_relay
+
+    def log_event(event):
+        print(f"{event.kind}: {event.name}")
+
+    nemo_relay.subscribers.register("logger", log_event)
+    try:
+        with nemo_relay.scope.scope("demo", nemo_relay.ScopeType.Agent):
+            nemo_relay.scope.event("started")
+    finally:
+        nemo_relay.subscribers.deregister("logger")
+```
 
 ## Functions
 
@@ -23,6 +45,25 @@ def register(name: str, callback: 'Callable[[Event], None]') -> None
 
 Register a global event subscriber.
 
+```text
+Args:
+    name: Unique subscriber name.
+    callback: Callable invoked as ``callback(event)`` for every emitted
+        lifecycle event.
+
+Returns:
+    None: This function returns after the subscriber is registered.
+
+Raises:
+    RuntimeError: If a subscriber with the same name already exists.
+
+Example::
+
+    import nemo_relay
+
+    nemo_relay.subscribers.register("printer", lambda event: print(event.kind))
+```
+
 ### `deregister`
 
 ```python
@@ -30,6 +71,27 @@ def deregister(name: str) -> bool
 ```
 
 Remove a previously registered global subscriber.
+
+```text
+Args:
+    name: Subscriber name passed to ``register()``.
+
+Returns:
+    ``True`` if a subscriber was removed, otherwise ``False``.
+
+Notes:
+    Deregistering a subscriber affects only future event delivery. Events
+    already emitted before removal carry a subscriber snapshot, so queued
+    callbacks from that snapshot may still run.
+
+Example::
+
+    import nemo_relay
+
+    nemo_relay.subscribers.register("printer", lambda event: None)
+    removed = nemo_relay.subscribers.deregister("printer")
+    assert removed is True
+```
 
 ### `flush`
 
@@ -39,6 +101,27 @@ def flush() -> None
 
 Wait for queued callbacks and registered managed terminal publications.
 
+```text
+Native NeMo Relay event APIs enqueue subscriber callbacks and return without
+waiting for observer work. Use this barrier in tests and shutdown paths when
+captured subscriber output must be complete before continuing. The barrier
+also waits for tool, LLM, and guardrail-scope terminal events from managed
+work that started before the flush.
+
+Call this function outside subscribers, event sanitizers, conditional
+guardrails, and request or execution intercepts. A queued tool or LLM
+observability sanitizer may call it, but the call returns without waiting
+for its own publication. From an ``asyncio`` task, await
+:func:`flush_async` instead.
+
+Raises:
+    RuntimeError: If called while an ``asyncio`` event loop is running on
+        the current thread.
+
+Returns:
+    None: All eligible queued work has completed before this returns.
+```
+
 ### `flush_async`
 
 ```python
@@ -46,4 +129,15 @@ async def flush_async() -> None
 ```
 
 Wait asynchronously for queued callbacks and managed terminal events.
+
+```text
+Use this barrier from an ``asyncio`` task. A process-local daemon bridge
+thread coalesces concurrent barriers and waits for the native dispatcher
+without blocking the Python event loop. Managed tool, LLM, and guardrail
+work registered before the flush is included through its terminal event.
+
+Returns:
+    None: All eligible queued work has completed when the awaitable
+    resolves.
+```
 

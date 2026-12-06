@@ -2,7 +2,7 @@
 title: "Struct Scope Stack Binding"
 sidebar-title: "ScopeStackBinding"
 noindex: true
-description: "API documentation for the Rust `ScopeStackBinding` struct in crate `nemo_relay_plugin`."
+description: "Captured thread scope-stack binding that can be restored once."
 position: 59
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -13,6 +13,10 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 ```rust
 pub struct ScopeStackBinding<'a> { /* private fields */ }
 ```
+
+Captured thread scope-stack binding that can be restored once.
+
+Dropping an unused binding releases its token without changing the current stack.
 
 ## Implementations
 

@@ -2,7 +2,7 @@
 title: "Struct Plugin Context"
 sidebar-title: "PluginContext"
 noindex: true
-description: "API documentation for the Rust `PluginContext` struct in crate `nemo_relay_plugin`."
+description: "Registration context supplied to `Plugin::register` for one native component."
 position: 47
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -13,6 +13,10 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 ```rust
 pub struct PluginContext<'a> { /* private fields */ }
 ```
+
+Registration context supplied to [`Plugin::register`](/reference/api/rust-library-reference/nemo-relay-plugin/trait-nativeplugin) for one native component.
+
+Use its registration methods to install component-owned callbacks and [`Self::runtime`](/reference/api/rust-library-reference/nemo-relay-plugin/struct-plugincontext) to obtain the host's runtime capabilities.
 
 ## Implementations
 
@@ -31,6 +35,8 @@ pub fn runtime(&self) -> PluginRuntime
 ```
 
 Referenced types: [PluginRuntime](/reference/api/rust-library-reference/nemo-relay-plugin/struct-pluginruntime)
+
+Clone the runtime capabilities available to this native component.
 
 #### `task_spawner`
 

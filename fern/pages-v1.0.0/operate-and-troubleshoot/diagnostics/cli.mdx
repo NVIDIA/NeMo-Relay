@@ -121,7 +121,7 @@ never performs this restart.
 ### Existing Gateway Reads
 
 ```bash
-nemo-relay diagnostics --capabilities
+nemo-relay diagnostics --gateway-url http://127.0.0.1:4040 --capabilities
 nemo-relay diagnostics --gateway-url http://127.0.0.1:4040
 ```
 
@@ -172,14 +172,14 @@ Use the following form in Bash or PowerShell 7 with modern native argument
 passing:
 
 ```bash
-nemo-relay diagnostics --query '{"component_key":"cli.gateway","max_events":10}'
+nemo-relay diagnostics --gateway-url http://127.0.0.1:4040 --query '{"component_key":"cli.gateway","max_events":10}'
 ```
 
 Windows PowerShell 5.1 strips embedded quotes when passing arguments to native
 executables. Escape the JSON quotes with backslashes in that shell:
 
 ```powershell
-nemo-relay diagnostics --query '{\"component_key\":\"cli.gateway\",\"max_events\":10}'
+nemo-relay diagnostics --gateway-url http://127.0.0.1:4040 --query '{\"component_key\":\"cli.gateway\",\"max_events\":10}'
 ```
 
 The escaped form also applies when PowerShell 7 uses
@@ -236,9 +236,10 @@ variables and CLI overrides cannot override managed-worker settings. Parsed
 startup inputs are reused by the existing resolver. MCP/hook and administrative
 helper commands retain their existing no-ambient configuration behavior.
 
-Broker collection has its own opt-in setting and allocation ceiling:
+To enable broker collection, add the settings below to the daemon's
+`config.toml`, or to the file you pass with `nemo-relay --config <path> daemon`.
 
-<Code src="_code/cli/daemon.toml" language="toml" title="daemon.toml" lines="4-10" showLineNumbers={false} />
+<Code src="_code/cli/daemon-config.toml" language="toml" title="config.toml" lines="4-10" showLineNumbers={false} />
 
 Each worker must independently enable diagnostics and `http_read` in its effective
 configuration. Broker collection cannot enable a worker's service or replace its

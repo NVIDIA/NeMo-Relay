@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/integrations/langgraph/tool_node.py`.
 
 Module `nemo_relay.integrations.langgraph.tool_node`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Managed NeMo Relay wrappers for standalone LangGraph `ToolNode` objects.
 
 ## Functions
@@ -23,6 +25,15 @@ def wrap_tool_call(request: ToolCallRequest, execute: Callable[[ToolCallRequest]
 
 Run one synchronous LangGraph tool call through NeMo Relay.
 
+```text
+Args:
+    request: LangGraph's tool-call request.
+    execute: LangGraph callback that invokes the requested tool.
+
+Returns:
+    The LangGraph tool result after managed Relay execution.
+```
+
 ### `awrap_tool_call`
 
 ```python
@@ -31,6 +42,15 @@ async def awrap_tool_call(request: ToolCallRequest, execute: Callable[[ToolCallR
 
 Run one asynchronous LangGraph tool call through NeMo Relay.
 
+```text
+Args:
+    request: LangGraph's tool-call request.
+    execute: Async LangGraph callback that invokes the requested tool.
+
+Returns:
+    The LangGraph tool result after managed Relay execution.
+```
+
 ### `create_tool_node`
 
 ```python
@@ -38,4 +58,17 @@ def create_tool_node(tools: Sequence[BaseTool | Callable[..., Any]], **tool_node
 ```
 
 Create a LangGraph `ToolNode` whose tool calls use managed Relay execution.
+
+```text
+For custom LangGraph wrapper composition, construct ``ToolNode`` directly
+and pass :func:`wrap_tool_call` and :func:`awrap_tool_call` explicitly.
+
+Args:
+    tools: LangGraph tools available to the returned node.
+    **tool_node_kwargs: Remaining native ``ToolNode`` constructor options,
+        excluding the Relay-managed wrapper options.
+
+Returns:
+    A native ``ToolNode`` configured with Relay's sync and async wrappers.
+```
 

@@ -47,6 +47,11 @@ events are point-in-time telemetry rather than trajectory steps, so the ATIF
 exporter omits them from `steps`. By default, files managed by the plugin keep the raw events for each trajectory
 in `extra.observed_events`. Set `include_observed_events = false` to omit them.
 
+When the owning Agent or turn scope ends with `otel.status_code = "ERROR"`,
+Relay writes an `extra.error` object on its ATIF trajectory, even when raw events
+are disabled. The object includes `type` and `message` when reported by the scope.
+A failed child scope does not mark its parent trajectory as failed.
+
 Plugin-managed files also expose selected correlation fields under
 `extra.nemo_relay`: `session_id` is the logical harness session ID,
 `session_instance_id` is Relay's root scope UUID, and `user_id` is present when
@@ -547,6 +552,10 @@ void (async () => {
 </Tab>
 
 <Tab title="Rust" language="rust">
+
+Add `nemo-relay` and `nemo-relay-observability` as direct Cargo dependencies.
+Enable the `macros` and `rt-multi-thread` features on `tokio` for this example.
+
 ```rust
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

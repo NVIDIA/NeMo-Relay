@@ -11,7 +11,15 @@ Generated from `python/nemo_relay/diagnostics.py`.
 
 Module `nemo_relay.diagnostics`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Optional readers for configuration-driven, process-local diagnostics.
+
+```text
+Readers expose restricted evidence to their caller. They do not enable collection,
+install exporters, or confer authority on an external client. Returned dictionaries
+are caller-owned; use snapshot_json for canonical wire serialization.
+```
 
 ## Classes
 
@@ -92,4 +100,13 @@ def reader() -> DiagnosticsReader
 ```
 
 Obtain a reader for the process diagnostics service.
+
+```text
+Returns:
+    DiagnosticsReader: A reader for the service selected during plugin initialization.
+
+Raises:
+    DiagnosticsError: If the service has not been initialized or this process
+        inherited it across a fork. The ``reason`` attribute identifies the failure.
+```
 

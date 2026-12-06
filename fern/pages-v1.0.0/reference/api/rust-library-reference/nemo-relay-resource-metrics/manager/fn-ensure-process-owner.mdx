@@ -2,7 +2,7 @@
 title: "Function ensure_process_owner"
 sidebar-title: "ensure_process_owner"
 noindex: true
-description: "API documentation for the Rust `ensure_process_owner` fn in crate `nemo_relay_resource_metrics`."
+description: "Reject collection through a runtime inherited across a fork."
 position: 3
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -15,3 +15,7 @@ pub fn ensure_process_owner() -> Result<()>
 ```
 
 Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-resource-metrics/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Reject collection through a runtime inherited across a fork.
+
+The child must exec and activate its own resource metrics runtime.

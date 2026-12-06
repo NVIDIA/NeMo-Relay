@@ -470,7 +470,7 @@ configuration.
 
 This behavior applies to list fields declared at the top level of a component's
 `config`. It also applies to the observability destination lists
-`atof.sinks`, `opentelemetry.endpoints`, `opentelemetry.logs.endpoints`,
+`atof.sinks`, `opentelemetry.traces`, `opentelemetry.logs.endpoints`,
 `opentelemetry.metrics.endpoints`, and `atif.storage`. For example,
 `pricing.sources` and PII redaction `profiles` are top-level component config
 lists and concatenate across layers.
@@ -500,12 +500,12 @@ follows:
    setting it specifies overrides the file value, and the result is the
    effective config that Relay validates and activates.
 
-Programmatic lists participate in the same concatenation rules. For example, a
-programmatic `config.opentelemetry.endpoints` list appears before endpoints
-inherited from system and explicit-or-user files; it does not remove
-those file entries. The same higher-precedence-first order applies to
-`config.opentelemetry.logs.endpoints` and
-`config.opentelemetry.metrics.endpoints`.
+Programmatic lists participate in the same concatenation rules. Programmatic
+trace, log, and metric destinations appear before destinations inherited from the
+[system and explicit-or-user files](#default-discovery-locations).
+Relay combines trace destinations across layers that use `traces` or its alias
+`endpoints`. Refer to
+[OpenTelemetry](/configure-plugins/observability/opentelemetry).
 
 For a log or metric signal, an explicitly empty higher-precedence `endpoints`
 list clears inherited explicit signal endpoints. An enabled signal then fails

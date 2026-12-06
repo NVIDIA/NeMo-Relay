@@ -21,6 +21,8 @@ Translates `CacheStability` and `Retention` intents into Anthropic's explicit `c
 
 ## Construction
 
+<Warning>This example is ignored by Rust documentation tests (not tested).</Warning>
+
 ```rust
 let registry = CapabilityRegistry::with_defaults();
 let plugin = AnthropicCachePlugin::new(&registry);

@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/pii_redaction.pyi`.
 
 Module `nemo_relay.pii_redaction`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 PII redaction plugin configuration helpers.
 
 ## Classes
@@ -156,6 +158,15 @@ def validate_config(config: PiiRedactionConfig | JsonObject) -> ConfigReport
 ```
 
 Validate a PII redaction config document without activating it.
+
+```text
+Args:
+    config: PII-redaction configuration model or equivalent JSON object.
+
+Returns:
+    ConfigReport: Diagnostics describing whether the configuration is
+    valid and can be activated.
+```
 
 ## Type Aliases And Constants
 

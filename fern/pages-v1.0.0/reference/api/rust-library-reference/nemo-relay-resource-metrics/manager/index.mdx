@@ -17,13 +17,13 @@ Sampling ownership and polling lifecycle. Process resource collection, sampling 
 
 ## Functions
 
-- [collect_on_demand](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-collect-on-demand)
-- [ensure_process_owner](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-ensure-process-owner)
-- [invalidated_snapshot](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-invalidated-snapshot)
+- [collect_on_demand](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-collect-on-demand): Collect a fresh snapshot on a Tokio blocking worker.
+- [ensure_process_owner](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-ensure-process-owner): Reject collection through a runtime inherited across a fork.
+- [invalidated_snapshot](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-invalidated-snapshot): Clear measurements that are no longer valid after the collection target changes.
 - [latest_memory_view](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-latest-memory-view): Read an existing manager only. Inspection must not resolve settings, start a manager, collect, or retarget it. Fork checks precede every potentially inherited lock.
-- [prepare_cli_owned_process_tree](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-prepare-cli-owned-process-tree)
-- [runtime_inherited_across_fork](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-runtime-inherited-across-fork)
-- [target_owned_process_tree](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-target-owned-process-tree)
+- [prepare_cli_owned_process_tree](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-prepare-cli-owned-process-tree): Reserve a CLI process-tree launch until the returned guard is dropped.
+- [runtime_inherited_across_fork](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-runtime-inherited-across-fork): Return whether the active runtime belongs to a different process after a fork.
+- [target_owned_process_tree](/reference/api/rust-library-reference/nemo-relay-resource-metrics/manager/fn-target-owned-process-tree): Select an owned process tree, returning a guard that restores the application target.
 
 ## Type Aliases
 

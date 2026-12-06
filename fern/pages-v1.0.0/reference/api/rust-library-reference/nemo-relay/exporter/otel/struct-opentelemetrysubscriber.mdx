@@ -16,6 +16,8 @@ pub struct OpenTelemetrySubscriber { /* private fields */ }
 
 Trace subscriber bound to the SDK's runtime services.
 
+<Warning>This example intentionally does not compile.</Warning>
+
 ```rust
 fn host(subscriber: &nemo_relay::exporter::otel::OpenTelemetrySubscriber) {
     let _ = subscriber.host_ref();

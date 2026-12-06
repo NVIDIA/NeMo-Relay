@@ -13,17 +13,23 @@ Plugin contracts, configuration, and activation.
 
 Verified-artifact activation is provided by `nemo-relay-plugin-host`:
 
+<Warning>This example intentionally does not compile.</Warning>
+
 ```rust
 use nemo_relay::plugin::initialize_with_verified_specs;
 ```
 
 Use `initialize` for configuration-selected process diagnostics or `initialize_with_diagnostics` to inject an application-owned service. Exact activation is provided by `nemo-relay-plugin-host`:
 
+<Warning>This example intentionally does not compile.</Warning>
+
 ```rust
 use nemo_relay::plugin::initialize_exact;
 ```
 
 Initialize through the functions in this module so the SDK composes its built-in plugins before validation and activation. Host-only constructors are not available on the returned handle:
+
+<Warning>This example intentionally does not compile.</Warning>
 
 ```rust
 use nemo_relay::plugin::{PluginConfig, PluginHostActivation};
@@ -60,7 +66,7 @@ async fn bypass_composition() {
 
 ## Traits
 
-- [Plugin](/reference/api/rust-library-reference/nemo-relay/plugin/trait-plugin): Implemented by custom plugins that register runtime middleware.
+- [Plugin](/reference/api/rust-library-reference/nemo-relay/plugin/trait-plugin): In-process component contract used by built-in plugins and runtime hosts.
 - [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext): Host capabilities available to plugins during component activation.
 
 ## Functions

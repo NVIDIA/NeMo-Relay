@@ -11,13 +11,24 @@ Generated from `python/nemo_relay/integrations/google_adk/plugin.py`.
 
 Module `nemo_relay.integrations.google_adk.plugin`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Provide the Google ADK plugin that records invocations and agent runs as scopes.
+
+```text
+The plugin also wraps the models and tools that ADK calls.
+```
 
 ## Classes
 
 ### `NemoRelayPlugin(BasePlugin)`
 
 Record ADK invocations and agent runs as scopes, and run the model and tool calls that ADK makes through Relay.
+
+```text
+Args:
+    name: The ADK plugin name, which must be unique within an `App`.
+```
 
 #### Methods
 
@@ -96,4 +107,10 @@ async def on_event_callback(*, invocation_context: InvocationContext, event: Eve
 ```
 
 Record final responses and the provider-run tools that each event reports.
+
+```text
+Emit marks for agent transfers, tool confirmation requests, escalation, and long-running tools. Record
+provider-run tools only from events that are not partial, and mark the events of workflow nodes that no scope
+records.
+```
 

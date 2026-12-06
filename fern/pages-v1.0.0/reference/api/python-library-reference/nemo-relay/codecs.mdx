@@ -11,13 +11,104 @@ Generated from `python/nemo_relay/codecs.pyi`.
 
 Module `nemo_relay.codecs`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Protocol definitions for request and response codecs used by `nemo_relay.llm`.
+
+```text
+``LlmCodec`` is used for request-side translation. It lets intercepts work
+against ``AnnotatedLLMRequest`` instead of provider-specific raw payloads.
+
+``LlmResponseCodec`` is used for response-side translation. It lets NeMo Relay attach
+an ``AnnotatedLLMResponse`` to emitted ``LLMEnd`` events without changing the
+return value of ``llm.execute()`` or ``llm.stream_execute()``.
+
+Example::
+
+    from nemo_relay import AnnotatedLLMRequest, LLMRequest, llm
+    from nemo_relay.codecs import LlmCodec, OpenAIChatCodec
+
+    class DemoCodec(LlmCodec):
+        def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
+            content = request.content
+            if not isinstance(content, dict):
+                raise TypeError("Demo codec request content must be an object")
+            return AnnotatedLLMRequest(
+                content.get("messages", []),
+                model=content.get("model"),
+            )
+
+        def encode(self, annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest:
+            content = original.content
+            if not isinstance(content, dict):
+                raise TypeError("Demo codec request content must be an object")
+            content = {**content, "messages": annotated.messages}
+            if annotated.model is not None:
+                content["model"] = annotated.model
+            return LLMRequest(original.headers, content)
+
+    async def impl(request: LLMRequest):
+        return {"id": "r1", "choices": [{"message": {"role": "assistant", "content": "hi"}}]}
+
+    # Request-side codec for intercepts, response-side codec for event annotation.
+    result = await llm.execute(
+        "demo-model",
+        LLMRequest({}, {"messages": [{"role": "user", "content": "hello"}]}),
+        impl,
+        codec=DemoCodec(),
+        response_codec=OpenAIChatCodec(),
+    )
+```
 
 ## Classes
 
 ### `LlmCodec(Protocol)`
 
 Protocol for request codecs used by annotated LLM intercepts.
+
+```text
+``decode()`` converts a provider-specific ``LLMRequest`` into an
+``AnnotatedLLMRequest`` so request intercepts can work with a normalized
+structure. ``encode()`` merges any annotated edits back into the original
+raw payload before the provider callback is invoked.
+
+A codec whose encoder preserves source positions can set
+``supports_request_redaction = True`` to accept verified normalized PII request edits.
+
+Notes:
+    ``encode()`` should preserve unknown provider-specific fields whenever
+    possible instead of rebuilding the payload from scratch. That keeps
+    transport-specific settings intact even when an intercept edits the
+    normalized representation.
+
+Example::
+
+    from nemo_relay import AnnotatedLLMRequest, LLMRequest
+    from nemo_relay.codecs import LlmCodec
+
+    class DemoCodec(LlmCodec):
+        def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
+            content = request.content
+            if not isinstance(content, dict):
+                raise TypeError("Demo codec request content must be an object")
+            return AnnotatedLLMRequest(
+                content.get("messages", []),
+                model=content.get("model"),
+            )
+
+        def encode(
+            self,
+            annotated: AnnotatedLLMRequest,
+            original: LLMRequest,
+        ) -> LLMRequest:
+            content = original.content
+            if not isinstance(content, dict):
+                raise TypeError("Demo codec request content must be an object")
+            content = {**content, "messages": annotated.messages}
+            if annotated.model is not None:
+                content["model"] = annotated.model
+            return LLMRequest(original.headers, content)
+```
 
 #### Methods
 
@@ -29,6 +120,16 @@ def decode(request: LLMRequest) -> AnnotatedLLMRequest
 
 Decode a raw provider request into `AnnotatedLLMRequest`.
 
+```text
+Args:
+    request: The provider-specific request payload received by
+        ``nemo_relay.llm.execute()`` or ``nemo_relay.llm.stream_execute()``.
+
+Returns:
+    AnnotatedLLMRequest: The normalized request consumed by annotated
+    intercepts.
+```
+
 ##### `encode`
 
 ```python
@@ -37,9 +138,39 @@ def encode(annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest
 
 Merge annotated edits back into the original raw request.
 
+```text
+Args:
+    annotated: The normalized request after intercepts have applied any
+        edits.
+    original: The original provider-specific request passed into the
+        runtime before normalization.
+
+Returns:
+    LLMRequest: The provider-specific request that should be forwarded
+    to the provider callback.
+```
+
 ### `LlmResponseCodec(Protocol)`
 
 Protocol for codecs that normalize raw LLM responses.
+
+```text
+A response codec is used only for observability. The value returned from
+``llm.execute()`` or ``llm.stream_execute()`` stays unchanged; the decoded
+response is attached to the emitted ``LLMEnd`` event as
+``annotated_response``.
+
+Example::
+
+    import nemo_relay
+
+    result = await nemo_relay.llm.execute(
+        "demo-provider",
+        nemo_relay.LLMRequest({}, {"messages": [{"role": "user", "content": "hi"}]}),
+        impl,
+        response_codec=nemo_relay.codecs.OpenAIChatCodec(),
+    )
+```
 
 #### Methods
 
@@ -50,6 +181,16 @@ def decode_response(response: Json) -> AnnotatedLLMResponse
 ```
 
 Decode a raw provider response into `AnnotatedLLMResponse`.
+
+```text
+Args:
+    response: The raw JSON-compatible value returned by the provider
+        callback.
+
+Returns:
+    AnnotatedLLMResponse: The normalized response attached to the
+    ``LLMEnd`` event for downstream subscribers.
+```
 
 ### `OpenAIChatCodec`
 
@@ -73,6 +214,14 @@ def decode(request: LLMRequest) -> AnnotatedLLMRequest
 
 Decode an OpenAI Chat Completions request.
 
+```text
+Args:
+    request: Raw OpenAI Chat Completions request payload.
+
+Returns:
+    AnnotatedLLMRequest: Normalized request representation.
+```
+
 ##### `encode`
 
 ```python
@@ -81,6 +230,15 @@ def encode(annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest
 
 Encode a normalized request back into Chat Completions format.
 
+```text
+Args:
+    annotated: Normalized request after intercept edits.
+    original: Original Chat Completions request.
+
+Returns:
+    LLMRequest: Updated Chat Completions request payload.
+```
+
 ##### `decode_response`
 
 ```python
@@ -88,6 +246,14 @@ def decode_response(response: Json) -> AnnotatedLLMResponse
 ```
 
 Decode an OpenAI Chat Completions response.
+
+```text
+Args:
+    response: Raw Chat Completions response payload.
+
+Returns:
+    AnnotatedLLMResponse: Normalized response representation.
+```
 
 ### `OpenAIResponsesCodec`
 
@@ -111,6 +277,14 @@ def decode(request: LLMRequest) -> AnnotatedLLMRequest
 
 Decode an OpenAI Responses request.
 
+```text
+Args:
+    request: Raw OpenAI Responses request payload.
+
+Returns:
+    AnnotatedLLMRequest: Normalized request representation.
+```
+
 ##### `encode`
 
 ```python
@@ -119,6 +293,15 @@ def encode(annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest
 
 Encode a normalized request back into Responses format.
 
+```text
+Args:
+    annotated: Normalized request after intercept edits.
+    original: Original Responses request.
+
+Returns:
+    LLMRequest: Updated Responses request payload.
+```
+
 ##### `decode_response`
 
 ```python
@@ -126,6 +309,14 @@ def decode_response(response: Json) -> AnnotatedLLMResponse
 ```
 
 Decode an OpenAI Responses response.
+
+```text
+Args:
+    response: Raw Responses API payload.
+
+Returns:
+    AnnotatedLLMResponse: Normalized response representation.
+```
 
 ### `AnthropicMessagesCodec`
 
@@ -149,6 +340,14 @@ def decode(request: LLMRequest) -> AnnotatedLLMRequest
 
 Decode an Anthropic Messages request.
 
+```text
+Args:
+    request: Raw Anthropic Messages request payload.
+
+Returns:
+    AnnotatedLLMRequest: Normalized request representation.
+```
+
 ##### `encode`
 
 ```python
@@ -157,6 +356,15 @@ def encode(annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest
 
 Encode a normalized request back into Messages format.
 
+```text
+Args:
+    annotated: Normalized request after intercept edits.
+    original: Original Messages request.
+
+Returns:
+    LLMRequest: Updated Messages request payload.
+```
+
 ##### `decode_response`
 
 ```python
@@ -164,6 +372,14 @@ def decode_response(response: Json) -> AnnotatedLLMResponse
 ```
 
 Decode an Anthropic Messages response.
+
+```text
+Args:
+    response: Raw Anthropic response payload.
+
+Returns:
+    AnnotatedLLMResponse: Normalized response representation.
+```
 
 ### `OCIGenAIChatCodec`
 
@@ -187,6 +403,14 @@ def decode(request: LLMRequest) -> AnnotatedLLMRequest
 
 Decode an OCI Generative AI chat request.
 
+```text
+Args:
+    request: Raw OCI ``ChatDetails`` request payload.
+
+Returns:
+    AnnotatedLLMRequest: Normalized request representation.
+```
+
 ##### `encode`
 
 ```python
@@ -195,6 +419,15 @@ def encode(annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest
 
 Encode a normalized request back into OCI chat format.
 
+```text
+Args:
+    annotated: Normalized request after intercept edits.
+    original: Original OCI ``ChatDetails`` request.
+
+Returns:
+    LLMRequest: Updated OCI chat request payload.
+```
+
 ##### `decode_response`
 
 ```python
@@ -202,6 +435,14 @@ def decode_response(response: Json) -> AnnotatedLLMResponse
 ```
 
 Decode an OCI Generative AI chat response.
+
+```text
+Args:
+    response: Raw OCI ``ChatResult`` response payload.
+
+Returns:
+    AnnotatedLLMResponse: Normalized response representation.
+```
 
 ### `GeminiGenerateContentCodec`
 
@@ -225,6 +466,14 @@ def decode(request: LLMRequest) -> AnnotatedLLMRequest
 
 Decode a Gemini generateContent request.
 
+```text
+Args:
+    request: Raw generateContent request payload.
+
+Returns:
+    AnnotatedLLMRequest: Normalized request representation.
+```
+
 ##### `encode`
 
 ```python
@@ -233,6 +482,15 @@ def encode(annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest
 
 Encode a normalized request back into generateContent format.
 
+```text
+Args:
+    annotated: Normalized request after intercept edits.
+    original: Original generateContent request.
+
+Returns:
+    LLMRequest: Updated generateContent request payload.
+```
+
 ##### `decode_response`
 
 ```python
@@ -240,4 +498,12 @@ def decode_response(response: Json) -> AnnotatedLLMResponse
 ```
 
 Decode a Gemini generateContent response.
+
+```text
+Args:
+    response: Raw generateContent response payload.
+
+Returns:
+    AnnotatedLLMResponse: Normalized response representation.
+```
 

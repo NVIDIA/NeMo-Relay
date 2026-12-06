@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/integrations/deepagents/middleware.py`.
 
 Module `nemo_relay.integrations.deepagents.middleware`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 Deep Agents middleware for NeMo Relay observability.
 
 ## Classes
@@ -18,6 +20,12 @@ Deep Agents middleware for NeMo Relay observability.
 ### `NemoRelayDeepAgentsMiddleware(NemoRelayMiddleware)`
 
 Route Deep Agents model/tool calls through NeMo Relay and emit semantic events.
+
+```text
+Deep Agents is built on LangChain ``AgentMiddleware`` and LangGraph. This
+middleware keeps the existing NeMo Relay LangChain wrapping behavior, then
+emits Deep Agents configuration marks.
+```
 
 #### Methods
 

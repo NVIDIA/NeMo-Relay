@@ -124,20 +124,42 @@ same plugin identity and `nvidia.nemo.relay.worker.v1` protocol.
 
 Use the following procedure to register the manifest and inspect worker activation:
 
-1. From the repository root, validate, add, and enable the local manifest.
+The local exception below verifies the digest without authenticating the publisher.
+For shared or production packages, follow
+[Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
+and retain the default signature requirement.
+
+1. Create a temporary Relay configuration. The example artifact is unsigned.
+   This override allows only the example plugin and keeps SHA-256 verification active.
 
    ```bash
-   nemo-relay plugins validate ./examples/rust-grpc-worker-plugin/relay-plugin.local.toml
-   nemo-relay plugins add --user ./examples/rust-grpc-worker-plugin/relay-plugin.local.toml
-   nemo-relay plugins enable examples.rust_grpc_worker
+   relay_tmp="$(mktemp -d)"
+   relay_config="$relay_tmp/config.toml"
+   : > "$relay_config"
+   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   [plugins.policy.overrides."examples.rust_grpc_worker"]
+   attestation = "integrity_only"
+   TOML
    ```
 
-2. Start Relay from the repository root. Inspect the activation report
+2. From the repository root, validate, register, and enable the local manifest
+   using the same configuration.
+
+   ```bash
+   nemo-relay --config "$relay_config" plugins validate ./examples/rust-grpc-worker-plugin/relay-plugin.local.toml
+   nemo-relay --config "$relay_config" plugins add ./examples/rust-grpc-worker-plugin/relay-plugin.local.toml
+   nemo-relay --config "$relay_config" plugins enable examples.rust_grpc_worker
+   ```
+
+3. Start Relay from the repository root. Inspect the activation report
    and confirm the handshake reports plugin identity, SDK and runtime metadata,
    `nvidia.nemo.relay.worker.v1`, multiple-component behavior, and all 17 surfaces.
 
+   Keep the gateway in the foreground. Use this same terminal for shutdown
+   and teardown so `relay_config` and `relay_tmp` remain available:
+
    ```bash
-   nemo-relay --bind 127.0.0.1:4040
+   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
    ```
 
 ## Build the Worker Implementation
@@ -209,12 +231,33 @@ cleanly:
 1. Exercise allowed and blocked calls, unary and streaming continuations, codec decode and
    encode proxies, pending marks, optimization contributions, nested and isolated scopes,
    and cancellation.
-2. Disable and remove the component only after in-flight invocations have settled.
+2. After in-flight invocations have settled, press Ctrl+C in the terminal
+   running this walkthrough's foreground gateway. If startup failed, skip this
+   interruption step: there is no gateway from this walkthrough to stop. Do not
+   stop another listener merely because it uses port 4040.
+
+   Wait for the original gateway to report `Gateway server stopped`
+   (`server_stopped`) and return successfully to the shell before continuing.
+   That message follows session closure, subscriber flushing, and plugin
+   deactivation. Listener disappearance alone does not confirm cleanup. Forced
+   termination, including Windows `gateway stop` process-tree termination, is
+   not a clean shutdown; keep the configuration and inspect any shutdown errors
+   before discarding it.
+
+   After successful shutdown, disable and remove the component in the original
+   shell using the temporary configuration.
 
    ```bash
-   nemo-relay plugins disable examples.rust_grpc_worker
-   nemo-relay plugins remove examples.rust_grpc_worker
+   nemo-relay --config "$relay_config" plugins disable examples.rust_grpc_worker
+   nemo-relay --config "$relay_config" plugins remove examples.rust_grpc_worker
    ```
+
+3. Remove `[plugins.policy.overrides."examples.rust_grpc_worker"]` from
+   `"$relay_tmp/plugins.toml"`, or discard the temporary configuration directory
+   after the gateway has stopped. Do this after an aborted setup as well.
+   `plugins remove` removes the registration but leaves host trust policy intact.
+   If you adapted the walkthrough to an existing configuration, restore its
+   previous policy instead of leaving the integrity-only exception enabled.
 
 Success means shutdown rejects new invocations, cancels or drains active work, closes the
 authenticated endpoint, stops the process, and leaves no owned runtime registrations.

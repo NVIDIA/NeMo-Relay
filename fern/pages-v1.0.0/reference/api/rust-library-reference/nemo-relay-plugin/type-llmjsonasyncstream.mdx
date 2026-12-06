@@ -2,7 +2,7 @@
 title: "Type Alias LlmJson Async Stream"
 sidebar-title: "LlmJsonAsyncStream"
 noindex: true
-description: "API documentation for the Rust `LlmJsonAsyncStream` type in crate `nemo_relay_plugin`."
+description: "Owned asynchronous stream of provider JSON chunks or native SDK errors."
 position: 96
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
@@ -15,6 +15,8 @@ pub type LlmJsonAsyncStream = Pin<Box<dyn Stream<Item = Result<Json>> + Send>>;
 ```
 
 Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+
+Owned asynchronous stream of provider JSON chunks or native SDK errors.
 
 ## Aliased Type
 

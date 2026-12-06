@@ -11,6 +11,8 @@ Generated from `python/nemo_relay/integrations/langchain/middleware.py`.
 
 Module `nemo_relay.integrations.langchain.middleware`.
 
+Defaults shown as `...` are unspecified in the source stub or use a default factory; they are not literal call arguments.
+
 LangChain AgentMiddleware implementation for NeMo Relay.
 
 ## Classes
@@ -18,6 +20,23 @@ LangChain AgentMiddleware implementation for NeMo Relay.
 ### `NemoRelayMiddleware(AgentMiddleware)`
 
 Route LangChain agent model and tool calls through NeMo Relay.
+
+```text
+This uses LangChain's public ``AgentMiddleware`` hooks. It applies to agents
+built with ``langchain.agents.create_agent(..., middleware=[...])``.
+```
+
+#### Attributes
+
+##### `name`
+
+```python
+name: str
+```
+
+Read-only property.
+
+Middleware name used by LangChain graph nodes and traces.
 
 #### Methods
 
@@ -28,14 +47,6 @@ def NemoRelayMiddleware(*, name: str = 'NemoRelayMiddleware') -> None
 ```
 
 Create an instance.
-
-##### `name`
-
-```python
-def name() -> str
-```
-
-Middleware name used by LangChain graph nodes and traces.
 
 ##### `wrap_model_call`
 
