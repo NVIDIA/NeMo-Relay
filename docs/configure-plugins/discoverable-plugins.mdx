@@ -222,10 +222,11 @@ default, and one load contract. A manifest that declares `config_schema` must
 also declare the `config_schema` capability.
 
 Every discoverable plugin needs `source.artifact` and an `integrity.sha256`
-digest so Relay can verify the artifact. A host can also require an Ed25519
-signature and trusted public key. Use `nemo-relay plugins validate <plugin-id>`
-to evaluate the resolved host policy and artifact trust evidence before you run
-the gateway.
+digest so Relay can verify the artifact. By default, Relay also requires an
+Ed25519 signature verified against a public key configured in host policy.
+A host can explicitly relax the signature requirement; digest verification
+remains required. Use `nemo-relay plugins validate <plugin-id>` to evaluate the
+resolved host policy and artifact trust evidence before you run the gateway.
 
 The following policy requires a valid signature from one trusted Ed25519 public key:
 
