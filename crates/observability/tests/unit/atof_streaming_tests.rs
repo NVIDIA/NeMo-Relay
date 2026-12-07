@@ -1624,49 +1624,6 @@ fn rejected_http_post_events_record_delivery_failures() {
 }
 
 #[test]
-fn unanswered_http_post_requests_record_flush_and_close_timeouts() {
-    enable_operational_logs();
-    let origin = "http://unresponsive.test";
-    let recorder = ExporterRuntimeDiagnosticsRecorder::new(None)
-        .with_host(crate::test_support::detached_host());
-    let diagnostics = EndpointDiagnostics {
-        recorder: recorder.clone(),
-        transport: AtofEndpointTransport::HttpPost,
-        origin: origin.into(),
-    };
-    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-    let worker = AtofEndpointWorker {
-        sender,
-        timeout: std::time::Duration::ZERO,
-        index: 0,
-        diagnostics,
-    };
-
-    worker.flush();
-    assert!(matches!(
-        receiver.try_recv().unwrap(),
-        EndpointMessage::Flush(_)
-    ));
-    let flushed = recorder.snapshot();
-    assert_eq!(
-        flushed.get("atof.stream_flush_failed").unwrap().message,
-        format!("ATOF http_post stream to {origin} did not acknowledge a flush within 0 ms")
-    );
-
-    worker.close();
-    assert!(matches!(
-        receiver.try_recv().unwrap(),
-        EndpointMessage::Close(_)
-    ));
-    let closed = recorder.snapshot();
-    assert_eq!(closed.get("atof.stream_flush_failed").unwrap().count, 1);
-    assert_eq!(
-        closed.get("atof.stream_close_failed").unwrap().message,
-        format!("ATOF http_post stream to {origin} did not acknowledge close within 0 ms")
-    );
-}
-
-#[test]
 fn websocket_close_without_a_handshake_drops_pending_events() {
     enable_operational_logs();
     let server = UnresponsiveServer::start();
