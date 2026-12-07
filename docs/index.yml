@@ -368,7 +368,7 @@ navigation:
             path: ./build-plugins/workers/grpc-v1-protocol.mdx
             slug: grpc-v1-protocol
   - folder: ./contribute
-    title: "Contribute"
+    title: "Contributing"
     slug: contribute
     title-source: frontmatter
   - folder: ./operate-and-troubleshoot
