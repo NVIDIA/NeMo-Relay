@@ -3571,8 +3571,19 @@ async fn serve_plain(
     shutdown: impl std::future::Future<Output = ()>,
     drain_limit: Duration,
 ) -> Result<(), CliError> {
+    serve_plain_inner(listener, app, shutdown, drain_limit, None).await
+}
+
+async fn serve_plain_inner(
+    listener: TcpListener,
+    app: Router,
+    shutdown: impl std::future::Future<Output = ()>,
+    drain_limit: Duration,
+    drain_started: Option<tokio::sync::oneshot::Sender<()>>,
+) -> Result<(), CliError> {
     let (shutdown_sender, shutdown_receiver) = tokio::sync::watch::channel(());
     let mut connections = tokio::task::JoinSet::new();
+    let mut drain_started = drain_started;
     tokio::pin!(shutdown);
     loop {
         tokio::select! {
@@ -3597,6 +3608,7 @@ async fn serve_plain(
                     .layer(axum::Extension(ConnectInfo(peer)))
                     .layer(axum::Extension(socket::LocalAddress(local)));
                 let shutdown = shutdown_sender.clone();
+                let drain_started = drain_started.take();
                 connections.spawn(async move {
                     let mut builder = crate::daemon::common::transport::data_plane_connection_builder();
                     builder.http2().enable_connect_protocol();
@@ -3613,6 +3625,9 @@ async fn serve_plain(
                         _ = &mut connection => {}
                         _ = shutdown.closed() => {
                             connection.as_mut().graceful_shutdown();
+                            if let Some(drain_started) = drain_started {
+                                let _ = drain_started.send(());
+                            }
                             let _ = connection.await;
                         }
                     }

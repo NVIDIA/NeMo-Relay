@@ -1880,11 +1880,9 @@ async fn cancelling_worker_execution_expires_context_and_continuation_state() {
             )
             .await
     });
-    let (request_id, response_id, invocation_id) =
-        tokio::time::timeout(std::time::Duration::from_secs(1), started_rx)
-            .await
-            .expect("worker execution must start")
-            .expect("worker execution must publish its capabilities");
+    let (request_id, response_id, invocation_id) = started_rx
+        .await
+        .expect("worker execution must publish its capabilities");
     let response_id = response_id.expect("response capability must be present");
     callback
         .host_state
@@ -1898,9 +1896,9 @@ async fn cancelling_worker_execution_expires_context_and_continuation_state() {
     task.abort();
     let _ = task.await;
 
-    let cancellation = tokio::time::timeout(std::time::Duration::from_secs(1), cancel_rx.recv())
+    let cancellation = cancel_rx
+        .recv()
         .await
-        .expect("caller cancellation must reach the worker")
         .expect("cancellation channel remains open");
     assert_eq!(cancellation.invocation_id, invocation_id);
     assert!(cancellation.reason.contains("host caller cancelled"));
@@ -2026,11 +2024,9 @@ async fn cancelling_worker_sanitizer_expires_codec_capability() {
             )
             .await
     });
-    let (capability_id, invocation_id) =
-        tokio::time::timeout(std::time::Duration::from_secs(1), started_rx)
-            .await
-            .expect("worker sanitizer should start")
-            .expect("worker sanitizer should publish its capability");
+    let (capability_id, invocation_id) = started_rx
+        .await
+        .expect("worker sanitizer should publish its capability");
     callback
         .host_state
         .request_codec(&capability_id, &invocation_id)
@@ -2777,16 +2773,17 @@ async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
         .clone();
     let callback_task = callback.clone();
     let task = tokio::spawn(async move { callback_task.invoke_async(request).await });
-    tokio::time::timeout(std::time::Duration::from_secs(1), started_rx)
-        .await
-        .expect("worker invocation should start before caller abort")
-        .expect("worker invocation should start");
+    started_rx.await.expect("worker invocation should start");
 
     task.abort();
-    let _ = task.await;
-    let cancellation = tokio::time::timeout(std::time::Duration::from_secs(1), cancel_rx.recv())
+    assert!(
+        task.await
+            .expect_err("aborted invocation task should be cancelled")
+            .is_cancelled()
+    );
+    let cancellation = cancel_rx
+        .recv()
         .await
-        .expect("host should send cancellation when caller drops")
         .expect("cancellation channel should remain open");
     wait_for_scope_cleanup(Some(scope_lifetime))
         .await

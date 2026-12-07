@@ -1363,7 +1363,22 @@ fn merge_plugin_config_value(
     is_observability: bool,
 ) {
     match (lower_priority, higher_priority) {
-        (Json::Object(lower_priority), Json::Object(higher_priority)) => {
+        (Json::Object(lower_priority), Json::Object(mut higher_priority)) => {
+            if is_observability
+                && matches!(path.as_slice(), [section] if section == "opentelemetry")
+                && (lower_priority.contains_key("traces") || higher_priority.contains_key("traces"))
+            {
+                // Use the canonical key when merging different spellings. Keep both keys
+                // within an individual layer when present so deserialization rejects it.
+                for layer in [&mut *lower_priority, &mut higher_priority] {
+                    if !layer.contains_key("traces")
+                        && let Some(endpoints) = layer.remove("endpoints")
+                    {
+                        layer.insert("traces".into(), endpoints);
+                    }
+                }
+            }
+
             for (key, value) in higher_priority {
                 path.push(key.clone());
                 match lower_priority.get_mut(&key) {

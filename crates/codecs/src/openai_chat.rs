@@ -1875,7 +1875,10 @@ impl ChoiceState {
     }
 
     fn observe_tool_call(&mut self, tool_call: &Json) {
-        let index = tool_call.get("index").and_then(Json::as_u64).unwrap_or(0);
+        let index = match tool_call.get("index").and_then(Json::as_u64) {
+            Some(index) => index,
+            None => self.unindexed_tool_call_index(tool_call),
+        };
         let state = self.tool_calls.entry(index).or_default();
         if let Some(id) = tool_call.get("id").and_then(Json::as_str) {
             state.id = Some(id.to_string());
@@ -1885,6 +1888,23 @@ impl ChoiceState {
         }
         if let Some(function) = tool_call.get("function") {
             state.observe_function(function);
+        }
+    }
+
+    /// Picks a slot for a tool-call delta without `index`. Gemini's OpenAI-compatible endpoint
+    /// omits it and sends each call whole, so a delta that names a function starts a new call;
+    /// a delta without a name continues the latest one.
+    fn unindexed_tool_call_index(&self, tool_call: &Json) -> u64 {
+        let last = self.tool_calls.keys().next_back().copied();
+        let starts_call = tool_call
+            .get("function")
+            .and_then(|function| function.get("name"))
+            .and_then(Json::as_str)
+            .is_some_and(|name| !name.is_empty());
+        match last {
+            Some(last) if starts_call => last + 1,
+            Some(last) => last,
+            None => 0,
         }
     }
 

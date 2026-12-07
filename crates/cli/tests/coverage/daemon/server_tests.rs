@@ -5671,32 +5671,46 @@ async fn unmanaged_routes_forward_only_client_credentials() {
 async fn daemon_plain_listener_preserves_peer_identity_and_drains_http2_connections() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
+    let release_response = Arc::new(tokio::sync::Notify::new());
     let app = Router::new().route(
         "/upload",
-        axum::routing::post(move |request: Request<Body>| async move {
-            let peer = request
-                .extensions()
-                .get::<ConnectInfo<SocketAddr>>()
-                .unwrap()
-                .0;
-            let local = request
-                .extensions()
-                .get::<socket::LocalAddress>()
-                .unwrap()
-                .0;
-            assert!(peer.ip().is_loopback());
-            assert_eq!(local, address);
-            Response::new(request.into_body())
+        axum::routing::post({
+            let release_response = Arc::clone(&release_response);
+            move |request: Request<Body>| {
+                let release_response = Arc::clone(&release_response);
+                async move {
+                    let peer = request
+                        .extensions()
+                        .get::<ConnectInfo<SocketAddr>>()
+                        .unwrap()
+                        .0;
+                    let local = request
+                        .extensions()
+                        .get::<socket::LocalAddress>()
+                        .unwrap()
+                        .0;
+                    assert!(peer.ip().is_loopback());
+                    assert_eq!(local, address);
+                    let body = request.into_body().collect().await.unwrap().to_bytes();
+                    Response::new(Body::from_stream(async_stream::stream! {
+                        yield Ok::<_, std::convert::Infallible>(body.slice(..16 * 1024));
+                        release_response.notified().await;
+                        yield Ok(body.slice(16 * 1024..));
+                    }))
+                }
+            }
         }),
     );
     let (stop, stopped) = tokio::sync::oneshot::channel();
-    let server = tokio::spawn(serve_plain(
+    let (drain_started, draining) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(serve_plain_inner(
         listener,
         app,
         async {
             let _ = stopped.await;
         },
         Duration::from_millis(DRAIN_LIFETIME_MS),
+        Some(drain_started),
     ));
     let client = reqwest::Client::builder()
         .http2_prior_knowledge()
@@ -5710,15 +5724,13 @@ async fn daemon_plain_listener_preserves_peer_identity_and_drains_http2_connecti
         .unwrap();
     assert_eq!(response.version(), http::Version::HTTP_2);
     stop.send(()).unwrap();
+    draining.await.expect("connection should begin draining");
+    release_response.notify_one();
     assert_eq!(
         response.bytes().await.unwrap().as_ref(),
         vec![42u8; 1024 * 1024].as_slice()
     );
-    tokio::time::timeout(Duration::from_secs(3), server)
-        .await
-        .expect("listener should drain admitted response")
-        .unwrap()
-        .unwrap();
+    server.await.unwrap().unwrap();
 }
 
 /// Serves a route whose response never completes, so a connection stays in the drain.

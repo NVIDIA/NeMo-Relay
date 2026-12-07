@@ -145,9 +145,9 @@ package = true
 override-dependencies = [
     "opentelemetry-api>=1.45.2",
     "opentelemetry-sdk>=1.45.2",
-    # LiteLLM caps filelock below 4; GHSA-v4x8-3wr5-3wq8 requires >=4.2.1.
+    # LiteLLM caps filelock below 4; locking security fixes require >=4.3.0.
     # Remove this override when LiteLLM permits the patched release.
-    "filelock>=4.2.1,<5",
+    "filelock>=4.3.0,<5",
 ]
 
 [tool.uv.sources]

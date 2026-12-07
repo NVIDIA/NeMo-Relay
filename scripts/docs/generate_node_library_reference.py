@@ -431,6 +431,7 @@ def _write_index(output_dir: Path, modules: list[ModuleDoc]) -> None:
             2,
         ),
         "Generated from the local `crates/node` package exports and TypeScript declaration files.\n\n",
+        "See the [pushScope example](/reference/api#nodejs-scopes).\n\n",
         "## Entry Points\n\n",
     ]
 

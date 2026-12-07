@@ -2740,6 +2740,98 @@ fn test_exporter_omits_skill_load_mark_from_atif_steps() {
 }
 
 #[test]
+fn test_exporter_preserves_only_the_owning_agents_terminal_error() {
+    let root = Uuid::now_v7();
+    let child = Uuid::now_v7();
+    for failed in [false, true] {
+        let exporter = AtifExporter::new(root.to_string(), make_agent_info())
+            .with_host(crate::test_support::detached_host());
+        let root_metadata = if failed {
+            json!({"otel.status_code": "ERROR", "exception.type": "NotFoundError", "otel.status_description": "model not found"})
+        } else {
+            json!({"otel.status_code": "OK"})
+        };
+        exporter.state.lock().unwrap().events.extend([
+            event_builder(root, EventType::Start)
+                .scope_type(ScopeType::Agent)
+                .build(),
+            event_builder(child, EventType::Start)
+                .scope_type(ScopeType::Agent)
+                .parent_uuid(root)
+                .metadata(json!({"nemo_relay_scope_role": "subagent"}))
+                .build(),
+            event_builder(Uuid::now_v7(), EventType::End)
+                .scope_type(ScopeType::Llm)
+                .parent_uuid(child)
+                .metadata(json!({"otel.status_code": "ERROR", "exception.type": "ProviderError"}))
+                .build(),
+            event_builder(child, EventType::End)
+                .scope_type(ScopeType::Agent)
+                .parent_uuid(root)
+                .metadata(json!({"otel.status_code": "ERROR"}))
+                .output(json!({"error": "worker failed"}))
+                .build(),
+            event_builder(root, EventType::End)
+                .scope_type(ScopeType::Agent)
+                .metadata(root_metadata)
+                .output(json!({"error": "application output is not a status marker"}))
+                .build(),
+        ]);
+        let trajectory = exporter.export().unwrap();
+        assert_eq!(
+            trajectory.extra,
+            failed
+                .then(|| json!({"error": {"type": "NotFoundError", "message": "model not found"}}))
+        );
+        let children = trajectory.subagent_trajectories.unwrap();
+        assert_eq!(
+            children[0].extra,
+            Some(json!({"error": {"message": "worker failed"}}))
+        );
+    }
+}
+
+#[test]
+fn test_custom_turn_uses_its_own_outcome_instead_of_the_nested_agents() {
+    let turn = Uuid::now_v7();
+    let child = Uuid::now_v7();
+    for nested in [false, true] {
+        let exporter = AtifExporter::new(turn.to_string(), make_agent_info())
+            .with_host(crate::test_support::detached_host());
+        let mut events = vec![
+            event_builder(turn, EventType::Start)
+                .scope_type(ScopeType::Custom)
+                .metadata(json!({"nemo_relay_scope_role": "turn"}))
+                .build(),
+        ];
+        if nested {
+            events.extend([
+                event_builder(child, EventType::Start)
+                    .scope_type(ScopeType::Agent)
+                    .parent_uuid(turn)
+                    .build(),
+                event_builder(child, EventType::End)
+                    .scope_type(ScopeType::Agent)
+                    .parent_uuid(turn)
+                    .metadata(json!({"otel.status_code": "OK"}))
+                    .build(),
+            ]);
+        }
+        events.push(
+            event_builder(turn, EventType::End)
+                .scope_type(ScopeType::Custom)
+                .metadata(json!({"otel.status_code": "ERROR", "error.type": "turn_error"}))
+                .build(),
+        );
+        exporter.state.lock().unwrap().events.extend(events);
+        assert_eq!(
+            exporter.export().unwrap().extra,
+            Some(json!({"error": {"type": "turn_error"}}))
+        );
+    }
+}
+
+#[test]
 fn test_exporter_embeds_nested_subagent_trajectory() {
     let root_uuid = Uuid::now_v7();
     let child_uuid = Uuid::now_v7();

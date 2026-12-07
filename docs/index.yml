@@ -106,15 +106,15 @@ navigation:
       - page: "Overview"
         path: ./instrument-applications/about.mdx
         slug: about
+      - page: "Add Scopes and Marks"
+        path: ./instrument-applications/adding-scopes-and-marks.mdx
+        slug: adding-scopes-and-marks
       - page: "Instrument a Tool Call"
         path: ./instrument-applications/instrument-tool-call.mdx
         slug: instrument-tool-call
       - page: "Instrument an LLM Call"
         path: ./instrument-applications/instrument-llm-call.mdx
         slug: instrument-llm-call
-      - page: "Adding Scopes and Marks"
-        path: ./instrument-applications/adding-scopes-and-marks.mdx
-        slug: adding-scopes-and-marks
       - folder: ./instrument-applications/middleware
         title: "Middleware"
         slug: middleware

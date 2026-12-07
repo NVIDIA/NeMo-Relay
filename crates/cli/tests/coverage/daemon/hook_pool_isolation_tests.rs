@@ -76,6 +76,8 @@ fn unread_worker(counted: Arc<AtomicUsize>) -> Router {
 #[tokio::test]
 async fn aep278_http2_unread_responses_do_not_starve_independent_hooks() {
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
+    const REQUESTS: usize = 128;
+    crate::test_support::ensure_open_file_limit((REQUESTS * 8) as u64);
 
     let polls = Arc::new(AtomicUsize::new(0));
     let worker = unread_worker(polls.clone());
@@ -86,7 +88,7 @@ async fn aep278_http2_unread_responses_do_not_starve_independent_hooks() {
     let client = client_for(TestProtocol::Http1);
     let mut unread = Vec::new();
     let mut blocked_at = None;
-    for count in 1..=128 {
+    for count in 1..=REQUESTS {
         let response = tokio::time::timeout(
             REQUEST_TIMEOUT,
             client.request(provider_request(address, ProviderKind::OpenAi, &token)),
