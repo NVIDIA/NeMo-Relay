@@ -17,7 +17,7 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 }
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Concrete invocation-local context owned by Relay.
 
@@ -49,7 +49,7 @@ pub fn validate_json(
 ) -> Result<(), ApplicationExecutionContextError>
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay/tool/application_context/enum-applicationexecutioncontexterror)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay/tool/application_context/enum-applicationexecutioncontexterror)
 
 Validate the concrete envelope, JSON data and shared resource limits.
 
@@ -73,7 +73,7 @@ Validate owned context and release rejected application values without recursion
 pub fn to_json(&self) -> Value
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Return the concrete JSON envelope, including application-owned data.
 
@@ -214,7 +214,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl TryFrom<Value> for ApplicationExecutionContext
 ```
 
-Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/tool/struct-applicationexecutioncontext)
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/tool/struct-applicationexecutioncontext)
 
 #### `Error`
 
@@ -232,7 +232,7 @@ fn try_from(
 ) -> Result<ApplicationExecutionContext, <ApplicationExecutionContext as TryFrom<Value>>::Error>
 ```
 
-Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/tool/struct-applicationexecutioncontext), [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
+Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/tool/struct-applicationexecutioncontext), [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
 
 ### `impl WireValue<ApplicationExecutionContext> for ApplicationExecutionContext`
 

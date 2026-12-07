@@ -123,7 +123,7 @@ Return the ATOF event kind.
 pub fn try_to_json_value(&self) -> Result<Value, Error>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 Try to return this event as the canonical JSON object delivered by language bindings to subscriber callbacks and ATOF exporters.
 
@@ -133,7 +133,7 @@ Try to return this event as the canonical JSON object delivered by language bind
 pub fn to_json_value(&self) -> Value
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Return this event as the canonical JSON object delivered by language bindings to subscriber callbacks.
 
@@ -143,7 +143,7 @@ Return this event as the canonical JSON object delivered by language bindings to
 pub fn to_json_string(&self) -> Result<String, Error>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 Return this event as canonical JSON.
 
@@ -195,7 +195,7 @@ Return the category-specific profile if present.
 pub fn tool_result_annotation(&self) -> Option<Value>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Return an owned copy of the normalized tool result annotation.
 
@@ -303,7 +303,7 @@ The event name.
 pub fn data(&self) -> Option<&Value>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Return the optional application payload attached to the event.
 
@@ -341,7 +341,7 @@ Return the optional data schema.
 pub fn metadata(&self) -> Option<&Value>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Return the optional metadata attached to the event.
 
@@ -383,7 +383,7 @@ Return the semantic scope category for scope events.
 pub fn input(&self) -> Option<&Value>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Return the semantic input payload for start events.
 
@@ -397,7 +397,7 @@ Return the semantic input payload for start events.
 pub fn output(&self) -> Option<&Value>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Return the semantic output payload for end events.
 

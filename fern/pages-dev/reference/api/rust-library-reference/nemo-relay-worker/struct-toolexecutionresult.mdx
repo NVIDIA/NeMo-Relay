@@ -17,7 +17,7 @@ pub struct ToolExecutionResult {
 }
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Canonical application-visible result of tool execution.
 
@@ -49,7 +49,7 @@ Referenced types: [ToolExecutionResult](/reference/api/rust-library-reference/ne
 pub fn new(result: Value) -> ToolExecutionResult
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
 
 Create a result without an annotation.
 
@@ -59,7 +59,7 @@ Create a result without an annotation.
 pub fn annotated(result: Value, annotation: Value) -> ToolExecutionResult
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
 
 Create a result with an opaque annotation.
 
@@ -69,7 +69,7 @@ Create a result with an opaque annotation.
 pub fn with_annotation(self, annotation: Value) -> ToolExecutionResult
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
 
 Replace the opaque annotation while preserving the application result.
 
@@ -166,7 +166,7 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl From<Value> for ToolExecutionResult
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
 
 #### `from`
 
@@ -174,7 +174,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(result: Value) -> ToolExecutionResult
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
 
 ### `impl PartialEq for ToolExecutionResult`
 
@@ -226,7 +226,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<Box<ToolExecutionResult>> for ToolExecutionResult
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
 
 #### `to_wire`
 
@@ -234,7 +234,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 fn to_wire(self) -> Result<Box<ToolExecutionResult>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -244,7 +244,7 @@ fn from_wire(
 ) -> Result<ToolExecutionResult, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<ToolExecutionResult> for ToolExecutionResult`
 
@@ -252,7 +252,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<ToolExecutionResult> for ToolExecutionResult
 ```
 
-Referenced types: [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
 
 #### `to_wire`
 
@@ -260,7 +260,7 @@ Referenced types: [ToolExecutionResult](/reference/api/rust-library-reference/ne
 fn to_wire(self) -> Result<ToolExecutionResult, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -270,4 +270,4 @@ fn from_wire(
 ) -> Result<ToolExecutionResult, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutionresult), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutionresult), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

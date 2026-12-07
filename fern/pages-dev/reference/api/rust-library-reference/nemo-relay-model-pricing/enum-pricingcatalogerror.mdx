@@ -41,7 +41,7 @@ pub enum PricingCatalogError {
 }
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [Error](https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [Error](https://doc.rust-lang.org/1.96.1/std/io/error/struct.Error.html)
 
 Errors produced while parsing or validating a model pricing catalog.
 
@@ -75,7 +75,7 @@ Repeated duration in seconds; `None` is the default entry.
 Json(Error)
 ```
 
-Referenced types: [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 The catalog was not valid JSON for the catalog schema.
 
@@ -255,7 +255,7 @@ Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Er
 impl From< Error> for PricingCatalogError
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
+Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
 
 #### `from`
 
@@ -263,4 +263,4 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(source: Error) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)

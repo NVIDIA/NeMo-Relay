@@ -24,7 +24,7 @@ Represents a JSON key/value type.
 impl Map<String, Value>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `new`
 
@@ -32,7 +32,7 @@ Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-
 pub fn new() -> Map<String, Value>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Makes a new empty Map.
 
@@ -42,7 +42,7 @@ Makes a new empty Map.
 pub fn with_capacity(capacity: usize) -> Map<String, Value>
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Makes a new empty Map with the given initial capacity.
 
@@ -62,7 +62,7 @@ pub fn get<Q>(&self, key: &Q) -> Option<&Value>where
     Q: Ord + Eq + Hash + ?Sized,
 ```
 
-Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 Returns a reference to the value corresponding to the key.
 
@@ -90,7 +90,7 @@ pub fn get_mut<Q>(&mut self, key: &Q) -> Option<&mut Value>where
     Q: Ord + Eq + Hash + ?Sized,
 ```
 
-Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 Returns a mutable reference to the value corresponding to the key.
 
@@ -104,7 +104,7 @@ pub fn get_key_value<Q>(&self, key: &Q) -> Option<(&String, &Value)>where
     Q: Ord + Eq + Hash + ?Sized,
 ```
 
-Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 Returns the key-value pair matching the given key.
 
@@ -116,7 +116,7 @@ The key may be any borrowed form of the map's key type, but the ordering on the 
 pub fn insert(&mut self, k: String, v: Value) -> Option<Value>
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
 
 Inserts a key-value pair into the map.
 
@@ -132,7 +132,7 @@ pub fn remove<Q>(&mut self, key: &Q) -> Option<Value>where
     Q: Ord + Eq + Hash + ?Sized,
 ```
 
-Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 Removes a key from the map, returning the value at the key if the key was previously in the map.
 
@@ -148,7 +148,7 @@ pub fn remove_entry<Q>(&mut self, key: &Q) -> Option<(String, Value)>where
     Q: Ord + Eq + Hash + ?Sized,
 ```
 
-Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 Removes a key from the map, returning the stored key and value if the key was previously in the map.
 
@@ -162,7 +162,7 @@ If serde_json's "preserve_order" is enabled, `.remove_entry(key)` is equivalent 
 pub fn append(&mut self, other: &mut Map<String, Value>)
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Moves all elements from other into self, leaving other empty.
 
@@ -173,7 +173,7 @@ pub fn entry<S>(&mut self, key: S) -> Entry<'_>where
     S: Into<String>,
 ```
 
-Referenced types: [Entry](https://docs.rs/serde_json/1.0.149/serde_json/map/enum.Entry.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Entry](https://docs.rs/serde_json/1.0.157/serde_json/map/enum.Entry.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
 
 Gets the given key's corresponding entry in the map for in-place manipulation.
 
@@ -203,7 +203,7 @@ Returns true if the map contains no elements.
 pub fn iter(&self) -> Iter<'_>
 ```
 
-Referenced types: [Iter](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Iter.html)
+Referenced types: [Iter](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.Iter.html)
 
 Gets an iterator over the entries of the map.
 
@@ -213,7 +213,7 @@ Gets an iterator over the entries of the map.
 pub fn iter_mut(&mut self) -> IterMut<'_>
 ```
 
-Referenced types: [IterMut](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.IterMut.html)
+Referenced types: [IterMut](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.IterMut.html)
 
 Gets a mutable iterator over the entries of the map.
 
@@ -223,7 +223,7 @@ Gets a mutable iterator over the entries of the map.
 pub fn keys(&self) -> Keys<'_>
 ```
 
-Referenced types: [Keys](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Keys.html)
+Referenced types: [Keys](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.Keys.html)
 
 Gets an iterator over the keys of the map.
 
@@ -233,7 +233,7 @@ Gets an iterator over the keys of the map.
 pub fn values(&self) -> Values<'_>
 ```
 
-Referenced types: [Values](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Values.html)
+Referenced types: [Values](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.Values.html)
 
 Gets an iterator over the values of the map.
 
@@ -243,7 +243,7 @@ Gets an iterator over the values of the map.
 pub fn values_mut(&mut self) -> ValuesMut<'_>
 ```
 
-Referenced types: [ValuesMut](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.ValuesMut.html)
+Referenced types: [ValuesMut](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.ValuesMut.html)
 
 Gets an iterator over mutable values of the map.
 
@@ -253,7 +253,7 @@ Gets an iterator over mutable values of the map.
 pub fn into_values(self) -> IntoValues
 ```
 
-Referenced types: [IntoValues](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.IntoValues.html)
+Referenced types: [IntoValues](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.IntoValues.html)
 
 Gets an iterator over the values of the map.
 
@@ -264,7 +264,7 @@ pub fn retain<F>(&mut self, f: F)where
     F: FnMut(&String, &mut Value) -> bool,
 ```
 
-Referenced types: [FnMut](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnMut.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [FnMut](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnMut.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 Retains only the elements specified by the predicate.
 
@@ -292,7 +292,7 @@ Other maps nested within the values of this map are not sorted. If you need the 
 impl Clone for Map<String, Value>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `clone`
 
@@ -300,7 +300,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> Map<String, Value>
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `clone_from`
 
@@ -308,7 +308,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Map<String, Value>)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 ### `impl Debug for Map<String, Value>`
 
@@ -316,7 +316,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for Map<String, Value>
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `fmt`
 
@@ -332,7 +332,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for Map<String, Value>
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `default`
 
@@ -340,7 +340,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Map<String, Value>
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 ### `impl<'de> Deserialize<'de> for Map<String, Value>`
 
@@ -348,7 +348,7 @@ Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 impl<'de> Deserialize<'de> for Map<String, Value>
 ```
 
-Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `deserialize`
 
@@ -359,7 +359,7 @@ fn deserialize<D>(
     D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl<'de> Deserializer<'de> for &'de Map<String, Value>`
 
@@ -367,7 +367,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl<'de> Deserializer<'de> for &'de Map<String, Value>
 ```
 
-Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `Error`
 
@@ -375,7 +375,7 @@ Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/d
 type Error = Error
 ```
 
-Referenced types: [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 #### `deserialize_any`
 
@@ -387,7 +387,7 @@ fn deserialize_any<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_any](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_any), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_any](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_any), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_enum`
 
@@ -401,7 +401,7 @@ fn deserialize_enum<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_enum](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_enum), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_enum](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_enum), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_ignored_any`
 
@@ -413,7 +413,7 @@ fn deserialize_ignored_any<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_ignored_any](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_ignored_any), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [deserialize_ignored_any](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_ignored_any), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 #### `deserialize_bool`
 
@@ -425,7 +425,7 @@ fn deserialize_bool<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_bool](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_bool), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_bool](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_bool), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i8`
 
@@ -437,7 +437,7 @@ fn deserialize_i8<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i8](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i8), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i8](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i8), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i16`
 
@@ -449,7 +449,7 @@ fn deserialize_i16<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i16](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i16), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i16](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i16), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i32`
 
@@ -461,7 +461,7 @@ fn deserialize_i32<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i64`
 
@@ -473,7 +473,7 @@ fn deserialize_i64<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i128`
 
@@ -485,7 +485,7 @@ fn deserialize_i128<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i128](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#method.deserialize_i128), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i128](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#method.deserialize_i128), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u8`
 
@@ -497,7 +497,7 @@ fn deserialize_u8<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u8](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u8), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u8](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u8), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u16`
 
@@ -509,7 +509,7 @@ fn deserialize_u16<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u16](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u16), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u16](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u16), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u32`
 
@@ -521,7 +521,7 @@ fn deserialize_u32<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u64`
 
@@ -533,7 +533,7 @@ fn deserialize_u64<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u128`
 
@@ -545,7 +545,7 @@ fn deserialize_u128<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u128](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#method.deserialize_u128), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u128](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#method.deserialize_u128), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_f32`
 
@@ -557,7 +557,7 @@ fn deserialize_f32<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_f32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_f32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_f32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_f32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_f64`
 
@@ -569,7 +569,7 @@ fn deserialize_f64<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_f64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_f64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_f64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_f64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_char`
 
@@ -581,7 +581,7 @@ fn deserialize_char<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_char](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_char), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_char](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_char), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_str`
 
@@ -593,7 +593,7 @@ fn deserialize_str<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_str](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_str), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_str](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_str), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_string`
 
@@ -605,7 +605,7 @@ fn deserialize_string<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_string](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_string), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_string](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_string), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_bytes`
 
@@ -617,7 +617,7 @@ fn deserialize_bytes<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_bytes](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_bytes), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_bytes](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_bytes), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_byte_buf`
 
@@ -629,7 +629,7 @@ fn deserialize_byte_buf<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_byte_buf](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_byte_buf), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_byte_buf](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_byte_buf), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_option`
 
@@ -641,7 +641,7 @@ fn deserialize_option<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_option](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_option), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_option](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_option), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_unit`
 
@@ -653,7 +653,7 @@ fn deserialize_unit<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_unit](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_unit), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_unit](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_unit), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_unit_struct`
 
@@ -666,7 +666,7 @@ fn deserialize_unit_struct<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_unit_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_unit_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_unit_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_unit_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_newtype_struct`
 
@@ -679,7 +679,7 @@ fn deserialize_newtype_struct<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_newtype_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_newtype_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_newtype_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_newtype_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_seq`
 
@@ -691,7 +691,7 @@ fn deserialize_seq<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_seq](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_seq), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_seq](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_seq), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_tuple`
 
@@ -704,7 +704,7 @@ fn deserialize_tuple<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_tuple](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_tuple), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_tuple](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_tuple), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_tuple_struct`
 
@@ -718,7 +718,7 @@ fn deserialize_tuple_struct<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_tuple_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_tuple_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_tuple_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_tuple_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_map`
 
@@ -730,7 +730,7 @@ fn deserialize_map<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_map](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_map), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_map](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_map), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_struct`
 
@@ -744,7 +744,7 @@ fn deserialize_struct<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_identifier`
 
@@ -756,7 +756,7 @@ fn deserialize_identifier<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_identifier](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_identifier), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_identifier](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_identifier), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `is_human_readable`
 
@@ -772,7 +772,7 @@ Referenced types: [is_human_readable](https://docs.rs/serde_core/1.0.228/serde_c
 impl<'de> Deserializer<'de> for Map<String, Value>
 ```
 
-Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `Error`
 
@@ -780,7 +780,7 @@ Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/d
 type Error = Error
 ```
 
-Referenced types: [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 #### `deserialize_any`
 
@@ -792,7 +792,7 @@ fn deserialize_any<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_any](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_any), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_any](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_any), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_enum`
 
@@ -806,7 +806,7 @@ fn deserialize_enum<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_enum](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_enum), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_enum](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_enum), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_ignored_any`
 
@@ -818,7 +818,7 @@ fn deserialize_ignored_any<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_ignored_any](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_ignored_any), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_ignored_any](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_ignored_any), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_bool`
 
@@ -830,7 +830,7 @@ fn deserialize_bool<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_bool](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_bool), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_bool](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_bool), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i8`
 
@@ -842,7 +842,7 @@ fn deserialize_i8<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i8](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i8), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i8](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i8), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i16`
 
@@ -854,7 +854,7 @@ fn deserialize_i16<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i16](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i16), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i16](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i16), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i32`
 
@@ -866,7 +866,7 @@ fn deserialize_i32<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i64`
 
@@ -878,7 +878,7 @@ fn deserialize_i64<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_i64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_i128`
 
@@ -890,7 +890,7 @@ fn deserialize_i128<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_i128](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#method.deserialize_i128), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_i128](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#method.deserialize_i128), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u8`
 
@@ -902,7 +902,7 @@ fn deserialize_u8<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u8](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u8), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u8](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u8), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u16`
 
@@ -914,7 +914,7 @@ fn deserialize_u16<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u16](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u16), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u16](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u16), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u32`
 
@@ -926,7 +926,7 @@ fn deserialize_u32<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u64`
 
@@ -938,7 +938,7 @@ fn deserialize_u64<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_u64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_u128`
 
@@ -950,7 +950,7 @@ fn deserialize_u128<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_u128](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#method.deserialize_u128), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_u128](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#method.deserialize_u128), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_f32`
 
@@ -962,7 +962,7 @@ fn deserialize_f32<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_f32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_f32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_f32](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_f32), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_f64`
 
@@ -974,7 +974,7 @@ fn deserialize_f64<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_f64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_f64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_f64](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_f64), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_char`
 
@@ -986,7 +986,7 @@ fn deserialize_char<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_char](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_char), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_char](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_char), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_str`
 
@@ -998,7 +998,7 @@ fn deserialize_str<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_str](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_str), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_str](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_str), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_string`
 
@@ -1010,7 +1010,7 @@ fn deserialize_string<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_string](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_string), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_string](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_string), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_bytes`
 
@@ -1022,7 +1022,7 @@ fn deserialize_bytes<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_bytes](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_bytes), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_bytes](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_bytes), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_byte_buf`
 
@@ -1034,7 +1034,7 @@ fn deserialize_byte_buf<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_byte_buf](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_byte_buf), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_byte_buf](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_byte_buf), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_option`
 
@@ -1046,7 +1046,7 @@ fn deserialize_option<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_option](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_option), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_option](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_option), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_unit`
 
@@ -1058,7 +1058,7 @@ fn deserialize_unit<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_unit](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_unit), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_unit](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_unit), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_unit_struct`
 
@@ -1071,7 +1071,7 @@ fn deserialize_unit_struct<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_unit_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_unit_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_unit_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_unit_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_newtype_struct`
 
@@ -1084,7 +1084,7 @@ fn deserialize_newtype_struct<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_newtype_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_newtype_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_newtype_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_newtype_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_seq`
 
@@ -1096,7 +1096,7 @@ fn deserialize_seq<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_seq](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_seq), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_seq](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_seq), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_tuple`
 
@@ -1109,7 +1109,7 @@ fn deserialize_tuple<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_tuple](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_tuple), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_tuple](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_tuple), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_tuple_struct`
 
@@ -1123,7 +1123,7 @@ fn deserialize_tuple_struct<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_tuple_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_tuple_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_tuple_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_tuple_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_map`
 
@@ -1135,7 +1135,7 @@ fn deserialize_map<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_map](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_map), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_map](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_map), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_struct`
 
@@ -1149,7 +1149,7 @@ fn deserialize_struct<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_struct](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_struct), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `deserialize_identifier`
 
@@ -1161,7 +1161,7 @@ fn deserialize_identifier<V>(
     V: Visitor<'de>,
 ```
 
-Referenced types: [deserialize_identifier](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_identifier), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize_identifier](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#tymethod.deserialize_identifier), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Visitor](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html), [Value](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Visitor.html#associatedtype.Value), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 #### `is_human_readable`
 
@@ -1177,7 +1177,7 @@ Referenced types: [is_human_readable](https://docs.rs/serde_core/1.0.228/serde_c
 impl Extend<(String, Value)> for Map<String, Value>
 ```
 
-Referenced types: [Extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map)
+Referenced types: [Extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map)
 
 #### `extend`
 
@@ -1186,7 +1186,7 @@ fn extend<T>(&mut self, iter: T)where
     T: IntoIterator<Item = (String, Value)>,
 ```
 
-Referenced types: [extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#tymethod.extend), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#tymethod.extend), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `extend_one`
 
@@ -1210,7 +1210,7 @@ Referenced types: [extend_reserve](https://doc.rust-lang.org/1.96.1/core/iter/tr
 impl FromIterator<(String, Value)> for Map<String, Value>
 ```
 
-Referenced types: [FromIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map)
+Referenced types: [FromIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map)
 
 #### `from_iter`
 
@@ -1219,7 +1219,7 @@ fn from_iter<T>(iter: T) -> Map<String, Value>where
     T: IntoIterator<Item = (String, Value)>,
 ```
 
-Referenced types: [from_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html#tymethod.from_iter), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html)
+Referenced types: [from_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html#tymethod.from_iter), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html)
 
 ### `impl FromStr for Map<String, Value>`
 
@@ -1227,7 +1227,7 @@ Referenced types: [from_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/
 impl FromStr for Map<String, Value>
 ```
 
-Referenced types: [FromStr](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [FromStr](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `Err`
 
@@ -1235,7 +1235,7 @@ Referenced types: [FromStr](https://doc.rust-lang.org/1.96.1/core/str/traits/tra
 type Err = Error
 ```
 
-Referenced types: [Err](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#associatedtype.Err), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [Err](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#associatedtype.Err), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 #### `from_str`
 
@@ -1243,7 +1243,7 @@ Referenced types: [Err](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.F
 fn from_str(s: &str) -> Result<Map<String, Value>, Error>
 ```
 
-Referenced types: [from_str](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#tymethod.from_str), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html)
+Referenced types: [from_str](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#tymethod.from_str), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 ### `impl Hash for Map<String, Value>`
 
@@ -1251,7 +1251,7 @@ Referenced types: [from_str](https://doc.rust-lang.org/1.96.1/core/str/traits/tr
 impl Hash for Map<String, Value>
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `hash`
 
@@ -1280,7 +1280,7 @@ impl<Q> Index<&Q> for Map<String, Value>where
     Q: Ord + Eq + Hash + ?Sized,
 ```
 
-Referenced types: [Index](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.Index.html), [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Index](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.Index.html), [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 Access an element of this map. Panics if the given key is not present in the map.
 
@@ -1299,7 +1299,7 @@ match val {
 type Output = Value
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.Index.html#associatedtype.Output), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.Index.html#associatedtype.Output), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `index`
 
@@ -1307,7 +1307,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/index/trait
 fn index(&self, index: &Q) -> &Value
 ```
 
-Referenced types: [index](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.Index.html#tymethod.index), [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [index](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.Index.html#tymethod.index), [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 ### `impl<Q> IndexMut<&Q> for Map<String, Value>where String: Borrow<Q>, Q: Ord + Eq + Hash + ?Sized,`
 
@@ -1317,7 +1317,7 @@ impl<Q> IndexMut<&Q> for Map<String, Value>where
     Q: Ord + Eq + Hash + ?Sized,
 ```
 
-Referenced types: [IndexMut](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.IndexMut.html), [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [IndexMut](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.IndexMut.html), [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Borrow](https://doc.rust-lang.org/1.96.1/core/borrow/trait.Borrow.html), [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
 
 Mutably access an element of this map. Panics if the given key is not present in the map.
 
@@ -1331,7 +1331,7 @@ map["key"] = json!("value");
 fn index_mut(&mut self, index: &Q) -> &mut Value
 ```
 
-Referenced types: [index_mut](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.IndexMut.html#tymethod.index_mut), [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [index_mut](https://doc.rust-lang.org/1.96.1/core/ops/index/trait.IndexMut.html#tymethod.index_mut), [&amp;Q](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 ### `impl<'de> IntoDeserializer<'de, Error> for &'de Map<String, Value>`
 
@@ -1339,7 +1339,7 @@ Referenced types: [index_mut](https://doc.rust-lang.org/1.96.1/core/ops/index/tr
 impl<'de> IntoDeserializer<'de, Error> for &'de Map<String, Value>
 ```
 
-Referenced types: [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `Deserializer`
 
@@ -1347,7 +1347,7 @@ Referenced types: [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_co
 type Deserializer = &'de Map<String, Value>
 ```
 
-Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#associatedtype.Deserializer), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#associatedtype.Deserializer), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `into_deserializer`
 
@@ -1357,7 +1357,7 @@ fn into_deserializer(
 ) -> <&'de Map<String, Value> as IntoDeserializer<'de, Error>>::Deserializer
 ```
 
-Referenced types: [into_deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#tymethod.into_deserializer), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#associatedtype.Deserializer)
+Referenced types: [into_deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#tymethod.into_deserializer), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#associatedtype.Deserializer)
 
 ### `impl<'de> IntoDeserializer<'de, Error> for Map<String, Value>`
 
@@ -1365,7 +1365,7 @@ Referenced types: [into_deserializer](https://docs.rs/serde_core/1.0.228/serde_c
 impl<'de> IntoDeserializer<'de, Error> for Map<String, Value>
 ```
 
-Referenced types: [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `Deserializer`
 
@@ -1373,7 +1373,7 @@ Referenced types: [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_co
 type Deserializer = Map<String, Value>
 ```
 
-Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#associatedtype.Deserializer), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#associatedtype.Deserializer), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `into_deserializer`
 
@@ -1383,7 +1383,7 @@ fn into_deserializer(
 ) -> <Map<String, Value> as IntoDeserializer<'de, Error>>::Deserializer
 ```
 
-Referenced types: [into_deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#tymethod.into_deserializer), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html), [Error](https://docs.rs/serde_json/1.0.149/serde_json/error/struct.Error.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#associatedtype.Deserializer)
+Referenced types: [into_deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#tymethod.into_deserializer), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [IntoDeserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.IntoDeserializer.html#associatedtype.Deserializer)
 
 ### `impl<'a> IntoIterator for &'a Map<String, Value>`
 
@@ -1391,7 +1391,7 @@ Referenced types: [into_deserializer](https://docs.rs/serde_core/1.0.228/serde_c
 impl<'a> IntoIterator for &'a Map<String, Value>
 ```
 
-Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `Item`
 
@@ -1399,7 +1399,7 @@ Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/trai
 type Item = (&'a String, &'a Value)
 ```
 
-Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `IntoIter`
 
@@ -1407,7 +1407,7 @@ Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/colle
 type IntoIter = Iter<'a>
 ```
 
-Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [Iter](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.Iter.html)
+Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [Iter](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.Iter.html)
 
 #### `into_iter`
 
@@ -1415,7 +1415,7 @@ Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/c
 fn into_iter(self) -> <&'a Map<String, Value> as IntoIterator>::IntoIter
 ```
 
-Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
+Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
 
 ### `impl<'a> IntoIterator for &'a mut Map<String, Value>`
 
@@ -1423,7 +1423,7 @@ Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/
 impl<'a> IntoIterator for &'a mut Map<String, Value>
 ```
 
-Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `Item`
 
@@ -1431,7 +1431,7 @@ Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/trai
 type Item = (&'a String, &'a mut Value)
 ```
 
-Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `IntoIter`
 
@@ -1439,7 +1439,7 @@ Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/colle
 type IntoIter = IterMut<'a>
 ```
 
-Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [IterMut](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.IterMut.html)
+Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [IterMut](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.IterMut.html)
 
 #### `into_iter`
 
@@ -1447,7 +1447,7 @@ Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/c
 fn into_iter(self) -> <&'a mut Map<String, Value> as IntoIterator>::IntoIter
 ```
 
-Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
+Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
 
 ### `impl IntoIterator for Map<String, Value>`
 
@@ -1455,7 +1455,7 @@ Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/
 impl IntoIterator for Map<String, Value>
 ```
 
-Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `Item`
 
@@ -1463,7 +1463,7 @@ Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/trai
 type Item = (String, Value)
 ```
 
-Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `IntoIter`
 
@@ -1471,7 +1471,7 @@ Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/colle
 type IntoIter = IntoIter
 ```
 
-Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [IntoIter](https://docs.rs/serde_json/1.0.149/serde_json/map/struct.IntoIter.html)
+Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [IntoIter](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.IntoIter.html)
 
 #### `into_iter`
 
@@ -1479,7 +1479,7 @@ Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/c
 fn into_iter(self) -> <Map<String, Value> as IntoIterator>::IntoIter
 ```
 
-Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
+Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
 
 ### `impl JsonSchema for Map<String, Value>`
 
@@ -1487,7 +1487,7 @@ Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/
 impl JsonSchema for Map<String, Value>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `is_referenceable`
 
@@ -1525,7 +1525,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 impl PartialEq for Map<String, Value>
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `eq`
 
@@ -1533,7 +1533,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &Map<String, Value>) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
 
 #### `ne`
 
@@ -1549,7 +1549,7 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Serialize for Map<String, Value>
 ```
 
-Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `serialize`
 
@@ -1569,7 +1569,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<JsonObject> for Map<String, Value>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 #### `to_wire`
 
@@ -1577,7 +1577,7 @@ Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-
 fn to_wire(self) -> Result<JsonObject, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -1585,7 +1585,7 @@ Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Res
 fn from_wire(value: JsonObject) -> Result<Map<String, Value>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonObject](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonobject), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Eq for Map<String, Value>`
 
@@ -1593,4 +1593,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Res
 impl Eq for Map<String, Value>
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
