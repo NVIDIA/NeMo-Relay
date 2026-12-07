@@ -274,7 +274,7 @@ navigation:
             path: ./configure-plugins/switchyard.mdx
             slug: switchyard
   - folder: ./integrate-into-frameworks
-    title: "About Integrating into Frameworks"
+    title: "Integrating into Frameworks"
     slug: integrate-into-frameworks
     title-source: frontmatter
   - section: "About Building Plugins"
