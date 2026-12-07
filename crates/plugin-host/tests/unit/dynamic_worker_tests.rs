@@ -2775,7 +2775,6 @@ async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
         .expect("invocation scope stack should be bound")
         .lifetime
         .clone();
-    let mut scope_complete = scope_lifetime.complete.subscribe();
     let callback_task = callback.clone();
     let task = tokio::spawn(async move { callback_task.invoke_async(request).await });
     started_rx.await.expect("worker invocation should start");
@@ -2790,13 +2789,9 @@ async fn dropping_callback_future_cancels_worker_and_cleans_host_state() {
         .recv()
         .await
         .expect("cancellation channel should remain open");
-    let cleanup = scope_complete
-        .wait_for(Option::is_some)
+    wait_for_scope_cleanup(Some(scope_lifetime))
         .await
-        .expect("scope cleanup channel should remain open")
-        .clone()
-        .expect("scope cleanup should complete");
-    cleanup.expect("host should finish scope cleanup when caller drops");
+        .expect("host should finish scope cleanup when caller drops");
 
     assert_eq!(cancellation.invocation_id, invocation_id);
     assert!(cancellation.reason.contains("caller cancelled"));
