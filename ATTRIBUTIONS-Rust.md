@@ -46794,7 +46794,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-## serde_json - 1.0.149
+## serde_json - 1.0.157
 
 **Repository URL**: https://github.com/serde-rs/json
 **License Type(s)**: Apache-2.0
