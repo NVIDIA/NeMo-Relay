@@ -156,6 +156,12 @@ In a Go proxy, use `NewSession` to own a long-lived sandbox scope. Call
 response arrives. The session can span goroutines without holding an OS
 thread between calls. Call `session.Close()` after the outstanding calls end.
 
+For buffered HTTP calls, `session.StartHTTP` accepts provider JSON, selected
+request headers, and an `inferencehttp.Correlation`. Finish with
+`call.EndHTTP` to record the response and HTTP outcome. When the Relay gateway
+handles the inference request, use `Correlation.Headers` on the outbound
+request instead. The gateway records the call on managed routes.
+
 ## Emit Marks for Framework Milestones
 
 Marks are useful for framework milestones that are important but are not full nested calls:
