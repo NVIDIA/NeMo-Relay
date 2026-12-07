@@ -277,7 +277,7 @@ navigation:
     title: "Integrating into Frameworks"
     slug: integrate-into-frameworks
     title-source: frontmatter
-  - section: "About Building Plugins"
+  - section: "Building Plugins"
     slug: build-plugins
     contents:
       - page: "About Building Plugins"
