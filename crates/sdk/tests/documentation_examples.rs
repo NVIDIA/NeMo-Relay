@@ -715,3 +715,22 @@ mod plugin_api_examples {
         }
     }
 }
+
+mod framework_fallbacks {
+    include!("../../../docs/integrate-into-frameworks/_code/rust/fallbacks.rs");
+
+    #[tokio::test]
+    async fn async_helpers_preserve_calls_without_middleware() {
+        let _registration_guard = super::DOCUMENTATION_REGISTRATION_LOCK.lock().await;
+        nemo_relay::context::with_task_scope_stack(
+            nemo_relay::context::create_scope_stack(),
+            async {
+                check_calls().await.unwrap();
+                let (arguments, request) = rewrite_calls().await.unwrap();
+                assert_eq!(arguments, json!({"query": "weather"}));
+                assert_eq!(request.content, json!({"messages": []}));
+            },
+        )
+        .await;
+    }
+}

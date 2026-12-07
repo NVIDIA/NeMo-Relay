@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import copy
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -48,6 +49,16 @@ class FunctionDoc:
     signature: str
     summary: str
     is_async: bool = False
+    documentation: str = ""
+
+
+@dataclass(slots=True)
+class AttributeDoc:
+    name: str
+    annotation: str | None
+    summary: str
+    documentation: str
+    writable: bool = False
 
 
 @dataclass(slots=True)
@@ -56,6 +67,8 @@ class ClassDoc:
     bases: list[str]
     summary: str
     methods: list[FunctionDoc] = field(default_factory=list)
+    attributes: list[AttributeDoc] = field(default_factory=list)
+    documentation: str = ""
 
 
 @dataclass(slots=True)
@@ -69,6 +82,7 @@ class ModuleDoc:
     functions: list[FunctionDoc] = field(default_factory=list)
     aliases: list[str] = field(default_factory=list)
     reexports: list[str] = field(default_factory=list)
+    documentation: str = ""
 
 
 def _parse(path: Path) -> ast.Module:
@@ -242,11 +256,45 @@ def _class_doc(node: ast.ClassDef, impl_node: ast.ClassDef | None = None) -> Cla
         for item in (impl_node.body if impl_node is not None else [])
         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
-    methods = [
-        _function_doc(item, drop_self=True, impl_node=impl_methods.get(item.name))
-        for item in node.body
-        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_public(item.name)
-    ]
+    methods: list[FunctionDoc] = []
+    attributes: dict[str, AttributeDoc] = {}
+    setters: set[str] = set()
+    for item in node.body:
+        if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) or not _is_public(item.name):
+            continue
+        if any(_annotation(decorator) in {"property", "builtins.property"} for decorator in item.decorator_list):
+            implementation = next(
+                (
+                    candidate
+                    for candidate in (impl_node.body if impl_node is not None else [])
+                    if isinstance(candidate, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and candidate.name == item.name
+                    and any(
+                        _annotation(decorator) in {"property", "builtins.property"}
+                        for decorator in candidate.decorator_list
+                    )
+                ),
+                item,
+            )
+            documentation = ast.get_docstring(implementation) or ast.get_docstring(item) or ""
+            attributes[item.name] = AttributeDoc(
+                name=item.name,
+                annotation=_annotation(item.returns),
+                summary=_summary(documentation),
+                documentation=documentation,
+            )
+        elif any(
+            isinstance(decorator, ast.Attribute) and decorator.attr in {"setter", "deleter", "getter"}
+            for decorator in item.decorator_list
+        ):
+            if any(
+                isinstance(decorator, ast.Attribute) and decorator.attr == "setter" for decorator in item.decorator_list
+            ):
+                setters.add(item.name)
+        else:
+            methods.append(_function_doc(item, drop_self=True, impl_node=impl_methods.get(item.name)))
+    for name in setters & attributes.keys():
+        attributes[name].writable = True
     init_signature = _class_init_signature(node)
     if init_signature is not None:
         methods.insert(
@@ -258,6 +306,8 @@ def _class_doc(node: ast.ClassDef, impl_node: ast.ClassDef | None = None) -> Cla
         bases=_class_bases(node),
         summary=_summary(ast.get_docstring(impl_node) if impl_node is not None else ast.get_docstring(node)),
         methods=methods,
+        attributes=list(attributes.values()),
+        documentation=ast.get_docstring(impl_node or node) or "",
     )
 
 
@@ -299,11 +349,45 @@ def _function_doc(
     drop_self: bool = False,
     impl_node: ast.FunctionDef | ast.AsyncFunctionDef | None = None,
 ) -> FunctionDoc:
+    signature_node = node
+    if impl_node is not None:
+        # Keep stub annotations, filling only defaults explicitly known from source.
+        signature_node = copy.deepcopy(node)
+        source_defaults = (
+            dict(
+                zip(
+                    [argument.arg for argument in [*impl_node.args.posonlyargs, *impl_node.args.args]][
+                        -len(impl_node.args.defaults) :
+                    ],
+                    impl_node.args.defaults,
+                )
+            )
+            if impl_node.args.defaults
+            else {}
+        )
+        source_defaults.update(
+            {
+                argument.arg: default
+                for argument, default in zip(impl_node.args.kwonlyargs, impl_node.args.kw_defaults, strict=True)
+                if default is not None
+            }
+        )
+        positional = [*signature_node.args.posonlyargs, *signature_node.args.args]
+        for argument, default in zip(positional[-len(signature_node.args.defaults) :], signature_node.args.defaults):
+            if isinstance(default, ast.Constant) and default.value is Ellipsis and argument.arg in source_defaults:
+                index = signature_node.args.defaults.index(default)
+                signature_node.args.defaults[index] = source_defaults[argument.arg]
+        for index, (argument, default) in enumerate(
+            zip(signature_node.args.kwonlyargs, signature_node.args.kw_defaults, strict=True)
+        ):
+            if isinstance(default, ast.Constant) and default.value is Ellipsis and argument.arg in source_defaults:
+                signature_node.args.kw_defaults[index] = source_defaults[argument.arg]
     return FunctionDoc(
         name=node.name,
-        signature=_signature(node, drop_self=drop_self),
+        signature=_signature(signature_node, drop_self=drop_self),
         summary=_summary(ast.get_docstring(impl_node) if impl_node is not None else ast.get_docstring(node)),
         is_async=isinstance(node, ast.AsyncFunctionDef),
+        documentation=ast.get_docstring(impl_node or node) or "",
     )
 
 
@@ -321,6 +405,7 @@ def _collect_module(
         name=_module_name(package, package_root, module_path),
         title=_module_name(package, package_root, module_path),
         source=source_path,
+        documentation=ast.get_docstring(impl_tree or api_tree) or "",
         summary=_summary((ast.get_docstring(impl_tree) if impl_tree else None) or ast.get_docstring(api_tree)),
     )
 
@@ -371,6 +456,27 @@ def _discover_modules(package: Package, package_root: Path) -> list[ModuleDoc]:
         impl_tree = _parse(impl_path) if impl_path and impl_path != source_path else None
         modules.append(_collect_module(package, package_root, api_path, source_path, api_tree, impl_tree))
 
+    native_path = package_root / "_native.pyi"
+    root_module = next((module for module in modules if module.name == package.module_name), None)
+    if native_path.exists() and root_module is not None:
+        native_tree = _parse(native_path)
+        native_nodes = _impl_lookup(native_tree)
+        native_aliases = {
+            name
+            for node in native_tree.body
+            if isinstance(node, (ast.Assign, ast.AnnAssign))
+            for name in _assignment_names(node)
+        }
+        root_module.aliases.extend(sorted(set(root_module.reexports) & native_aliases))
+        defined = {item.name for item in root_module.classes + root_module.functions}
+        for name in root_module.reexports:
+            node = native_nodes.get(name)
+            if name in defined:
+                continue
+            if isinstance(node, ast.ClassDef):
+                root_module.classes.append(_class_doc(node))
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                root_module.functions.append(_function_doc(node))
     return modules
 
 
@@ -406,7 +512,10 @@ def _module_has_children(module: ModuleDoc, modules: list[ModuleDoc]) -> bool:
 
 
 def _module_url(module: ModuleDoc) -> str:
-    return f"{BASE_URL}/{'/'.join((_package_slug(module.package), *_nav_parts(module)))}"
+    parts = [_package_slug(module.package)]
+    if len(_module_parts(module)) > 1:
+        parts.extend(_nav_parts(module))
+    return f"{BASE_URL}/{'/'.join(parts)}"
 
 
 def _module_output_path(output_dir: Path, module: ModuleDoc, modules: list[ModuleDoc]) -> Path:
@@ -444,6 +553,7 @@ def _sibling_positions(modules: list[ModuleDoc]) -> dict[str, int]:
 def _write_index(output_dir: Path) -> None:
     lines = [
         frontmatter("Python Library Reference", "Generated Python API reference for NeMo Relay packages.", 1),
+        "See [scope.push and llm.execute examples](/reference/api#python-scopes-and-managed-llm-calls).\n\n",
         "## Packages\n\n",
     ]
     for package in PACKAGES:
@@ -457,14 +567,42 @@ def _write_module(output_dir: Path, module: ModuleDoc, position: int, modules: l
         frontmatter(module.title, module.summary, position, sidebar_title=sidebar_title),
         f"Generated from `{display_path(module.source)}`.\n\n",
         f"Module `{module.name}`.\n\n",
+        "Defaults shown as `...` are unspecified in the source stub or use a default factory; "
+        "they are not literal call arguments.\n\n",
     ]
+    if len(_module_parts(module)) == 1 and module.package.module_name == "nemo_relay":
+        lines.append("Native re-export definitions also come from `python/nemo_relay/_native.pyi`.\n\n")
     if module.summary:
         lines.append(f"{module.summary}\n\n")
 
+    _write_documentation(lines, module.documentation)
     _write_classes(lines, module)
     _write_functions(lines, module)
     _write_named_section(lines, "Type Aliases And Constants", module.aliases)
-    _write_named_section(lines, "Re-exports", module.reexports)
+    if module.reexports:
+        lines.append("## Re-exports\n\n")
+        definitions = {
+            item.name: (other, "Classes" if isinstance(item, ClassDoc) else "Functions")
+            for other in reversed(modules)
+            if other.package == module.package
+            for item in [*other.classes, *other.functions]
+        }
+        aliases = {
+            name: other for other in reversed(modules) if other.package == module.package for name in other.aliases
+        }
+        for name in module.reexports:
+            if name in definitions:
+                owner, section = definitions[name]
+                lines.append(f"- [`{name}`]({_module_url(owner)}#{section.lower()})\n")
+            elif name in aliases:
+                lines.append(f"- [`{name}`]({_module_url(aliases[name])}#type-aliases-and-constants)\n")
+            else:
+                target = next((other for other in modules if other.name == f"{module.name}.{name}"), None)
+                if target is not None:
+                    lines.append(f"- [`{name}`]({_module_url(target)})\n")
+                else:
+                    lines.append(f"- `{name}`\n")
+        lines.append("\n")
 
     output_path = _module_output_path(output_dir, module, modules)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -479,11 +617,22 @@ def _write_classes(lines: list[str], module: ModuleDoc) -> None:
         bases = f"({', '.join(class_doc.bases)})" if class_doc.bases else ""
         lines.append(f"### `{class_doc.name}{bases}`\n\n")
         _write_summary(lines, class_doc.summary)
+        _write_documentation(lines, class_doc.documentation)
+        if class_doc.attributes:
+            lines.append("#### Attributes\n\n")
+            for attribute in class_doc.attributes:
+                annotation = f": {attribute.annotation}" if attribute.annotation else ""
+                lines.append(f"##### `{attribute.name}`\n\n```python\n{attribute.name}{annotation}\n```\n\n")
+                access = "Read/write" if attribute.writable else "Read-only"
+                lines.append(f"{access} property.\n\n")
+                _write_summary(lines, attribute.summary)
+                _write_documentation(lines, attribute.documentation)
         if class_doc.methods:
             lines.append("#### Methods\n\n")
             for method in class_doc.methods:
                 lines.append(f"##### `{method.name}`\n\n```python\n{method.signature}\n```\n\n")
                 _write_summary(lines, method.summary)
+                _write_documentation(lines, method.documentation)
 
 
 def _write_functions(lines: list[str], module: ModuleDoc) -> None:
@@ -493,6 +642,7 @@ def _write_functions(lines: list[str], module: ModuleDoc) -> None:
     for function in module.functions:
         lines.append(f"### `{function.name}`\n\n```python\n{function.signature}\n```\n\n")
         _write_summary(lines, function.summary)
+        _write_documentation(lines, function.documentation)
 
 
 def _write_named_section(lines: list[str], title: str, names: list[str]) -> None:
@@ -505,6 +655,15 @@ def _write_named_section(lines: list[str], title: str, names: list[str]) -> None
 def _write_summary(lines: list[str], summary: str) -> None:
     if summary:
         lines.append(f"{summary}\n\n")
+
+
+def _write_documentation(lines: list[str], documentation: str) -> None:
+    # Literal blocks preserve Args, Returns, indentation, and examples without
+    # interpreting braces or angle brackets as MDX.
+    if documentation and _summary(documentation) != _escape_text(documentation.strip()):
+        details = documentation.split("\n\n", 1)
+        if len(details) > 1:
+            lines.append(f"```text\n{details[1].strip()}\n```\n\n")
 
 
 def generate(repo_root: Path, output_dir: Path) -> int:

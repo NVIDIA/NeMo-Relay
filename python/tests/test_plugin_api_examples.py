@@ -20,10 +20,12 @@ from typing import Any
 import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+API_INDEX = "docs/reference/api/index.mdx"
 OBSERVABILITY = "docs/reference/api/observability.mdx"
 ADAPTIVE = "docs/reference/api/adaptive.mdx"
 RESOURCE_METRICS = "docs/configure-plugins/resource-metrics.mdx"
 EXAMPLES = {
+    "api_entry_points": (API_INDEX, ("Primary Entry Points", "Python: Scopes and Managed LLM Calls")),
     "atif": (OBSERVABILITY, ("Agent Trajectory Interchange Format (ATIF)", "Manual API")),
     "atof": (OBSERVABILITY, ("Agent Trajectory Observability Format (ATOF)", "Manual API")),
     "atof_diagnostics": (OBSERVABILITY, ("Agent Trajectory Observability Format (ATOF)", "Runtime Diagnostics")),
@@ -116,21 +118,27 @@ def test_fenced_examples_rejects_unclosed_fences(tmp_path: Path, closing: str) -
         fenced_examples(page)
 
 
-def test_unregistered_tilde_example_fails_inventory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    page = tmp_path / OBSERVABILITY
+@pytest.mark.parametrize("filename", [OBSERVABILITY, API_INDEX])
+def test_unregistered_tilde_example_fails_inventory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, filename: str
+) -> None:
+    page = tmp_path / filename
     page.parent.mkdir(parents=True)
     page.write_text("# Unregistered example\n~~~python\nprint('example')\n~~~\n", encoding="utf-8")
     monkeypatch.setitem(globals(), "REPOSITORY_ROOT", tmp_path)
-    with pytest.raises(AssertionError, match=OBSERVABILITY):
+    monkeypatch.setitem(globals(), "EXAMPLES", {"registered": (filename, ("Registered example",))})
+    with pytest.raises(AssertionError, match=filename):
         test_displayed_source_inventory_has_registered_coverage()
 
 
 def test_displayed_source_inventory_has_registered_coverage() -> None:
-    for filename in RUST_SOURCES:
+    for filename in dict.fromkeys(path for path, _ in EXAMPLES.values()):
         page = REPOSITORY_ROOT / filename
         actual = {headings for headings, language, _ in fenced_examples(page) if language == "python"}
         expected = {hierarchy for path, hierarchy in EXAMPLES.values() if path == filename}
         assert actual == expected, filename
+    for filename in RUST_SOURCES:
+        page = REPOSITORY_ROOT / filename
         assert not any(language == "rust" for _, language, _ in fenced_examples(page)), filename
         references = re.findall(r'<Code\s+src="(_code/rust/[^\"]+\.rs)"', page.read_text())
         for source in re.findall(r'<Code\s+src="([^"]+)"', page.read_text()):
@@ -142,7 +150,7 @@ def test_displayed_source_inventory_has_registered_coverage() -> None:
             assert (page.parent / reference).is_file()
     reference_pages = sorted((REPOSITORY_ROOT / "docs/reference/api").glob("*.mdx"))
     for page in reference_pages:
-        if page.name in {"observability.mdx", "adaptive.mdx"}:
+        if page.name in {"index.mdx", "observability.mdx", "adaptive.mdx"}:
             continue
         assert not any(
             language in {"python", "js", "javascript", "ts", "typescript", "rust"}
@@ -226,7 +234,9 @@ def exercise_example(name: str) -> None:
         try:
             with redirect_stdout(output):
                 exec(compile(displayed_source(name), EXAMPLES[name][0], "exec"), namespace)
-            if name == "atif":
+            if name == "api_entry_points":
+                assert printed_values == [{"answer": "hello"}]
+            elif name == "atif":
                 trajectory = namespace["trajectory"]
                 assert trajectory["session_id"] == "session-1"
                 assert trajectory["agent"]["name"] == "agent"
