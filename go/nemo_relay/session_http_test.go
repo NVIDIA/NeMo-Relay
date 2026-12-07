@@ -32,7 +32,13 @@ func TestSessionHTTPEvents(t *testing.T) {
 	s, err := NewSession(t.Name(), ScopeTypeAgent)
 	requireNoError(t, err)
 	ids := inferencehttp.Correlation{SessionID: "sandbox", RequestID: "request-2"}
-	h := http.Header{"X-Captured": {"a", "b"}, "X-Empty": nil, "Authorization": {"secret"}}
+	h := http.Header{
+		"X-Request-Tag":     {"first", "first", "last,with-comma"},
+		"X-Empty":           nil,
+		"Anthropic-Beta":    {"one", "two"},
+		"Anthropic-Version": {"v1", "v2"},
+		"Authorization":     {"secret", "other"},
+	}
 	for _, tc := range []struct {
 		name      string
 		status    int
@@ -57,8 +63,15 @@ func TestSessionHTTPEvents(t *testing.T) {
 		mu.Unlock()
 		var input struct{ Headers map[string]any }
 		requireNoError(t, json.Unmarshal(start.data, &input))
-		if input.Headers["x-nemo-relay-request-id"] != "request-2" || input.Headers["authorization"] != nil || input.Headers["x-empty"] != nil || !reflect.DeepEqual(input.Headers["x-captured"], []any{"a", "b"}) {
-			t.Fatalf("unexpected captured headers: %v", input.Headers)
+		wantHeaders := map[string]any{
+			"x-nemo-relay-request-id": "request-2",
+			"x-nemo-relay-session-id": "sandbox",
+			"x-request-tag":           []any{"first", "first", "last,with-comma"},
+			"anthropic-beta":          "one,two",
+			"anthropic-version":       []any{"v1", "v2"},
+		}
+		if !reflect.DeepEqual(input.Headers, wantHeaders) {
+			t.Fatalf("captured headers: got %v, want %v", input.Headers, wantHeaders)
 		}
 		var meta map[string]any
 		requireNoError(t, json.Unmarshal(end.metadata, &meta))

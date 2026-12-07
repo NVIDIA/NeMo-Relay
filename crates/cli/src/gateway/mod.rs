@@ -2121,10 +2121,7 @@ fn apply_rewritten_headers(
         {
             continue;
         }
-        let Some(value) = json_header_value(value) else {
-            continue;
-        };
-        headers.insert(name, value);
+        replace_request_header(headers, name, value);
     }
 }
 
@@ -2151,6 +2148,27 @@ fn is_internal_dispatch_header(name: &HeaderName) -> bool {
             | INTERNAL_DISPATCH_BACKEND_HEADER
             | INTERNAL_RETRY_AWARE_HEADER
     )
+}
+
+/// Convert recorded string arrays back to individual HTTP field lines. Validate
+/// every value before replacing the original lines so a bad edit is atomic.
+pub(crate) fn replace_request_header(headers: &mut HeaderMap, name: HeaderName, value: &Value) {
+    if let Value::Array(items) = value
+        && items.iter().all(Value::is_string)
+    {
+        let parsed: Option<Vec<_>> = items
+            .iter()
+            .map(|v| HeaderValue::from_str(v.as_str()?).ok())
+            .collect();
+        if let Some(values) = parsed {
+            headers.remove(&name);
+            for value in values {
+                headers.append(name.clone(), value);
+            }
+        }
+    } else if let Some(value) = json_header_value(value) {
+        headers.insert(name, value);
+    }
 }
 
 fn json_header_value(value: &Value) -> Option<HeaderValue> {

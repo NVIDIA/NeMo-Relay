@@ -34,7 +34,9 @@ func (s *Session) StartHTTP(name string, ids inferencehttp.Correlation, selected
 		if _, ok := fields[key]; ok {
 			return nil, fmt.Errorf("ambiguous casing for inference header %q", key)
 		}
-		if len(values) == 1 {
+		if key == "anthropic-beta" {
+			fields[key] = strings.Join(values, ",")
+		} else if len(values) == 1 {
 			fields[key] = values[0]
 		} else {
 			fields[key] = values
