@@ -292,6 +292,10 @@ func TestLLMStreamingOptimizationRecorder(t *testing.T) {
 		if err := stream.Close(); err != nil {
 			t.Fatal(err)
 		}
-		<-recorded
+		select {
+		case <-recorded:
+		default:
+			t.Fatal("streaming intercept did not record evidence")
+		}
 	})
 }
