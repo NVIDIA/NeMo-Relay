@@ -459,6 +459,7 @@ struct HomeScope<'a> {
     prev_userprofile: Option<std::ffi::OsString>,
     prev_codex_home: Option<std::ffi::OsString>,
     prev_xdg_config_home: Option<std::ffi::OsString>,
+    prev_claude_config_dir: Option<std::ffi::OsString>,
 }
 
 impl<'a> HomeScope<'a> {
@@ -470,8 +471,10 @@ impl<'a> HomeScope<'a> {
         let prev_userprofile = std::env::var_os("USERPROFILE");
         let prev_codex_home = std::env::var_os("CODEX_HOME");
         let prev_xdg_config_home = std::env::var_os("XDG_CONFIG_HOME");
+        let prev_claude_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR");
         // SAFETY: This test holds a process-wide mutex for the lifetime of the env override.
         unsafe {
+            std::env::remove_var("CLAUDE_CONFIG_DIR");
             std::env::set_var("HOME", path);
             std::env::remove_var("USERPROFILE");
             std::env::remove_var("CODEX_HOME");
@@ -483,6 +486,7 @@ impl<'a> HomeScope<'a> {
             prev_userprofile,
             prev_codex_home,
             prev_xdg_config_home,
+            prev_claude_config_dir,
         }
     }
 }
@@ -491,6 +495,10 @@ impl<'a> Drop for HomeScope<'a> {
     fn drop(&mut self) {
         // SAFETY: This restores the process environment while the mutex is still held.
         unsafe {
+            match self.prev_claude_config_dir.take() {
+                Some(value) => std::env::set_var("CLAUDE_CONFIG_DIR", value),
+                None => std::env::remove_var("CLAUDE_CONFIG_DIR"),
+            }
             match self.prev_home.take() {
                 Some(value) => std::env::set_var("HOME", value),
                 None => std::env::remove_var("HOME"),
@@ -5553,4 +5561,31 @@ fn transparent_codex_voice_tracks_gateway_and_preserves_explicit_urls() {
         transparent_realtime_call_url(temporary_gateway, None, &empty).unwrap(),
         None
     );
+}
+
+#[test]
+fn claude_provider_routing_follows_claude_config_dir() {
+    let dir = tempdir().unwrap();
+    let _home = HomeScope::enter(dir.path());
+    let config_dir = dir.path().join("custom-claude");
+    fs::create_dir_all(&config_dir).unwrap();
+    let _config = EnvVarGuard::set_path("CLAUDE_CONFIG_DIR", &config_dir);
+
+    enable_claude_provider(DEFAULT_URL).unwrap();
+
+    let active = config_dir.join("settings.json");
+    let ignored = dir.path().join(".claude").join("settings.json");
+    assert!(
+        active.exists(),
+        "routing was written to {} instead of the settings file Claude Code reads at {}",
+        ignored.display(),
+        active.display()
+    );
+    let updated: Value = serde_json::from_str(&fs::read_to_string(&active).unwrap()).unwrap();
+    assert_eq!(
+        json_env_string(&updated, "ANTHROPIC_BASE_URL"),
+        Some(DEFAULT_URL)
+    );
+    assert!(!ignored.exists());
+    assert_eq!(claude_settings_base_url().as_deref(), Some(DEFAULT_URL));
 }

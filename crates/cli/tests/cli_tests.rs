@@ -4528,6 +4528,7 @@ fn run_integration_doctor(home: &Path, args: &[&str]) -> Output {
         .env("HOME", home)
         .env("LOCALAPPDATA", home)
         .env("XDG_DATA_HOME", home)
+        .env_remove("CLAUDE_CONFIG_DIR")
         .env("XDG_CONFIG_HOME", home.join("xdg"))
         .env("XDG_RUNTIME_DIR", home.join("runtime"))
         .env("TMPDIR", home)

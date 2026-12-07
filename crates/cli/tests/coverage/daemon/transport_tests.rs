@@ -440,6 +440,51 @@ impl Drop for CancellationBody {
     }
 }
 
+#[tokio::test]
+async fn forwarded_response_body_is_pull_driven_and_drop_propagates() {
+    assert_relay_body_is_pull_driven_and_drop_propagates(box_body).await;
+}
+
+#[tokio::test]
+async fn held_response_body_is_pull_driven_and_drop_propagates() {
+    assert_relay_body_is_pull_driven_and_drop_propagates(|body| hold_body(body, ())).await;
+}
+
+async fn assert_relay_body_is_pull_driven_and_drop_propagates(relay: fn(CountedBody) -> RelayBody) {
+    let polls = Arc::new(AtomicUsize::new(0));
+    let response = prepare_forward_response(
+        Response::new(CountedBody {
+            remaining: 2,
+            frame: Bytes::from_static(b"frame"),
+            polls: Arc::clone(&polls),
+        }),
+        &[],
+    )
+    .expect("response head is valid");
+    let mut body = relay(response.into_body());
+
+    assert_eq!(polls.load(Ordering::SeqCst), 0);
+    for expected_polls in 1..=2 {
+        let frame = body.frame();
+        tokio::pin!(frame);
+        let Poll::Ready(frame) = futures_util::poll!(frame.as_mut()) else {
+            panic!("ready source body must produce a frame");
+        };
+        let frame = frame
+            .expect("ready body must produce a frame")
+            .expect("source frame succeeds");
+        assert_eq!(frame.into_data().expect("source emits data"), "frame");
+        assert_eq!(polls.load(Ordering::SeqCst), expected_polls);
+    }
+
+    drop(body);
+    assert_eq!(
+        Arc::strong_count(&polls),
+        1,
+        "dropping the relay body drops its source"
+    );
+}
+
 #[test]
 fn strips_connection_scoped_headers_and_preserves_trailer_declaration() {
     let mut headers = HeaderMap::new();

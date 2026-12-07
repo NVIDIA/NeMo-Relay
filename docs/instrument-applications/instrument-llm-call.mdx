@@ -1,7 +1,7 @@
 ---
 title: "Instrument an LLM Call"
 description: "Instrument managed LLM calls with NeMo Relay scopes, middleware, events, and subscribers."
-position: 3
+position: 4
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -31,7 +31,7 @@ Complete one binding Quick Start guide first:
 
 The example creates one `agent-run` scope to group the LLM call. You can use it
 without first completing the scopes guide. For additional grouping and optional
-checkpoints, refer to [Adding Scopes and Marks](/instrument-applications/adding-scopes-and-marks).
+checkpoints, refer to [Add Scopes and Marks](/instrument-applications/adding-scopes-and-marks).
 
 The request and response payloads must be JSON-compatible. If your provider SDK uses clients, streams, callbacks, or other opaque objects, keep those objects in the provider callback and pass only a serializable request projection into NeMo Relay.
 
@@ -188,19 +188,46 @@ subscriber delivery has been flushed, and the call uses `llm.execute`,
 
 ## Provider Metadata and Pricing
 
-For every managed LLM request, Relay automatically propagates agent lineage to
-Dynamo using `x-dynamo-session-id` and, when a parent agent scope is active,
-`x-dynamo-parent-session-id`. Relay takes these IDs from the most recent explicit
-`Agent` scopes in the active scope stack and ignores the implicit root scope.
-It uses harness session metadata when available and application scope names
-otherwise. No plugin or configuration is required.
+When an explicit `Agent` scope is available in the active scope stack, Relay
+adds agent lineage to the managed LLM request passed to the application-owned
+provider callback using `x-dynamo-session-id` and, when a parent agent scope is
+active, `x-dynamo-parent-session-id`. Relay takes these IDs from the most recent
+explicit `Agent` scopes and ignores the implicit root scope. Without an explicit
+`Agent` scope, Relay does not inject session headers and leaves existing session
+headers unchanged. It uses harness session metadata when available and
+application scope names otherwise. No plugin or configuration is required.
 
-Relay also adds a W3C `traceparent` header to every managed buffered or
-streaming LLM provider request. The value is derived from the same Relay IDs
-used by OpenTelemetry export, so downstream HTTP spans can remain aligned with
-the Relay LLM span. Any existing `traceparent` values are replaced by the
-runtime-owned value. Use `capture_traceparent()` when an application needs to
-inject the current context into an arbitrary HTTP payload.
+The callback must forward `request.headers` to the provider client for
+provider-side lineage. This applies to Dynamo and other providers. A callback
+that sends only `request.content` does not forward Relay's headers.
+
+Relay also adds a W3C `traceparent` header to the request passed to the callback
+for every managed buffered or streaming LLM call. The value is derived from the
+same Relay IDs used by OpenTelemetry export, so downstream HTTP spans can
+remain aligned with the Relay LLM span when the callback forwards it. Any
+existing `traceparent` values are replaced by the runtime-owned value. Use
+`capture_traceparent()` when an application needs to inject the current context
+into an arbitrary HTTP payload.
+
+There is no configuration switch to disable these propagation headers. If your
+provider must not receive them, filter them in the final provider callback or
+HTTP transport, after Relay's managed middleware has run. Pass the result of
+`filter_provider_headers(request)` below as the provider client's headers:
+
+<Code src="_code/python/provider_headers.py" language="python" title="Filter provider headers" />
+
+An instrumented provider client can inject `traceparent` again after this
+callback filter. For example, OpenTelemetry HTTPX instrumentation injects trace
+context after its request hook and immediately before calling the transport.
+To prevent propagation for that client, exclude it from HTTP client
+instrumentation, disable propagation for that client, or filter headers in a
+transport layer after all instrumentation has injected them. Filtering only in
+the callback or an instrumentation request hook does not ensure that the
+outbound request has no trace context.
+
+These controls affect downstream correlation; they do not disable Relay's
+telemetry export. Do not rely on a Relay request intercept to remove these
+headers: Relay injects trace context after request interception.
 
 If you want Relay to add cost estimates, initialize the built-in `pricing`
 plugin before the LLM call and attach a response codec that decodes `model` and

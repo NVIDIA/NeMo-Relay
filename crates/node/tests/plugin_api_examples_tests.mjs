@@ -13,10 +13,12 @@ import vm from 'node:vm';
 const filename = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(filename), '../../..');
 const require = createRequire(import.meta.url);
+const apiIndex = 'docs/reference/api/index.mdx';
 const observability = 'docs/reference/api/observability.mdx';
 const adaptive = 'docs/reference/api/adaptive.mdx';
 const resourceMetrics = 'docs/configure-plugins/resource-metrics.mdx';
 const examples = new Map([
+  ['api_entry_points', [apiIndex, ['Primary Entry Points', 'Node.js: Scopes']]],
   ['atif', [observability, ['Agent Trajectory Interchange Format (ATIF)', 'Manual API']]],
   ['atof', [observability, ['Agent Trajectory Observability Format (ATOF)', 'Manual API']]],
   ['atof_diagnostics', [observability, ['Agent Trajectory Observability Format (ATOF)', 'Runtime Diagnostics']]],
@@ -72,6 +74,16 @@ function displayedSource(name) {
 }
 
 async function exerciseExample(name) {
+  if (name === 'api_entry_points') {
+    const output = execFileSync(process.execPath, ['--input-type=module'], {
+      input: displayedSource(name),
+      cwd: repositoryRoot,
+      encoding: 'utf8',
+      timeout: 45000,
+    });
+    assert.equal(output, 'scope active\n');
+    return;
+  }
   const relay = require('nemo-relay-node');
   const before = relay.listRuntimeRegistrations();
   const printed = [];
@@ -159,14 +171,14 @@ if (process.argv[2] === '--example') {
     }
   });
   it('extracts identical displayed examples with LF and CRLF line endings', () => {
-    for (const relativePath of [observability, adaptive, resourceMetrics]) {
+    for (const relativePath of [apiIndex, observability, adaptive, resourceMetrics]) {
       const markdown = readFileSync(path.join(repositoryRoot, relativePath), 'utf8').replaceAll('\r\n', '\n');
       const expected = fencedExamples(relativePath, markdown);
       assert.deepEqual(fencedExamples(relativePath, markdown.replaceAll('\n', '\r\n')), expected);
     }
   });
   it('registers every displayed Node.js snippet for coverage', () => {
-    for (const relativePath of [observability, adaptive, resourceMetrics]) {
+    for (const relativePath of [apiIndex, observability, adaptive, resourceMetrics]) {
       const actual = fencedExamples(relativePath)
         .map((example) => JSON.stringify(example.headings))
         .sort((left, right) => left.localeCompare(right));
