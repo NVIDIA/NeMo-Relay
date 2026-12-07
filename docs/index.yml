@@ -9,7 +9,7 @@ navigation:
   - section: "Getting Started"
     slug: getting-started
     contents:
-      - page: "About"
+      - page: "About Getting Started"
         path: ./getting-started/about.mdx
         slug: about
       - section: "Install Overview"
@@ -170,7 +170,7 @@ navigation:
   - section: "Daemon"
     slug: daemon
     contents:
-      - page: "About"
+      - page: "About Daemon"
         path: ./daemon/about.mdx
         slug: about
       - page: "Architecture and Startup"
@@ -210,10 +210,10 @@ navigation:
     title: "Supported Integrations"
     slug: supported-integrations
     title-source: frontmatter
-  - section: "Use Plugins"
+  - section: "Using Plugins"
     slug: configure-plugins
     contents:
-      - page: "About"
+      - page: "About Using Plugins"
         path: ./configure-plugins/about.mdx
         slug: about
       - page: "Configure"
@@ -232,7 +232,7 @@ navigation:
           - section: "Observability"
             slug: observability
             contents:
-              - page: "About"
+              - page: "About Observability"
                 path: ./configure-plugins/observability/about.mdx
                 slug: about
               - page: "Configuration"
@@ -274,13 +274,13 @@ navigation:
             path: ./configure-plugins/switchyard.mdx
             slug: switchyard
   - folder: ./integrate-into-frameworks
-    title: "Integrate into Frameworks"
+    title: "Integrating into Frameworks"
     slug: integrate-into-frameworks
     title-source: frontmatter
-  - section: "Build Plugins"
+  - section: "Building Plugins"
     slug: build-plugins
     contents:
-      - page: "About"
+      - page: "About Building Plugins"
         path: ./build-plugins/about.mdx
         slug: about
       - section: "Plugin Fundamentals"
@@ -298,7 +298,7 @@ navigation:
       - section: "Language Binding Plugins"
         slug: language-binding
         contents:
-          - page: "About"
+          - page: "About Language Binding Plugins"
             path: ./build-plugins/language-binding/about.mdx
             slug: about
           - page: "Validate Configuration"
@@ -322,7 +322,7 @@ navigation:
       - section: "Native Dynamic Plugins"
         slug: native
         contents:
-          - page: "About"
+          - page: "About Native Dynamic Plugins"
             path: ./build-plugins/native/about.mdx
             slug: about
           - page: "Build and Package"
@@ -349,7 +349,7 @@ navigation:
       - section: "gRPC Worker Plugins"
         slug: workers
         contents:
-          - page: "About"
+          - page: "About gRPC Worker Plugins"
             path: ./build-plugins/workers/about.mdx
             slug: about
           - page: "Python Worker"
@@ -368,7 +368,7 @@ navigation:
             path: ./build-plugins/workers/grpc-v1-protocol.mdx
             slug: grpc-v1-protocol
   - folder: ./contribute
-    title: "Contribute"
+    title: "Contributing"
     slug: contribute
     title-source: frontmatter
   - folder: ./operate-and-troubleshoot
