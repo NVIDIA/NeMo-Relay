@@ -112,8 +112,8 @@ class TestTools:
             """
             import asyncio
             import atexit
+            import sys
             import threading
-            import time
 
             delivery_finished = threading.Event()
 
@@ -122,7 +122,7 @@ class TestTools:
 
             atexit.register(report_native_close)
 
-            from nemo_relay import ToolExecutionResult, tools
+            from nemo_relay import ToolExecutionResult, _shutdown_default_logging, tools
 
             MAIN_THREAD = threading.get_ident()
             tool_ran = threading.Event()
@@ -130,9 +130,12 @@ class TestTools:
 
             def finish_delivery():
                 print("finalizing", flush=True)
+                sys.setswitchinterval(3600)
                 release_delivery.set()
 
+            atexit.unregister(_shutdown_default_logging)
             atexit.register(finish_delivery)
+            atexit.register(_shutdown_default_logging)
 
             class HeldDeliveryLoop(asyncio.SelectorEventLoop):
                 def call_soon_threadsafe(self, callback, *args, context=None):
@@ -142,7 +145,6 @@ class TestTools:
                     handle = super().call_soon_threadsafe(callback, *args, context=context)
                     if hold_delivery:
                         release_delivery.wait()
-                        time.sleep(0.5)
                         print("delivered", flush=True)
                         delivery_finished.set()
                     return handle
