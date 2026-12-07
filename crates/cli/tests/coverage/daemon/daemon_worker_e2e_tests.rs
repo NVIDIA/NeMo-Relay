@@ -1459,12 +1459,12 @@ async fn full_hop_http2_streams_all_frames_and_releases_accounting() {
             &token,
         ))
         .await
-        .expect("full-hop backpressure response head");
+        .expect("full-hop response head");
     let mut received = 0;
     let mut body = response.into_body();
     while let Some(frame) = body.frame().await {
         received += frame
-            .expect("backpressure frame succeeds")
+            .expect("full-hop frame succeeds")
             .into_data()
             .expect("provider emits only data")
             .len();
