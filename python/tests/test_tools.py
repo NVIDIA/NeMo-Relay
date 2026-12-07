@@ -112,24 +112,41 @@ class TestTools:
             """
             import asyncio
             import atexit
+            import sys
             import threading
-            import time
 
-            from nemo_relay import ToolExecutionResult, tools
+            delivery_finished = threading.Event()
+
+            def report_native_close():
+                print("delivered before native close:", delivery_finished.is_set(), flush=True)
+
+            atexit.register(report_native_close)
+
+            from nemo_relay import ToolExecutionResult, _shutdown_default_logging, tools
 
             MAIN_THREAD = threading.get_ident()
             tool_ran = threading.Event()
-            exiting = threading.Event()
-            atexit.register(exiting.set)
+            release_delivery = threading.Event()
+
+            def finish_delivery():
+                print("finalizing", flush=True)
+                sys.setswitchinterval(3600)
+                release_delivery.set()
+
+            atexit.unregister(_shutdown_default_logging)
+            atexit.register(finish_delivery)
+            atexit.register(_shutdown_default_logging)
 
             class HeldDeliveryLoop(asyncio.SelectorEventLoop):
                 def call_soon_threadsafe(self, callback, *args, context=None):
                     hold_delivery = threading.get_ident() != MAIN_THREAD and tool_ran.is_set()
+                    if hold_delivery:
+                        print("delivery held", flush=True)
                     handle = super().call_soon_threadsafe(callback, *args, context=context)
                     if hold_delivery:
-                        exiting.wait()
-                        time.sleep(0.5)
+                        release_delivery.wait()
                         print("delivered", flush=True)
+                        delivery_finished.set()
                     return handle
 
             async def lookup(_args):
@@ -152,7 +169,13 @@ class TestTools:
             timeout=30,
         )
         assert completed.returncode == 0, completed.stderr
-        assert completed.stdout.splitlines() == ["main done", "delivered"]
+        assert completed.stdout.splitlines() == [
+            "delivery held",
+            "main done",
+            "finalizing",
+            "delivered",
+            "delivered before native close: True",
+        ]
 
     def test_async_call_after_interpreter_shutdown_raises(self) -> None:
         script = textwrap.dedent(
