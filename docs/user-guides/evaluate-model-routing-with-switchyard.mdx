@@ -41,9 +41,13 @@ the agent stack on your workstation.
 
 ## Prerequisites
 
-Before you start, you must install the plugin, configure trust and provider access, and enable and validate it in your 
-existing Relay setup. Follow the instructions in the [Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard) 
+For an existing Relay deployment, install the plugin, configure trust and
+provider access, and enable and validate it before you evaluate a policy.
+Follow [Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard),
 and use it as the definitive source for Relay and plugin version requirements.
+The [Brev example](#run-the-brev-example) installs Relay and the plugin and
+enables the plugin in an isolated configuration, so you do not need to
+configure an existing setup first.
 
 ## Choose Representative Tasks and Models
 
@@ -185,6 +189,8 @@ comparison. Other supported model-handling processes remain deployment choices.
 Codex sends OpenAI Responses requests; Claude Code sends Anthropic Messages.
 Switchyard translates either format to the configured NVIDIA Chat Completions
 targets. Repeat acceptance when changing a harness, model, or plugin version.
+
+<Steps toc={true}>
 
 ### Provision a VM
 
@@ -483,3 +489,5 @@ only your chosen output directories and the directory recorded in
 `SWITCHYARD_INSTALL_ROOT`, which contains this example's plugin installation.
 Leave other users' harness settings and plugin installations in place. Stop or
 delete the Brev VM when done.
+
+</Steps>
