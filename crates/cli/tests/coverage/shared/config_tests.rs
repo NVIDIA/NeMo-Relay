@@ -1162,6 +1162,46 @@ command = "codex --approval-mode never"
 }
 
 #[test]
+fn openshell_middleware_config_resolves_named_checks_and_legacy_request_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let user = temp.path().join("user.toml");
+    let system = temp.path().join("system.toml");
+    std::fs::write(
+        &user,
+        r#"
+[openshell_middleware]
+http_request = "user-request"
+http_response = "user-response"
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        &system,
+        r#"
+[openshell_middleware]
+http_request = { legacy_intercept = "system-request", input = "decoded" }
+"#,
+    )
+    .unwrap();
+
+    let user_only = load_config_from_paths(vec![(user.clone(), true)], vec![], |_| Ok(())).unwrap();
+    assert!(matches!(user_only.openshell_middleware.http_request,
+        Some(OpenShellRequestCheck::Traffic(name)) if name == "user-request"
+    ));
+    let layered =
+        load_config_from_paths(vec![(user, true), (system, true)], vec![], |_| Ok(())).unwrap();
+    assert!(matches!(layered.openshell_middleware.http_request,
+        Some(OpenShellRequestCheck::Legacy(OpenShellLegacyRequestCheck { legacy_intercept, input: OpenShellLegacyInput::Decoded }))
+        if legacy_intercept == "system-request"
+    ));
+    assert_eq!(
+        layered.openshell_middleware.http_response.as_deref(),
+        Some("user-response")
+    );
+    assert!(layered.openshell_middleware.websocket.is_none());
+}
+
+#[test]
 fn stale_hermes_agent_config_is_reported_as_unknown() {
     // Configuration is fail-open (#1510): the stale table is reported, not rejected.
     let value = toml::from_str::<toml::Value>(

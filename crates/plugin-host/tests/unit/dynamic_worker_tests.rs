@@ -6713,6 +6713,10 @@ fn received_invocation(v: pb::InvokeRequest) -> PreparedInvocation {
         }
     };
     let (surface, payload) = match v.invocation.unwrap() {
+        I::TrafficCheck(value) => (
+            S::TrafficCheck,
+            invoke_request_payload::Payload::Traffic(value),
+        ),
         I::Subscriber(v) => (
             S::Subscriber,
             invoke_request_payload::Payload::Event(Box::new(v)),

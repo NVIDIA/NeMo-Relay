@@ -119,6 +119,8 @@ enum RegistrationSurface {
   REGISTRATION_SURFACE_SCOPE_SANITIZE_END_GUARDRAIL = 32;
   // Allows or blocks selected middleware registrations before they execute.
   REGISTRATION_SURFACE_CONDITIONAL_MIDDLEWARE_GUARDRAIL = 40;
+  // Runs a named external traffic check without a downstream continuation.
+  REGISTRATION_SURFACE_TRAFFIC_CHECK = 41;
 }
 
 // Recognized runtime scope types, including the explicit unknown-category fallback.

@@ -125,7 +125,7 @@ pub fn native_api_support(api: &str) -> crate::Result<()> {
         .trim()
         .parse::<nemo_relay_plugin::abi::NativeApiVersion>()
         .map_err(|e| PluginError::InvalidConfig(e.to_string()))?;
-    let host = nemo_relay_plugin::abi::NATIVE_API_VERSION;
+    let host = nemo_relay_plugin::abi::v1_1::VERSION;
     if !host.supports(required) {
         return Err(PluginError::InvalidConfig(format!(
             "unsupported native API {required}; host supports {host}"

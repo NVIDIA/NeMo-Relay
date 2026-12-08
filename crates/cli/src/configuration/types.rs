@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use axum::http::HeaderMap;
 use nemo_relay_logging::LoggingConfig;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use strum::{Display, IntoStaticStr};
 
@@ -181,8 +181,38 @@ impl GatewayConfig {
     }
 }
 
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OpenShellMiddlewareConfig {
+    pub(crate) http_request: Option<OpenShellRequestCheck>,
+    pub(crate) http_response: Option<String>,
+    pub(crate) websocket: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+pub(crate) enum OpenShellRequestCheck {
+    Traffic(String),
+    Legacy(OpenShellLegacyRequestCheck),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OpenShellLegacyRequestCheck {
+    pub(crate) legacy_intercept: String,
+    pub(crate) input: OpenShellLegacyInput,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OpenShellLegacyInput {
+    Decoded,
+    ProviderJson,
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ResolvedConfig {
+    pub(crate) openshell_middleware: OpenShellMiddlewareConfig,
     pub(crate) daemon_worker_idle_timeout_secs: u64,
     pub(crate) diagnostics: super::RuntimeDiagnosticsConfig,
     pub(crate) gateway: GatewayConfig,

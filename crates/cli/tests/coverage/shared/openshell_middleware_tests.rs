@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use nemo_relay_runtime::api::registry::{
     deregister_llm_request_intercept, register_llm_request_intercept,
@@ -16,11 +16,14 @@ use tonic::client::Grpc;
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Streaming};
 
-use super::wire::openshell::middleware::v1::{
-    HttpBegin, HttpBodyLimits, HttpHeader, HttpRequestHookPreflight, HttpRequestPreflightHead,
-    HttpRequestTarget, HttpWholeBody,
-};
+use super::wire::openshell::middleware::v1 as protocol;
 use super::*;
+use protocol::{
+    HttpBegin, HttpBodyLimits, HttpBodyMode, HttpHeader, HttpInspect, HttpRequestHookPreflight,
+    HttpRequestPreflightHead, HttpRequestTarget, HttpWholeBody, http_inspect,
+    http_preflight_result, http_request_hook_event::Event,
+    http_request_hook_result::Result as Reply, http_whole_body_result::Body,
+};
 
 struct RegisteredCheck(&'static str);
 
@@ -44,14 +47,26 @@ struct RequestHook {
 
 impl RequestHook {
     async fn start(check: &'static str, raw_json: bool) -> Self {
+        Self::for_service(CodecService {
+            request: Some(ServiceCheck::Legacy(model_request::LegacyCheck::new(
+                check,
+                if raw_json {
+                    OpenShellLegacyInput::ProviderJson
+                } else {
+                    OpenShellLegacyInput::Decoded
+                },
+            ))),
+            response: None,
+            websocket: None,
+        })
+        .await
+    }
+
+    async fn for_service(service: CodecService) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = Endpoint::from_shared(format!("http://{}", listener.local_addr().unwrap()))
             .unwrap()
             .connect_timeout(Duration::from_secs(5));
-        let service = HttpHooksServer::new(CodecService {
-            check: Arc::from(check),
-            raw_json,
-        });
         let incoming = async_stream::stream! {
             loop {
                 yield listener.accept().await.map(|(stream, _)| stream);
@@ -59,7 +74,8 @@ impl RequestHook {
         };
         let server = tokio::spawn(async move {
             Server::builder()
-                .add_service(service)
+                .add_service(HttpHooksServer::new(service.clone()))
+                .add_service(SupervisorMiddlewareServer::new(service))
                 .serve_with_incoming(incoming)
                 .await
                 .unwrap();
@@ -69,24 +85,60 @@ impl RequestHook {
     }
 
     async fn exchange(&mut self, events: Vec<Event>) -> Streaming<HttpRequestHookResult> {
-        self.client.ready().await.unwrap();
-        let request = Request::new(tokio_stream::iter(
+        self.exchange_hook(
+            "/openshell.middleware.v1.HttpHooks/EvaluateHttpRequestHook",
             events
                 .into_iter()
                 .map(|event| HttpRequestHookEvent { event: Some(event) }),
-        ));
+        )
+        .await
+    }
+
+    async fn exchange_hook<I, O>(
+        &mut self,
+        route: &'static str,
+        events: impl IntoIterator<Item = I>,
+    ) -> Streaming<O>
+    where
+        I: prost::Message + 'static,
+        O: prost::Message + Default + 'static,
+    {
+        self.client.ready().await.unwrap();
+        let events: Vec<_> = events.into_iter().collect();
         self.client
             .streaming(
-                request,
-                "/openshell.middleware.v1.HttpHooks/EvaluateHttpRequestHook"
-                    .parse()
-                    .unwrap(),
-                tonic_prost::ProstCodec::<HttpRequestHookEvent, HttpRequestHookResult>::default(),
+                Request::new(tokio_stream::iter(events)),
+                route.parse().unwrap(),
+                tonic_prost::ProstCodec::<I, O>::default(),
             )
             .await
             .unwrap()
             .into_inner()
     }
+}
+
+fn traffic_service(
+    raw_request: Option<TrafficCheck>,
+    response: Option<TrafficCheck>,
+    websocket: Option<TrafficCheck>,
+) -> CodecService {
+    CodecService {
+        request: raw_request.map(ServiceCheck::from),
+        response,
+        websocket,
+    }
+}
+
+async fn drain_hook<T>(mut stream: Streaming<T>) -> Vec<T> {
+    tokio::time::timeout(Duration::from_secs(5), async move {
+        let mut results = Vec::new();
+        while let Some(event) = stream.message().await.unwrap() {
+            results.push(event);
+        }
+        results
+    })
+    .await
+    .expect("hook should complete")
 }
 
 impl Drop for RequestHook {
@@ -109,6 +161,7 @@ fn preflight(path: &str, limit: u64) -> HttpRequestHookPreflight {
             }],
         }),
         phase: SupervisorMiddlewarePhase::PreCredentials as i32,
+        context: Some(protocol::RequestContext::default()),
         permitted_body_modes: vec![HttpBodyMode::WholeBody as i32],
         limits: Some(HttpBodyLimits {
             max_whole_body_bytes: limit,
@@ -144,10 +197,14 @@ async fn exchange_body(
     limit: u64,
     body: Vec<u8>,
 ) -> Streaming<HttpRequestHookResult> {
+    let head = preflight(path, limit);
+    let begin = HttpBegin {
+        headers: head.request.as_ref().unwrap().headers.clone(),
+    };
     let mut result = hook
         .exchange(vec![
-            Event::Preflight(preflight(path, limit)),
-            Event::Begin(HttpBegin::default()),
+            Event::Preflight(head),
+            Event::Begin(begin),
             Event::WholeBody(HttpWholeBody {
                 data: body,
                 trailers: vec![],
@@ -357,8 +414,12 @@ async fn request_hook_rejects_unsupported_preflights_and_bounds_raw_edits() {
 #[tokio::test]
 async fn request_hook_advertises_only_precredential_requests_and_rejects_attachment_settings() {
     let service = CodecService {
-        check: Arc::from("openshell-regression-describe"),
-        raw_json: false,
+        request: Some(ServiceCheck::Legacy(model_request::LegacyCheck::new(
+            "openshell-regression-describe",
+            OpenShellLegacyInput::Decoded,
+        ))),
+        response: None,
+        websocket: None,
     };
     let manifest = service
         .describe(Request::new(MiddlewareDescribeRequest {
@@ -418,5 +479,689 @@ async fn request_hook_advertises_only_precredential_requests_and_rejects_attachm
             .unwrap()
             .into_inner();
         assert_eq!(result.valid, valid);
+    }
+}
+
+#[test]
+fn websocket_end_preserves_unknown_open_shell_metadata() {
+    use super::wire::openshell::middleware::v1::{
+        MiddlewareSessionEnd, MiddlewareSessionProtocolError,
+    };
+    use nemo_relay_types::api::traffic::{TrafficEvent, WebSocketProtocolError};
+    use prost::Message as _;
+
+    const FUTURE_REASON: i32 = 42;
+    // An empty length-delimited variant using the next unused oneof field number.
+    let future_detail = MiddlewareSessionProtocolError::decode(&[0x1a, 0x00][..]).unwrap();
+    for (detail, expected) in [
+        (None, None),
+        (Some(future_detail), Some(WebSocketProtocolError::Unknown)),
+    ] {
+        let (reason, protocol_error) = session_end_details(MiddlewareSessionEnd {
+            reason: FUTURE_REASON,
+            protocol_error: detail,
+        });
+        assert_eq!(reason.code, FUTURE_REASON);
+        assert_eq!(reason.name, None);
+        assert_eq!(protocol_error, expected);
+        let event = TrafficEvent::WebSocketEnd {
+            reason,
+            protocol_error,
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            json!({
+                "phase": "web_socket_end",
+                "reason": {"code": FUTURE_REASON, "name": null},
+                "protocol_error": expected.map(|_| "unknown"),
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn traffic_hooks_advertise_only_the_configured_operations() {
+    use protocol::{
+        SupervisorMiddlewareOperation as Operation, SupervisorMiddlewarePhase as Phase,
+    };
+
+    let check: TrafficCheck =
+        Arc::new(|_| Box::pin(async { panic!("Describe must not invoke a check") }));
+    for (raw_request, response, websocket, expected) in [
+        (
+            Some(check.clone()),
+            Some(check.clone()),
+            Some(check.clone()),
+            vec![
+                (Operation::HttpRequest, Phase::PreCredentials),
+                (Operation::HttpResponse, Phase::PreReturn),
+                (Operation::WebsocketMessage, Phase::PreCredentials),
+            ],
+        ),
+        (
+            None,
+            None,
+            Some(check),
+            vec![(Operation::WebsocketMessage, Phase::PreCredentials)],
+        ),
+    ] {
+        let service = CodecService {
+            request: raw_request.map(ServiceCheck::from),
+            response,
+            websocket,
+        };
+        let manifest = service
+            .describe(Request::new(MiddlewareDescribeRequest {
+                gateway: Some(middleware_metadata()),
+            }))
+            .await
+            .unwrap()
+            .into_inner();
+        let actual: Vec<_> = manifest
+            .bindings
+            .iter()
+            .map(|entry| (entry.operation(), entry.phase()))
+            .collect();
+        assert_eq!(actual, expected);
+    }
+}
+
+#[tokio::test]
+async fn generic_request_hook_preserves_raw_bytes_for_unmodeled_routes() {
+    use protocol::RequestContext;
+
+    let bytes = b"raw-\x00-\xff";
+    let check: TrafficCheck = Arc::new(move |input| {
+        Box::pin(async move {
+            assert_eq!(input.context.request_id, "raw-id");
+            assert_eq!(input.context.path, "/internal/ingest");
+            let decision = match input.event {
+                TrafficEvent::HttpHead {
+                    whole_body_limit: Some(_),
+                    ..
+                } => TrafficDecision::InspectBody,
+                TrafficEvent::HttpBody { data, .. } => {
+                    assert_eq!(data, bytes);
+                    TrafficDecision::Allow
+                }
+                TrafficEvent::HttpBegin { .. } => TrafficDecision::Allow,
+                event => panic!("unexpected raw request event: {event:?}"),
+            };
+            Ok(TrafficOutcome {
+                decision,
+                state: Vec::new(),
+            })
+        })
+    });
+    let mut hook = RequestHook::for_service(traffic_service(Some(check), None, None)).await;
+    let mut head = preflight("/internal/ingest", LIMIT);
+    head.context = Some(RequestContext {
+        request_id: "raw-id".into(),
+        ..Default::default()
+    });
+    let mut stream = hook
+        .exchange(vec![
+            Event::Preflight(head),
+            Event::Begin(HttpBegin::default()),
+            Event::WholeBody(HttpWholeBody {
+                data: bytes.to_vec(),
+                trailers: vec![],
+            }),
+        ])
+        .await;
+    assert_inspect(&mut stream, LIMIT).await;
+    let Some(Reply::WholeBodyResult(result)) = next(&mut stream).await.unwrap() else {
+        panic!("expected a whole-body result");
+    };
+    assert!(matches!(result.body, Some(Body::Unchanged(_))));
+    assert!(next(&mut stream).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn named_request_check_retains_context_and_bytes_when_decoding_only_one_sandbox() {
+    use nemo_relay_types::api::traffic::{ModelBody, ModelInspection};
+    use protocol::{MiddlewareSessionEnd, MiddlewareSessionEndReason, RequestContext};
+
+    const ORIGINAL: &[u8] = br#"{ "model":"fixture", "messages":[{"role":"user","content":"ID-42"}], "provider_extra":true }"#;
+    let begin_headers = [
+        ("content-type".into(), "application/json".into()),
+        ("x-policy".into(), "first".into()),
+        ("x-policy".into(), "second".into()),
+    ];
+    let (terminal, mut ends) = mpsc::unbounded_channel();
+    let expected_headers = begin_headers.clone();
+    let check: TrafficCheck = Arc::new(move |input| {
+        let terminal = terminal.clone();
+        let expected_headers = expected_headers.clone();
+        Box::pin(async move {
+            let sandbox = input.context.sandbox_id;
+            let mut state = input.state;
+            assert_eq!(input.context.sandbox, "support");
+            assert_eq!(input.context.workspace, "operations");
+            assert_eq!(input.context.middleware_name, "relay-traffic");
+            assert_eq!(
+                input.context.binding_phase.code,
+                SupervisorMiddlewarePhase::PreCredentials as i32
+            );
+            match sandbox.as_str() {
+                "a" => assert_eq!(input.context.config, Some(json!({}))),
+                "b" => assert_eq!(input.context.config, None),
+                _ => panic!("unexpected sandbox"),
+            }
+            let decision = match input.event {
+                TrafficEvent::HttpHead {
+                    declared_body_bytes,
+                    model_inspection: Some(ModelInspection::Available { .. }),
+                    ..
+                } => {
+                    assert!(state.is_empty());
+                    if sandbox == "a" {
+                        assert_eq!(declared_body_bytes, Some(ORIGINAL.len() as u64));
+                        state.push(7);
+                        TrafficDecision::InspectModelRequest
+                    } else {
+                        assert_eq!(declared_body_bytes, None);
+                        TrafficDecision::Allow
+                    }
+                }
+                TrafficEvent::HttpBegin { headers } => {
+                    assert_eq!(sandbox, "a");
+                    assert_eq!(headers, expected_headers);
+                    assert_eq!(input.context.headers, expected_headers);
+                    assert_eq!(state, [7]);
+                    state.push(8);
+                    TrafficDecision::Allow
+                }
+                TrafficEvent::HttpBody {
+                    data,
+                    trailers,
+                    model: Some(ModelBody::Decoded { mut request, .. }),
+                } => {
+                    assert_eq!(sandbox, "a");
+                    assert_eq!(data, ORIGINAL);
+                    assert_eq!(trailers, [("x-trailer".into(), "present".into())]);
+                    assert_eq!(input.context.headers, expected_headers);
+                    assert_eq!(state, [7, 8]);
+                    let [
+                        Message::User {
+                            content: MessageContent::Text(text),
+                            ..
+                        },
+                    ] = request.messages.as_mut_slice()
+                    else {
+                        panic!("expected decoded user text");
+                    };
+                    assert_eq!(text, "ID-42");
+                    *text = "[REDACTED]".into();
+                    TrafficDecision::ReplaceDecodedRequest { request }
+                }
+                TrafficEvent::SessionEnd {
+                    reason,
+                    protocol_error,
+                } => {
+                    assert!(protocol_error.is_none());
+                    terminal
+                        .send((sandbox, state.clone(), reason.code))
+                        .unwrap();
+                    TrafficDecision::Allow
+                }
+                event => panic!("unexpected callback event {event:?}"),
+            };
+            Ok(TrafficOutcome { decision, state })
+        })
+    });
+
+    let mut hook = RequestHook::for_service(traffic_service(Some(check), None, None)).await;
+    let head_for = |sandbox: &str| {
+        let mut head = preflight("/v1/chat/completions", LIMIT);
+        head.middleware_name = "relay-traffic".into();
+        head.context = Some(RequestContext {
+            request_id: format!("request-{sandbox}"),
+            sandbox_id: sandbox.into(),
+            sandbox: "support".into(),
+            workspace: "operations".into(),
+            ..Default::default()
+        });
+        head
+    };
+    let end = |reason: MiddlewareSessionEndReason| {
+        Event::SessionEnd(MiddlewareSessionEnd {
+            reason: reason as i32,
+            protocol_error: None,
+        })
+    };
+    let mut head = head_for("a");
+    head.declared_body_bytes = Some(ORIGINAL.len() as u64);
+    head.config = Some(Struct::default());
+    let mut result = hook
+        .exchange(vec![
+            Event::Preflight(head),
+            Event::Begin(HttpBegin {
+                headers: begin_headers
+                    .into_iter()
+                    .map(|(name, value)| HttpHeader { name, value })
+                    .collect(),
+            }),
+            Event::WholeBody(HttpWholeBody {
+                data: ORIGINAL.to_vec(),
+                trailers: vec![HttpHeader {
+                    name: "x-trailer".into(),
+                    value: "present".into(),
+                }],
+            }),
+            end(MiddlewareSessionEndReason::Normal),
+        ])
+        .await;
+    assert_inspect(&mut result, LIMIT).await;
+    let Some(Reply::WholeBodyResult(result_body)) = next(&mut result).await.unwrap() else {
+        panic!("expected a body result");
+    };
+    let Some(Body::Replacement(bytes)) = result_body.body else {
+        panic!("expected a provider body replacement");
+    };
+    assert_eq!(
+        serde_json::from_slice::<Json>(&bytes).unwrap(),
+        json!({"model":"fixture","messages":[{"role":"user","content":"[REDACTED]"}],"provider_extra":true})
+    );
+    assert!(next(&mut result).await.unwrap().is_none());
+
+    let mut result = hook
+        .exchange(vec![
+            Event::Preflight(head_for("b")),
+            end(MiddlewareSessionEndReason::StageSkipped),
+        ])
+        .await;
+    assert!(matches!(
+        next(&mut result).await.unwrap(),
+        Some(Reply::PreflightResult(result))
+            if matches!(result.decision, Some(http_preflight_result::Decision::ContinueWithoutBody(_)))
+    ));
+    assert!(next(&mut result).await.unwrap().is_none());
+    assert_eq!(
+        ends.try_recv().unwrap(),
+        (
+            "a".into(),
+            vec![7, 8],
+            MiddlewareSessionEndReason::Normal as i32
+        )
+    );
+    assert_eq!(
+        ends.try_recv().unwrap(),
+        (
+            "b".into(),
+            vec![],
+            MiddlewareSessionEndReason::StageSkipped as i32
+        )
+    );
+}
+
+#[tokio::test]
+async fn named_request_check_reports_unavailable_body_and_can_fall_back_after_decode_failure() {
+    use nemo_relay_types::api::traffic::{ModelBody, ModelInspection, ModelInspectionFailure};
+    use protocol::{HttpBodyModeUnavailable, HttpBodyUnavailableReason};
+
+    let check: TrafficCheck = Arc::new(|input| {
+        Box::pin(async move {
+            let decision = match input.event {
+                TrafficEvent::HttpHead {
+                    whole_body_limit: None,
+                    unavailable_body_mode_details,
+                    model_inspection:
+                        Some(ModelInspection::Unavailable {
+                            reason: ModelInspectionFailure::BodyUnavailable,
+                        }),
+                    ..
+                } => {
+                    let [mode] = unavailable_body_mode_details.as_slice() else {
+                        panic!("expected one unavailable body mode");
+                    };
+                    assert_eq!(mode.mode.code, HttpBodyMode::WholeBody as i32);
+                    assert_eq!(mode.reason.code, 91);
+                    assert_eq!(mode.reason.name, None);
+                    TrafficDecision::Deny
+                }
+                TrafficEvent::HttpHead {
+                    model_inspection: Some(ModelInspection::Available { .. }),
+                    ..
+                } => TrafficDecision::InspectModelRequest,
+                TrafficEvent::HttpBegin { .. } => TrafficDecision::Allow,
+                TrafficEvent::HttpBody {
+                    data,
+                    model:
+                        Some(ModelBody::Unavailable {
+                            reason: ModelInspectionFailure::InvalidJson,
+                        }),
+                    ..
+                } => {
+                    assert_eq!(data, b"invalid-\xff");
+                    TrafficDecision::ReplaceBytes {
+                        data: b"raw-fallback".to_vec(),
+                    }
+                }
+                event => panic!("unexpected callback event {event:?}"),
+            };
+            Ok(TrafficOutcome {
+                decision,
+                state: input.state,
+            })
+        })
+    });
+    let mut hook = RequestHook::for_service(traffic_service(Some(check), None, None)).await;
+    let mut no_body = preflight("/v1/chat/completions", LIMIT);
+    no_body.permitted_body_modes.clear();
+    no_body.unavailable_body_modes = vec![HttpBodyModeUnavailable {
+        mode: HttpBodyMode::WholeBody as i32,
+        reason: 91,
+    }];
+    assert!(HttpBodyUnavailableReason::try_from(91).is_err());
+    let mut denied = hook.exchange(vec![Event::Preflight(no_body)]).await;
+    assert!(matches!(
+        next(&mut denied).await.unwrap(),
+        Some(Reply::Deny(_))
+    ));
+    assert!(next(&mut denied).await.unwrap().is_none());
+
+    let mut result = exchange_body(
+        &mut hook,
+        "/v1/chat/completions",
+        LIMIT,
+        b"invalid-\xff".to_vec(),
+    )
+    .await;
+    let Some(Reply::WholeBodyResult(body)) = next(&mut result).await.unwrap() else {
+        panic!("expected a fallback body result");
+    };
+    assert!(matches!(body.body, Some(Body::Replacement(bytes)) if bytes == b"raw-fallback"));
+    assert!(next(&mut result).await.unwrap().is_none());
+}
+
+#[test]
+fn openshell_middleware_config_rejects_a_flag_selecting_the_same_hook() {
+    let command = OpenShellMiddlewareCommand {
+        bind: "127.0.0.1:50051".parse().unwrap(),
+        check: Some("legacy".into()),
+        raw_json: true,
+        http_request_check: None,
+        http_response_check: None,
+        websocket_check: None,
+    };
+    let with_named_request = OpenShellMiddlewareConfig {
+        http_request: Some(OpenShellRequestCheck::Traffic("named".into())),
+        ..Default::default()
+    };
+    assert!(
+        command
+            .checks(with_named_request)
+            .unwrap_err()
+            .to_string()
+            .contains("http_request")
+    );
+
+    let with_response = OpenShellMiddlewareConfig {
+        http_response: Some("response".into()),
+        ..Default::default()
+    };
+    let selected = command.checks(with_response).unwrap();
+    assert_eq!(selected.http_response.as_deref(), Some("response"));
+    assert!(selected.websocket.is_none());
+    assert!(matches!(selected.http_request,
+        Some(OpenShellRequestCheck::Legacy(OpenShellLegacyRequestCheck { legacy_intercept, input: OpenShellLegacyInput::ProviderJson }))
+        if legacy_intercept == "legacy"
+    ));
+}
+
+#[tokio::test]
+async fn response_duplex_hook_orders_output_and_stops_on_late_block() {
+    use protocol::{
+        HttpInputChunk, HttpInputEnd, HttpResponseHookPreflight, HttpResponsePreflightHead,
+        RequestContext, header_mutation, http_response_hook_event::Event as In,
+        http_response_hook_result::Result as Out,
+    };
+    let check: TrafficCheck = Arc::new(|input| {
+        Box::pin(async move {
+            assert_eq!(input.context.status, Some(200));
+            assert_eq!(input.context.request_id, "response-id");
+            assert_eq!(
+                input.context.request_headers,
+                [("accept".into(), "text/event-stream".into())]
+            );
+            let decision = match input.event {
+                TrafficEvent::HttpHead {
+                    duplex_chunk_limit: Some(64),
+                    ..
+                } => TrafficDecision::InspectStream { mutable: true },
+                TrafficEvent::HttpChunk { data } if data == b"prefix" => TrafficDecision::Allow,
+                TrafficEvent::HttpChunk { data } if data == b"secret" => {
+                    if input.context.path == "/block" {
+                        TrafficDecision::Deny
+                    } else {
+                        TrafficDecision::ReplaceBytes {
+                            data: b"public".to_vec(),
+                        }
+                    }
+                }
+                TrafficEvent::HttpBegin { .. } | TrafficEvent::HttpEnd { .. } => {
+                    TrafficDecision::Allow
+                }
+                event => panic!("unexpected response hook event: {event:?}"),
+            };
+            Ok(TrafficOutcome {
+                decision,
+                state: Vec::new(),
+            })
+        })
+    });
+    let mut hook = RequestHook::for_service(traffic_service(None, Some(check), None)).await;
+    for path in ["/rewrite", "/block"] {
+        let head = HttpResponseHookPreflight {
+            phase: SupervisorMiddlewarePhase::PreReturn as i32,
+            response: Some(HttpResponsePreflightHead {
+                target: Some(HttpRequestTarget {
+                    method: "GET".into(),
+                    path: path.into(),
+                    ..Default::default()
+                }),
+                status_code: 200,
+                headers: vec![HttpHeader {
+                    name: "etag".into(),
+                    value: "old".into(),
+                }],
+                request_headers: vec![HttpHeader {
+                    name: "accept".into(),
+                    value: "text/event-stream".into(),
+                }],
+            }),
+            context: Some(RequestContext {
+                request_id: "response-id".into(),
+                ..Default::default()
+            }),
+            limits: Some(HttpBodyLimits {
+                max_chunk_bytes: 64,
+                ..Default::default()
+            }),
+            permitted_body_modes: vec![HttpBodyMode::Duplex as i32],
+            ..Default::default()
+        };
+        let begin = HttpBegin {
+            headers: head.response.as_ref().unwrap().headers.clone(),
+        };
+        let stream: Streaming<HttpResponseHookResult> = hook
+            .exchange_hook(
+                "/openshell.middleware.v1.HttpHooks/EvaluateHttpResponseHook",
+                [
+                    In::Preflight(head),
+                    In::Begin(begin),
+                    In::InputChunk(HttpInputChunk {
+                        data: b"prefix".to_vec(),
+                    }),
+                    In::InputChunk(HttpInputChunk {
+                        data: b"secret".to_vec(),
+                    }),
+                    In::InputEnd(HttpInputEnd::default()),
+                ]
+                .map(|event| HttpResponseHookEvent { event: Some(event) }),
+            )
+            .await;
+        let results: Vec<_> = drain_hook(stream)
+            .await
+            .into_iter()
+            .map(|reply| reply.result.unwrap())
+            .collect();
+        let [
+            Out::PreflightResult(selected),
+            Out::OutputStart(start),
+            Out::OutputChunk(prefix),
+            tail @ ..,
+        ] = results.as_slice()
+        else {
+            panic!("unexpected response order: {results:?}");
+        };
+        assert!(matches!(
+            &selected.decision,
+            Some(http_preflight_result::Decision::Inspect(HttpInspect {
+                mode: Some(http_inspect::Mode::Duplex(_))
+            }))
+        ));
+        let [mutation] = start.header_mutations.as_slice() else {
+            panic!("expected stale ETag removal");
+        };
+        assert!(
+            matches!(&mutation.operation, Some(header_mutation::Operation::Remove(remove)) if remove.name == "etag")
+        );
+        assert_eq!(prefix.data, b"prefix");
+        if path == "/block" {
+            assert!(matches!(tail, [Out::BlockDelivery(_)]));
+        } else {
+            assert!(
+                matches!(tail, [Out::OutputChunk(chunk), Out::Finish(_)] if chunk.data == b"public")
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn websocket_hook_keeps_order_and_resets_state_for_each_inspected_session() {
+    use protocol::{
+        Decision, MiddlewareSessionEnd, MiddlewareSessionEndReason, RequestContext,
+        WebSocketMessage, WebSocketPreflight, WebSocketPreflightAction, WebSocketSessionStart,
+        web_socket_message, web_socket_message_result, web_socket_session_event::Event as In,
+        web_socket_session_event_result::Result as Out,
+    };
+    let (observed_end, mut ends) = mpsc::unbounded_channel();
+    let check: TrafficCheck = Arc::new(move |input| {
+        let observed_end = observed_end.clone();
+        Box::pin(async move {
+            let mut state = input.state;
+            let decision = match input.event {
+                TrafficEvent::WebSocketUpgrade { .. } => {
+                    assert!(state.is_empty());
+                    if input.context.path == "/skip" {
+                        TrafficDecision::Allow
+                    } else {
+                        TrafficDecision::InspectMessages
+                    }
+                }
+                TrafficEvent::WebSocketStart { subprotocol } => {
+                    assert_eq!(subprotocol.as_deref(), Some("fixture"));
+                    state.push(1);
+                    TrafficDecision::Allow
+                }
+                TrafficEvent::WebSocketText { sequence: 1, text } => {
+                    assert_eq!(state, [1]);
+                    assert_eq!(text, "replace");
+                    state.push(2);
+                    TrafficDecision::ReplaceText {
+                        text: String::new(),
+                    }
+                }
+                TrafficEvent::WebSocketText { sequence: 3, .. } => {
+                    assert_eq!(state, [1, 2]);
+                    TrafficDecision::Deny
+                }
+                TrafficEvent::WebSocketEnd {
+                    reason,
+                    protocol_error,
+                } => {
+                    assert_eq!(
+                        reason.code,
+                        MiddlewareSessionEndReason::MiddlewareDenial as i32
+                    );
+                    assert!(protocol_error.is_none());
+                    observed_end
+                        .send(input.context.session_id.unwrap())
+                        .unwrap();
+                    TrafficDecision::Allow
+                }
+                event => panic!("unexpected WebSocket event: {event:?}"),
+            };
+            Ok(TrafficOutcome { decision, state })
+        })
+    });
+    let mut hook = RequestHook::for_service(traffic_service(None, None, Some(check))).await;
+    for (path, session_id) in [("/skip", "skip"), ("/watch", "first"), ("/watch", "second")] {
+        let mut events = vec![In::Preflight(WebSocketPreflight {
+            session_id: session_id.into(),
+            context: Some(RequestContext::default()),
+            target: Some(HttpRequestTarget {
+                path: path.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })];
+        if path != "/skip" {
+            events.extend([
+                In::SessionStart(WebSocketSessionStart {
+                    selected_subprotocol: "fixture".into(),
+                }),
+                In::Message(WebSocketMessage {
+                    sequence: 1,
+                    payload: Some(web_socket_message::Payload::Text("replace".into())),
+                }),
+                In::Message(WebSocketMessage {
+                    sequence: 3,
+                    payload: Some(web_socket_message::Payload::Text("deny".into())),
+                }),
+                In::SessionEnd(MiddlewareSessionEnd {
+                    reason: MiddlewareSessionEndReason::MiddlewareDenial as i32,
+                    protocol_error: None,
+                }),
+            ]);
+        }
+        let stream: Streaming<WebSocketSessionEventResult> = hook
+            .exchange_hook(
+                "/openshell.middleware.v1.SupervisorMiddleware/EvaluateWebSocketSession",
+                events
+                    .into_iter()
+                    .map(|event| WebSocketSessionEvent { event: Some(event) }),
+            )
+            .await;
+        let results: Vec<_> = drain_hook(stream)
+            .await
+            .into_iter()
+            .map(|reply| reply.result.unwrap())
+            .collect();
+        if path == "/skip" {
+            assert!(
+                matches!(results.as_slice(), [Out::PreflightDecision(decision)] if decision.action() == WebSocketPreflightAction::Skip)
+            );
+            assert!(ends.try_recv().is_err());
+        } else {
+            let [
+                Out::PreflightDecision(preflight),
+                Out::MessageResult(first),
+                Out::MessageResult(last),
+            ] = results.as_slice()
+            else {
+                panic!("unexpected WebSocket response order: {results:?}");
+            };
+            assert_eq!(preflight.action(), WebSocketPreflightAction::Inspect);
+            assert_eq!((first.sequence, first.decision()), (1, Decision::Allow));
+            assert_eq!(
+                first.replacement,
+                Some(web_socket_message_result::Replacement::Text(String::new()))
+            );
+            assert_eq!((last.sequence, last.decision()), (3, Decision::Deny));
+            assert_eq!(ends.try_recv().unwrap(), session_id);
+        }
     }
 }

@@ -11,6 +11,7 @@ pub mod future;
 pub mod handles;
 pub mod transfer;
 pub mod v1_0;
+pub mod v1_1;
 mod value;
 mod values;
 mod version;
@@ -59,6 +60,13 @@ pub fn validate_descriptor(
 #[macro_export]
 macro_rules! export_factory {
     (kind = $kind:literal, create = $factory:expr) => {
+        $crate::export_factory!(
+            kind = $kind,
+            create = $factory,
+            api = $crate::NATIVE_API_VERSION
+        );
+    };
+    (kind = $kind:literal, create = $factory:expr, api = $api:expr) => {
         mod __nemo_relay_checked_export {
             use super::*;
             use $crate::{v1_0, xabi};
@@ -89,10 +97,12 @@ macro_rules! export_factory {
                 BOOTSTRAP.get_or_init(|| $crate::bootstrap::Bootstrap {
                     size: std::mem::size_of::<$crate::bootstrap::Bootstrap>(),
                     generation: 1,
-                    major: $crate::NATIVE_API_VERSION.major,
-                    minor: $crate::NATIVE_API_VERSION.minor,
+                    major: ($api).major,
+                    minor: ($api).minor,
                     kind: xabi::XabiStr::from_static($kind),
-                    schema: xabi::XabiStr::from_static($crate::bootstrap::sdk_schema()),
+                    schema: xabi::XabiStr::from_static(
+                        $crate::bootstrap::schema_for($api).expect("known SDK contract"),
+                    ),
                     manifest: &MANIFEST,
                 })
             }

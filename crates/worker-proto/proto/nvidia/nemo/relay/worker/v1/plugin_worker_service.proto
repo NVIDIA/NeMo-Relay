@@ -180,6 +180,8 @@ message InvokeRequest {
     LlmExecutionInvocation llm_execution_intercept = 34;
     // Allows or blocks selected middleware registrations before they execute.
     ConditionalMiddlewareInvocation conditional_middleware_guardrail = 40;
+    // Serialized TrafficInput. The host owns the evaluation's lifecycle.
+    JsonValue traffic_check = 41;
   }
 }
 
@@ -210,6 +212,8 @@ message InvokeResponse {
     ToolExecutionInterceptOutcome tool_execution_outcome = 10;
     // Callback or downstream domain failure; mutually exclusive with successful results.
     WorkerError error = 11;
+    // Serialized TrafficOutcome for a named external check.
+    JsonValue traffic_outcome = 12;
   }
 }
 
