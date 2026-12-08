@@ -11,9 +11,11 @@
   // for this workspace, without package-wide or wildcard exceptions.
   "allowlist": [
     "GHSA-g3hv-75wg-m249|c8>test-exclude>glob>minimatch",
+    "GHSA-g3hv-75wg-m249|c8>test-exclude>minimatch",
     "GHSA-g3hv-75wg-m249|minimatch>",
     "GHSA-g3hv-75wg-m249|openclaw>minimatch",
     "GHSA-c859-jr93-m5j4|c8>test-exclude>glob>minimatch",
+    "GHSA-c859-jr93-m5j4|c8>test-exclude>minimatch",
     "GHSA-c859-jr93-m5j4|minimatch>",
     "GHSA-c859-jr93-m5j4|openclaw>minimatch",
     // Approved exceptions for tar@7.5.21 through the development-only
@@ -21,8 +23,10 @@
     // OpenClaw 2026.9.3 uses to verify backups. Newer OpenClaw releases still
     // bundle vulnerable tar through npm. Revisit these exact-path exceptions
     // when OpenClaw supports a patched dependency graph; keep new findings fatal.
+    "GHSA-343g-5v7x-x325|openclaw>tar",
     "GHSA-3wwj-8j6r-q339|openclaw>tar",
     "GHSA-4pf9-5fpx-xmr6|openclaw>tar",
+    "GHSA-5qxq-cgm8-6j7r|openclaw>tar",
     "GHSA-7c32-79xj-j3jp|openclaw>tar",
     "GHSA-9239-v992-p74f|openclaw>tar",
     "GHSA-9hmx-4f52-v64x|openclaw>tar",

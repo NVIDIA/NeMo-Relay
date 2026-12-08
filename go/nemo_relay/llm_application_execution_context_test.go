@@ -6,6 +6,7 @@ package nemo_relay
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -57,7 +58,14 @@ func TestLLMContextJSONBudgetIncludesTrailingContainersAndMembers(t *testing.T) 
 
 func TestLLMContextJSONRejectionBeforeExecutionAndRecovery(t *testing.T) {
 	for _, streaming := range []bool{false, true} {
-		t.Run(fmt.Sprint(streaming), func(t *testing.T) { testLLMContextRejection(t, streaming) })
+		t.Run(fmt.Sprint(streaming), func(t *testing.T) {
+			runWithTestScopeStack(t, func() {
+				owner, err := PushScope("context-rejection-owner", ScopeTypeCustom)
+				requireNoError(t, err)
+				defer func() { requireNoError(t, PopScope(owner)) }()
+				testLLMContextRejection(t, streaming, owner.UUID())
+			})
+		})
 	}
 }
 
@@ -77,7 +85,7 @@ func TestLLMContextOptionReplacementOmissionAndManualAPIs(t *testing.T) {
 	}
 }
 
-func testLLMContextRejection(t *testing.T, streaming bool) {
+func testLLMContextRejection(t *testing.T, streaming bool, scopeUUID string) {
 	t.Helper()
 	var middlewareCalls, providerCalls atomic.Int32
 	callback := LLMExecutionInterceptFunc(func(request json.RawMessage, context LLMExecutionContext, next func(json.RawMessage) (json.RawMessage, error)) (json.RawMessage, error) {
@@ -85,11 +93,11 @@ func testLLMContextRejection(t *testing.T, streaming bool) {
 		return next(request)
 	})
 	if streaming {
-		requireNoError(t, RegisterLlmStreamExecutionIntercept("context-rejection", 1, callback.AsStream()))
-		defer DeregisterLlmStreamExecutionIntercept("context-rejection")
+		requireNoError(t, ScopeRegisterLlmStreamExecutionIntercept(scopeUUID, "context-rejection", 1, callback.AsStream()))
+		defer ScopeDeregisterLlmStreamExecutionIntercept(scopeUUID, "context-rejection")
 	} else {
-		requireNoError(t, RegisterLlmExecutionIntercept("context-rejection", 1, callback))
-		defer DeregisterLlmExecutionIntercept("context-rejection")
+		requireNoError(t, ScopeRegisterLlmExecutionIntercept(scopeUUID, "context-rejection", 1, callback))
+		defer ScopeDeregisterLlmExecutionIntercept(scopeUUID, "context-rejection")
 	}
 	provider := LLMExecutionFunc(func(json.RawMessage) (json.RawMessage, error) {
 		providerCalls.Add(1)
@@ -119,21 +127,24 @@ func testLLMContextRejection(t *testing.T, streaming bool) {
 		wide[fmt.Sprint(i)] = nil
 	}
 	cases["too many fields"] = wide
-	for name, data := range cases {
-		t.Run(name, func(t *testing.T) {
-			middlewareCalls.Store(0)
-			providerCalls.Store(0)
-			if err := invoke(LLMApplicationExecutionContext{Data: data}); err == nil {
-				t.Fatal("invalid context accepted")
-			}
-			if middlewareCalls.Load() != 0 || providerCalls.Load() != 0 {
-				t.Fatal("invalid context reached execution")
-			}
-			requireNoError(t, invoke(LLMApplicationExecutionContext{Data: map[string]json.RawMessage{"recovery": json.RawMessage(`true`)}}))
-			if middlewareCalls.Load() != 1 || providerCalls.Load() != 1 {
-				t.Fatal("valid recovery did not execute")
-			}
-		})
+	names := make([]string, 0, len(cases))
+	for name := range cases {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		middlewareCalls.Store(0)
+		providerCalls.Store(0)
+		if err := invoke(LLMApplicationExecutionContext{Data: cases[name]}); err == nil {
+			t.Fatalf("%s: invalid context accepted", name)
+		}
+		if middlewareCalls.Load() != 0 || providerCalls.Load() != 0 {
+			t.Fatalf("%s: invalid context reached execution", name)
+		}
+		requireNoError(t, invoke(LLMApplicationExecutionContext{Data: map[string]json.RawMessage{"recovery": json.RawMessage(`true`)}}))
+		if middlewareCalls.Load() != 1 || providerCalls.Load() != 1 {
+			t.Fatalf("%s: valid recovery did not execute", name)
+		}
 	}
 }
 
