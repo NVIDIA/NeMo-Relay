@@ -1,0 +1,103 @@
+---
+title: "NeMo Switchyard Configuration"
+sidebar-title: "Configuration"
+description: "Configure Switchyard deployments, routes, provider credentials, and plugin trust in Relay."
+position: 2
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Configure the installed `nvidia.switchyard` entry in `plugins.toml`.
+Keep the `manifest` path written by the installer. Refer to
+[NeMo Switchyard Plugin](/configure-plugins/switchyard/about) for installation
+and enablement steps.
+
+## Choose a Deployment Source
+
+The plugin uses the same deployment format as Switchyard's server and runner.
+Choose exactly one of these sources under `[plugins.dynamic.config]`:
+
+| Setting | Meaning |
+| --- | --- |
+| `switchyard_config` | A nested Switchyard version-1 deployment in `plugins.toml`. |
+| `switchyard_config_path` | Path to a separate Switchyard version-1 TOML deployment file. |
+
+The optional `priority` field sets the plugin's execution-intercept order.
+Lower values run earlier. The examples use `0`.
+
+To share a separate deployment file, add these settings to the installer's
+Switchyard entry:
+
+```toml
+[plugins.dynamic.config]
+priority = 0
+switchyard_config_path = "/etc/switchyard/routes.toml"
+```
+
+Use a file that the Relay host can read. For a deployment stored in Relay's
+configuration, use the nested example below instead.
+
+## Example Route and Event Log
+
+This example defines one route with one target. It also enables a local
+event file for the [verification walkthrough](/configure-plugins/switchyard/verify-routing).
+It checks that routing works without selecting between multiple candidate models.
+
+Replace the installer's empty `[plugins.dynamic.config]` table with the
+Switchyard settings below. Place all `[plugins.dynamic.config]` tables after
+the Switchyard entry's `manifest` line and before any other
+`[[plugins.dynamic]]` entry. Do not add a second entry for the same plugin.
+
+Merge the trust policy and observability settings into the same file.
+Keep other plugin settings. If Observability is already configured, update
+that component instead of adding it again. Use the following configuration:
+
+<Code src="_code/plugins.toml" language="toml" title="Switchyard and event-log settings" />
+
+The deployment connects three objects:
+
+| Object | Example | Purpose |
+| --- | --- | --- |
+| Client | `llm_clients.nvidia` | Defines the provider URL, API format, and credential variable. |
+| Target | `targets.default` | Names the model and selects its client. |
+| Route | `routes.default` | Maps the request model `switchyard/quickstart` to the target. |
+
+The `passthrough` route uses the target model
+`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`. For another provider, update
+the target model, client URL, and credential variable together. Also update
+the gateway endpoint in the verification walkthrough.
+
+The example event sink writes `logs/events.jsonl` relative to the host's
+working directory. It overwrites the file on each run. Use a fresh directory
+for verification. Protect this file because Relay events can contain request
+or response data even with full payload export disabled.
+
+For other deployment fields and routing policies, refer to the Switchyard
+[TOML schema reference](https://github.com/NVIDIA-NeMo/Switchyard/blob/release/0.4/docs/reference/toml_schema.md)
+and [routing overview](https://github.com/NVIDIA-NeMo/Switchyard/blob/release/0.4/docs/routing_algorithms/overview.md).
+
+## Provider Credentials
+
+Set `api_key_env` on each client that needs a provider credential. The value
+names an environment variable that must be available to the Relay process.
+The example uses `NVIDIA_API_KEY`.
+
+The native plugin uses credentials owned by the deployment. It cannot forward
+each caller's credential to the provider. Routes with `forward_auth = true`
+are rejected, including routing-model calls and alternate targets. Remove
+`forward_auth` or set it to `false` when using this plugin.
+
+## Trust Policy
+
+The published bundle is unsigned. The example allows it with this policy:
+
+```toml
+[plugins.policy.overrides."nvidia.switchyard"]
+attestation = "integrity_only"
+```
+
+Use this policy only for a bundle you trust. It checks file integrity but does
+not independently verify the publisher's identity. The archive and checksum
+come from the same source. Native plugins run inside the Relay process.
+Refer to [Validate Before Loading Code](/configure-plugins/discoverable-plugins#validate-before-loading-code)
+for signature policies.

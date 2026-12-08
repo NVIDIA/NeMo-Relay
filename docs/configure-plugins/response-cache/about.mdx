@@ -1,0 +1,155 @@
+---
+title: "Response Cache Plugin"
+sidebar-title: "About Response Cache"
+description: "Install the first-party response-cache plugin to reuse model responses and eligible tool results."
+position: 1
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+The Response Cache plugin stores model responses and reuses them when a
+matching request arrives. A cache hit skips the provider call. The plugin ID
+is `nvidia.response_cache`. You can also enable caching for tool results.
+NVIDIA distributes this first-party plugin through the
+[NeMo Relay Plugins repository](https://github.com/NVIDIA/NeMo-Relay-Plugins/tree/main/plugins/response-cache-plugin).
+It replaces the former `adaptive.response_cache` configuration.
+
+Use plugin `1.0.0` with Relay `1.0.0`. The plugin uses the checked `v1.0`
+native contract. Its manifest supports Relay `>=1.0.0,<2.0`.
+
+## What is Cached
+
+By default, only model requests with an explicit `temperature = 0` can use
+the cache. Normal and streaming calls share an entry. A completed streaming
+response is stored as a complete response and replayed as stream chunks.
+Failed calls, incomplete streams, and responses that cannot be replayed exactly
+are not stored. If the cache store fails, Relay runs the call as usual.
+
+Tool caching is disabled by default. Enable it only for read-only tools whose
+results remain valid for the configured time to live (TTL). A hit skips tool
+execution. Refer to [Configuration](/configure-plugins/response-cache/configuration)
+for eligibility, storage, and tool policies.
+
+## Prerequisites
+
+Install the [Relay CLI](/nemo-relay-cli/install-details) and the
+[GitHub CLI](https://cli.github.com/). Authenticate GitHub CLI with
+`gh auth login`, `GH_TOKEN`, or `GITHUB_TOKEN`.
+
+<Steps toc={true}>
+
+## Install the Plugin
+
+1. Install the bundle for your user account and keep it disabled during setup:
+
+   ```bash
+   nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@response-cache-plugin-1.0.0 --no-enable
+   ```
+
+2. Confirm that Relay lists the installed plugin:
+
+   ```bash
+   nemo-relay plugins list --user
+   ```
+
+Relay selects and verifies the platform bundle and registers its manifest.
+The plugin stays disabled while you configure it. For a system installation,
+use `--global` instead of `--user` with install and list, and edit the system
+configuration. Install the plugin in one scope to avoid duplicate IDs.
+Refer to [Manage Plugins](/configure-plugins/discoverable-plugins) for platforms,
+installation scopes, and artifact verification.
+
+## Configure the Plugin
+
+1. Edit the installer's entry in your user `plugins.toml`, at
+   `$XDG_CONFIG_HOME/nemo-relay/plugins.toml` or `~/.config/nemo-relay/plugins.toml`
+   when `XDG_CONFIG_HOME` is unset. A global installation uses
+   `/etc/nemo-relay/plugins.toml` on Unix or
+   `%ProgramData%\nemo-relay\plugins.toml` on Windows.
+2. Keep the generated `manifest` path and other plugin entries. Replace the
+   generated empty configuration table with this configuration, directly after
+   the response-cache entry's `manifest` line. Place it before the next
+   `[[plugins.dynamic]]` entry. Do not add another entry for the same plugin.
+   Use these settings for a cache in the Relay process:
+
+   ```toml
+   [plugins.dynamic.config]
+   namespace = "team-dev-provider-a"
+   ttl_seconds = 3600
+   ```
+
+3. Set a separate, nonempty namespace for each group allowed to share responses.
+   Use different namespaces for tenants or upstreams that must not share data.
+   The default backend stores up to 256 MiB in the Relay process.
+4. For a bundle you trust, merge this rule into the same file:
+
+   ```toml
+   [plugins.policy.overrides."nvidia.response_cache"]
+   attestation = "integrity_only"
+   ```
+
+The bundle is unsigned. Native plugins execute inside the Relay process.
+Integrity verification does not independently verify the publisher's identity. Refer to
+[Manage Plugins](/configure-plugins/discoverable-plugins) for signature policies.
+
+## Validate the Plugin
+
+1. Validate the plugin settings:
+
+   ```bash
+   nemo-relay plugins validate nvidia.response_cache
+   ```
+
+2. Check that the report marks the plugin as valid. Resolve any errors before
+   continuing. The command's exit code alone does not prove that the plugin is valid.
+
+## Enable the Plugin
+
+1. Enable the configured plugin:
+
+   ```bash
+   nemo-relay plugins enable nvidia.response_cache
+   ```
+
+2. Restart the gateway or SDK host to load the plugin. SDK applications must load
+   the same configuration. Refer to
+   [Initialize Plugins](/configure-plugins/initialize-plugins) for SDK setup.
+
+## Verify Cache Hits
+
+1. Send the same eligible managed model request twice, with `temperature = 0`.
+2. Inspect the `response_cache` marks through your configured
+   [observability output](/configure-plugins/observability/about). The second
+   request should report a hit and avoid another provider call. Hits report saved
+   tokens and cost. Cost estimates use Relay's active pricing catalog.
+
+Keep policy checks ahead of cache execution and verify that required checks
+still run on hits. Test with the same configuration and host used in deployment.
+
+For a local test with provider and tool counters, follow
+[Verify Response Caching](/configure-plugins/response-cache/verify-caching).
+
+</Steps>
+
+For migration from the built-in cache, refer to
+[Move the Response Cache](/about-nemo-relay/migration-guides#move-the-response-cache-to-its-plugin-for-nemo-relay-100).
+To play back recorded responses instead of using a TTL cache, refer to
+[Record and Replay](/configure-plugins/response-cache/record-replay).
+
+## Disable or Remove
+
+To stop loading the plugin while keeping its bundle, disable it:
+
+```bash
+nemo-relay plugins disable nvidia.response_cache
+```
+
+Restart the host to apply the disabled state.
+
+To remove the installed bundle, stop the host first. Then run this command:
+
+```bash
+nemo-relay plugins uninstall nvidia.response_cache --user
+```
+
+Use `--global` with uninstall for a system installation.
