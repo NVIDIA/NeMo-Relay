@@ -18,9 +18,10 @@ before you deploy 1.0. Do not plan to downgrade if the upgrade fails. Refer to
 [Downgrades to 0.11 Are Unsupported](#downgrades-to-011-are-unsupported).
 
 Save copies of your current configuration and pricing catalogs. Use them as
-references during the upgrade. Follow the
+references during the upgrade. Plan the
 [response-cache migration steps](#move-the-response-cache-to-its-plugin-for-nemo-relay-100)
-before upgrading a deployment that requires caching.
+before upgrading a deployment that requires caching. Test those steps on the
+target Relay 1.0 host before you switch traffic.
 
 ## Review CLI Configuration Priority
 
@@ -229,6 +230,47 @@ that the plugin activates on the target host. Run each callback you use.
 For execution intercepts that read app context, test a call without
 context and one with an explicit empty `data` object.
 
+## Upgrade the NeMo Switchyard Plugin
+
+**What changed.** Use NeMo Switchyard plugin `0.4.1` with NeMo Relay `1.0.0`.
+Plugin `0.3.2` uses an older native API and cannot load on Relay `1.0.0`.
+Replace the full bundle, including its manifest and library.
+
+**How to migrate.** Stop the Relay host and save a copy of your `plugins.toml`.
+Keep your routing, provider, and trust settings for the new installation.
+For a plugin installed with the Relay CLI, remove the old user installation
+and install the new bundle:
+
+```bash
+nemo-relay plugins uninstall nvidia.switchyard --user
+nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
+```
+
+Use `--global` with both commands for a system installation. For a bundle
+registered from a local path, use `nemo-relay plugins remove nvidia.switchyard`
+with the matching scope instead of uninstall. Then install the new bundle.
+Refer to [Manage Plugins](/configure-plugins/discoverable-plugins) for details.
+
+Copy your routing and provider settings into the new plugin entry. Keep the
+new `manifest` path that the installer writes. Restore the trust policy for
+`nvidia.switchyard`, then validate the settings:
+
+```bash
+nemo-relay plugins validate nvidia.switchyard
+```
+
+Check that the report marks the plugin as valid. Then enable it:
+
+```bash
+nemo-relay plugins enable nvidia.switchyard
+```
+
+**Validate.** Restart the host.
+Send a request through a configured route. Confirm that the response succeeds
+and the `switchyard.routing.decision` event names the expected target model.
+Refer to [Verify Switchyard Routing](/configure-plugins/switchyard/verify-routing) for
+a routed request and event checks.
+
 ## Migrate Worker Plugins to NeMo Relay 1.0.0
 
 **What changed.** The old `grpc-v1` schema has been replaced by
@@ -271,7 +313,7 @@ changes for each agent you deploy.
   adds `SessionEnd` and `Interrupt` hooks to close interrupted turns. Its
   MCP server sets `cwd` to the dispatcher command's directory, so Codex can
   start it after a session's folder is deleted. Daemon workers it starts
-  resolve relative file outputs against that directory; configure absolute,
+  resolve relative file outputs against that directory. Configure absolute,
   writable destinations for them.
 - **Pi.** Relay requires Pi 1.6.0 or later. The new bundle changes provider
   routing, preserves nested tool calls, and adds lifecycle and dialog
@@ -454,11 +496,14 @@ packages no longer offer the `guardrails-remote` Cargo feature.
 
 **How to migrate.** Remove `nemo_guardrails` entries from `plugins.toml`
 and your app's plugin configuration. Remove the Cargo feature from
-your Rust dependencies. The external `nemo-guardrails-plugin-0.1.0`
-release supports Relay versions below 1.0 and cannot replace the built-in
-plugin on Relay 1.0. There is currently no compatible NeMo Guardrails
-integration for Relay 1.0. Replace any policy checks that depended on
-the removed plugin before you deploy.
+your Rust dependencies. Install the external
+[NeMo Guardrails plugin 0.1.1](/configure-plugins/nemo-guardrails/about),
+configure its hooks-server endpoint, and enable it with the Relay CLI.
+The plugin checks tool calls against rules on that server.
+It uses the checked `v1.0` native plugin contract. Replace the
+complete bundle when upgrading from the 0.11 integration. Recreate any policy
+checks that depended on the removed built-in component in the Guardrails
+service before you deploy.
 
 **Validate.** Build your app and run `nemo-relay doctor` with your
 deployment configuration. Check that Relay starts without an
@@ -472,8 +517,14 @@ response cache and tool-result cache to the `nvidia.response_cache` native
 plugin, distributed through the
 [NeMo Relay Plugins repository](https://github.com/NVIDIA/NeMo-Relay-Plugins).
 
-Install the published `response-cache-plugin-1.0.0` release to keep caching
+Install the `response-cache-plugin-1.0.0` bundle to keep caching
 on Relay 1.0. Follow the steps below to move your cache settings to the plugin.
+Refer to the [Response Cache plugin guide](/configure-plugins/response-cache/about)
+for setup. Refer to
+[Response Cache Configuration](/configure-plugins/response-cache/configuration)
+for storage backends and tool policies, or
+[Record and Replay](/configure-plugins/response-cache/record-replay)
+for trace playback.
 If you remove the old settings without enabling the plugin, Relay stops caching
 LLM responses and tool results.
 Downgrading to 0.11 to restore caching is unsupported.
@@ -485,7 +536,7 @@ enabled is not silently turned off.
 
 **How to migrate.** Add an explicit trust rule for the unsigned plugin
 bundle before you enable it. Follow these steps to migrate a user
-installation.
+installation on the target Relay 1.0 host.
 
 1. Run this command to install the response-cache plugin 1.0.0 bundle.
    The `--no-enable` flag keeps the plugin disabled while you configure it.
@@ -498,7 +549,7 @@ installation.
    `relay-plugin.toml` in your user `plugins.toml`.
 
 2. Edit that generated entry. Do not add a second `[[plugins.dynamic]]` entry
-   for the same manifest; Relay rejects a duplicate plugin ID. Directly below
+   for the same manifest. Relay rejects a duplicate plugin ID. Directly below
    the generated entry, add a configuration table with the settings from your
    former `response_cache` section. The plugin uses the same keys:
    `namespace`, `ttl_seconds`, `priority`, `bypass_rate`,
@@ -530,11 +581,16 @@ installation.
    namespace = "team-dev"
    ```
 
-5. Enable and validate the plugin, then restart the gateway:
+5. Validate the settings and check that the report marks the plugin as valid:
+
+   ```bash
+   nemo-relay plugins validate nvidia.response_cache
+   ```
+
+6. Resolve any validation errors. Then enable the plugin and restart the gateway:
 
    ```bash
    nemo-relay plugins enable nvidia.response_cache
-   nemo-relay plugins validate nvidia.response_cache
    ```
 
 For other scopes, signatures, and trust settings, refer to
@@ -702,7 +758,7 @@ guardrail evaluation timeouts. Refer to
 
 Hook sessions now use a valid `TRACEPARENT` from the launching process as their
 OpenTelemetry parent. `TRACESTATE` travels with it. The first hook that creates
-a session sets its parent; later hooks do not change it. Review launch scripts
+a session sets its parent. Later hooks do not change it. Review launch scripts
 that already set these variables. Unset them if each session should start a new
 trace. Refer to
 [Continue the Launcher Trace](/nemo-relay-cli/gateway-reference#continue-the-launcher-trace).

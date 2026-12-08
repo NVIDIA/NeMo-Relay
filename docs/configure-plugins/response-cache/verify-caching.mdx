@@ -1,0 +1,199 @@
+---
+title: "Verify Response Caching"
+sidebar-title: "Verify Caching"
+description: "Check model and tool cache hits with call counters, then verify trace playback without a live provider."
+position: 3
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Use this walkthrough to check that a cache hit skips the original call.
+The example sends model and tool calls through Relay's Python SDK and native
+plugin. A local function acts as the provider and returns a fixed response.
+It counts its calls, as does a read-only lookup tool. No external inference
+service or API key is needed.
+
+## Prerequisites
+
+Before you start, complete these tasks:
+
+- Install Relay `1.0.0` and Response Cache plugin `1.0.0` with the
+  [setup guide](/configure-plugins/response-cache/about).
+- Create and activate a virtual environment with Python 3.11 or later.
+- Use Linux or macOS for the optional offline replay test.
+
+Use a test environment without unrelated user or system plugins. The Python
+SDK reads the same user and system plugin files as the CLI. Choosing a
+different app configuration does not remove the system settings.
+
+<Steps toc={true}>
+
+## Prepare the Files
+
+Create a fresh working directory and install the Python SDK in your active
+virtual environment. These commands work in a Unix shell or PowerShell:
+
+```bash
+mkdir relay-cache-check
+cd relay-cache-check
+python -m pip install "nemo-relay==1.0.0"
+```
+
+Save the following script as `verify_cache.py`. It checks that the native
+plugin loaded before making calls. Run it with plain `python`, without `-O`,
+so Python runs its assertions.
+
+<Code src="_code/verify_cache.py" language="python" title="verify_cache.py" />
+
+## Configure the Cache and Event Log
+
+Edit the installer's entry in your `plugins.toml`. Keep its `manifest` path.
+Replace all settings under that entry's `[plugins.dynamic.config]` table with
+the example below. Remove its old nested tables too, including any backend,
+tool-policy, or `record_replay` tables.
+
+Keep all `[plugins.dynamic.config]` tables after the cache entry's `manifest`
+line and before another `[[plugins.dynamic]]` entry. Merge the trust and
+Observability settings into the same file. If Observability is already
+configured, update that component instead of adding it again.
+
+<Code src="_code/verification.toml" language="toml" title="Cache and event-log settings" />
+
+The example uses an in-memory cache and caches only the `lookup_product` tool.
+The event sink writes
+`logs/events.jsonl` in the current working directory and overwrites it on each
+run. Keep the test in the fresh directory created above.
+
+## Validate and Enable
+
+Validate the plugin settings:
+
+```bash
+nemo-relay plugins validate nvidia.response_cache
+```
+
+Check that the report marks the plugin as valid. Then enable it:
+
+```bash
+nemo-relay plugins enable nvidia.response_cache
+```
+
+## Check Model and Tool Cache Hits
+
+Run the script from `relay-cache-check`:
+
+```bash
+python verify_cache.py cache
+```
+
+The script makes two identical model requests with `temperature = 0`.
+It checks that the responses match and that the provider function runs exactly
+once. A different request must then call the provider function again.
+
+It also makes two identical tool calls and checks that the tool function runs
+exactly once. After closing the plugin host, it reads the event file. It checks
+for `response_cache` events that report hits for both model and tool calls.
+Successful checks print:
+
+```text
+RELAY_CACHE_MODEL_OK
+RELAY_CACHE_TOOL_OK
+RELAY_CACHE_EVENTS_OK
+```
+
+An incorrect counter, a missing plugin, or a missing hit mark fails the script.
+Each run starts a new host, so the example's in-memory cache starts empty.
+
+</Steps>
+
+## Verify Offline Replay
+
+This optional test requires Linux or macOS. It uses the same script and plugin
+installation, but replaces normal caching with record/replay. Refer to
+[Record and Replay](/configure-plugins/response-cache/record-replay) for the
+full configuration and trace-data limits.
+
+<Steps toc={true}>
+
+### Configure a Fresh Trace
+
+Use a new empty trace directory for each recording. From the same working
+directory, create the directory for this test:
+
+```bash
+mkdir trace
+```
+
+Replace the entire cache configuration, including its tool settings, with
+these settings. Keep the installer's manifest path, trust policy, and
+Observability component:
+
+```toml
+[plugins.dynamic.config]
+namespace = "plugin-record-replay-verification"
+
+[plugins.dynamic.config.record_replay]
+mode = "record"
+trace_directory = "trace"
+output_directory = "record-output"
+latency_scale = 0.0
+```
+
+These paths are relative to the current working directory. Do not add a
+custom priority, tool caching, a Redis backend, or cache-bypass settings.
+
+### Record One Response
+
+Validate the updated plugin settings with
+`nemo-relay plugins validate nvidia.response_cache`. Check the report and
+resolve errors before running the recording:
+
+```bash
+python verify_cache.py record
+```
+
+The script checks that the provider function runs once. After the host closes,
+it prints:
+
+```text
+RELAY_CACHE_RECORD_OK
+```
+
+Wait for the process to exit before the next step.
+
+### Replay with the Provider Unavailable
+
+Change `mode` to `"replay"` and `output_directory` to `"replay-output"` in the
+record/replay table. Keep the same trace directory. Remove the completed
+recording's lock file only after the recording process has exited:
+
+```bash
+python -c "from pathlib import Path; Path('trace/record.lock').unlink(missing_ok=True)"
+python verify_cache.py replay
+```
+
+In this phase, the provider function raises an error if called.
+The script checks that it receives the recorded answer without calling that function.
+A successful check prints:
+
+```text
+RELAY_CACHE_REPLAY_OFFLINE_OK
+```
+
+</Steps>
+
+## Interpret Failures
+
+Use these symptoms to choose your next check:
+
+| Symptom | Check |
+| --- | --- |
+| Plugin activation fails | Check the bundle version, manifest path, trust policy, and inherited system settings. |
+| A counter is too high | Confirm that the matching cache or record/replay configuration is active. |
+| Hit marks are missing | Check the Observability file sink and run the script from the expected working directory. |
+| Replay returns an `RR-*` error | Check the trace path, lock state, request match, and plugin diagnostics. Replay does not call the provider when a recorded response is missing. |
+
+Restore the normal cache configuration before running the `cache` phase again.
+To test an application's plugin file, append `--config` with its path, such as
+`python verify_cache.py cache --config ./plugins.toml`. The script checks that
+the file exists.

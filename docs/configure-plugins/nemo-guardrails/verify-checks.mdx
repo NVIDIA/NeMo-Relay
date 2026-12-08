@@ -1,0 +1,157 @@
+---
+title: "Verify NeMo Guardrails Checks"
+sidebar-title: "Verify Checks"
+description: "Check that allowed tools run, denied tools stay blocked, and a stopped hooks server prevents execution."
+position: 3
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Use this walkthrough to test the native plugin against a real Guardrails hooks
+server. A local Python tool counts how often its function runs. The script
+checks that an allowed call runs. It also checks that a denied call or failed
+check does not run the function.
+No model calls or API keys are needed.
+
+## Prerequisites
+
+Before you start, complete these tasks:
+
+- Install Relay `1.0.0` and plugin `0.1.1` with the
+  [setup guide](/configure-plugins/nemo-guardrails/about).
+- Create and activate a Python virtual environment with Python 3.11, 3.12, or 3.13.
+- Reserve local port `8100` for the hooks server.
+
+Use a test environment without unrelated user or system plugins. The Python
+SDK reads the same user and system plugin files as the CLI. Other policies
+can change the result. Choosing a different app configuration does not remove
+the system settings.
+
+This test uses Relay's Python SDK, which blocks failed checks. It does not test
+an agent's hook wiring. For standalone Pi, also apply the failure settings in
+the [setup guide](/configure-plugins/nemo-guardrails/about#configure-the-plugin).
+
+<Steps toc={true}>
+
+## Prepare the Files
+
+Create a fresh directory and install the Python packages in your active
+virtual environment. These commands work in a Unix shell or PowerShell:
+
+```bash
+mkdir relay-guardrails-check
+cd relay-guardrails-check
+python -m pip install "nemo-relay==1.0.0" "nemoguardrails[server]==0.25.0"
+mkdir hooks
+```
+
+Save these rules as `hooks/config.yml`. They come from the upstream
+[Relay tool-policy example](https://github.com/NVIDIA-NeMo/Guardrails/blob/1ba083877108baaee65e062e66e144b578032a4b/examples/configs/agent_hooks/nemo_relay/config.yml).
+They allow a `search` tool with a nonempty string query. They reject an empty
+query, other argument names, and unlisted tools.
+
+<Code src="_code/hooks/config.yml" language="yaml" title="hooks/config.yml" />
+
+Save the following script as `verify_checks.py`. It checks that the native
+plugin loaded and counts tool executions. Run it with plain `python`, without
+the `-O` option, so Python runs its assertions.
+
+<Code src="_code/verify_checks.py" language="python" title="verify_checks.py" />
+
+## Configure and Enable the Plugin
+
+Open the `plugins.toml` file for your installation. Keep the installer's
+manifest path and trust policy. Replace the Guardrails plugin's configuration
+with these settings:
+
+```toml
+[plugins.dynamic.config]
+endpoint = "http://127.0.0.1:8100"
+timeout_millis = 1000
+```
+
+Validate the settings:
+
+```bash
+nemo-relay plugins validate nvidia.nemo_guardrails
+```
+
+Check that the report marks the plugin as valid. Then enable it:
+
+```bash
+nemo-relay plugins enable nvidia.nemo_guardrails
+```
+
+## Start the Hooks Server
+
+In a server terminal, activate the same virtual environment and change to
+`relay-guardrails-check`. Start the hooks server:
+
+```bash
+nemoguardrails hooks-server --config hooks
+```
+
+Wait until it reports that it is listening on `127.0.0.1:8100`.
+Keep this terminal open for the failure test.
+
+## Check Allowed and Denied Calls
+
+In a second terminal, activate the virtual environment and use the same
+working directory. Run the allow-and-deny checks:
+
+```bash
+python verify_checks.py allow-deny
+```
+
+The first call uses `query = "weather"`. The tool runs exactly once. The next
+call uses an empty query. The script requires a Guardrails rejection and
+checks that the tool counter does not increase. Successful checks print:
+
+```text
+RELAY_GUARDRAILS_ALLOW_OK
+RELAY_GUARDRAILS_DENY_OK
+```
+
+## Check a Server Failure
+
+Stop the hooks server with Ctrl+C in its terminal. After it exits, run this
+command in the test terminal:
+
+```bash
+python verify_checks.py unavailable
+```
+
+The script sends an otherwise allowed query. It requires a plugin check error
+and checks that the tool function does not run. A successful check prints:
+
+```text
+RELAY_GUARDRAILS_UNAVAILABLE_OK
+```
+
+If another error occurs or the tool function runs, the script fails instead
+of printing this marker.
+
+## Restore the Server
+
+Restart the hooks server with the same command. Wait for it to listen, then
+run `python verify_checks.py allow-deny` again. Both success markers should
+return. Stop the server after testing if you no longer need it.
+
+</Steps>
+
+## Interpret Failures
+
+Use these symptoms to choose your next check:
+
+| Symptom | Check |
+| --- | --- |
+| Plugin activation fails | Check the bundle version, manifest path, trust policy, and inherited system settings. |
+| The allow check fails | Check that the server loaded these rules and that the plugin endpoint uses port `8100`. |
+| The deny check fails | Confirm that the server uses this `search` rule and rejects an empty query. |
+| The unavailable check fails | Confirm that the server stopped and that another process is not listening on the same port. |
+
+To test an application's plugin file, append `--config` with its path, such as
+`python verify_checks.py allow-deny --config ./plugins.toml`. The script checks
+that the file exists. Refer to
+[Configuration](/configure-plugins/nemo-guardrails/configuration) for headers,
+timeouts, and check-error logs.

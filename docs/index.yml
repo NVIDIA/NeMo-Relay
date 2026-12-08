@@ -270,9 +270,15 @@ navigation:
         skip-slug: true
         collapsed: open-by-default
         contents:
-          - page: "NeMo Switchyard"
-            path: ./configure-plugins/switchyard.mdx
-            slug: switchyard
+          - folder: ./configure-plugins/nemo-guardrails
+            title: "NeMo Guardrails"
+            title-source: frontmatter
+          - folder: ./configure-plugins/switchyard
+            title: "NeMo Switchyard"
+            title-source: frontmatter
+          - folder: ./configure-plugins/response-cache
+            title: "Response Cache"
+            title-source: frontmatter
   - folder: ./integrate-into-frameworks
     title: "Integrating into Frameworks"
     slug: integrate-into-frameworks

@@ -1,0 +1,111 @@
+---
+title: "Response Cache Configuration"
+sidebar-title: "Configuration"
+description: "Configure response-cache keys, TTL, storage backends, and opt-in tool-result policies."
+position: 2
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Configure the installed `nvidia.response_cache` entry under
+`[plugins.dynamic.config]`. Keep the manifest path written by the installer.
+Settings use `snake_case` in TOML and SDK configuration data. Unknown cache
+fields produce errors, including fields in backend and tool policies.
+The `record_replay` section reports some invalid settings as warnings.
+Resolve those warnings before running model calls. The
+[upstream schema](https://github.com/NVIDIA/NeMo-Relay-Plugins/blob/main/plugins/response-cache-plugin/config.schema.json)
+and [source](https://github.com/NVIDIA/NeMo-Relay-Plugins/blob/main/plugins/response-cache-plugin/src/config.rs)
+define the supported fields.
+
+For a runnable test with provider and tool counters, refer to
+[Verify Caching](/configure-plugins/response-cache/verify-caching).
+
+## Cache Settings
+
+The plugin accepts these settings. The time to live (TTL) sets how long a
+cached response remains valid.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `namespace` | Required | Nonempty name included in every key. Use separate names for tenants and upstreams that must not share responses. |
+| `ttl_seconds` | `3600` | Lifetime of cached responses, in seconds. Must be greater than zero. |
+| `priority` | `150` | Model execution-intercept priority. Lower values run earlier. Keep required policy checks ahead of the cache. |
+| `bypass_rate` | `0.0` | Probability from `0.0` to `1.0` of running live to refresh a cached answer. |
+| `cache_nondeterministic` | `false` | Also cache requests without an explicit `temperature = 0`. This can reuse an answer even when a fresh call could return a different one. |
+| `key_strategy` | `exact_request` | Match the normalized request exactly. `logical` ignores changes to tool descriptions but keeps the tool interface in the key. |
+| `header_allowlist` | `[]` | Case-insensitive request-header names to include in keys. Authentication headers are rejected. |
+| `backend.kind` | `in_memory` | Select `in_memory` or `redis`. Model and tool caches share the backend. |
+| `tools.enabled` | `false` | Enable tool-result caching with the policies below. |
+| `executor.worker_threads` | `2` | Positive number of workers for the plugin's shared Tokio runtime. |
+| `record_replay` | Unset | Replaces normal caching with [trace recording or playback](/configure-plugins/response-cache/record-replay). |
+
+If the temperature is missing or cannot be read, the request is not eligible
+by default. Set `cache_nondeterministic = true` only when reusing an earlier
+answer is acceptable.
+
+## Storage Backends
+
+The in-memory backend stores entries in the host process. It removes the
+oldest entries when it reaches its memory budget. Set `max_bytes` to a
+positive value. The default is `268435456` bytes, or 256 MiB:
+
+```toml
+[plugins.dynamic.config.backend]
+kind = "in_memory"
+config = { max_bytes = 268435456 }
+```
+
+Use Redis to share entries across processes. `url` is required. `key_prefix`
+defaults to `nemo-relay:llm-cache:`:
+
+```toml
+[plugins.dynamic.config.backend]
+kind = "redis"
+config = { url = "redis://127.0.0.1:6379", key_prefix = "relay-cache:" }
+```
+
+Redis sharing still requires matching namespaces and request keys. Set TTLs
+according to how long the underlying data remains valid. Protect stored model
+and tool results with the access controls appropriate for your deployment.
+
+## Tool-Result Policies
+
+Enabling tool caching does not make every tool cacheable. Unclassified tools
+remain live by default. Start with an exact-name override for a read-only tool:
+
+```toml
+[plugins.dynamic.config.tools]
+enabled = true
+priority = 150
+cache_errors = false
+
+[plugins.dynamic.config.tools.overrides.lookup_product]
+cacheable = true
+ttl_seconds = 60
+tool_version = "catalog-v1"
+```
+
+`tools.priority` defaults to `150`. `cache_errors` defaults to `false`.
+Set it to `true` to cache results that a tool returns as error data.
+The plugin does not cache calls that fail to execute.
+
+Use `tools.default` for the fallback policy, `tools.classes.<class-name>` for
+named groups, and `tools.overrides.<tool-pattern>` for tool-specific settings.
+The plugin applies overrides after selecting the class. Class `members` and
+override names accept exact names, `prefix*`, `*suffix`, or `*contains*`
+patterns. Quote TOML keys containing `*`.
+
+The following fields control each tool policy:
+
+| Policy Field | Default | Meaning |
+| --- | --- | --- |
+| `cacheable` | `false` | Whether tools in a class can reuse results. An unset override uses the class setting. |
+| `ttl_seconds` | Inherit | Classes use the cache TTL unless set. Overrides use the class TTL unless set. Values must be greater than zero. |
+| `bypass_rate` | Inherit | Classes use the cache rate unless set. Overrides use the class rate unless set. Values range from `0.0` to `1.0`. |
+| `tool_version` | Unset | Version string included in tool cache keys. Change it when tool behavior or the result format changes. |
+| `arg_skip` | `[]` for classes | Top-level argument keys excluded from matching. An override replaces the class list when set. |
+| `members` | `[]` | Tool names or patterns in a class. Not available on overrides. |
+
+Only exclude arguments that cannot affect the result or who can access it.
+Do not cache tools that change state or must execute on every call. Verify that
+required guardrails still run when a cached result is returned.

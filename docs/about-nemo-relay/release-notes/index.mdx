@@ -54,11 +54,26 @@ Review these changes for the features you use.
 - Native plugins use the checked `v1.0` binary interface. Workers use the
   typed `nvidia.nemo.relay.worker.v1` protocol. Rebuild both with the
   matching SDK.
+- Use [NeMo Switchyard plugin `0.4.1`](/configure-plugins/switchyard/about) with
+  Relay `1.0.0`. Plugin `0.3.2` cannot load on this release. Replace the old
+  bundle and enable the new plugin after configuration. Refer to
+  [Upgrade the NeMo Switchyard Plugin](/about-nemo-relay/migration-guides#upgrade-the-nemo-switchyard-plugin)
+  for the CLI commands and validation steps.
 - C callers use the consolidated signatures in `nemo_relay.h`. Go callers
   use concrete request and telemetry types and explicit stream sources.
 - The response cache and tool-result cache move from `adaptive` to the
-  `nvidia.response_cache` plugin. Relay also removes the built-in
-  `nemo_guardrails` plugin and its Cargo feature.
+  [`nvidia.response_cache` plugin](/configure-plugins/response-cache/about).
+  Install Response Cache plugin `1.0.0` with the Relay CLI and enable it after
+  configuration. Refer to
+  [Move the Response Cache](/about-nemo-relay/migration-guides#move-the-response-cache-to-its-plugin-for-nemo-relay-100)
+  for upgrade steps and
+  [Response Cache Configuration](/configure-plugins/response-cache/configuration)
+  for storage and tool policies. The plugin also supports
+  [record/replay](/configure-plugins/response-cache/record-replay).
+- Relay removes the built-in `nemo_guardrails` plugin and its Cargo feature.
+  Use the external
+  [NeMo Guardrails plugin](/configure-plugins/nemo-guardrails/about) to check
+  Relay-managed tool calls against a NeMo Guardrails hooks server.
 - Cache-write usage and prices use lists keyed by duration. Update
   normalized usage readers and pricing catalogs.
 - Provider text helpers join eligible parts. OpenAI responses that include

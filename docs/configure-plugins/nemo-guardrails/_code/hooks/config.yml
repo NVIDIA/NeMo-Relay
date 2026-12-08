@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+models: []
+
+hooks_server:
+  allowed_tools:
+    - name: search
+      arguments: [query]
+  allow_unlisted_tools: false
+
+rails:
+  tool_call:
+    per_tool:
+      search:
+        - regex check tool call $argument=query
+  config:
+    regex_detection:
+      tool_call:
+        search:
+          patterns:
+            - '^\{"query": ""\}$'
+            - '^\{"query": [^"]'
+            - '^\{\}$'

@@ -1,0 +1,112 @@
+---
+title: "Record and Replay Model Calls"
+sidebar-title: "Record and Replay"
+description: "Record model responses and replay them with their original chunk timing using the response-cache plugin."
+position: 4
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+The Response Cache plugin can save model responses in a trace directory and
+play them back on later runs. This mode replaces normal caching. Entries do
+not expire. The plugin does not bypass the trace or cache tool results.
+Playback never calls the live provider when a response is missing.
+Tools always run live. Refer to the
+[upstream guide](https://github.com/NVIDIA/NeMo-Relay-Plugins/tree/main/plugins/response-cache-plugin#record-and-replay)
+for trace lifecycle and diagnostic details.
+
+For a runnable check that playback makes no live provider calls, refer to
+[Verify Offline Replay](/configure-plugins/response-cache/verify-caching#verify-offline-replay).
+
+## Prerequisites
+
+Use Linux or macOS for record/replay. Install and configure the plugin using the
+[setup guide](/configure-plugins/response-cache/about). Create a trace directory
+owned by the account running Relay.
+
+<Steps toc={true}>
+
+## Configure a Recording
+
+Replace the plugin's configuration with these settings and keep the installer's
+manifest path:
+
+```toml
+[plugins.dynamic.config]
+namespace = "workload"
+
+[plugins.dynamic.config.record_replay]
+mode = "record"
+trace_directory = "/data/trace"
+output_directory = "/data/out"
+latency_scale = 1.0
+```
+
+## Validate and Record
+
+Validate the configuration before starting a run:
+
+```bash
+nemo-relay plugins validate nvidia.response_cache
+```
+
+Do not combine this mode with tool caching,
+cache bypass, header allowlists, a Redis backend, or a custom `priority`.
+Invalid combinations and record/replay settings can produce warnings while
+causing every model call to fail.
+
+Check that the validation report marks the plugin as valid. Restart the host
+with this configuration and check its startup diagnostics. Resolve all
+record/replay warnings before running the workload you want to record.
+
+## Replay a Trace
+
+Stop the recording process and confirm that it has exited. Remove the trace's
+`record.lock` only after that process stops. Change `mode` to `replay` and
+restart the host. Run the workload again to play back the recorded responses.
+
+</Steps>
+
+## Configuration Reference
+
+The record/replay section accepts the following fields:
+
+| Field | Meaning |
+| --- | --- |
+| `mode` | `record` calls the provider and records responses. `verify` and `replay` serve recorded answers only. |
+| `trace_directory` | Existing directory holding the trace. Recording does not overwrite trace files. |
+| `output_directory` | Directory for run outputs and diagnostics. The plugin creates missing directories with private permissions. |
+| `latency_scale` | Multiplier for recorded chunk timing. Use `0` to remove waits. |
+| `start_gate` | Optional `path` and `timeout_seconds`. The first request that can be served waits for the file at `path` to appear. |
+| `key_filters` | Controls request matching by dropping fields, redacting lines, or replacing tool results with placeholders. |
+| `divergence` | Selects live tool results to compare against the trace and allowed output-size changes. Only tools in `tool_names` have result shapes checked. |
+
+## Playback Behavior
+
+A locked, corrupt, or mismatched trace returns an `RR-*` error instead of
+calling the provider.
+Repeated equivalent requests consume their recorded responses in order.
+
+Each chunk's timestamp records when it arrived from the provider. Read the
+whole response before starting another model call. Overlapping model calls
+fail with `RR-CONCURRENT`. Dropping or cancelling a response before completion
+records it as `consumer_dropped`.
+
+Record/replay registers at the lowest execution-intercept priority. Do not
+register another execution intercept at `i32::MIN` alongside it.
+
+## Platforms and Trace Data
+
+Record/replay requires Linux or macOS. Windows refuses model calls in this
+mode and writes diagnostics when private file permissions can be established.
+Normal response caching is separate from this platform restriction.
+
+Traces contain prompts, model responses, and tool data as unencrypted JSON.
+Request headers are not stored. Key filters affect matching and the filtered
+request copy. They do not remove sensitive data from every response or chunk.
+Use appropriate test data and encrypted storage when required.
+
+The plugin applies owner-only permissions to recording and output files and
+directories, and refuses model calls if it cannot establish private access.
+Playback does not repair permissions on older traces. Protect copied traces
+and backups as well as the original directory.
