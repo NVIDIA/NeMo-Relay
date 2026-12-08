@@ -270,9 +270,48 @@ navigation:
         skip-slug: true
         collapsed: open-by-default
         contents:
-          - page: "NeMo Switchyard"
-            path: ./configure-plugins/switchyard.mdx
+          - page: "About First-Party Plugins"
+            path: ./configure-plugins/first-party-plugins.mdx
+            slug: first-party-plugins
+          - section: "NeMo Guardrails"
+            slug: nemo-guardrails
+            contents:
+              - page: "About NeMo Guardrails"
+                path: ./configure-plugins/nemo-guardrails/about.mdx
+                slug: about
+              - page: "Configuration"
+                path: ./configure-plugins/nemo-guardrails/configuration.mdx
+                slug: configuration
+              - page: "Verify Checks"
+                path: ./configure-plugins/nemo-guardrails/verify-checks.mdx
+                slug: verify-checks
+          - section: "NeMo Switchyard"
             slug: switchyard
+            contents:
+              - page: "About NeMo Switchyard"
+                path: ./configure-plugins/switchyard/about.mdx
+                slug: about
+              - page: "Configuration"
+                path: ./configure-plugins/switchyard/configuration.mdx
+                slug: configuration
+              - page: "Verify Routing"
+                path: ./configure-plugins/switchyard/verify-routing.mdx
+                slug: verify-routing
+          - section: "Response Cache"
+            slug: response-cache
+            contents:
+              - page: "About Response Cache"
+                path: ./configure-plugins/response-cache/about.mdx
+                slug: about
+              - page: "Configuration"
+                path: ./configure-plugins/response-cache/configuration.mdx
+                slug: configuration
+              - page: "Verify Caching"
+                path: ./configure-plugins/response-cache/verify-caching.mdx
+                slug: verify-caching
+              - page: "Record and Replay"
+                path: ./configure-plugins/response-cache/record-replay.mdx
+                slug: record-replay
   - folder: ./integrate-into-frameworks
     title: "Integrating into Frameworks"
     slug: integrate-into-frameworks

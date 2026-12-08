@@ -1,0 +1,181 @@
+---
+title: "NeMo Guardrails Plugin"
+sidebar-title: "About NeMo Guardrails"
+description: "Install the NeMo Guardrails plugin to check tool calls before they run."
+position: 1
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+The NeMo Guardrails plugin checks tool calls that NeMo Relay manages. The
+plugin ID is `nvidia.nemo_guardrails`. Before a tool runs, the plugin sends its
+name and arguments to a NeMo Guardrails hooks server. The server applies its
+rules, called rails, and decides whether to allow the call.
+
+The plugin checks tool calls, not tool results or model responses. It works
+with Relay SDK tool calls, Relay's LangChain and LangGraph integrations, and
+supported coding-agent hooks. OpenClaw is not supported by this plugin.
+
+Use plugin `0.1.1` with Relay `1.0.0`. The plugin runs as a native library
+inside the Relay process. Install bundles only from a source you trust.
+
+## Prerequisites
+
+Install the [Relay CLI](/nemo-relay-cli/install-details) and the
+[GitHub CLI](https://cli.github.com/). Sign in with `gh auth login`, or set
+`GH_TOKEN` or `GITHUB_TOKEN` for GitHub CLI.
+
+Set up a Guardrails hooks server with rules for your agent's tool names.
+Refer to the upstream
+[NeMo Relay plugin guide](https://github.com/NVIDIA-NeMo/Guardrails/blob/1ba083877108baaee65e062e66e144b578032a4b/docs/run-rails/using-hooks-server/nemo-relay-plugin.mdx#prerequisites)
+for server setup and example rules. The server matches tool names exactly.
+Choose rules for the agent or application you plan to use.
+
+<Steps toc={true}>
+
+## Start the Hooks Server
+
+1. Replace `<path-to-hooks-config>` with the directory that contains your rules.
+2. Start the server with that path:
+
+   ```bash
+   nemoguardrails hooks-server --config "<path-to-hooks-config>"
+   ```
+
+3. Keep the server running while Relay checks tool calls. The plugin calls its
+   `/v1/hooks/nemo-relay` endpoint.
+
+## Install the Plugin
+
+1. Install the bundle for your user account and keep it disabled during setup:
+
+   ```bash
+   nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@nemo-guardrails-plugin-0.1.1 --no-enable
+   ```
+
+2. Confirm that Relay lists the installed plugin:
+
+   ```bash
+   nemo-relay plugins list --user
+   ```
+
+For a system installation, use `--global` with install and list. Run these
+commands with an account that can write to the system directory. Install in
+one scope to avoid duplicate plugin IDs. Refer to
+[Manage Plugins](/configure-plugins/discoverable-plugins) for installation
+scopes and bundle checks.
+
+## Configure the Plugin
+
+1. Edit the `plugins.toml` file for your installation scope. These are the default
+   file locations:
+
+   | Scope | Configuration File |
+   | --- | --- |
+   | User | `$XDG_CONFIG_HOME/nemo-relay/plugins.toml`, or `~/.config/nemo-relay/plugins.toml` when `XDG_CONFIG_HOME` is unset |
+   | System on Unix | `/etc/nemo-relay/plugins.toml` |
+   | System on Windows | `%ProgramData%\nemo-relay\plugins.toml` |
+
+2. Keep the installer's `[[plugins.dynamic]]` entry and its `manifest` path.
+   Replace its empty configuration table with the following settings. Place them
+   after that entry's `manifest` line and before the next `[[plugins.dynamic]]`
+   entry. Do not add a second entry for the same plugin.
+
+   ```toml
+   [plugins.dynamic.config]
+   endpoint = "http://127.0.0.1:8100"
+   timeout_millis = 25000
+   ```
+
+3. Set `endpoint` to your hooks server's base URL. Configure the rails on the
+   server. Refer to [Configuration](/configure-plugins/nemo-guardrails/configuration)
+   for all plugin settings.
+4. For a bundle you trust, merge this rule into the same file:
+
+   ```toml
+   [plugins.policy.overrides."nvidia.nemo_guardrails"]
+   attestation = "integrity_only"
+   ```
+
+The bundle is unsigned. This rule checks file integrity. It does not
+independently verify the publisher's identity. Refer to
+[Validate Before Loading Code](/configure-plugins/discoverable-plugins#validate-before-loading-code)
+for signature policies.
+
+Standalone Pi allows calls when a check fails by default. Before starting it,
+set `NEMO_RELAY_PI_FAIL=closed` in its
+environment to block calls when a check fails. Set `timeout_millis` below
+Pi's `NEMO_RELAY_PI_TIMEOUT_MS` limit, which defaults to 5,000 milliseconds.
+The managed Pi extension blocks failed checks and uses a 30-second limit.
+
+## Validate the Plugin
+
+1. Validate the plugin settings:
+
+   ```bash
+   nemo-relay plugins validate nvidia.nemo_guardrails
+   ```
+
+2. Check that the report marks the plugin as valid. Resolve any errors before
+   continuing. The command's exit code alone does not prove that the plugin is valid.
+
+## Enable the Plugin
+
+1. Enable the configured plugin:
+
+   ```bash
+   nemo-relay plugins enable nvidia.nemo_guardrails
+   ```
+
+2. Restart the gateway or SDK host to load the plugin. SDK applications must load
+   the same `plugins.toml` file. Refer to
+   [Initialize Plugins](/configure-plugins/initialize-plugins) for SDK setup.
+
+Validation and enable take the plugin ID without a scope flag. A system
+installation requires an account that can update its plugin state.
+
+## Verify the Checks
+
+1. Run a harmless tool call that your server rules allow. Confirm that the call runs.
+2. Run a harmless test case that the rules deny. Confirm that the call does not run.
+3. Stop the hooks server and confirm that a failed check also blocks the call
+   before you use the plugin for policy enforcement.
+4. Restart the hooks server after the test so it can check later calls.
+
+For exact commands, execution counters, and expected output, follow
+[Verify NeMo Guardrails Checks](/configure-plugins/nemo-guardrails/verify-checks).
+
+</Steps>
+
+## Check Outcomes
+
+The hooks server can return one of these outcomes:
+
+- **Allow:** Relay lets the tool run, subject to the agent's approval settings.
+- **Deny:** Relay blocks the call and returns the server's reason.
+- **Failed check:** An HTTP error, invalid response, timeout, or connection
+  failure returns an error. Relay blocks the call, except for the standalone
+  Pi behavior described above.
+
+The plugin makes one request per managed tool call. It does not cache
+decisions or retry failed checks, including HTTP 503 with `Retry-After`.
+Refer to the [plugin configuration guide](/configure-plugins/nemo-guardrails/configuration)
+for timeouts, headers, and logs.
+
+## Disable or Remove
+
+To stop loading the plugin while keeping its bundle, disable it:
+
+```bash
+nemo-relay plugins disable nvidia.nemo_guardrails
+```
+
+Restart the host to apply the disabled state.
+
+To remove the installed bundle, stop the host first. Then run this command:
+
+```bash
+nemo-relay plugins uninstall nvidia.nemo_guardrails --user
+```
+
+Use `--global` with uninstall for a system installation.

@@ -24,6 +24,36 @@ def write(path: Path, content: str) -> None:
 
 
 class NodeReferenceTests(unittest.TestCase):
+    def test_descriptions_escape_prose_once_and_preserve_inline_code(self) -> None:
+        pages = self.generate(
+            {
+                "dist/index.d.ts": """
+                /** Convert <values> & results with a `Codec<T>`. */
+                import type { Helper } from './helper.js';
+                /**
+                 * Convert <values> with a `Codec<T>`.
+                 * @param value - Input <value> & metadata
+                 *   with a `Codec<T>`.
+                 * @returns A `Result<T>` & metadata.
+                 * @remarks Keep <values> & metadata together.
+                 */
+                export declare function convert(value: unknown): unknown;
+                """,
+                "dist/helper.d.ts": "export interface Helper {}",
+            }
+        )
+        summary = "Convert &lt;values&gt; &amp; results with a `Codec<T>`."
+        self.assertIn(summary, pages["index.mdx"])
+        runtime = pages["sample.mdx"]
+        self.assertIn(summary, runtime)
+        self.assertIn("Convert &lt;values&gt; with a `Codec<T>`.", runtime)
+        self.assertIn("Input &lt;value&gt; &amp; metadata with a `Codec<T>`.", runtime)
+        self.assertIn("A `Result<T>` &amp; metadata.", runtime)
+        self.assertIn("Keep &lt;values&gt; &amp; metadata together.", runtime)
+        for page in pages.values():
+            self.assertNotIn("&amp;lt;", page)
+            self.assertNotIn("`Codec&lt;T&gt;`", page)
+
     def test_namespace_exports_keep_member_names_qualified(self) -> None:
         pages = self.generate(
             {
@@ -178,6 +208,14 @@ class NodeReferenceTests(unittest.TestCase):
             output = Path(directory)
             REFERENCE.generate(ROOT / "crates" / "node", output)
             runtime = (output / "nemo-relay-node.mdx").read_text(encoding="utf-8")
+            index = (output / "index.mdx").read_text(encoding="utf-8")
+            diagnostics = (output / "nemo-relay-node-diagnostics.mdx").read_text(encoding="utf-8")
+        self.assertIn('title: "Diagnostics Helpers"', diagnostics)
+        summary = "Read process diagnostics, inspect memory usage, and check diagnostic budgets and logging coverage."
+        self.assertIn(summary, index)
+        self.assertIn(summary, diagnostics)
+        self.assertIn("`Codec<T>`", index)
+        self.assertNotIn("Declarations exported by `nemo-relay-node/diagnostics`", index)
         for name in (
             "ScopeStack",
             "ScopeHandle",
