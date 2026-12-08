@@ -236,34 +236,37 @@ context and one with an explicit empty `data` object.
 Plugin `0.3.2` uses an older native API and cannot load on Relay `1.0.0`.
 Replace the full bundle, including its manifest and library.
 
-**How to migrate.** Stop the Relay host and save a copy of your `plugins.toml`.
-Keep your routing, provider, and trust settings for the new installation.
-For a plugin installed with the Relay CLI, remove the old user installation
-and install the new bundle:
+**How to migrate.** To upgrade an existing NeMo Switchyard plugin installation,
+such as `0.3.2`, to plugin `0.4.1` for Relay `1.0.0`:
 
-```bash
-nemo-relay plugins uninstall nvidia.switchyard --user
-nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
-```
+1. Stop the Relay host and save a copy of your `plugins.toml`. Keep your
+   routing, provider, and trust settings for the new installation.
+2. For a plugin installed with the Relay CLI, remove the old user installation
+   and install the new bundle:
 
-Use `--global` with both commands for a system installation. For a bundle
-registered from a local path, use `nemo-relay plugins remove nvidia.switchyard`
-with the matching scope instead of uninstall. Then install the new bundle.
-Refer to [Manage Plugins](/configure-plugins/discoverable-plugins) for details.
+   ```bash
+   nemo-relay plugins uninstall nvidia.switchyard --user
+   nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
+   ```
 
-Copy your routing and provider settings into the new plugin entry. Keep the
-new `manifest` path that the installer writes. Restore the trust policy for
-`nvidia.switchyard`, then validate the settings:
+   Use `--global` with both commands for a system installation. For a bundle
+   registered from a local path, use `nemo-relay plugins remove nvidia.switchyard`
+   with the matching scope instead of uninstall. Then install the new bundle.
+   Refer to [Manage Plugins](/configure-plugins/discoverable-plugins) for details.
+3. Copy your routing and provider settings into the new plugin entry. Keep the
+   new `manifest` path that the installer writes. Restore the trust policy for
+   `nvidia.switchyard`.
+4. Validate the settings:
 
-```bash
-nemo-relay plugins validate nvidia.switchyard
-```
+   ```bash
+   nemo-relay plugins validate nvidia.switchyard
+   ```
 
-Check that the report marks the plugin as valid. Then enable it:
+5. Check that the report marks the plugin as valid. Then enable it:
 
-```bash
-nemo-relay plugins enable nvidia.switchyard
-```
+   ```bash
+   nemo-relay plugins enable nvidia.switchyard
+   ```
 
 **Validate.** Restart the host.
 Send a request through a configured route. Confirm that the response succeeds

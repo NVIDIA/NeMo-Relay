@@ -39,132 +39,141 @@ Unix shell or PowerShell command you use.
 
 ## Start the Gateway
 
-Create a working directory for the response and local event log:
+1. Create a working directory for the response and local event log:
 
-```bash
-mkdir relay-switchyard
-cd relay-switchyard
-```
+   ```bash
+   mkdir relay-switchyard
+   cd relay-switchyard
+   ```
 
-In a gateway terminal in this directory, set your API key and endpoint URL.
-Validate the configured plugin before enabling it. Start Relay without
-`--config` so it discovers the user and system plugin files.
+2. In a gateway terminal in this directory, set your API key and endpoint URL:
+
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   export NVIDIA_API_KEY="your-api-key"
+   export NEMO_RELAY_OPENAI_BASE_URL="https://integrate.api.nvidia.com/v1"
+   ```
+   </Tab>
+   <Tab title="Windows PowerShell">
+   ```powershell
+   $env:NVIDIA_API_KEY = 'your-api-key'
+   $env:NEMO_RELAY_OPENAI_BASE_URL = 'https://integrate.api.nvidia.com/v1'
+   ```
+   </Tab>
+   </Tabs>
+
+3. Validate the plugin settings. Check that the report marks the plugin as valid
+   before continuing:
+
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   nemo-relay plugins validate nvidia.switchyard
+   ```
+   </Tab>
+   <Tab title="Windows PowerShell">
+   ```powershell
+   $env:Path = (Join-Path $env:LOCALAPPDATA 'nemo-relay\bin') + [IO.Path]::PathSeparator + $env:Path
+   nemo-relay plugins validate nvidia.switchyard
+   if ($LASTEXITCODE -ne 0) { throw 'Failed to validate the Switchyard plugin' }
+   ```
+   </Tab>
+   </Tabs>
+
+4. Enable the plugin and start Relay without `--config` so it discovers the user
+   and system plugin files:
+
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   nemo-relay plugins enable nvidia.switchyard &&
+   nemo-relay --bind 127.0.0.1:4040
+   ```
+   </Tab>
+   <Tab title="Windows PowerShell">
+   ```powershell
+   nemo-relay plugins enable nvidia.switchyard
+   if ($LASTEXITCODE -ne 0) { throw 'Failed to enable the Switchyard plugin' }
+   nemo-relay --bind 127.0.0.1:4040
+   ```
+   </Tab>
+   </Tabs>
+
 For details on how `--config` affects plugin discovery,
 refer to [Gateway Explicit Config](/configure-plugins/plugin-configuration-files#gateway-explicit-config).
 
-<Tabs>
-<Tab title="Unix shell">
-```bash
-export NVIDIA_API_KEY="your-api-key"
-export NEMO_RELAY_OPENAI_BASE_URL="https://integrate.api.nvidia.com/v1"
-```
-
-Validate the plugin settings:
-
-```bash
-nemo-relay plugins validate nvidia.switchyard
-```
-
-Check that the report marks the plugin as valid. Then enable it and start Relay:
-
-```bash
-nemo-relay plugins enable nvidia.switchyard &&
-nemo-relay --bind 127.0.0.1:4040
-```
-</Tab>
-
-<Tab title="Windows PowerShell">
-```powershell
-$env:NVIDIA_API_KEY = 'your-api-key'
-$env:NEMO_RELAY_OPENAI_BASE_URL = 'https://integrate.api.nvidia.com/v1'
-```
-
-Validate the plugin settings:
-
-```powershell
-$env:Path = (Join-Path $env:LOCALAPPDATA 'nemo-relay\bin') + [IO.Path]::PathSeparator + $env:Path
-nemo-relay plugins validate nvidia.switchyard
-if ($LASTEXITCODE -ne 0) { throw 'Failed to validate the Switchyard plugin' }
-```
-
-Check that the report marks the plugin as valid. Then enable it and start Relay:
-
-```powershell
-nemo-relay plugins enable nvidia.switchyard
-if ($LASTEXITCODE -ne 0) { throw 'Failed to enable the Switchyard plugin' }
-nemo-relay --bind 127.0.0.1:4040
-```
-</Tab>
-</Tabs>
-
 ## Send a Request
 
-Leave Relay running and wait until it reports that it is listening on
-`127.0.0.1:4040`. In a second terminal, from the same directory, send one request
-to the route ID `switchyard/quickstart` and save the response:
+1. Leave Relay running and wait until it reports that it is listening on
+   `127.0.0.1:4040`.
+2. In a second terminal, change to the same working directory.
 
-<Tabs>
-<Tab title="Unix shell">
-```bash
-curl -fsS --max-time 120 --output response.json http://127.0.0.1:4040/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"switchyard/quickstart","messages":[{"role":"user","content":"Reply with RELAY_QUICKSTART_RESPONSE_OK."}],"stream":false}'
-```
-</Tab>
+3. Send one request to the route ID `switchyard/quickstart` and save the response:
 
-<Tab title="Windows PowerShell">
-```powershell
-$body = @{
-  model = 'switchyard/quickstart'
-  messages = @(@{ role = 'user'; content = 'Reply with RELAY_QUICKSTART_RESPONSE_OK.' })
-  stream = $false
-} | ConvertTo-Json -Depth 5
-$response = Invoke-RestMethod http://127.0.0.1:4040/v1/chat/completions -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 120
-$response | ConvertTo-Json -Depth 50 | Set-Content response.json -Encoding utf8
-```
-</Tab>
-</Tabs>
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   curl -fsS --max-time 120 --output response.json http://127.0.0.1:4040/v1/chat/completions \
+     -H 'Content-Type: application/json' \
+     -d '{"model":"switchyard/quickstart","messages":[{"role":"user","content":"Reply with RELAY_QUICKSTART_RESPONSE_OK."}],"stream":false}'
+   ```
+   </Tab>
+
+   <Tab title="Windows PowerShell">
+   ```powershell
+   $body = @{
+     model = 'switchyard/quickstart'
+     messages = @(@{ role = 'user'; content = 'Reply with RELAY_QUICKSTART_RESPONSE_OK.' })
+     stream = $false
+   } | ConvertTo-Json -Depth 5
+   $response = Invoke-RestMethod http://127.0.0.1:4040/v1/chat/completions -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 120
+   $response | ConvertTo-Json -Depth 50 | Set-Content response.json -Encoding utf8
+   ```
+   </Tab>
+   </Tabs>
 
 ## Verify the Response and Events
 
-After the request finishes, stop Relay with Ctrl+C in its terminal to flush
-the event file. Then run the following checks. They confirm that the assistant
-response contains the requested marker. They also check that a
-`switchyard.routing.decision` mark names the configured target in `data.selected_model`.
+1. After the request finishes, stop Relay with Ctrl+C in its terminal to flush
+   the event file.
+2. Run the following checks in the request terminal. They confirm that the
+   assistant response contains the requested marker. They also check that a
+   `switchyard.routing.decision` mark names the configured target in `data.selected_model`.
 
-<Tabs>
-<Tab title="Unix shell">
-```bash
-jq -e '.choices[0].message | .role == "assistant" and
-  (.content | contains("RELAY_QUICKSTART_RESPONSE_OK"))' response.json > /dev/null &&
-jq -se 'length > 0 and
-  all(.[]; .atof_version == "0.1" and (.kind == "scope" or .kind == "mark")) and
-  any(.[]; .kind == "mark" and .name == "switchyard.routing.decision" and
-    .data.selected_model == "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning")' \
-  logs/events.jsonl > /dev/null &&
-printf 'RELAY_QUICKSTART_RESPONSE_OK\nRELAY_QUICKSTART_EVENTS_OK\n'
-```
-</Tab>
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   jq -e '.choices[0].message | .role == "assistant" and
+     (.content | contains("RELAY_QUICKSTART_RESPONSE_OK"))' response.json > /dev/null &&
+   jq -se 'length > 0 and
+     all(.[]; .atof_version == "0.1" and (.kind == "scope" or .kind == "mark")) and
+     any(.[]; .kind == "mark" and .name == "switchyard.routing.decision" and
+       .data.selected_model == "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning")' \
+     logs/events.jsonl > /dev/null &&
+   printf 'RELAY_QUICKSTART_RESPONSE_OK\nRELAY_QUICKSTART_EVENTS_OK\n'
+   ```
+   </Tab>
 
-<Tab title="Windows PowerShell">
-```powershell
-$message = (Get-Content response.json -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop).choices[0].message
-if ($message.role -ne 'assistant' -or $message.content -notlike '*RELAY_QUICKSTART_RESPONSE_OK*') {
-  throw 'Expected assistant response is missing'
-}
-$events = @(Get-Content logs/events.jsonl -ErrorAction Stop | ForEach-Object { ConvertFrom-Json -InputObject $_ -ErrorAction Stop })
-if (-not $events.Count -or @($events | Where-Object {
-  $_.atof_version -ne '0.1' -or $_.kind -notin @('scope', 'mark')
-}).Count) { throw 'Expected nonempty ATOF 0.1 records' }
-if (-not @($events | Where-Object {
-    $_.kind -eq 'mark' -and $_.name -eq 'switchyard.routing.decision' -and
-  $_.data.selected_model -eq 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'
-}).Count) { throw 'No Switchyard decision for the configured target was recorded' }
-Write-Output 'RELAY_QUICKSTART_RESPONSE_OK'
-Write-Output 'RELAY_QUICKSTART_EVENTS_OK'
-```
-</Tab>
-</Tabs>
+   <Tab title="Windows PowerShell">
+   ```powershell
+   $message = (Get-Content response.json -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop).choices[0].message
+   if ($message.role -ne 'assistant' -or $message.content -notlike '*RELAY_QUICKSTART_RESPONSE_OK*') {
+     throw 'Expected assistant response is missing'
+   }
+   $events = @(Get-Content logs/events.jsonl -ErrorAction Stop | ForEach-Object { ConvertFrom-Json -InputObject $_ -ErrorAction Stop })
+   if (-not $events.Count -or @($events | Where-Object {
+     $_.atof_version -ne '0.1' -or $_.kind -notin @('scope', 'mark')
+   }).Count) { throw 'Expected nonempty ATOF 0.1 records' }
+   if (-not @($events | Where-Object {
+       $_.kind -eq 'mark' -and $_.name -eq 'switchyard.routing.decision' -and
+     $_.data.selected_model -eq 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'
+   }).Count) { throw 'No Switchyard decision for the configured target was recorded' }
+   Write-Output 'RELAY_QUICKSTART_RESPONSE_OK'
+   Write-Output 'RELAY_QUICKSTART_EVENTS_OK'
+   ```
+   </Tab>
+   </Tabs>
 
 The verification command prints the following output when its checks pass:
 

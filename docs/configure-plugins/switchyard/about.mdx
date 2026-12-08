@@ -33,13 +33,18 @@ Before you install the plugin, prepare the following tools and credentials:
 
 ## Install the Plugin
 
-Install the release bundle for your user account. Keep it disabled while you
-configure routing and trust:
+1. Install the release bundle for your user account. Keep it disabled while you
+   configure routing and trust:
 
-```bash
-nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
-nemo-relay plugins list --user
-```
+   ```bash
+   nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
+   ```
+
+2. Confirm that Relay lists the installed plugin:
+
+   ```bash
+   nemo-relay plugins list --user
+   ```
 
 Relay selects and verifies the bundle for your operating system and CPU.
 It registers `nvidia.switchyard` and keeps the bundle across runs. Before
@@ -54,34 +59,34 @@ verification.
 
 ## Configure the Plugin
 
-Edit the `plugins.toml` file for your installation scope. These are the
-default locations:
+1. Edit the `plugins.toml` file for your installation scope. These are the
+   default locations:
 
-| Scope | Configuration File |
-| --- | --- |
-| User | `$XDG_CONFIG_HOME/nemo-relay/plugins.toml`, or `~/.config/nemo-relay/plugins.toml` when `XDG_CONFIG_HOME` is unset |
-| System on Unix | `/etc/nemo-relay/plugins.toml` |
-| System on Windows | `%ProgramData%\nemo-relay\plugins.toml` |
+   | Scope | Configuration File |
+   | --- | --- |
+   | User | `$XDG_CONFIG_HOME/nemo-relay/plugins.toml`, or `~/.config/nemo-relay/plugins.toml` when `XDG_CONFIG_HOME` is unset |
+   | System on Unix | `/etc/nemo-relay/plugins.toml` |
+   | System on Windows | `%ProgramData%\nemo-relay\plugins.toml` |
 
-Keep the installer's plugin entry and its `manifest` path. Add a Switchyard
-deployment to that entry and configure the trust policy. Refer to
-[Configuration](/configure-plugins/switchyard/configuration) for an example
-route, provider credentials, and trust settings. A valid deployment is required
-before you can enable the plugin.
+2. Keep the installer's plugin entry and its `manifest` path.
+3. Add a Switchyard deployment to that entry and configure the trust policy.
+   Refer to [Configuration](/configure-plugins/switchyard/configuration) for an
+   example route, provider credentials, and trust settings. A valid deployment
+   is required before you can enable the plugin.
 
 ## Validate the Plugin
 
-Set the credential environment variables named in your deployment. Then
-validate the settings:
+1. Set the credential environment variables named in your deployment.
+2. Validate the settings:
 
-```bash
-nemo-relay plugins validate nvidia.switchyard
-```
+   ```bash
+   nemo-relay plugins validate nvidia.switchyard
+   ```
 
-Check that the report marks the plugin as valid. Resolve any errors before
-continuing. The command's exit code alone does not prove that the plugin is valid.
+3. Check that the report marks the plugin as valid. Resolve any errors before
+   continuing. The command's exit code alone does not prove that the plugin is valid.
 
-## Enable and Verify
+## Enable the Configured Plugin
 
 Enable the configured plugin:
 
@@ -89,14 +94,16 @@ Enable the configured plugin:
 nemo-relay plugins enable nvidia.switchyard
 ```
 
-Restart the gateway or SDK host to load the plugin. Validation and enable
-take the plugin ID without a scope flag. For a system installation, run them
-with an account that can update the system plugin state.
+Validation and enable take the plugin ID without a scope flag. For a system
+installation, run them with an account that can update the system plugin state.
 
-Refer to [Verify Routing](/configure-plugins/switchyard/verify-routing) to send
-a request and inspect its routing decision. SDK applications must load the
-same configuration. Refer to
-[Initialize Plugins](/configure-plugins/initialize-plugins) for SDK setup.
+## Verify the Plugin
+
+1. Restart the gateway or SDK host to load the plugin. SDK applications must load
+   the same configuration. Refer to
+   [Initialize Plugins](/configure-plugins/initialize-plugins) for SDK setup.
+2. Follow [Verify Routing](/configure-plugins/switchyard/verify-routing) to send
+   a request and inspect its routing decision.
 
 </Steps>
 

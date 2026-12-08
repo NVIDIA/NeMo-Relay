@@ -28,42 +28,44 @@ owned by the account running Relay.
 
 ## Configure a Recording
 
-Replace the plugin's configuration with these settings and keep the installer's
-manifest path:
+1. Open the plugin's entry in `plugins.toml`. Keep the installer's manifest path.
+2. Replace the plugin's configuration with these settings:
 
-```toml
-[plugins.dynamic.config]
-namespace = "workload"
+   ```toml
+   [plugins.dynamic.config]
+   namespace = "workload"
 
-[plugins.dynamic.config.record_replay]
-mode = "record"
-trace_directory = "/data/trace"
-output_directory = "/data/out"
-latency_scale = 1.0
-```
+   [plugins.dynamic.config.record_replay]
+   mode = "record"
+   trace_directory = "/data/trace"
+   output_directory = "/data/out"
+   latency_scale = 1.0
+   ```
 
 ## Validate and Record
-
-Validate the configuration before starting a run:
-
-```bash
-nemo-relay plugins validate nvidia.response_cache
-```
 
 Do not combine this mode with tool caching,
 cache bypass, header allowlists, a Redis backend, or a custom `priority`.
 Invalid combinations and record/replay settings can produce warnings while
 causing every model call to fail.
 
-Check that the validation report marks the plugin as valid. Restart the host
-with this configuration and check its startup diagnostics. Resolve all
-record/replay warnings before running the workload you want to record.
+1. Validate the configuration before starting a run:
+
+   ```bash
+   nemo-relay plugins validate nvidia.response_cache
+   ```
+
+2. Check that the validation report marks the plugin as valid.
+3. Restart the host with this configuration and check its startup diagnostics.
+   Resolve all record/replay warnings before running the workload you want to record.
+4. Run the workload to record its model responses.
 
 ## Replay a Trace
 
-Stop the recording process and confirm that it has exited. Remove the trace's
-`record.lock` only after that process stops. Change `mode` to `replay` and
-restart the host. Run the workload again to play back the recorded responses.
+1. Stop the recording process and confirm that it has exited.
+2. Remove the trace's `record.lock` only after that process stops.
+3. Change `mode` to `replay` and restart the host.
+4. Run the workload again to play back the recorded responses.
 
 </Steps>
 

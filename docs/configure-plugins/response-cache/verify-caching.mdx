@@ -30,41 +30,40 @@ different app configuration does not remove the system settings.
 
 ## Prepare the Files
 
-Create a fresh working directory and install the Python SDK in your active
-virtual environment. These commands work in a Unix shell or PowerShell:
+1. Create a fresh working directory and install the Python SDK in your active
+   virtual environment. These commands work in a Unix shell or PowerShell:
 
-```bash
-mkdir relay-cache-check
-cd relay-cache-check
-python -m pip install "nemo-relay==1.0.0"
-```
+   ```bash
+   mkdir relay-cache-check
+   cd relay-cache-check
+   python -m pip install "nemo-relay==1.0.0"
+   ```
 
-Save the following script as `verify_cache.py`. It checks that the native
-plugin loaded before making calls. Run it with plain `python`, without `-O`,
-so Python runs its assertions.
+2. Save the following script as `verify_cache.py`. It checks that the native
+   plugin loaded before making calls. Run it with plain `python`, without `-O`,
+   so Python runs its assertions.
 
-<Code src="_code/verify_cache.py" language="python" title="verify_cache.py" />
+   <Code src="_code/verify_cache.py" language="python" title="verify_cache.py" />
 
 ## Configure the Cache and Event Log
 
-Edit the installer's entry in your `plugins.toml`. Keep its `manifest` path.
-Replace all settings under that entry's `[plugins.dynamic.config]` table with
-the example below. Remove its old nested tables too, including any backend,
-tool-policy, or `record_replay` tables.
+1. Edit the installer's entry in your `plugins.toml`. Keep its `manifest` path.
+2. Replace all settings under that entry's `[plugins.dynamic.config]` table with
+   the example below. Remove its old nested tables too, including any backend,
+   tool-policy, or `record_replay` tables. Keep all `[plugins.dynamic.config]`
+   tables after the cache entry's `manifest` line and before another
+   `[[plugins.dynamic]]` entry.
+3. Merge the trust and Observability settings into the same file. If Observability
+   is already configured, update that component instead of adding it again.
 
-Keep all `[plugins.dynamic.config]` tables after the cache entry's `manifest`
-line and before another `[[plugins.dynamic]]` entry. Merge the trust and
-Observability settings into the same file. If Observability is already
-configured, update that component instead of adding it again.
-
-<Code src="_code/verification.toml" language="toml" title="Cache and event-log settings" />
+   <Code src="_code/verification.toml" language="toml" title="Cache and event-log settings" />
 
 The example uses an in-memory cache and caches only the `lookup_product` tool.
 The event sink writes
 `logs/events.jsonl` in the current working directory and overwrites it on each
 run. Keep the test in the fresh directory created above.
 
-## Validate and Enable
+## Validate the Plugin Settings
 
 Validate the plugin settings:
 
@@ -72,7 +71,12 @@ Validate the plugin settings:
 nemo-relay plugins validate nvidia.response_cache
 ```
 
-Check that the report marks the plugin as valid. Then enable it:
+Check that the report marks the plugin as valid. Resolve any errors before
+continuing.
+
+## Enable the Plugin
+
+Enable the configured plugin:
 
 ```bash
 nemo-relay plugins enable nvidia.response_cache
@@ -117,40 +121,41 @@ full configuration and trace-data limits.
 
 ### Configure a Fresh Trace
 
-Use a new empty trace directory for each recording. From the same working
-directory, create the directory for this test:
+1. Use a new empty trace directory for each recording. From the same working
+   directory, create the directory for this test:
 
-```bash
-mkdir trace
-```
+   ```bash
+   mkdir trace
+   ```
 
-Replace the entire cache configuration, including its tool settings, with
-these settings. Keep the installer's manifest path, trust policy, and
-Observability component:
+2. Replace the entire cache configuration, including its tool settings, with
+   these settings. Keep the installer's manifest path, trust policy, and
+   Observability component:
 
-```toml
-[plugins.dynamic.config]
-namespace = "plugin-record-replay-verification"
+   ```toml
+   [plugins.dynamic.config]
+   namespace = "plugin-record-replay-verification"
 
-[plugins.dynamic.config.record_replay]
-mode = "record"
-trace_directory = "trace"
-output_directory = "record-output"
-latency_scale = 0.0
-```
+   [plugins.dynamic.config.record_replay]
+   mode = "record"
+   trace_directory = "trace"
+   output_directory = "record-output"
+   latency_scale = 0.0
+   ```
 
 These paths are relative to the current working directory. Do not add a
 custom priority, tool caching, a Redis backend, or cache-bypass settings.
 
 ### Record One Response
 
-Validate the updated plugin settings with
-`nemo-relay plugins validate nvidia.response_cache`. Check the report and
-resolve errors before running the recording:
+1. Validate the updated plugin settings with
+   `nemo-relay plugins validate nvidia.response_cache`. Check the report and
+   resolve errors before continuing.
+2. Run the recording:
 
-```bash
-python verify_cache.py record
-```
+   ```bash
+   python verify_cache.py record
+   ```
 
 The script checks that the provider function runs once. After the host closes,
 it prints:
@@ -163,14 +168,20 @@ Wait for the process to exit before the next step.
 
 ### Replay with the Provider Unavailable
 
-Change `mode` to `"replay"` and `output_directory` to `"replay-output"` in the
-record/replay table. Keep the same trace directory. Remove the completed
-recording's lock file only after the recording process has exited:
+1. Change `mode` to `"replay"` and `output_directory` to `"replay-output"` in the
+   record/replay table. Keep the same trace directory.
+2. Remove the completed recording's lock file only after the recording process
+   has exited:
 
-```bash
-python -c "from pathlib import Path; Path('trace/record.lock').unlink(missing_ok=True)"
-python verify_cache.py replay
-```
+   ```bash
+   python -c "from pathlib import Path; Path('trace/record.lock').unlink(missing_ok=True)"
+   ```
+
+3. Run the replay:
+
+   ```bash
+   python verify_cache.py replay
+   ```
 
 In this phase, the provider function raises an error if called.
 The script checks that it receives the recorded answer without calling that function.
