@@ -7,8 +7,8 @@ hide-nav-links: true
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
 
-Using your most capable model for every request can increase cost and latency.
-[NeMo Switchyard](https://nvidia-nemo.github.io/Switchyard/) chooses a
+Running every agent request on your most capable model can waste budget and add
+latency. [NeMo Switchyard](https://nvidia-nemo.github.io/Switchyard/) chooses a
 model for each request or step, so routine work can use efficient models while
 demanding work uses capable ones.
 
@@ -25,7 +25,7 @@ fixed-model baselines and check that task quality meets your requirements.
 [Use Switchyard with NeMo Relay](https://nvidia-nemo.github.io/Switchyard/integrations/nemo_relay/)
 explains the request flow, available routing algorithms, supported APIs,
 credential handling, and routing telemetry. It is the reference for how the
-integration works. This guide focuses on choosing and evaluating a policy.
+integration works; this guide focuses on choosing and evaluating a policy.
 </Note>
 
 <Tip title="Try the complete example on Brev">
@@ -39,22 +39,20 @@ can access from your local tools, so you can try the example without installing
 the agent stack on your workstation.
 </Tip>
 
-<Steps toc={true}>
-
-## Choose Representative Tasks and Models
+## 1. Choose representative tasks and models
 
 Choose tasks with clear pass/fail checks, including work that needs a capable
 model. Keep task inputs, tools, output limits, and acceptance checks the same
 across these three policies:
 
-| Policy | What It Tells You |
+| Policy | What it tells you |
 | --- | --- |
 | Fixed capable | The task quality, latency, and usage of your capable-model baseline. |
 | Fixed efficient | Whether the efficient model alone meets your requirements. |
 | Routed | Whether model selection preserves task quality with useful changes in latency and usage. |
 
 <CardGroup cols={2}>
-<Card title="Evaluate your deployment" href="/configure-plugins/switchyard/about" icon="fa-solid fa-diagram-project">
+<Card title="Evaluate your deployment" href="/configure-plugins/switchyard" icon="fa-solid fa-diagram-project">
 Use the supported agent, gateway, or application you already operate. Install
 Switchyard in the Relay process that handles its model requests.
 </Card>
@@ -68,12 +66,12 @@ Choose models that support your tools, context, and output requirements.
 Switchyard's [model selection guide](https://nvidia-nemo.github.io/Switchyard/routing_algorithms/model_selection/)
 explains how to select targets and a judge for policies that need one.
 
-## Configure a Routing Policy
+## 2. Configure a routing policy
 
-Use [Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard/about)
-for Relay and plugin version requirements. Follow it to install the plugin,
-configure trust and provider access, validate the settings, and enable the
-plugin in your existing Relay setup.
+Use [Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard)
+as the definitive source for Relay and plugin version requirements. Follow it
+to install the plugin, configure trust and provider access, and enable and
+validate it in your existing Relay setup.
 
 A Switchyard deployment defines provider connections as **clients**, model
 choices as **targets**, and selection policies as **routes**. Configure a fixed
@@ -82,12 +80,12 @@ agent at the candidate's route ID, such as `switchyard/routed`, so Switchyard
 selects the model behind that name.
 
 For an LLM classifier policy, choose the judge, decision threshold, and when to
-classify. Keeping a selection for a session avoids changing models after each
-tool call. Give each independent task a distinct session identity. Refer to
+classify. Keeping a selection for a session avoids changing models at each tool
+continuation; give each independent task a distinct session identity. Refer to
 [classifier routing](https://nvidia-nemo.github.io/Switchyard/routing_algorithms/llm_classifier_routing/)
 for these settings and other policy choices.
 
-## Run Comparable Work Through Each Policy
+## 3. Run comparable work through each policy
 
 Run the same tasks through the capable, efficient, and routed policies. Apply
 your acceptance checks to the resulting work, even when the agent exits
@@ -97,11 +95,11 @@ usage, including failed attempts, retries, and judge calls.
 Repeat the comparison to distinguish consistent behavior from a single good or
 bad run. Keep failed results so you can identify which tasks each policy misses.
 
-## Interpret Task Quality and Routing Together
+## 4. Interpret task quality and routing together
 
 Compare the routed policy with both fixed-model baselines on your workload.
 
-| Signal | How to Interpret It |
+| Signal | How to interpret it |
 | --- | --- |
 | Task acceptance | Similar totals can hide failures on different tasks. Inspect which requirements each policy missed. |
 | Elapsed time | Compare repeated task durations and slow cases, including judge calls, retries, and timeouts. |
@@ -113,7 +111,7 @@ Compare the routed policy with both fixed-model baselines on your workload.
 A capable answer after an invalid judge verdict does not demonstrate successful
 classification. Inspect the recovery evidence alongside the accepted task.
 
-### Add Cost When Prices Are Known
+### Add cost when prices are known
 
 Price input and output usage separately for each answer and judge model, using
 your validated [pricing catalog](/configure-plugins/model-pricing). Keep missing
@@ -127,7 +125,7 @@ Cost per accepted task = workload cost / accepted tasks
 Compare the result with the fixed-capable baseline. Apply your task-quality
 requirement before accepting a cost improvement.
 
-## Refine and Validate the Policy
+## 5. Refine and validate the policy
 
 If routing misses required tasks, inspect the chosen target and judge verdict.
 If task quality holds but latency or usage grows, check judge frequency and
@@ -137,8 +135,6 @@ whether routing adds useful value.
 Change one setting at a time and repeat the comparison. Adopt a policy when it
 meets your task-quality and resource requirements across repeated trials.
 Re-evaluate after changes to models, providers, or the harness.
-
-</Steps>
 
 <CardGroup cols={2}>
 <Card title="Compare and tune" href="https://nvidia-nemo.github.io/Switchyard/tuning/" icon="fa-solid fa-sliders">
@@ -151,7 +147,7 @@ Explore published comparisons, routing configurations, and reproduction instruct
 
 <hr style={{ breakBefore: "page", pageBreakBefore: "always" }} />
 
-## Run the Brev Example
+## Run the Brev example
 
 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
   <Badge intent="success" minimal>Example</Badge>
@@ -165,24 +161,22 @@ uses your choice of Claude Code or Codex with NVIDIA-hosted inference and the
 Switchyard native plugin. Use the same harness for all three policies in a
 comparison. Other supported model-handling processes remain deployment choices.
 
-Codex sends OpenAI Responses requests. Claude Code sends Anthropic Messages.
+Codex sends OpenAI Responses requests; Claude Code sends Anthropic Messages.
 Switchyard translates either format to the configured NVIDIA Chat Completions
 targets. Repeat acceptance when changing a harness, model, or plugin version.
 
-<Steps toc={true}>
-
-### Provision and Connect to a VM
+### 1. Provision and connect to a VM
 
 In the [Brev Console](https://brev.nvidia.com/), create a fresh instance using
 these recommended starting resources. Refer to [Brev provisioning](https://docs.nvidia.com/brev/cli/instance-creation)
-for instance selection. Available CPU types depend on your organization and provider.
+for instance selection; available CPU types depend on your organization and provider.
 
 | Setting | Recommendation |
 | --- | --- |
 | Operating system | Ubuntu 22.04 or 24.04 LTS, x86_64 |
 | CPU and memory | 4 vCPUs and 16 GB RAM |
 | Storage | At least 40 GB |
-| GPU | None. Inference runs on the model provider. |
+| GPU | None; inference runs on the model provider |
 | Access | Administrator account with sudo and outbound HTTPS |
 
 These are starting resources for the example, not Relay sizing requirements.
@@ -214,7 +208,7 @@ brev shell YOUR_INSTANCE
 
 Run the remaining setup in **Bash on the VM host**.
 
-### Install the Runtimes
+### 2. Install the runtimes
 
 Use uv to install Python 3.12 on either Ubuntu image:
 
@@ -251,7 +245,7 @@ node --version
 
 Expect `x86_64`, a glibc version, Python 3.12+, and Node.js 24.13.1.
 
-### Choose a Harness and Install Relay and the Plugin
+### 3. Choose a harness and install Relay and the plugin
 
 Choose **one** harness. For its Relay integration details, refer to
 [Claude Code](/nemo-relay-cli/claude-code) or [Codex](/nemo-relay-cli/codex).
@@ -280,14 +274,14 @@ export RELAY_EXAMPLE_HARNESS=codex
 <Note title="One key for the models">
 Switchyard uses `NVIDIA_API_KEY` to call the efficient model, capable model,
 and routing judge on NVIDIA's inference endpoint. Claude Code or Codex supplies
-the agent interface. The runner connects it to Relay automatically. This example
+the agent interface; the runner connects it to Relay automatically. This example
 requires no ChatGPT or Claude subscription and no OpenAI or Anthropic API key.
 </Note>
 
 <Note title="Example version pins">
 Use Relay `1.0.0` and Switchyard plugin `0.4.1` for this example.
 For current version requirements, refer to
-[Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard/about).
+[Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard).
 </Note>
 
 Install the pinned Relay version and obtain the example files:
@@ -321,14 +315,14 @@ export SWITCHYARD_MANIFEST
 The [Relay plugin installer](/configure-plugins/discoverable-plugins#install-a-github-release-bundle)
 selects and verifies the platform bundle from
 [NeMo Relay Plugins releases](https://github.com/NVIDIA/NeMo-Relay-Plugins/releases).
-Keep it disabled in the installation directory. The runner enables it only in
+Keep it disabled in the installation directory; the runner enables it only in
 each comparison's configuration.
 
 <Warning title="Trust the plugin publisher">
 The runner uses `integrity_only` for this unsigned native bundle. A checksum
 verifies artifact integrity, not independent publisher authenticity. Only load
-a bundle from a publisher you trust. Refer to
-[plugin trust configuration](/configure-plugins/switchyard/configuration#trust-policy) for deployment options.
+a bundle from a publisher you trust; refer to
+[plugin trust configuration](/configure-plugins/switchyard#configure) for deployment options.
 </Warning>
 
 <Note title="The runner manages the example configuration">
@@ -337,15 +331,15 @@ enables and probes the native plugin, and starts/stops its task gateways.
 You supply the plugin manifest, model IDs, and provider credentials.
 </Note>
 
-### Configure Inference and Run One Comparison
+### 4. Configure inference and run one comparison
 
 Choose models from [build.nvidia.com](https://build.nvidia.com/) and use the
 [NVIDIA inference API](https://docs.api.nvidia.com/nim/reference).
-The models below are suggestions. Use any compatible models you prefer.
+**The models below are suggestions; use any compatible models you prefer.**
 The efficient and capable models need tool calling, and the judge needs JSON
 verdict support. This example reuses the efficient model as the judge.
 
-| Role | Example Model |
+| Role | Example model |
 | --- | --- |
 | Efficient target and judge | [NVIDIA Nemotron 3.5 Lightning 30B A3B](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b) |
 | Capable target | [NVIDIA Nemotron 3 Ultra 550B A55B](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) |
@@ -379,27 +373,25 @@ python3.12 summarize.py /tmp/relay-routing
 
 The first check runs incident-ID validation across all three policies. Omit
 `--task ticket-id` to include retry delays and dependency planning. The latter includes cycles, transitive blocking, lexical
-topological order, and a 10,000-node chain. These tasks test more complex planning.
-Check which model the judge selects. Do not assume it chooses the capable model.
+topological order, and a 10,000-node chain. It tests a broader capability boundary;
+observe the judge's actual selection rather than assuming it chooses the capable model.
 
 The full workload runs three tasks across three policies, for nine attempts.
 For a repeated full evaluation, choose a new output directory and use `--repeat 3`
-without a task filter (27 attempts). Policy order rotates between trials.
-The acceptance checker runs outside the agent's working directory. Each policy has
+without a task filter (27 attempts); policy order rotates between trials.
+External acceptance runs outside the agent's working directory. Every arm has
 the selected harness's tools and the same 16,384-token provider completion limit,
-including reasoning. That limit also applies to the judge. Failures remain in
-`results.json`. The overall command returns nonzero if any policy fails.
+including reasoning. That limit also applies to the judge. Failures remain in `results.json`;
+the overall command returns nonzero if any arm fails.
 
-Compare Claude Code and Codex in separate output directories. Their tools and
-prompts differ, so treat their results as separate experiments.
+Compare Claude Code and Codex in separate output directories; their
+tools and prompts differ, so their results are separate experiments.
 
 The Codex path uses its workspace-write sandbox. The Claude Code path allows
 file tools and `python3` test commands for the supplied synthetic tasks. Review
-any Relay hook trust prompts. Keep the run confined to the disposable example.
+any Relay hook trust prompts; keep the run confined to the disposable example.
 
-### Inspect the Evidence
-
-Use these files and event fields to check the results:
+### 5. Inspect the evidence
 
 | Evidence | Inspect |
 | --- | --- |
@@ -409,23 +401,21 @@ Use these files and event fields to check the results:
 | Selection and delivery | `switchyard.routing.decision`: `selected_model`, `served_model`, `fallback_used` |
 | Judge recovery | Decision `evidence.source` and `reason_code` |
 | Provider attempts | `switchyard.routing.llm_call`: `call_role`, model, and outcome |
-| Usage and truncation | `summary.json`: `tokens_by_model` groups answer and routing usage by target model and token type. Missing usage is `null`. Inspect incomplete model calls alongside usage. |
+| Usage and truncation | `summary.json`: `tokens_by_model` groups answer/routing usage by target model and token type; missing usage is `null`. Inspect incomplete model calls alongside usage. |
 
 Judge HTTP success does not establish a valid verdict. Review final JSON and
 recovery reasons alongside the task's acceptance log.
 
 Use the interpretation guidance above to compare task acceptance, served models,
-usage, and elapsed time. A completed comparison can contain failed tasks.
-Keep those results. It does not need to demonstrate savings or favor the routed policy.
+usage, and elapsed time. A completed comparison can contain failed tasks; retain
+those results. It does not need to demonstrate savings or favor the routed policy.
 If setup fails before tasks start, check the plugin probe, model access, and the
 selected runtime versions before repeating in a new output directory.
 
-### Clean Up
+### 6. Clean up
 
 The runner stops each task gateway. Retain the scorecard and logs, then remove
 only your chosen output directories and the directory recorded in
 `SWITCHYARD_INSTALL_ROOT`, which contains this example's plugin installation.
 Leave other users' harness settings and plugin installations in place. Stop or
 delete the Brev VM when done.
-
-</Steps>
