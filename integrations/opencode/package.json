@@ -33,7 +33,13 @@
     "nemo-relay-node": "1.0.0"
   },
   "peerDependencies": {
+    "@opencode/plugin": "^2.4.4",
     "effect": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
