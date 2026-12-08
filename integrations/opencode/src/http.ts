@@ -135,14 +135,24 @@ function block(event: { request: Request }, reason: string): Effect.Effect<void>
   return refuse(event, `Blocked by NeMo Relay policy: ${reason}`);
 }
 
+let warnedOlderHost = false;
+
 /**
- * Stop a request without sending it. An OpenCode host whose `http.request` hook accepts a `response`
- * answers the request with a policy error; older hosts can only fail the request, which OpenCode
- * reports as a session error. OpenCode classifies the error by its type, and without a content-policy
- * type it reports a 403 as an authentication failure.
+ * Stop a request without sending it. OpenCode 2.4.4 and later accept a `response` from an `http.request`
+ * hook, which answers the request with a policy error; earlier versions can only fail the request, which
+ * OpenCode reports as a session error. OpenCode classifies the error by its type, and without a
+ * content-policy type it reports a 403 as an authentication failure.
  */
 export function refuse(event: { request: Request }, text: string): Effect.Effect<void> {
-  if (!('response' in event)) return Effect.die(new Error(text));
+  if (!('response' in event)) {
+    const warn = warnedOlderHost
+      ? Effect.void
+      : Effect.logWarning(
+          'NeMo Relay: this OpenCode version cannot answer a blocked model request, so the request fails instead; OpenCode 2.4.4 or later reports it as a policy refusal',
+        );
+    warnedOlderHost = true;
+    return Effect.andThen(warn, Effect.die(new Error(text)));
+  }
   (event as { response?: Response }).response = Response.json(
     { error: { message: text, type: 'content_policy_violation', code: 'nemo_relay_policy' } },
     { status: 403 },

@@ -7,8 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 `nemo-relay-opencode` is an OpenCode plugin that runs NeMo Relay inside OpenCode. It records each
 session turn as Relay agent, LLM, and tool calls, and applies Relay's request intercepts and
-conditional-execution guardrails to OpenCode's model requests and tool calls. It uses OpenCode's
-existing plugin hooks (OpenCode v2, `@opencode/plugin` 2.2 or later), so OpenCode needs no changes.
+conditional-execution guardrails to OpenCode's model requests and tool calls. It uses OpenCode v2's
+plugin hooks (`@opencode/plugin` 2.2 or later). OpenCode 2.4.4 or later is recommended: earlier versions
+cannot report a blocked model request as a policy refusal, so the plugin fails the request instead.
 
 ## What It Records
 
@@ -50,10 +51,10 @@ configuration, as for any Relay host.
   can block it; a blocked request is never sent. LLM request intercepts then run and can rewrite its
   body, or its outbound WebSocket frame, for example to mask secrets. How OpenCode reports a block
   depends on the transport:
-  - Over HTTP, where OpenCode's `http.request` hook accepts a `response`, the plugin answers with an
-    HTTP 403 content-policy error, which OpenCode reports as a content-policy refusal. Older OpenCode
-    versions offer no way to answer a request, so the plugin fails it instead, which OpenCode reports
-    as a session error.
+  - Over HTTP, on OpenCode 2.4.4 and later, the plugin answers with an HTTP 403 content-policy error,
+    which OpenCode reports as a content-policy refusal. Earlier versions offer no way to answer a
+    request, so the plugin fails it instead, which OpenCode reports as a session error, and logs a
+    warning the first time.
   - Over WebSocket, OpenCode's hooks cannot answer a request either, so OpenCode reports a generic
     stream failure. Set `"transport": "http"` on providers whose blocked requests should end with the
     policy reason.
