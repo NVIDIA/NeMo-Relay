@@ -36,24 +36,11 @@ entries in `plugins.toml`.
 
 ## First Party Plugins
 
-First-party plugins are published separately by NVIDIA. Install and manage them
-with the Relay CLI for a user account or a system-wide deployment. Use
-`nemo-relay plugins install --no-enable` with the exact GitHub release source.
-Configure the plugin and trust policy. Then run
-`nemo-relay plugins enable <plugin-id>` and restart the host. Choose a guide
-for the plugin you want to install:
-
-- [NeMo Guardrails](/configure-plugins/nemo-guardrails/about) checks
-  tool calls against rules on a NeMo Guardrails hooks server.
-- [NeMo Switchyard](/configure-plugins/switchyard/about) routes model requests across
-  models and providers. The guide covers installation, configuration, a routed
-  request, and removal.
-- [Response Cache](/configure-plugins/response-cache/about) reuses model
-  responses and eligible tool results, with in-memory or Redis storage and an
-  optional record/replay mode.
-
-For installation, removal, user and system scopes, and trust settings, refer to
-[Manage Plugins](/configure-plugins/discoverable-plugins).
+First-party plugins are published separately by NVIDIA. Use NeMo Guardrails
+for tool checks, NeMo Switchyard for model routing, and Response Cache to
+reuse model responses and eligible tool results. Refer to
+[About First-Party Plugins](/configure-plugins/first-party-plugins) to choose
+a plugin and find its setup, configuration, and verification guides.
 
 Use [Build Plugins](/build-plugins/about) only when you are authoring the
 plugin itself. It covers generic plugin components, manifests, native ABI

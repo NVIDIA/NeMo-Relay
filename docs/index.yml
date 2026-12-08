@@ -270,6 +270,9 @@ navigation:
         skip-slug: true
         collapsed: open-by-default
         contents:
+          - page: "About First-Party Plugins"
+            path: ./configure-plugins/first-party-plugins.mdx
+            slug: first-party-plugins
           - folder: ./configure-plugins/nemo-guardrails
             title: "NeMo Guardrails"
             title-source: frontmatter
