@@ -21,17 +21,8 @@ import yaml
 
 VERSION_RE = re.compile(r"^(?P<base>[0-9]+\.[0-9]+\.[0-9]+)(?:-(?P<label>alpha|beta|rc)\.(?P<number>[0-9]+))?$")
 SNAPSHOT_RE = re.compile(r"^v([0-9]+)\.([0-9]+)\.([0-9]+)$")
-MAX_RELEASE_VERSIONS = 5
-RETIRED_VERSIONS_FILE = "retired-versions.yml"
-RETIRED_VERSION_DESTINATION = "/nemo/relay/dev/about-nemo-relay/retired-versions"
-# Old high-traffic pages whose route matches their source path in newer patches.
-# Prefer a stable patch in the same release line when that page still exists.
-RETIRED_PATCH_PAGES = {
-    "v0.11.0": (
-        "configure-plugins/observability/opentelemetry",
-        "reference/api/rust-library-reference/nemo-relay-worker/struct-runtimediagnostic",
-    )
-}
+MAX_RELEASE_LINES = 5
+MAX_STABLE_PATCHES_PER_LINE = 3
 COPY_EXCLUDES = {
     ".DS_Store",
     "__pycache__",
@@ -152,77 +143,12 @@ def write_docs_yml(source_docs_yml: Path, target_docs_yml: Path) -> None:
     write_yaml(target_docs_yml, docs_yml)
 
 
-def read_retired_versions(fern: Path) -> set[str]:
-    path = fern / RETIRED_VERSIONS_FILE
-    versions = read_yaml(path) if path.is_file() else []
-    if not isinstance(versions, list) or any(
-        not isinstance(slug, str) or not SNAPSHOT_RE.fullmatch(slug) for slug in versions
-    ):
-        raise ValueError(f"{path} must list version slugs such as v0.11.0")
-    return set(versions)
-
-
-def retired_version_rules(slug: str) -> dict[str, str]:
-    root = f"/nemo/relay/{slug}"
-    archive = RETIRED_VERSION_DESTINATION
-    return {
-        root: archive,
-        f"{root}.md": f"{archive}.md",
-        f"{root}/:slug(.*[.]md)": f"{archive}.md",
-        f"{root}/:slug*": archive,
-    }
-
-
-def update_retired_version_redirects(
-    target_fern: Path,
-    docs_yml: dict[str, Any],
-    retired: set[str],
-    retained: list[str],
-    stable_by_line: dict[str, str],
-) -> None:
-    history_path = target_fern / RETIRED_VERSIONS_FILE
-    history = read_retired_versions(target_fern)
-    prior_rules = {source for slug in history for source in retired_version_rules(slug)}
-    prior_rules.update(
-        f"/nemo/relay/{slug}/{route}{suffix}"
-        for slug in history
-        for route in RETIRED_PATCH_PAGES.get(slug, ())
-        for suffix in ("", ".md")
-    )
-    history.update(retired)
-    if not history:
-        return
-
-    redirects = [
-        rule
-        for rule in docs_yml.get("redirects", [])
-        if rule["source"] not in prior_rules or rule.get("permanent") is not False
-    ]
-    explicit_sources = {rule["source"] for rule in redirects}
-    for slug in sorted(history.difference(retained)):
-        replacements = {}
-        stable_patch = stable_by_line.get(slug.rsplit(".", 1)[0])
-        if stable_patch:
-            for route in RETIRED_PATCH_PAGES.get(slug, ()):
-                if (target_fern / f"pages-{stable_patch}" / f"{route}.mdx").is_file():
-                    for suffix in ("", ".md"):
-                        replacements[f"/nemo/relay/{slug}/{route}{suffix}"] = (
-                            f"/nemo/relay/{stable_patch}/{route}{suffix}"
-                        )
-        replacements.update(retired_version_rules(slug))
-        for source, destination in replacements.items():
-            if source not in explicit_sources:
-                redirects.append({"source": source, "destination": destination, "permanent": False})
-    docs_yml["redirects"] = redirects
-    write_yaml(history_path, sorted(history))
-
-
 def prune_release_versions(target_fern: Path) -> None:
-    """Keep the highest patch per major/minor and the five newest snapshots.
+    """Keep up to three stable patches in each of the five newest release lines.
 
-    Beta and RC tags already share a snapshot path with their base version.
-    The dev entry and newest stable snapshot are independent of the release
-    limit so a prerelease cannot displace the target of latest.
+    Keep a line's newest prerelease if it is newer than any stable patch in that
+    line. Beta and RC tags share their base version's snapshot path. Retain the
+    newest stable snapshot independently so latest always has a target.
     """
     docs_path = target_fern / "docs.yml"
     docs_yml = read_yaml(docs_path)
@@ -236,13 +162,21 @@ def prune_release_versions(target_fern: Path) -> None:
             releases[slug] = (tuple(int(part) for part in match.groups()), entry)
 
     retained = []
-    seen_minor_versions = set()
+    stable_counts: dict[tuple[int, ...], int] = {}
     sorted_slugs = sorted(releases, key=lambda slug: releases[slug][0], reverse=True)
     for slug in sorted_slugs:
-        minor_version = releases[slug][0][:2]
-        if minor_version not in seen_minor_versions and len(retained) < MAX_RELEASE_VERSIONS:
+        version, entry = releases[slug]
+        release_line = version[:2]
+        is_stable = entry.get("availability") == "stable"
+        if release_line not in stable_counts:
+            if len(stable_counts) >= MAX_RELEASE_LINES:
+                continue
+            stable_counts[release_line] = 0
+            if not is_stable:
+                retained.append(slug)
+        if is_stable and stable_counts[release_line] < MAX_STABLE_PATCHES_PER_LINE:
             retained.append(slug)
-            seen_minor_versions.add(minor_version)
+            stable_counts[release_line] += 1
 
     stable_slug = next((slug for slug in sorted_slugs if releases[slug][1].get("availability") == "stable"), None)
     if stable_slug and stable_slug not in retained:
@@ -282,12 +216,6 @@ def prune_release_versions(target_fern: Path) -> None:
         and not str(entry.get("display-name", "")).startswith("Latest (")
     ]
     product["versions"] = [*latest_entries, *other_entries, *(releases[slug][1] for slug in retained)]
-    stable_by_line = {
-        slug.rsplit(".", 1)[0]: slug for slug in reversed(retained) if releases[slug][1].get("availability") == "stable"
-    }
-    update_retired_version_redirects(
-        target_fern, docs_yml, set(releases).difference(retained), retained, stable_by_line
-    )
     write_yaml(docs_path, docs_yml)
 
 
@@ -319,9 +247,6 @@ def sync_dev(source_root: Path, target_root: Path) -> None:
             copy_path(source, target_fern / item)
 
     write_docs_yml(source_fern / "docs.yml", target_fern / "docs.yml")
-    seeded_versions = read_retired_versions(source_fern)
-    if seeded_versions:
-        write_yaml(target_fern / RETIRED_VERSIONS_FILE, sorted(seeded_versions | read_retired_versions(target_fern)))
     prune_release_versions(target_fern)
 
 

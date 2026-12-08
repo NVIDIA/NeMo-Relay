@@ -67,11 +67,16 @@ Beta and release-candidate tags use `availability: beta`, replace the same base
 version snapshot, and do not update the default `Latest` version. Alpha tags and
 tags with a leading `v` are not published.
 
-Retention keeps the highest patch snapshot for each of the five newest minor
-versions. The newest stable snapshot is also preserved when a prerelease would
-otherwise displace it, so `Latest` continues to point to that stable release.
-This can temporarily retain six release snapshots until a newer stable release
-is published.
+Relay's publishing script keeps up to three stable patch snapshots for each of
+the five newest major/minor release lines. Keeping recent patch paths available
+preserves incoming links without redirecting readers to a different patch.
+Each line also keeps its newest prerelease when it is newer than the newest
+stable patch in that line. The newest stable snapshot remains available as the
+target of `Latest`, even when newer prerelease lines fill the retention window.
+
+For an already-pruned tag that still falls within this window, run the
+[Fern Docs workflow](https://github.com/NVIDIA/NeMo-Relay/actions/workflows/fern-docs.yml)
+from `main` with the raw tag, such as `0.11.2`, to restore its snapshot.
 
 ## Local Validation
 

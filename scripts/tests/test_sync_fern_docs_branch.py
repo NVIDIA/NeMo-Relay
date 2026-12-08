@@ -7,9 +7,6 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
-
-from scripts.docs import check_fern_legacy_urls
 
 SPEC = importlib.util.spec_from_file_location(
     "sync_fern_docs_branch", Path(__file__).resolve().parents[1] / "docs" / "sync_fern_docs_branch.py"
@@ -52,17 +49,18 @@ class DocsRetentionTests(unittest.TestCase):
             self.assertTrue((fern / entry["path"]).is_file())
         self.assertTrue((fern / "pages-dev" / "guide.mdx").is_file())
 
-    def test_replaces_patches_and_keeps_five_numeric_versions(self) -> None:
-        self.publish("0.6.9", "0.7.4", "0.8.4", "0.9.3", "0.10.3", "0.10.4")
-        self.assert_layout(["v0.10.4", "v0.9.3", "v0.8.4", "v0.7.4", "v0.6.9"], "v0.10.4")
-        self.publish("0.11.0")
-        self.assert_layout(["v0.11.0", "v0.10.4", "v0.9.3", "v0.8.4", "v0.7.4"], "v0.11.0")
-        self.publish("0.12.0")
-        self.assert_layout(["v0.12.0", "v0.11.0", "v0.10.4", "v0.9.3", "v0.8.4"], "v0.12.0")
+    def test_keeps_three_stable_patches_in_each_of_five_release_lines(self) -> None:
+        self.publish("0.6.9", "0.7.4", "0.8.4", "0.9.3", "0.10.1", "0.10.2", "0.10.3", "0.10.4")
+        self.assert_layout(["v0.10.4", "v0.10.3", "v0.10.2", "v0.9.3", "v0.8.4", "v0.7.4", "v0.6.9"], "v0.10.4")
+        self.publish("0.11.1", "0.11.2", "0.11.3")
+        expected = ["v0.11.3", "v0.11.2", "v0.11.1", "v0.10.4", "v0.10.3", "v0.10.2", "v0.9.3", "v0.8.4", "v0.7.4"]
+        self.assert_layout(expected, "v0.11.3")
+        SYNC.sync_dev(self.source, self.target)
+        self.assert_layout(expected, "v0.11.3")
 
-    def test_republishing_old_tags_does_not_restore_pruned_docs_or_move_latest(self) -> None:
-        self.publish("1.0.0", "0.10.4", "0.10.3", "0.9.0", "0.8.0", "0.7.0", "0.6.0", "1.0.0")
-        self.assert_layout(["v1.0.0", "v0.10.4", "v0.9.0", "v0.8.0", "v0.7.0"], "v1.0.0")
+    def test_republishing_an_eligible_patch_restores_it_without_moving_latest(self) -> None:
+        self.publish("1.0.0", "0.11.3", "0.10.4", "0.9.0", "0.8.0", "0.7.0", "0.11.2")
+        self.assert_layout(["v1.0.0", "v0.11.3", "v0.11.2", "v0.10.4", "v0.9.0", "v0.8.0"], "v1.0.0")
 
     def test_prereleases_share_base_snapshot_and_preserve_stable_latest(self) -> None:
         self.publish("0.10.4", "0.11.0-beta.1", "0.11.0-rc.1")
@@ -82,7 +80,7 @@ class DocsRetentionTests(unittest.TestCase):
                 SYNC.sync_dev(self.source, self.target)
                 self.assert_layout(expected, "v0.11.0")
         self.publish("0.11.1")
-        self.assert_layout(["v0.11.1", "v0.10.0", "v0.9.0", "v0.8.0", "v0.7.0"], "v0.11.1")
+        self.assert_layout(["v0.11.1", "v0.11.0", "v0.10.0", "v0.9.0", "v0.8.0", "v0.7.0"], "v0.11.1")
 
     def test_patch_prerelease_preserves_only_stable_snapshot(self) -> None:
         self.publish("0.10.0", "0.10.1-rc.1")
@@ -91,83 +89,6 @@ class DocsRetentionTests(unittest.TestCase):
     def test_prerelease_only_layout_has_no_dangling_latest(self) -> None:
         self.publish("0.10.0-beta.1", "0.10.1-rc.1")
         self.assert_layout(["v0.10.1"], None)
-
-    def test_retired_versions_keep_redirects_after_later_publishes(self) -> None:
-        archive = "/nemo/relay/dev/about-nemo-relay/retired-versions"
-        archive_page = self.source / "docs/about-nemo-relay/retired-versions.mdx"
-        archive_page.parent.mkdir()
-        archive_page.write_text("# Retired documentation versions\n")
-        SYNC.write_yaml(
-            self.source / "docs/index.yml",
-            {"navigation": [{"folder": "./about-nemo-relay", "slug": "about-nemo-relay"}]},
-        )
-        SYNC.write_yaml(self.source / "fern/retired-versions.yml", ["v0.7.3"])
-        SYNC.sync_dev(self.source, self.target)
-        self.publish("0.11.0", "0.11.1")
-        SYNC.sync_dev(self.source, self.target)
-        self.publish("0.11.2")
-        config = SYNC.read_yaml(self.target / "fern/docs.yml")
-        redirects = {rule["source"]: rule["destination"] for rule in config.get("redirects", [])}
-        for version in ("v0.7.3", "v0.11.0", "v0.11.1"):
-            with self.subTest(version=version):
-                root = f"/nemo/relay/{version}"
-                self.assertEqual(redirects.get(root), archive)
-                self.assertEqual(redirects.get(f"{root}.md"), f"{archive}.md")
-                self.assertEqual(redirects.get(f"{root}/:slug(.*[.]md)"), f"{archive}.md")
-                self.assertEqual(redirects.get(f"{root}/:slug*"), archive)
-                ordered_sources = list(redirects)
-                self.assertLess(
-                    ordered_sources.index(f"{root}/:slug(.*[.]md)"), ordered_sources.index(f"{root}/:slug*")
-                )
-        self.assertFalse(any(path.startswith("/nemo/relay/v0.11.2") for path in redirects))
-        self.assertTrue((self.target / "fern/pages-dev/about-nemo-relay/retired-versions.mdx").is_file())
-
-    def test_retired_fallback_does_not_shadow_a_live_version(self) -> None:
-        SYNC.write_yaml(self.source / "fern/retired-versions.yml", ["v0.7.3"])
-        SYNC.sync_dev(self.source, self.target)
-        self.publish("0.7.3")
-        config = SYNC.read_yaml(self.target / "fern/docs.yml")
-        self.assertFalse(any(rule["source"].startswith("/nemo/relay/v0.7.3") for rule in config["redirects"]))
-        self.assert_layout(["v0.7.3"], "v0.7.3")
-
-    def test_retired_patch_uses_same_release_line_only_for_existing_pages(self) -> None:
-        fern = self.target / "fern"
-        rust = "reference/api/rust-library-reference/nemo-relay-worker/struct-runtimediagnostic"
-        page = self.source / "docs" / f"{rust}.mdx"
-        page.parent.mkdir(parents=True)
-        page.write_text("# Runtime Diagnostic\n")
-        self.publish("0.11.0", "0.11.3")
-
-        def redirects():
-            config = SYNC.read_yaml(fern / "docs.yml")
-            return {rule["source"]: rule["destination"] for rule in config["redirects"]}
-
-        old = f"/nemo/relay/v0.11.0/{rust}"
-        self.assertEqual(redirects().get(old), f"/nemo/relay/v0.11.3/{rust}")
-        self.assertEqual(redirects().get(f"{old}.md"), f"/nemo/relay/v0.11.3/{rust}.md")
-        SYNC.sync_dev(self.source, self.target)
-        self.assertEqual(redirects().get(old), f"/nemo/relay/v0.11.3/{rust}")
-        page.unlink()
-        self.publish("0.11.4", "0.12.0")
-        self.assertNotIn(old, redirects())
-        self.assertNotIn(f"{old}.md", redirects())
-        self.assertIn("/nemo/relay/v0.11.0/:slug*", redirects())
-
-    def test_moved_pages_have_html_and_markdown_redirects(self) -> None:
-        config = SYNC.read_yaml(Path(__file__).resolve().parents[2] / "fern/docs.yml")
-        redirects = {rule["source"]: rule["destination"] for rule in config["redirects"]}
-        old_switchyard = "/nemo/relay/configure-plugins/switchyard/about"
-        rust = "/nemo/relay/dev/reference/api/rust-library-reference"
-        old_protocol = f"{rust}/nemo-relay-worker-proto/v1"
-        old_item = f"{old_protocol}/struct-llmsanitizerequestcontext"
-        for old, new in (
-            (old_switchyard, "/nemo/relay/dev/configure-plugins/switchyard"),
-            (old_item, f"{rust}/nemo-relay-worker/struct-llmsanitizerequestcontext"),
-        ):
-            with self.subTest(old=old):
-                self.assertEqual(redirects.get(old), new)
-                self.assertEqual(redirects.get(f"{old}.md"), f"{new}.md")
-        self.assertLess(list(redirects).index(old_item), list(redirects).index(f"{old_protocol}/:slug*"))
 
     def test_agent_index_updates_without_replacing_release_snapshots(self) -> None:
         """Publish agent assets alongside the shared config, independently of snapshots."""
@@ -193,18 +114,7 @@ class DocsRetentionTests(unittest.TestCase):
         # Define targets independently of redirects so destination typos fail.
         routes = [
             "guide",
-            "about-nemo-relay/retired-versions",
             "configure-plugins/switchyard",
-            "configure-plugins/observability/opentelemetry",
-            "reference/api/rust-library-reference/nemo-relay-worker/struct-runtimediagnostic",
-            "reference/api/rust-library-reference/nemo-relay-worker/struct-llmsanitizerequestcontext",
-            "reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-popscoperequest",
-            "reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-createscopestackresponse",
-            "reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationrequest",
-            "reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getruntimediagnosticsrequest",
-            "reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerrequest",
-            "reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1",
-            "reference/api/rust-library-reference/nemo-relay-worker-proto",
             "nemo-relay-cli/about",
             "about-nemo-relay/migration-guides",
             "about-nemo-relay/support-matrix",
@@ -270,19 +180,19 @@ class DocsRetentionTests(unittest.TestCase):
         )
         SYNC.write_yaml(self.source / "fern" / "docs.yml", config)
         SYNC.sync_dev(self.source, self.target)
-        self.publish("0.5.0", "0.6.0", "0.7.3", "0.8.0", "0.9.0", "0.10.0", "0.11.0", "0.11.3", "0.12.0")
+        self.publish("0.5.0", "0.6.0", "0.7.3", "0.8.0", "0.9.0", "0.10.0", "0.11.0", "0.12.0")
         for sync_dev in (False, True):
             if sync_dev:
                 SYNC.sync_dev(self.source, self.target)
-            self.assert_layout(["v0.12.0", "v0.11.3", "v0.10.0", "v0.9.0", "v0.8.0"], "v0.12.0")
+            self.assert_layout(["v0.12.0", "v0.11.0", "v0.10.0", "v0.9.0", "v0.8.0"], "v0.12.0")
             docs = SYNC.read_yaml(self.target / "fern" / "docs.yml")
-            self.assertEqual(docs["redirects"][: len(config["redirects"])], config["redirects"])
+            self.assertEqual(docs["redirects"], config["redirects"])
             entries = {entry["slug"]: entry for entry in docs["products"][0]["versions"]}
             self.assert_redirect_destinations(docs, entries, sync_dev)
 
     def assert_redirect_destinations(self, docs, entries, sync_dev):
         for redirect in docs["redirects"]:
-            destination = redirect["destination"].removeprefix("/nemo/relay/").removesuffix(".md")
+            destination = redirect["destination"].removeprefix("/nemo/relay/")
             version, _, route = destination.partition("/")
             if SYNC.SNAPSHOT_RE.fullmatch(version) or version in {"dev", "latest"}:
                 with self.subTest(sync_dev=sync_dev, source=redirect["source"]):
@@ -323,27 +233,10 @@ class DocsRetentionTests(unittest.TestCase):
         SYNC.write_yaml(fern / "versions" / "v0.2.0.yml", {"navigation": []})
         SYNC.write_yaml(fern / "docs.yml", docs)
         SYNC.sync_dev(self.source, self.target)
-        self.assert_layout(["v0.11.0", "v0.10.4", "v0.9.0", "v0.8.0", "v0.7.0"], "v0.11.0")
+        self.assert_layout(["v0.11.0", "v0.10.4", "v0.10.3", "v0.9.0", "v0.8.0", "v0.7.0"], "v0.11.0")
         before = (fern / "docs.yml").read_bytes()
         SYNC.sync_dev(self.source, self.target)
         self.assertEqual((fern / "docs.yml").read_bytes(), before)
-
-
-class LegacyPreviewTests(unittest.TestCase):
-    def test_preview_check_rejects_a_markdown_soft_404(self) -> None:
-        site = "https://preview.example/nemo/relay"
-        with (
-            patch.object(check_fern_legacy_urls, "LEGACY_URLS", (("old", "new"),)),
-            patch.object(check_fern_legacy_urls, "urlopen") as urlopen,
-        ):
-            response = urlopen.return_value.__enter__.return_value
-            response.status = 200
-            response.geturl.side_effect = [f"{site}/new", f"{site}/new.md"]
-            response.read.return_value = b"# Page Not Found\n\nThis page does not exist."
-            self.assertEqual(
-                check_fern_legacy_urls.check_legacy_urls(site),
-                [f"{site}/old.md: {site}/new.md did not return a Markdown documentation page"],
-            )
 
 
 if __name__ == "__main__":

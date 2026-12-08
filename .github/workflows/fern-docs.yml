@@ -187,17 +187,8 @@ jobs:
           published_url="$(printf '%s\n' "$OUTPUT" | sed -n 's/^.*Published docs to //p' | tail -n 1)"
           url="${published_url%%[[:space:]]*}"
           if [[ -n "$url" ]]; then
-            printf 'site=%s\n' "${url%/}" >> "$GITHUB_OUTPUT"
             printf 'url=%s/dev\n' "${url%/}" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Check legacy HTML and Markdown redirects on preview
-        working-directory: source-checkout
-        env:
-          FERN_PREVIEW_SITE: ${{ steps.preview.outputs.site }}
-        run: |
-          test -n "$FERN_PREVIEW_SITE"
-          uv run --no-sync python scripts/docs/check_fern_legacy_urls.py "$FERN_PREVIEW_SITE"
 
       - name: Comment preview URL on PR
         if: ${{ steps.preview.outputs.url != '' }}

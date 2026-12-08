@@ -29,50 +29,11 @@ announcement:
   message: "🔔 NVIDIA NeMo Relay is <strong>beta software</strong>. APIs and behavior may change with each release."
 
 redirects:
-# Legacy crawler URLs. Keep exact equivalents before the protocol and
-# retired-version fallbacks, and preserve Markdown on the explicit aliases.
+# Moved Switchyard guide. Fern also redirects the Markdown twin.
 - source: /nemo/relay/configure-plugins/switchyard/about
+  destination: /nemo/relay/configure-plugins/switchyard
+- source: /nemo/relay/dev/configure-plugins/switchyard/about
   destination: /nemo/relay/dev/configure-plugins/switchyard
-- source: /nemo/relay/configure-plugins/switchyard/about.md
-  destination: /nemo/relay/dev/configure-plugins/switchyard.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-llmsanitizerequestcontext
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker/struct-llmsanitizerequestcontext
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-llmsanitizerequestcontext.md
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker/struct-llmsanitizerequestcontext.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-popscoperequest
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-popscoperequest
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-popscoperequest.md
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-popscoperequest.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-createscopestackresponse
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-createscopestackresponse
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-createscopestackresponse.md
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-createscopestackresponse.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-cancelinvocationrequest
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationrequest
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-cancelinvocationrequest.md
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationrequest.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-getruntimediagnosticsrequest
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getruntimediagnosticsrequest
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-getruntimediagnosticsrequest.md
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getruntimediagnosticsrequest.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-registerrequest
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerrequest
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/struct-registerrequest.md
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerrequest.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1.md
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-decode-json-value
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/fn-decode-json-value.md
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto.md
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/:slug(.*[.]md)
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1.md
-  permanent: false
-- source: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/v1/:slug*
-  destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1
-  permanent: false
 
 # Concept relocations
 - source: /nemo/relay/about-nemo-relay/concepts/framework-integrations
