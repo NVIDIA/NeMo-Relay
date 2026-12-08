@@ -2368,6 +2368,45 @@ pub async fn llm_request_intercepts(
         .map(|(outcome, _)| outcome)
 }
 
+/// Invoke one named global request intercept with an optional host-decoded request.
+///
+/// The caller owns codec selection, encoding, and provider execution. When an
+/// annotation is supplied, it is the only way for the intercept to edit the body.
+///
+/// # Errors
+/// Returns an error when the registration is unavailable or the intercept fails.
+#[doc(hidden)]
+pub async fn invoke_llm_request_intercept(
+    effective_name: &str,
+    name: &str,
+    mut request: LlmRequest,
+    annotated: Option<AnnotatedLlmRequest>,
+) -> Result<LlmRequestInterceptOutcome> {
+    request.enforce_json_depth()?;
+    ensure_runtime_owner()?;
+    let entry = {
+        let context = global_context();
+        let snapshot = context
+            .read()
+            .map_err(|error| FlowError::Internal(error.to_string()))?
+            .registry_snapshot(&[RuntimeRegistrationKind::LlmRequestIntercept]);
+        snapshot
+            .llm_request_intercept_entries(&[])
+            .into_iter()
+            .find(|entry| entry.name == effective_name)
+            .ok_or_else(|| FlowError::NotFound(effective_name.to_owned()))?
+    };
+    let codec_active = annotated.is_some();
+    NemoRelayContextState::llm_request_intercepts_snapshot_chain(
+        name,
+        request,
+        annotated,
+        &[entry],
+        codec_active,
+    )
+    .await
+}
+
 /// Run request intercepts and keep the source content only if needed.
 ///
 /// Keep a copy only if the callback list for this call has request intercepts.

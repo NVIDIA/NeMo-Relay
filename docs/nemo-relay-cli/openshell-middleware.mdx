@@ -1,0 +1,106 @@
+---
+title: "Run Relay Checks in OpenShell"
+description: "Apply a Relay LLM request intercept to model requests from an OpenShell sandbox."
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Use the Relay middleware service to check an outgoing model request before
+OpenShell adds provider credentials. You can apply a check even when the agent
+has no Relay-managed LLM calls. OpenShell applies the body result and forwards
+the request.
+
+## Requirements
+
+- An OpenShell build with the [supervisor HTTP request hook](https://docs.nvidia.com/openshell/v0.1.11/extensibility/supervisor-middleware/operations).
+  The setup was verified with OpenShell v0.1.11.
+- A Relay CLI that includes `nemo-relay openshell-middleware`.
+- A Relay plugin with an LLM request intercept. Use a [native plugin](/build-plugins/native/control-requests)
+  or a [gRPC worker plugin](/build-plugins/workers/middleware-and-continuations).
+
+The Relay listener uses plaintext gRPC and accepts only loopback addresses.
+Use this setup for local development where both the OpenShell gateway and the
+sandbox supervisor can reach the same loopback listener.
+
+## Start the Relay Service
+
+Add and enable your plugin using the Relay CLI. Replace the example path and
+plugin ID with those for your plugin. Configure the check's settings in
+[Relay's plugin configuration](/configure-plugins/plugin-configuration-files).
+[Manage Discoverable Plugins](/configure-plugins/discoverable-plugins) covers
+plugin installation and trust.
+
+```bash
+nemo-relay plugins add ./customer-policy/relay-plugin.toml
+nemo-relay plugins enable example.customer_policy
+```
+
+Start the service with the intercept's registration name. The name must be
+unique among enabled plugins. This example assumes the plugin registers
+`redact-customer-id`.
+
+```bash
+nemo-relay openshell-middleware --check redact-customer-id --bind 127.0.0.1:50051
+```
+
+By default, the intercept receives the original provider JSON and the decoded
+request. Edit the decoded request and return it with the original request. If
+your intercept edits the provider JSON directly, start the service with
+`--raw-json`. The service accepts body edits and preserves the original bytes
+when the check makes no change.
+
+## Connect OpenShell
+
+Add this registration to the OpenShell gateway configuration. Start the Relay
+service before starting or restarting the gateway so OpenShell can discover the
+service. The payload limit is in bytes and cannot exceed 16 KiB for this service.
+
+```toml
+[[openshell.supervisor.middleware]]
+name = "relay-model-check"
+grpc_endpoint = "http://127.0.0.1:50051"
+allow_insecure_transport = true
+max_payload_bytes = 16384
+```
+
+Add the following attachment to your sandbox policy. Replace the example host
+with an endpoint your existing network policy allows the agent to reach.
+The attachment selects the registered service. The check's settings stay in
+Relay's plugin configuration.
+
+```yaml
+network_middlewares:
+  model-requests:
+    middleware: relay-model-check
+    endpoints:
+      include: [api.openai.com]
+```
+
+Apply the policy and send a request to a supported route. Verify the expected
+body at a test endpoint or check the OpenShell audit record for the middleware
+decision. A request the service cannot inspect, or a check that fails, is
+blocked before forwarding. Use the [OpenShell middleware configuration guide](https://docs.nvidia.com/openshell/v0.1.11/extensibility/supervisor-middleware/configure)
+to review policy and audit behavior.
+
+## Supported Request Routes
+
+The service selects the codec from the HTTP route and inspects bounded,
+unencoded JSON POST bodies.
+
+| Provider API | Route |
+| --- | --- |
+| OpenAI Chat Completions | `/v1/chat/completions` |
+| OpenAI Responses | `/v1/responses` |
+| Anthropic Messages | `/v1/messages` |
+| Google Gemini | `/v1beta/models/{model}:generateContent` and `/v1beta/models/{model}:streamGenerateContent`. Both routes also accept the `/v1/models/` prefix. |
+| Oracle OCI Generative AI Chat | `/20231130/actions/chat` |
+
+Use attachments on hosts where you want unsupported routes, methods, and
+payloads to fail closed. On the Gemini streaming route, the service checks the
+outgoing request body.
+
+## Disable the Check
+
+Remove the middleware attachment from the sandbox policy and apply the updated
+policy. To retire the service, remove its gateway registration and restart the
+gateway before stopping the Relay process.
