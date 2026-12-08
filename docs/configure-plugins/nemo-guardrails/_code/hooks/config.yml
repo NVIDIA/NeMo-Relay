@@ -19,6 +19,9 @@ rails:
       tool_call:
         search:
           patterns:
-            - '^\{"query": ""\}$'
-            - '^\{"query": [^"]'
-            - '^\{\}$'
+            - >-
+              ^\{"query": ""\}$
+            - >-
+              ^\{"query": [^"]
+            - >-
+              ^\{\}$
