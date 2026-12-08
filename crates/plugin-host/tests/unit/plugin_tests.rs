@@ -2347,12 +2347,8 @@ fn test_unknown_components_match_activation_for_every_policy() {
                                 .message
                                 .contains("migration-guides#remove-built-in")
                         );
-                        assert!(diagnostic.message.contains("nemo-guardrails-plugin-0.1.0"));
-                        assert!(
-                            diagnostic
-                                .message
-                                .contains("cannot replace it on Relay 1.0")
-                        );
+                        assert!(diagnostic.message.contains("NeMo Guardrails plugin 0.1.1"));
+                        assert!(diagnostic.message.contains("Guardrails hooks server"));
                     }
                     assert!(matches!(result, Err(PluginError::InvalidConfig(message))
                         if message.contains(&diagnostic.message)));

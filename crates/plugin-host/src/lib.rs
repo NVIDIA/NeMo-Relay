@@ -1257,8 +1257,8 @@ fn unregistered_component_message(kind: &str) -> String {
     if kind == "nemo_guardrails" {
         return "the built-in 'nemo_guardrails' component was removed in 1.0; remove or disable \
                 this component in plugins.toml and application plugin configuration. \
-                The external nemo-guardrails-plugin-0.1.0 supports Relay versions below 1.0 \
-                and cannot replace it on Relay 1.0. See \
+                Use the external NeMo Guardrails plugin 0.1.1 to check Relay-managed tool calls \
+                against a Guardrails hooks server. See \
                 https://docs.nvidia.com/nemo/relay/reference/migration-guides#remove-built-in-nemo-guardrails-configuration"
             .to_string();
     }

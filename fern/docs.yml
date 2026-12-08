@@ -89,6 +89,10 @@ redirects:
   destination: /nemo/relay/dev/reference/api/rust-library-reference/nemo-relay/plugins/model-pricing/:slug*
 
 # Plugin configuration documentation
+- source: /nemo/relay/configure-plugins/switchyard
+  destination: /nemo/relay/configure-plugins/switchyard/about
+- source: /nemo/relay/dev/configure-plugins/switchyard
+  destination: /nemo/relay/dev/configure-plugins/switchyard/about
 - source: /nemo/relay/build-plugins/plugin-configuration-files
   destination: /nemo/relay/configure-plugins/plugin-configuration-files
 - source: /nemo/relay/observability-plugin/about
@@ -111,22 +115,22 @@ redirects:
   destination: /nemo/relay/configure-plugins/adaptive/acg
 - source: /nemo/relay/adaptive-plugin/adaptive-hints
   destination: /nemo/relay/configure-plugins/adaptive/adaptive-hints
+- source: /nemo/relay/nemo-guardrails-plugin/about
+  destination: /nemo/relay/configure-plugins/nemo-guardrails/about
+- source: /nemo/relay/nemo-guardrails-plugin/configuration
+  destination: /nemo/relay/configure-plugins/nemo-guardrails/configuration
 - source: /nemo/relay/dev/nemo-guardrails-plugin/about
-  destination: /nemo/relay/dev/about-nemo-relay/migration-guides
+  destination: /nemo/relay/dev/configure-plugins/nemo-guardrails/about
 - source: /nemo/relay/dev/nemo-guardrails-plugin/configuration
-  destination: /nemo/relay/dev/about-nemo-relay/migration-guides
+  destination: /nemo/relay/dev/configure-plugins/nemo-guardrails/configuration
 - source: /nemo/relay/pii-redaction-plugin/about
   destination: /nemo/relay/configure-plugins/pii-redaction/about
 - source: /nemo/relay/pii-redaction-plugin/configuration
   destination: /nemo/relay/configure-plugins/pii-redaction/configuration
 
-# Removed built-in plugin documentation
-- source: /nemo/relay/dev/configure-plugins/nemo-guardrails/about
-  destination: /nemo/relay/dev/about-nemo-relay/migration-guides
-- source: /nemo/relay/dev/configure-plugins/nemo-guardrails/configuration
-  destination: /nemo/relay/dev/about-nemo-relay/migration-guides
+# Extracted plugin documentation
 - source: /nemo/relay/dev/configure-plugins/adaptive/response-cache
-  destination: /nemo/relay/dev/about-nemo-relay/migration-guides
+  destination: /nemo/relay/dev/configure-plugins/response-cache/about
 
 # Build plugin guides
 - source: /nemo/relay/build-plugins/basic-guide
