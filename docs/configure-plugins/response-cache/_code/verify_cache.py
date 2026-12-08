@@ -105,5 +105,6 @@ if __name__ == "__main__":
     parser.add_argument("phase", choices=["cache", "record", "replay"])
     parser.add_argument("--config", type=Path, help="Explicit plugins.toml file")
     args = parser.parse_args()
-    config = args.config.resolve(strict=True) if args.config else None
-    asyncio.run(verify(args.phase, config))
+    if args.config is not None and not args.config.is_file():
+        parser.error("--config must point to a file")
+    asyncio.run(verify(args.phase, args.config))
