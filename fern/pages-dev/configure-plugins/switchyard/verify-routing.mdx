@@ -1,0 +1,228 @@
+---
+title: "Verify Switchyard Routing"
+sidebar-title: "Verify Routing"
+description: "Send a request through Switchyard and check the response and routing event on Unix or Windows."
+position: 3
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Use this walkthrough to send one OpenAI-compatible request through Switchyard.
+Check the response and the routing decision in an Agent Trajectory Observability
+Format (ATOF) file. This live provider test requires inference access.
+
+## Prerequisites
+
+Complete these steps before you start:
+
+- Install Relay `1.0.0` and Switchyard plugin `0.4.1` with the
+  [setup guide](/configure-plugins/switchyard/about).
+- Apply the [example configuration](/configure-plugins/switchyard/configuration#example-route-and-event-log).
+  It defines `switchyard/quickstart` and writes events to `logs/events.jsonl`.
+- Get an [NVIDIA API key](https://build.nvidia.com/settings/api-keys) for the
+  example endpoint, or credentials for your own endpoint.
+- Install `jq` if you use a Unix shell. PowerShell uses its built-in JSON parser.
+
+Use a fresh project directory and reserve local port `4040` for the test.
+
+<Note icon="circle-info">
+Relay does not require the model used below. The routing example selects a
+public [build.nvidia.com model](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning/playground).
+For another provider, update the target model, plugin and gateway endpoint URLs, and
+credential environment variable together.
+Also replace the expected `data.selected_model` value in the verification
+command below with your target's provider model ID. Update the value in the
+Unix shell or PowerShell command you use.
+</Note>
+
+<Steps toc={true}>
+
+## Start the Gateway
+
+1. Create a working directory for the response and local event log:
+
+   ```bash
+   mkdir relay-switchyard
+   cd relay-switchyard
+   ```
+
+2. In a gateway terminal in this directory, set your API key and endpoint URL:
+
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   export NVIDIA_API_KEY="your-api-key"
+   export NEMO_RELAY_OPENAI_BASE_URL="https://integrate.api.nvidia.com/v1"
+   ```
+   </Tab>
+   <Tab title="Windows PowerShell">
+   ```powershell
+   $env:NVIDIA_API_KEY = 'your-api-key'
+   $env:NEMO_RELAY_OPENAI_BASE_URL = 'https://integrate.api.nvidia.com/v1'
+   ```
+   </Tab>
+   </Tabs>
+
+3. Validate the plugin settings. Check that the report marks the plugin as valid
+   before continuing:
+
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   nemo-relay plugins validate nvidia.switchyard
+   ```
+   </Tab>
+   <Tab title="Windows PowerShell">
+   ```powershell
+   $env:Path = (Join-Path $env:LOCALAPPDATA 'nemo-relay\bin') + [IO.Path]::PathSeparator + $env:Path
+   nemo-relay plugins validate nvidia.switchyard
+   if ($LASTEXITCODE -ne 0) { throw 'Failed to validate the Switchyard plugin' }
+   ```
+   </Tab>
+   </Tabs>
+
+4. Enable the plugin and start Relay without `--config` so it discovers the user
+   and system plugin files:
+
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   nemo-relay plugins enable nvidia.switchyard &&
+   nemo-relay --bind 127.0.0.1:4040
+   ```
+   </Tab>
+   <Tab title="Windows PowerShell">
+   ```powershell
+   nemo-relay plugins enable nvidia.switchyard
+   if ($LASTEXITCODE -ne 0) { throw 'Failed to enable the Switchyard plugin' }
+   nemo-relay --bind 127.0.0.1:4040
+   ```
+   </Tab>
+   </Tabs>
+
+For details on how `--config` affects plugin discovery,
+refer to [Gateway Explicit Config](/configure-plugins/plugin-configuration-files#gateway-explicit-config).
+
+## Send a Request
+
+1. Leave Relay running and wait until it reports that it is listening on
+   `127.0.0.1:4040`.
+2. In a second terminal, change to the same working directory.
+
+3. Send one request to the route ID `switchyard/quickstart` and save the response:
+
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   curl -fsS --max-time 120 --output response.json http://127.0.0.1:4040/v1/chat/completions \
+     -H 'Content-Type: application/json' \
+     -d '{"model":"switchyard/quickstart","messages":[{"role":"user","content":"Reply with RELAY_QUICKSTART_RESPONSE_OK."}],"stream":false}'
+   ```
+   </Tab>
+
+   <Tab title="Windows PowerShell">
+   ```powershell
+   $body = @{
+     model = 'switchyard/quickstart'
+     messages = @(@{ role = 'user'; content = 'Reply with RELAY_QUICKSTART_RESPONSE_OK.' })
+     stream = $false
+   } | ConvertTo-Json -Depth 5
+   $response = Invoke-RestMethod http://127.0.0.1:4040/v1/chat/completions -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 120
+   $response | ConvertTo-Json -Depth 50 | Set-Content response.json -Encoding utf8
+   ```
+   </Tab>
+   </Tabs>
+
+## Verify the Response and Events
+
+1. After the request finishes, stop Relay with Ctrl+C in its terminal to flush
+   the event file.
+2. Run the following checks in the request terminal. They confirm that the
+   assistant response contains the requested marker. They also check that a
+   `switchyard.routing.decision` mark names the configured target in `data.selected_model`.
+
+   <Tabs>
+   <Tab title="Unix shell">
+   ```bash
+   jq -e '.choices[0].message | .role == "assistant" and
+     (.content | contains("RELAY_QUICKSTART_RESPONSE_OK"))' response.json > /dev/null &&
+   jq -se 'length > 0 and
+     all(.[]; .atof_version == "0.1" and (.kind == "scope" or .kind == "mark")) and
+     any(.[]; .kind == "mark" and .name == "switchyard.routing.decision" and
+       .data.selected_model == "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning")' \
+     logs/events.jsonl > /dev/null &&
+   printf 'RELAY_QUICKSTART_RESPONSE_OK\nRELAY_QUICKSTART_EVENTS_OK\n'
+   ```
+   </Tab>
+
+   <Tab title="Windows PowerShell">
+   ```powershell
+   $message = (Get-Content response.json -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop).choices[0].message
+   if ($message.role -ne 'assistant' -or $message.content -notlike '*RELAY_QUICKSTART_RESPONSE_OK*') {
+     throw 'Expected assistant response is missing'
+   }
+   $events = @(Get-Content logs/events.jsonl -ErrorAction Stop | ForEach-Object { ConvertFrom-Json -InputObject $_ -ErrorAction Stop })
+   if (-not $events.Count -or @($events | Where-Object {
+     $_.atof_version -ne '0.1' -or $_.kind -notin @('scope', 'mark')
+   }).Count) { throw 'Expected nonempty ATOF 0.1 records' }
+   if (-not @($events | Where-Object {
+       $_.kind -eq 'mark' -and $_.name -eq 'switchyard.routing.decision' -and
+     $_.data.selected_model -eq 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'
+   }).Count) { throw 'No Switchyard decision for the configured target was recorded' }
+   Write-Output 'RELAY_QUICKSTART_RESPONSE_OK'
+   Write-Output 'RELAY_QUICKSTART_EVENTS_OK'
+   ```
+   </Tab>
+   </Tabs>
+
+The verification command prints the following output when its checks pass:
+
+```text
+RELAY_QUICKSTART_RESPONSE_OK
+RELAY_QUICKSTART_EVENTS_OK
+```
+
+<Note icon="circle-info">
+The checks confirm the response marker and selected target. They do not require
+identical model wording, timestamps, token counts, or event UUIDs on every run.
+</Note>
+
+</Steps>
+
+## Inspect the Routing Decision
+
+The caller requested `switchyard/quickstart`. The checks above confirm that
+Switchyard selected the configured target model. Inspect the decision to find
+which model served the request:
+
+<Tabs>
+<Tab title="Unix shell">
+```bash
+jq 'select(.kind == "mark" and .name == "switchyard.routing.decision") |
+  {selected_model: .data.selected_model, served_model: .data.served_model,
+   selected_target: .data.selected_target, served_target: .data.served_target,
+   algorithm: .data.algorithm, fallback_used: .data.fallback_used}' logs/events.jsonl
+```
+</Tab>
+<Tab title="Windows PowerShell">
+```powershell
+Get-Content logs/events.jsonl |
+  ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+  Where-Object { $_.kind -eq 'mark' -and $_.name -eq 'switchyard.routing.decision' } |
+  ForEach-Object { $_.data } |
+  Select-Object selected_model, served_model, selected_target, served_target, algorithm, fallback_used |
+  ConvertTo-Json -Depth 10
+```
+</Tab>
+</Tabs>
+
+`selected_model` is the provider model ID for Switchyard's chosen target.
+`selected_target` is that target's configured ID. `served_model` and
+`served_target` identify the provider model and target that served the request,
+when available. `fallback_used` compares target IDs. It can be `true` when two
+targets share the same provider model ID. `algorithm` identifies the routing
+method. Use the model fields to check which model handled the request. Use the
+target fields to check which configured target handled it.
+
+For removal steps, refer to
+[Disable or Remove](/configure-plugins/switchyard/about#disable-or-remove).
