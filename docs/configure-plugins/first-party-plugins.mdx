@@ -12,59 +12,26 @@ publishes them separately from Relay in the
 Install the plugins you need with the Relay CLI. Each plugin has its own
 version and configuration.
 
-## Choose a Plugin
+The repository uses these plugin IDs and release tag formats. Replace
+`<version>` with the plugin's release version:
 
-### NeMo Guardrails
+| Plugin Name | Plugin ID | Release Tag Format | Description |
+| --- | --- | --- | --- |
+| NeMo Guardrails | `nvidia.nemo_guardrails` | `nemo-guardrails-plugin-<version>` | Checks tool calls against rules on a NeMo Guardrails hooks server. |
+| NeMo Switchyard | `nvidia.switchyard` | `switchyard-plugin-<version>` | Routes model requests across models and providers. |
+| Response Cache | `nvidia.response_cache` | `response-cache-plugin-<version>` | Reuses model responses and eligible tool results, with optional record/replay. |
 
-Use NeMo Guardrails to check tool calls before they run. The plugin sends the
-tool name and arguments to a NeMo Guardrails hooks server. The server applies
-your rules and decides whether to allow the call. You need a running hooks
-server with rules for your tools. The plugin checks tool calls that Relay
-manages. It does not check tool results or model responses.
+## NeMo Guardrails
 
-Start with [About NeMo Guardrails](/configure-plugins/nemo-guardrails/about)
+Refer to [About NeMo Guardrails](/configure-plugins/nemo-guardrails/about)
 and [Configuration](/configure-plugins/nemo-guardrails/configuration).
-Then follow [Verify Checks](/configure-plugins/nemo-guardrails/verify-checks)
-to confirm that allowed calls run and denied calls stay blocked.
 
-### NeMo Switchyard
+## NeMo Switchyard
 
-Use NeMo Switchyard to route model requests across models and providers.
-Your application requests a route ID, and Switchyard selects a target from
-that route's configuration. You need access to the inference providers in
-your routes.
-
-Start with [About NeMo Switchyard](/configure-plugins/switchyard/about)
+Refer to [About NeMo Switchyard](/configure-plugins/switchyard/about)
 and [Configuration](/configure-plugins/switchyard/configuration).
-Then follow [Verify Routing](/configure-plugins/switchyard/verify-routing)
-to send a request and inspect the routing decision.
 
-### Response Cache
+## Response Cache
 
-Use Response Cache to reuse model responses for matching requests. A cache
-hit skips the provider call. You can also cache results from read-only tools
-and use record/replay mode to run against saved responses. Choose in-memory
-storage or Redis for the cache. Enable tool caching only when reusing a
-result is safe for the configured cache lifetime.
-
-Start with [About Response Cache](/configure-plugins/response-cache/about)
+Refer to [About Response Cache](/configure-plugins/response-cache/about)
 and [Configuration](/configure-plugins/response-cache/configuration).
-Then follow [Verify Caching](/configure-plugins/response-cache/verify-caching)
-to check cache hits with call counters. For saved responses, follow
-[Record and Replay](/configure-plugins/response-cache/record-replay).
-
-## Install and Manage Plugins
-
-Follow each plugin's setup guide for its supported Relay version and exact
-release source. Use `nemo-relay plugins install --no-enable` to keep a plugin
-disabled during setup. Configure its settings and trust policy, then run
-`nemo-relay plugins validate <plugin-id>`. Check that the report marks the
-plugin as valid before you run `nemo-relay plugins enable <plugin-id>`.
-Restart the gateway or SDK host to load it.
-
-All three plugins run as native libraries inside the Relay process. Install
-bundles only from a source you trust. Refer to
-[Manage Plugins](/configure-plugins/discoverable-plugins) for installation
-scopes, bundle checks, and removal. For SDK applications, refer to
-[Initialize Plugins](/configure-plugins/initialize-plugins) to load the same
-configuration in your application.
