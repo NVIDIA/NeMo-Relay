@@ -1,25 +1,38 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! OpenShell supervisor middleware using Relay model request codecs.
+//! Relay checks invoked by OpenShell supervisor middleware.
 
-use std::{net::SocketAddr, pin::Pin, process::ExitCode, sync::Arc};
+use std::{net::SocketAddr, pin::Pin, process::ExitCode};
 
 use clap::Args;
-use nemo_relay_codecs::resolve::{ProviderSurface, request_codec};
-use nemo_relay_runtime::api::llm::invoke_llm_request_intercept;
-use nemo_relay_runtime::api::registry::{
-    RuntimeRegistrationKind, RuntimeRegistrationOwnerKind, list_runtime_registrations,
-    runtime_registration_is_enabled,
+use nemo_relay_types::{
+    Json,
+    api::traffic::{
+        TrafficCheck, TrafficCode, TrafficContext, TrafficDecision, TrafficEvent, TrafficHook,
+        TrafficInput, TrafficOutcome, TrafficProcess, WebSocketProtocolError,
+    },
 };
-use nemo_relay_types::{Json, api::llm::LlmRequest};
-use prost_types::Struct;
+use prost::Message as _;
+use prost_types::{Struct, value::Kind};
 use tokio::sync::mpsc;
 use tokio_stream::{Stream, wrappers::ReceiverStream};
 use tonic::{Request, Response, Status, Streaming, transport::Server};
 
+mod http;
+mod model_request;
+mod websocket;
+
 use super::serve::ServerArgs;
-use crate::{configuration, error::CliError, plugins::lifecycle, server};
+use crate::{
+    configuration::{
+        self, OpenShellLegacyInput, OpenShellLegacyRequestCheck, OpenShellMiddlewareConfig,
+        OpenShellRequestCheck,
+    },
+    error::CliError,
+    plugins::lifecycle,
+    server,
+};
 
 #[allow(clippy::all, clippy::pedantic, clippy::nursery, dead_code)]
 mod wire {
@@ -28,17 +41,14 @@ mod wire {
 
 use wire::openshell::extension::v1::{PeerMetadata, ProtocolVersion};
 use wire::openshell::middleware::v1::{
-    HttpBodyMode, HttpInspect, HttpPreflightResult, HttpRequestEvaluation, HttpRequestHookEvent,
-    HttpRequestHookResult, HttpRequestResult, HttpResponseHookEvent, HttpResponseHookResult,
-    HttpUnchanged, HttpWholeBodyMode, HttpWholeBodyResult, MiddlewareBinding,
-    MiddlewareDescribeRequest, MiddlewareManifest, SupervisorMiddlewareOperation,
+    HttpRequestEvaluation, HttpRequestHookEvent, HttpRequestHookResult, HttpRequestResult,
+    HttpRequestTarget, HttpResponseHookEvent, HttpResponseHookResult, MiddlewareBinding,
+    MiddlewareDescribeRequest, MiddlewareManifest, MiddlewareSessionEnd,
+    MiddlewareSessionEndReason, RequestContext, SupervisorMiddlewareOperation,
     SupervisorMiddlewarePhase, ValidateConfigRequest, ValidateConfigResponse,
     WebSocketSessionEvent, WebSocketSessionEventResult,
     http_hooks_server::{HttpHooks, HttpHooksServer},
-    http_inspect, http_preflight_result,
-    http_request_hook_event::Event,
-    http_request_hook_result::Result as Reply,
-    http_whole_body_result::Body,
+    middleware_session_protocol_error::Domain,
     supervisor_middleware_server::{SupervisorMiddleware, SupervisorMiddlewareServer},
 };
 
@@ -58,11 +68,20 @@ pub(crate) struct OpenShellMiddlewareCommand {
     #[arg(long, default_value = "127.0.0.1:50051")]
     bind: SocketAddr,
     /// Name passed to register_llm_request_intercept by the enabled Relay plugin.
-    #[arg(long)]
-    check: String,
-    /// Run this check on provider JSON instead of a decoded request.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "http_request_check")]
+    check: Option<String>,
+    /// Run the model request check on provider JSON instead of a decoded request.
+    #[arg(long, requires = "check")]
     raw_json: bool,
+    /// Name of a Relay check for eligible raw HTTP requests.
+    #[arg(long)]
+    http_request_check: Option<String>,
+    /// Name of a Relay check for eligible HTTP responses.
+    #[arg(long)]
+    http_response_check: Option<String>,
+    /// Name of a Relay check for WebSocket upgrades and outbound text.
+    #[arg(long)]
+    websocket_check: Option<String>,
 }
 
 pub(super) async fn execute(
@@ -77,6 +96,7 @@ pub(super) async fn execute(
 
     let runtime_args = server_args.to_runtime();
     let config = configuration::resolve_server_config(&runtime_args)?;
+    let checks = command.checks(config.openshell_middleware.clone())?;
     let explicit_plugin_config = configuration::explicit_plugin_config_path(
         runtime_args.config.as_ref(),
         runtime_args.plugin_config_path.as_ref(),
@@ -86,9 +106,14 @@ pub(super) async fn execute(
     let activation = server::initialize_plugin_host(config.gateway.plugin_config, plugins)
         .await?
         .ok_or_else(|| CliError::Config("no Relay plugins are configured".into()))?;
-    let service = CodecService {
-        check: Arc::from(resolve_check(&command.check)?),
-        raw_json: command.raw_json,
+    let service = match CodecService::from_config(checks) {
+        Ok(service) => service,
+        Err(config_error) => {
+            if let Err(cleanup_error) = activation.clear() {
+                return Err(CliError::Config(format!("{config_error}; {cleanup_error}")));
+            }
+            return Err(config_error);
+        }
     };
 
     let result = Server::builder()
@@ -111,35 +136,331 @@ pub(super) async fn execute(
     Ok(ExitCode::SUCCESS)
 }
 
-fn resolve_check(name: &str) -> Result<String, CliError> {
-    let kind = RuntimeRegistrationKind::LlmRequestIntercept;
-    let registrations = list_runtime_registrations(Some(&[kind].into()))
-        .map_err(|error| CliError::Config(format!("cannot list Relay checks: {error}")))?;
-    let mut matches = registrations.into_iter().filter(|entry| {
-        entry.owner.kind == RuntimeRegistrationOwnerKind::Plugin && entry.local_name == name
-    });
-    let Some(entry) = matches.next() else {
-        return Err(CliError::Config(format!(
-            "Relay check '{name}' is not registered"
-        )));
-    };
-    if matches.next().is_some() {
-        return Err(CliError::Config(format!(
-            "Relay check '{name}' is ambiguous"
-        )));
+impl OpenShellMiddlewareCommand {
+    fn checks(
+        &self,
+        mut config: OpenShellMiddlewareConfig,
+    ) -> Result<OpenShellMiddlewareConfig, CliError> {
+        let request = self
+            .check
+            .as_ref()
+            .map(|name| {
+                OpenShellRequestCheck::Legacy(OpenShellLegacyRequestCheck {
+                    legacy_intercept: name.clone(),
+                    input: if self.raw_json {
+                        OpenShellLegacyInput::ProviderJson
+                    } else {
+                        OpenShellLegacyInput::Decoded
+                    },
+                })
+            })
+            .or_else(|| {
+                self.http_request_check
+                    .clone()
+                    .map(OpenShellRequestCheck::Traffic)
+            });
+        set_legacy_flag("http_request", &mut config.http_request, request)?;
+        set_legacy_flag(
+            "http_response",
+            &mut config.http_response,
+            self.http_response_check.clone(),
+        )?;
+        set_legacy_flag(
+            "websocket",
+            &mut config.websocket,
+            self.websocket_check.clone(),
+        )?;
+        if config.http_request.is_none()
+            && config.http_response.is_none()
+            && config.websocket.is_none()
+        {
+            return Err(CliError::Config(
+                "configure at least one check in [openshell_middleware]".into(),
+            ));
+        }
+        Ok(config)
     }
-    if !runtime_registration_is_enabled(kind, &entry.effective_name) {
-        return Err(CliError::Config(format!(
-            "Relay check '{name}' is disabled"
-        )));
+}
+
+fn set_legacy_flag<T>(
+    hook: &str,
+    configured: &mut Option<T>,
+    flag: Option<T>,
+) -> Result<(), CliError> {
+    if let Some(flag) = flag {
+        if configured.is_some() {
+            return Err(CliError::Config(format!(
+                "select {hook} in [openshell_middleware] or by flag, not both"
+            )));
+        }
+        *configured = Some(flag);
     }
-    Ok(entry.effective_name)
+    Ok(())
 }
 
 #[derive(Clone)]
 struct CodecService {
-    check: Arc<str>,
-    raw_json: bool,
+    request: Option<ServiceCheck>,
+    response: Option<TrafficCheck>,
+    websocket: Option<TrafficCheck>,
+}
+
+#[derive(Clone)]
+enum ServiceCheck {
+    Traffic(TrafficCheck),
+    Legacy(model_request::LegacyCheck),
+}
+
+impl From<TrafficCheck> for ServiceCheck {
+    fn from(check: TrafficCheck) -> Self {
+        Self::Traffic(check)
+    }
+}
+
+impl ServiceCheck {
+    async fn decide(&self, input: TrafficInput) -> Result<TrafficOutcome, Status> {
+        match self {
+            Self::Traffic(check) => check(input)
+                .await
+                .map_err(|_| Status::failed_precondition("Relay traffic check failed")),
+            Self::Legacy(check) => check.decide(input).await,
+        }
+    }
+}
+
+fn named_check(name: &str) -> Result<TrafficCheck, CliError> {
+    nemo_relay_runtime::api::traffic::resolve(name).map_err(|error| {
+        CliError::Config(format!("cannot resolve traffic check '{name}': {error}"))
+    })
+}
+
+impl CodecService {
+    fn from_config(config: OpenShellMiddlewareConfig) -> Result<Self, CliError> {
+        let request = match config.http_request {
+            Some(OpenShellRequestCheck::Traffic(name)) => Some(named_check(&name)?.into()),
+            Some(OpenShellRequestCheck::Legacy(selection)) => Some(ServiceCheck::Legacy(
+                model_request::LegacyCheck::resolve(selection)?,
+            )),
+            None => None,
+        };
+        Ok(Self {
+            request,
+            response: config
+                .http_response
+                .as_deref()
+                .map(named_check)
+                .transpose()?,
+            websocket: config.websocket.as_deref().map(named_check).transpose()?,
+        })
+    }
+
+    fn bindings(&self) -> Vec<MiddlewareBinding> {
+        use SupervisorMiddlewareOperation as Operation;
+        use SupervisorMiddlewarePhase as Phase;
+
+        [
+            (
+                self.request.is_some(),
+                Operation::HttpRequest,
+                Phase::PreCredentials,
+            ),
+            (
+                self.response.is_some(),
+                Operation::HttpResponse,
+                Phase::PreReturn,
+            ),
+            (
+                self.websocket.is_some(),
+                Operation::WebsocketMessage,
+                Phase::PreCredentials,
+            ),
+        ]
+        .into_iter()
+        .filter(|(configured, _, _)| *configured)
+        .map(|(_, operation, phase)| MiddlewareBinding {
+            operation: operation as i32,
+            phase: phase as i32,
+            max_payload_bytes: LIMIT,
+            ..Default::default()
+        })
+        .collect()
+    }
+}
+
+struct BindingContext {
+    phase: i32,
+    middleware_name: String,
+    config: Option<Struct>,
+}
+
+struct Evaluation {
+    context: TrafficContext,
+    check: ServiceCheck,
+    state: Vec<u8>,
+}
+
+impl Evaluation {
+    fn new(
+        hook: TrafficHook,
+        check: impl Into<ServiceCheck>,
+        target: Option<HttpRequestTarget>,
+        context: Option<RequestContext>,
+        binding: BindingContext,
+    ) -> Result<Self, Status> {
+        let target = target.ok_or_else(|| Status::invalid_argument("missing traffic target"))?;
+        let context = context.ok_or_else(|| Status::invalid_argument("missing traffic context"))?;
+        Ok(Self {
+            context: TrafficContext {
+                hook,
+                request_id: context.request_id,
+                sandbox_id: context.sandbox_id,
+                sandbox: context.sandbox,
+                workspace: context.workspace,
+                binding_phase: traffic_code(
+                    binding.phase,
+                    SupervisorMiddlewarePhase::try_from(binding.phase)
+                        .ok()
+                        .map(|phase| phase.as_str_name()),
+                ),
+                middleware_name: binding.middleware_name,
+                config: attachment_config(binding.config)?,
+                session_id: None,
+                method: target.method,
+                scheme: target.scheme,
+                host: target.host,
+                port: target.port,
+                path: target.path,
+                query: target.query,
+                process: context.originating_process.map(|origin| TrafficProcess {
+                    binary: origin.binary,
+                    pid: origin.pid,
+                    ancestors: origin.ancestors,
+                }),
+                status: None,
+                headers: Vec::new(),
+                request_headers: Vec::new(),
+            },
+            check: check.into(),
+            state: Vec::new(),
+        })
+    }
+
+    async fn decide(&mut self, event: TrafficEvent) -> Result<TrafficDecision, Status> {
+        let result = self
+            .check
+            .decide(TrafficInput {
+                context: self.context.clone(),
+                event,
+                state: std::mem::take(&mut self.state),
+            })
+            .await?;
+        if result.state.len() > LIMIT as usize {
+            return Err(Status::resource_exhausted(
+                "traffic check state exceeds limit",
+            ));
+        }
+        self.state = result.state;
+        Ok(result.decision)
+    }
+}
+
+fn traffic_code(code: i32, name: Option<&str>) -> TrafficCode {
+    TrafficCode {
+        code,
+        name: name.map(str::to_owned),
+    }
+}
+
+fn session_end_details(end: MiddlewareSessionEnd) -> (TrafficCode, Option<WebSocketProtocolError>) {
+    let reason = traffic_code(
+        end.reason,
+        MiddlewareSessionEndReason::try_from(end.reason)
+            .ok()
+            .map(|value| value.as_str_name()),
+    );
+    let protocol_error = end.protocol_error.map(|error| match error.domain {
+        Some(Domain::WebSocket(_)) => WebSocketProtocolError::WebSocket,
+        Some(Domain::MiddlewareExchange(_)) => WebSocketProtocolError::MiddlewareExchange,
+        None => WebSocketProtocolError::Unknown,
+    });
+    (reason, protocol_error)
+}
+
+fn attachment_config(config: Option<Struct>) -> Result<Option<Json>, Status> {
+    const MAX_CONFIG_BYTES: usize = 64 * 1024;
+    config
+        .map(|value| {
+            if value.encoded_len() > MAX_CONFIG_BYTES {
+                return Err(Status::resource_exhausted(
+                    "middleware attachment config exceeds limit",
+                ));
+            }
+            attachment_value(Some(Kind::StructValue(value)), 0)
+        })
+        .transpose()
+}
+
+fn attachment_value(kind: Option<Kind>, depth: usize) -> Result<Json, Status> {
+    if depth > nemo_relay_types::MAX_JSON_DEPTH {
+        return Err(Status::invalid_argument(
+            "middleware attachment config is too deeply nested",
+        ));
+    }
+    match kind {
+        Some(Kind::NullValue(0)) => Ok(Json::Null),
+        Some(Kind::BoolValue(value)) => Ok(Json::Bool(value)),
+        Some(Kind::StringValue(value)) => Ok(Json::String(value)),
+        Some(Kind::NumberValue(value)) => serde_json::Number::from_f64(value)
+            .map(Json::Number)
+            .ok_or_else(|| {
+                Status::invalid_argument("middleware attachment config contains a non-JSON number")
+            }),
+        Some(Kind::ListValue(value)) => value
+            .values
+            .into_iter()
+            .map(|value| attachment_value(value.kind, depth + 1))
+            .collect::<Result<_, _>>()
+            .map(Json::Array),
+        Some(Kind::StructValue(value)) => value
+            .fields
+            .into_iter()
+            .map(|(key, value)| Ok((key, attachment_value(value.kind, depth + 1)?)))
+            .collect::<Result<_, _>>()
+            .map(Json::Object),
+        _ => Err(Status::invalid_argument(
+            "middleware attachment config contains an invalid value",
+        )),
+    }
+}
+
+type HookSender<T> = mpsc::Sender<Result<T, Status>>;
+
+fn open_hook<I, O, F, Eval>(input: Streaming<I>, evaluate: Eval) -> Response<HookStream<O>>
+where
+    I: Send + 'static,
+    O: Send + 'static,
+    F: std::future::Future<Output = Result<(), Status>> + Send + 'static,
+    Eval: FnOnce(Streaming<I>, HookSender<O>) -> F + Send + 'static,
+{
+    let (sender, receiver) = mpsc::channel(1);
+    tokio::spawn(async move {
+        let result = tokio::select! {
+            biased;
+            () = sender.closed() => return,
+            result = evaluate(input, sender.clone()) => result,
+        };
+        if let Err(error) = result {
+            let _ = sender.send(Err(error)).await;
+        }
+    });
+    Response::new(Box::pin(ReceiverStream::new(receiver)))
+}
+
+async fn send_event<T>(sender: &HookSender<T>, event: T) -> Result<(), Status> {
+    sender
+        .send(Ok(event))
+        .await
+        .map_err(|_| Status::cancelled("OpenShell hook closed"))
 }
 
 fn middleware_metadata() -> PeerMetadata {
@@ -179,34 +500,6 @@ fn validate_peer(peer: &PeerMetadata, extension: &PeerMetadata) -> Result<(), St
     Ok(())
 }
 
-fn surface_for_path(path: &str) -> Result<ProviderSurface, Status> {
-    match path {
-        "/v1/chat/completions" => Ok(ProviderSurface::OpenAIChat),
-        "/v1/responses" => Ok(ProviderSurface::OpenAIResponses),
-        "/v1/messages" => Ok(ProviderSurface::AnthropicMessages),
-        "/20231130/actions/chat" => Ok(ProviderSurface::OCIGenAI),
-        _ if gemini_model(path).is_some() => Ok(ProviderSurface::GeminiGenerateContent),
-        _ => Err(Status::failed_precondition(
-            "unsupported model request route",
-        )),
-    }
-}
-
-fn gemini_model(path: &str) -> Option<&str> {
-    let path = path
-        .strip_prefix("/v1beta/models/")
-        .or_else(|| path.strip_prefix("/v1/models/"))?;
-    let (model, action) = path.split_once(':')?;
-    (!model.is_empty()
-        && !model.contains('/')
-        && matches!(action, "generateContent" | "streamGenerateContent"))
-    .then_some(model)
-}
-
-fn has_attachment_config(config: Option<&Struct>) -> bool {
-    config.is_some_and(|config| !config.fields.is_empty())
-}
-
 #[tonic::async_trait]
 impl SupervisorMiddleware for CodecService {
     type EvaluateWebSocketSessionStream = WebSocketResponseStream;
@@ -224,12 +517,7 @@ impl SupervisorMiddleware for CodecService {
         Ok(Response::new(MiddlewareManifest {
             name: NAME.into(),
             service_version: env!("CARGO_PKG_VERSION").into(),
-            bindings: vec![MiddlewareBinding {
-                operation: SupervisorMiddlewareOperation::HttpRequest as i32,
-                phase: SupervisorMiddlewarePhase::PreCredentials as i32,
-                max_payload_bytes: LIMIT,
-                ..Default::default()
-            }],
+            bindings: self.bindings(),
             extension: Some(extension),
             ..Default::default()
         }))
@@ -239,14 +527,13 @@ impl SupervisorMiddleware for CodecService {
         &self,
         request: Request<ValidateConfigRequest>,
     ) -> Result<Response<ValidateConfigResponse>, Status> {
-        let valid = !has_attachment_config(request.into_inner().config.as_ref());
+        let config = request.into_inner().config;
+        let error = attachment_config(config).err();
         Ok(Response::new(ValidateConfigResponse {
-            valid,
-            reason: if valid {
-                String::new()
-            } else {
-                "configure the check in Relay's plugin settings".into()
-            },
+            valid: error.is_none(),
+            reason: error
+                .map(|error| error.message().to_owned())
+                .unwrap_or_default(),
         }))
     }
 
@@ -259,9 +546,15 @@ impl SupervisorMiddleware for CodecService {
 
     async fn evaluate_web_socket_session(
         &self,
-        _: Request<Streaming<WebSocketSessionEvent>>,
+        request: Request<Streaming<WebSocketSessionEvent>>,
     ) -> Result<Response<Self::EvaluateWebSocketSessionStream>, Status> {
-        Err(Status::unimplemented("request hook only"))
+        let check = self
+            .websocket
+            .clone()
+            .ok_or_else(|| Status::unimplemented("WebSocket check is disabled"))?;
+        Ok(open_hook(request.into_inner(), move |input, output| {
+            websocket::evaluate(check, input, output)
+        }))
     }
 }
 
@@ -274,228 +567,27 @@ impl HttpHooks for CodecService {
         &self,
         request: Request<Streaming<HttpRequestHookEvent>>,
     ) -> Result<Response<Self::EvaluateHttpRequestHookStream>, Status> {
-        let (sender, receiver) = mpsc::channel(1);
-        let service = self.clone();
-        tokio::spawn(async move {
-            let mut events = request.into_inner();
-            let result = tokio::select! {
-                () = sender.closed() => return,
-                result = evaluate(&service, &mut events, &sender) => result,
-            };
-            if let Err(error) = result {
-                let _ = sender.send(Err(error)).await;
-            }
-        });
-        Ok(Response::new(Box::pin(ReceiverStream::new(receiver))))
+        let check = self
+            .request
+            .clone()
+            .ok_or_else(|| Status::unimplemented("HTTP request check is disabled"))?;
+        Ok(open_hook(request.into_inner(), move |input, output| {
+            http::request(check, input, output)
+        }))
     }
 
     async fn evaluate_http_response_hook(
         &self,
-        _: Request<Streaming<HttpResponseHookEvent>>,
+        request: Request<Streaming<HttpResponseHookEvent>>,
     ) -> Result<Response<Self::EvaluateHttpResponseHookStream>, Status> {
-        Err(Status::unimplemented("request hook only"))
-    }
-}
-
-async fn evaluate(
-    service: &CodecService,
-    events: &mut Streaming<HttpRequestHookEvent>,
-    sender: &mpsc::Sender<Result<HttpRequestHookResult, Status>>,
-) -> Result<(), Status> {
-    let Some(Event::Preflight(preflight)) = events.message().await?.and_then(|event| event.event)
-    else {
-        return Err(Status::invalid_argument("expected request preflight"));
-    };
-    let head = preflight
-        .request
-        .ok_or_else(|| Status::invalid_argument("missing request head"))?;
-    let target = head
-        .target
-        .ok_or_else(|| Status::invalid_argument("missing request target"))?;
-    if has_attachment_config(preflight.config.as_ref()) {
-        return Err(Status::invalid_argument(
-            "configure the check in Relay's plugin settings",
-        ));
-    }
-    if target.method != "POST" {
-        return Err(Status::failed_precondition("expected a model request POST"));
-    }
-
-    let surface = surface_for_path(&target.path)?;
-    let mut content_types = head
-        .headers
-        .iter()
-        .filter(|header| header.name.eq_ignore_ascii_case("content-type"));
-    let json = content_types.next().is_some_and(|header| {
-        header
-            .value
-            .split(';')
-            .next()
-            .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
-    });
-    let encoded_or_signed = head.headers.iter().any(|header| {
-        [
-            "content-encoding",
-            "content-digest",
-            "content-md5",
-            "digest",
-            "repr-digest",
-            "signature",
-            "signature-input",
-        ]
-        .iter()
-        .any(|name| header.name.eq_ignore_ascii_case(name))
-    });
-    let limit = preflight
-        .limits
-        .map_or(0, |limits| limits.max_whole_body_bytes.min(LIMIT));
-    if !json
-        || content_types.next().is_some()
-        || encoded_or_signed
-        || limit == 0
-        || !preflight
-            .permitted_body_modes
-            .contains(&(HttpBodyMode::WholeBody as i32))
-    {
-        return Err(Status::failed_precondition(
-            "bounded unencoded JSON inspection required",
-        ));
-    }
-    send(
-        sender,
-        Reply::PreflightResult(HttpPreflightResult {
-            decision: Some(http_preflight_result::Decision::Inspect(HttpInspect {
-                mode: Some(http_inspect::Mode::WholeBody(HttpWholeBodyMode {
-                    max_body_bytes: limit,
-                })),
-            })),
-            ..Default::default()
-        }),
-    )
-    .await?;
-    if !matches!(
-        events.message().await?.and_then(|event| event.event),
-        Some(Event::Begin(_))
-    ) {
-        return Err(Status::invalid_argument("expected body begin"));
-    }
-    let Some(Event::WholeBody(body)) = events.message().await?.and_then(|event| event.event) else {
-        return Err(Status::invalid_argument("expected complete body"));
-    };
-    if body.data.len() as u64 > limit || !body.trailers.is_empty() {
-        return Err(Status::failed_precondition(
-            "invalid body size or unexpected trailers",
-        ));
-    }
-    let replacement = inspect_body(service, surface, &target.path, &body.data).await?;
-    let result = if let Some(rewritten) = replacement {
-        let bytes = serde_json::to_vec(&rewritten)
-            .map_err(|_| Status::internal("could not encode rewritten body"))?;
-        if bytes.len() as u64 > limit {
-            return Err(Status::failed_precondition(
-                "rewritten body exceeds inspection limit",
-            ));
-        }
-        Body::Replacement(bytes)
-    } else {
-        Body::Unchanged(HttpUnchanged {})
-    };
-
-    send(
-        sender,
-        Reply::WholeBodyResult(HttpWholeBodyResult {
-            body: Some(result),
-            ..Default::default()
-        }),
-    )
-    .await
-}
-
-async fn inspect_body(
-    service: &CodecService,
-    surface: ProviderSurface,
-    path: &str,
-    body: &[u8],
-) -> Result<Option<Json>, Status> {
-    let content: Json = serde_json::from_slice(body)
-        .map_err(|_| Status::invalid_argument("invalid model request JSON"))?;
-    if !content.is_object() {
-        return Err(Status::invalid_argument(
-            "model request must be a JSON object",
-        ));
-    }
-    let request = LlmRequest {
-        headers: Default::default(),
-        content,
-    };
-    let model = request
-        .content
-        .get("model")
-        .and_then(Json::as_str)
-        .or_else(|| match surface {
-            ProviderSurface::GeminiGenerateContent => gemini_model(path),
-            ProviderSurface::OCIGenAI => request
-                .content
-                .pointer("/servingMode/modelId")
-                .and_then(Json::as_str),
-            _ => None,
-        })
-        .unwrap_or("model-api");
-    let codec = (!service.raw_json).then(|| request_codec(surface));
-    let baseline = codec
-        .as_ref()
-        .map(|codec| codec.decode(&request))
-        .transpose()
-        .map_err(|_| Status::failed_precondition("could not decode model request"))?;
-
-    let outcome =
-        invoke_llm_request_intercept(&service.check, model, request.clone(), baseline.clone())
-            .await
-            .map_err(|_| Status::failed_precondition("Relay request intercept failed"))?;
-    if !outcome.request.headers.is_empty()
-        || !outcome.pending_marks.is_empty()
-        || !outcome.optimization_contributions.is_empty()
-    {
-        return Err(Status::failed_precondition(
-            "expected a body-only Relay intercept outcome",
-        ));
-    }
-
-    let content = match (codec, baseline, outcome.annotated_request) {
-        (Some(codec), Some(baseline), Some(edited)) => {
-            if edited == baseline {
-                return Ok(None);
-            }
-            codec
-                .encode_with_baseline(&edited, &request, &baseline)
-                .map_err(|_| Status::failed_precondition("could not encode model request"))?
-                .content
-        }
-        (None, None, None) => outcome.request.content,
-        _ => {
-            return Err(Status::failed_precondition(
-                "unexpected decoded request outcome",
-            ));
-        }
-    };
-    if !content.is_object() {
-        return Err(Status::failed_precondition(
-            "model request replacement must be a JSON object",
-        ));
-    }
-    Ok((content != request.content).then_some(content))
-}
-
-async fn send(
-    sender: &mpsc::Sender<Result<HttpRequestHookResult, Status>>,
-    result: Reply,
-) -> Result<(), Status> {
-    sender
-        .send(Ok(HttpRequestHookResult {
-            result: Some(result),
+        let check = self
+            .response
+            .clone()
+            .ok_or_else(|| Status::unimplemented("HTTP response check is disabled"))?;
+        Ok(open_hook(request.into_inner(), move |input, output| {
+            http::response(check, input, output)
         }))
-        .await
-        .map_err(|_| Status::cancelled("request hook closed"))
+    }
 }
 
 #[cfg(test)]

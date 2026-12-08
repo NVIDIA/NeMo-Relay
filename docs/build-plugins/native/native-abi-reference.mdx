@@ -27,13 +27,13 @@ with the manifest cause loading to fail before registration. Looking up the
 descriptor and modules does not create components, register callbacks, or start
 executors.
 
-Declare `compat.native_api = "v1.0"` and `load.library` in the manifest. Set
+Declare `compat.native_api` and `load.library` in the manifest. Set
 `compat.relay` to the Relay release range that the plugin supports.
 
-The export macro sets the required native contract from the build SDK. The
-current SDK uses native contract **v1.0**; the manifest and exported descriptor
-must agree. The native contract is independent of Relay's package version and
-the worker protocol version.
+The export macro requires `v1.0` by default. A plugin that opts into
+[OpenShell traffic checks](/nemo-relay-cli/openshell-middleware) requires `v1.1`.
+The manifest and exported descriptor must agree. The native contract is
+independent of Relay's package version and the worker protocol version.
 
 The complete ABI schema must match before a factory can be created; the version
 string alone does not prove binary compatibility. A plugin built against an

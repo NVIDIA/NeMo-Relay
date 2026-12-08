@@ -3201,6 +3201,9 @@ impl WorkerService {
             | RegistrationSurface::LlmExecutionIntercept => {
                 self.invoke_llm_response(request, &scope, surface).await
             }
+            RegistrationSurface::TrafficCheck => Err(WorkerSdkError::InvalidInput(
+                "this worker SDK has no traffic check handler".into(),
+            )),
             RegistrationSurface::LlmStreamExecutionIntercept | RegistrationSurface::Unspecified => {
                 Err(WorkerSdkError::InvalidInput(
                     "surface must use InvokeStream or is unspecified".into(),
@@ -4219,11 +4222,11 @@ fn runtime_registration_kind(surface: RegistrationSurface) -> Result<RuntimeRegi
         RegistrationSurface::LlmStreamExecutionIntercept => {
             Ok(RuntimeRegistrationKind::LlmStreamExecutionIntercept)
         }
-        RegistrationSurface::ConditionalMiddlewareGuardrail | RegistrationSurface::Unspecified => {
-            Err(WorkerSdkError::Callback(
-                "surface is not a runtime registration kind".into(),
-            ))
-        }
+        RegistrationSurface::TrafficCheck
+        | RegistrationSurface::ConditionalMiddlewareGuardrail
+        | RegistrationSurface::Unspecified => Err(WorkerSdkError::Callback(
+            "surface is not a runtime registration kind".into(),
+        )),
     }
 }
 

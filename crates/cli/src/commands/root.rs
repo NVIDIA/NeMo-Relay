@@ -149,7 +149,7 @@ pub(crate) enum Command {
     Mcp,
     /// Manage the persistent shared Relay gateway.
     Gateway(GatewayCommand),
-    /// Run the OpenShell supervisor HTTP request middleware.
+    /// Run Relay checks for OpenShell supervisor HTTP and WebSocket traffic.
     OpenshellMiddleware(OpenShellMiddlewareCommand),
     /// Set up, edit, or inspect CLI configuration.
     Config(ConfigCommand),

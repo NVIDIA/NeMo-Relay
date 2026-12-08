@@ -30,6 +30,11 @@ impl TryFrom<wire::InvokeRequest> for CallbackInvocation {
             .invocation
             .ok_or_else(|| WorkerSdkError::InvalidInput("missing invocation alternative".into()))?
         {
+            I::TrafficCheck(_) => {
+                return Err(WorkerSdkError::InvalidInput(
+                    "this worker SDK has no traffic check handler".into(),
+                ));
+            }
             I::Subscriber(v) => (S::Subscriber, CallbackPayload::Event(Box::new(v))),
             I::EventMetadataInjector(v) => (
                 S::EventMetadataInjector,
