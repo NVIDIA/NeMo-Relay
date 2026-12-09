@@ -26,7 +26,8 @@
     "build": "node scripts/build.mjs",
     "build:test": "node scripts/build-test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build:test && node --test \".test-dist/test/*.test.js\""
+    "test": "npm run build:test && node --test \".test-dist/test/*.test.js\"",
+    "test:live": "npm run build && npm run build:test && node scripts/test-live.mjs"
   },
   "dependencies": {
     "@opencode/schema": "2.2.5",
