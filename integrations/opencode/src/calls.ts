@@ -9,9 +9,10 @@
 import { Effect } from 'effect';
 
 import type { Json, LlmCodec, LlmRequestShape, RelayRuntime } from './modules.js';
+import type { ModelRef, SessionError } from './opencode.js';
 import type { StreamOutcome } from './stream.js';
 import type { Turn } from './turns.js';
-import { failed, guarded, isRecord, message, otelStatus, rejectionReason, sameJson, settle } from './util.js';
+import { failed, guarded, isRecord, message, otelStatus, rejectionReason, sameJson, settle, toJson } from './util.js';
 
 export type Route = {
   name: string;
@@ -27,10 +28,14 @@ export type LlmCall = {
   model: string;
   started: number;
   firstChunk?: number;
+  /** Whether a response, or a frame of one, has arrived. */
+  answered?: boolean;
   ended?: boolean;
   /** Stop the turn from ending the call, once it has ended. */
   release?: () => void;
 };
+
+let warnedUnapplied = false;
 
 // OpenTelemetry GenAI semantic-convention bucket boundaries for token counts and durations.
 const TOKEN_BUCKETS = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864];
@@ -43,6 +48,8 @@ export function llmCalls(relay: RelayRuntime) {
   const responses = codecRoute('openai.responses', new relay.OpenAIResponsesCodec());
   /** Open calls no turn ends: OpenCode makes title and `generate` requests without an execution waiting for them. */
   const detached = new Set<LlmCall>();
+  /** Open calls a turn waits for. */
+  const inTurn = new Set<LlmCall>();
 
   /**
    * GenAI client metrics for a finished call. Relay derives time to first chunk only for streams it
@@ -104,6 +111,7 @@ export function llmCalls(relay: RelayRuntime) {
     call.ended = true;
     call.release?.();
     detached.delete(call);
+    inTurn.delete(call);
     const failure = outcome === 'error' ? failureOf(response) : undefined;
     const status = otelStatus(failure ?? (outcome === 'cancelled' ? 'neutral' : undefined));
     try {
@@ -127,6 +135,8 @@ export function llmCalls(relay: RelayRuntime) {
     /**
      * Run Relay's request intercepts: the headers they set, which include Relay's own session and trace
      * headers, and the content when they changed it. An intercept that throws blocks the request.
+     * Relay runs them without a request codec, and the plugin does not own the call's execution, so an
+     * annotated request, marks, or optimization contributions they return cannot be applied.
      */
     intercept(turn: Turn, route: Route, content: Record<string, Json>, metadata: Record<string, Json>) {
       return Effect.gen(function* () {
@@ -137,6 +147,13 @@ export function llmCalls(relay: RelayRuntime) {
           return {
             reason: yield* blocked(turn, metadata, yield* failed('an LLM request intercept', intercepted.error)),
           };
+        const { annotated, pendingMarks, optimizationContributions } = intercepted.value;
+        if (!warnedUnapplied && (annotated != null || pendingMarks?.length || optimizationContributions?.length)) {
+          warnedUnapplied = true;
+          yield* Effect.logWarning(
+            'NeMo Relay: a request intercept returned an annotated request, marks, or optimization contributions, which this integration does not apply; it applies changes to the request body and headers only',
+          );
+        }
         const rewritten = intercepted.value.request as { headers?: Record<string, string>; content?: Json };
         if (!isRecord(rewritten.content)) return undefined;
         return {
@@ -158,7 +175,8 @@ export function llmCalls(relay: RelayRuntime) {
 
     /**
      * Start a call. One still open when the turn ends, such as a request whose connection failed, ends
-     * then, except a title or `generate` call, which ends with its own response or at shutdown.
+     * then, as an error with OpenCode's error if the turn failed, except a title or `generate` call, which
+     * ends with its own response or at shutdown.
      */
     start(turn: Turn, route: Route, content: Record<string, Json>, metadata: Record<string, Json>) {
       const model = typeof content.model === 'string' ? content.model : String(metadata.model);
@@ -183,16 +201,39 @@ export function llmCalls(relay: RelayRuntime) {
           if (!handle) return undefined;
           const call: LlmCall = { turn, handle, metadata, model, started: performance.now() };
           if (metadata.kind === 'title' || metadata.kind === 'generate') detached.add(call);
-          else
-            call.release = turn.onEnd(() =>
-              end(call, { error: { message: 'The turn ended before the response completed' } }, 'cancelled'),
+          else {
+            inTurn.add(call);
+            call.release = turn.onEnd(({ outcome, error }) =>
+              outcome === 'failed'
+                ? end(
+                    call,
+                    { error: toJson(error ?? { message: 'The turn failed before the response completed' }) },
+                    'error',
+                  )
+                : end(call, { error: { message: 'The turn ended before the response completed' } }, 'cancelled'),
             );
+          }
           return call;
         },
       );
     },
 
     end,
+
+    /**
+     * End the session's calls to `model` that OpenCode is retrying and that got no response, such as one
+     * whose connection failed, with OpenCode's error. A call that got a response ends with it instead.
+     */
+    retried(sessionID: string, model: ModelRef, error: SessionError, attempt: number) {
+      for (const call of [...inTurn])
+        if (
+          !call.answered &&
+          call.metadata.session_id === sessionID &&
+          call.metadata.provider === model.providerID &&
+          call.metadata.model === model.id
+        )
+          end(call, { error: { ...(toJson(error) as Record<string, Json>), attempt } }, 'error');
+    },
 
     /** End the title and `generate` calls still open, for plugin shutdown. */
     endDetached() {

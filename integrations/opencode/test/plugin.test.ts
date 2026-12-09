@@ -433,6 +433,77 @@ enabled = true
     );
   });
 
+  it('ends a tool call OpenCode fails without running execute.after, such as a declined permission', async () => {
+    const test = harness('');
+    await test.run(function* () {
+      yield* test.hook('execute.before', toolCall('edit', { path: 'a.txt' }));
+      test.publish({
+        type: 'session.tool.failed',
+        data: { sessionID: 'ses_1', id: 'call_edit', error: { type: 'permission.rejected', message: 'Edit declined' } },
+      });
+      test.publish({ type: 'session.execution.succeeded', data: { sessionID: 'ses_1' } });
+      yield* Effect.sleep('50 millis');
+    });
+
+    const end = test.events().find((event) => event.scope_category === 'end' && event.name === 'edit');
+    assert.equal(end?.metadata?.status, 'error');
+    assert.equal(end?.metadata?.['otel.status_code'], 'ERROR');
+    assert.match(JSON.stringify(end?.data), /Edit declined/);
+  });
+
+  it('records a model call that got no response as an error when the turn fails', async () => {
+    const test = harness('');
+    await test.run(function* () {
+      yield* test.hook('http.request', modelRequest({ model: 'm', messages: [] }));
+      test.publish({
+        type: 'session.execution.failed',
+        data: { sessionID: 'ses_1', error: { type: 'provider.transport', message: 'connect ECONNREFUSED' } },
+      });
+      yield* Effect.sleep('50 millis');
+    });
+
+    const end = test.events().find((event) => event.scope_category === 'end' && event.category === 'llm');
+    assert.equal(end?.metadata?.outcome, 'error');
+    assert.match(JSON.stringify(end?.data), /ECONNREFUSED/);
+  });
+
+  it('ends an attempt OpenCode retries without a response, and keeps the response of one that got one', async () => {
+    const test = harness('');
+    const retry = (attempt: number, message: string) => ({
+      sessionID: 'ses_1',
+      agent: 'build',
+      model: { id: 'm', providerID: 'mock' },
+      error: { type: 'provider.transport', message },
+      attempt,
+      decision: { retry: true, delay: 0 },
+    });
+    await test.run(function* () {
+      yield* test.hook('http.request', modelRequest({ model: 'm', messages: [] }));
+      yield* test.hook('retry', retry(1, 'socket hang up'));
+
+      const limited = modelRequest({ model: 'm', messages: [] });
+      yield* test.hook('http.request', limited);
+      const answered = { ...limited, response: Response.json({ error: { message: 'slow down' } }, { status: 429 }) };
+      yield* test.hook('http.response', answered);
+      yield* test.hook('retry', retry(2, 'the retry, not the response'));
+
+      const done = modelRequest({ model: 'm', messages: [] });
+      yield* test.hook('http.request', done);
+      const reply = { id: 'c1', model: 'm', choices: [{ index: 0, message: { role: 'assistant', content: 'hi' } }] };
+      yield* test.hook('http.response', { ...done, response: Response.json(reply) });
+      yield* Effect.sleep('20 millis');
+      test.publish({ type: 'session.execution.succeeded', data: { sessionID: 'ses_1' } });
+      yield* Effect.sleep('50 millis');
+    });
+
+    const ends = test.events().filter((event) => event.scope_category === 'end' && event.category === 'llm');
+    const ended = (pattern: RegExp) => ends.find((event) => pattern.test(JSON.stringify(event.data)));
+    assert.equal(ended(/socket hang up/)?.metadata?.outcome, 'error');
+    assert.equal(ended(/"status":429/)?.metadata?.outcome, 'error');
+    assert.equal(ended(/the retry, not the response/), undefined, 'a call that got a response keeps it');
+    assert.equal(ended(/"content":"hi"/)?.metadata?.outcome, 'success');
+  });
+
   it('assembles Anthropic and Gemini streams, and records failed Responses streams as errors', async () => {
     const test = harness('');
     // stream.test.ts covers the assembly itself; this covers the HTTP hooks and the client metrics.
