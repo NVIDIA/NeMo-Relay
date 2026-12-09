@@ -301,7 +301,7 @@ fn build_anthropic_cache_intents(
 
     let model_name = annotated_request.model.as_deref()?;
     let backend_capabilities = plugin.capabilities();
-    let capabilities = match resolve_model_family_capabilities(&backend_capabilities, model_name) {
+    let capabilities = match backend_capabilities.resolve_anthropic_model(model_name) {
         Some(capabilities) => capabilities,
         None => {
             acg_debug::emit(
@@ -314,7 +314,7 @@ fn build_anthropic_cache_intents(
             return None;
         }
     };
-    let plan = economics::plan_breakpoints(prompt_ir, stability, observation_count, &capabilities);
+    let plan = economics::plan_breakpoints(prompt_ir, stability, observation_count, capabilities);
 
     if plan.planned_breakpoints.is_empty() {
         acg_debug::emit(
@@ -337,20 +337,6 @@ fn build_anthropic_cache_intents(
             build_cache_stability_intent(stability, breakpoint.stable_prefix_end, breakpoint.scope)
         })
         .collect()
-}
-
-fn resolve_model_family_capabilities(
-    backend: &crate::acg::BackendCapabilities,
-    model_name: &str,
-) -> Option<crate::acg::ModelFamilyCapabilities> {
-    backend.model_families.get(model_name).cloned().or_else(|| {
-        backend
-            .model_families
-            .iter()
-            .filter(|(family, _)| model_name.starts_with(family.as_str()))
-            .max_by_key(|(family, _)| family.len())
-            .map(|(_, caps)| caps.clone())
-    })
 }
 
 fn build_hint_translation(

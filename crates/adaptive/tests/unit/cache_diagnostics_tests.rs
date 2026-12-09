@@ -354,7 +354,7 @@ fn cache_request_facts_below_minimum_no_write_uses_prefix_matched_anthropic_thre
         CacheFactsBuildInput {
             agent_id: "agent-1",
             provider: "anthropic",
-            model: Some("claude-sonnet-4.6-20260101"),
+            model: Some("claude-haiku-4-5-20251001"),
             prompt_ir: &prompt_ir,
             hot_cache: &hot_cache,
             profile_key: "anthropic-profile",
@@ -366,7 +366,7 @@ fn cache_request_facts_below_minimum_no_write_uses_prefix_matched_anthropic_thre
     assert_eq!(facts.stable_prefix_tokens, Some(1600));
     assert_eq!(
         facts.required_min_tokens,
-        Some(2048),
+        Some(4096),
         "planner-driven no-write diagnosis must use the canonical prefix-matched Anthropic threshold",
     );
     assert_eq!(facts.retention_window_secs, Some(300.0));

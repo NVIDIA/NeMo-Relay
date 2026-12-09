@@ -245,21 +245,11 @@ fn resolve_anthropic_min_tokens(model: Option<&str>) -> u32 {
     let registry = CapabilityRegistry::with_defaults();
     model
         .and_then(|model| {
-            registry.get_backend("anthropic").and_then(|backend| {
-                backend
-                    .model_families
-                    .get(model)
-                    .or_else(|| {
-                        backend
-                            .model_families
-                            .iter()
-                            .filter(|(family, _)| model.starts_with(family.as_str()))
-                            .max_by_key(|(family, _)| family.len())
-                            .map(|(_, caps)| caps)
-                    })
-                    .and_then(|family| family.min_cacheable_tokens)
-            })
+            registry
+                .get_backend("anthropic")?
+                .resolve_anthropic_model(model)
         })
+        .and_then(|family| family.min_cacheable_tokens)
         .unwrap_or(DEFAULT_ANTHROPIC_MIN_TOKENS)
 }
 

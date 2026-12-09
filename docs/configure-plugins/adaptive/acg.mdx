@@ -197,6 +197,16 @@ Use `passthrough` when you want ACG observations without provider-specific hint
 translation. Set `provider` to the backend API surface the agent actually calls
 when you are ready to apply cache planning.
 
+For Anthropic Messages requests, ACG supports Claude 5 models and Haiku 4.5.
+ACG accepts both Haiku 4.5 IDs, `claude-haiku-4-5` and
+`claude-haiku-4-5-20251001`.
+
+ACG uses the model's minimum token count for caching and its cache prices to
+plan breakpoints. ACG skips cache planning for unknown model IDs.
+
+For details, refer to
+[Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
+
 ## Expected Output
 
 When ACG is active, instrumented LLM calls still return the same application

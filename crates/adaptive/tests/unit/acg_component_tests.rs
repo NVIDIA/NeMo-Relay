@@ -611,6 +611,47 @@ fn acg_component_translate_request_applies_multiple_ordered_anthropic_breakpoint
 }
 
 #[test]
+fn acg_component_rewrites_claude_api_ids_at_their_model_minimum() {
+    for (model, prefix_tokens, rewrite_expected) in [
+        ("claude-haiku-4-5", 5000, true),
+        ("claude-haiku-4-5-20251001", 5000, true),
+        ("claude-haiku-4-5-20251001", 3000, false),
+        ("claude-opus-5", 800, true),
+        ("claude-sonnet-5", 800, false),
+        ("claude-sonnet-5-5", 800, true),
+        ("claude-haiku-5-5", 800, true),
+        ("claude-sonnet-5-99", 5000, false),
+    ] {
+        let mut request = sample_anthropic_request();
+        request.content["model"] = json!(model);
+        request.content["system"] = json!(long_text(prefix_tokens));
+        let hot_cache = Arc::new(RwLock::new(HotCache {
+            plan: None,
+            trie: None,
+            agent_hints_default: None,
+            acg_profiles: std::collections::HashMap::new(),
+            acg_profile_observation_counts: std::collections::HashMap::new(),
+            acg_stability: Some(stability_for_request(
+                "agent-1",
+                &request,
+                stability_with_prefix(1, 8),
+            )),
+            acg_observation_count: 8,
+        }));
+
+        let translated =
+            rewrite_request_with_hot_cache(&request, hot_cache, "agent-1", "anthropic")
+                .expect("rewrite should succeed");
+        assert_eq!(
+            !marker_positions(&translated).is_empty(),
+            rewrite_expected,
+            "{model} with a {prefix_tokens}-token prefix"
+        );
+        assert_eq!(translated.content["model"], model);
+    }
+}
+
+#[test]
 fn rewrite_request_with_hot_cache_passes_through_when_no_adaptive_state() {
     let request = sample_anthropic_request();
     let hot_cache = Arc::new(RwLock::new(HotCache {
@@ -1225,17 +1266,31 @@ fn acg_component_anthropic_cache_intents_fail_open_when_surface_or_model_do_not_
 }
 
 #[test]
-fn acg_component_resolve_model_family_capabilities_prefers_longest_prefix() {
+fn acg_component_resolves_anthropic_models_without_falling_back_to_old_versions() {
     let plugin = build_provider_plugin("anthropic").unwrap();
     let backend = plugin.capabilities();
 
-    let exact = resolve_model_family_capabilities(&backend, "claude-sonnet-4").unwrap();
-    assert_eq!(exact.model_family, "claude-sonnet-4");
+    for (model, family) in [
+        ("claude-sonnet-4", "claude-sonnet-4"),
+        ("claude-sonnet-4-preview", "claude-sonnet-4"),
+        ("claude-sonnet-4-20250514", "claude-sonnet-4"),
+        ("claude-sonnet-4.6", "claude-sonnet-4.6"),
+        ("claude-sonnet-4-6", "claude-sonnet-4.6"),
+        ("claude-opus-4-7", "claude-opus-4.7"),
+        ("claude-3-5-sonnet-20241022", "claude-3.5-sonnet"),
+    ] {
+        let resolved = backend.resolve_anthropic_model(model).unwrap();
+        assert_eq!(resolved.model_family, family, "{model}");
+    }
 
-    let prefixed = resolve_model_family_capabilities(&backend, "claude-sonnet-4-preview").unwrap();
-    assert_eq!(prefixed.model_family, "claude-sonnet-4");
-
-    assert!(resolve_model_family_capabilities(&backend, "missing-model").is_none());
+    for model in [
+        "missing-model",
+        "claude.sonnet.4.6",
+        "claude-sonnet-40",
+        "claude-sonnet-4-9",
+    ] {
+        assert!(backend.resolve_anthropic_model(model).is_none(), "{model}");
+    }
 }
 
 #[test]
