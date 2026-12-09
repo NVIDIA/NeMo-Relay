@@ -787,20 +787,28 @@ entrypoint = "worker.sh"
     .unwrap();
     assert!(receipt_for(&record).is_none());
 
-    fs::write(
-        temp.path().join(format!("{}.sha256", runner.asset)),
-        "bad checksum\n",
-    )
-    .unwrap();
-    let checksum_error = install_with_runner(
-        format!("github:NVIDIA/NeMo-Relay-Plugins@{tag}"),
-        ConfigurationScope::User,
-        true,
-        &server,
-        &runner,
-    )
-    .unwrap_err();
-    assert!(checksum_error.to_string().contains("checksum mismatch"));
+    let checksum_path = temp.path().join(format!("{}.sha256", runner.asset));
+    let checksum_line = format!("{digest}  {}", runner.asset);
+    for (case, checksum) in [
+        ("malformed checksum", "bad checksum\n".into()),
+        ("extra terminator", format!("{checksum_line}\r\n\n")),
+        ("missing terminator", checksum_line.clone()),
+        ("wrong asset", format!("{digest}  other.tar.gz\n")),
+    ] {
+        fs::write(&checksum_path, checksum).unwrap();
+        let checksum_error = install_with_runner(
+            format!("github:NVIDIA/NeMo-Relay-Plugins@{tag}"),
+            ConfigurationScope::User,
+            true,
+            &server,
+            &runner,
+        )
+        .expect_err(case);
+        assert!(
+            checksum_error.to_string().contains("checksum mismatch"),
+            "{case}: {checksum_error}"
+        );
+    }
     assert!(
         !managed_root(&config_path(ConfigurationScope::User).unwrap())
             .unwrap()
@@ -808,11 +816,7 @@ entrypoint = "worker.sh"
             .exists()
     );
 
-    fs::write(
-        temp.path().join(format!("{}.sha256", runner.asset)),
-        format!("{digest}  {}\n", runner.asset),
-    )
-    .unwrap();
+    fs::write(&checksum_path, format!("{checksum_line}\n")).unwrap();
     assert_unsigned_activation_is_blocked(tag, &runner, &server);
 
     install_from_source(
