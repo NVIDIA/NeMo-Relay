@@ -22,6 +22,20 @@ before they run. It uses OpenCode's plugin hooks.
 
 ## Install
 
+{/* TODO: Publish `nemo-relay-opencode` to npm and replace the build steps below
+with `opencode plugin add nemo-relay-opencode@<version>`, as the OpenClaw guide
+does. Remaining work:
+- Confirm that OpenCode's installer pulls the `nemo-relay-node` optional
+  platform package that carries the native binary (`npm pack`, then
+  `opencode plugin add` on the tarball).
+- Remove `"private": true` from `integrations/opencode/package.json`, and add
+  `prepack` and `pack:check` scripts.
+- Add a `package-opencode` recipe and a packaging job, then a publish step
+  beside the OpenClaw one in the release workflow.
+- Have a maintainer configure the npm trusted publisher for
+  `nemo-relay-opencode` before the publish step lands.
+- Add the package to `RELEASING.md` and the release-deployment checks. */}
+
 From the root of the NeMo Relay checkout, build the Node.js binding and the
 plugin:
 
@@ -126,6 +140,39 @@ OpenCode: Relay receives request bodies, not headers.
   OpenCode's WebSocket transport, a block surfaces as a stream failure.
 - A guardrail or intercept that throws blocks its call, and each block is
   recorded as an `opencode.tool_blocked` or `opencode.llm_blocked` mark.
+
+## Troubleshooting
+
+If the plugin does not load:
+
+- verify that `package` in `opencode.json` is the absolute path to
+  `integrations/opencode` in the checkout
+- verify that both build commands in [Install](#install) completed, and rerun
+  them after updating the checkout
+- restart OpenCode after changing the plugin's options
+
+If the log shows `NeMo Relay is inactive`:
+
+- if the reason is that the Node binding did not load, rebuild it with
+  `npm run build --workspace=nemo-relay-node`
+- otherwise read the reason that follows it; an unknown option, an unreadable
+  `pluginsToml` file, or an invalid `relayPlugins` module each stop Relay from
+  starting
+- if the reason is that another OpenCode location runs NeMo Relay with
+  different options, give every project in that OpenCode process the same
+  plugin options, because one process runs a single Relay configuration
+
+If every model request and tool call is refused:
+
+- check whether `failClosed` is `true` while Relay is inactive, and fix the
+  cause of the inactive state
+
+If no export output appears:
+
+- verify that the `observability` component is enabled in `plugins.toml` and
+  that its output directory or endpoint is reachable
+- verify that the turn has ended; the agent scope and its trace close when
+  OpenCode finishes the turn
 
 ## Known Limitations
 
