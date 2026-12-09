@@ -1841,6 +1841,12 @@ pub struct EventLookupMaps {
     pub tool_call_ids: std::collections::HashMap<Uuid, String>,
     pub suppressed_llm_events: HashSet<Uuid>,
     pub supplemental_llm_metrics: HashMap<Uuid, AtifMetrics>,
+    /// `llm` scopes that wrap another `llm` scope: a producer's per-call bookkeeping
+    /// scope, not a turn of its own.
+    pub llm_container_uuids: HashSet<Uuid>,
+    /// Subset of [`Self::llm_container_uuids`] whose inner span carries the request,
+    /// so the container must not open the user turn a second time.
+    pub llm_wrappers_with_inner_request: HashSet<Uuid>,
 }
 
 impl EventLookupMaps {
@@ -1890,6 +1896,7 @@ impl EventLookupMaps {
                 llm_end_uuids.insert(event.uuid());
             }
         }
+        let (llm_container_uuids, llm_wrappers_with_inner_request) = llm_container_scopes(events);
         let llm_dedupe = build_llm_dedupe(llm_dedupe_events);
         Self {
             name_map,
@@ -1899,6 +1906,8 @@ impl EventLookupMaps {
             tool_call_ids: build_tool_call_correlations(tool_correlation_events),
             suppressed_llm_events: llm_dedupe.suppressed_events,
             supplemental_llm_metrics: llm_dedupe.supplemental_metrics,
+            llm_container_uuids,
+            llm_wrappers_with_inner_request,
         }
     }
 
@@ -1907,6 +1916,75 @@ impl EventLookupMaps {
         event.category().map(|category| category.as_str()) == Some("llm")
             && self.suppressed_llm_events.contains(&event.uuid())
     }
+}
+
+/// Upper bound on the ancestry walk. A producer can report a parent cycle; the exporter
+/// must not hang on it.
+const MAX_SCOPE_ANCESTRY_DEPTH: usize = 256;
+
+/// Collect the `llm` scopes that wrap another `llm` scope.
+///
+/// A producer may open a per-call bookkeeping scope around the real provider span. Such a
+/// scope answers no model turn of its own, so the projection must not turn it into a step,
+/// and must not let it close the turn its inner span belongs to. The second set holds the
+/// containers whose inner span carries the request, so the inner span keeps the user step.
+pub(crate) fn llm_container_scopes(events: &[&EventView<'_>]) -> (HashSet<Uuid>, HashSet<Uuid>) {
+    let mut parents: HashMap<Uuid, Option<Uuid>> = HashMap::new();
+    let mut llm_events: HashSet<Uuid> = HashSet::new();
+    let mut llm_events_with_request: HashSet<Uuid> = HashSet::new();
+    for event in events {
+        parents
+            .entry(event.uuid())
+            .or_insert_with(|| event.parent_uuid());
+        if event.category().map(|category| category.as_str()) != Some("llm") {
+            continue;
+        }
+        llm_events.insert(event.uuid());
+        if is_start_event(event) && llm_request_carries_turn(event) {
+            llm_events_with_request.insert(event.uuid());
+        }
+    }
+
+    let mut containers = HashSet::new();
+    let mut containers_with_inner_request = HashSet::new();
+    for uuid in &llm_events {
+        let mut cursor = parents.get(uuid).copied().flatten();
+        for _ in 0..MAX_SCOPE_ANCESTRY_DEPTH {
+            let Some(parent) = cursor else {
+                break;
+            };
+            if llm_events.contains(&parent) {
+                containers.insert(parent);
+                if llm_events_with_request.contains(uuid) {
+                    containers_with_inner_request.insert(parent);
+                }
+            }
+            cursor = parents.get(&parent).copied().flatten();
+        }
+    }
+    (containers, containers_with_inner_request)
+}
+
+/// Whether an `llm` start carries the request that opens a turn.
+pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
+    event.data().is_some_and(|input| {
+        let content = unwrap_llm_request(input);
+        content.get("messages").is_some() || content.get("input").is_some()
+    })
+}
+
+/// Whether the end payload carries a response the ATIF message projection recognises.
+///
+/// Only used to keep a container `llm` scope from being taken for a turn: the recognised
+/// shapes are exactly the ones a bookkeeping payload cannot satisfy.
+pub(crate) fn llm_output_carries_response(event: &EventView<'_>, output: &Json) -> bool {
+    if event.annotated_response().is_some() || event.normalized_llm_response().is_some() {
+        return true;
+    }
+    if let Some(object) = output.as_object() {
+        return extract_object_llm_response_message(output, object).is_some();
+    }
+    output.as_str().is_some_and(|text| !text.is_empty())
 }
 
 #[derive(Default)]
@@ -2601,6 +2679,19 @@ pub struct StepConversionState {
     pub pending_llm_requests: HashMap<Uuid, Json>,
     pub pending_reasoning_efforts: HashMap<Uuid, Json>,
     pub current_agent: PendingAgentStep,
+    /// `tool` scopes with no call id and no arguments: bookkeeping unless a result arrives.
+    pub suspect_tool_scopes: HashSet<Uuid>,
+}
+
+/// A `tool` scope with no call id and no arguments carries the producer's per-call
+/// metrics rather than an invocation. Only the end event can settle it: a scope whose
+/// result actually arrives still declares a call.
+pub(crate) fn is_bookkeeping_tool_scope(event: &EventView<'_>, lookups: &EventLookupMaps) -> bool {
+    event.tool_call_id().is_none()
+        && !lookups.tool_call_ids.contains_key(&event.uuid())
+        && event.data().is_none_or(|data| {
+            data.is_null() || data.as_object().is_some_and(|object| object.is_empty())
+        })
 }
 
 #[doc(hidden)]
@@ -2893,6 +2984,13 @@ impl StepConversionState {
             return;
         };
         let content = unwrap_llm_request(input);
+        // The provider span inside a container scope already opens this turn.
+        if lookups
+            .llm_wrappers_with_inner_request
+            .contains(&event.uuid())
+        {
+            return;
+        }
         if let Some(reasoning_effort) = extract_reasoning_effort(&content) {
             self.pending_reasoning_efforts
                 .insert(event.uuid(), reasoning_effort);
@@ -2935,10 +3033,23 @@ impl StepConversionState {
             return;
         };
 
+        let tool_calls = event_tool_calls(event);
+
+        // A bookkeeping container answers no turn of its own. Bail out before
+        // `finalize_agent_extra` closes the turn: it takes `step_idx`, and the tool scopes
+        // that follow belong to the provider span's step.
+        if tool_calls.is_none()
+            && lookups.llm_container_uuids.contains(&event.uuid())
+            && !llm_output_carries_response(event, output)
+        {
+            self.pending_llm_requests.remove(&event.uuid());
+            self.pending_reasoning_efforts.remove(&event.uuid());
+            return;
+        }
+
         self.finalize_agent_extra();
         let llm_request = self.pending_llm_requests.remove(&event.uuid());
         let reasoning_effort = self.pending_reasoning_efforts.remove(&event.uuid());
-        let tool_calls = event_tool_calls(event);
         let tool_call_order = refresh_tool_call_lookup(&mut self.last_tool_call_map, &tool_calls);
         let reasoning_content = extract_reasoning_content(output);
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
@@ -3002,6 +3113,9 @@ impl StepConversionState {
     #[doc(hidden)]
     pub fn handle_tool_start(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
         let Some(source_call_id) = self.source_call_id_for_tool_start(event, lookups) else {
+            if is_bookkeeping_tool_scope(event, lookups) {
+                self.suspect_tool_scopes.insert(event.uuid());
+            }
             return;
         };
         self.tool_scope_call_ids
@@ -3027,7 +3141,11 @@ impl StepConversionState {
             .or_else(|| self.tool_scope_call_ids.get(&event.uuid()).cloned())
             .or_else(|| lookups.tool_call_ids.get(&event.uuid()).cloned())
             .or_else(|| self.current_step_tool_call_id_by_name(event.name()))
-            .or_else(|| self.synthetic_tool_call_id_for_start(event))
+            .or_else(|| {
+                (!is_bookkeeping_tool_scope(event, lookups))
+                    .then(|| self.synthetic_tool_call_id_for_start(event))
+                    .flatten()
+            })
     }
 
     #[doc(hidden)]
@@ -3116,6 +3234,38 @@ impl StepConversionState {
         true
     }
 
+    /// Declare a call whose start event carried neither a call id nor arguments.
+    fn declare_late_tool_call(&mut self, event: &EventView<'_>, tool_call_id: &str) -> bool {
+        let Some(step_idx) = self.current_agent.step_idx else {
+            return false;
+        };
+        let Some(step) = self.steps.get_mut(step_idx) else {
+            return false;
+        };
+        let tool_calls = step.tool_calls.get_or_insert_with(Vec::new);
+        if tool_calls
+            .iter()
+            .any(|tool_call| tool_call.tool_call_id == tool_call_id)
+        {
+            self.current_agent
+                .push_tool_call_id(tool_call_id.to_string());
+            return true;
+        }
+        tool_calls.push(AtifToolCall {
+            tool_call_id: tool_call_id.to_string(),
+            function_name: event.name().to_string(),
+            arguments: serde_json::json!({}),
+            extra: Some(event_extra(event)),
+        });
+        self.current_agent
+            .push_tool_call_id(tool_call_id.to_string());
+        if !event.name().is_empty() {
+            self.last_tool_call_map
+                .insert(event.name().to_string(), tool_call_id.to_string());
+        }
+        true
+    }
+
     #[doc(hidden)]
     pub fn resolve_source_call_id(
         &self,
@@ -3150,6 +3300,28 @@ impl StepConversionState {
 
     #[doc(hidden)]
     pub fn handle_tool_end(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
+        if self.suspect_tool_scopes.remove(&event.uuid()) {
+            let has_result = event
+                .data()
+                .is_some_and(|output| observation_content_value(output).is_some())
+                || super::tool_result_annotation(event).is_some();
+            if !has_result {
+                return;
+            }
+            // A real invocation whose start carried no arguments: declare the call now so
+            // the result still reaches a step, as the start path would have -- under the
+            // same rules the start path applied. A detached scope, or an ambiguous
+            // duplicate tool name, stays unattributed rather than guessed.
+            if self.current_agent.has_active_step()
+                && !self.current_step_has_duplicate_tool_name(event.name())
+            {
+                let synthesized = event.uuid().to_string();
+                self.tool_scope_call_ids
+                    .insert(event.uuid(), synthesized.clone());
+                self.declare_late_tool_call(event, &synthesized);
+            }
+        }
+
         let source_call_id = self.resolve_source_call_id(event, lookups);
         let output = event.data();
         if output.is_some() || super::tool_result_annotation(event).is_some() {
@@ -3322,6 +3494,7 @@ impl StepConversionState {
         self.flush_observations();
         self.flush_deferred_observations_as_standalone();
         self.finalize_agent_extra();
+        self.suspect_tool_scopes.clear();
         remove_projected_tool_call_duplicates(&mut self.steps);
         renumber_steps(&mut self.steps);
         self.steps

@@ -7953,3 +7953,210 @@ fn test_exporter_annotated_multimodal_request_preserves_raw_content_in_extra() {
     assert_eq!(user.message, json!("describe"));
     assert_eq!(user.extra.as_ref().unwrap()["llm_request"], multimodal);
 }
+
+#[test]
+fn test_bookkeeping_container_scope_keeps_one_call_per_tool() {
+    let exporter = AtifExporter::new("session-bookkeeping".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let container_uuid = Uuid::now_v7();
+    let provider_uuid = Uuid::now_v7();
+    let terminal_uuid = Uuid::now_v7();
+    let read_uuid = Uuid::now_v7();
+    let bookkeeping_tool_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+
+    // The producer's per-call bookkeeping scope: no request of its own, metrics-only end.
+    let mut container_start = event_builder(container_uuid, EventType::Start)
+        .name("hermes.model_call")
+        .scope_type(ScopeType::Llm)
+        .input(json!({}))
+        .build();
+    let mut provider_start = event_builder(provider_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(container_uuid)
+        .input(json!({
+            "model": "custom",
+            "messages": [{"role": "user", "content": "Run date with the terminal"}]
+        }))
+        .build();
+    let mut provider_end = event_builder(provider_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(container_uuid)
+        .output(json!({
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_terminal",
+                            "type": "function",
+                            "function": {"name": "terminal", "arguments": "{\"command\":\"date\"}"}
+                        },
+                        {
+                            "id": "call_read",
+                            "type": "function",
+                            "function": {"name": "read_file", "arguments": "{\"path\":\"notes.md\"}"}
+                        }
+                    ]
+                }
+            }]
+        }))
+        .build();
+    let mut terminal_start = event_builder(terminal_uuid, EventType::Start)
+        .name("terminal")
+        .scope_type(ScopeType::Tool)
+        .input(json!({"command": "date"}))
+        .tool_call_id("call_terminal")
+        .build();
+    let mut read_start = event_builder(read_uuid, EventType::Start)
+        .name("read_file")
+        .scope_type(ScopeType::Tool)
+        .input(json!({"path": "notes.md"}))
+        .tool_call_id("call_read")
+        .build();
+    // The producer's per-call tool metrics scope: no id, no arguments.
+    let mut bookkeeping_start = event_builder(bookkeeping_tool_uuid, EventType::Start)
+        .name("hermes.tool_call")
+        .scope_type(ScopeType::Tool)
+        .input(json!({}))
+        .build();
+    let mut container_end = event_builder(container_uuid, EventType::End)
+        .name("hermes.model_call")
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "call_role": "primary",
+            "error_class": "none",
+            "model": "custom",
+            "outcome": "success",
+            "provider": "custom",
+            "ttft_bucket": "gte_15s"
+        }))
+        .build();
+    let mut terminal_end = event_builder(terminal_uuid, EventType::End)
+        .name("terminal")
+        .scope_type(ScopeType::Tool)
+        .tool_call_id("call_terminal")
+        .output(json!({"output": "Thu Dec 8 09:00:00 +07 2026", "exit_code": 0}))
+        .build();
+    let mut read_end = event_builder(read_uuid, EventType::End)
+        .name("read_file")
+        .scope_type(ScopeType::Tool)
+        .tool_call_id("call_read")
+        .output(json!({"content": "notes"}))
+        .build();
+    let mut bookkeeping_end = event_builder(bookkeeping_tool_uuid, EventType::End)
+        .name("hermes.tool_call")
+        .scope_type(ScopeType::Tool)
+        .output(json!({
+            "approval_outcome": "auto",
+            "error_class": "none",
+            "latency_bucket": "lt_1s",
+            "outcome": "success",
+            "retry_count_bucket": "0",
+            "tool_category": "shell",
+            "tool_name": "terminal"
+        }))
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut container_start,
+            &mut provider_start,
+            &mut provider_end,
+            &mut terminal_start,
+            &mut read_start,
+            &mut bookkeeping_start,
+            &mut container_end,
+            &mut terminal_end,
+            &mut read_end,
+            &mut bookkeeping_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([
+            container_start,
+            provider_start,
+            provider_end,
+            terminal_start,
+            read_start,
+            bookkeeping_start,
+            container_end,
+            terminal_end,
+            read_end,
+            bookkeeping_end,
+        ]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let shapes: Vec<(&str, String)> = trajectory
+        .steps
+        .iter()
+        .map(|step| {
+            (
+                step.source.as_str(),
+                serde_json::to_string(&step.message).unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        trajectory.steps.len(),
+        2,
+        "one user step and one agent step expected, got {shapes:?}"
+    );
+    assert_eq!(trajectory.steps[0].source, "user");
+    assert_eq!(
+        trajectory.steps[0].message,
+        json!("Run date with the terminal")
+    );
+
+    let agent = &trajectory.steps[1];
+    assert_eq!(agent.source, "agent");
+    let declared: Vec<&str> = agent
+        .tool_calls
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|tool_call| tool_call.tool_call_id.as_str())
+        .collect();
+    assert_eq!(
+        declared,
+        vec!["call_terminal", "call_read"],
+        "each call must be declared once"
+    );
+    assert!(
+        !agent
+            .tool_calls
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|tool_call| tool_call.function_name == "hermes.tool_call"),
+        "a bookkeeping scope must not surface as a tool"
+    );
+    let observed: Vec<&str> = agent
+        .observation
+        .as_ref()
+        .map(|observation| {
+            observation
+                .results
+                .iter()
+                .filter_map(|result| result.source_call_id.as_deref())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(observed, vec!["call_terminal", "call_read"]);
+    assert!(
+        agent
+            .extra
+            .as_ref()
+            .and_then(|extra| extra.get("tool_invocations"))
+            .is_some(),
+        "tool metadata stays on the turn that declared the calls"
+    );
+}
