@@ -20,7 +20,9 @@ use nemo_relay_runtime::api::llm::LlmRequest;
 use nemo_relay_runtime::api::runtime::{
     LlmExecutionContext, LlmExecutionNextFn, LlmJsonStream, LlmStreamExecutionNextFn,
 };
-use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message, MessageContent};
+use nemo_relay_types::codec::request::{
+    AnnotatedLlmRequest, ApiSpecificRequest, Message, MessageContent,
+};
 use serde_json::{Value, json};
 use tokio_stream::StreamExt;
 
@@ -1738,10 +1740,12 @@ async fn acg_component_stream_execution_intercept_passes_original_request_when_t
 }
 
 #[test]
-fn acg_component_request_intercept_rewrites_annotation_without_mutating_provider_content() {
-    let request = sample_layered_anthropic_request();
-    let original_content = request.content.clone();
-    let original_annotation = sample_annotated_request("claude-sonnet-4-20250514");
+fn acg_component_request_intercept_preserves_earlier_annotation_edits() {
+    let mut request = sample_layered_anthropic_request();
+    request.content["model"] = json!("claude-opus-5");
+    request.content["inference_geo"] = json!("global");
+    let codec = request_codec(RequestSurface::AnthropicMessages.provider_surface());
+    let baseline = codec.decode(&request).unwrap();
     let plugin = build_provider_plugin("anthropic").unwrap();
     let hot_cache = Arc::new(RwLock::new(HotCache {
         plan: None,
@@ -1752,7 +1756,7 @@ fn acg_component_request_intercept_rewrites_annotation_without_mutating_provider
         acg_stability: Some(stability_for_request(
             "agent-1",
             &request,
-            layered_stability_result(6),
+            stability_with_prefix(1, 6),
         )),
         acg_observation_count: 6,
     }));
@@ -1763,23 +1767,38 @@ fn acg_component_request_intercept_rewrites_annotation_without_mutating_provider
         plugin,
     );
 
-    let outcome = crate::test_support::block_on(intercept(
-        "anthropic".to_string(),
-        request,
-        Some(original_annotation.clone()),
-    ))
-    .unwrap();
+    for caller_cache_control in [None, Some(json!({"type": "ephemeral", "ttl": "1h"}))] {
+        let mut edited = baseline.clone();
+        let Some(ApiSpecificRequest::AnthropicMessages {
+            inference_geo,
+            cache_control,
+            ..
+        }) = &mut edited.api_specific
+        else {
+            panic!("expected Anthropic request controls");
+        };
+        *inference_geo = Some("us".to_string());
+        *cache_control = caller_cache_control.clone();
 
-    assert_eq!(outcome.request.content, original_content);
-    let annotation = outcome
-        .annotated_request
-        .expect("translated annotation should be returned");
-    assert_eq!(
-        annotation.model.as_deref(),
-        Some("claude-sonnet-4-20250514")
-    );
-    assert_ne!(
-        annotation, original_annotation,
-        "translated branch should rebuild the annotation from the rewritten request"
-    );
+        let outcome = crate::test_support::block_on(intercept(
+            "anthropic".to_string(),
+            request.clone(),
+            Some(edited.clone()),
+        ))
+        .unwrap();
+
+        assert_eq!(outcome.request.content, request.content);
+        let annotation = outcome.annotated_request.unwrap();
+        let encoded = codec
+            .encode_with_baseline(&annotation, &outcome.request, &baseline)
+            .unwrap();
+        assert_eq!(encoded.content["inference_geo"], "us");
+        if let Some(cache_control) = caller_cache_control {
+            assert_eq!(annotation, edited);
+            assert_eq!(encoded.content["cache_control"], cache_control);
+            assert!(marker_positions(&encoded).is_empty());
+        } else {
+            assert!(encoded.content["system"][0]["cache_control"].is_object());
+        }
+    }
 }

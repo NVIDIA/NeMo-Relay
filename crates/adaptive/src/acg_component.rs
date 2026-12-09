@@ -4,6 +4,7 @@
 //! Adaptive Cache Governor (ACG) request and execution intercept helpers for
 //! the adaptive runtime.
 
+use std::borrow::Cow;
 use std::fmt::Display;
 use std::future::Future;
 use std::pin::Pin;
@@ -425,6 +426,24 @@ fn translate_request(
             return None;
         }
     };
+    translate_semantic_request(
+        request,
+        &semantic_request_view,
+        agent_id,
+        provider,
+        plugin,
+        hot_cache,
+    )
+}
+
+fn translate_semantic_request(
+    request: &LlmRequest,
+    semantic_request_view: &SemanticRequestView,
+    agent_id: &str,
+    provider: &str,
+    plugin: &dyn ProviderPlugin,
+    hot_cache: &Arc<RwLock<HotCache>>,
+) -> Option<LlmRequest> {
     if provider == "anthropic"
         && semantic_request_view.request_surface == RequestSurface::AnthropicMessages
         && has_caller_cache_controls(&request.content)
@@ -638,33 +657,73 @@ pub(crate) fn create_acg_llm_request_intercept(
         let provider = provider.clone();
         let plugin = plugin.clone();
         Box::pin(async move {
-            let input_content = request.content.clone();
-            let translated =
-                translate_request(&request, &agent_id, &provider, plugin.as_ref(), &hot_cache)
-                    .unwrap_or(request);
-            if annotated.is_some() && translated.content != input_content {
-                let translated_annotated = build_semantic_request_view(&translated)
-                    .map_err(|error| {
-                        nemo_relay_runtime::error::FlowError::Internal(error.to_string())
-                    })?
-                    .annotated_request;
-                return Ok(
-                    nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(
-                        LlmRequest {
-                            headers: translated.headers,
-                            content: input_content,
-                        },
-                        Some(translated_annotated),
-                    ),
-                );
-            }
-            Ok(
-                nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(
-                    translated, annotated,
+            let (request, annotated) = match annotated {
+                Some(annotated) => {
+                    let translated = translate_annotated_request(
+                        &request,
+                        &annotated,
+                        &agent_id,
+                        &provider,
+                        plugin.as_ref(),
+                        &hot_cache,
+                    );
+                    (request, Some(translated.unwrap_or(annotated)))
+                }
+                None => (
+                    translate_request(&request, &agent_id, &provider, plugin.as_ref(), &hot_cache)
+                        .unwrap_or(request),
+                    None,
                 ),
-            )
+            };
+            Ok(nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(request, annotated))
         })
     })
+}
+
+fn translate_annotated_request(
+    request: &LlmRequest,
+    annotated: &AnnotatedLlmRequest,
+    agent_id: &str,
+    provider: &str,
+    plugin: &dyn ProviderPlugin,
+    hot_cache: &Arc<RwLock<HotCache>>,
+) -> Option<AnnotatedLlmRequest> {
+    let request_surface = resolve_request_surface_from_request(request).ok()?;
+    let codec = request_codec(request_surface.provider_surface());
+    let baseline = codec.decode(request).ok()?;
+    let (effective_request, effective_annotation) = if &baseline == annotated {
+        (Cow::Borrowed(request), baseline)
+    } else {
+        let effective_request = codec
+            .encode_with_baseline(annotated, request, &baseline)
+            .ok()?;
+        let effective_annotation = codec.decode(&effective_request).ok()?;
+        // Keep edits that a custom codec can represent but the built-in codec cannot.
+        if &effective_annotation != annotated {
+            acg_debug::emit(
+                "translate_request_skipped",
+                json!({"reason": "annotation_round_trip_changed", "provider": provider}),
+            );
+            return None;
+        }
+        (Cow::Owned(effective_request), effective_annotation)
+    };
+    let view = SemanticRequestView {
+        request_surface,
+        annotated_request: effective_annotation,
+    };
+    let translated = translate_semantic_request(
+        &effective_request,
+        &view,
+        agent_id,
+        provider,
+        plugin,
+        hot_cache,
+    )?;
+    if translated.content == effective_request.content {
+        return None;
+    }
+    codec.decode(&translated).ok()
 }
 
 pub(crate) fn create_acg_llm_execution_intercept(
