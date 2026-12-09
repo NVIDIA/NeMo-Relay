@@ -81,16 +81,16 @@ installation scopes, and artifact verification.
 3. Set a separate, nonempty namespace for each group allowed to share responses.
    Use different namespaces for tenants or upstreams that must not share data.
    The default backend stores up to 256 MiB in the Relay process.
-4. For a bundle you trust, merge this rule into the same file:
+4. If you installed a signed NVIDIA bundle, add this rule to the same file.
 
    ```toml
    [plugins.policy.overrides."nvidia.response_cache"]
-   attestation = "integrity_only"
+   attestation = "signature_required"
+   trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
    ```
 
-The bundle is unsigned. Native plugins execute inside the Relay process.
-Integrity verification does not independently verify the publisher's identity. Refer to
-[Manage Plugins](/configure-plugins/discoverable-plugins) for signature policies.
+Refer to [Trust Signed NVIDIA Plugins](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
+for steps to check the signature.
 
 ## Validate the Plugin
 

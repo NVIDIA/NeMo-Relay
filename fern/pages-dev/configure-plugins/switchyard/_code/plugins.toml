@@ -23,7 +23,8 @@ type = "passthrough"
 target = "default"
 
 [plugins.policy.overrides."nvidia.switchyard"]
-attestation = "integrity_only"
+attestation = "signature_required"
+trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
 
 [[components]]
 kind = "observability"

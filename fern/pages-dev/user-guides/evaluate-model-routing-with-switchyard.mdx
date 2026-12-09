@@ -368,12 +368,9 @@ selects and verifies the platform bundle from
 Keep it disabled in the installation directory; the runner enables it only in
 each comparison's configuration.
 
-<Warning title="Trust the plugin publisher">
-The runner uses `integrity_only` for this unsigned native bundle. A checksum
-verifies artifact integrity, not independent publisher authenticity. Only load
-a bundle from a publisher you trust; refer to
-[plugin trust configuration](/configure-plugins/switchyard#configure) for deployment options.
-</Warning>
+The runner uses the NVIDIA release signing key to check the bundle's signature.
+Refer to [Trust Signed NVIDIA Plugins](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
+for how Relay verifies official bundles.
 
 <Note title="The runner manages the example configuration">
 The runner writes isolated route, plugin, and harness configuration,

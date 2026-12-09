@@ -251,7 +251,8 @@ manifest = {json.dumps(str(Path(os.environ["SWITCHYARD_MANIFEST"]).resolve()))}
 priority = 0
 switchyard_config_path = {json.dumps(str(output / "routes.toml"))}
 [plugins.policy.overrides."nvidia.switchyard"]
-attestation = "integrity_only"
+attestation = "signature_required"
+trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
 """
         tomllib.loads(plugins)
         (arm_dir / "plugins.toml").write_text(plugins)
