@@ -1,5 +1,5 @@
 ---
-title: "Routing Models with NeMo Switchyard"
+title: "Route Models with NeMo Switchyard"
 description: "Use Switchyard with Relay to route agent work across models and evaluate quality, latency, and usage."
 position: 7
 hide-nav-links: true
@@ -39,7 +39,19 @@ can access from your local tools, so you can try the example without installing
 the agent stack on your workstation.
 </Tip>
 
-## 1. Choose representative tasks and models
+## Prerequisites
+
+For an existing Relay deployment, install the plugin, configure trust and
+provider access, and enable and validate it before you evaluate a policy.
+Follow [Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard),
+and use it as the definitive source for Relay and plugin version requirements.
+The [Brev example](#run-the-brev-example) installs Relay and the plugin and
+enables the plugin in an isolated configuration, so you do not need to
+configure an existing setup first.
+
+## Choose Representative Tasks and Models
+
+To choose representative tasks and models, complete the following steps:
 
 Choose tasks with clear pass/fail checks, including work that needs a capable
 model. Keep task inputs, tools, output limits, and acceptance checks the same
@@ -66,12 +78,9 @@ Choose models that support your tools, context, and output requirements.
 Switchyard's [model selection guide](https://nvidia-nemo.github.io/Switchyard/routing_algorithms/model_selection/)
 explains how to select targets and a judge for policies that need one.
 
-## 2. Configure a routing policy
+## Configure a Routing Policy
 
-Use [Relay's first-party Switchyard plugin guide](/configure-plugins/switchyard)
-as the definitive source for Relay and plugin version requirements. Follow it
-to install the plugin, configure trust and provider access, and enable and
-validate it in your existing Relay setup.
+To configure a routing policy, complete the following steps:
 
 A Switchyard deployment defines provider connections as **clients**, model
 choices as **targets**, and selection policies as **routes**. Configure a fixed
@@ -85,7 +94,9 @@ continuation; give each independent task a distinct session identity. Refer to
 [classifier routing](https://nvidia-nemo.github.io/Switchyard/routing_algorithms/llm_classifier_routing/)
 for these settings and other policy choices.
 
-## 3. Run comparable work through each policy
+## Run Comparable Work Through Each Policy
+
+To run comparable work through each policy, complete the following steps:
 
 Run the same tasks through the capable, efficient, and routed policies. Apply
 your acceptance checks to the resulting work, even when the agent exits
@@ -95,7 +106,9 @@ usage, including failed attempts, retries, and judge calls.
 Repeat the comparison to distinguish consistent behavior from a single good or
 bad run. Keep failed results so you can identify which tasks each policy misses.
 
-## 4. Interpret task quality and routing together
+## Interpret Task Quality and Routing Together
+
+To interpret task quality and routing together, complete the following steps:
 
 Compare the routed policy with both fixed-model baselines on your workload.
 
@@ -111,7 +124,9 @@ Compare the routed policy with both fixed-model baselines on your workload.
 A capable answer after an invalid judge verdict does not demonstrate successful
 classification. Inspect the recovery evidence alongside the accepted task.
 
-### Add cost when prices are known
+### Add Cost When Prices Are Known
+
+To add cost when prices are known, complete the following steps:
 
 Price input and output usage separately for each answer and judge model, using
 your validated [pricing catalog](/configure-plugins/model-pricing). Keep missing
@@ -125,15 +140,23 @@ Cost per accepted task = workload cost / accepted tasks
 Compare the result with the fixed-capable baseline. Apply your task-quality
 requirement before accepting a cost improvement.
 
-## 5. Refine and validate the policy
+## Refine the Policy
+
+To refine the policy, complete the following steps:
 
 If routing misses required tasks, inspect the chosen target and judge verdict.
 If task quality holds but latency or usage grows, check judge frequency and
 retries. If the efficient baseline already meets your requirements, consider
 whether routing adds useful value.
 
-Change one setting at a time and repeat the comparison. Adopt a policy when it
-meets your task-quality and resource requirements across repeated trials.
+Change one setting at a time and repeat the comparison.
+
+## Validate the Policy
+
+To validate the policy, complete the following steps:
+
+Adopt a policy when it meets your task-quality and resource requirements across
+repeated trials.
 Re-evaluate after changes to models, providers, or the harness.
 
 <CardGroup cols={2}>
@@ -147,7 +170,9 @@ Explore published comparisons, routing configurations, and reproduction instruct
 
 <hr style={{ breakBefore: "page", pageBreakBefore: "always" }} />
 
-## Run the Brev example
+## Run the Brev Example
+
+To run the Brev example, complete the following steps:
 
 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
   <Badge intent="success" minimal>Example</Badge>
@@ -165,7 +190,11 @@ Codex sends OpenAI Responses requests; Claude Code sends Anthropic Messages.
 Switchyard translates either format to the configured NVIDIA Chat Completions
 targets. Repeat acceptance when changing a harness, model, or plugin version.
 
-### 1. Provision and connect to a VM
+<Steps toc={true}>
+
+### Provision a VM
+
+To provision a VM, complete the following steps:
 
 In the [Brev Console](https://brev.nvidia.com/), create a fresh instance using
 these recommended starting resources. Refer to [Brev provisioning](https://docs.nvidia.com/brev/cli/instance-creation)
@@ -190,6 +219,10 @@ runs with your VM user's file and network access. Keep only this example's
 credentials and synthetic data on the VM.
 </Warning>
 
+### Install the Brev CLI
+
+To install the Brev CLI, complete the following steps:
+
 On your **local computer**, install the Brev CLI if needed. On macOS:
 
 ```bash
@@ -197,6 +230,11 @@ brew install brevdev/homebrew-brev/brev
 ```
 
 For other operating systems, use the [Brev CLI installation instructions](https://docs.nvidia.com/brev/getting-started/quickstart).
+
+### Connect to a VM
+
+To connect to a VM, complete the following steps:
+
 Connect to the instance you created:
 
 ```bash
@@ -208,7 +246,9 @@ brev shell YOUR_INSTANCE
 
 Run the remaining setup in **Bash on the VM host**.
 
-### 2. Install the runtimes
+### Install the Runtimes
+
+To install the runtimes, complete the following steps:
 
 Use uv to install Python 3.12 on either Ubuntu image:
 
@@ -245,10 +285,16 @@ node --version
 
 Expect `x86_64`, a glibc version, Python 3.12+, and Node.js 24.13.1.
 
-### 3. Choose a harness and install Relay and the plugin
+### Choose a Harness
+
+To choose a harness, complete the following steps:
 
 Choose **one** harness. For its Relay integration details, refer to
 [Claude Code](/nemo-relay-cli/claude-code) or [Codex](/nemo-relay-cli/codex).
+
+### Install the Harness
+
+To install the harness, complete the following steps:
 
 <Tabs>
 <Tab title="Claude Code">
@@ -277,6 +323,10 @@ and routing judge on NVIDIA's inference endpoint. Claude Code or Codex supplies
 the agent interface; the runner connects it to Relay automatically. This example
 requires no ChatGPT or Claude subscription and no OpenAI or Anthropic API key.
 </Note>
+
+### Install Relay and the Plugin
+
+To install Relay and the plugin, complete the following steps:
 
 <Note title="Example version pins">
 Use Relay `1.0.0` and Switchyard plugin `0.4.1` for this example.
@@ -331,7 +381,9 @@ enables and probes the native plugin, and starts/stops its task gateways.
 You supply the plugin manifest, model IDs, and provider credentials.
 </Note>
 
-### 4. Configure inference and run one comparison
+### Choose Models
+
+To choose models, complete the following steps:
 
 Choose models from [build.nvidia.com](https://build.nvidia.com/) and use the
 [NVIDIA inference API](https://docs.api.nvidia.com/nim/reference).
@@ -343,6 +395,10 @@ verdict support. This example reuses the efficient model as the judge.
 | --- | --- |
 | Efficient target and judge | [NVIDIA Nemotron 3.5 Lightning 30B A3B](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b) |
 | Capable target | [NVIDIA Nemotron 3 Ultra 550B A55B](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) |
+
+### Set Model IDs and Credentials
+
+To set model IDs and credentials, complete the following steps:
 
 Set your chosen model IDs and API credentials in the same shell you use to run
 the comparison:
@@ -356,6 +412,10 @@ IFS= read -r -s -p 'NVIDIA API key: ' NVIDIA_API_KEY; printf '\n'
 export NVIDIA_API_KEY
 ```
 
+### Prepare the Configuration
+
+To prepare the configuration, complete the following steps:
+
 Prepare configuration and task scaffolds without making model calls:
 
 ```bash
@@ -363,8 +423,14 @@ python3.12 run.py --harness "$RELAY_EXAMPLE_HARNESS" --output /tmp/relay-routing
 ```
 
 This checks configuration generation and TOML syntax. It does not load the
-plugin, validate provider access, or test model behavior. Inspect the generated
-files, then start with one task across three policies in a **different output directory**:
+plugin, validate provider access, or test model behavior.
+
+### Run One Comparison
+
+To run one comparison, complete the following steps:
+
+Inspect the generated files, then start with one task across three policies in a
+**different output directory**:
 
 ```bash
 python3.12 run.py --harness "$RELAY_EXAMPLE_HARNESS" --output /tmp/relay-routing --task ticket-id --repeat 1
@@ -391,7 +457,9 @@ The Codex path uses its workspace-write sandbox. The Claude Code path allows
 file tools and `python3` test commands for the supplied synthetic tasks. Review
 any Relay hook trust prompts; keep the run confined to the disposable example.
 
-### 5. Inspect the evidence
+### Inspect the Evidence
+
+To inspect the evidence, complete the following steps:
 
 | Evidence | Inspect |
 | --- | --- |
@@ -412,10 +480,14 @@ those results. It does not need to demonstrate savings or favor the routed polic
 If setup fails before tasks start, check the plugin probe, model access, and the
 selected runtime versions before repeating in a new output directory.
 
-### 6. Clean up
+### Clean Up
+
+To clean up, complete the following steps:
 
 The runner stops each task gateway. Retain the scorecard and logs, then remove
 only your chosen output directories and the directory recorded in
 `SWITCHYARD_INSTALL_ROOT`, which contains this example's plugin installation.
 Leave other users' harness settings and plugin installations in place. Stop or
 delete the Brev VM when done.
+
+</Steps>
