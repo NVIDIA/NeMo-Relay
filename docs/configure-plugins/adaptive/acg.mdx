@@ -203,6 +203,8 @@ ACG accepts both Haiku 4.5 IDs, `claude-haiku-4-5` and
 
 ACG uses the model's minimum token count for caching and its cache prices to
 plan breakpoints. ACG skips cache planning for unknown model IDs.
+It also skips requests that already include Anthropic `cache_control` settings.
+Cache diagnostics omit the minimum token count for unknown model IDs.
 
 For details, refer to
 [Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).

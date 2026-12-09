@@ -652,6 +652,61 @@ fn acg_component_rewrites_claude_api_ids_at_their_model_minimum() {
 }
 
 #[test]
+fn acg_component_preserves_caller_cache_controls_on_eligible_anthropic_requests() {
+    let mut request = sample_layered_anthropic_request();
+    request.content["model"] = json!("claude-haiku-4-5");
+    request.content["system"] = json!([{"type": "text", "text": long_text(5000)}]);
+    let caller_control = json!({"type": "ephemeral", "ttl": "1h"});
+    let mut explicit_ttl = request.clone();
+    explicit_ttl.content["system"][0]["cache_control"] = caller_control.clone();
+    let mut automatic = request.clone();
+    automatic.content["cache_control"] = caller_control.clone();
+    let mut tool = request.clone();
+    tool.content["tools"] = json!([{
+        "name": "lookup",
+        "input_schema": {"type": "object"},
+        "cache_control": caller_control
+    }]);
+    let mut full_budget = request.clone();
+    full_budget.content["messages"][1]["content"] = json!([
+        {"type": "text", "text": "one", "cache_control": caller_control},
+        {"type": "text", "text": "two", "cache_control": caller_control},
+        {"type": "text", "text": "three", "cache_control": caller_control},
+        {"type": "text", "text": "four", "cache_control": caller_control}
+    ]);
+
+    for (request, caller_managed) in [
+        (request, false),
+        (explicit_ttl, true),
+        (automatic, true),
+        (tool, true),
+        (full_budget, true),
+    ] {
+        let hot_cache = Arc::new(RwLock::new(HotCache {
+            plan: None,
+            trie: None,
+            agent_hints_default: None,
+            acg_profiles: std::collections::HashMap::new(),
+            acg_profile_observation_counts: std::collections::HashMap::new(),
+            acg_stability: Some(stability_for_request(
+                "agent-1",
+                &request,
+                stability_with_prefix(1, 8),
+            )),
+            acg_observation_count: 8,
+        }));
+        let translated =
+            rewrite_request_with_hot_cache(&request, hot_cache, "agent-1", "anthropic")
+                .expect("rewrite should succeed");
+        if caller_managed {
+            assert_eq!(translated.content, request.content);
+        } else {
+            assert!(translated.content["system"][0]["cache_control"].is_object());
+        }
+    }
+}
+
+#[test]
 fn rewrite_request_with_hot_cache_passes_through_when_no_adaptive_state() {
     let request = sample_anthropic_request();
     let hot_cache = Arc::new(RwLock::new(HotCache {

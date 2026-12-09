@@ -305,6 +305,31 @@ fn cache_request_facts_populates_provider_thresholds_and_retention_defaults() {
 }
 
 #[test]
+fn cache_request_facts_omit_the_minimum_for_unknown_anthropic_models() {
+    let hot_cache = make_hot_cache(Some(1));
+    let prompt_ir = make_prompt_ir(vec![("system-0", "You are a careful planner", Some(700))]);
+
+    for model in [Some("claude-sonnet-4-9"), None] {
+        let facts = build_cache_request_facts_from_prompt_ir(
+            CacheFactsBuildInput {
+                agent_id: "agent-1",
+                provider: "anthropic",
+                model,
+                prompt_ir: &prompt_ir,
+                hot_cache: &hot_cache,
+                profile_key: "anthropic-profile",
+                now: sample_timestamp(),
+            },
+            &mut CacheDiagnosticsTracker::default(),
+        );
+
+        assert_eq!(facts.stable_prefix_tokens, Some(700));
+        assert_eq!(facts.required_min_tokens, None);
+        assert_eq!(facts.missing_facts, ["required_min_tokens_unavailable"]);
+    }
+}
+
+#[test]
 fn cache_request_facts_tracks_observed_gap_for_repeated_prefixes() {
     let hot_cache = make_hot_cache(Some(2));
     let prompt_ir = make_prompt_ir(vec![

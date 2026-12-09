@@ -13,6 +13,7 @@ use serde_json::json;
 
 use crate::acg::economics;
 use crate::acg::plugin::{PluginInput, ProviderPlugin};
+use crate::acg::request_surfaces::anthropic_messages::has_caller_cache_controls;
 use crate::acg::request_surfaces::{RequestSurface, resolve_request_surface_from_request};
 use crate::acg::translation::anthropic::AnthropicHintTranslator;
 use crate::acg::translation::openai::OpenAIHintTranslator;
@@ -424,6 +425,20 @@ fn translate_request(
             return None;
         }
     };
+    if provider == "anthropic"
+        && semantic_request_view.request_surface == RequestSurface::AnthropicMessages
+        && has_caller_cache_controls(&request.content)
+    {
+        acg_debug::emit(
+            "translate_request_skipped",
+            json!({
+                "reason": "caller_cache_controls_present",
+                "agent_id": agent_id,
+                "provider": provider,
+            }),
+        );
+        return None;
+    }
     let learning_key = derive_acg_learning_key(agent_id, &semantic_request_view.annotated_request);
     let profile_key = derive_acg_profile_key(agent_id, &semantic_request_view.annotated_request);
     let Some((stability, observation_count)) = hot_cache.read().ok().and_then(|guard| {
