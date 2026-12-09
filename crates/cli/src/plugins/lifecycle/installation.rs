@@ -177,7 +177,11 @@ impl BundleSource for GithubRelease<'_> {
         }
         let digest = sha256_file(&archive)?;
         let checksum = fs::read_to_string(download.join(&checksum_name))?;
-        if checksum != format!("{digest}  {asset}\n") {
+        let checksum_line = checksum
+            .strip_suffix("\r\n")
+            .or_else(|| checksum.strip_suffix('\n'));
+        let expected_checksum = format!("{digest}  {asset}");
+        if checksum_line != Some(expected_checksum.as_str()) {
             return Err(error("plugin archive checksum mismatch"));
         }
         let metadata: serde_json::Value =
