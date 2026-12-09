@@ -86,9 +86,13 @@ fn json_representation(headers: &TrafficHeaders) -> bool {
             .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
     });
     json && content_types.next().is_none()
-        && !headers.iter().any(|(name, _)| {
+        && !headers.iter().any(|(name, value)| {
+            if name.eq_ignore_ascii_case("content-encoding") {
+                return value
+                    .split(',')
+                    .any(|coding| !coding.trim().eq_ignore_ascii_case("identity"));
+            }
             [
-                "content-encoding",
                 "content-digest",
                 "content-md5",
                 "digest",
