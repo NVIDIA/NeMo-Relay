@@ -45,10 +45,10 @@ bundles. GNU CLI builds select `linux-x86_64` or `linux-arm64` bundles. Relay
 checks the archive's `.sha256` checksum and `.json` release metadata. It also checks the
 plugin manifest, supported Relay versions, and the runtime file's digest. If
 the checks pass, Relay registers the plugin. The `--no-enable` flag keeps it
-disabled while you configure it. Then follow
-[Enable and Manage the Plugin](#enable-and-manage-the-plugin) to set its trust
-policy and run `nemo-relay plugins enable <plugin-id>`. Enabled plugins load
-when the gateway starts.
+disabled during setup. To set up a signed NVIDIA bundle, follow
+[Trust Signed NVIDIA Plugins](#trust-signed-nvidia-plugins). For other bundles,
+follow [Enable and Manage the Plugin](#enable-and-manage-the-plugin).
+Relay loads enabled plugins when the gateway starts.
 
 Without `--no-enable`, the installer also tries to enable the plugin. Only
 exact release tags work. The installer does not choose the latest release,
@@ -92,6 +92,36 @@ environment.
 The bundle and Python environment permission changes apply to release installs.
 `plugins add --global` keeps the permissions of local plugin files. On Windows,
 access follows the directory's Windows permissions.
+
+### Trust Signed NVIDIA Plugins
+
+Relay has a built-in
+[NVIDIA release signing key](https://github.com/NVIDIA/NeMo-Relay-Plugins/blob/bf58587fb1a67528eebc4a8a64a62a44cc474a85/keys/release-signing.pub).
+It uses this key for signed native plugins with these IDs:
+
+- Response Cache uses `nvidia.response_cache`.
+- Switchyard uses `nvidia.switchyard`.
+- NeMo Guardrails uses `nvidia.nemo_guardrails`.
+
+If you haven't set `trusted_public_keys` for the plugin, Relay uses the built-in
+key. To use your own key list or to set the key on an earlier Relay version,
+add a [per-plugin override](#set-trusted-public-keys).
+
+1. Configure the plugin.
+2. Run `nemo-relay plugins validate <plugin-id>`.
+3. Check that `integrity_state` and `authenticity_state` both show `valid`.
+4. Run `nemo-relay plugins enable <plugin-id>`.
+
+If you set up keys with a script, fetch them from a Git commit you trust.
+This command fetches the NVIDIA key. Use the returned line in
+`trusted_public_keys`.
+
+```bash
+curl -fsSL 'https://raw.githubusercontent.com/NVIDIA/NeMo-Relay-Plugins/bf58587fb1a67528eebc4a8a64a62a44cc474a85/keys/release-signing.pub'
+```
+
+When NVIDIA changes the key, add the new key to `trusted_public_keys` alongside
+the old one. Keep both keys while any installed bundle still uses the old key.
 
 ### Enable and Manage the Plugin
 
@@ -231,12 +261,16 @@ also declare the `config_schema` capability.
 
 Every discoverable plugin needs `source.artifact` and an `integrity.sha256`
 digest so Relay can verify the artifact. By default, Relay also requires an
-Ed25519 signature verified against a public key configured in host policy.
+Ed25519 signature from a trusted public key.
 A host can explicitly relax the signature requirement. Digest verification
 remains required. Use `nemo-relay plugins validate <plugin-id>` to evaluate the
 resolved host policy and artifact trust evidence before you run the gateway.
 
-The following policy requires a valid signature from one trusted Ed25519 public key:
+### Set Trusted Public Keys
+
+Set `trusted_public_keys` under `[plugins.policy.defaults]` to use the same key
+list for all dynamic plugins, including third-party plugins. Replace the
+placeholder with your publisher's Ed25519 public key.
 
 ```toml
 [plugins.policy.defaults]
@@ -244,6 +278,22 @@ startup = "required"
 attestation = "signature_required"
 trusted_public_keys = ["ed25519:<base64-public-key>"]
 ```
+
+A matching rule can replace the defaults. A per-plugin override can replace
+both. Relay uses the built-in key only when none of these sets a key list.
+Set `trusted_public_keys = []` in a per-plugin override to clear the key list
+for that plugin.
+
+For example, this override sets the key for Response Cache. Use it on an
+earlier Relay version that needs the NVIDIA key in `plugins.toml`.
+
+```toml
+[plugins.policy.overrides."nvidia.response_cache"]
+attestation = "signature_required"
+trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
+```
+
+### Choose Attestation and Startup Settings
 
 `startup = "required"` makes lifecycle preflight failures for an enabled plugin
 fatal. If an enabled optional plugin uses an unsupported native API or worker

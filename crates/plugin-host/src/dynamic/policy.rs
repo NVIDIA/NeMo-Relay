@@ -16,6 +16,15 @@ use super::{
     DynamicPluginFailurePhase, DynamicPluginKind, DynamicPluginManifest, DynamicPluginStartupClass,
 };
 
+// The publisher maintains this key in NVIDIA/NeMo-Relay-Plugins/keys/release-signing.pub.
+const NVIDIA_RELEASE_SIGNING_KEY: &str = "ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw=";
+
+const NVIDIA_RELEASE_PLUGIN_IDS: &[&str] = &[
+    "nvidia.response_cache",
+    "nvidia.switchyard",
+    "nvidia.nemo_guardrails",
+];
+
 /// Effective host policy for dynamic plugins.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DynamicPluginHostPolicy {
@@ -245,6 +254,7 @@ pub fn evaluate_dynamic_plugin_host_policy(
     policy: &DynamicPluginHostPolicy,
     manifest: &DynamicPluginManifest,
 ) -> EvaluatedDynamicPluginHostPolicy {
+    let plugin_id = manifest.plugin.id.trim();
     let mut effect = DynamicPluginHostPolicyEffect {
         allowed: Some(true),
         native_diagnostics_read_context: Some(false),
@@ -260,13 +270,13 @@ pub fn evaluate_dynamic_plugin_host_policy(
             || rule
                 .match_plugin_id
                 .as_deref()
-                .is_some_and(|id| id != manifest.plugin.id.trim())
+                .is_some_and(|id| id != plugin_id)
         {
             continue;
         }
         effect.merge_from(rule.effect.clone());
     }
-    if let Some(effect_override) = policy.overrides.get(manifest.plugin.id.trim()) {
+    if let Some(effect_override) = policy.overrides.get(plugin_id) {
         effect.merge_from(effect_override.clone());
     }
 
@@ -282,7 +292,15 @@ pub fn evaluate_dynamic_plugin_host_policy(
         attestation_mode: effect
             .attestation
             .unwrap_or(DynamicPluginAttestationMode::IntegrityOnly),
-        trusted_public_keys: effect.trusted_public_keys.unwrap_or_default(),
+        trusted_public_keys: effect.trusted_public_keys.unwrap_or_else(|| {
+            if manifest.plugin.kind == DynamicPluginKind::RustDynamic
+                && NVIDIA_RELEASE_PLUGIN_IDS.contains(&plugin_id)
+            {
+                vec![NVIDIA_RELEASE_SIGNING_KEY.to_owned()]
+            } else {
+                Vec::new()
+            }
+        }),
         failure,
     }
 }
