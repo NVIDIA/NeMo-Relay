@@ -1593,6 +1593,10 @@ struct OCIChoiceState {
     /// per-call `index`, and parallel calls can each arrive at event-local
     /// position 0); id-less fragments fall back to their array position.
     tool_calls: Vec<OCIToolCallState>,
+    /// The tool call each event-local `toolCalls` position fed most recently. GPT models stream
+    /// parallel calls one after another at position 0, so an id-less fragment belongs to the
+    /// call opened last at its position, not to the call at that index in `tool_calls`.
+    position_slots: std::collections::HashMap<usize, usize>,
     finish_reason: Option<String>,
 }
 
@@ -1792,12 +1796,16 @@ impl OCIChoiceState {
                     self.tool_calls.push(OCIToolCallState::default());
                     self.tool_calls.len() - 1
                 }),
-            None if position < self.tool_calls.len() => position,
-            None => {
-                self.tool_calls.push(OCIToolCallState::default());
-                self.tool_calls.len() - 1
-            }
+            None => match self.position_slots.get(&position) {
+                Some(&slot) => slot,
+                None if position < self.tool_calls.len() => position,
+                None => {
+                    self.tool_calls.push(OCIToolCallState::default());
+                    self.tool_calls.len() - 1
+                }
+            },
         };
+        self.position_slots.insert(position, slot);
         let state = &mut self.tool_calls[slot];
         if let Some(id) = tool_call.get("id").and_then(Json::as_str) {
             state.id = Some(id.to_string());
