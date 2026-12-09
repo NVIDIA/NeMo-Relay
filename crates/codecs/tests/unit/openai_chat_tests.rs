@@ -2195,7 +2195,7 @@ fn openai_chat_streaming_codec_keeps_sparse_choice_frames_replayable() {
 
 #[test]
 fn openai_chat_streaming_codec_keeps_tool_call_id_and_name_across_empty_continuations() {
-    // Qwen-style streams repeat `id: ""` (and some proxies `name: ""`) on argument-only chunks.
+    // Qwen-style streams repeat `id: ""` (and some proxies `name: ""` or `type: ""`) on argument-only chunks.
     let codec = OpenAIChatStreamingCodec::new();
     let mut collector = codec.collector();
     let finalizer = codec.finalizer();
@@ -2212,7 +2212,7 @@ fn openai_chat_streaming_codec_keeps_tool_call_id_and_name_across_empty_continua
         collector(json!({
             "id": "chatcmpl-q", "object": "chat.completion.chunk", "created": 1, "model": "qwen-plus",
             "choices": [{"index": 0, "delta": {"tool_calls": [{
-                "index": 0, "id": "", "type": "function",
+                "index": 0, "id": "", "type": "",
                 "function": {"name": "", "arguments": fragment}
             }]}, "finish_reason": null}]
         }))
@@ -2230,6 +2230,7 @@ fn openai_chat_streaming_codec_keeps_tool_call_id_and_name_across_empty_continua
         .expect("tool calls");
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["id"], "call_q1");
+    assert_eq!(calls[0]["type"], "function");
     assert_eq!(calls[0]["function"]["name"], "get_weather");
     assert_eq!(calls[0]["function"]["arguments"], r#"{"city":"Paris"}"#);
 }
