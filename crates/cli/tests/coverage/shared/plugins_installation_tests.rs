@@ -714,7 +714,7 @@ entrypoint = "worker.sh"
     let digest = sha256_file(&archive).unwrap();
     fs::write(
         temp.path().join(format!("{asset}.sha256")),
-        format!("{digest}  {asset}\n"),
+        format!("{digest}  {asset}\r\n"),
     )
     .unwrap();
     fs::write(temp.path().join(format!("{asset}.json")), serde_json::to_vec(&serde_json::json!({
