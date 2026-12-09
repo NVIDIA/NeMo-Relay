@@ -181,6 +181,11 @@ On each request, call `session.StartLLM(name, request)` and store the returned
 concurrent requests may finish in any order. The binding releases the OS
 thread between Relay operations.
 
+A session creates a private scope stack. Scope-local sanitizers registered on
+an existing stack do not carry over. Before migrating, verify that applicable
+global sanitizers enforce the same policy on requests and responses. Keep using
+the existing scope for calls that rely on its local sanitizers.
+
 Call `session.Close()` on sandbox shutdown. Once closing begins, new calls
 return `ErrSessionClosed`. If close returns `ErrSessionBusy`, finish the
 outstanding calls and retry close. For a failed upstream request, end its call
