@@ -2060,6 +2060,111 @@ async fn serve_listener_activates_plugin_config_and_clears_on_shutdown() {
 }
 
 #[tokio::test]
+async fn trajectory_context_exports_redacted_claude_and_codex_atif() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    const PROMPT: &str = "private prompt canary";
+    const METADATA: &str = "private metadata canary";
+
+    let temp = tempfile::tempdir().unwrap();
+    let output_root = temp.path().join("relay");
+    let output_directory = output_root.join("logs");
+    let export_directory = output_directory.join("exports");
+    let fallback_directory = export_directory.join("unassigned");
+    let mut config = test_config();
+    config.metadata = Some(json!({"private_note": METADATA}));
+    config.plugin_config = Some(json!({
+        "version": 1,
+        "components": [
+            {
+                "kind": "observability",
+                "enabled": true,
+                "config": {
+                    "version": 4,
+                    "atif": {
+                        "enabled": true,
+                        "output_directory": output_directory,
+                        "filename_template": "exports/{metadata.private_note:-unassigned}/trajectory-{session_id}.json",
+                        "include_observed_events": true
+                    }
+                }
+            },
+            {
+                "kind": "pii_redaction",
+                "enabled": true,
+                "config": {
+                    "profiles": [{"mode": "builtin", "builtin": {"preset": "trajectory_context"}}]
+                }
+            }
+        ]
+    }));
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+    let handle =
+        tokio::spawn(async move { serve_listener(listener, config, Some(shutdown_rx)).await });
+    wait_for_gateway(&url).await;
+    let client = test_http_client();
+    for (agent, terminal_event) in [("claude-code", "SessionEnd"), ("codex", "Stop")] {
+        for event in ["SessionStart", "UserPromptSubmit", terminal_event] {
+            let response = client
+                .post(format!("{url}/hooks/{agent}"))
+                .json(&json!({
+                    "session_id": format!("trajectory-context-{agent}"),
+                    "hook_event_name": event,
+                    "prompt": PROMPT
+                }))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{agent}: {event}");
+        }
+    }
+    shutdown_tx.send(()).unwrap();
+    handle.await.unwrap().unwrap();
+
+    let mut roots = Vec::new();
+    for entry in std::fs::read_dir(&fallback_directory).unwrap() {
+        let path = entry.unwrap().path();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600,
+                "{path:?}"
+            );
+        }
+        let payload = std::fs::read_to_string(&path).unwrap();
+        assert!(!payload.contains(PROMPT), "ATIF exposed the prompt");
+        assert!(!payload.contains(METADATA), "ATIF exposed private metadata");
+        let trajectory: Value = serde_json::from_str(&payload).unwrap();
+        let root = &trajectory["extra"]["observed_events"][0];
+        roots.push(root["name"].as_str().unwrap().to_owned());
+    }
+    roots.sort_unstable();
+    assert_eq!(roots, ["claude-code-turn", "codex-task"]);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for directory in [
+            output_root,
+            output_directory,
+            export_directory,
+            fallback_directory,
+        ] {
+            assert_eq!(
+                std::fs::metadata(&directory).unwrap().permissions().mode() & 0o777,
+                0o700,
+                "{directory:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn terminal_hook_responses_wait_for_their_atif_snapshot() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let _ = crate::test_support::plugin_host::test_close_plugin_host();
