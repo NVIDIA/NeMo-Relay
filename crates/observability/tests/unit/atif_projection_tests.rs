@@ -8151,12 +8151,229 @@ fn test_bookkeeping_container_scope_keeps_one_call_per_tool() {
         })
         .unwrap_or_default();
     assert_eq!(observed, vec!["call_terminal", "call_read"]);
-    assert!(
-        agent
-            .extra
-            .as_ref()
-            .and_then(|extra| extra.get("tool_invocations"))
-            .is_some(),
-        "tool metadata stays on the turn that declared the calls"
+    let invoked: Vec<&str> = agent
+        .extra
+        .as_ref()
+        .and_then(|extra| extra.get("tool_invocations"))
+        .and_then(Json::as_array)
+        .expect("tool metadata stays on the turn that declared the calls")
+        .iter()
+        .filter_map(|invocation| invocation.get("invocation_id").and_then(Json::as_str))
+        .collect();
+    assert_eq!(
+        invoked,
+        vec!["call_terminal", "call_read"],
+        "one invocation record per declared call"
     );
+}
+
+#[test]
+fn test_container_scope_keeps_inner_gemini_user_turn() {
+    let exporter = AtifExporter::new("session-gemini-container".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let container_uuid = Uuid::now_v7();
+    let provider_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+
+    let mut container_start = event_builder(container_uuid, EventType::Start)
+        .name("hermes.model_call")
+        .scope_type(ScopeType::Llm)
+        .input(json!({}))
+        .build();
+    let mut provider_start = event_builder(provider_uuid, EventType::Start)
+        .name("gemini.generate_content")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(container_uuid)
+        .input(json!({
+            "contents": [{"role": "user", "parts": [{"text": "Say hi"}]}]
+        }))
+        .build();
+    set_sequential_event_timestamps(
+        &mut [&mut container_start, &mut provider_start],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([container_start, provider_start]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let user_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(
+        user_messages,
+        vec![&json!("Say hi")],
+        "a request in a Gemini shape still opens the turn on the inner span only"
+    );
+}
+
+#[test]
+fn test_bookkeeping_tool_scope_keeps_null_content_result() {
+    let exporter = AtifExporter::new("session-null-result".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let llm_uuid = Uuid::now_v7();
+    let tool_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+    let synthesized = tool_uuid.to_string();
+
+    let mut llm_end = event_builder(llm_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "running"}}]
+        }))
+        .build();
+    let mut tool_start = event_builder(tool_uuid, EventType::Start)
+        .name("shell.exec")
+        .scope_type(ScopeType::Tool)
+        .input(json!({}))
+        .build();
+    let tool_result = json!({
+        "schema": "nemo.relay.tool_result@1",
+        "content": null,
+        "is_error": true,
+        "result": {"exit_code": 1, "stderr": "boom"}
+    });
+    let mut tool_end = event_builder(tool_uuid, EventType::End)
+        .name("shell.exec")
+        .scope_type(ScopeType::Tool)
+        .output(tool_result.clone())
+        .build();
+    set_sequential_event_timestamps(
+        &mut [&mut llm_end, &mut tool_start, &mut tool_end],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([llm_end, tool_start, tool_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let agent = trajectory
+        .steps
+        .iter()
+        .find(|step| step.source == "agent")
+        .unwrap();
+    let declared: Vec<&str> = agent
+        .tool_calls
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|tool_call| tool_call.tool_call_id.as_str())
+        .collect();
+    assert_eq!(
+        declared,
+        vec![synthesized.as_str()],
+        "a valid result must still declare its call"
+    );
+    let result = &agent.observation.as_ref().unwrap().results[0];
+    assert_eq!(result.source_call_id.as_deref(), Some(synthesized.as_str()));
+    assert!(
+        result.content.is_none(),
+        "a null-content result has no display content"
+    );
+    let extra = result.extra.as_ref().unwrap();
+    assert_eq!(extra.get("is_error"), Some(&Json::Bool(true)));
+    assert_eq!(extra.get("tool_result"), Some(&tool_result));
+}
+
+#[test]
+fn test_bookkeeping_tool_call_stays_on_the_step_that_started_it() {
+    let exporter = AtifExporter::new("session-late-call".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let first_llm_uuid = Uuid::now_v7();
+    let second_llm_uuid = Uuid::now_v7();
+    let tool_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+    let synthesized = tool_uuid.to_string();
+
+    let mut first_end = event_builder(first_llm_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "starting"}}]
+        }))
+        .build();
+    let mut tool_start = event_builder(tool_uuid, EventType::Start)
+        .name("shell.exec")
+        .scope_type(ScopeType::Tool)
+        .input(json!({}))
+        .build();
+    let mut second_end = event_builder(second_llm_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "still working"}}]
+        }))
+        .build();
+    let mut tool_end = event_builder(tool_uuid, EventType::End)
+        .name("shell.exec")
+        .scope_type(ScopeType::Tool)
+        .output(json!("late result"))
+        .build();
+    set_sequential_event_timestamps(
+        &mut [
+            &mut first_end,
+            &mut tool_start,
+            &mut second_end,
+            &mut tool_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state
+            .events
+            .extend([first_end, tool_start, second_end, tool_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let agent_steps: Vec<&AtifStep> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "agent")
+        .collect();
+    assert_eq!(agent_steps.len(), 2, "two model turns, two steps");
+    let started_on: Vec<&str> = agent_steps[0]
+        .tool_calls
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|tool_call| tool_call.tool_call_id.as_str())
+        .collect();
+    assert_eq!(
+        started_on,
+        vec![synthesized.as_str()],
+        "the call belongs to the step that was active when the tool started"
+    );
+    assert!(
+        agent_steps[1]
+            .tool_calls
+            .as_deref()
+            .unwrap_or_default()
+            .is_empty(),
+        "a later model turn must not adopt the call"
+    );
+    let observed: Vec<&str> = agent_steps[0]
+        .observation
+        .as_ref()
+        .map(|observation| {
+            observation
+                .results
+                .iter()
+                .filter_map(|result| result.source_call_id.as_deref())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(observed, vec![synthesized.as_str()]);
 }

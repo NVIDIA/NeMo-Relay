@@ -1966,10 +1966,15 @@ pub(crate) fn llm_container_scopes(events: &[&EventView<'_>]) -> (HashSet<Uuid>,
 }
 
 /// Whether an `llm` start carries the request that opens a turn.
+///
+/// Mirrors the request families `request_turn_state_from_raw` understands: Chat Completions
+/// `messages`, Responses `input`, Gemini `contents`, OCI `chatRequest`, and a bare `prompt`.
 pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
     event.data().is_some_and(|input| {
         let content = unwrap_llm_request(input);
-        content.get("messages").is_some() || content.get("input").is_some()
+        ["messages", "input", "contents", "chatRequest", "prompt"]
+            .iter()
+            .any(|field| content.get(*field).is_some())
     })
 }
 
@@ -2680,7 +2685,10 @@ pub struct StepConversionState {
     pub pending_reasoning_efforts: HashMap<Uuid, Json>,
     pub current_agent: PendingAgentStep,
     /// `tool` scopes with no call id and no arguments: bookkeeping unless a result arrives.
-    pub suspect_tool_scopes: HashSet<Uuid>,
+    /// The value is the step that was active when the scope started, so a call settled by a
+    /// later result is declared on the step that declared the tool rather than on whatever
+    /// step is current when the result arrives.
+    pub suspect_tool_scopes: HashMap<Uuid, Option<usize>>,
 }
 
 /// A `tool` scope with no call id and no arguments carries the producer's per-call
@@ -2692,6 +2700,21 @@ pub(crate) fn is_bookkeeping_tool_scope(event: &EventView<'_>, lookups: &EventLo
         && event.data().is_none_or(|data| {
             data.is_null() || data.as_object().is_some_and(|object| object.is_empty())
         })
+}
+
+/// Whether a `tool` end payload proves a real invocation rather than bookkeeping.
+///
+/// A renderable result, a result annotation, or a valid `nemo.relay.tool_result@1` wrapper all
+/// qualify; the wrapper's `content` may be null while `result` and `is_error` still carry the
+/// outcome, and the projection keeps that raw result under the observation's extra.
+pub(crate) fn tool_end_carries_result(event: &EventView<'_>) -> bool {
+    if super::tool_result_annotation(event).is_some() {
+        return true;
+    }
+    event.data().is_some_and(|output| {
+        nemo_relay_types::codec::tool::projected_tool_result(output).is_some()
+            || observation_content_value(output).is_some()
+    })
 }
 
 #[doc(hidden)]
@@ -3114,7 +3137,8 @@ impl StepConversionState {
     pub fn handle_tool_start(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
         let Some(source_call_id) = self.source_call_id_for_tool_start(event, lookups) else {
             if is_bookkeeping_tool_scope(event, lookups) {
-                self.suspect_tool_scopes.insert(event.uuid());
+                self.suspect_tool_scopes
+                    .insert(event.uuid(), self.current_agent.step_idx);
             }
             return;
         };
@@ -3182,9 +3206,15 @@ impl StepConversionState {
 
     #[doc(hidden)]
     pub fn current_step_has_duplicate_tool_name(&self, name: &str) -> bool {
-        let Some(step_idx) = self.current_agent.step_idx else {
-            return false;
-        };
+        self.current_agent
+            .step_idx
+            .is_some_and(|step_idx| self.step_has_duplicate_tool_name(step_idx, name))
+    }
+
+    /// Whether `step_idx` already holds more than one call with `name`, which makes a name-based
+    /// match ambiguous.
+    #[doc(hidden)]
+    pub fn step_has_duplicate_tool_name(&self, step_idx: usize, name: &str) -> bool {
         self.current_step_tool_call_ids_by_name(step_idx, name)
             .len()
             > 1
@@ -3235,31 +3265,35 @@ impl StepConversionState {
     }
 
     /// Declare a call whose start event carried neither a call id nor arguments.
-    fn declare_late_tool_call(&mut self, event: &EventView<'_>, tool_call_id: &str) -> bool {
-        let Some(step_idx) = self.current_agent.step_idx else {
-            return false;
-        };
+    ///
+    /// The call belongs to `step_idx` — the step that was active when the scope started — so a
+    /// tool whose result arrives after another model turn is not moved to the newer step.
+    fn declare_late_tool_call(
+        &mut self,
+        event: &EventView<'_>,
+        tool_call_id: &str,
+        step_idx: usize,
+    ) -> bool {
         let Some(step) = self.steps.get_mut(step_idx) else {
             return false;
         };
         let tool_calls = step.tool_calls.get_or_insert_with(Vec::new);
-        if tool_calls
+        let declared = tool_calls
             .iter()
-            .any(|tool_call| tool_call.tool_call_id == tool_call_id)
-        {
+            .any(|tool_call| tool_call.tool_call_id == tool_call_id);
+        if !declared {
+            tool_calls.push(AtifToolCall {
+                tool_call_id: tool_call_id.to_string(),
+                function_name: event.name().to_string(),
+                arguments: serde_json::json!({}),
+                extra: Some(event_extra(event)),
+            });
+        }
+        if self.current_agent.step_idx == Some(step_idx) {
             self.current_agent
                 .push_tool_call_id(tool_call_id.to_string());
-            return true;
         }
-        tool_calls.push(AtifToolCall {
-            tool_call_id: tool_call_id.to_string(),
-            function_name: event.name().to_string(),
-            arguments: serde_json::json!({}),
-            extra: Some(event_extra(event)),
-        });
-        self.current_agent
-            .push_tool_call_id(tool_call_id.to_string());
-        if !event.name().is_empty() {
+        if !declared && !event.name().is_empty() {
             self.last_tool_call_map
                 .insert(event.name().to_string(), tool_call_id.to_string());
         }
@@ -3300,25 +3334,21 @@ impl StepConversionState {
 
     #[doc(hidden)]
     pub fn handle_tool_end(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
-        if self.suspect_tool_scopes.remove(&event.uuid()) {
-            let has_result = event
-                .data()
-                .is_some_and(|output| observation_content_value(output).is_some())
-                || super::tool_result_annotation(event).is_some();
-            if !has_result {
+        if let Some(start_step) = self.suspect_tool_scopes.remove(&event.uuid()) {
+            if !tool_end_carries_result(event) {
                 return;
             }
-            // A real invocation whose start carried no arguments: declare the call now so
-            // the result still reaches a step, as the start path would have -- under the
-            // same rules the start path applied. A detached scope, or an ambiguous
+            // A real invocation whose start carried no arguments: declare the call on the
+            // step that was active when the tool started, as the start path would have -- under
+            // the same rules the start path applied. A detached scope, or an ambiguous
             // duplicate tool name, stays unattributed rather than guessed.
-            if self.current_agent.has_active_step()
-                && !self.current_step_has_duplicate_tool_name(event.name())
+            if let Some(step_idx) = start_step
+                && !self.step_has_duplicate_tool_name(step_idx, event.name())
             {
                 let synthesized = event.uuid().to_string();
                 self.tool_scope_call_ids
                     .insert(event.uuid(), synthesized.clone());
-                self.declare_late_tool_call(event, &synthesized);
+                self.declare_late_tool_call(event, &synthesized, step_idx);
             }
         }
 
