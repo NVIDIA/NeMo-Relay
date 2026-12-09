@@ -89,15 +89,13 @@ are rejected, including routing-model calls and alternate targets. Remove
 
 ## Trust Policy
 
-The published bundle is unsigned. The example allows it with this policy:
+Use this policy if you installed a signed NVIDIA bundle.
 
 ```toml
 [plugins.policy.overrides."nvidia.switchyard"]
-attestation = "integrity_only"
+attestation = "signature_required"
+trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
 ```
 
-Use this policy only for a bundle you trust. It checks file integrity but does
-not independently verify the publisher's identity. The archive and checksum
-come from the same source. Native plugins run inside the Relay process.
-Refer to [Validate Before Loading Code](/configure-plugins/discoverable-plugins#validate-before-loading-code)
-for signature policies.
+Refer to [Trust Signed NVIDIA Plugins](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
+for steps to check the signature.
