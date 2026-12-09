@@ -29,6 +29,11 @@ on:
         required: false
         default: false
         type: boolean
+      run_opencode:
+        description: 'Whether to run OpenCode integration checks'
+        required: false
+        default: false
+        type: boolean
       run_pi:
         description: 'Whether to run pi integration checks'
         required: false
@@ -164,6 +169,11 @@ jobs:
         if: ${{ inputs.run_openclaw }}
         working-directory: ${{ env.NEMO_RELAY_CI_WORKSPACE }}
         run: just --set ci true test-openclaw
+
+      - name: Run OpenCode integration checks
+        if: ${{ inputs.run_opencode }}
+        working-directory: ${{ env.NEMO_RELAY_CI_WORKSPACE }}
+        run: just --set ci true test-opencode
 
       - name: Run pi integration checks
         if: ${{ inputs.run_pi }}

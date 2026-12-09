@@ -389,6 +389,9 @@ node:
 openclaw:
   - 'integrations/openclaw/**'
 
+opencode:
+  - 'integrations/opencode/**'
+
 # The pi extension is a hook client for the CLI gateway, so a change to the
 # adapter it posts against should re-run the extension's own suite.
 #

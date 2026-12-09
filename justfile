@@ -598,6 +598,8 @@ set_node_package_versions() {
     set_npm_package_version examples/language-binding-plugin/node/package.json package-lock.json "$version" examples/language-binding-plugin/node
     set_npm_package_version integrations/openclaw/package.json package-lock.json "$version" integrations/openclaw
     set_npm_package_dependency_version integrations/openclaw/package.json package-lock.json integrations/openclaw nemo-relay-node "$version"
+    set_npm_package_version integrations/opencode/package.json package-lock.json "$version" integrations/opencode
+    set_npm_package_dependency_version integrations/opencode/package.json package-lock.json integrations/opencode nemo-relay-node "$version"
     # `nemo-relay-pi` is private and not published, so this bump changes nothing today. It is here
     # so the version cannot already be stale on the day that changes: a workspace member absent
     # from this list drifts silently, with no lockfile mismatch and no CI failure to catch it.
@@ -1389,6 +1391,10 @@ clean:
         integrations/openclaw/.test-dist \
         integrations/openclaw/dist \
         integrations/openclaw/node_modules \
+        integrations/opencode/*.profraw \
+        integrations/opencode/.test-dist \
+        integrations/opencode/dist \
+        integrations/opencode/node_modules \
         integrations/pi/node_modules \
         node_modules \
         docs/_build/ \
@@ -1971,6 +1977,34 @@ test-openclaw:
     npm run pack:check --workspace=nemo-relay-openclaw
 
 # --set [ci=true|false]
+test-opencode:
+    #!/usr/bin/env bash
+    {{ bash_helpers }}
+    cd "$NEMO_RELAY_REPO_ROOT"
+    export NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG=1
+    if is_true "{{ ci }}"; then
+        npm ci --ignore-scripts
+    else
+        npm install --ignore-scripts
+    fi
+    npm run build-debug --workspace=nemo-relay-node -- --features __skip-implicit-config
+    npm run typecheck --workspace=nemo-relay-opencode
+    npm test --workspace=nemo-relay-opencode
+    # The live smoke test runs the plugin in a real OpenCode, which CI pins to the oldest release the
+    # plugin supports. Elsewhere it runs only when OPENCODE_BIN names a binary. `--ignore-scripts`
+    # skips the wrapper package's postinstall; the platform package holds the binary itself.
+    if is_true "{{ ci }}" && [[ "$(uname -s)" == Linux ]]; then
+        opencode_dir="$(mktemp -d)"
+        npm install --prefix "$opencode_dir" --no-save --no-package-lock --no-audit --no-fund --ignore-scripts @opencode/cli@2.4.4
+        case "$(uname -m)" in
+            aarch64 | arm64) opencode_arch=arm64 ;;
+            *) opencode_arch=x64 ;;
+        esac
+        export OPENCODE_BIN="$opencode_dir/node_modules/@opencode/cli-linux-$opencode_arch/bin/opencode"
+    fi
+    npm run test:live --workspace=nemo-relay-opencode
+
+# --set [ci=true|false]
 test-pi:
     #!/usr/bin/env bash
     {{ bash_helpers }}
@@ -1988,7 +2022,7 @@ test-pi:
     node --test crates/cli/tests/managed_pi_extension_tests.mjs
 
 # --set [output_dir=<path>] [ci=true|false]
-test-all: test-rust test-python test-python-langchain test-python-google-adk test-go test-node test-openclaw test-pi
+test-all: test-rust test-python test-python-langchain test-python-google-adk test-go test-node test-openclaw test-opencode test-pi
 
 # Print a SemVer version in the PEP 440 form used for Python packages.
 semver-to-pep440 version:
@@ -2221,12 +2255,14 @@ package-node:
         set_npm_package_version crates/node/package.json package-lock.json "$package_version" crates/node
         set_npm_package_dependency_version integrations/openclaw/package.json package-lock.json integrations/openclaw nemo-relay-node "$package_version"
         set_npm_package_dependency_version examples/language-binding-plugin/node/package.json package-lock.json examples/language-binding-plugin/node nemo-relay-node "$package_version"
+        set_npm_package_dependency_version integrations/opencode/package.json package-lock.json integrations/opencode nemo-relay-node "$package_version"
     else
         package_version="{{ ref_name }}"
         echo "Using explicit version {{ ref_name }}"
         set_npm_package_version crates/node/package.json package-lock.json "$package_version" crates/node
         set_npm_package_dependency_version integrations/openclaw/package.json package-lock.json integrations/openclaw nemo-relay-node "$package_version"
         set_npm_package_dependency_version examples/language-binding-plugin/node/package.json package-lock.json examples/language-binding-plugin/node nemo-relay-node "$package_version"
+        set_npm_package_dependency_version integrations/opencode/package.json package-lock.json integrations/opencode nemo-relay-node "$package_version"
     fi
     case "{{ package_profile }}" in
         release) build_args=(build --) ;;
@@ -2320,6 +2356,7 @@ package-openclaw:
         set_npm_package_version integrations/openclaw/package.json package-lock.json "$package_version" integrations/openclaw
         set_npm_package_dependency_version integrations/openclaw/package.json package-lock.json integrations/openclaw nemo-relay-node "$package_version"
         set_npm_package_dependency_version examples/language-binding-plugin/node/package.json package-lock.json examples/language-binding-plugin/node nemo-relay-node "$package_version"
+        set_npm_package_dependency_version integrations/opencode/package.json package-lock.json integrations/opencode nemo-relay-node "$package_version"
     else
         package_version="{{ ref_name }}"
         echo "Using explicit version {{ ref_name }}"
@@ -2327,6 +2364,7 @@ package-openclaw:
         set_npm_package_version integrations/openclaw/package.json package-lock.json "$package_version" integrations/openclaw
         set_npm_package_dependency_version integrations/openclaw/package.json package-lock.json integrations/openclaw nemo-relay-node "$package_version"
         set_npm_package_dependency_version examples/language-binding-plugin/node/package.json package-lock.json examples/language-binding-plugin/node nemo-relay-node "$package_version"
+        set_npm_package_dependency_version integrations/opencode/package.json package-lock.json integrations/opencode nemo-relay-node "$package_version"
     fi
     npm install --workspace=nemo-relay-node --workspace=nemo-relay-openclaw --ignore-scripts
     if is_true "{{ ci }}"; then
