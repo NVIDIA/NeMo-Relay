@@ -172,6 +172,7 @@ Pick the row closest to what you are trying to do.
 | Observe Codex or Claude Code on your machine | Quick start for [Codex](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/codex) or [Claude Code](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/claude-code) | The Relay CLI connects to these supported agents' hooks and provider traffic. No application code changes. |
 | Use Hermes Agent | [Hermes Agent quick start](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/hermes) | Relay is built into Hermes Agent and reads standard Relay plugin configuration. No CLI or separate plugin needed. |
 | Use OpenClaw | [OpenClaw Plugin Guide](https://docs.nvidia.com/nemo/relay/supported-integrations/openclaw-plugin) | The `nemo-relay-openclaw` plugin maps OpenClaw hooks to Relay events and pre-tool guardrails. |
+| Use OpenCode | [OpenCode Plugin Guide](https://docs.nvidia.com/nemo/relay/supported-integrations/opencode-plugin) | The `nemo-relay-opencode` plugin maps OpenCode hooks to Relay events, request guardrails, and intercepts. |
 | Instrument LLM or tool calls your application owns | [Python](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/python), [Node.js](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/nodejs), or [Rust](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/rust) quick start | Direct SDK instrumentation runs the full lifecycle and middleware sequence around your callbacks. |
 | Use LangChain, LangGraph, Deep Agents, or Google ADK | [Supported Integrations](https://docs.nvidia.com/nemo/relay/supported-integrations/about) | Maintained integrations use public framework APIs. |
 | Export traces, trajectories, or raw events | [Observability](https://docs.nvidia.com/nemo/relay/configure-plugins/observability/about) | Exporters consume one event stream and write ATOF, ATIF, OpenTelemetry, or OpenInference. |
@@ -297,6 +298,7 @@ provider, and enabled plugins.
 | [Codex CLI](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/codex) | ✅ | ✅ | Partial |
 | [Hermes Agent (built in)](https://hermes-agent.nousresearch.com/docs/integrations/nemo-relay) | ✅ | ✅ | ✅ |
 | [OpenClaw](https://docs.nvidia.com/nemo/relay/supported-integrations/openclaw-plugin) | ✅ | Partial | – |
+| [OpenCode](https://docs.nvidia.com/nemo/relay/supported-integrations/opencode-plugin) | ✅ | Partial | – |
 | [pi (PoC)](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/pi) | Partial | ✅ | Partial |
 
 For CLI integrations, model capture and optimization require supported provider
