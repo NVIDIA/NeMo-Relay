@@ -20,7 +20,9 @@ use nemo_relay_runtime::api::llm::LlmRequest;
 use nemo_relay_runtime::api::runtime::{
     LlmExecutionContext, LlmExecutionNextFn, LlmJsonStream, LlmStreamExecutionNextFn,
 };
-use nemo_relay_types::codec::request::{AnnotatedLlmRequest, Message, MessageContent};
+use nemo_relay_types::codec::request::{
+    AnnotatedLlmRequest, ApiSpecificRequest, Message, MessageContent,
+};
 use serde_json::{Value, json};
 use tokio_stream::StreamExt;
 
@@ -608,6 +610,102 @@ fn acg_component_translate_request_applies_multiple_ordered_anthropic_breakpoint
     assert!(translated.content["system"][0]["cache_control"].is_object());
     assert!(translated.content["messages"][0]["content"][0]["cache_control"].is_object());
     assert!(translated.content["messages"][1]["content"][0]["cache_control"].is_object());
+}
+
+#[test]
+fn acg_component_rewrites_claude_api_ids_at_their_model_minimum() {
+    for (model, prefix_tokens, rewrite_expected) in [
+        ("claude-haiku-4-5", 5000, true),
+        ("claude-haiku-4-5-20251001", 5000, true),
+        ("claude-haiku-4-5-20251001", 3000, false),
+        ("claude-opus-5", 800, true),
+        ("claude-sonnet-5", 800, false),
+        ("claude-sonnet-5-5", 800, true),
+        ("claude-haiku-5-5", 800, true),
+        ("claude-sonnet-5-99", 5000, false),
+    ] {
+        let mut request = sample_anthropic_request();
+        request.content["model"] = json!(model);
+        request.content["system"] = json!(long_text(prefix_tokens));
+        let hot_cache = Arc::new(RwLock::new(HotCache {
+            plan: None,
+            trie: None,
+            agent_hints_default: None,
+            acg_profiles: std::collections::HashMap::new(),
+            acg_profile_observation_counts: std::collections::HashMap::new(),
+            acg_stability: Some(stability_for_request(
+                "agent-1",
+                &request,
+                stability_with_prefix(1, 8),
+            )),
+            acg_observation_count: 8,
+        }));
+
+        let translated =
+            rewrite_request_with_hot_cache(&request, hot_cache, "agent-1", "anthropic")
+                .expect("rewrite should succeed");
+        assert_eq!(
+            !marker_positions(&translated).is_empty(),
+            rewrite_expected,
+            "{model} with a {prefix_tokens}-token prefix"
+        );
+        assert_eq!(translated.content["model"], model);
+    }
+}
+
+#[test]
+fn acg_component_preserves_caller_cache_controls_on_eligible_anthropic_requests() {
+    let mut request = sample_layered_anthropic_request();
+    request.content["model"] = json!("claude-haiku-4-5");
+    request.content["system"] = json!([{"type": "text", "text": long_text(5000)}]);
+    let caller_control = json!({"type": "ephemeral", "ttl": "1h"});
+    let mut explicit_ttl = request.clone();
+    explicit_ttl.content["system"][0]["cache_control"] = caller_control.clone();
+    let mut automatic = request.clone();
+    automatic.content["cache_control"] = caller_control.clone();
+    let mut tool = request.clone();
+    tool.content["tools"] = json!([{
+        "name": "lookup",
+        "input_schema": {"type": "object"},
+        "cache_control": caller_control
+    }]);
+    let mut full_budget = request.clone();
+    full_budget.content["messages"][1]["content"] = json!([
+        {"type": "text", "text": "one", "cache_control": caller_control},
+        {"type": "text", "text": "two", "cache_control": caller_control},
+        {"type": "text", "text": "three", "cache_control": caller_control},
+        {"type": "text", "text": "four", "cache_control": caller_control}
+    ]);
+
+    for (request, caller_managed) in [
+        (request, false),
+        (explicit_ttl, true),
+        (automatic, true),
+        (tool, true),
+        (full_budget, true),
+    ] {
+        let hot_cache = Arc::new(RwLock::new(HotCache {
+            plan: None,
+            trie: None,
+            agent_hints_default: None,
+            acg_profiles: std::collections::HashMap::new(),
+            acg_profile_observation_counts: std::collections::HashMap::new(),
+            acg_stability: Some(stability_for_request(
+                "agent-1",
+                &request,
+                stability_with_prefix(1, 8),
+            )),
+            acg_observation_count: 8,
+        }));
+        let translated =
+            rewrite_request_with_hot_cache(&request, hot_cache, "agent-1", "anthropic")
+                .expect("rewrite should succeed");
+        if caller_managed {
+            assert_eq!(translated.content, request.content);
+        } else {
+            assert!(translated.content["system"][0]["cache_control"].is_object());
+        }
+    }
 }
 
 #[test]
@@ -1225,17 +1323,31 @@ fn acg_component_anthropic_cache_intents_fail_open_when_surface_or_model_do_not_
 }
 
 #[test]
-fn acg_component_resolve_model_family_capabilities_prefers_longest_prefix() {
+fn acg_component_resolves_anthropic_models_without_falling_back_to_old_versions() {
     let plugin = build_provider_plugin("anthropic").unwrap();
     let backend = plugin.capabilities();
 
-    let exact = resolve_model_family_capabilities(&backend, "claude-sonnet-4").unwrap();
-    assert_eq!(exact.model_family, "claude-sonnet-4");
+    for (model, family) in [
+        ("claude-sonnet-4", "claude-sonnet-4"),
+        ("claude-sonnet-4-preview", "claude-sonnet-4"),
+        ("claude-sonnet-4-20250514", "claude-sonnet-4"),
+        ("claude-sonnet-4.6", "claude-sonnet-4.6"),
+        ("claude-sonnet-4-6", "claude-sonnet-4.6"),
+        ("claude-opus-4-7", "claude-opus-4.7"),
+        ("claude-3-5-sonnet-20241022", "claude-3.5-sonnet"),
+    ] {
+        let resolved = backend.resolve_anthropic_model(model).unwrap();
+        assert_eq!(resolved.model_family, family, "{model}");
+    }
 
-    let prefixed = resolve_model_family_capabilities(&backend, "claude-sonnet-4-preview").unwrap();
-    assert_eq!(prefixed.model_family, "claude-sonnet-4");
-
-    assert!(resolve_model_family_capabilities(&backend, "missing-model").is_none());
+    for model in [
+        "missing-model",
+        "claude.sonnet.4.6",
+        "claude-sonnet-40",
+        "claude-sonnet-4-9",
+    ] {
+        assert!(backend.resolve_anthropic_model(model).is_none(), "{model}");
+    }
 }
 
 #[test]
@@ -1628,10 +1740,12 @@ async fn acg_component_stream_execution_intercept_passes_original_request_when_t
 }
 
 #[test]
-fn acg_component_request_intercept_rewrites_annotation_without_mutating_provider_content() {
-    let request = sample_layered_anthropic_request();
-    let original_content = request.content.clone();
-    let original_annotation = sample_annotated_request("claude-sonnet-4-20250514");
+fn acg_component_request_intercept_preserves_earlier_annotation_edits() {
+    let mut request = sample_layered_anthropic_request();
+    request.content["model"] = json!("claude-opus-5");
+    request.content["inference_geo"] = json!("global");
+    let codec = request_codec(RequestSurface::AnthropicMessages.provider_surface());
+    let baseline = codec.decode(&request).unwrap();
     let plugin = build_provider_plugin("anthropic").unwrap();
     let hot_cache = Arc::new(RwLock::new(HotCache {
         plan: None,
@@ -1642,7 +1756,7 @@ fn acg_component_request_intercept_rewrites_annotation_without_mutating_provider
         acg_stability: Some(stability_for_request(
             "agent-1",
             &request,
-            layered_stability_result(6),
+            stability_with_prefix(1, 6),
         )),
         acg_observation_count: 6,
     }));
@@ -1653,23 +1767,38 @@ fn acg_component_request_intercept_rewrites_annotation_without_mutating_provider
         plugin,
     );
 
-    let outcome = crate::test_support::block_on(intercept(
-        "anthropic".to_string(),
-        request,
-        Some(original_annotation.clone()),
-    ))
-    .unwrap();
+    for caller_cache_control in [None, Some(json!({"type": "ephemeral", "ttl": "1h"}))] {
+        let mut edited = baseline.clone();
+        let Some(ApiSpecificRequest::AnthropicMessages {
+            inference_geo,
+            cache_control,
+            ..
+        }) = &mut edited.api_specific
+        else {
+            panic!("expected Anthropic request controls");
+        };
+        *inference_geo = Some("us".to_string());
+        *cache_control = caller_cache_control.clone();
 
-    assert_eq!(outcome.request.content, original_content);
-    let annotation = outcome
-        .annotated_request
-        .expect("translated annotation should be returned");
-    assert_eq!(
-        annotation.model.as_deref(),
-        Some("claude-sonnet-4-20250514")
-    );
-    assert_ne!(
-        annotation, original_annotation,
-        "translated branch should rebuild the annotation from the rewritten request"
-    );
+        let outcome = crate::test_support::block_on(intercept(
+            "anthropic".to_string(),
+            request.clone(),
+            Some(edited.clone()),
+        ))
+        .unwrap();
+
+        assert_eq!(outcome.request.content, request.content);
+        let annotation = outcome.annotated_request.unwrap();
+        let encoded = codec
+            .encode_with_baseline(&annotation, &outcome.request, &baseline)
+            .unwrap();
+        assert_eq!(encoded.content["inference_geo"], "us");
+        if let Some(cache_control) = caller_cache_control {
+            assert_eq!(annotation, edited);
+            assert_eq!(encoded.content["cache_control"], cache_control);
+            assert!(marker_positions(&encoded).is_empty());
+        } else {
+            assert!(encoded.content["system"][0]["cache_control"].is_object());
+        }
+    }
 }

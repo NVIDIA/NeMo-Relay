@@ -154,6 +154,39 @@ impl BackendCapabilities {
     pub fn add_model_family(&mut self, caps: ModelFamilyCapabilities) {
         self.model_families.insert(caps.model_family.clone(), caps);
     }
+
+    pub(crate) fn resolve_anthropic_model(&self, model: &str) -> Option<&ModelFamilyCapabilities> {
+        self.model_families.get(model).or_else(|| {
+            self.model_families
+                .iter()
+                .filter(|(family, _)| matches_anthropic_model_family(model, family))
+                .max_by_key(|(family, _)| (family.len(), *family))
+                .map(|(_, caps)| caps)
+        })
+    }
+}
+
+fn matches_anthropic_model_family(model: &str, family: &str) -> bool {
+    // API IDs use hyphens where registry family names may use a dot.
+    let mut family_segments = family.split('.');
+    let Some(suffix) = model.strip_prefix(family_segments.next().unwrap_or_default()) else {
+        return false;
+    };
+    let Some(suffix) = family_segments.try_fold(suffix, |remaining, segment| {
+        remaining.strip_prefix(['-', '.'])?.strip_prefix(segment)
+    }) else {
+        return false;
+    };
+
+    // A date can follow the version. An unknown numeric version must fail
+    // lookup instead of inheriting limits from an older registered model.
+    suffix.is_empty()
+        || suffix.strip_prefix('-').is_some_and(|suffix| {
+            let first_segment = suffix.split('-').next().unwrap_or_default();
+            first_segment.starts_with(|character: char| character.is_ascii_alphabetic())
+                || (first_segment.len() == 8
+                    && first_segment.bytes().all(|byte| byte.is_ascii_digit()))
+        })
 }
 
 // ===================================================================
@@ -198,7 +231,35 @@ impl CapabilityRegistry {
             model_families: HashMap::new(),
         };
 
-        // Current model families (2026)
+        // Cache minimums and pricing from Anthropic's prompt caching documentation.
+        for (family, minimum_tokens, read_multiplier) in [
+            ("claude-fable-5.2", 512, 0.025),
+            ("claude-fable-5.1", 512, 0.025),
+            ("claude-fable-5", 512, 0.1),
+            ("claude-mythos-5.2", 512, 0.025),
+            ("claude-mythos-5.1", 512, 0.025),
+            ("claude-mythos-5", 512, 0.1),
+            ("claude-opus-5.5", 512, 0.05),
+            ("claude-opus-5", 512, 0.1),
+            ("claude-sonnet-5.5", 512, 0.05),
+            ("claude-sonnet-5", 1024, 0.1),
+            ("claude-haiku-5.5", 512, 0.1),
+            ("claude-opus-4.8", 1024, 0.1),
+            ("claude-opus-4.7", 2048, 0.1),
+        ] {
+            anthropic.add_model_family(ModelFamilyCapabilities {
+                model_family: family.to_string(),
+                supported_features: anthropic_features.clone(),
+                max_cache_breakpoints: Some(4),
+                min_cacheable_tokens: Some(minimum_tokens),
+                cache_economics: Some(CacheEconomics {
+                    write_short_multiplier: 1.25,
+                    write_long_multiplier: Some(2.0),
+                    read_multiplier,
+                }),
+            });
+        }
+
         anthropic.add_model_family(ModelFamilyCapabilities {
             model_family: "claude-opus-4.6".to_string(),
             supported_features: anthropic_features.clone(),
@@ -251,7 +312,7 @@ impl CapabilityRegistry {
             model_family: "claude-sonnet-4.6".to_string(),
             supported_features: anthropic_features.clone(),
             max_cache_breakpoints: Some(4),
-            min_cacheable_tokens: Some(2048),
+            min_cacheable_tokens: Some(1024),
             cache_economics: Some(CacheEconomics {
                 write_short_multiplier: 1.25,
                 write_long_multiplier: Some(2.0),
