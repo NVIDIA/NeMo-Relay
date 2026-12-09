@@ -31,8 +31,9 @@ cannot report a blocked model request as a policy refusal, so the plugin fails t
   OpenCode: Relay receives request bodies, not headers. A request that got no response ends as an
   error with OpenCode's error when OpenCode retries it.
 - **One tool call per executed tool,** with its arguments and result, keyed by OpenCode's tool-call ID.
-  A tool call OpenCode fails without its `execute.after` hook, such as one whose permission the user
-  declined, ends as an error with OpenCode's message.
+  When OpenCode ends a tool call without its `execute.after` hook, the call ends with OpenCode's
+  message: as cancelled if the user declined it or an interruption stopped it, and as an error if it
+  failed.
 - **The OpenCode session ID on every event,** under Relay's session-identity metadata keys: `session_id`,
   with `agent_kind` set to `opencode`. Relay exports the ID as `gen_ai.conversation.id` on `gen_ai`
   spans, and as `session.id` on the trace roots of its `full` and `openinference` projections. OpenCode

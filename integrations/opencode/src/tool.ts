@@ -13,7 +13,7 @@ import { Tool } from '@opencode/schema/tool';
 import { Effect, type Scope } from 'effect';
 
 import type { Json, RelayRuntime } from './modules.js';
-import type { Context } from './opencode.js';
+import type { Context, SessionError } from './opencode.js';
 import type { Turn, Turns } from './turns.js';
 import { failed, guarded, isRecord, message, otelStatus, rejectionReason, sameJson, settle, toJson } from './util.js';
 
@@ -25,8 +25,11 @@ type Call = {
   release: () => void;
 };
 
-/** End a call OpenCode reports failed, by session and call ID, with OpenCode's error message. */
-export type ToolFailed = (sessionID: string, id: string, error: string) => void;
+/**
+ * End a call OpenCode reports failed, by session and call ID, with OpenCode's message: as cancelled when
+ * OpenCode aborted it, as for a declined permission or an interrupted step, and as an error otherwise.
+ */
+export type ToolFailed = (sessionID: string, id: string, error: SessionError | undefined) => void;
 
 /** Register the tool-call hooks; returns the handler for OpenCode's `session.tool.failed` events. */
 export function registerToolHooks(
@@ -112,9 +115,9 @@ export function registerToolHooks(
         );
         if (!handle) return;
         const key = keyOf(event);
-        // OpenCode skips `execute.after` when the tool is interrupted, when a later `execute.before` hook fails, and
-        // when the tool fails with a defect, as a declined permission does. Its `session.tool.failed` event ends the
-        // call when the tool fails; the turn ends it otherwise.
+        // OpenCode skips `execute.after` when a tool is declined or interrupted, when a later `execute.before` hook
+        // fails, and when the tool fails with a defect. Its `session.tool.failed` event then ends the call; the turn
+        // ends it if no event does.
         const release = turn.onEnd(() => end(key, { error: 'The turn ended before the tool finished' }, 'cancelled'));
         calls.set(key, { turn, handle, metadata, release });
       }),
@@ -134,7 +137,12 @@ export function registerToolHooks(
       }),
     );
 
-    const toolFailed: ToolFailed = (sessionID, id, error) => end(keyOf({ sessionID, id }), { error }, 'error');
+    const toolFailed: ToolFailed = (sessionID, id, error) =>
+      end(
+        keyOf({ sessionID, id }),
+        { error: error?.message ?? 'The tool failed' },
+        error?.type === 'aborted' ? 'cancelled' : 'error',
+      );
     return toolFailed;
   });
 }

@@ -433,22 +433,29 @@ enabled = true
     );
   });
 
-  it('ends a tool call OpenCode fails without running execute.after, such as a declined permission', async () => {
+  it('ends a tool call OpenCode ends without execute.after: cancelled if aborted, an error if it failed', async () => {
     const test = harness('');
     await test.run(function* () {
-      yield* test.hook('execute.before', toolCall('edit', { path: 'a.txt' }));
-      test.publish({
-        type: 'session.tool.failed',
-        data: { sessionID: 'ses_1', id: 'call_edit', error: { type: 'permission.rejected', message: 'Edit declined' } },
-      });
-      test.publish({ type: 'session.execution.succeeded', data: { sessionID: 'ses_1' } });
+      for (const tool of ['edit', 'read', 'shell']) yield* test.hook('execute.before', toolCall(tool, {}));
+      const failed = (id: string, type: string, message: string) =>
+        test.publish({ type: 'session.tool.failed', data: { sessionID: 'ses_1', id, error: { type, message } } });
+      failed('call_edit', 'aborted', 'The user declined this tool call');
+      failed('call_read', 'aborted', 'Tool execution interrupted');
+      failed('call_shell', 'unknown', 'The tool crashed');
+      test.publish({ type: 'session.execution.interrupted', data: { sessionID: 'ses_1' } });
       yield* Effect.sleep('50 millis');
     });
 
-    const end = test.events().find((event) => event.scope_category === 'end' && event.name === 'edit');
-    assert.equal(end?.metadata?.status, 'error');
-    assert.equal(end?.metadata?.['otel.status_code'], 'ERROR');
-    assert.match(JSON.stringify(end?.data), /Edit declined/);
+    const ends = test.events().filter((event) => event.scope_category === 'end' && event.category === 'tool');
+    assert.deepEqual(
+      ends.map((event) => [event.name, event.metadata?.status, event.metadata?.['otel.status_code']]),
+      [
+        ['edit', 'cancelled', 'UNSET'],
+        ['read', 'cancelled', 'UNSET'],
+        ['shell', 'error', 'ERROR'],
+      ],
+    );
+    assert.match(JSON.stringify(ends[0]!.data), /The user declined this tool call/);
   });
 
   it('records a model call that got no response as an error when the turn fails', async () => {
