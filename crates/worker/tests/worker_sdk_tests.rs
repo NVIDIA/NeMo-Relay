@@ -5065,3 +5065,101 @@ async fn content_inspection_worker_uses_typed_host_snapshot_and_explicit_unsuppo
     worker_handle.abort();
     host_handle.abort();
 }
+
+#[tokio::test]
+async fn worker_service_round_trips_a_named_traffic_check() {
+    use nemo_relay_worker::{TrafficDecision, TrafficEvent, TrafficOutcome};
+
+    struct TrafficPlugin;
+
+    impl WorkerPlugin for TrafficPlugin {
+        fn plugin_kind(&self) -> &str {
+            "fixture.named_traffic"
+        }
+
+        fn register<'a>(
+            &'a self,
+            _config: &'a serde_json::Map<String, Json>,
+            context: &'a mut PluginContext,
+        ) -> nemo_relay_worker::PluginFuture<'a, ()> {
+            Box::pin(async move {
+                context.register_traffic_check("rewrite-traffic", |input| async move {
+                    assert_eq!(input.context.request_id, "traffic-request");
+                    assert_eq!(input.context.sandbox_id, "traffic-sandbox");
+                    assert_eq!(input.state, [5]);
+                    let TrafficEvent::HttpBody { data, .. } = input.event else {
+                        return Err(WorkerSdkError::InvalidInput("expected HTTP body".into()));
+                    };
+                    assert_eq!(data, [0, 255]);
+                    Ok(TrafficOutcome {
+                        decision: TrafficDecision::ReplaceBytes { data: vec![255, 0] },
+                        state: vec![6],
+                    })
+                });
+                Ok(())
+            })
+        }
+    }
+
+    let (host, endpoint) = spawn_host(MockHost::default()).await;
+    let (worker, mut client) = spawn_worker(Arc::new(TrafficPlugin), tcp_endpoint(&endpoint)).await;
+    let registrations = register_plugin(&mut client).await;
+    assert!(registrations.iter().any(|registration| {
+        registration.local_name == "rewrite-traffic"
+            && registration.surface() == RegistrationSurface::TrafficCheck
+    }));
+
+    let invoke = |event: Json| pb::InvokeRequest {
+        invocation_id: "named-traffic".into(),
+        registration_name: "rewrite-traffic".into(),
+        credentials: Some(pb::Credentials {
+            activation_id: ACTIVATION_ID.into(),
+            auth_token: AUTH_TOKEN.into(),
+        }),
+        invocation: Some(pb::invoke_request::Invocation::TrafficCheck(json_env(
+            json!({
+                "context": {
+                    "hook": "http_request", "request_id": "traffic-request", "sandbox_id": "traffic-sandbox",
+                    "sandbox": "sandbox", "workspace": "default",
+                    "binding_phase": {"code": 1, "name": null}, "middleware_name": "traffic",
+                    "config": null, "session_id": null, "method": "POST", "scheme": "http",
+                    "host": "fixture.invalid", "port": 80, "path": "/traffic", "query": "",
+                    "process": null, "status": null, "headers": [], "request_headers": [],
+                },
+                "event": event, "state": [5],
+            }),
+        ))),
+        ..Default::default()
+    };
+    let response = client
+        .wire()
+        .invoke(Request::new(invoke(json!({
+            "phase": "http_body", "data": [0, 255], "trailers": [], "model": null,
+        }))))
+        .await
+        .unwrap()
+        .into_inner();
+    let Some(pb::invoke_response::Result::TrafficOutcome(outcome)) = response.result else {
+        panic!("expected a traffic callback outcome");
+    };
+    assert_eq!(
+        decode_wire_value::<Json, _>(&outcome).unwrap(),
+        json!({"decision": {"action": "replace_bytes", "data": [255, 0]}, "state": [6]}),
+    );
+
+    let response = client
+        .wire()
+        .invoke(Request::new(invoke(json!({
+            "phase": "http_body", "data": [256], "trailers": [], "model": null,
+        }))))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(matches!(
+        response.result,
+        Some(pb::invoke_response::Result::Error(_))
+    ));
+
+    worker.abort();
+    host.abort();
+}

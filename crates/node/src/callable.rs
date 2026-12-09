@@ -473,6 +473,21 @@ pub(crate) fn wrap_js_llm_conditional_promise_fn(
     }))
 }
 
+pub(crate) fn wrap_js_traffic_check(
+    env: &Env,
+    func: &Function<JsArg, JsArg>,
+) -> napi::Result<nemo_relay_types::api::traffic::TrafficCheck> {
+    let func = Arc::new(PromiseAwareFn::new(env, func)?);
+    Ok(Arc::new(move |input| {
+        let func = func.clone();
+        Box::pin(async move {
+            let value = serialized(&input, "traffic check input")?;
+            let outcome = recorded(func.call(Invocation::single(value))).await?;
+            deserialized(outcome, "traffic check outcome")
+        })
+    }))
+}
+
 pub(crate) fn wrap_js_llm_request_intercept_promise_fn(
     env: &Env,
     func: &Function<JsArg, JsArg>,

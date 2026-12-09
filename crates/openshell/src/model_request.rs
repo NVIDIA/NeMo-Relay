@@ -26,10 +26,8 @@ use nemo_relay_types::{
 };
 use tonic::Status;
 
-use crate::{
-    configuration::{OpenShellLegacyInput, OpenShellLegacyRequestCheck},
-    error::CliError,
-};
+use crate::{OpenShellLegacyInput, OpenShellLegacyRequestCheck};
+use nemo_relay_types::error::{FlowError, Result as FlowResult};
 
 pub(super) fn eligible(
     context: &TrafficContext,
@@ -190,24 +188,25 @@ impl LegacyCheck {
         }
     }
 
-    pub(super) fn resolve(selection: OpenShellLegacyRequestCheck) -> Result<Self, CliError> {
+    pub(super) fn resolve(selection: OpenShellLegacyRequestCheck) -> FlowResult<Self> {
         let name = &selection.legacy_intercept;
         let kind = RuntimeRegistrationKind::LlmRequestIntercept;
-        let registrations = list_runtime_registrations(Some(&[kind].into()))
-            .map_err(|error| CliError::Config(format!("cannot list Relay checks: {error}")))?;
+        let registrations = list_runtime_registrations(Some(&[kind].into())).map_err(|error| {
+            FlowError::InvalidArgument(format!("cannot list Relay checks: {error}"))
+        })?;
         let mut matches = registrations.into_iter().filter(|entry| {
             entry.owner.kind == RuntimeRegistrationOwnerKind::Plugin && &entry.local_name == name
         });
-        let entry = matches
-            .next()
-            .ok_or_else(|| CliError::Config(format!("Relay check '{name}' is not registered")))?;
+        let entry = matches.next().ok_or_else(|| {
+            FlowError::InvalidArgument(format!("Relay check '{name}' is not registered"))
+        })?;
         if matches.next().is_some() {
-            return Err(CliError::Config(format!(
+            return Err(FlowError::InvalidArgument(format!(
                 "Relay check '{name}' is ambiguous"
             )));
         }
         if !runtime_registration_is_enabled(kind, &entry.effective_name) {
-            return Err(CliError::Config(format!(
+            return Err(FlowError::InvalidArgument(format!(
                 "Relay check '{name}' is disabled"
             )));
         }
