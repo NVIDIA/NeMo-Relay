@@ -88,6 +88,7 @@ export function registerHttpHooks(
         const call = calls.get(event.request);
         if (!call) return;
         calls.delete(event.request);
+        call.answered = true;
         const { response } = event;
         const type = response.headers.get('content-type') ?? '';
         if (response.ok && response.body && type.includes('text/event-stream')) {

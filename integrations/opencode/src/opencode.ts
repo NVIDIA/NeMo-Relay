@@ -71,10 +71,24 @@ export type ToolAfterEvent = {
   | { readonly status: 'error'; error: { readonly message: string } }
 );
 
+export type SessionError = { readonly type: string; readonly message: string };
+
+/** Sent before OpenCode retries a model request that failed; `error` is how OpenCode classified the failure. */
+export type RetryEvent = {
+  readonly sessionID: string;
+  readonly agent: string;
+  readonly model: ModelRef;
+  readonly error: SessionError;
+  readonly attempt: number;
+};
+
 export type SessionEvent = {
   readonly type: string;
-  /** `error` is set on `session.execution.failed`. */
-  readonly data: { readonly sessionID: string; readonly error?: { readonly type: string; readonly message: string } };
+  /**
+   * `error` is set on `session.execution.failed` and `session.tool.failed`, and `id`, the tool call's, on
+   * `session.tool.failed`.
+   */
+  readonly data: { readonly sessionID: string; readonly id?: string; readonly error?: SessionError };
 };
 
 export interface Context {
@@ -86,6 +100,7 @@ export interface Context {
     hook(name: 'http.response', callback: Hook<HttpResponseEvent>): Registered;
     hook(name: 'experimental.ws.handshake', callback: Hook<WebSocketHandshakeEvent>): Registered;
     hook(name: 'experimental.ws.send' | 'experimental.ws.receive', callback: Hook<WebSocketFrameEvent>): Registered;
+    hook(name: 'retry', callback: Hook<RetryEvent>): Registered;
   };
   readonly tool: {
     hook(name: 'execute.before', callback: Hook<ToolBeforeEvent, Tool.Error>): Registered;

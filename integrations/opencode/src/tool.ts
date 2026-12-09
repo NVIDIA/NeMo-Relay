@@ -25,13 +25,16 @@ type Call = {
   release: () => void;
 };
 
-/** Register the tool-call hooks. */
+/** End a call OpenCode reports failed, by session and call ID, with OpenCode's error message. */
+export type ToolFailed = (sessionID: string, id: string, error: string) => void;
+
+/** Register the tool-call hooks; returns the handler for OpenCode's `session.tool.failed` events. */
 export function registerToolHooks(
   ctx: Context,
   relay: RelayRuntime,
   turns: Turns,
   failClosed: boolean,
-): Effect.Effect<void, never, Scope.Scope> {
+): Effect.Effect<ToolFailed, never, Scope.Scope> {
   /** A tool call Relay cannot check runs without its checks, or is refused with `failClosed`. */
   const unchecked = (reason: string) =>
     failClosed
@@ -109,7 +112,9 @@ export function registerToolHooks(
         );
         if (!handle) return;
         const key = keyOf(event);
-        // OpenCode skips `execute.after` when the tool is interrupted or a later `execute.before` hook fails.
+        // OpenCode skips `execute.after` when the tool is interrupted, when a later `execute.before` hook fails, and
+        // when the tool fails with a defect, as a declined permission does. Its `session.tool.failed` event ends the
+        // call when the tool fails; the turn ends it otherwise.
         const release = turn.onEnd(() => end(key, { error: 'The turn ended before the tool finished' }, 'cancelled'));
         calls.set(key, { turn, handle, metadata, release });
       }),
@@ -128,5 +133,8 @@ export function registerToolHooks(
         end(keyOf(event), result, event.status);
       }),
     );
+
+    const toolFailed: ToolFailed = (sessionID, id, error) => end(keyOf({ sessionID, id }), { error }, 'error');
+    return toolFailed;
   });
 }

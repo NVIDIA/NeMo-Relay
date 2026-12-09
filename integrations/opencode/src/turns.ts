@@ -9,7 +9,11 @@
  * its own Relay run and its own trace, rooted at the agent span.
  */
 import type { Json, RelayRuntime, ScopeHandle } from './modules.js';
+import type { SessionError } from './opencode.js';
 import { otelStatus } from './util.js';
+
+/** How a turn ended (`succeeded`, `failed`, `interrupted`, or `shutdown`) and, if it failed, OpenCode's error. */
+export type TurnEnd = { readonly outcome: string; readonly error?: SessionError | undefined };
 
 export type Turn = {
   /** The turn's Relay agent scope, the parent of its LLM and tool calls; `null` for calls outside a turn. */
@@ -19,12 +23,12 @@ export type Turn = {
   /** Run `callback` with the turn's scope stack active. */
   run<T>(callback: () => T): T;
   /** Run `callback` when the turn ends, before its agent scope closes; returns a function that cancels it. */
-  onEnd(callback: () => void): () => void;
+  onEnd(callback: (end: TurnEnd) => void): () => void;
 };
 
 type OpenTurn = Turn & {
   readonly scope: ScopeHandle;
-  readonly closers: Set<() => void>;
+  readonly closers: Set<(end: TurnEnd) => void>;
 };
 
 export class Turns {
@@ -54,7 +58,7 @@ export class Turns {
         ...identity,
       }),
     );
-    const closers = new Set<() => void>();
+    const closers = new Set<(end: TurnEnd) => void>();
     const turn: OpenTurn = {
       scope,
       identity,
@@ -84,11 +88,11 @@ export class Turns {
   }
 
   /** Close the open turn for `sessionID`, recording how it ended and, if it failed, OpenCode's error. */
-  end(sessionID: string, outcome: string, error?: { readonly type: string; readonly message: string }): void {
+  end(sessionID: string, outcome: string, error?: SessionError): void {
     const turn = this.#open.get(sessionID);
     if (!turn) return;
     this.#open.delete(sessionID);
-    for (const close of [...turn.closers]) close();
+    for (const close of [...turn.closers]) close({ outcome, error });
     const status = otelStatus(
       outcome === 'failed'
         ? { type: error?.type ?? 'execution_failed', description: error?.message }

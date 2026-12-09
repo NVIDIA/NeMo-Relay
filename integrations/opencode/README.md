@@ -14,8 +14,9 @@ cannot report a blocked model request as a policy refusal, so the plugin fails t
 ## What It Records
 
 - **One agent scope per turn.** Each OpenCode session execution becomes a Relay agent scope and its own
-  trace, rooted at the agent span, separate from OpenCode's own traces. A model or tool call still
-  open when the turn ends, such as a request whose connection failed, ends with it as cancelled.
+  trace, rooted at the agent span, separate from OpenCode's own traces. A model call still open when
+  the turn ends, such as a request whose connection failed, ends with it: as an error with OpenCode's
+  error if the turn failed, and as cancelled otherwise. A tool call still open then ends as cancelled.
   Title generation, which OpenCode does not make the turn wait for, is the exception: its call ends
   with its own response. A title request that arrives after its turn ended is an LLM call of its
   own, with no agent scope. Requests OpenCode makes outside a turn, such as cache-warming `generate`
@@ -27,8 +28,11 @@ cannot report a blocked model request as a policy refusal, so the plugin fails t
   each `response.create` frame is one call that ends at the response's terminal event; when OpenCode
   continues a response with only the new input and `previous_response_id`, the plugin rebuilds the
   full input, so Relay receives the complete request either way. Provider credentials stay in
-  OpenCode: Relay receives request bodies, not headers.
+  OpenCode: Relay receives request bodies, not headers. A request that got no response ends as an
+  error with OpenCode's error when OpenCode retries it.
 - **One tool call per executed tool,** with its arguments and result, keyed by OpenCode's tool-call ID.
+  A tool call OpenCode fails without its `execute.after` hook, such as one whose permission the user
+  declined, ends as an error with OpenCode's message.
 - **The OpenCode session ID on every event,** under Relay's session-identity metadata keys: `session_id`,
   with `agent_kind` set to `opencode`. Relay exports the ID as `gen_ai.conversation.id` on `gen_ai`
   spans, and as `session.id` on the trace roots of its `full` and `openinference` projections. OpenCode
@@ -164,6 +168,14 @@ OpenTelemetry configuration guide.
   conversation sees it only over HTTP. To rebuild incremental requests, the plugin keeps the last
   exchange of the 32 most recently used sockets; a continuation on an older socket is recorded as
   sent.
+- Relay runs request intercepts here without a request codec, as for any host that sends the request
+  itself, so an intercept must change `request.content`. Changes to the annotated request, as Relay's
+  gateway routes require, have no effect here, and marks and optimization contributions an intercept
+  returns are not recorded. The plugin logs a warning the first time an intercept returns any of them.
+- Turns come from OpenCode's session events, while calls come from its hooks. If a session's next
+  turn starts before the plugin has processed the end of the previous one, the new turn's first calls
+  are recorded in the previous turn and end as cancelled. OpenCode's events carry no execution ID
+  that would tell the turns apart.
 - Relay decodes OpenAI Chat Completions and Responses, Anthropic Messages, and Gemini requests and
   responses. The plugin assembles a streamed response in these formats into the response Relay
   decodes; streams from other providers, and failed streams, are recorded as the list of their events.

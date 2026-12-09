@@ -113,6 +113,7 @@ export function registerWebSocketHooks(
         const socket = sockets.get(event.sessionID);
         const active = socket?.active;
         if (!socket || !active) return;
+        active.call.answered = true;
         const data = parseJson(event.frame);
         if (!isRecord(data) || typeof data.type !== 'string') return;
         if (data.type.endsWith('.delta')) active.call.firstChunk ??= performance.now();

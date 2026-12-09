@@ -25,11 +25,13 @@ import { Turns } from './turns.js';
 import { guarded, message, settle } from './util.js';
 import { registerWebSocketHooks } from './websocket.js';
 
-const TURN_EVENTS = [
+// One subscription for both, so a tool's failure is always handled before the end of its turn.
+const SESSION_EVENTS = [
   'session.execution.started',
   'session.execution.succeeded',
   'session.execution.failed',
   'session.execution.interrupted',
+  'session.tool.failed',
 ] as const;
 
 /** The OpenCode plugin effect: active for the lifetime of the plugin's scope. */
@@ -61,12 +63,18 @@ export const nemoRelay = (ctx: Context): Effect.Effect<void, never, Scope.Scope>
 
     const turns = new Turns(relay, ctx.app?.version);
     yield* Effect.addFinalizer(() => guarded('shutdown', () => turns.endAll('shutdown')));
-    yield* ctx.event.subscribe({ types: TURN_EVENTS }).pipe(
+    const toolFailed = yield* registerToolHooks(ctx, relay, turns, failClosed);
+    yield* ctx.event.subscribe({ types: SESSION_EVENTS }).pipe(
       Stream.runForEach((event) =>
-        guarded('turn event', () => {
+        guarded('session event', () => {
+          const { sessionID, id, error } = event.data;
+          if (event.type === 'session.tool.failed') {
+            if (id) toolFailed(sessionID, id, error?.message ?? 'The tool failed');
+            return;
+          }
           const outcome = event.type.slice('session.execution.'.length);
-          if (outcome === 'started') turns.get(event.data.sessionID);
-          else turns.end(event.data.sessionID, outcome, event.data.error);
+          if (outcome === 'started') turns.get(sessionID);
+          else turns.end(sessionID, outcome, error);
         }),
       ),
       Effect.tapError((error) =>
@@ -83,7 +91,9 @@ export const nemoRelay = (ctx: Context): Effect.Effect<void, never, Scope.Scope>
     yield* Effect.addFinalizer(() => Effect.sync(() => llm.endDetached()));
     yield* registerHttpHooks(ctx, llm, turns, failClosed);
     yield* registerWebSocketHooks(ctx, llm, turns, failClosed);
-    yield* registerToolHooks(ctx, relay, turns, failClosed);
+    yield* ctx.session.hook('retry', (event) =>
+      guarded('retry', () => llm.retried(event.sessionID, event.model, event.error, event.attempt)),
+    );
     yield* Effect.logInfo('NeMo Relay is active');
   });
 
