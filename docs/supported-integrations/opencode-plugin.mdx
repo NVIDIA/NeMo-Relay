@@ -1,0 +1,145 @@
+---
+title: "OpenCode Plugin Guide"
+description: "Install and configure the OpenCode plugin for NeMo Relay observability and policy."
+position: 7
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+The `nemo-relay-opencode` plugin runs NeMo Relay inside OpenCode. It records
+each session turn as Relay agent, LLM, and tool calls, and applies Relay's
+request guardrails and intercepts to OpenCode's model requests and tool calls
+before they run. It uses OpenCode's plugin hooks.
+
+## Requirements
+
+- OpenCode 2.4.4 or later. Earlier OpenCode 2 releases work, but they cannot
+  report a blocked model request as a policy refusal, so the plugin fails the
+  request instead.
+- A NeMo Relay checkout with the Node.js binding built. The plugin is not
+  published; OpenCode loads it from the checkout. Building the binding needs
+  the toolchain in [Development Setup](/contribute/development-setup).
+
+## Install
+
+From the root of the NeMo Relay checkout, build the Node.js binding and the
+plugin:
+
+```bash
+npm ci --ignore-scripts
+npm run build --workspace=nemo-relay-node
+npm run build --workspace=nemo-relay-opencode
+```
+
+## Enable and Configure the Plugin
+
+List the plugin's directory in OpenCode's `opencode.json`, with the Relay
+configuration it should use:
+
+```json
+{
+  "plugins": [
+    {
+      "package": "/path/to/NeMo-Relay/integrations/opencode",
+      "options": { "pluginsToml": "relay/plugins.toml" }
+    }
+  ]
+}
+```
+
+| Option | Default | Description |
+|:--|:--|:--|
+| `enabled` | `true` | Set `false` to turn the plugin off without removing it. |
+| `failClosed` | `false` | Set `true` to refuse model requests and tool calls when Relay is not active, and calls the plugin cannot check, instead of letting them run without Relay. |
+| `pluginsToml` | none | A `plugins.toml` layer applied over the user and system files Relay discovers. |
+| `plugins` | none | Programmatic plugin configuration; it overrides every file layer. |
+| `relayPlugins` | `[]` | Modules to register as Relay language-binding plugins before Relay starts. |
+
+Relative paths resolve against the OpenCode project directory. The
+`plugins.toml` file is ordinary Relay plugin configuration. For example, this
+one writes trajectories and redacts API keys from everything Relay exports:
+
+```toml
+version = 1
+
+[[components]]
+kind = "observability"
+enabled = true
+
+[components.config]
+version = 4
+
+[components.config.atif]
+enabled = true
+agent_name = "opencode"
+output_directory = "relay-output"
+
+[[components]]
+kind = "pii_redaction"
+enabled = true
+
+[[components.config.profiles]]
+mode = "builtin"
+
+[components.config.profiles.builtin]
+action = "redact"
+detector = "api_key"
+```
+
+Refer to [Using Plugins](/configure-plugins/about) for the configuration
+format and to [Observability](/configure-plugins/observability/about) for
+exporters. To add your own policy, write a
+[language-binding plugin](/build-plugins/about) that registers guardrails or
+intercepts, list its module in `relayPlugins`, and enable its component in
+`plugins.toml`.
+
+## Verify the Integration
+
+When the plugin loads, OpenCode's log, `~/.local/share/opencode/log/opencode.log`,
+shows `NeMo Relay is active`, or `NeMo Relay is inactive` with the reason. Run
+a prompt that uses a tool, and your configured exporters receive one agent
+scope for the turn with its LLM and tool calls.
+
+## Runtime Mapping
+
+| OpenCode | NeMo Relay |
+|:--|:--|
+| A session execution (turn) | An agent scope, with its own trace |
+| An HTTP request to a model provider | An LLM call with the request body and the provider's response; a streamed response is assembled for Relay and reaches OpenCode unchanged |
+| A WebSocket `response.create` frame | An LLM call that ends at the response's terminal event |
+| An executed tool | A tool call, keyed by OpenCode's tool-call ID |
+
+Every event carries the OpenCode session ID under Relay's session-identity
+metadata keys, and each model call records the GenAI client metrics for token
+usage, duration, and time to first chunk. Provider credentials stay in
+OpenCode: Relay receives request bodies, not headers.
+
+## Policy
+
+- **Tools.** A tool guardrail rejection fails that call alone, and the model
+  receives the reason as the tool result. Tool request intercepts can rewrite
+  the arguments.
+- **Model requests.** LLM guardrails check each request as OpenCode built it,
+  and request intercepts can then rewrite its body, for example to mask
+  secrets. A blocked request is never sent: the plugin answers it with an HTTP
+  403 content-policy error, which OpenCode reports as a refusal. Over
+  OpenCode's WebSocket transport, a block surfaces as a stream failure.
+- A guardrail or intercept that throws blocks its call, and each block is
+  recorded as an `opencode.tool_blocked` or `opencode.llm_blocked` mark.
+
+## Known Limitations
+
+- In OpenCode's full Code Mode, a work-in-progress feature, programs read and
+  write files directly, which no tool hook observes. Deny OpenCode's `execute`
+  permission to keep every tool call visible to Relay.
+- OpenCode's `generate` and voice requests do not pass through the session
+  hooks the plugin uses, so Relay does not record or check them.
+- Relay runs request intercepts here without a request codec, so an intercept
+  must change `request.content`. Annotated-request changes, marks, and
+  optimization contributions an intercept returns are not applied.
+- If a session's next turn starts before the plugin processes the end of the
+  previous one, the new turn's first calls are recorded in the previous turn.
+
+The plugin's README in `integrations/opencode` lists the complete set of
+limits. For supported versions across integrations, refer to the
+[Support Matrix](/about-nemo-relay/support-matrix).

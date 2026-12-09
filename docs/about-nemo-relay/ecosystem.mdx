@@ -55,7 +55,7 @@ retains execution. Capture and policy support depend on the integration.
 
 | Part of your stack | Examples | What Relay adds |
 |---|---|---|
-| **Agent frameworks and harnesses** orchestrate work. | LangChain, LangGraph, Deep Agents, Google ADK, OpenClaw | [Maintained integrations](/supported-integrations/about) capture supported lifecycles and expose runtime controls. |
+| **Agent frameworks and harnesses** orchestrate work. | LangChain, LangGraph, Deep Agents, Google ADK, OpenClaw, OpenCode | [Maintained integrations](/supported-integrations/about) capture supported lifecycles and expose runtime controls. |
 | **Application code and provider SDKs** call models and tools. | Your own agent loop, model clients, internal tools | [SDK instrumentation](/instrument-applications/about) gives calls shared scopes, lifecycle events, and middleware. |
 | **Telemetry standards** describe trace data. | OpenTelemetry GenAI, OpenInference | [Exporters](/configure-plugins/observability/opentelemetry) translate Relay events into compatible spans for your telemetry pipeline. |
 | **Observability platforms** store and explore runs. | Arize Phoenix, Langfuse, LangSmith | Export traces through a compatible OTLP ingestion path; backend configuration and supported attributes vary. |
@@ -87,6 +87,7 @@ Choose an existing integration or connect your own application through the SDK.
 | [LangChain](/supported-integrations/langchain), [LangGraph](/supported-integrations/langgraph), [Deep Agents](/supported-integrations/deepagents) | Maintained framework integrations | Observability, security middleware, and optimization. |
 | [Google ADK](/supported-integrations/google-adk) | ADK plugin | Model and tool observability, guardrails, and optimization. |
 | [OpenClaw](/supported-integrations/openclaw-plugin) | Hook-based plugin | Observability and pre-tool guardrails; partial security coverage and no optimization. |
+| [OpenCode](/supported-integrations/opencode-plugin) | Hook-based plugin | Turn, model, and tool observability with request guardrails and intercepts; partial security coverage and no optimization. |
 | [Codex](/getting-started/quick-start/codex), [Claude Code](/getting-started/quick-start/claude-code) | CLI hooks with a local sidecar or [managed daemon](/daemon/about) | Turn, tool, and model observability; model capture requires traffic through the configured Relay gateway. |
 | [Hermes Agent](/getting-started/quick-start/hermes) | Native Relay integration | Session, model, and tool events using Relay plugin configuration. |
 | [pi (PoC)](/getting-started/quick-start/pi) | Proof-of-concept extension | Turn and tool events; model capture depends on provider redirection. |
