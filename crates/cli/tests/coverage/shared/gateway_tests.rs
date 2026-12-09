@@ -1991,6 +1991,36 @@ fn observable_headers_omit_secrets_and_transport_headers() {
 }
 
 #[test]
+fn observable_headers_preserve_repeated_values_through_dispatch() {
+    let mut headers = HeaderMap::new();
+    for tag in ["first", "first", "last,with-comma"] {
+        headers.append("x-request-tag", HeaderValue::from_static(tag));
+    }
+    let mut recorded = observable_headers(&headers);
+    assert_eq!(
+        recorded["x-request-tag"],
+        json!(["first", "first", "last,with-comma"])
+    );
+    headers.insert("x-request-tag", HeaderValue::from_static("stale"));
+    apply_rewritten_headers(&mut headers, &recorded, false);
+    let rewritten: Vec<_> = headers
+        .get_all("x-request-tag")
+        .iter()
+        .map(|value| value.to_str().unwrap())
+        .collect();
+    assert_eq!(rewritten, ["first", "first", "last,with-comma"]);
+
+    let rewritten = headers.clone();
+    recorded.insert("x-request-tag".into(), json!(["new", "bad\nvalue"]));
+    apply_rewritten_headers(&mut headers, &recorded, false);
+    assert_eq!(headers, rewritten);
+
+    // Existing middleware can still supply scalar JSON values.
+    assert_eq!(json_header_value(&json!(42)).unwrap(), "42");
+    assert!(json_header_value(&json!("\n")).is_none());
+}
+
+#[test]
 fn observable_headers_preserve_ambiguous_anthropic_versions_for_policy_rejection() {
     let mut headers = HeaderMap::new();
     headers.append("anthropic-version", HeaderValue::from_static("2023-06-01"));

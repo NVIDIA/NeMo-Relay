@@ -217,6 +217,11 @@ if err := call.EndHTTP(statusCode, responseBody, transportErr); err != nil {
 }
 ```
 
+Both the gateway and `StartHTTP` record one selected text header value as a
+JSON string and repeated values as an ordered array, including duplicates.
+For example, two `X-Request-Tag` lines produce `"x-request-tag": ["a", "b"]`.
+Repeated `anthropic-beta` values use a single comma-separated string.
+
 `EndHTTP` records the final HTTP status and JSON response, marks HTTP or
 transport failures as errors, and records caller cancellation as neutral.
 Pass status zero if the transport failed before a response. Empty or non-JSON

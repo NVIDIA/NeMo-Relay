@@ -16,7 +16,7 @@ use axum::body::{Body, Bytes};
 #[cfg(test)]
 use axum::http::header::AUTHORIZATION;
 use axum::http::header::{ACCEPT, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderName, Method, Request, Response, StatusCode, Uri};
 use axum::response::IntoResponse;
 use futures_util::StreamExt as _;
 use http_body_util::LengthLimitError;
@@ -1071,10 +1071,7 @@ fn effective_request(
         if baseline.get(name.as_str()) == Some(value) {
             continue;
         }
-        let Some(value) = json_header_value(value) else {
-            continue;
-        };
-        headers.insert(name, value);
+        crate::gateway::replace_request_header(&mut headers, name, value);
     }
     strip_internal_headers(&mut headers);
     headers.remove(CONTENT_LENGTH);
@@ -1160,14 +1157,6 @@ fn observation_capture_limit_from_environment() -> Result<usize, CliError> {
         )));
     }
     Ok(value)
-}
-
-fn json_header_value(value: &Value) -> Option<HeaderValue> {
-    let value = value
-        .as_str()
-        .map(ToOwned::to_owned)
-        .or_else(|| serde_json::to_string(value).ok())?;
-    HeaderValue::from_str(&value).ok()
 }
 
 fn provider_surface(path: &str) -> Option<ProviderSurface> {
