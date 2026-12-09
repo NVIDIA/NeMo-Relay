@@ -36,7 +36,8 @@ notifications. Each call receives the hook context, the current event, and state
 from the previous call. State lasts for one HTTP exchange or WebSocket session.
 
 The examples register a request check that redacts a synthetic customer ID in
-the final user message for one sandbox. Pass the OpenShell sandbox ID to the
+the most recent user message for one sandbox, even when tool results follow it.
+Pass the OpenShell sandbox ID to the
 registration function from your plugin configuration. Both examples allow other
 sandboxes at preflight without inspecting their bodies.
 
@@ -72,7 +73,11 @@ fn register_redaction(ctx: &mut PluginContext<'_>, sandbox_id: &str) -> Result<(
                     model: Some(ModelBody::Decoded { mut request, .. }),
                     ..
                 } => {
-                    if let Some(Message::User { content, .. }) = request.messages.last_mut() {
+                    let content = request.messages.iter_mut().rev().find_map(|message| match message {
+                        Message::User { content, .. } => Some(content),
+                        _ => None,
+                    });
+                    if let Some(content) = content {
                         match content {
                             MessageContent::Text(text) => {
                                 *text = text.replace("CUSTOMER-123", "[REDACTED]");
@@ -119,9 +124,11 @@ def register_redaction(ctx, sandbox_id: str) -> None:
                 decision = {"action": "deny"}
             else:
                 request = model["request"]
-                messages = request["messages"]
-                if messages and messages[-1]["role"] == "user":
-                    user = messages[-1]
+                user = next(
+                    (message for message in reversed(request["messages"]) if message["role"] == "user"),
+                    None,
+                )
+                if user is not None:
                     content = user["content"]
                     if isinstance(content, str):
                         user["content"] = content.replace("CUSTOMER-123", "[REDACTED]")
@@ -404,7 +411,8 @@ failure can reject an upgrade or close an established session.
 ## Supported Model Request Routes
 
 Relay selects the codec from the route when a check asks for model
-inspection of an eligible, bounded, unencoded JSON POST. Requiring decoded inspection
+inspection of an eligible, bounded JSON POST with no content coding or with
+`Content-Encoding: identity`. Requiring decoded inspection
 when preflight reports it unavailable results in denial.
 
 | Provider API | Route |

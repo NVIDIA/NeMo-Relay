@@ -401,6 +401,7 @@ async fn duplex(
         },
         output_body_bytes: declared.filter(|_| !mutable),
     });
+    let mut body_changed = false;
     loop {
         match input.message().await?.and_then(|message| message.event) {
             Some(Event::InputChunk(chunk)) => {
@@ -412,7 +413,10 @@ async fn duplex(
                     .await?;
                 let data = match decision {
                     TrafficDecision::Allow => chunk.data,
-                    TrafficDecision::ReplaceBytes { data } if mutable => data,
+                    TrafficDecision::ReplaceBytes { data } if mutable => {
+                        body_changed |= data != chunk.data;
+                        data
+                    }
                     TrafficDecision::Deny => {
                         response_reply(output, Reply::BlockDelivery(denial())).await?;
                         return Ok(true);
@@ -444,12 +448,13 @@ async fn duplex(
                 enforce_limit(data.len(), limit)?;
                 start_output(output, &mut start).await?;
                 if !data.is_empty() {
+                    body_changed = true;
                     response_reply(output, Reply::OutputChunk(HttpOutputChunk { data })).await?;
                 }
                 response_reply(
                     output,
                     Reply::Finish(HttpFinish {
-                        trailer_mutations: if mutable {
+                        trailer_mutations: if body_changed {
                             integrity_removals(&trailers)
                         } else {
                             Vec::new()

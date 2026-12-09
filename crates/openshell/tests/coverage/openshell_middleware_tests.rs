@@ -103,11 +103,24 @@ impl RequestHook {
         I: prost::Message + 'static,
         O: prost::Message + Default + 'static,
     {
-        self.client.ready().await.unwrap();
         let events: Vec<_> = events.into_iter().collect();
+        self.exchange_stream(route, tokio_stream::iter(events))
+            .await
+    }
+
+    async fn exchange_stream<I, O>(
+        &mut self,
+        route: &'static str,
+        events: impl Stream<Item = I> + Send + 'static,
+    ) -> Streaming<O>
+    where
+        I: prost::Message + 'static,
+        O: prost::Message + Default + 'static,
+    {
+        self.client.ready().await.unwrap();
         self.client
             .streaming(
-                Request::new(tokio_stream::iter(events)),
+                Request::new(events),
                 route.parse().unwrap(),
                 tonic_prost::ProstCodec::<I, O>::default(),
             )
@@ -198,21 +211,120 @@ async fn exchange_body(
     body: Vec<u8>,
 ) -> Streaming<HttpRequestHookResult> {
     let head = preflight(path, limit);
-    let begin = HttpBegin {
-        headers: head.request.as_ref().unwrap().headers.clone(),
-    };
+    let headers = head.request.as_ref().unwrap().headers.clone();
+    exchange_body_with_headers(hook, head, headers, body).await
+}
+
+async fn exchange_body_with_headers(
+    hook: &mut RequestHook,
+    head: HttpRequestHookPreflight,
+    headers: Vec<HttpHeader>,
+    body: Vec<u8>,
+) -> Streaming<HttpRequestHookResult> {
+    let limit = head.limits.as_ref().unwrap().max_whole_body_bytes;
+    let (sender, events) = mpsc::channel(2);
+    sender
+        .send(HttpRequestHookEvent {
+            event: Some(Event::Preflight(head)),
+        })
+        .await
+        .unwrap();
     let mut result = hook
-        .exchange(vec![
-            Event::Preflight(head),
-            Event::Begin(begin),
-            Event::WholeBody(HttpWholeBody {
-                data: body,
-                trailers: vec![],
-            }),
-        ])
+        .exchange_stream(
+            "/openshell.middleware.v1.HttpHooks/EvaluateHttpRequestHook",
+            ReceiverStream::new(events),
+        )
         .await;
+    // OpenShell waits for the inspection decision before sending Begin.
     assert_inspect(&mut result, limit.min(LIMIT)).await;
+    for event in [
+        Event::Begin(HttpBegin { headers }),
+        Event::WholeBody(HttpWholeBody {
+            data: body,
+            trailers: vec![],
+        }),
+    ] {
+        sender
+            .send(HttpRequestHookEvent { event: Some(event) })
+            .await
+            .unwrap();
+    }
     result
+}
+
+#[tokio::test]
+async fn request_model_hook_accepts_identity_but_rejects_compression() {
+    use nemo_relay_types::api::traffic::{ModelBody, ModelInspection, ModelInspectionFailure};
+
+    let check: TrafficCheck = Arc::new(|input| {
+        Box::pin(async move {
+            let decision = match input.event {
+                TrafficEvent::HttpHead {
+                    model_inspection: Some(ModelInspection::Available { .. }),
+                    ..
+                } => TrafficDecision::InspectModelRequest,
+                TrafficEvent::HttpHead {
+                    model_inspection:
+                        Some(ModelInspection::Unavailable {
+                            reason: ModelInspectionFailure::UnsupportedRepresentation,
+                        }),
+                    ..
+                }
+                | TrafficEvent::HttpBody {
+                    model:
+                        Some(ModelBody::Unavailable {
+                            reason: ModelInspectionFailure::UnsupportedRepresentation,
+                        }),
+                    ..
+                } => TrafficDecision::Deny,
+                TrafficEvent::HttpBegin { .. }
+                | TrafficEvent::HttpBody {
+                    model: Some(ModelBody::Decoded { .. }),
+                    ..
+                } => TrafficDecision::Allow,
+                event => panic!("unexpected request hook event: {event:?}"),
+            };
+            Ok(TrafficOutcome {
+                decision,
+                state: input.state,
+            })
+        })
+    });
+    let mut hook = RequestHook::for_service(traffic_service(Some(check), None, None)).await;
+    let make_head = |coding: &str| {
+        let mut head = preflight("/v1/chat/completions", LIMIT);
+        head.request.as_mut().unwrap().headers.push(HttpHeader {
+            name: "Content-Encoding".into(),
+            value: coding.into(),
+        });
+        head
+    };
+    let mut rejected = hook
+        .exchange(vec![Event::Preflight(make_head("identity, gzip"))])
+        .await;
+    assert!(matches!(
+        next(&mut rejected).await.unwrap(),
+        Some(Reply::Deny(_))
+    ));
+
+    let body = br#"{"model":"test","messages":[{"role":"user","content":"hello"}]}"#;
+    for coding in ["identity", "gzip"] {
+        let head = make_head(" Identity ");
+        let headers = make_head(coding).request.unwrap().headers;
+        let mut result = exchange_body_with_headers(&mut hook, head, headers, body.to_vec()).await;
+        let reply = next(&mut result).await.unwrap().unwrap();
+        if coding == "gzip" {
+            assert!(matches!(reply, Reply::Deny(_)));
+        } else {
+            assert!(matches!(
+                reply,
+                Reply::WholeBodyResult(protocol::HttpWholeBodyResult {
+                    body: Some(Body::Unchanged(_)),
+                    ..
+                })
+            ));
+        }
+    }
 }
 
 #[tokio::test]
@@ -897,12 +1009,19 @@ async fn response_duplex_hook_orders_output_and_stops_on_late_block() {
                 } => TrafficDecision::InspectStream { mutable: true },
                 TrafficEvent::HttpChunk { data } if data == b"prefix" => TrafficDecision::Allow,
                 TrafficEvent::HttpChunk { data } if data == b"secret" => {
-                    if input.context.path == "/block" {
-                        TrafficDecision::Deny
-                    } else {
-                        TrafficDecision::ReplaceBytes {
+                    match input.context.path.as_str() {
+                        "/block" => TrafficDecision::Deny,
+                        "/rewrite" => TrafficDecision::ReplaceBytes {
                             data: b"public".to_vec(),
-                        }
+                        },
+                        "/drop" => TrafficDecision::ReplaceBytes { data: Vec::new() },
+                        "/identical" => TrafficDecision::ReplaceBytes { data },
+                        _ => TrafficDecision::Allow,
+                    }
+                }
+                TrafficEvent::HttpEnd { .. } if input.context.path == "/append" => {
+                    TrafficDecision::ReplaceBytes {
+                        data: b"suffix".to_vec(),
                     }
                 }
                 TrafficEvent::HttpBegin { .. } | TrafficEvent::HttpEnd { .. } => {
@@ -917,7 +1036,14 @@ async fn response_duplex_hook_orders_output_and_stops_on_late_block() {
         })
     });
     let mut hook = RequestHook::for_service(traffic_service(None, Some(check), None)).await;
-    for path in ["/rewrite", "/block"] {
+    for (path, expected, changed) in [
+        ("/rewrite", b"public".as_slice(), true),
+        ("/block", b"".as_slice(), false),
+        ("/allow", b"secret".as_slice(), false),
+        ("/identical", b"secret".as_slice(), false),
+        ("/drop", b"".as_slice(), true),
+        ("/append", b"secretsuffix".as_slice(), true),
+    ] {
         let head = HttpResponseHookPreflight {
             phase: SupervisorMiddlewarePhase::PreReturn as i32,
             response: Some(HttpResponsePreflightHead {
@@ -962,7 +1088,18 @@ async fn response_duplex_hook_orders_output_and_stops_on_late_block() {
                     In::InputChunk(HttpInputChunk {
                         data: b"secret".to_vec(),
                     }),
-                    In::InputEnd(HttpInputEnd::default()),
+                    In::InputEnd(HttpInputEnd {
+                        trailers: vec![
+                            HttpHeader {
+                                name: "content-digest".into(),
+                                value: "sha-256=:Zml4dHVyZQ==:".into(),
+                            },
+                            HttpHeader {
+                                name: "server-timing".into(),
+                                value: "fixture;dur=1".into(),
+                            },
+                        ],
+                    }),
                 ]
                 .map(|event| HttpResponseHookEvent { event: Some(event) }),
             )
@@ -996,10 +1133,28 @@ async fn response_duplex_hook_orders_output_and_stops_on_late_block() {
         assert_eq!(prefix.data, b"prefix");
         if path == "/block" {
             assert!(matches!(tail, [Out::BlockDelivery(_)]));
-        } else {
+            continue;
+        }
+        let [chunks @ .., Out::Finish(finish)] = tail else {
+            panic!("expected response chunks and finish: {tail:?}");
+        };
+        let remaining: Vec<u8> = chunks
+            .iter()
+            .flat_map(|event| match event {
+                Out::OutputChunk(chunk) => chunk.data.iter().copied(),
+                _ => panic!("unexpected response event: {event:?}"),
+            })
+            .collect();
+        assert_eq!(remaining, expected, "{path}");
+        if changed {
+            let [mutation] = finish.trailer_mutations.as_slice() else {
+                panic!("expected stale digest removal for {path}");
+            };
             assert!(
-                matches!(tail, [Out::OutputChunk(chunk), Out::Finish(_)] if chunk.data == b"public")
+                matches!(&mutation.operation, Some(header_mutation::Operation::Remove(remove)) if remove.name == "content-digest")
             );
+        } else {
+            assert!(finish.trailer_mutations.is_empty(), "{path}");
         }
     }
 }
