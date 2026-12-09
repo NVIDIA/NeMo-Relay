@@ -6087,7 +6087,7 @@ fn builtin_mask_with_ipv6_detector_supports_compressed_addresses() {
         ToolCallParams::builder()
             .name("notify")
             .args(json!({
-                "ip": "2001:db8::1",
+                "ip": "2001:db8::8a2e:370:7334 and fe80::1ff:fe23:4567:890a",
                 "keep": "unchanged"
             }))
             .build(),
@@ -6099,7 +6099,7 @@ fn builtin_mask_with_ipv6_detector_supports_compressed_addresses() {
     assert_eq!(
         captured_events[0].input(),
         Some(&json!({
-            "ip": "****:****::1",
+            "ip": "****:****::****:****:7334 and ****::****:****:****:890a",
             "keep": "unchanged"
         }))
     );

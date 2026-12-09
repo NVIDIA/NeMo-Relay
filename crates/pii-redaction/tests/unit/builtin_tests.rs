@@ -4,6 +4,35 @@
 use super::*;
 
 #[test]
+fn builtin_redact_matches_entire_compressed_ipv6_addresses() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("ipv6".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for address in [
+        "2001:db8::8a2e:370:7334",
+        "fe80::1ff:fe23:4567:890a",
+        "1:2:3:4:5:6::7",
+        "::1:2:3:4:5:6:7",
+        "1:2:3:4:5:6:7::",
+        "::",
+    ] {
+        let input = Json::String(format!("peer [{address}]:8443"));
+        assert_eq!(
+            backend.sanitize_json_with_change(input),
+            (Json::String("peer [[REDACTED]]:8443".into()), true),
+            "address: {address}"
+        );
+    }
+}
+
+#[test]
 fn change_tracking_distinguishes_a_removed_key_from_an_already_null_slot() {
     for (path, input, expected, changed) in [
         (
