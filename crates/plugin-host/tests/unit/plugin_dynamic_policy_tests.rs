@@ -127,3 +127,76 @@ fn native_diagnostic_read_grant_requires_a_boolean_in_every_file_representation(
         assert!(toml::from_str::<FileDynamicPluginHostPolicy>(&misspelled).is_err());
     }
 }
+
+#[test]
+fn nvidia_signing_key_is_a_default_for_official_native_plugins() {
+    let mut policy = DynamicPluginHostPolicy::default();
+    policy.apply_secure_defaults();
+    let mut plugin = manifest();
+    plugin.plugin.kind = DynamicPluginKind::RustDynamic;
+
+    for id in [
+        "nvidia.response_cache",
+        "nvidia.switchyard",
+        "nvidia.nemo_guardrails",
+    ] {
+        plugin.plugin.id = id.into();
+        let evaluated = evaluate_dynamic_plugin_host_policy(&policy, &plugin);
+        assert_eq!(
+            evaluated.attestation_mode,
+            DynamicPluginAttestationMode::SignatureRequired
+        );
+        assert_eq!(evaluated.trusted_public_keys, [NVIDIA_RELEASE_SIGNING_KEY]);
+    }
+
+    for id in ["fixture.policy", "nvidia.switchyard.other"] {
+        plugin.plugin.id = id.into();
+        assert!(
+            evaluate_dynamic_plugin_host_policy(&policy, &plugin)
+                .trusted_public_keys
+                .is_empty()
+        );
+    }
+
+    plugin.plugin.id = "nvidia.switchyard".into();
+    plugin.plugin.kind = DynamicPluginKind::Worker;
+    assert!(
+        evaluate_dynamic_plugin_host_policy(&policy, &plugin)
+            .trusted_public_keys
+            .is_empty()
+    );
+}
+
+#[test]
+fn configured_key_lists_replace_the_nvidia_signing_key() {
+    let mut plugin = manifest();
+    plugin.plugin.kind = DynamicPluginKind::RustDynamic;
+    plugin.plugin.id = "nvidia.response_cache".into();
+    let operator_key = "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+    for table in [
+        "[defaults]",
+        "[[rules]]\nmatch_plugin_id = \"nvidia.response_cache\"",
+        "[overrides.\"nvidia.response_cache\"]",
+    ] {
+        let configured: FileDynamicPluginHostPolicy = toml::from_str(&format!(
+            "{table}\ntrusted_public_keys = [\"{operator_key}\"]\n"
+        ))
+        .unwrap();
+        let mut policy: DynamicPluginHostPolicy = configured.into();
+        policy.apply_secure_defaults();
+        assert_eq!(
+            evaluate_dynamic_plugin_host_policy(&policy, &plugin).trusted_public_keys,
+            [operator_key],
+        );
+
+        let empty: FileDynamicPluginHostPolicy =
+            toml::from_str(&format!("{table}\ntrusted_public_keys = []\n")).unwrap();
+        policy.merge_from(empty.into());
+        assert!(
+            evaluate_dynamic_plugin_host_policy(&policy, &plugin)
+                .trusted_public_keys
+                .is_empty()
+        );
+    }
+}

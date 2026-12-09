@@ -95,31 +95,25 @@ access follows the directory's Windows permissions.
 
 ### Trust Signed NVIDIA Plugins
 
-Relay uses the
-[NVIDIA release signing key](https://github.com/NVIDIA/NeMo-Relay-Plugins/blob/bf58587fb1a67528eebc4a8a64a62a44cc474a85/keys/release-signing.pub)
-to check signatures on signed NVIDIA plugin bundles.
-
-Add a rule to `plugins.toml` for the plugin you installed. Use its plugin ID:
+Relay has a built-in
+[NVIDIA release signing key](https://github.com/NVIDIA/NeMo-Relay-Plugins/blob/bf58587fb1a67528eebc4a8a64a62a44cc474a85/keys/release-signing.pub).
+It uses this key for signed native plugins with these IDs:
 
 - Response Cache uses `nvidia.response_cache`.
 - Switchyard uses `nvidia.switchyard`.
 - NeMo Guardrails uses `nvidia.nemo_guardrails`.
 
-This example sets the rule for Response Cache.
-
-```toml
-[plugins.policy.overrides."nvidia.response_cache"]
-attestation = "signature_required"
-trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
-```
+If you haven't set `trusted_public_keys` for the plugin, Relay uses the built-in
+key. To use your own key list or to set the key on an earlier Relay version,
+add a [per-plugin override](#set-trusted-public-keys).
 
 1. Configure the plugin.
 2. Run `nemo-relay plugins validate <plugin-id>`.
 3. Check that `integrity_state` and `authenticity_state` both show `valid`.
 4. Run `nemo-relay plugins enable <plugin-id>`.
 
-If a script sets up Relay, fetch the public key from a Git commit you trust.
-This command fetches the key in the example. Use the returned line in
+If you set up keys with a script, fetch them from a Git commit you trust.
+This command fetches the NVIDIA key. Use the returned line in
 `trusted_public_keys`.
 
 ```bash
@@ -262,12 +256,16 @@ also declare the `config_schema` capability.
 
 Every discoverable plugin needs `source.artifact` and an `integrity.sha256`
 digest so Relay can verify the artifact. By default, Relay also requires an
-Ed25519 signature verified against a public key configured in host policy.
+Ed25519 signature from a trusted public key.
 A host can explicitly relax the signature requirement. Digest verification
 remains required. Use `nemo-relay plugins validate <plugin-id>` to evaluate the
 resolved host policy and artifact trust evidence before you run the gateway.
 
-The following policy requires a valid signature from one trusted Ed25519 public key:
+### Set Trusted Public Keys
+
+Set `trusted_public_keys` under `[plugins.policy.defaults]` to use the same key
+list for all dynamic plugins, including third-party plugins. Replace the
+placeholder with your publisher's Ed25519 public key.
 
 ```toml
 [plugins.policy.defaults]
@@ -275,6 +273,22 @@ startup = "required"
 attestation = "signature_required"
 trusted_public_keys = ["ed25519:<base64-public-key>"]
 ```
+
+A matching rule can replace the defaults. A per-plugin override can replace
+both. Relay uses the built-in key only when none of these sets a key list.
+Set `trusted_public_keys = []` in a per-plugin override to clear the key list
+for that plugin.
+
+For example, this override sets the key for Response Cache. Use it on an
+earlier Relay version that needs the NVIDIA key in `plugins.toml`.
+
+```toml
+[plugins.policy.overrides."nvidia.response_cache"]
+attestation = "signature_required"
+trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
+```
+
+### Choose Attestation and Startup Settings
 
 `startup = "required"` makes lifecycle preflight failures for an enabled plugin
 fatal. If an enabled optional plugin uses an unsupported native API or worker
