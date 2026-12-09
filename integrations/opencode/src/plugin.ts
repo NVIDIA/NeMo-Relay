@@ -69,7 +69,7 @@ export const nemoRelay = (ctx: Context): Effect.Effect<void, never, Scope.Scope>
         guarded('session event', () => {
           const { sessionID, id, error } = event.data;
           if (event.type === 'session.tool.failed') {
-            if (id) toolFailed(sessionID, id, error?.message ?? 'The tool failed');
+            if (id) toolFailed(sessionID, id, error);
             return;
           }
           const outcome = event.type.slice('session.execution.'.length);
