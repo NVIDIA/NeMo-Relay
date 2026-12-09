@@ -11,6 +11,16 @@
 
 pub use nemo_relay_builtins::initialize_runtime;
 
+/// Named traffic callback types and application registration.
+pub mod traffic {
+    pub use nemo_relay_runtime::api::traffic::{deregister_traffic_check, register_traffic_check};
+    pub use nemo_relay_types::api::traffic::*;
+}
+
+/// The shared OpenShell listener and its configuration, for trusted embedded hosts.
+#[cfg(feature = "openshell-middleware")]
+pub use nemo_relay_openshell as openshell;
+
 /// Explicit operational logging configuration and sink lifecycle.
 ///
 /// The SDK does not install a logger automatically. Applications can keep their

@@ -126,6 +126,7 @@ from nemo_relay._native import (
     MetricMeasurement,
     MetricTemporality,
     MetricValueType,
+    OpenShellMiddlewareService,
     OpenTelemetryConfig,
     OpenTelemetryFileSinkConfig,
     OpenTelemetryLogConfig,
@@ -149,6 +150,9 @@ from nemo_relay._native import (
     ToolExecutionResult,
     ToolHandle,
     _shutdown_default_logging,
+    deregister_traffic_check,
+    register_traffic_check,
+    start_openshell_middleware,
 )
 from nemo_relay._native import (
     capture_propagation_context as _capture_propagation_context,
@@ -840,6 +844,10 @@ Event = typing.Union[
 ]
 
 __all__ = [
+    "OpenShellMiddlewareService",
+    "deregister_traffic_check",
+    "register_traffic_check",
+    "start_openshell_middleware",
     "ApplicationExecutionContext",
     "ExecutionOptions",
     # Submodules

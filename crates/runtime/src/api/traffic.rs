@@ -18,16 +18,38 @@ struct Check {
     callback: TrafficCheck,
 }
 
-static CHECKS: Mutex<BTreeMap<String, Check>> = Mutex::new(BTreeMap::new());
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+enum OwnerKey {
+    Component(String),
+    Application(String),
+}
+
+static CHECKS: Mutex<BTreeMap<OwnerKey, Check>> = Mutex::new(BTreeMap::new());
 
 /// Install a component-owned check and retain its exact qualified identity.
 #[doc(hidden)]
 pub fn register(qualified_name: &str, local_name: &str, callback: TrafficCheck) -> Result<()> {
+    insert(
+        OwnerKey::Component(qualified_name.to_owned()),
+        local_name,
+        callback,
+    )
+}
+
+fn insert(key: OwnerKey, local_name: &str, callback: TrafficCheck) -> Result<()> {
+    if local_name.trim().is_empty() {
+        return Err(FlowError::InvalidArgument(
+            "traffic check name is empty".into(),
+        ));
+    }
+    let display_name = match &key {
+        OwnerKey::Component(name) | OwnerKey::Application(name) => name.clone(),
+    };
     let mut entries = CHECKS
         .lock()
         .map_err(|e| FlowError::Internal(e.to_string()))?;
-    match entries.entry(qualified_name.to_owned()) {
-        Entry::Occupied(_) => Err(FlowError::AlreadyExists(qualified_name.to_owned())),
+    match entries.entry(key) {
+        Entry::Occupied(_) => Err(FlowError::AlreadyExists(display_name)),
         Entry::Vacant(entry) => {
             entry.insert(Check {
                 local_name: local_name.to_owned(),
@@ -41,11 +63,27 @@ pub fn register(qualified_name: &str, local_name: &str, callback: TrafficCheck) 
 /// Remove the callback as part of component teardown.
 #[doc(hidden)]
 pub fn deregister(qualified_name: &str) -> Result<()> {
-    let mut entries = CHECKS
+    remove(&OwnerKey::Component(qualified_name.to_owned())).map(|_| ())
+}
+
+/// Register a named application callback for future OpenShell listeners.
+pub fn register_traffic_check(name: &str, callback: TrafficCheck) -> Result<()> {
+    insert(OwnerKey::Application(name.to_owned()), name, callback)
+}
+
+/// Remove an application callback from future listener selections.
+///
+/// A running listener retains the callback it selected at startup.
+pub fn deregister_traffic_check(name: &str) -> Result<bool> {
+    remove(&OwnerKey::Application(name.to_owned()))
+}
+
+fn remove(key: &OwnerKey) -> Result<bool> {
+    let removed = CHECKS
         .lock()
-        .map_err(|e| FlowError::Internal(e.to_string()))?;
-    entries.remove(qualified_name);
-    Ok(())
+        .map_err(|e| FlowError::Internal(e.to_string()))?
+        .remove(key);
+    Ok(removed.is_some())
 }
 
 /// Resolve an unambiguous component-local name at service startup.

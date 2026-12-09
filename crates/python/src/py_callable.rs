@@ -1719,6 +1719,45 @@ pub fn wrap_py_llm_conditional_fn(py_fn: Py<PyAny>) -> LlmConditionalFn {
     })
 }
 
+/// Wrap a named traffic check using the registration's Python event loop.
+pub(crate) fn wrap_py_traffic_check(
+    py_fn: Py<PyAny>,
+) -> nemo_relay_types::api::traffic::TrafficCheck {
+    let py_fn = Arc::new(py_fn);
+    let task_locals = capture_python_task_locals();
+    Arc::new(move |input| {
+        let py_fn = py_fn.clone();
+        let task_locals = task_locals_with_running_loop(task_locals.as_ref());
+        Box::pin(async move {
+            let input = serde_json::to_value(input)
+                .map_err(|error| FlowError::Internal(error.to_string()))?;
+            let result = resolve_py_object_or_future(attach(|py| {
+                let (invocation_context, task_locals) =
+                    copy_middleware_invocation(py, task_locals).map_err(python_callback_error)?;
+                let payload = json_to_py(py, &input).map_err(python_callback_error)?;
+                let callback =
+                    loop_affine_callback(py, py_fn.bind(py), task_locals.as_ref(), false)
+                        .map_err(python_callback_error)?;
+                let result = match invocation_context.as_ref() {
+                    Some(context) => context.call_method1("run", (callback.bind(py), payload)),
+                    None => callback.bind(py).call1((payload,)),
+                }
+                .map_err(python_callback_error)?;
+                split_py_object_or_future_with_locals(
+                    py,
+                    result.unbind(),
+                    task_locals.as_ref(),
+                    invocation_context.as_ref(),
+                )
+            }))
+            .await?;
+            let outcome = attach(|py| py_to_json(result.bind(py)).map_err(python_callback_error))?;
+            serde_json::from_value(outcome)
+                .map_err(|error| FlowError::InvalidArgument(error.to_string()))
+        })
+    })
+}
+
 /// Wrap a Python callable for unified LLM request intercepts.
 ///
 /// The Python function receives ``(name: str, request: LlmRequest, annotated: AnnotatedLLMRequest | None)``

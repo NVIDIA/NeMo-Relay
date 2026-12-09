@@ -20,6 +20,7 @@ members = [
     "crates/worker",
     "crates/adaptive",
     "crates/pii-redaction",
+    "crates/openshell",
     "crates/cli",
     # Language Bindings
     "crates/python",
@@ -51,6 +52,7 @@ default-members = [
     "crates/worker",
     "crates/adaptive",
     "crates/pii-redaction",
+    "crates/openshell",
     "crates/cli",
     "crates/python",
     "crates/ffi",
@@ -74,6 +76,7 @@ repository = "https://github.com/NVIDIA/NeMo-Relay"
 # First-party crates.
 nemo-relay-builtins = { version = "1.1.0", path = "crates/builtins" }
 nemo-relay-adaptive = { version = "1.1.0", path = "crates/adaptive" }
+nemo-relay-openshell = { version = "1.1.0", path = "crates/openshell" }
 nemo-relay-codecs = { version = "1.1.0", path = "crates/codecs" }
 nemo-relay-diagnostics = { version = "1.1.0", path = "crates/diagnostics" }
 nemo-relay-logging = { version = "1.1.0", path = "crates/logging" }

@@ -127,6 +127,9 @@ from nemo_relay._native import (
     MetricValueType as MetricValueType,
 )
 from nemo_relay._native import (
+    OpenShellMiddlewareService as OpenShellMiddlewareService,
+)
+from nemo_relay._native import (
     OpenTelemetryConfig as OpenTelemetryConfig,
 )
 from nemo_relay._native import (
@@ -185,6 +188,15 @@ from nemo_relay._native import (
 )
 from nemo_relay._native import (
     ToolHandle as ToolHandle,
+)
+from nemo_relay._native import (
+    deregister_traffic_check as deregister_traffic_check,
+)
+from nemo_relay._native import (
+    register_traffic_check as register_traffic_check,
+)
+from nemo_relay._native import (
+    start_openshell_middleware as start_openshell_middleware,
 )
 
 JsonPrimitive: TypeAlias = str | int | float | bool | None
