@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -31,7 +32,7 @@ func TestSessionHTTPEvents(t *testing.T) {
 	s, err := NewSession(t.Name(), ScopeTypeAgent)
 	requireNoError(t, err)
 	ids := inferencehttp.Correlation{SessionID: "sandbox", RequestID: "request-2"}
-	h := http.Header{"X-Captured": {"a", "b"}, "Authorization": {"secret"}}
+	h := http.Header{"X-Captured": {"a", "b"}, "X-Empty": nil, "Authorization": {"secret"}}
 	for _, tc := range []struct {
 		name      string
 		status    int
@@ -56,7 +57,7 @@ func TestSessionHTTPEvents(t *testing.T) {
 		mu.Unlock()
 		var input struct{ Headers map[string]any }
 		requireNoError(t, json.Unmarshal(start.data, &input))
-		if input.Headers["x-nemo-relay-request-id"] != "request-2" || input.Headers["authorization"] != nil || !reflect.DeepEqual(input.Headers["x-captured"], []any{"a", "b"}) {
+		if input.Headers["x-nemo-relay-request-id"] != "request-2" || input.Headers["authorization"] != nil || input.Headers["x-empty"] != nil || !reflect.DeepEqual(input.Headers["x-captured"], []any{"a", "b"}) {
 			t.Fatalf("unexpected captured headers: %v", input.Headers)
 		}
 		var meta map[string]any
@@ -78,5 +79,48 @@ func TestSessionHTTPEvents(t *testing.T) {
 	if _, err := s.StartHTTP("invalid", ids, nil, json.RawMessage("bad")); err == nil {
 		t.Fatal("accepted non-JSON request")
 	}
+	requireNoError(t, s.Close())
+}
+
+func TestSessionHTTPRejectsInvalidHeaders(t *testing.T) {
+	s, err := NewSession(t.Name(), ScopeTypeAgent)
+	requireNoError(t, err)
+	t.Cleanup(func() { requireNoError(t, s.Close()) })
+	body := json.RawMessage(`{"model":"example"}`)
+	for _, tc := range []struct {
+		name string
+		ids  inferencehttp.Correlation
+		h    http.Header
+		want string
+	}{
+		{"invalid correlation", inferencehttp.Correlation{RequestID: " padded"}, nil, "invalid correlation identifier"},
+		{"duplicate casing", inferencehttp.Correlation{}, http.Header{"X-Captured": {"a"}, "x-captured": {"b"}}, "ambiguous casing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			call, err := s.StartHTTP(tc.name, tc.ids, tc.h, body)
+			if call != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("StartHTTP returned call=%v, err=%v; want %q", call, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestSessionHTTPCanRetryRejectedResponse(t *testing.T) {
+	s, err := NewSession(t.Name(), ScopeTypeAgent)
+	requireNoError(t, err)
+	call, err := s.StartHTTP(t.Name(), inferencehttp.Correlation{}, nil, json.RawMessage(`{"model":"example"}`))
+	requireNoError(t, err)
+
+	deep := json.RawMessage(strings.Repeat("[", 256) + "null" + strings.Repeat("]", 256))
+	if !json.Valid(deep) {
+		t.Fatal("test requires syntactically valid JSON")
+	}
+	if err := call.EndHTTP(http.StatusBadGateway, deep, nil); err == nil {
+		t.Fatal("native parser accepted an excessively nested response")
+	}
+	if err := s.Close(); !errors.Is(err, ErrSessionBusy) {
+		t.Fatalf("Close returned %v; want ErrSessionBusy", err)
+	}
+	requireNoError(t, call.EndHTTP(http.StatusBadGateway, nil, nil))
 	requireNoError(t, s.Close())
 }

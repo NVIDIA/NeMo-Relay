@@ -44,3 +44,13 @@ func TestGatewayHeadersOnWire(t *testing.T) {
 		t.Fatal("invalid identifier accepted")
 	}
 }
+
+func TestCorrelationHeadersWithoutBase(t *testing.T) {
+	h, err := (Correlation{RequestID: "request-1"}).Headers(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Get("X-Nemo-Relay-Request-Id"); got != "request-1" {
+		t.Fatalf("request ID = %q, want request-1", got)
+	}
+}

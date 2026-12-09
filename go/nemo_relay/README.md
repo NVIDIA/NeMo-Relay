@@ -209,15 +209,25 @@ call, err := session.StartHTTP("openai", ids, selectedHeaders, requestJSON)
 if err != nil {
     return err
 }
-// Forward with your existing client. At completion, possibly on another goroutine:
-return call.EndHTTP(statusCode, responseBody, transportErr)
+// Store call in the request state before forwarding with your existing client.
+// At completion, possibly on another goroutine:
+if err := call.EndHTTP(statusCode, responseBody, transportErr); err != nil {
+    // Retain call in the request state so completion can be retried.
+    return err
+}
 ```
 
 `EndHTTP` records the final HTTP status and JSON response, marks HTTP or
 transport failures as errors, and records caller cancellation as neutral.
 Pass status zero if the transport failed before a response. Empty or non-JSON
-responses record a null payload. These helpers work on bytes already available
-to the proxy. Use the streaming API for incremental responses.
+responses record a null payload. If Relay rejects a response payload, keep the
+same call and retry `EndHTTP` with an acceptable payload or `nil` and the
+original status and transport error. For example, a deeply nested JSON payload
+can exceed the native parser's depth limit. If shutdown returned
+`ErrSessionBusy`, retry `Close` after the call ends.
+
+These helpers work on bytes already available to the proxy. Use the streaming
+API for incremental responses.
 
 **When the Relay gateway forwards the request**, point your provider client at
 the gateway and attach the same identifiers to its outbound request:

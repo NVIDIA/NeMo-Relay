@@ -50,6 +50,8 @@ func (s *Session) StartHTTP(name string, ids inferencehttp.Correlation, selected
 // EndHTTP records an observed final HTTP status and a buffered JSON response.
 // Empty and non-JSON bodies are recorded as null. Use status zero for transport
 // errors before a response. Error text may contain URLs or secrets and is omitted.
+// If Relay rejects the response payload, retry on the same call with the same
+// HTTP outcome and an acceptable payload or nil.
 func (c *SessionCall) EndHTTP(status int, body json.RawMessage, transportErr error) error {
 	if !(status == 0 && transportErr != nil) && (status < 200 || status > 599) {
 		return fmt.Errorf("invalid final inference HTTP status %d", status)
