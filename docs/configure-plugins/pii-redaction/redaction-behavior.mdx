@@ -450,13 +450,25 @@ including recognized scope status values and valid `nemo_relay.log.severity`
 values for marks. Unknown custom-mark payloads are emptied by default;
 `custom_mark_payload_policy = "preserve"` explicitly retains them.
 
-Scope metadata retains only recognized `otel.status_code` values (`OK`, `ERROR`,
-`UNSET`) and, for `ERROR`, Relay's fixed `error.type` classifications or `_OTHER`.
-Unrecognized error types are discarded; the `full` and `gen_ai` OpenTelemetry
-projections use `_OTHER` for errors without a classification. Free-form status
-descriptions, exception types, and other metadata remain discarded, so redaction
-preserves success/error reporting without exporting error messages or application
-exception names.
+On custom scope start events, the preset keeps `nemo_relay_scope_role` when
+its value is `turn`. The ATIF exporter uses this field to find the start of a
+Claude Code trajectory.
+
+<Warning>
+Set a fallback for each metadata field in your ATIF filename template that the
+preset can remove. If the preset removes a field and the template has no
+fallback, Relay skips the trajectory. For example,
+`{metadata.atif_prefix:-unassigned}` uses `unassigned` when the field is missing.
+Refer to
+[Metadata-Based Paths](/configure-plugins/observability/atif#metadata-based-paths)
+for the full output path.
+</Warning>
+
+The preset keeps `otel.status_code` values of `OK`, `ERROR`, and `UNSET`. For
+`ERROR`, it keeps recognized `error.type` values, including `_OTHER`. The
+`full` and `gen_ai` OpenTelemetry projections use `_OTHER` for errors without
+a recognized type. The preset removes free-form status descriptions and
+exception types.
 
 Typed LLM annotations retain message roles and content-part kinds; provider,
 model, and tool names; request tuning settings; finish reasons; token and cache

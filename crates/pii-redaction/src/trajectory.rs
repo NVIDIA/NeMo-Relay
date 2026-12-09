@@ -13,9 +13,10 @@ use nemo_relay_codecs::resolve::{
 };
 use nemo_relay_runtime::api::event::{
     CategoryProfile, Event, LOG_SEVERITY_METADATA_KEY, LogSeverity, METRIC_DATA_SCHEMA_NAME,
-    METRIC_DATA_SCHEMA_VERSION, MetricEnvelope,
+    METRIC_DATA_SCHEMA_VERSION, MetricEnvelope, ScopeCategory,
 };
 use nemo_relay_runtime::api::llm::LlmRequest;
+use nemo_relay_runtime::api::scope::ScopeType;
 use nemo_relay_types::codec::optimization::LlmOptimizationSummary;
 use nemo_relay_types::codec::request::{
     AnnotatedLlmRequest, ApiSpecificRequest, ContentPart, FunctionCall, FunctionDefinition,
@@ -225,7 +226,7 @@ impl TrajectorySanitizer {
         }
         fields.metadata = fields
             .metadata
-            .map(|metadata| sanitize_scope_status_metadata(event, metadata));
+            .map(|metadata| sanitize_scope_metadata(event, metadata));
 
         let provider = (category == Some("llm"))
             .then(|| provider_name(event))
@@ -998,11 +999,17 @@ fn sanitize_native_kind(kind: String, replacement: &str) -> String {
     )
 }
 
-/// Keep only known status and tool completion fields in scope metadata.
-fn sanitize_scope_status_metadata(event: &Event, metadata: Json) -> Json {
+fn sanitize_scope_metadata(event: &Event, metadata: Json) -> Json {
     let mut sanitized = Map::new();
     if !matches!(event, Event::Scope(_)) {
         return Json::Object(sanitized);
+    }
+    // ATIF uses this marker to recognize custom turn starts as trajectory roots.
+    if event.scope_type() == Some(ScopeType::Custom)
+        && event.scope_category() == Some(ScopeCategory::Start)
+        && metadata.get("nemo_relay_scope_role").and_then(Json::as_str) == Some("turn")
+    {
+        sanitized.insert("nemo_relay_scope_role".into(), Json::String("turn".into()));
     }
     if event.category().map(|category| category.as_str()) == Some("tool") {
         for (key, allowed) in [

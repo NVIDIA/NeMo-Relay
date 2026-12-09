@@ -216,6 +216,11 @@ activation, or handle availability. Configuration values remain redacted, and
 policy details are not included in this field. For grant configuration and the
 SDK reader, refer to [canonical native diagnostics](/build-plugins/native/runtime-events-and-scopes#inspect-canonical-diagnostics).
 
+Relay uses pip to install Python worker dependencies. Before you run
+`plugins add` or `plugins install`, set `PIP_INDEX_URL` to use a custom index.
+Set `PIP_FIND_LINKS` to add a directory or URL with wheels. For examples,
+refer to [Choose a Python Package Index](/build-plugins/workers/python#choose-a-python-package-index).
+
 To share a Python worker across users, register it in the system scope with
 `nemo-relay plugins add --global <manifest>` from an account that can write the
 system configuration directory. Ensure the system `plugins.toml`, lifecycle

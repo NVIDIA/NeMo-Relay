@@ -16,7 +16,8 @@ Its tool continuation returns `ToolExecutionResult`. LLM execution callbacks
 receive codec context before the continuation. Non-streaming callbacks can decode
 a completed response. Streaming callbacks have request codec access only.
 
-Run the example's own test project from this directory:
+Install `uv` and Buf 1.75.0 or later. The tests build the SDK from source.
+Run the tests from this directory.
 
 ```bash
 uv run --locked --package nemo-relay-python-grpc-worker-example --group test pytest
@@ -36,23 +37,6 @@ matching targets enabled. The kinds, effective target, and reason must be nonemp
 [Conditional Middleware Guardrails](../../docs/about-nemo-relay/concepts/conditional-middleware-guardrails.mdx)
 for the full runtime and ownership contract.
 
-To run the managed-environment lifecycle from this directory, create temporary
-Relay state, add the manifest, and enable the plugin:
-
-```bash
-relay_tmp="$(mktemp -d)"
-relay_config="$relay_tmp/gateway.toml"
-: > "$relay_config"
-nemo-relay --config "$relay_config" plugins add ./relay-plugin.toml
-nemo-relay --config "$relay_config" plugins enable examples.python_grpc_worker
-nemo-relay --config "$relay_config" --bind 127.0.0.1:4040
-```
-
-After stopping Relay, run the cleanup commands in the same shell session so
-`relay_config` and `relay_tmp` still identify the temporary Relay state.
-Removal also deletes the Relay-managed Python environment.
-
-```bash
-nemo-relay --config "$relay_config" plugins remove examples.python_grpc_worker
-rm -rf -- "$relay_tmp"
-```
+Refer to the [Python Worker guide](../../docs/build-plugins/workers/python.mdx)
+for platform requirements and custom package indexes. The guide shows how to
+install, test, and remove the worker in Bash and PowerShell.
