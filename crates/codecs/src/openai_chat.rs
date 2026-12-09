@@ -1880,12 +1880,9 @@ impl ChoiceState {
             None => self.unindexed_tool_call_index(tool_call),
         };
         let state = self.tool_calls.entry(index).or_default();
-        if let Some(id) = tool_call.get("id").and_then(Json::as_str) {
-            state.id = Some(id.to_string());
-        }
-        if let Some(type_) = tool_call.get("type").and_then(Json::as_str) {
-            state.type_ = Some(type_.to_string());
-        }
+        // Qwen-style streams repeat `id: ""` on argument-only chunks; keep the first real value.
+        merge_str(&mut state.id, tool_call.get("id"));
+        merge_str(&mut state.type_, tool_call.get("type"));
         if let Some(function) = tool_call.get("function") {
             state.observe_function(function);
         }
@@ -1951,11 +1948,18 @@ impl ChoiceState {
     }
 }
 
+// An empty string never replaces a value an earlier chunk already set.
+fn merge_str(target: &mut Option<String>, value: Option<&Json>) {
+    if let Some(value) = value.and_then(Json::as_str)
+        && (target.is_none() || !value.is_empty())
+    {
+        *target = Some(value.to_string());
+    }
+}
+
 impl ToolCallState {
     fn observe_function(&mut self, function: &Json) {
-        if let Some(name) = function.get("name").and_then(Json::as_str) {
-            self.name = Some(name.to_string());
-        }
+        merge_str(&mut self.name, function.get("name"));
         if let Some(args) = function.get("arguments").and_then(Json::as_str) {
             self.arguments.push_str(args);
         }
