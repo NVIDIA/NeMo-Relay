@@ -7,7 +7,7 @@
 //! the required/optional × to-json/from-json matrix used throughout the PyO3
 //! binding layer.
 
-use std::collections::HashSet;
+use std::cell::RefCell;
 use std::fmt::Display;
 use std::marker::PhantomData;
 
@@ -132,14 +132,14 @@ impl JsonSource {
 
 struct JsonSnapshot {
     source: JsonSource,
-    active: HashSet<usize>,
+    active: Vec<usize>,
 }
 
 impl JsonSnapshot {
     fn new(source: JsonSource) -> Self {
         Self {
             source,
-            active: HashSet::new(),
+            active: Vec::new(),
         }
     }
 
@@ -160,18 +160,27 @@ impl JsonSnapshot {
         }
         let depth = parent_depth + 1;
         let identity = value.as_ptr() as usize;
-        if !self.active.insert(identity) {
+        if self.active.contains(&identity) {
             return Err(PyValueError::new_err(
                 "Failed to convert to JSON: circular reference detected",
             ));
         }
+        self.active.push(identity);
         let snapshot = self.capture_container(value, depth);
-        self.active.remove(&identity);
+        self.active.pop();
         snapshot
     }
 
     fn capture_container(&mut self, value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Json> {
         let py = value.py();
+        if let Ok(dict) = value.cast_exact::<PyDict>() {
+            let entries = RefCell::new(Vec::with_capacity(dict.len()));
+            dict.locked_for_each(|key, child| {
+                entries.borrow_mut().push((key, child));
+                Ok(())
+            })?;
+            return self.capture_entries(entries.into_inner().into_iter().map(Ok), depth);
+        }
         if value.is_instance_of::<PySet>() || value.is_instance_of::<PyFrozenSet>() {
             return self.capture_items(value.try_iter()?, depth);
         }

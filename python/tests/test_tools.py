@@ -345,6 +345,22 @@ class TestToolsAsync:
         assert result.result == {"outer": {"n": "first read"}}
         assert mapping.reads == 1
 
+    async def test_execute_snapshots_dict_arguments_before_converting_values(self) -> None:
+        arguments: dict[str, object] = {}
+
+        class GrowingList(UserList[int]):
+            def __len__(self) -> int:
+                arguments["added"] = 1
+                return super().__len__()
+
+        arguments["items"] = GrowingList([1])
+        arguments["last"] = 2
+
+        result = await tools.execute("growing_dict", arguments, lambda args: ToolExecutionResult(args))
+
+        assert result.result == {"items": [1], "last": 2}
+        assert arguments["added"] == 1
+
     @pytest.mark.parametrize(
         "args",
         [
