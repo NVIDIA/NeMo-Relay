@@ -429,7 +429,7 @@ pub struct PyScopeAttributes {
 #[pymethods]
 impl PyScopeAttributes {
     #[new]
-    #[pyo3(signature = (value: "int"=0), text_signature = "(value: int = 0)")]
+    #[pyo3(signature = (value=0))]
     pub(crate) fn new(value: u32) -> Self {
         Self {
             inner: ScopeAttributes::from_bits_truncate(value),
@@ -540,7 +540,7 @@ pub struct PyToolAttributes {
 #[pymethods]
 impl PyToolAttributes {
     #[new]
-    #[pyo3(signature = (value: "int"=0), text_signature = "(value: int = 0)")]
+    #[pyo3(signature = (value=0))]
     pub(crate) fn new(value: u32) -> Self {
         Self {
             inner: ToolAttributes::from_bits_truncate(value),
@@ -600,7 +600,7 @@ pub struct PyLLMAttributes {
 #[pymethods]
 impl PyLLMAttributes {
     #[new]
-    #[pyo3(signature = (value: "int"=0), text_signature = "(value: int = 0)")]
+    #[pyo3(signature = (value=0))]
     pub(crate) fn new(value: u32) -> Self {
         Self {
             inner: LlmAttributes::from_bits_truncate(value),
@@ -967,10 +967,6 @@ impl PyLLMRequest {
     ///     headers: A dict of metadata key-value pairs.
     ///     content: The request payload (any JSON-serializable object).
     #[new]
-    #[pyo3(
-        signature = (headers: "dict[str, str]", content: "object"),
-        text_signature = "(headers: dict[str, str], content: object)"
-    )]
     pub(crate) fn new(headers: &Bound<'_, PyAny>, content: &Bound<'_, PyAny>) -> PyResult<Self> {
         let headers_json = py_to_json(headers)?;
         let headers_map = match headers_json {

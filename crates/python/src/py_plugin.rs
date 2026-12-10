@@ -258,12 +258,6 @@ fn runtime_registration_kind(kind: &str) -> PyResult<RuntimeRegistrationKind> {
 
 #[pymethods]
 impl PyPluginContext {
-    #[pyo3(signature = (
-        name: "str",
-        kinds: "set[str]",
-        registration_name: "str",
-        guardrail: "object"
-    ) -> "None", text_signature = "(name: str, kinds: set[str], registration_name: str, guardrail: object) -> None")]
     fn register_conditional_middleware_guardrail(
         &self,
         name: &str,
@@ -304,7 +298,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_event_metadata_injector(
         &self,
         name: &str,
@@ -324,7 +317,6 @@ impl PyPluginContext {
             "event metadata injector",
         )
     }
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_mark_sanitize_guardrail(
         &self,
         name: &str,
@@ -345,7 +337,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_scope_sanitize_start_guardrail(
         &self,
         name: &str,
@@ -366,7 +357,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_scope_sanitize_end_guardrail(
         &self,
         name: &str,
@@ -387,10 +377,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(
-        signature = (name: "str", callback: "object") -> "None",
-        text_signature = "(name: str, callback: object) -> None"
-    )]
     fn register_subscriber(&self, name: &str, callback: Py<PyAny>) -> PyResult<()> {
         self.register_callback(
             name,
@@ -402,7 +388,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_tool_sanitize_request_guardrail(
         &self,
         name: &str,
@@ -423,7 +408,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_tool_sanitize_response_guardrail(
         &self,
         name: &str,
@@ -444,7 +428,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_tool_conditional_execution_guardrail(
         &self,
         name: &str,
@@ -465,7 +448,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_llm_sanitize_request_guardrail(
         &self,
         name: &str,
@@ -483,7 +465,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_llm_sanitize_response_guardrail(
         &self,
         name: &str,
@@ -501,7 +482,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_llm_conditional_execution_guardrail(
         &self,
         name: &str,
@@ -522,12 +502,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (
-        name: "str",
-        priority: "int",
-        break_chain: "bool",
-        callback: "object"
-    ) -> "None", text_signature = "(name: str, priority: int, break_chain: bool, callback: object) -> None")]
     fn register_llm_request_intercept(
         &self,
         name: &str,
@@ -550,7 +524,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_llm_execution_intercept(
         &self,
         name: &str,
@@ -571,7 +544,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_llm_stream_execution_intercept(
         &self,
         name: &str,
@@ -592,12 +564,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (
-        name: "str",
-        priority: "int",
-        break_chain: "bool",
-        callback: "object"
-    ) -> "None", text_signature = "(name: str, priority: int, break_chain: bool, callback: object) -> None")]
     fn register_tool_request_intercept(
         &self,
         name: &str,
@@ -620,7 +586,6 @@ impl PyPluginContext {
         )
     }
 
-    #[pyo3(signature = (name: "str", priority: "int", callback: "object") -> "None", text_signature = "(name: str, priority: int, callback: object) -> None")]
     fn register_tool_execution_intercept(
         &self,
         name: &str,
@@ -1039,7 +1004,6 @@ impl PyPluginHostActivation {
     }
 
     /// Clear callbacks and unload the dynamic plugin host.
-    #[pyo3(signature = () -> "None", text_signature = "($self) -> None")]
     fn close<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         crate::py_runtime::ensure_runtime_usable()?;
         let close_state = Arc::clone(&self.close_state);
@@ -1061,7 +1025,7 @@ impl Drop for PyPluginHostActivation {
 
 /// Validate the complete plugin host without activating it.
 #[pyfunction(name = "validate")]
-#[pyo3(signature = (config: "object", additional_plugins_toml: "str | None" = None) -> "object", text_signature = "(config: object, additional_plugins_toml: str | None = None) -> object")]
+#[pyo3(signature = (config, additional_plugins_toml=None))]
 fn validate_py(
     py: Python<'_>,
     config: &Bound<'_, PyAny>,
@@ -1080,7 +1044,6 @@ fn validate_py(
 
 /// Validate only the supplied static plugin configuration.
 #[pyfunction(name = "validate_exact")]
-#[pyo3(signature = (config: "object") -> "object", text_signature = "(config: object) -> object")]
 fn validate_exact_py(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     let value = py_to_json(config)?;
     if value.get("diagnostics").is_some() {
@@ -1097,7 +1060,7 @@ fn validate_exact_py(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResult<Py<P
 
 /// Initialize the core-owned static and dynamic plugin host.
 #[pyfunction(name = "initialize")]
-#[pyo3(signature = (config: "object", additional_plugins_toml: "str | None" = None) -> "object", text_signature = "(config: object, additional_plugins_toml: str | None = None) -> object")]
+#[pyo3(signature = (config, additional_plugins_toml=None))]
 fn initialize_py<'py>(
     py: Python<'py>,
     config: &Bound<'_, PyAny>,
@@ -1122,7 +1085,6 @@ fn initialize_py<'py>(
 }
 
 #[pyfunction(name = "list_plugin_kinds")]
-#[pyo3(signature = () -> "object", text_signature = "() -> object")]
 fn list_plugin_kinds_py(py: Python<'_>) -> PyResult<Py<PyAny>> {
     let kinds = serde_json::to_value(list_plugin_kinds())
         .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
@@ -1130,7 +1092,6 @@ fn list_plugin_kinds_py(py: Python<'_>) -> PyResult<Py<PyAny>> {
 }
 
 #[pyfunction(name = "register_plugin")]
-#[pyo3(signature = (plugin_kind: "str", plugin: "object") -> "None", text_signature = "(plugin_kind: str, plugin: object) -> None")]
 fn register_plugin_py(plugin_kind: &str, plugin: Py<PyAny>) -> PyResult<()> {
     register_plugin(Arc::new(PyPlugin {
         plugin_kind: plugin_kind.to_string(),
@@ -1140,7 +1101,6 @@ fn register_plugin_py(plugin_kind: &str, plugin: Py<PyAny>) -> PyResult<()> {
 }
 
 #[pyfunction(name = "deregister_plugin")]
-#[pyo3(signature = (plugin_kind: "str") -> "bool", text_signature = "(plugin_kind: str) -> bool")]
 fn deregister_plugin_py(plugin_kind: &str) -> bool {
     deregister_plugin(plugin_kind)
 }

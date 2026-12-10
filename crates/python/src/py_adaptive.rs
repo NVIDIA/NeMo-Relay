@@ -46,7 +46,6 @@ impl PyAdaptiveRuntime {
 #[pymethods]
 impl PyAdaptiveRuntime {
     #[new]
-    #[pyo3(signature = (config: "object"), text_signature = "(config: object)")]
     fn new(config: &Bound<'_, PyAny>) -> PyResult<Self> {
         let config_json = py_to_json(config)?;
         let (config, report) = AdaptiveRuntime::validate_document(config_json)
@@ -60,7 +59,6 @@ impl PyAdaptiveRuntime {
         })
     }
 
-    #[pyo3(signature = () -> "object", text_signature = "() -> object")]
     fn register<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let inner = self.inner.clone();
         crate::py_api::safe_future_into_py(py, async move {
@@ -84,7 +82,6 @@ impl PyAdaptiveRuntime {
         })
     }
 
-    #[pyo3(signature = () -> "None", text_signature = "() -> None")]
     fn deregister(&self, py: Python<'_>) -> PyResult<()> {
         let _turn = self.sync_turn(py);
         let mut guard = self.inner.try_lock().map_err(|_| {
@@ -101,7 +98,6 @@ impl PyAdaptiveRuntime {
         }
     }
 
-    #[pyo3(signature = () -> "object", text_signature = "() -> object")]
     fn shutdown<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let inner = self.inner.clone();
         crate::py_api::safe_future_into_py(py, async move {
@@ -120,7 +116,6 @@ impl PyAdaptiveRuntime {
         })
     }
 
-    #[pyo3(signature = () -> "None", text_signature = "() -> None")]
     fn wait_for_idle(&self, py: Python<'_>) -> PyResult<()> {
         let _turn = self.sync_turn(py);
         let guard = self.inner.try_lock().map_err(|_| {
@@ -142,7 +137,6 @@ impl PyAdaptiveRuntime {
         })
     }
 
-    #[pyo3(signature = () -> "object", text_signature = "() -> object")]
     fn report(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let report = {
             let _turn = self.sync_turn(py);
@@ -164,17 +158,14 @@ impl PyAdaptiveRuntime {
         json_to_py(py, &report)
     }
 
-    #[pyo3(
-        signature = (
-            *,
-            provider,
-            request_id,
-            annotated_request,
-            agent_id,
-            timestamp = None
-        ) -> "object",
-        text_signature = "($self, *, provider: str, request_id: str, annotated_request: object, agent_id: str, timestamp: str | None = None) -> dict | None"
-    )]
+    #[pyo3(signature = (
+        *,
+        provider,
+        request_id,
+        annotated_request,
+        agent_id,
+        timestamp = None
+    ))]
     fn build_cache_request_facts(
         &self,
         py: Python<'_>,
@@ -217,7 +208,6 @@ impl PyAdaptiveRuntime {
         json_to_py(py, &facts)
     }
 
-    #[pyo3(signature = (scope_handle), text_signature = "($self, scope_handle: ScopeHandle) -> None")]
     fn bind_scope(&self, py: Python<'_>, scope_handle: &PyScopeHandle) -> PyResult<()> {
         let _turn = self.sync_turn(py);
         let mut guard = self.inner.try_lock().map_err(|_| {
@@ -313,22 +303,19 @@ fn parse_cache_request_facts(
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-#[pyo3(
-    signature = (
-        *,
-        provider,
-        request_id,
-        usage = None,
-        request_facts = None,
-        agent_id,
-        template_version,
-        toolset_hash,
-        model_family,
-        tenant_scope,
-        timestamp = None
-    ) -> "object",
-    text_signature = "(*, provider: str, request_id: str, usage: dict | None = None, request_facts: object | None = None, agent_id: str, template_version: str, toolset_hash: str, model_family: str, tenant_scope: str, timestamp: str | None = None) -> dict | None"
-)]
+#[pyo3(signature = (
+    *,
+    provider,
+    request_id,
+    usage = None,
+    request_facts = None,
+    agent_id,
+    template_version,
+    toolset_hash,
+    model_family,
+    tenant_scope,
+    timestamp = None
+))]
 fn build_cache_telemetry_event(
     py: Python<'_>,
     provider: &str,
@@ -377,7 +364,6 @@ fn build_cache_telemetry_event(
 }
 
 #[pyfunction]
-#[pyo3(signature = (config: "object") -> "object", text_signature = "(config: object) -> object")]
 fn validate_adaptive_config(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
     let config_json = py_to_json(config)?;
     let (_, report) = AdaptiveRuntime::validate_document(config_json)
@@ -388,7 +374,6 @@ fn validate_adaptive_config(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResu
 }
 
 #[pyfunction]
-#[pyo3(signature = (value: "int") -> "None", text_signature = "(value: int) -> None")]
 fn set_latency_sensitivity(value: u32) -> PyResult<()> {
     if value == 0 {
         return Err(pyo3::exceptions::PyValueError::new_err(
