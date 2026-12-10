@@ -333,3 +333,40 @@ fn full_diagnostics_table_records_nothing_for_partial_success() {
             .any(|diagnostic| diagnostic.code == "otel.partial_success")
     );
 }
+
+#[test]
+fn canonical_otel_decoded_http_rejections_count_only_rejected_items() {
+    use crate::delivery_diagnostics::{DeliveryDiagnostics, Operation, test_context};
+
+    let service = test_context();
+    let diagnostics = SignalRuntimeDiagnostics::new(None);
+    diagnostics.bind_delivery(DeliveryDiagnostics::with_context(
+        Some(&service),
+        "observability.otel.traces.delivery",
+        &[Operation::RejectItems],
+    ));
+    // A response body from a failed request and a zero-count warning do not count.
+    for (status, rejected) in [(503, 10), (200, 0), (200, 3)] {
+        send(
+            OtlpSignal::Traces,
+            status,
+            trace_response(rejected, "private response text").encode_to_vec(),
+            "application/x-protobuf",
+            &diagnostics,
+        );
+    }
+    let snapshot = service
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(
+        snapshot.events[0].code(),
+        "exporter_delivery.items_rejected"
+    );
+    assert_eq!(snapshot.events[0].count.get(), 3);
+    let json = serde_json::to_string(&snapshot).unwrap();
+    assert!(!json.contains("collector.example"));
+    assert!(!json.contains("private response text"));
+}

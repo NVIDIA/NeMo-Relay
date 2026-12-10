@@ -973,6 +973,9 @@ impl<E: PushMetricExporter> PushMetricExporter for DiagnosticMetricExporter<E> {
     async fn export(&self, metrics: &ResourceMetrics) -> OTelSdkResult {
         let result = self.inner.export(metrics).await;
         if let Err(error) = &result {
+            self.diagnostics
+                .runtime_diagnostics
+                .record_export_failure(error, "OpenTelemetry metric batch export failed");
             let failure_count = self.diagnostics.record_export_failure(error);
             if should_relog_runtime_diagnostic(failure_count) {
                 log::error!(
@@ -1563,6 +1566,10 @@ impl MetricSubscriberInner {
 }
 
 impl OpenTelemetryMetricSubscriber {
+    pub(crate) fn bind_delivery(&self, delivery: crate::delivery_diagnostics::DeliveryDiagnostics) {
+        self.inner.runtime_diagnostics.bind_delivery(delivery);
+    }
+
     pub fn with_host(self, host: Arc<dyn crate::host::ObservabilityHost>) -> Self {
         self.inner.runtime_diagnostics.bind_host(host.clone());
         self.inner.host.bind(host);
