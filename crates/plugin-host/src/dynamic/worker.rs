@@ -249,14 +249,37 @@ where
         plugin_registrations: Vec::new(),
     };
     for spec in specs {
-        let manifest = match trust.get(&spec.plugin_id) {
-            Some(trust) => match trust.manifest_for_load(&spec.manifest_ref, skipped)? {
-                Some(manifest) => Some(manifest),
-                None => continue,
-            },
-            None => None,
+        let (manifest, command) = match trust.get(&spec.plugin_id) {
+            Some(trust) => {
+                let Some((manifest, artifact)) =
+                    trust.artifact_for_load(&spec.manifest_ref, skipped)?
+                else {
+                    continue;
+                };
+                let command = match (&manifest.load, artifact) {
+                    (DynamicPluginManifestLoad::Worker(load), Some(bytes)) => match load.runtime {
+                        Some(WorkerRuntime::Rust | WorkerRuntime::Command) => {
+                            Some(Arc::new(StagedWorkerCommand::new(
+                                load.entrypoint.as_deref().expect("validated entrypoint"),
+                                &bytes,
+                            )?))
+                        }
+                        Some(WorkerRuntime::Python) => {
+                            return Err(PluginError::InvalidConfig(format!(
+                                "Python worker '{}' requires a CLI-verified package environment for artifact approval",
+                                spec.plugin_id
+                            )));
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                (Some(manifest), command)
+            }
+            None => (None, None),
         };
-        let instance = load_one_worker_plugin(&spec, defer_registration, manifest, diagnostics)?;
+        let instance =
+            load_one_worker_plugin(&spec, defer_registration, manifest, command, diagnostics)?;
         let plugin_kind = instance.plugin_kind.clone();
         let registration_id = register_plugin_tracked(Arc::new(WorkerPluginAdapter {
             plugin_kind: plugin_kind.clone(),
@@ -357,7 +380,40 @@ impl Plugin for WorkerPluginAdapter {
 struct WorkerSource {
     spec: WorkerPluginLoadSpec,
     manifest: DynamicPluginManifest,
+    command: Option<Arc<StagedWorkerCommand>>,
     diagnostics: nemo_relay_diagnostics::Diagnostics,
+}
+
+struct StagedWorkerCommand {
+    _directory: tempfile::TempDir,
+    executable: PathBuf,
+}
+
+impl StagedWorkerCommand {
+    fn new(entrypoint: &str, bytes: &[u8]) -> crate::Result<Self> {
+        let name = Path::new(entrypoint).file_name().ok_or_else(|| {
+            PluginError::InvalidConfig("verified worker entrypoint has no file name".into())
+        })?;
+        let stage = || -> std::io::Result<Self> {
+            let directory = tempfile::Builder::new().prefix("nmrw-exec-").tempdir()?;
+            let executable = directory.path().join(name);
+            std::fs::write(&executable, bytes)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o500))?;
+            }
+            Ok(Self {
+                _directory: directory,
+                executable,
+            })
+        };
+        stage().map_err(|error| {
+            PluginError::InvalidConfig(format!(
+                "could not stage verified worker executable: {error}"
+            ))
+        })
+    }
 }
 
 struct WorkerPluginInstance {
@@ -436,6 +492,7 @@ impl WorkerPluginInstance {
             &spec,
             true,
             Some(source.manifest.clone()),
+            source.command.clone(),
             &source.diagnostics,
         )
     }
@@ -748,6 +805,7 @@ fn load_one_worker_plugin(
     spec: &WorkerPluginLoadSpec,
     defer_registration: bool,
     verified_manifest: Option<DynamicPluginManifest>,
+    verified_command: Option<Arc<StagedWorkerCommand>>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
 ) -> crate::Result<Arc<WorkerPluginInstance>> {
     use nemo_relay_diagnostics::{
@@ -909,6 +967,9 @@ fn load_one_worker_plugin(
             environment_ref: spec.environment_ref.as_deref(),
             plugin_id: &spec.plugin_id,
             entrypoint: &entrypoint,
+            verified_command: verified_command
+                .as_ref()
+                .map(|command| command.executable.as_path()),
             forward_env: match &manifest.load {
                 DynamicPluginManifestLoad::Worker(load) => &load.forward_env,
                 _ => unreachable!("validated worker manifest"),
@@ -1096,6 +1157,7 @@ fn load_one_worker_plugin(
         source: Some(WorkerSource {
             spec: spec.clone(),
             manifest: manifest.clone(),
+            command: verified_command,
             diagnostics: diagnostics.clone(),
         }),
         component_workers: Mutex::new(Vec::new()),
@@ -1438,6 +1500,7 @@ struct WorkerProcessLaunch<'a> {
     environment_ref: Option<&'a str>,
     plugin_id: &'a str,
     entrypoint: &'a str,
+    verified_command: Option<&'a Path>,
     activation_id: &'a str,
     auth_token: &'a str,
     host_endpoint: &'a str,
@@ -1470,7 +1533,12 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
             (command, spec.entrypoint.to_string())
         }
         WorkerRuntime::Rust | WorkerRuntime::Command => {
-            let entrypoint = resolve_manifest_relative_path(spec.manifest_path, spec.entrypoint);
+            let entrypoint = spec
+                .verified_command
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| {
+                    resolve_manifest_relative_path(spec.manifest_path, spec.entrypoint)
+                });
             let command_display = entrypoint.display().to_string();
             (Command::new(entrypoint), command_display)
         }

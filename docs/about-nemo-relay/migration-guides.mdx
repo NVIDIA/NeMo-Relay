@@ -240,9 +240,10 @@ Replace the full bundle, including its manifest and library.
 such as `0.3.2`, to plugin `0.4.1` for Relay `1.0.0`:
 
 1. Stop the Relay host and save a copy of your `plugins.toml`. Keep your
-   routing, provider, and trust settings for the new installation.
-2. For a plugin installed with the Relay CLI, remove the old user installation
-   and install the new bundle:
+   routing and provider settings for the new installation.
+2. Remove any old `artifact_sha256` entry from the Switchyard policy table.
+   For a plugin installed with the Relay CLI, uninstall the old user
+   installation and install the new bundle.
 
    ```bash
    nemo-relay plugins uninstall nvidia.switchyard --user
@@ -254,8 +255,7 @@ such as `0.3.2`, to plugin `0.4.1` for Relay `1.0.0`:
    with the matching scope instead of uninstall. Then install the new bundle.
    Refer to [Manage Plugins](/configure-plugins/discoverable-plugins) for details.
 3. Copy your routing and provider settings into the new plugin entry. Keep the
-   new `manifest` path that the installer writes. Restore the trust policy for
-   `nvidia.switchyard`.
+   new `manifest` path and the trust policy saved during installation.
 4. Validate the settings:
 
    ```bash
@@ -476,20 +476,26 @@ as an error and that the cancellation leaves span status unset.
 
 ## Check Plugin Signature Policy
 
-**What changed.** `nemo-relay plugins validate` now applies the same
-signature policy as the runtime. It reports an unsigned plugin as invalid
-when the default policy applies.
+**What changed.** Plugin validation, registration, and enablement now apply
+the same default signature policy as the runtime. The default requires a
+verified signature.
 
-**How to migrate.** Sign the bundle and configure the trusted public key.
-For an unsigned bundle you explicitly trust, configure
-`attestation = "integrity_only"` for that plugin. Update automation to
-read the validation result because the command exit code alone does
-not indicate that a plugin is valid. Refer to
+**How to migrate.** Sign the runtime artifact and configure the trusted public
+key. For Python releases, also sign the archive digest. The installer saves the
+artifact pin for verified releases. For an unsigned release, run
+`plugins install --print-sha256`. Review the artifact or archive, then install
+with `--approve-sha256`. Update automation to read the validation result
+and exit code. Refer to
 [Discoverable Plugins](/configure-plugins/discoverable-plugins).
 
 **Validate.** Run `nemo-relay plugins validate <plugin-id>`. Confirm that
 the report marks the authorized bundle as valid. Check that the target
 host activates the same bundle with the same policy.
+
+Rust consumers that depend directly on `nemo-relay-plugin-host` must update
+complete `DynamicPluginHostPolicyEffect` and `EvaluatedDynamicPluginHostPolicy`
+struct literals for the new fields. Update exhaustive matches on
+`DynamicPluginTrustFailure` to handle artifact approval failures.
 
 ## Remove Built-In NeMo Guardrails Configuration
 
@@ -537,12 +543,11 @@ Validation rejects an `adaptive` component that still contains a
 `adaptive.response_cache_moved` for the `response_cache` field, so a cache you
 enabled is not silently turned off.
 
-**How to migrate.** Add an explicit trust rule for the unsigned plugin
-bundle before you enable it. Follow these steps to migrate a user
-installation on the target Relay 1.0 host.
+**How to migrate.** Follow these steps to migrate a user installation on
+the target Relay 1.0 host.
 
-1. Run this command to install the response-cache plugin 1.0.0 bundle.
-   The `--no-enable` flag keeps the plugin disabled while you configure it.
+1. Install the signed Response Cache release. The `--no-enable` flag keeps
+   it disabled while you configure it.
 
    ```bash
    nemo-relay plugins install "github:NVIDIA/NeMo-Relay-Plugins@response-cache-plugin-1.0.0" --user --no-enable
@@ -568,14 +573,8 @@ installation on the target Relay 1.0 host.
    namespace = "team-dev"
    ```
 
-3. In the same `plugins.toml`, allow this unsigned plugin:
-
-   ```toml
-   [plugins.policy.overrides."nvidia.response_cache"]
-   attestation = "integrity_only"
-   ```
-
-   Use this setting only for a bundle from a source you trust.
+3. Keep the trust settings and artifact digest that Relay saved during
+   installation.
 
 4. Remove the `response_cache` section from the `adaptive` component, such as:
 

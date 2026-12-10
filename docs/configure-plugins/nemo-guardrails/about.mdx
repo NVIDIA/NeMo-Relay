@@ -47,17 +47,21 @@ Choose rules for the agent or application you plan to use.
 
 ## Install the Plugin
 
-1. Install the bundle for your user account and keep it disabled during setup:
+1. Install the bundle for your user account. Keep it disabled during setup.
 
    ```bash
    nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@nemo-guardrails-plugin-0.1.1 --no-enable
    ```
 
-2. Confirm that Relay lists the installed plugin:
+2. Confirm that Relay lists the installed plugin.
 
    ```bash
    nemo-relay plugins list --user
    ```
+
+Relay verifies the signature with its
+[built-in NVIDIA key](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
+and saves the artifact digest in `plugins.toml`.
 
 For a system installation, use `--global` with install and list. Run these
 commands with an account that can write to the system directory. Install in
@@ -90,16 +94,8 @@ scopes and bundle checks.
 3. Set `endpoint` to your hooks server's base URL. Configure the rails on the
    server. Refer to [Configuration](/configure-plugins/nemo-guardrails/configuration)
    for all plugin settings.
-4. If you installed a signed NVIDIA bundle, add this rule to the same file.
 
-   ```toml
-   [plugins.policy.overrides."nvidia.nemo_guardrails"]
-   attestation = "signature_required"
-   trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
-   ```
-
-Refer to [Trust Signed NVIDIA Plugins](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
-for steps to check the signature.
+Keep the trust policy and artifact digest that Relay saved during installation.
 
 Standalone Pi allows calls when a check fails by default. Before starting it,
 set `NEMO_RELAY_PI_FAIL=closed` in its

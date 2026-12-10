@@ -40,20 +40,21 @@ Install the [Relay CLI](/nemo-relay-cli/install-details) and the
 
 ## Install the Plugin
 
-1. Install the bundle for your user account and keep it disabled during setup:
+1. Install the bundle for your user account. Keep it disabled during setup.
 
    ```bash
    nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@response-cache-plugin-1.0.0 --no-enable
    ```
 
-2. Confirm that Relay lists the installed plugin:
+2. Confirm that Relay lists the installed plugin.
 
    ```bash
    nemo-relay plugins list --user
    ```
 
-Relay selects and verifies the platform bundle and registers its manifest.
-The plugin stays disabled while you configure it. For a system installation,
+Relay verifies the signature with its
+[built-in NVIDIA key](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
+and saves the artifact digest in `plugins.toml`. The plugin stays disabled during setup. For a system installation,
 use `--global` instead of `--user` with install and list, and edit the system
 configuration. Install the plugin in one scope to avoid duplicate IDs.
 Refer to [Manage Plugins](/configure-plugins/discoverable-plugins) for platforms,
@@ -81,16 +82,8 @@ installation scopes, and artifact verification.
 3. Set a separate, nonempty namespace for each group allowed to share responses.
    Use different namespaces for tenants or upstreams that must not share data.
    The default backend stores up to 256 MiB in the Relay process.
-4. If you installed a signed NVIDIA bundle, add this rule to the same file.
 
-   ```toml
-   [plugins.policy.overrides."nvidia.response_cache"]
-   attestation = "signature_required"
-   trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
-   ```
-
-Refer to [Trust Signed NVIDIA Plugins](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
-for steps to check the signature.
+Keep the trust policy and artifact digest that Relay saved during installation.
 
 ## Validate the Plugin
 

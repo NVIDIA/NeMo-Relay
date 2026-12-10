@@ -45,6 +45,14 @@ use tonic::transport::Server;
 
 use super::*;
 
+#[test]
+fn stages_the_verified_worker_executable() {
+    let artifact = b"fixture bytes";
+    let command = StagedWorkerCommand::new("somewhere/relay-fixture.exe", artifact).unwrap();
+    assert_eq!(command.executable.file_name().unwrap(), "relay-fixture.exe");
+    assert_eq!(std::fs::read(&command.executable).unwrap(), artifact);
+}
+
 const ACTIVATION_ID: &str = "activation-test";
 const AUTH_TOKEN: &str = "auth-test";
 
@@ -718,6 +726,7 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
             environment_ref: managed.to_str(),
             plugin_id,
             entrypoint: "acme_worker:create_plugin",
+            verified_command: None,
             activation_id: "activation",
             auth_token: "token",
             host_endpoint: "http://127.0.0.1:1",

@@ -32,28 +32,31 @@ You can also set `GH_TOKEN` or `GITHUB_TOKEN`. GitHub CLI checks `GH_TOKEN` firs
 then `GITHUB_TOKEN`, then your saved sign-in. Relay does not accept a token as a
 command argument or save it with the plugin.
 
-Replace `<release-tag>` with the exact tag of a published release:
+Relay uses a [built-in signing key](#trust-signed-nvidia-plugins) for supported
+NVIDIA plugins. For other publishers, [configure a trusted key](#set-trusted-public-keys)
+in `plugins.toml`. Replace `<release-tag>` with the exact tag of the published
+release.
 
 ```bash
-nemo-relay plugins install "github:NVIDIA/NeMo-Relay-Plugins@<release-tag>" --user --no-enable
-nemo-relay plugins list --user
+nemo-relay plugins install "github:NVIDIA/NeMo-Relay-Plugins@<release-tag>" --user
 ```
 
-Relay downloads the bundle for your operating system, CPU, and CLI libc target.
-On Linux, musl CLI builds select `linux-musl-x86_64` or `linux-musl-arm64`
-bundles. GNU CLI builds select `linux-x86_64` or `linux-arm64` bundles. Relay
-checks the archive's `.sha256` checksum and `.json` release metadata. It also checks the
-plugin manifest, supported Relay versions, and the runtime file's digest. If
-the checks pass, Relay registers the plugin. The `--no-enable` flag keeps it
-disabled during setup. To set up a signed NVIDIA bundle, follow
-[Trust Signed NVIDIA Plugins](#trust-signed-nvidia-plugins). For other bundles,
-follow [Enable and Manage the Plugin](#enable-and-manage-the-plugin).
-Relay loads enabled plugins when the gateway starts.
+Relay selects the bundle for your operating system, CPU, and CLI libc target.
+On Linux, musl builds select `linux-musl-x86_64` or `linux-musl-arm64`.
+GNU builds select `linux-x86_64` or `linux-arm64`. Relay checks the archive
+checksum and release metadata. It also checks the manifest, supported Relay
+versions, and runtime artifact.
 
-Without `--no-enable`, the installer also tries to enable the plugin. Only
-exact release tags work. The installer does not choose the latest release,
-install from a source tree, or replace an existing plugin. It does not support
-`--config`.
+Relay verifies the artifact signature with a trusted key and saves the
+artifact digest in `plugins.toml`. For Python workers, Relay also verifies
+the archive signature before package setup. If the required signatures are
+missing, follow [Approve an Unsigned Artifact](#approve-an-unsigned-artifact).
+Use `--no-enable` to install the plugin and leave it disabled while you
+configure it. Enabled plugins load when the gateway starts.
+
+To install a local bundle, use `file:<archive>` and approve its archive
+digest. The installer refuses to replace an existing plugin. It accepts
+`--user` or `--global` to select the configuration scope.
 
 ### Choose Where to Install
 
@@ -125,26 +128,51 @@ the old one. Keep both keys while any installed bundle still uses the old key.
 
 ### Enable and Manage the Plugin
 
-If the bundle has no signature, Relay registers it but cannot enable it under
-the default trust policy. The install command reports an activation error, and
-the plugin stays disabled. Python workers are an exception: their package setup
-can run code, so Relay rejects the install before setup if the host does not
-trust the bundle. Set the trust rule first, then retry the install.
+The default policy requires a verified signature.
+Use `nemo-relay plugins enable <plugin-id>` to enable a trusted plugin
+that you installed with `--no-enable`.
 
-To allow an unsigned plugin, add this rule to the selected `plugins.toml`.
+### Approve an Unsigned Artifact
+
+Use `--print-sha256` to have the installer check the release and print the
+digest without registering the plugin. Review the artifact and confirm that
+the digest matches the bytes you approve. Then pass the same value to
+`--approve-sha256` to install and save the approval.
+
+```bash
+nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --print-sha256
+nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --approve-sha256 'sha256:<approved-sha256>'
+```
+
+For Python workers and local bundles, review the full archive. Relay checks
+the signature or the approved archive digest before Python package setup runs.
+The saved artifact pin identifies the entry point's source module. Use the CLI
+to activate pinned or signed Python packages. Review and approve each new
+unsigned Python archive.
+
+To approve an unsigned native library or executable worker manually, add
+this rule to the selected `plugins.toml`.
 Replace `<plugin-id>` with the ID in `relay-plugin.toml`. Registered plugins
 also show their IDs in `nemo-relay plugins list`:
 
 ```toml
 [plugins.policy.overrides."<plugin-id>"]
-attestation = "integrity_only"
+attestation = "signature_if_present"
+artifact_sha256 = "sha256:<approved-artifact-sha256>"
 ```
 
-You can also use `signature_if_present`, which checks a signature when the
-plugin has one. Use either setting only for a source you trust. Then run
-`nemo-relay plugins enable <plugin-id>`. To require a signature, use a signed
-bundle and add its public key to `trusted_public_keys`. Relay never changes
-your trust policy during install.
+Set `artifact_sha256` to the SHA-256 digest of the `source.artifact` file you
+reviewed. Use `sha256:` followed by 64 hexadecimal digits. Relay checks the
+artifact against this digest and the digest in the manifest. A new artifact
+under the same ID needs a new approval.
+
+An ID-specific `integrity_only` or `signature_if_present` setting without a
+pin requires a verified signature. Add a pin to keep using a trusted unsigned
+artifact after upgrading. Older Relay versions reject policy files that use
+`artifact_sha256`. To switch to signature-only trust, remove `artifact_sha256`,
+set `attestation = "signature_required"`, and configure `trusted_public_keys`.
+
+After you set the policy, run `nemo-relay plugins enable <plugin-id>`.
 
 `nemo-relay plugins list --user` shows user plugins.
 `nemo-relay plugins list --global` shows system plugins. Without either flag,
@@ -162,6 +190,10 @@ Use these commands to remove a plugin:
 Both commands accept `--global` for a system plugin. Without a scope, `remove`
 asks you to choose one if the ID appears in both scopes. `uninstall` uses the
 user scope.
+
+Relay keeps the trust policy when you remove or uninstall a plugin. A pin still
+applies to the approved artifact if you register it again. To withdraw approval,
+edit the rule or override in the file that defines it.
 
 ### Register a Local Manifest
 
@@ -318,7 +350,10 @@ native libraries or launching workers. The native loader also verifies
 Use `[[plugins.policy.rules]]` to apply an effect by `match_kind` or
 `match_plugin_id`, and `[plugins.policy.overrides."plugin.id"]` for one
 specific plugin. Rules and overrides can set `allowed`, `startup`,
-`attestation`, and `trusted_public_keys`.
+`attestation`, `artifact_sha256`, and `trusted_public_keys`. An ID-specific rule
+can pin an unsigned artifact. If a higher-priority setting changes `attestation`,
+it must supply its own pin. When you pin a native library, Relay still requires
+signatures for its bundled native dependencies.
 
 Ask the plugin author for the correct manifest and artifact. If you also need
 to inspect or rebuild the package, the [native plugin guide](/build-plugins/native/about)

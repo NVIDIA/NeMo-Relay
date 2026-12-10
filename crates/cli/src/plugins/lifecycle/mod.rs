@@ -13,6 +13,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use {
+    nemo_relay_plugin_host::dynamic::DynamicPluginAttestationMode,
     nemo_relay_plugin_host::dynamic::DynamicPluginCheckState,
     nemo_relay_plugin_host::dynamic::DynamicPluginCompatibility,
     nemo_relay_plugin_host::dynamic::DynamicPluginFailure,
@@ -24,6 +25,7 @@ use {
     nemo_relay_plugin_host::dynamic::DynamicPluginRecord,
     nemo_relay_plugin_host::dynamic::DynamicPluginValidationStatus,
     nemo_relay_plugin_host::dynamic::WorkerRuntime,
+    nemo_relay_plugin_host::dynamic::verify_dynamic_plugin_integrity,
 };
 
 #[cfg(test)]
@@ -122,15 +124,21 @@ pub(crate) fn add(command: PluginsAddRequest, server: &GatewayOverrides) -> Resu
     add_with_environment_runner(command, server, &ProcessPythonEnvironmentCommandRunner)
 }
 
+pub(super) enum InstallApproval<'a> {
+    Manual(&'a str),
+    Signed(&'a str),
+}
+
 pub(super) fn add_verified_install(
     command: PluginsAddRequest,
     server: &GatewayOverrides,
+    approval: InstallApproval<'_>,
 ) -> Result<(), CliError> {
     add_with_environment_runner_mode(
         command,
         server,
         &ProcessPythonEnvironmentCommandRunner,
-        true,
+        Some(approval),
     )
 }
 
@@ -139,14 +147,14 @@ fn add_with_environment_runner(
     server: &GatewayOverrides,
     environment_runner: &impl PythonEnvironmentCommandRunner,
 ) -> Result<(), CliError> {
-    add_with_environment_runner_mode(command, server, environment_runner, false)
+    add_with_environment_runner_mode(command, server, environment_runner, None)
 }
 
 fn add_with_environment_runner_mode(
     command: PluginsAddRequest,
     server: &GatewayOverrides,
     environment_runner: &impl PythonEnvironmentCommandRunner,
-    allow_blocked_activation: bool,
+    approval: Option<InstallApproval<'_>>,
 ) -> Result<(), CliError> {
     const COMMAND: &str = "plugins add";
 
@@ -155,12 +163,53 @@ fn add_with_environment_runner_mode(
         server.config.as_ref(),
         server.plugin_config_path.as_ref(),
     )?;
-    if allow_blocked_activation {
-        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
-    }
-    let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
     let (manifest, manifest_ref) = load_manifest_for_action("add", &command.path)?;
     let plugin_id = manifest.plugin.id.trim().to_owned();
+    let approval = if let Some(approval) = approval {
+        let (digest, mode) = match approval {
+            InstallApproval::Signed(digest) => {
+                let policy =
+                    evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
+                if let Some(expected) = &policy.artifact_sha256
+                    && !expected.eq_ignore_ascii_case(digest)
+                {
+                    return Err(CliError::Config(format!(
+                        "dynamic plugin '{plugin_id}' does not match artifact_sha256 in host policy: expected {expected}, got {digest}"
+                    )));
+                }
+                (digest, DynamicPluginAttestationMode::SignatureRequired)
+            }
+            InstallApproval::Manual(digest) => {
+                let mut configured = resolved.dynamic_plugin_policy.clone();
+                configured
+                    .defaults
+                    .attestation
+                    .get_or_insert(DynamicPluginAttestationMode::SignatureIfPresent);
+                let configured = evaluate_dynamic_plugin_host_policy(&configured, &manifest);
+                let mode = if configured.attestation_mode
+                    == DynamicPluginAttestationMode::SignatureRequired
+                    && !configured.unpinned_id_exception
+                {
+                    DynamicPluginAttestationMode::SignatureRequired
+                } else {
+                    DynamicPluginAttestationMode::SignatureIfPresent
+                };
+                (digest, mode)
+            }
+        };
+        let effect = resolved
+            .dynamic_plugin_policy
+            .overrides
+            .entry(plugin_id.clone())
+            .or_default();
+        effect.attestation = Some(mode);
+        effect.artifact_sha256 = Some(digest.to_owned());
+        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
+        Some((digest, mode))
+    } else {
+        None
+    };
+    let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
     load_config_schema_for_manifest(&manifest, &manifest_ref)?;
     let revived = match find_record_by_id(&scopes, &plugin_id)? {
         Some(existing) if !existing.record.is_tombstoned() => {
@@ -187,7 +236,7 @@ fn add_with_environment_runner_mode(
     let scope_index = ensure_scope(&mut scopes, scope, plugins_toml_path.clone(), state_path);
     let policy = evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
     let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
-    if !policy.policy_satisfied && !allow_blocked_activation {
+    if !policy.policy_satisfied {
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id.clone()),
@@ -200,29 +249,7 @@ fn add_with_environment_runner_mode(
                 }),
         ));
     }
-    let integrity = if allow_blocked_activation {
-        let neutral_policy = evaluate_dynamic_plugin_host_policy(
-            &crate::plugins::policy::DynamicPluginHostPolicy::default(),
-            &manifest,
-        );
-        evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &neutral_policy)
-    } else {
-        trust.clone()
-    };
-    if integrity.integrity != DynamicPluginCheckState::Valid {
-        return Err(plugin_refused_with_code(
-            COMMAND,
-            Some(plugin_id.clone()),
-            "integrity_failed",
-            integrity
-                .failure()
-                .map(|failure| failure.display(&plugin_id).to_string())
-                .unwrap_or_else(|| {
-                    format!("dynamic plugin '{plugin_id}' failed integrity verification")
-                }),
-        ));
-    }
-    if let Some(failure) = trust.failure().filter(|_| !allow_blocked_activation) {
+    if let Some(failure) = trust.failure() {
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id.clone()),
@@ -230,32 +257,17 @@ fn add_with_environment_runner_mode(
             failure.display(&plugin_id).to_string(),
         ));
     }
-    // Creating a Python environment runs package build hooks. A managed install
-    // may register other blocked bundles disabled, but must not run Python code
-    // until the configured host policy trusts this bundle.
-    if allow_blocked_activation
+    // A managed install authenticates the archive before reaching package setup.
+    if approval.is_none()
         && environment::is_python_worker(&manifest)
-        && (!policy.policy_satisfied || !trust.is_satisfied())
+        && (policy.artifact_sha256.is_some()
+            || policy.attestation_mode == DynamicPluginAttestationMode::SignatureRequired)
     {
-        let reason = policy
-            .failure()
-            .map(|failure| failure.display(&plugin_id).to_string())
-            .or_else(|| {
-                trust
-                    .failure()
-                    .map(|failure| failure.display(&plugin_id).to_string())
-            })
-            .unwrap_or_else(|| format!("dynamic plugin '{plugin_id}' is blocked by host policy"));
-        let code = if policy.policy_satisfied {
-            trust_refusal_code(&trust)
-        } else {
-            "policy_blocked"
-        };
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id),
-            code,
-            format!("{reason}; Python environment installation was not started"),
+            "attestation_failed",
+            "a source module pin or signature cannot approve Python package setup; install a verified release or approve a reviewed archive with --approve-sha256",
         ));
     }
     let environment_ref = provision_python_environment(
@@ -272,7 +284,7 @@ fn add_with_environment_runner_mode(
             message,
         )
     })?;
-    if allow_blocked_activation
+    if approval.is_some()
         && scope == RegistryScope::Global
         && let Some(environment) = environment_ref.as_deref()
         && let Err(message) = make_global_environment_readable(environment)
@@ -292,17 +304,13 @@ fn add_with_environment_runner_mode(
     let environment_ref_string = environment_ref
         .as_ref()
         .map(|environment| environment.display().to_string());
-    let mut recorded_trust = trust.clone();
-    if allow_blocked_activation && !policy.policy_satisfied {
-        recorded_trust.integrity = integrity.integrity;
-    }
     let record = match validated_record_from_manifest(
         manifest,
         manifest_ref.clone(),
         environment_ref_string,
         &scopes[scope_index].state_path,
         &policy,
-        &recorded_trust,
+        &trust,
     ) {
         Ok(record) => record,
         Err(error) => {
@@ -328,7 +336,9 @@ fn add_with_environment_runner_mode(
         );
         return Err(error);
     }
-    if let Err(error) = append_dynamic_plugin_reference(&plugins_toml_path, &manifest_ref) {
+    let approval = approval.map(|(digest, mode)| (plugin_id.as_str(), digest, mode));
+    if let Err(error) = append_dynamic_plugin_reference(&plugins_toml_path, &manifest_ref, approval)
+    {
         cleanup_provisioned_environment(
             &scopes[scope_index].state_path,
             &plugin_id,
@@ -1066,6 +1076,15 @@ impl DynamicPluginActivationSnapshot {
             return Err(CliError::Config(
                 failure.display(expected_plugin_id).to_string(),
             ));
+        }
+        if policy.artifact_sha256.is_some() || trust.authenticity == DynamicPluginCheckState::Valid
+        {
+            nemo_relay_plugin_host::dynamic::verify_native_snapshot_dependencies(
+                &manifest,
+                activation_manifest.to_string_lossy().as_ref(),
+                &policy,
+            )
+            .map_err(|error| CliError::Config(error.to_string()))?;
         }
 
         let closure_digest = snapshot_tree_digest(&root, true)?;

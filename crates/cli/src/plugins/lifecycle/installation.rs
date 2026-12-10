@@ -10,13 +10,12 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use flate2::read::GzDecoder;
+use nemo_relay_plugin_host::dynamic::{
+    relay_version_matches, verify_dynamic_plugin_detached_signature,
+};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use {
-    nemo_relay_plugin_host::dynamic::DynamicPluginCheckState,
-    nemo_relay_plugin_host::dynamic::relay_version_matches,
-};
 
 use super::*;
 use crate::configuration::{global_plugin_config_path, user_plugin_config_path};
@@ -45,6 +44,36 @@ struct VerifiedBundle {
     asset: String,
     tag: String,
     sha256: String,
+    signature: Option<PathBuf>,
+}
+
+struct LocalArchive(PathBuf);
+
+impl BundleSource for LocalArchive {
+    fn fetch(&self, download: &Path) -> Result<VerifiedBundle, CliError> {
+        let asset = self
+            .0
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| name.ends_with(".zip") || name.ends_with(".tar.gz"))
+            .ok_or_else(|| error("local plugin source must be a .zip or .tar.gz archive"))?;
+        let mut file = File::open(&self.0)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || metadata.len() > MAX_ARCHIVE_BYTES {
+            return Err(error(
+                "plugin archive must be a regular file no larger than 512 MiB",
+            ));
+        }
+        let archive = download.join(asset);
+        write_bounded(&mut file, &archive, metadata.len())?;
+        Ok(VerifiedBundle {
+            sha256: sha256_file(&archive)?,
+            archive,
+            asset: asset.to_owned(),
+            tag: "local".into(),
+            signature: None,
+        })
+    }
 }
 
 struct GithubRelease<'a> {
@@ -156,7 +185,22 @@ impl BundleSource for GithubRelease<'_> {
         let download_str = download
             .to_str()
             .ok_or_else(|| error("download path is not UTF-8"))?;
-        self.runner.run(&[
+        let signature_name = format!("{asset}.sig");
+        let signature = match release
+            .assets
+            .iter()
+            .filter(|entry| entry.name == signature_name)
+            .count()
+        {
+            0 => None,
+            1 => Some(download.join(&signature_name)),
+            _ => {
+                return Err(error(format!(
+                    "release contains more than one {signature_name} asset"
+                )));
+            }
+        };
+        let mut args = vec![
             "release",
             "download",
             &self.source.tag,
@@ -170,7 +214,11 @@ impl BundleSource for GithubRelease<'_> {
             &checksum_name,
             "--pattern",
             &metadata_name,
-        ])?;
+        ];
+        if signature.is_some() {
+            args.extend(["--pattern", &signature_name]);
+        }
+        self.runner.run(&args)?;
         let archive = download.join(&asset);
         if fs::metadata(&archive)?.len() > MAX_ARCHIVE_BYTES {
             return Err(error("plugin archive exceeds 512 MiB"));
@@ -206,6 +254,7 @@ impl BundleSource for GithubRelease<'_> {
             asset,
             tag: self.source.tag.clone(),
             sha256: digest,
+            signature,
         })
     }
 }
@@ -263,11 +312,22 @@ pub(crate) fn install(
     source: String,
     scope: ConfigurationScope,
     no_enable: bool,
+    approve_sha256: Option<&str>,
+    print_sha256: bool,
     server: &GatewayOverrides,
 ) -> Result<(), CliError> {
-    install_with_runner(source, scope, no_enable, server, &Gh)
+    install_with_approval(
+        source,
+        scope,
+        no_enable,
+        approve_sha256,
+        print_sha256,
+        server,
+        &Gh,
+    )
 }
 
+#[cfg(test)]
 fn install_with_runner(
     source: String,
     scope: ConfigurationScope,
@@ -275,18 +335,44 @@ fn install_with_runner(
     server: &GatewayOverrides,
     runner: &impl GithubRunner,
 ) -> Result<(), CliError> {
+    install_with_approval(source, scope, no_enable, None, false, server, runner)
+}
+
+fn install_with_approval(
+    source: String,
+    scope: ConfigurationScope,
+    no_enable: bool,
+    approve_sha256: Option<&str>,
+    print_sha256: bool,
+    server: &GatewayOverrides,
+    runner: &impl GithubRunner,
+) -> Result<(), CliError> {
+    if let Some(path) = source.strip_prefix("file:") {
+        let archive = LocalArchive(PathBuf::from(path));
+        return install_from_source_with_approval(
+            source,
+            scope,
+            no_enable,
+            approve_sha256,
+            print_sha256,
+            server,
+            &archive,
+        );
+    }
     let source_ref = match source.split_once(':').map(|(kind, _)| kind) {
         Some("github") => GithubSource::parse(&source)?,
         _ => {
             return Err(error(
-                "unsupported plugin source; expected github:<owner>/<repo>@<tag>",
+                "unsupported plugin source; expected github:<owner>/<repo>@<tag> or file:<archive>",
             ));
         }
     };
-    install_from_source(
+    install_from_source_with_approval(
         source,
         scope,
         no_enable,
+        approve_sha256,
+        print_sha256,
         server,
         &GithubRelease {
             source: source_ref,
@@ -295,10 +381,12 @@ fn install_with_runner(
     )
 }
 
-fn install_from_source(
+fn install_from_source_with_approval(
     source: String,
     scope: ConfigurationScope,
     no_enable: bool,
+    approve_sha256: Option<&str>,
+    print_sha256: bool,
     server: &GatewayOverrides,
     bundle_source: &impl BundleSource,
 ) -> Result<(), CliError> {
@@ -331,6 +419,7 @@ fn install_from_source(
         asset,
         tag,
         sha256: digest,
+        signature,
     } = bundle_source.fetch(&download)?;
     let payload = staging.join("payload");
     fs::create_dir(&payload)?;
@@ -346,19 +435,65 @@ fn install_from_source(
             .to_str()
             .ok_or_else(|| error("manifest path is not UTF-8"))?,
     )?;
-    let policy = evaluate_dynamic_plugin_host_policy(
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
-        &manifest,
-    );
-    let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_path.to_string_lossy(), &policy);
-    if trust.integrity != DynamicPluginCheckState::Valid {
-        return Err(error(
-            trust
-                .failure()
-                .map(|failure| failure.display(&id).to_string())
-                .unwrap_or_else(|| "plugin artifact failed integrity verification".into()),
-        ));
+    let artifact_sha256 =
+        verify_dynamic_plugin_integrity(&manifest, &manifest_path.to_string_lossy())
+            .map_err(|failure| error(failure.display(&id)))?;
+    let python_worker = environment::is_python_worker(&manifest);
+    let local_archive = source.starts_with("file:");
+    let archive_sha256 = format!("sha256:{digest}");
+    let (expected_approval, approval_kind) = if python_worker || local_archive {
+        (archive_sha256.as_str(), "Bundle archive")
+    } else {
+        (artifact_sha256.as_str(), "artifact")
+    };
+    if print_sha256 {
+        println!("{expected_approval}");
+        return Ok(());
     }
+    let approval_required = || {
+        error(format!(
+            "dynamic plugin '{id}' needs a verified release or explicit approval. Run with --print-sha256, review the {approval_kind}, then retry with --approve-sha256."
+        ))
+    };
+    let approval = if let Some(approved) = approve_sha256 {
+        if !approved.eq_ignore_ascii_case(expected_approval) {
+            return Err(error(format!(
+                "{approval_kind} SHA-256 is {expected_approval}; it does not match --approve-sha256"
+            )));
+        }
+        InstallApproval::Manual(&artifact_sha256)
+    } else {
+        if local_archive
+            || manifest
+                .integrity
+                .as_ref()
+                .and_then(|integrity| integrity.signature.as_deref())
+                .is_none()
+        {
+            return Err(approval_required());
+        }
+        if python_worker {
+            let signature = signature.ok_or_else(approval_required)?;
+            let resolved = resolve_plugins_config_with_path(None, None)?;
+            let policy =
+                evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
+            if let Some(failure) = policy.failure() {
+                return Err(error(failure.display(&id)));
+            }
+            verify_dynamic_plugin_detached_signature(
+                &signature,
+                archive_sha256.as_bytes(),
+                &policy.trusted_public_keys,
+            )
+            .map_err(|failure| {
+                error(format!(
+                    "archive signature check failed: {}",
+                    failure.display(&id)
+                ))
+            })?;
+        }
+        InstallApproval::Signed(&artifact_sha256)
+    };
     let scopes = load_scoped_registries(None)?;
     if find_record_by_id(&scopes, &id)?.is_some_and(|record| !record.record.is_tombstoned()) {
         return Err(error(format!(
@@ -405,6 +540,7 @@ fn install_from_source(
             path: final_manifest.clone(),
         },
         server,
+        approval,
     )?;
     guard.0 = None;
     if !no_enable {
@@ -425,7 +561,7 @@ fn install_from_source(
                 })
                 .unwrap_or_else(|| "host policy blocks activation".into());
             return Err(error(format!(
-                "Installed and registered '{id}' disabled; activation failed: {reason}. Configure plugin trust, then run `nemo-relay plugins enable {id}`"
+                "Installed and registered '{id}' disabled; activation failed: {reason}. Artifact SHA-256 is {artifact_sha256}. Configure plugin trust, then run `nemo-relay plugins enable {id}`"
             )));
         }
         if let Err(err) = enable(PluginsEnableRequest { id: id.clone() }, server) {
@@ -435,6 +571,7 @@ fn install_from_source(
         }
     }
     println!("Installed dynamic plugin {id} from {}", receipt.source);
+    println!("Artifact SHA-256: {artifact_sha256}");
     Ok(())
 }
 

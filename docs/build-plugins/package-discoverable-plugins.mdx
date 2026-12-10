@@ -105,15 +105,17 @@ Relay can validate and activate:
    bytes, so recalculate the digest before every validation attempt.
 4. For the unsigned Rust worker example, create a temporary Relay configuration
    with a trust override for that plugin. The default policy requires a trusted
-   signature. The override still verifies the SHA-256 digest.
+   signature. Pin the digest you calculated for the local executable.
 
    ```bash
    relay_tmp="$(mktemp -d)"
    relay_config="$relay_tmp/config.toml"
    : > "$relay_config"
-   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   pin="$(awk -F '"' '/^sha256 = "sha256:/ {print $2; exit}' relay-plugin.local.toml)"
+   cat > "$relay_tmp/plugins.toml" <<TOML
    [plugins.policy.overrides."examples.rust_grpc_worker"]
    attestation = "integrity_only"
+   artifact_sha256 = "$pin"
    TOML
    ```
 
@@ -293,3 +295,20 @@ artifact change. Native sidecar dependencies need their own digest and signature
 under `integrity.dependencies`; sign each dependency's exact bytes with the same
 procedure. Then run `nemo-relay plugins validate path/to/relay-plugin.toml`
 under the intended host policy before enabling the plugin.
+
+### Sign Python Release Archives
+
+For a Python worker release, sign the runtime artifact and the finished archive.
+This lets Relay verify the package files before setup runs. Sign the
+`sha256:` prefix followed by the archive's 64 lowercase hexadecimal digest
+characters. Use those characters as UTF-8 bytes without a trailing newline.
+
+```text
+archive_digest = "sha256:" + lowercase_hex(sha256(read_bytes(archive_path)))
+signature_bytes = ed25519_sign(signing_key, utf8(archive_digest))
+write_text(archive_path + ".sig", "ed25519:" + base64(signature_bytes))
+```
+
+Upload the `.sig` file beside the archive, checksum, and JSON metadata on the
+GitHub release. Configure a trusted public key for each signature. Relay saves
+the runtime artifact digest when it installs the verified release.

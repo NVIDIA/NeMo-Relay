@@ -51,11 +51,12 @@ items = ["plugin_worker"]
 
 [load]
 runtime = "command"
-entrypoint = "fixture-worker"
+entrypoint = {entrypoint:?}
 
 {source}
 {integrity}
 "#,
+        entrypoint = artifact.unwrap_or("fixture-worker"),
     ))
     .unwrap()
 }
@@ -70,6 +71,8 @@ fn policy(
         policy_satisfied: satisfied,
         startup_class: super::super::DynamicPluginStartupClass::Required,
         attestation_mode,
+        artifact_sha256: None,
+        unpinned_id_exception: false,
         trusted_public_keys,
         failure: (!satisfied).then_some(super::super::DynamicPluginHostPolicyFailure::Blocked),
     }
@@ -137,9 +140,7 @@ fn trust_failures_have_stable_codes_messages_and_structured_errors() {
 
     let missing_signature = DynamicPluginTrustFailure::MissingSignature.display("fixture.trust");
     assert!(missing_signature.contains("configure trusted_public_keys"));
-    assert!(missing_signature.contains("[plugins.policy.defaults]"));
-    assert!(missing_signature.contains("integrity_only"));
-    assert!(missing_signature.contains("signature_if_present"));
+    assert!(missing_signature.contains("approve its digest for this plugin ID"));
 
     let without_parse_errors = DynamicPluginTrustFailure::SignatureVerification {
         path: PathBuf::from("artifact.sig"),
@@ -198,6 +199,44 @@ fn integrity_verification_fails_closed_and_accepts_a_matching_digest() {
     assert!(evaluated.is_satisfied());
     assert_eq!(evaluated.integrity, DynamicPluginCheckState::Valid);
     assert_eq!(evaluated.authenticity, DynamicPluginCheckState::Unknown);
+}
+
+#[test]
+fn pinned_python_worker_checks_the_source_module_named_by_its_entrypoint() {
+    let temp = tempfile::tempdir().unwrap();
+    let bytes = b"fixture module";
+    std::fs::write(temp.path().join("approved.py"), bytes).unwrap();
+    std::fs::write(temp.path().join("unrelated.py"), bytes).unwrap();
+    let digest = digest(bytes);
+    let mut manifest = manifest(Some("approved.py"), Some(&digest), None);
+    manifest.source.as_mut().unwrap().manifest_root = Some(".".into());
+    let set_entrypoint = |manifest: &mut DynamicPluginManifest, module: &str| {
+        let DynamicPluginManifestLoad::Worker(load) = &mut manifest.load else {
+            unreachable!()
+        };
+        load.runtime = Some(WorkerRuntime::Python);
+        load.entrypoint = Some(format!("{module}:main"));
+    };
+    let policy = EvaluatedDynamicPluginHostPolicy {
+        artifact_sha256: Some(digest),
+        ..policy(
+            true,
+            DynamicPluginAttestationMode::SignatureIfPresent,
+            Vec::new(),
+        )
+    };
+    let manifest_ref = temp.path().join("relay-plugin.toml");
+    set_entrypoint(&mut manifest, "unrelated");
+    let rejected =
+        evaluate_dynamic_plugin_trust(&manifest, manifest_ref.to_str().unwrap(), &policy);
+    assert!(matches!(
+        rejected.failure,
+        Some(DynamicPluginTrustFailure::PythonEntrypointMismatch(_))
+    ));
+    set_entrypoint(&mut manifest, "approved");
+    let accepted =
+        evaluate_dynamic_plugin_trust(&manifest, manifest_ref.to_str().unwrap(), &policy);
+    assert!(accepted.is_satisfied());
 }
 
 #[test]

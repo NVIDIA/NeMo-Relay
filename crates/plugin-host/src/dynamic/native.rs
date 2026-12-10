@@ -299,6 +299,32 @@ fn load_one_native_plugin(
     ))
 }
 
+/// Verify native dependencies in a CLI-owned activation snapshot before handoff.
+#[doc(hidden)]
+pub fn verify_native_snapshot_dependencies(
+    manifest: &DynamicPluginManifest,
+    manifest_ref: &str,
+    policy: &super::EvaluatedDynamicPluginHostPolicy,
+) -> crate::Result<()> {
+    let DynamicPluginManifestLoad::RustDynamic(load) = &manifest.load else {
+        return Ok(());
+    };
+    let Some(library) = load.library.as_deref() else {
+        return Err(PluginError::InvalidConfig(
+            "load.library is required".into(),
+        ));
+    };
+    let path = super::resolve_dynamic_plugin_artifact_path(manifest_ref, library);
+    let bytes = super::read_bounded_regular_file(&path, "native plugin library")
+        .map_err(PluginError::InvalidConfig)?;
+    let root = Path::new(manifest_ref)
+        .parent()
+        .unwrap_or_else(|| Path::new("."));
+    let artifact = super::native_dependencies::capture(&path, root, bytes)
+        .map_err(PluginError::InvalidConfig)?;
+    verify_dependency_closure(&artifact, manifest, manifest_ref, Some(policy))
+}
+
 /// Verify the captured bytes, rather than reopening mutable dependency paths.
 fn verify_dependency_closure(
     artifact: &super::native_library::NativeLibraryArtifact,
@@ -309,11 +335,12 @@ fn verify_dependency_closure(
     let dependency_policy = policy.map(|policy| {
         let mut policy = policy.clone();
         // Signing the main library must not leave its executable imports unsigned.
-        if policy.attestation_mode != super::DynamicPluginAttestationMode::IntegrityOnly
-            && manifest
-                .integrity
-                .as_ref()
-                .is_some_and(|integrity| integrity.signature.is_some())
+        if policy.artifact_sha256.is_some()
+            || (policy.attestation_mode != super::DynamicPluginAttestationMode::IntegrityOnly
+                && manifest
+                    .integrity
+                    .as_ref()
+                    .is_some_and(|integrity| integrity.signature.is_some()))
         {
             policy.attestation_mode = super::DynamicPluginAttestationMode::SignatureRequired;
         }

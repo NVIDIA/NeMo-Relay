@@ -488,29 +488,35 @@ struct FakeGh {
 impl GithubRunner for FakeGh {
     fn run(&self, args: &[&str]) -> Result<Vec<u8>, CliError> {
         match args.get(1).copied() {
-            Some("view") => Ok(
-                serde_json::to_vec(&self.release_override.clone().unwrap_or_else(|| {
-                    serde_json::json!({
-                        "tagName": self.tag, "isDraft": false,
-                        "assets": [
-                            {"name": self.asset},
-                            {"name": format!("{}.sha256", self.asset)},
-                            {"name": format!("{}.json", self.asset)}
-                        ]
-                    })
-                }))
-                .unwrap(),
-            ),
+            Some("view") => {
+                let mut assets = vec![
+                    serde_json::json!({"name": self.asset}),
+                    serde_json::json!({"name": format!("{}.sha256", self.asset)}),
+                    serde_json::json!({"name": format!("{}.json", self.asset)}),
+                ];
+                let signature = format!("{}.sig", self.asset);
+                if self.assets.join(&signature).is_file() {
+                    assets.push(serde_json::json!({"name": signature}));
+                }
+                Ok(
+                    serde_json::to_vec(&self.release_override.clone().unwrap_or_else(|| {
+                        serde_json::json!({
+                            "tagName": self.tag, "isDraft": false, "assets": assets
+                        })
+                    }))
+                    .unwrap(),
+                )
+            }
             Some("download") => {
                 let dir = args
                     .windows(2)
                     .find(|pair| pair[0] == "--dir")
                     .map(|pair| pair[1])
                     .unwrap();
-                for suffix in ["", ".sha256", ".json"] {
+                for pattern in args.windows(2).filter(|pair| pair[0] == "--pattern") {
                     fs::copy(
-                        self.assets.join(format!("{}{}", self.asset, suffix)),
-                        Path::new(dir).join(format!("{}{}", self.asset, suffix)),
+                        self.assets.join(pattern[1]),
+                        Path::new(dir).join(pattern[1]),
                     )?;
                 }
                 Ok(Vec::new())
@@ -609,6 +615,7 @@ impl BundleSource for FakeBundleSource<'_> {
             archive,
             asset: "fixture.tar.gz".into(),
             tag: "fixture-0.1.0".into(),
+            signature: None,
         })
     }
 }
@@ -618,6 +625,8 @@ struct UserConfigEnv {
     _lock: MutexGuard<'static, ()>,
     previous: Option<OsString>,
     previous_system: Option<PathBuf>,
+    previous_system_env: Option<OsString>,
+    previous_skip: Option<OsString>,
 }
 
 impl UserConfigEnv {
@@ -627,16 +636,22 @@ impl UserConfigEnv {
             .lock()
             .unwrap_or_else(|err| err.into_inner());
         let previous = std::env::var_os("XDG_CONFIG_HOME");
+        let previous_system_env = std::env::var_os("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR");
+        let previous_skip = std::env::var_os("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG");
         let previous_system =
             crate::configuration::set_test_system_config_dir(Some(dir.join("system")));
         unsafe {
             std::env::set_var("XDG_CONFIG_HOME", dir);
+            std::env::set_var("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", dir.join("system"));
+            std::env::remove_var("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG");
         }
         Self {
             _cwd: cwd,
             _lock: lock,
             previous,
             previous_system,
+            previous_system_env,
+            previous_skip,
         }
     }
 }
@@ -645,6 +660,14 @@ impl Drop for UserConfigEnv {
     fn drop(&mut self) {
         crate::configuration::set_test_system_config_dir(self.previous_system.take());
         unsafe {
+            if let Some(previous) = &self.previous_system_env {
+                std::env::set_var("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", previous);
+            } else {
+                std::env::remove_var("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR");
+            }
+            if let Some(previous) = &self.previous_skip {
+                std::env::set_var("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", previous);
+            }
             if let Some(previous) = &self.previous {
                 std::env::set_var("XDG_CONFIG_HOME", previous);
             } else {
@@ -727,10 +750,13 @@ entrypoint = "worker.sh"
         release_override: None,
     };
     let server = GatewayOverrides::default();
-    install_with_runner(
+    assert_unsigned_install_requires_approval(tag, &runner, &server);
+    install_with_approval(
         format!("github:NVIDIA/NeMo-Relay-Plugins@{tag}"),
         ConfigurationScope::User,
         true,
+        Some(&format!("sha256:{artifact_digest}")),
+        false,
         &server,
         &runner,
     )
@@ -746,7 +772,7 @@ entrypoint = "worker.sh"
     );
     assert_eq!(
         record.record.status.validation.authenticity,
-        DynamicPluginCheckState::Invalid
+        DynamicPluginCheckState::Unknown
     );
     assert!(receipt_for(&record).is_some());
     let other_config = temp.path().join("other").join("plugins.toml");
@@ -817,12 +843,14 @@ entrypoint = "worker.sh"
     );
 
     fs::write(&checksum_path, format!("{checksum_line}\n")).unwrap();
-    assert_unsigned_activation_is_blocked(tag, &runner, &server);
+    assert_unsigned_install_requires_approval(tag, &runner, &server);
 
-    install_from_source(
+    install_from_source_with_approval(
         "fixture:sample@0.1.0".into(),
         ConfigurationScope::User,
         true,
+        Some(&format!("sha256:{artifact_digest}")),
+        false,
         &server,
         &FakeBundleSource { archive: &archive },
     )
@@ -860,48 +888,283 @@ entrypoint = "worker.sh"
             .contains("relay-plugin.toml")
     );
     assert!(!environment.exists());
+
+    assert_installer_saves_approved_artifact(&archive, &artifact_digest, &server, &runner);
 }
 
-fn assert_unsigned_activation_is_blocked(tag: &str, runner: &FakeGh, server: &GatewayOverrides) {
-    let activation_error = install_with_runner(
-        format!("github:NVIDIA/NeMo-Relay-Plugins@{tag}"),
-        ConfigurationScope::User,
-        false,
-        server,
-        runner,
-    )
-    .unwrap_err();
+fn assert_installer_saves_approved_artifact(
+    archive: &Path,
+    artifact_digest: &str,
+    server: &GatewayOverrides,
+    runner: &FakeGh,
+) {
+    let install_approved = |digest: &str| {
+        install_from_source_with_approval(
+            "fixture:sample@0.1.0".into(),
+            ConfigurationScope::User,
+            false,
+            Some(digest),
+            false,
+            server,
+            &FakeBundleSource { archive },
+        )
+    };
+    let mismatch = install_approved(&format!("sha256:{}", "0".repeat(64))).unwrap_err();
     assert!(
-        activation_error
+        mismatch
             .to_string()
-            .contains("Installed and registered")
+            .contains("does not match --approve-sha256")
     );
+    let digest = format!("sha256:{artifact_digest}");
+    install_approved(&digest).unwrap();
     let scopes = load_scoped_registries(None).unwrap();
-    let record = find_record_by_id(&scopes, "tests.github_install")
+    let approved = find_record_by_id(&scopes, "tests.github_install")
         .unwrap()
         .unwrap();
-    assert!(!record.record.spec.enabled);
-    let enable_error = enable(
-        PluginsEnableRequest {
-            id: "tests.github_install".into(),
-        },
-        server,
-    )
-    .unwrap_err();
-    assert!(enable_error.to_string().contains("signature"));
-    let scopes = load_scoped_registries(None).unwrap();
-    assert!(
-        !find_record_by_id(&scopes, "tests.github_install")
-            .unwrap()
-            .unwrap()
-            .record
-            .spec
-            .enabled
-    );
+    assert!(approved.record.spec.enabled);
+    let config = fs::read_to_string(&approved.plugins_toml_path).unwrap();
+    assert!(config.contains(&format!("artifact_sha256 = {digest:?}")));
+
     uninstall(
         "tests.github_install".into(),
         ConfigurationScope::User,
         server,
     )
     .unwrap();
+    let archive_digest = format!("sha256:{}", sha256_file(archive).unwrap());
+    install_with_approval(
+        format!("file:{}", archive.display()),
+        ConfigurationScope::User,
+        false,
+        Some(&archive_digest),
+        false,
+        server,
+        runner,
+    )
+    .unwrap();
+    let config = fs::read_to_string(&approved.plugins_toml_path).unwrap();
+    assert!(config.contains(&format!("artifact_sha256 = {digest:?}")));
+}
+
+fn assert_unsigned_install_requires_approval(
+    tag: &str,
+    runner: &FakeGh,
+    server: &GatewayOverrides,
+) {
+    let config = config_path(ConfigurationScope::User).unwrap();
+    let original_config = fs::read(&config).ok();
+    let source = format!("github:NVIDIA/NeMo-Relay-Plugins@{tag}");
+    for no_enable in [false, true] {
+        let error = install_with_runner(
+            source.clone(),
+            ConfigurationScope::User,
+            no_enable,
+            server,
+            runner,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("--print-sha256"), "{error}");
+        assert!(error.contains("--approve-sha256"), "{error}");
+    }
+    install_with_approval(
+        source,
+        ConfigurationScope::User,
+        false,
+        None,
+        true,
+        server,
+        runner,
+    )
+    .unwrap();
+    assert!(
+        find_record_by_id(
+            &load_scoped_registries(None).unwrap(),
+            "tests.github_install"
+        )
+        .unwrap()
+        .is_none_or(|entry| entry.record.is_tombstoned())
+    );
+    assert_eq!(fs::read(config).ok(), original_config);
+}
+
+#[test]
+fn signed_github_release_pins_verified_artifact() {
+    assert_signed_github_release(false);
+}
+
+#[test]
+fn signed_python_release_checks_archive_before_package_setup() {
+    assert_signed_github_release(true);
+}
+
+fn assert_signed_github_release(python: bool) {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+
+    let temp = tempfile::tempdir().unwrap();
+    let _env = UserConfigEnv::set(&temp.path().join("config"));
+    let key = Ed25519KeyPair::from_seed_unchecked(&[47; 32]).unwrap();
+    let sign = |bytes: &[u8]| format!("ed25519:{}", STANDARD.encode(key.sign(bytes)));
+    let config = config_path(ConfigurationScope::User).unwrap();
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    // A permissive host policy must still require valid signatures for automatic approval.
+    let initial_config = format!(
+        "[plugins.policy.defaults]\nattestation = \"integrity_only\"\ntrusted_public_keys = [\"ed25519:{}\"]\n",
+        STANDARD.encode(key.public_key())
+    );
+    fs::write(&config, &initial_config).unwrap();
+
+    let bundle = temp.path().join("bundle");
+    fs::create_dir(&bundle).unwrap();
+    let artifact = if python {
+        b"def main(): pass\n".as_slice()
+    } else {
+        b"#!/bin/sh\nexit 0\n"
+    };
+    let (filename, runtime, entrypoint) = if python {
+        ("worker.py", "python", "worker:main")
+    } else {
+        ("worker.sh", "command", "worker.sh")
+    };
+    let artifact_path = bundle.join(filename);
+    fs::write(&artifact_path, artifact).unwrap();
+    let pin = format!("sha256:{}", sha256_file(&artifact_path).unwrap());
+    fs::write(bundle.join("worker.sig"), sign(artifact)).unwrap();
+    fs::write(
+        bundle.join("relay-plugin.toml"),
+        format!(
+            r#"
+manifest_version = 1
+[plugin]
+id = "tests.signed"
+kind = "worker"
+[compat]
+relay = ">=1.0.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_worker"]
+[source]
+manifest_root = "."
+artifact = "{filename}"
+[integrity]
+sha256 = "{pin}"
+signature = "worker.sig"
+[load]
+runtime = "{runtime}"
+entrypoint = "{entrypoint}"
+"#
+        ),
+    )
+    .unwrap();
+
+    let tag = "sample-0.1.0";
+    let platform = platform().unwrap();
+    let asset = format!("{tag}-{platform}.tar.gz");
+    let archive = temp.path().join(&asset);
+    let encoder = flate2::write::GzEncoder::new(
+        File::create(&archive).unwrap(),
+        flate2::Compression::default(),
+    );
+    let mut builder = tar::Builder::new(encoder);
+    builder.append_dir_all("sample", &bundle).unwrap();
+    builder.into_inner().unwrap().finish().unwrap();
+    let digest = sha256_file(&archive).unwrap();
+    fs::write(
+        temp.path().join(format!("{asset}.sha256")),
+        format!("{digest}  {asset}\n"),
+    )
+    .unwrap();
+    let metadata = serde_json::json!({
+        "name": "sample", "version": "0.1.0", "platform": platform, "sha256": digest, "verified": true,
+    });
+    fs::write(
+        temp.path().join(format!("{asset}.json")),
+        serde_json::to_vec(&metadata).unwrap(),
+    )
+    .unwrap();
+    let archive_signature = temp.path().join(format!("{asset}.sig"));
+    let runner = FakeGh {
+        assets: temp.path().into(),
+        tag: tag.into(),
+        asset,
+        release_override: None,
+    };
+    let install = || {
+        install_with_runner(
+            format!("github:example/plugins@{tag}"),
+            ConfigurationScope::User,
+            true,
+            &GatewayOverrides::default(),
+            &runner,
+        )
+    };
+
+    if python {
+        assert!(
+            install()
+                .unwrap_err()
+                .to_string()
+                .contains("--approve-sha256")
+        );
+        fs::write(&archive_signature, sign(b"sha256:wrong")).unwrap();
+        assert!(
+            install()
+                .unwrap_err()
+                .to_string()
+                .contains("archive signature check failed")
+        );
+        assert_eq!(fs::read_to_string(&config).unwrap(), initial_config);
+        assert!(
+            !config
+                .parent()
+                .unwrap()
+                .join(MANAGED_ENVIRONMENTS_DIR)
+                .exists()
+        );
+
+        // A valid archive signature reaches provisioning. Block environment creation
+        // with a regular file so the test never starts a Python subprocess.
+        fs::write(
+            config.parent().unwrap().join(MANAGED_ENVIRONMENTS_DIR),
+            b"fixture",
+        )
+        .unwrap();
+        fs::write(
+            &archive_signature,
+            sign(format!("sha256:{digest}").as_bytes()),
+        )
+        .unwrap();
+        let error = install().unwrap_err();
+        assert_eq!(
+            error.as_plugin_lifecycle_error_context().unwrap().3,
+            Some("environment_failed")
+        );
+        assert_eq!(fs::read_to_string(&config).unwrap(), initial_config);
+    } else {
+        let mismatched = format!(
+            "{initial_config}\n[plugins.policy.overrides.\"tests.signed\"]\nartifact_sha256 = \"sha256:{}\"\n",
+            "0".repeat(64)
+        );
+        fs::write(&config, &mismatched).unwrap();
+        assert!(
+            install()
+                .unwrap_err()
+                .to_string()
+                .contains("does not match artifact_sha256")
+        );
+        assert_eq!(fs::read_to_string(&config).unwrap(), mismatched);
+
+        fs::write(&config, initial_config).unwrap();
+        install().unwrap();
+        let resolved = resolve_plugins_config_with_path(None, None).unwrap();
+        let policy = &resolved.dynamic_plugin_policy.overrides["tests.signed"];
+        assert_eq!(policy.artifact_sha256.as_deref(), Some(pin.as_str()));
+        assert_eq!(
+            policy.attestation,
+            Some(DynamicPluginAttestationMode::SignatureRequired)
+        );
+    }
 }

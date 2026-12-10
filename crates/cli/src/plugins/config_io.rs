@@ -332,6 +332,11 @@ pub(crate) fn write_plugin_config(path: &Path, config: &PluginConfig) -> Result<
 pub(crate) fn append_dynamic_plugin_reference(
     path: &Path,
     manifest_ref: &str,
+    approval: Option<(
+        &str,
+        &str,
+        nemo_relay_plugin_host::dynamic::DynamicPluginAttestationMode,
+    )>,
 ) -> Result<(), CliError> {
     let mut root = read_plugin_toml_root(path)?;
 
@@ -348,6 +353,20 @@ pub(crate) fn append_dynamic_plugin_reference(
                 path.display()
             ))
         })?;
+    if let Some((id, digest, attestation)) = approval {
+        let mut table = &mut *plugins;
+        for key in ["policy", "overrides", id] {
+            table = table
+                .entry(key)
+                .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+                .as_table_mut()
+                .ok_or_else(|| {
+                    CliError::Config(format!("plugin policy entry '{key}' must be a table"))
+                })?;
+        }
+        table.insert("artifact_sha256".into(), digest.into());
+        table.insert("attestation".into(), attestation.to_string().into());
+    }
     let dynamic = plugins
         .entry("dynamic")
         .or_insert_with(|| toml::Value::Array(Vec::new()))

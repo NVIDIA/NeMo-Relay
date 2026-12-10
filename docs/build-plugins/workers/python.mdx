@@ -313,9 +313,10 @@ for the platforms Relay supports.
 ## Install and Activate the Package
 
 Run the commands for your shell from `examples/python-grpc-worker-plugin`.
-They create a temporary Relay configuration. They add an integrity-only rule
-for the unsigned example before they install it. For shared or production
-hosts, refer to [Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact).
+They package the committed example, compute the archive digest, and use a
+temporary Relay configuration. Review the example package before you approve
+its digest. For a release, follow
+[Approve an Unsigned Artifact](/configure-plugins/discoverable-plugins#approve-an-unsigned-artifact).
 
 The commands build the SDK wheel from this checkout. A pip constraint selects
 that wheel. pip uses the configured package sources for the other dependencies.
@@ -324,12 +325,13 @@ that wheel. pip uses the configured package sources for the other dependencies.
 
 ```bash
 relay_tmp="$(mktemp -d)"
-relay_config="$relay_tmp/gateway.toml"
+export XDG_CONFIG_HOME="$relay_tmp"
+mkdir -p "$relay_tmp/nemo-relay"
+relay_config="$relay_tmp/nemo-relay/config.toml"
 : > "$relay_config"
-cat > "$relay_tmp/plugins.toml" <<'TOML'
-[plugins.policy.overrides."examples.python_grpc_worker"]
-attestation = "integrity_only"
-TOML
+archive="$relay_tmp/python-worker.tar.gz"
+git archive --format=tar.gz --prefix=python-worker/ --output="$archive" HEAD:examples/python-grpc-worker-plugin
+digest="$(nemo-relay plugins install "file:$archive" --user --print-sha256)"
 
 uv build --wheel --out-dir "$relay_tmp/wheels" ../../python/plugin
 sdk_constraint_url="$(uv run --no-project python -c '
@@ -343,8 +345,7 @@ constraint.write_text(f"nemo-relay-plugin @ {wheel.as_uri()}\n", encoding="utf-8
 print(constraint.as_uri())
 ' "$relay_tmp")"
 PIP_CONSTRAINT="$sdk_constraint_url" \
-  nemo-relay --config "$relay_config" plugins add ./relay-plugin.toml
-nemo-relay --config "$relay_config" plugins enable examples.python_grpc_worker
+  nemo-relay plugins install "file:$archive" --user --approve-sha256 "$digest"
 nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 --log-level info
 ```
 
@@ -353,12 +354,13 @@ nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 --log-level info
 ```powershell
 $relayTmp = Join-Path ([IO.Path]::GetTempPath()) ("nemo-relay-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $relayTmp | Out-Null
-$relayConfig = Join-Path $relayTmp 'gateway.toml'
+$env:XDG_CONFIG_HOME = $relayTmp
+New-Item -ItemType Directory -Path (Join-Path $relayTmp 'nemo-relay') | Out-Null
+$relayConfig = Join-Path $relayTmp 'nemo-relay/config.toml'
 New-Item -ItemType File -Path $relayConfig | Out-Null
-@'
-[plugins.policy.overrides."examples.python_grpc_worker"]
-attestation = "integrity_only"
-'@ | Set-Content -Path (Join-Path $relayTmp 'plugins.toml') -Encoding ascii
+$archive = Join-Path $relayTmp 'python-worker.tar.gz'
+git archive --format=tar.gz --prefix=python-worker/ --output="$archive" HEAD:examples/python-grpc-worker-plugin
+$digest = nemo-relay plugins install "file:$archive" --user --print-sha256
 
 $wheelDir = Join-Path $relayTmp 'wheels'
 uv build --wheel --out-dir "$wheelDir" ../../python/plugin
@@ -369,16 +371,15 @@ $constraint = Join-Path $relayTmp 'sdk-constraint.txt'
 $previousConstraint = $env:PIP_CONSTRAINT
 try {
     $env:PIP_CONSTRAINT = ([uri]$constraint).AbsoluteUri
-    nemo-relay --config "$relayConfig" plugins add ./relay-plugin.toml
+    nemo-relay plugins install "file:$archive" --user --approve-sha256 "$digest"
 } finally {
     $env:PIP_CONSTRAINT = $previousConstraint
 }
-nemo-relay --config "$relayConfig" plugins enable examples.python_grpc_worker
 nemo-relay --config "$relayConfig" --bind 127.0.0.1:4040 --log-level info
 ```
 
 If your index has the required SDK release, skip the wheel build and pip
-constraint. Run `plugins add` without setting `PIP_CONSTRAINT` for the SDK wheel.
+constraint. Run the installer without setting `PIP_CONSTRAINT` for the SDK wheel.
 
 ## Verify Behavior and Clean Up
 
@@ -424,13 +425,13 @@ managed environments directory. Expect an empty list. Then delete the temporary
 Relay directory.
 
 ```bash
-nemo-relay --config "$relay_config" plugins remove examples.python_grpc_worker
-find "$relay_tmp/.dynamic-plugin-environments" -mindepth 1 -maxdepth 1 -print
+nemo-relay plugins uninstall --user examples.python_grpc_worker
+find "$relay_tmp/nemo-relay/.dynamic-plugin-environments" -mindepth 1 -maxdepth 1 -print
 rm -rf -- "$relay_tmp"
 ```
 
 ```powershell
-nemo-relay --config "$relayConfig" plugins remove examples.python_grpc_worker
-Get-ChildItem -Force -LiteralPath (Join-Path $relayTmp '.dynamic-plugin-environments')
+nemo-relay plugins uninstall --user examples.python_grpc_worker
+Get-ChildItem -Force -LiteralPath (Join-Path $relayTmp 'nemo-relay/.dynamic-plugin-environments')
 Remove-Item -Recurse -Force -LiteralPath $relayTmp
 ```

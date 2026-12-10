@@ -11,8 +11,8 @@ use sha2::{Digest, Sha256};
 
 use super::{
     DynamicPluginAttestationMode, DynamicPluginCheckState, DynamicPluginFailure,
-    DynamicPluginFailurePhase, DynamicPluginManifest, EvaluatedDynamicPluginHostPolicy,
-    read_bounded_regular_file,
+    DynamicPluginFailurePhase, DynamicPluginManifest, DynamicPluginManifestLoad,
+    EvaluatedDynamicPluginHostPolicy, WorkerRuntime, read_bounded_regular_file,
 };
 
 /// A failed artifact trust check.
@@ -38,6 +38,19 @@ pub enum DynamicPluginTrustFailure {
         /// Observed digest.
         actual: String,
     },
+    /// The artifact does not match the digest approved by the host.
+    ArtifactApprovalMismatch {
+        /// Host-approved digest.
+        expected: String,
+        /// Observed digest.
+        actual: String,
+    },
+    /// The worker would launch a different file from the approved artifact.
+    PinnedEntrypointMismatch,
+    /// The Python entry point cannot be tied to the approved artifact.
+    PythonEntrypointMismatch(String),
+    /// An ID-specific exception has neither an artifact pin nor a signature.
+    MissingArtifactApproval,
     /// The effective policy requires a signature but none was declared.
     MissingSignature,
     /// Signature verification was requested without trusted keys.
@@ -66,7 +79,11 @@ impl DynamicPluginTrustFailure {
             | Self::MissingIntegrityDigest
             | Self::ArtifactRead { .. }
             | Self::IntegrityMismatch { .. } => "integrity_failed",
-            Self::MissingSignature
+            Self::ArtifactApprovalMismatch { .. }
+            | Self::PinnedEntrypointMismatch
+            | Self::PythonEntrypointMismatch(_)
+            | Self::MissingArtifactApproval
+            | Self::MissingSignature
             | Self::MissingTrustedKeys
             | Self::SignatureRead { .. }
             | Self::SignatureVerification { .. } => "attestation_failed",
@@ -94,10 +111,21 @@ impl DynamicPluginTrustFailure {
                 "dynamic plugin '{plugin_id}' failed integrity verification for {}: expected {expected}, got {actual}",
                 path.display()
             ),
+            Self::ArtifactApprovalMismatch { expected, actual } => format!(
+                "dynamic plugin '{plugin_id}' does not match artifact_sha256 in host policy: expected {expected}, got {actual}"
+            ),
+            Self::PinnedEntrypointMismatch => format!(
+                "dynamic plugin '{plugin_id}' must use the approved source.artifact as load.entrypoint"
+            ),
+            Self::PythonEntrypointMismatch(reason) => {
+                format!("dynamic plugin '{plugin_id}': {reason}")
+            }
+            Self::MissingArtifactApproval => format!(
+                "dynamic plugin '{plugin_id}' requires a verified signature or an approved artifact_sha256 in its ID-specific host policy"
+            ),
             Self::MissingSignature => format!(
                 "dynamic plugin '{plugin_id}' requires integrity.signature under host policy; \
-                 sign the artifact and configure trusted_public_keys, or set attestation to \
-                 'integrity_only' or 'signature_if_present' under [plugins.policy.defaults]"
+                 sign the artifact and configure trusted_public_keys, or approve its digest for this plugin ID"
             ),
             Self::MissingTrustedKeys => format!(
                 "dynamic plugin '{plugin_id}' requires signature verification, but no trusted_public_keys are configured in host policy"
@@ -168,30 +196,39 @@ pub(super) struct DynamicPluginLoadTrust {
 }
 
 impl DynamicPluginLoadTrust {
-    fn validation_report(&self, manifest_ref: &str) -> super::DynamicPluginValidationReport {
+    fn validation_report(
+        &self,
+        manifest_ref: &str,
+    ) -> (super::DynamicPluginValidationReport, Option<Vec<u8>>) {
         let plugin_id = self.manifest.plugin.id.trim();
-        let trust = evaluate_dynamic_plugin_trust(&self.manifest, manifest_ref, &self.policy);
+        let (trust, artifact) =
+            evaluate_dynamic_plugin_trust_with_artifact(&self.manifest, manifest_ref, &self.policy);
         let failure = self
             .policy
             .last_error(plugin_id)
             .or_else(|| trust.last_error(plugin_id));
-        super::DynamicPluginValidationReport {
-            plugin_id: plugin_id.to_owned(),
-            manifest_ref: manifest_ref.to_owned(),
-            kind: self.manifest.plugin.kind,
-            selected: failure.is_none(),
-            status: super::DynamicPluginValidationStatus {
-                manifest: DynamicPluginCheckState::Valid,
-                compatibility: DynamicPluginCheckState::Valid,
-                integrity: trust.integrity,
-                authenticity: trust.authenticity,
-                policy_satisfied: self.policy.check_state(),
-                environment: DynamicPluginCheckState::Unknown,
-                checked_at: None,
-                message: Some("verified before runtime load".into()),
+        let approved = self.policy.artifact_sha256.is_some()
+            || trust.authenticity == DynamicPluginCheckState::Valid;
+        (
+            super::DynamicPluginValidationReport {
+                plugin_id: plugin_id.to_owned(),
+                manifest_ref: manifest_ref.to_owned(),
+                kind: self.manifest.plugin.kind,
+                selected: failure.is_none(),
+                status: super::DynamicPluginValidationStatus {
+                    manifest: DynamicPluginCheckState::Valid,
+                    compatibility: DynamicPluginCheckState::Valid,
+                    integrity: trust.integrity,
+                    authenticity: trust.authenticity,
+                    policy_satisfied: self.policy.check_state(),
+                    environment: DynamicPluginCheckState::Unknown,
+                    checked_at: None,
+                    message: Some("verified before runtime load".into()),
+                },
+                failure,
             },
-            failure,
-        }
+            artifact.filter(|_| approved),
+        )
     }
 
     pub(super) fn manifest_for_load(
@@ -199,7 +236,17 @@ impl DynamicPluginLoadTrust {
         manifest_ref: &str,
         skipped: &mut Vec<super::DynamicPluginValidationReport>,
     ) -> crate::Result<Option<DynamicPluginManifest>> {
-        let report = self.validation_report(manifest_ref);
+        Ok(self
+            .artifact_for_load(manifest_ref, skipped)?
+            .map(|(manifest, _)| manifest))
+    }
+
+    pub(super) fn artifact_for_load(
+        &self,
+        manifest_ref: &str,
+        skipped: &mut Vec<super::DynamicPluginValidationReport>,
+    ) -> crate::Result<Option<(DynamicPluginManifest, Option<Vec<u8>>)>> {
+        let (report, artifact) = self.validation_report(manifest_ref);
         if let Some(failure) = &report.failure {
             if self.policy.startup_class == super::DynamicPluginStartupClass::Optional {
                 skipped.push(report);
@@ -209,7 +256,7 @@ impl DynamicPluginLoadTrust {
         }
         // Load the validated contract, never a replacement manifest whose digest,
         // signature, or entrypoint may have changed since configuration resolution.
-        Ok(Some(self.manifest.clone()))
+        Ok(Some((self.manifest.clone(), artifact)))
     }
 }
 
@@ -220,6 +267,15 @@ pub fn evaluate_dynamic_plugin_trust(
     policy: &EvaluatedDynamicPluginHostPolicy,
 ) -> EvaluatedDynamicPluginTrust {
     evaluate_dynamic_plugin_trust_with_artifact(manifest, manifest_ref, policy).0
+}
+
+/// Check the manifest digest and return the digest of the bytes read from disk.
+#[doc(hidden)]
+pub fn verify_dynamic_plugin_integrity(
+    manifest: &DynamicPluginManifest,
+    manifest_ref: &str,
+) -> Result<String, DynamicPluginTrustFailure> {
+    verify_integrity(manifest, manifest_ref).map(|(_, digest)| digest)
 }
 
 // Keep the exact integrity-checked bytes for native activation without changing
@@ -239,7 +295,7 @@ pub(super) fn evaluate_dynamic_plugin_trust_with_artifact(
             None,
         );
     }
-    let artifact_bytes = match verify_integrity(manifest, manifest_ref) {
+    let (artifact_bytes, digest) = match verify_integrity(manifest, manifest_ref) {
         Ok(artifact) => artifact,
         Err(failure) => {
             return (
@@ -252,7 +308,15 @@ pub(super) fn evaluate_dynamic_plugin_trust_with_artifact(
             );
         }
     };
-    let trust = match verify_authenticity(manifest, manifest_ref, &artifact_bytes, policy) {
+    let attestation = verify_artifact_approval(&digest, policy)
+        .and_then(|()| verify_authenticity(manifest, manifest_ref, &artifact_bytes, policy))
+        .and_then(|authenticity| {
+            if policy.artifact_sha256.is_some() || authenticity == DynamicPluginCheckState::Valid {
+                verify_worker_entrypoint(manifest, manifest_ref)?;
+            }
+            Ok(authenticity)
+        });
+    let trust = match attestation {
         Ok(authenticity) => EvaluatedDynamicPluginTrust {
             integrity: DynamicPluginCheckState::Valid,
             authenticity,
@@ -283,7 +347,7 @@ pub fn resolve_dynamic_plugin_artifact_path(manifest_ref: &str, reference: &str)
 fn verify_integrity(
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,
-) -> Result<Vec<u8>, DynamicPluginTrustFailure> {
+) -> Result<(Vec<u8>, String), DynamicPluginTrustFailure> {
     let artifact = manifest
         .source
         .as_ref()
@@ -312,7 +376,151 @@ fn verify_integrity(
             actual,
         });
     }
-    Ok(bytes)
+    Ok((bytes, actual))
+}
+
+fn verify_artifact_approval(
+    digest: &str,
+    policy: &EvaluatedDynamicPluginHostPolicy,
+) -> Result<(), DynamicPluginTrustFailure> {
+    if let Some(expected) = &policy.artifact_sha256
+        && expected != digest
+    {
+        return Err(DynamicPluginTrustFailure::ArtifactApprovalMismatch {
+            expected: expected.clone(),
+            actual: digest.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn verify_worker_entrypoint(
+    manifest: &DynamicPluginManifest,
+    manifest_ref: &str,
+) -> Result<(), DynamicPluginTrustFailure> {
+    validate_python_entrypoint_artifact(manifest, manifest_ref)
+        .map_err(DynamicPluginTrustFailure::PythonEntrypointMismatch)?;
+    if let DynamicPluginManifestLoad::Worker(load) = &manifest.load
+        && matches!(
+            load.runtime,
+            Some(WorkerRuntime::Rust | WorkerRuntime::Command)
+        )
+    {
+        let canonical_path = |reference: &str| {
+            resolve_dynamic_plugin_artifact_path(manifest_ref, reference).canonicalize()
+        };
+        let artifact = manifest
+            .source
+            .as_ref()
+            .and_then(|source| source.artifact.as_deref());
+        let approved = artifact.and_then(|reference| canonical_path(reference).ok());
+        let entrypoint = load
+            .entrypoint
+            .as_deref()
+            .and_then(|reference| canonical_path(reference).ok());
+        if approved.is_none() || approved != entrypoint {
+            return Err(DynamicPluginTrustFailure::PinnedEntrypointMismatch);
+        }
+    }
+    Ok(())
+}
+
+/// Check that a Python worker declares the entry-point module as its artifact.
+#[doc(hidden)]
+pub fn validate_python_entrypoint_artifact(
+    manifest: &DynamicPluginManifest,
+    manifest_ref: &str,
+) -> Result<(), String> {
+    let DynamicPluginManifestLoad::Worker(load) = &manifest.load else {
+        return Ok(());
+    };
+    if load.runtime != Some(WorkerRuntime::Python) {
+        return Ok(());
+    }
+
+    let source = manifest.source.as_ref().ok_or_else(|| {
+        "Python worker plugins must declare source.manifest_root and source.artifact".to_string()
+    })?;
+    let manifest_root = source
+        .manifest_root
+        .as_deref()
+        .map(str::trim)
+        .filter(|root| !root.is_empty())
+        .ok_or_else(|| "Python worker plugins must declare source.manifest_root".to_string())?;
+    let artifact = source
+        .artifact
+        .as_deref()
+        .map(str::trim)
+        .filter(|artifact| !artifact.is_empty())
+        .ok_or_else(|| "Python worker plugins must declare source.artifact".to_string())?;
+    let entrypoint = load
+        .entrypoint
+        .as_deref()
+        .map(str::trim)
+        .filter(|entrypoint| !entrypoint.is_empty())
+        .ok_or_else(|| "Python worker plugins must declare load.entrypoint".to_string())?;
+    let (module, callable) = entrypoint.split_once(':').ok_or_else(|| {
+        format!(
+            "Python worker load.entrypoint '{entrypoint}' must use the unambiguous module:function form"
+        )
+    })?;
+    if callable.is_empty()
+        || callable.contains(':')
+        || module.is_empty()
+        || module
+            .split('.')
+            .any(|segment| segment.is_empty() || segment.contains(['/', '\\', ':']))
+    {
+        return Err(format!(
+            "Python worker load.entrypoint '{entrypoint}' must use the unambiguous module:function form"
+        ));
+    }
+
+    let unresolved_manifest_root =
+        resolve_dynamic_plugin_artifact_path(manifest_ref, manifest_root);
+    let manifest_root = unresolved_manifest_root.canonicalize().map_err(|error| {
+        format!(
+            "could not resolve Python plugin source.manifest_root {}: {error}",
+            unresolved_manifest_root.display()
+        )
+    })?;
+    let artifact = resolve_dynamic_plugin_artifact_path(manifest_ref, artifact)
+        .canonicalize()
+        .map_err(|error| format!("could not resolve Python source.artifact: {error}"))?;
+    let module_path = module
+        .split('.')
+        .fold(manifest_root.clone(), |path, segment| path.join(segment));
+    let module_file = module_path.with_extension("py");
+    let package_file = module_path.join("__init__.py");
+    let mut candidates = [module_file, package_file]
+        .into_iter()
+        .filter(|path| path.is_file())
+        .map(|path| {
+            path.canonicalize().map_err(|error| {
+                format!(
+                    "could not resolve Python entrypoint module file {}: {error}",
+                    path.display()
+                )
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    candidates.sort();
+    candidates.dedup();
+    let [entrypoint_artifact] = candidates.as_slice() else {
+        return Err(format!(
+            "Python worker load.entrypoint '{entrypoint}' must resolve to exactly one source module under source.manifest_root; expected {} or {}",
+            module_path.with_extension("py").display(),
+            module_path.join("__init__.py").display()
+        ));
+    };
+    if entrypoint_artifact != &artifact || !entrypoint_artifact.starts_with(&manifest_root) {
+        return Err(format!(
+            "Python worker load.entrypoint '{entrypoint}' resolves to {}, but integrity-checked source.artifact resolves to {}; the executed entrypoint module must be the integrity-checked artifact",
+            entrypoint_artifact.display(),
+            artifact.display()
+        ));
+    }
+    Ok(())
 }
 
 fn verify_authenticity(
@@ -325,7 +533,12 @@ fn verify_authenticity(
         .integrity
         .as_ref()
         .and_then(|integrity| integrity.signature.as_deref());
-    verify_artifact_signature(manifest_ref, artifact_bytes, signature, policy)
+    match verify_artifact_signature(manifest_ref, artifact_bytes, signature, policy) {
+        Err(DynamicPluginTrustFailure::MissingSignature) if policy.unpinned_id_exception => {
+            Err(DynamicPluginTrustFailure::MissingArtifactApproval)
+        }
+        result => result,
+    }
 }
 
 /// Apply host attestation policy to exact artifact bytes and detached signature evidence.
@@ -345,10 +558,10 @@ pub(super) fn verify_artifact_signature(
             Err(DynamicPluginTrustFailure::MissingSignature)
         }
         (_, Some(signature)) => {
-            verify_signature(
-                manifest_ref,
+            let signature_path = resolve_dynamic_plugin_artifact_path(manifest_ref, signature);
+            verify_dynamic_plugin_detached_signature(
+                &signature_path,
                 artifact_bytes,
-                signature,
                 &policy.trusted_public_keys,
             )?;
             Ok(DynamicPluginCheckState::Valid)
@@ -356,19 +569,18 @@ pub(super) fn verify_artifact_signature(
     }
 }
 
-fn verify_signature(
-    manifest_ref: &str,
-    artifact_bytes: &[u8],
-    signature_ref: &str,
+/// Verifies a detached Ed25519 signature over the supplied message using host keys.
+pub fn verify_dynamic_plugin_detached_signature(
+    signature_path: &Path,
+    message: &[u8],
     trusted_keys: &[String],
 ) -> Result<(), DynamicPluginTrustFailure> {
     if trusted_keys.is_empty() {
         return Err(DynamicPluginTrustFailure::MissingTrustedKeys);
     }
-    let signature_path = resolve_dynamic_plugin_artifact_path(manifest_ref, signature_ref);
-    let raw_signature = read_bounded_regular_file(&signature_path, "dynamic plugin signature")
+    let raw_signature = read_bounded_regular_file(signature_path, "dynamic plugin signature")
         .map_err(|error| DynamicPluginTrustFailure::SignatureRead {
-            path: signature_path.clone(),
+            path: signature_path.to_path_buf(),
             error,
         })?;
     let signature = base64::engine::general_purpose::STANDARD
@@ -380,7 +592,7 @@ fn verify_signature(
                 .trim(),
         )
         .map_err(|error| DynamicPluginTrustFailure::SignatureRead {
-            path: signature_path.clone(),
+            path: signature_path.to_path_buf(),
             error: format!("invalid base64 signature: {error}"),
         })?;
     let mut parse_errors = Vec::new();
@@ -388,7 +600,7 @@ fn verify_signature(
         match parse_ed25519_key(key) {
             Ok(key) => {
                 if UnparsedPublicKey::new(&ED25519, key)
-                    .verify(artifact_bytes, &signature)
+                    .verify(message, &signature)
                     .is_ok()
                 {
                     return Ok(());
@@ -398,7 +610,7 @@ fn verify_signature(
         }
     }
     Err(DynamicPluginTrustFailure::SignatureVerification {
-        path: signature_path,
+        path: signature_path.to_path_buf(),
         parse_errors,
     })
 }

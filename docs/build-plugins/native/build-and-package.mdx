@@ -123,16 +123,18 @@ For shared or production packages, follow
 [Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
 and retain the default signature requirement.
 
-1. Create a temporary Relay configuration. The example artifact is unsigned.
-   This override allows only the example plugin and keeps SHA-256 verification active.
+1. From the repository root, create a temporary Relay configuration. The
+   example artifact is unsigned. Pin the digest from your local manifest.
 
    ```bash
    relay_tmp="$(mktemp -d)"
    relay_config="$relay_tmp/config.toml"
    : > "$relay_config"
-   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   pin="$(awk -F '"' '/^sha256 = "sha256:/ {print $2; exit}' examples/rust-native-plugin/relay-plugin.local.toml)"
+   cat > "$relay_tmp/plugins.toml" <<TOML
    [plugins.policy.overrides."examples.rust_native_policy"]
    attestation = "integrity_only"
+   artifact_sha256 = "$pin"
    TOML
    ```
 
