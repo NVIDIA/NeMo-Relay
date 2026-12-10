@@ -42,6 +42,7 @@ use nemo_relay_runtime::api::runtime::{
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 use pyo3::BoundObject;
 use pyo3::exceptions::PyRuntimeError;
+use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3_async_runtimes::TaskLocals;
@@ -428,44 +429,53 @@ pub(crate) fn capture_python_publication_context() -> Option<PublicationContext>
     .flatten()
 }
 
-fn running_task_locals(locals: TaskLocals) -> Option<TaskLocals> {
+fn running_task_locals(locals: TaskLocals) -> PyResult<Option<TaskLocals>> {
     let live = try_attach(|py| {
         let event_loop = locals.event_loop(py);
-        let running = event_loop
-            .call_method0("is_running")
-            .and_then(|value| value.extract::<bool>())
-            .unwrap_or(false);
-        let closed = event_loop
-            .call_method0("is_closed")
-            .and_then(|value| value.extract::<bool>())
-            .unwrap_or(true);
-        running
-            && !closed
-            && py
-                .import("nemo_relay._event_sanitizer_context")
-                .and_then(|module| module.getattr("loop_serves"))
-                .and_then(|loop_serves| loop_serves.call1((event_loop, locals.context(py))))
-                .and_then(|serves| serves.extract::<bool>())
-                .unwrap_or(false)
-    });
-    (live == Some(true)).then_some(locals)
-}
-
-fn fresh_running_task_locals(locals: TaskLocals) -> Option<TaskLocals> {
-    let locals = running_task_locals(locals)?;
-    try_attach(|py| {
-        let context = locals.context(py).call_method0("copy").ok()?;
-        Some(TaskLocals::new(locals.event_loop(py)).with_context(context))
+        PyResult::Ok(
+            event_loop
+                .call_method0(intern!(py, "is_running"))?
+                .extract::<bool>()?
+                && !event_loop
+                    .call_method0(intern!(py, "is_closed"))?
+                    .extract::<bool>()?
+                && py
+                    .import(intern!(py, "nemo_relay._event_sanitizer_context"))?
+                    .getattr(intern!(py, "loop_serves"))?
+                    .call1((event_loop, locals.context(py)))?
+                    .extract::<bool>()?,
+        )
     })
-    .flatten()
+    .transpose()?;
+    Ok((live == Some(true)).then_some(locals))
 }
 
-fn task_locals_with_running_loop(registered: Option<&TaskLocals>) -> Option<TaskLocals> {
-    publication_context::<PythonPublicationContext>()
-        .and_then(|context| context.task_locals.clone())
-        .and_then(fresh_running_task_locals)
-        .or_else(|| capture_python_task_locals().and_then(fresh_running_task_locals))
-        .or_else(|| registered.cloned().and_then(fresh_running_task_locals))
+fn fresh_running_task_locals(locals: Option<TaskLocals>) -> PyResult<Option<TaskLocals>> {
+    let Some(locals) = locals.map(running_task_locals).transpose()?.flatten() else {
+        return Ok(None);
+    };
+    try_attach(|py| {
+        let context = locals.context(py).call_method0(intern!(py, "copy"))?;
+        Ok(TaskLocals::new(locals.event_loop(py)).with_context(context))
+    })
+    .transpose()
+}
+
+fn task_locals_with_running_loop(
+    registered: Option<&TaskLocals>,
+) -> FlowResult<Option<TaskLocals>> {
+    let select = || {
+        let publication = publication_context::<PythonPublicationContext>()
+            .and_then(|context| context.task_locals.clone());
+        if let Some(locals) = fresh_running_task_locals(publication)? {
+            return Ok(Some(locals));
+        }
+        if let Some(locals) = fresh_running_task_locals(capture_python_task_locals())? {
+            return Ok(Some(locals));
+        }
+        fresh_running_task_locals(registered.cloned())
+    };
+    select().map_err(python_internal_error)
 }
 
 fn copy_publication_invocation<'py>(
@@ -517,7 +527,9 @@ fn copy_publication_invocation_with_buffer<'py>(
     let task_locals = context
         .task_locals
         .clone()
-        .and_then(running_task_locals)
+        .map(running_task_locals)
+        .transpose()?
+        .flatten()
         .or(fallback_task_locals)
         .map(|locals| {
             TaskLocals::new(locals.event_loop(py)).with_context(invocation_context.clone())
@@ -688,7 +700,7 @@ impl PythonExecutionCallback {
         async move {
             let outcome = attach(|python| {
                 let (invocation_context, task_locals) =
-                    copy_middleware_invocation(python, selected_task_locals)
+                    copy_middleware_invocation(python, selected_task_locals?)
                         .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let arguments = prepare_arguments(python)?
                     .into_pyobject(python)
@@ -1056,6 +1068,7 @@ pub fn wrap_py_tool_fn(py_fn: Py<PyAny>) -> ToolSanitizeFn {
             nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
         Box::pin(async move {
             let result = resolve_py_object_or_future(attach(|py| {
+                let task_locals = task_locals?;
                 let (invocation_context, task_locals) = match publication_context.as_ref() {
                     Some(context) => {
                         let (context, publication_task_locals) =
@@ -1125,8 +1138,9 @@ pub fn wrap_py_tool_conditional_fn(py_fn: Py<PyAny>) -> ToolConditionalFn {
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         Box::pin(async move {
             let result = resolve_py_object_or_future(attach(|py| {
-                let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
-                    .map_err(|error| FlowError::Internal(error.to_string()))?;
+                let (invocation_context, task_locals) =
+                    copy_middleware_invocation(py, task_locals?)
+                        .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let py_args =
                     json_to_py(py, &args).map_err(|e| FlowError::Internal(e.to_string()))?;
                 let callback =
@@ -1172,8 +1186,9 @@ pub fn wrap_py_tool_request_intercept_fn(py_fn: Py<PyAny>) -> ToolInterceptFn {
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         Box::pin(async move {
             let outcome = attach(|py| {
-                let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
-                    .map_err(|error| FlowError::Internal(error.to_string()))?;
+                let (invocation_context, task_locals) =
+                    copy_middleware_invocation(py, task_locals?)
+                        .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let py_args =
                     json_to_py(py, &args).map_err(|e| FlowError::Internal(e.to_string()))?;
                 let callback =
@@ -1380,7 +1395,7 @@ impl PyLlmStreamNextFn {
 /// extraction — is identical for both, so the two wrappers share this body.
 async fn call_py_tool_exec_intercept<F>(
     py_fn: Arc<Py<PyAny>>,
-    task_locals: Option<TaskLocals>,
+    task_locals: FlowResult<Option<TaskLocals>>,
     next: ToolExecutionNextFn,
     leading: F,
 ) -> FlowResult<ToolExecutionInterceptOutcome>
@@ -1388,7 +1403,7 @@ where
     F: for<'py> FnOnce(Python<'py>) -> FlowResult<Vec<Bound<'py, PyAny>>>,
 {
     let result = resolve_py_tool_execution_intercept_outcome(attach(|py| {
-        let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
+        let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals?)
             .map_err(|error| FlowError::Internal(error.to_string()))?;
         let mut call_args = leading(py)?;
         let py_next = PyToolNextFn {
@@ -1481,7 +1496,7 @@ pub fn wrap_py_llm_exec_intercept_fn(py_fn: Py<PyAny>) -> LlmExecutionFn {
             Box::pin(async move {
                 let result = resolve_py_object_or_future(attach(|py| {
                     let (invocation_context, task_locals) =
-                        copy_middleware_invocation(py, task_locals)
+                        copy_middleware_invocation(py, task_locals?)
                             .map_err(|error| FlowError::Internal(error.to_string()))?;
                     let py_req = PyLLMRequest { inner: request };
                     let py_context = PyLlmExecutionContext { inner: context };
@@ -1547,7 +1562,7 @@ pub fn wrap_py_llm_stream_exec_intercept_fn(py_fn: Py<PyAny>) -> LlmStreamExecut
             Box::pin(async move {
                 let (outcome, invocation_task_locals) = attach(|py| {
                     let (invocation_context, task_locals) =
-                        copy_middleware_invocation(py, task_locals)
+                        copy_middleware_invocation(py, task_locals?)
                             .map_err(|error| FlowError::Internal(error.to_string()))?;
                     let py_req = PyLLMRequest { inner: request };
                     let py_context = PyLlmExecutionContext { inner: context };
@@ -1606,6 +1621,7 @@ fn wrap_py_llm_sanitize_request_callback(py_fn: Py<PyAny>) -> LlmSanitizeRequest
                 nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
             Box::pin(async move {
                 let result = resolve_py_object_or_future(attach(|py| {
+                    let task_locals = task_locals?;
                     let (invocation_context, task_locals) = match publication_context.as_ref() {
                         Some(context) => {
                             let (context, publication_task_locals) =
@@ -1691,8 +1707,9 @@ pub fn wrap_py_llm_conditional_fn(py_fn: Py<PyAny>) -> LlmConditionalFn {
         let task_locals = task_locals_with_running_loop(task_locals.as_ref());
         Box::pin(async move {
             let result = resolve_py_object_or_future(attach(|py| {
-                let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
-                    .map_err(|error| FlowError::Internal(error.to_string()))?;
+                let (invocation_context, task_locals) =
+                    copy_middleware_invocation(py, task_locals?)
+                        .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let request = PyLLMRequest { inner: request };
                 let callback =
                     loop_affine_callback(py, py_fn.bind(py), task_locals.as_ref(), false)
@@ -1742,7 +1759,7 @@ pub fn wrap_py_llm_request_intercept_fn(py_fn: Py<PyAny>) -> LlmRequestIntercept
             Box::pin(async move {
                 let result = resolve_py_object_or_future(attach(|py| {
                     let (invocation_context, task_locals) =
-                        copy_middleware_invocation(py, task_locals)
+                        copy_middleware_invocation(py, task_locals?)
                             .map_err(|error| FlowError::Internal(error.to_string()))?;
                     let py_req = PyLLMRequest { inner: request };
                     let py_ann: Py<PyAny> = match annotated {
@@ -1837,8 +1854,9 @@ pub fn wrap_py_llm_stream_exec_fn(
         let task_locals = task_locals_with_running_loop(registered_task_locals.as_ref());
         Box::pin(async move {
             let (outcome, invocation_task_locals) = attach(|py| {
-                let (invocation_context, task_locals) = copy_middleware_invocation(py, task_locals)
-                    .map_err(|error| FlowError::Internal(error.to_string()))?;
+                let (invocation_context, task_locals) =
+                    copy_middleware_invocation(py, task_locals?)
+                        .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let py_req = PyLLMRequest { inner: request };
                 let callback =
                     loop_affine_callback(py, py_fn.bind(py), task_locals.as_ref(), false)
@@ -1918,6 +1936,7 @@ fn wrap_py_llm_sanitize_response_callback(py_fn: Py<PyAny>) -> LlmSanitizeRespon
             nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback();
         Box::pin(async move {
             let result = resolve_py_object_or_future(attach(|py| {
+                let task_locals = task_locals?;
                 let (invocation_context, task_locals) = match publication_context.as_ref() {
                     Some(context) => {
                         let (context, publication_task_locals) =
@@ -2170,7 +2189,7 @@ pub fn wrap_py_event_sanitize_fn(py_fn: Py<PyAny>) -> EventSanitizeFn {
                     event.as_ref(),
                     &fields,
                     publication_context.as_deref(),
-                    task_locals,
+                    task_locals?,
                     publication_buffer,
                 )
             });
@@ -2272,7 +2291,7 @@ pub fn wrap_py_event_metadata_injector_fn(py_fn: Py<PyAny>) -> EventMetadataInje
                     py_fn.as_ref(),
                     event.as_ref(),
                     publication_context.as_deref(),
-                    task_locals,
+                    task_locals?,
                     publication_buffer,
                 )
             });
