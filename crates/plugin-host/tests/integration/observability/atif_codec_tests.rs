@@ -634,6 +634,97 @@ fn atif_runtime_view_preserves_custom_call_metadata_and_result_correlation() {
     }
 }
 
+#[test]
+fn atif_recovers_custom_call_output_from_responses_continuation() {
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap();
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: json!({"input": [
+            {"type": "custom_tool_call_output", "call_id": "old-call", "output": "replayed"},
+            {"type": "custom_tool_call_output", "call_id": "direct-call", "output": "provider copy"},
+            {"type": "custom_tool_call_output", "call_id": "wrapper-call", "output": "wrapper result"}
+        ]}),
+    };
+
+    for annotated in [false, true] {
+        let exporter = crate::exporter::atif("session-1".into(), make_agent_info());
+        let subscriber = exporter.subscriber();
+        subscriber(
+            &event_builder(Uuid::now_v7(), EventType::End)
+                .name("openai.responses")
+                .scope_type(ScopeType::Llm)
+                .output(json!({"status": "completed", "output": [
+                    {"type": "custom_tool_call", "call_id": "wrapper-call", "name": "exec", "input": "text(await tools.exec_command({cmd: 'pwd'}))"},
+                    {"type": "custom_tool_call", "call_id": "direct-call", "name": "exec", "input": "text(42)"}
+                ]}))
+                .build(),
+        );
+
+        let bash_uuid = Uuid::now_v7();
+        let mut bash_start = event_builder(bash_uuid, EventType::Start)
+            .name("Bash")
+            .scope_type(ScopeType::Tool)
+            .input(json!({"command": "pwd"}));
+        bash_start.tool_call_id = Some("bash-call".into());
+        subscriber(&bash_start.build());
+        for (uuid, name, call_id, output) in [
+            (bash_uuid, "Bash", "bash-call", "/workspace"),
+            (Uuid::now_v7(), "exec", "direct-call", "hook result"),
+        ] {
+            let mut end = event_builder(uuid, EventType::End)
+                .name(name)
+                .scope_type(ScopeType::Tool)
+                .output(json!(output));
+            end.tool_call_id = Some(call_id.into());
+            subscriber(&end.build());
+        }
+
+        let continuation_uuid = Uuid::now_v7();
+        let mut start = event_builder(continuation_uuid, EventType::Start)
+            .name("openai.responses")
+            .scope_type(ScopeType::Llm)
+            .input(serde_json::to_value(&request).unwrap());
+        if annotated {
+            start = start.annotated_request(OpenAIResponsesCodec.decode(&request).unwrap());
+        }
+        subscriber(&start.build());
+        subscriber(
+            &event_builder(continuation_uuid, EventType::End)
+                .name("openai.responses")
+                .scope_type(ScopeType::Llm)
+                .output(json!({"status": "completed", "output_text": "Done"}))
+                .build(),
+        );
+
+        let trajectory = exporter.export().unwrap();
+        assert_eq!(trajectory.steps.len(), 2);
+        let execution = &trajectory.steps[0];
+        let calls = execution.tool_calls.as_ref().unwrap();
+        assert_eq!(
+            calls
+                .iter()
+                .map(|call| call.tool_call_id.as_str())
+                .collect::<Vec<_>>(),
+            ["wrapper-call", "direct-call", "bash-call"]
+        );
+        let results = &execution.observation.as_ref().unwrap().results;
+        assert_eq!(results.len(), 3);
+        for (call_id, expected) in [
+            ("wrapper-call", "wrapper result"),
+            ("direct-call", "hook result"),
+            ("bash-call", "/workspace"),
+        ] {
+            let result = results
+                .iter()
+                .find(|result| result.source_call_id.as_deref() == Some(call_id))
+                .unwrap();
+            assert_eq!(result.content, Some(json!(expected)));
+        }
+    }
+}
+
 /// A supplied empty invocation list overrides conflicting raw fallback evidence.
 #[test]
 fn atif_runtime_view_keeps_an_explicitly_empty_call_list_empty() {
