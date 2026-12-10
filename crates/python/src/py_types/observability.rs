@@ -54,7 +54,7 @@ fn metadata_promotion_prefixes(py: Python<'_>, prefixes: &Py<PyList>) -> PyResul
 // ---------------------------------------------------------------------------
 
 /// Paths to PEM certificate and private key files for one OTLP endpoint.
-#[pyclass(name = "OpenTelemetryTlsConfig")]
+#[pyclass(name = "OpenTelemetryTlsConfig", module = "nemo_relay._native")]
 pub struct PyOpenTelemetryTlsConfig {
     #[pyo3(get, set)]
     pub(crate) certificate: Option<String>,
@@ -92,7 +92,12 @@ impl PyOpenTelemetryTlsConfig {
 }
 
 /// One runtime diagnostic recorded by an exporter or subscriber.
-#[pyclass(name = "ExporterRuntimeDiagnostic", frozen, skip_from_py_object)]
+#[pyclass(
+    name = "ExporterRuntimeDiagnostic",
+    module = "nemo_relay._native",
+    frozen,
+    skip_from_py_object
+)]
 #[derive(Clone)]
 pub struct PyExporterRuntimeDiagnostic {
     inner: nemo_relay_observability::ExporterRuntimeDiagnostic,
@@ -117,7 +122,12 @@ impl PyExporterRuntimeDiagnostic {
 }
 
 /// Snapshot of runtime diagnostics from an exporter or subscriber.
-#[pyclass(name = "ExporterRuntimeDiagnostics", frozen, skip_from_py_object)]
+#[pyclass(
+    name = "ExporterRuntimeDiagnostics",
+    module = "nemo_relay._native",
+    frozen,
+    skip_from_py_object
+)]
 #[derive(Clone)]
 pub struct PyExporterRuntimeDiagnostics {
     inner: nemo_relay_observability::ExporterRuntimeDiagnostics,
@@ -158,7 +168,7 @@ impl PyExporterRuntimeDiagnostics {
 /// trajectory = exporter.export()
 /// exporter.deregister("atif")
 /// ```
-#[pyclass(name = "AtifExporter")]
+#[pyclass(name = "AtifExporter", module = "nemo_relay._native")]
 pub struct PyAtifExporter {
     inner: nemo_relay_observability::atif::AtifExporter,
 }
@@ -264,7 +274,13 @@ impl PyAtifExporter {
 // ---------------------------------------------------------------------------
 
 /// File write behavior for ``AtofExporter``.
-#[pyclass(name = "AtofExporterMode", eq, eq_int, from_py_object)]
+#[pyclass(
+    name = "AtofExporterMode",
+    module = "nemo_relay._native",
+    eq,
+    eq_int,
+    from_py_object
+)]
 #[derive(Clone, PartialEq)]
 pub enum PyAtofExporterMode {
     Append = 0,
@@ -293,7 +309,7 @@ impl From<nemo_relay_observability::atof::AtofExporterMode> for PyAtofExporterMo
 ///
 /// Configures a remote endpoint URL, transport (`http_post`, `websocket`, or
 /// `ndjson`), optional string headers, and a positive timeout in milliseconds.
-#[pyclass(name = "AtofStreamSinkConfig")]
+#[pyclass(name = "AtofStreamSinkConfig", module = "nemo_relay._native")]
 pub struct PyAtofEndpointConfig {
     #[pyo3(get, set)]
     pub(crate) url: String,
@@ -408,7 +424,7 @@ impl PyAtofEndpointConfig {
 }
 
 /// One tagged ATOF sink configuration for the manual exporter API.
-#[pyclass(name = "AtofExporterConfig")]
+#[pyclass(name = "AtofExporterConfig", module = "nemo_relay._native")]
 pub struct PyAtofExporterConfig {
     #[pyo3(get, set)]
     pub(crate) sink_type: String,
@@ -517,7 +533,7 @@ impl PyAtofExporterConfig {
 ///
 /// Register the exporter under a subscriber name, run instrumented application
 /// code, then deregister and shut down the exporter to flush output.
-#[pyclass(name = "AtofExporter")]
+#[pyclass(name = "AtofExporter", module = "nemo_relay._native")]
 pub struct PyAtofExporter {
     inner: nemo_relay_observability::atof::AtofExporter,
 }
@@ -595,7 +611,7 @@ impl PyAtofExporter {
 /// config = OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
 /// config.service_name = "demo-agent"
 /// ```
-#[pyclass(name = "OpenTelemetryConfig")]
+#[pyclass(name = "OpenTelemetryConfig", module = "nemo_relay._native")]
 pub struct PyOpenTelemetryConfig {
     #[pyo3(get, set, name = "type")]
     pub(crate) otel_type: String,
@@ -643,7 +659,7 @@ pub struct PyOpenTelemetryConfig {
 /// ```python
 /// config = OpenTelemetryFileSinkConfig("full", "/tmp/relay-traces")
 /// ```
-#[pyclass(name = "OpenTelemetryFileSinkConfig")]
+#[pyclass(name = "OpenTelemetryFileSinkConfig", module = "nemo_relay._native")]
 pub(crate) struct PyOtlpFileSink {
     #[pyo3(get, set, name = "type")]
     pub(crate) otel_type: String,
@@ -1033,7 +1049,7 @@ impl PyOpenTelemetryConfig {
 ///
 /// Construct it from an ``OpenTelemetryConfig``, register it with a subscriber
 /// name, then call ``force_flush()`` or ``shutdown()`` when appropriate.
-#[pyclass(name = "OpenTelemetrySubscriber")]
+#[pyclass(name = "OpenTelemetrySubscriber", module = "nemo_relay._native")]
 pub struct PyOpenTelemetrySubscriber {
     inner: nemo_relay_observability::otel::OpenTelemetrySubscriber,
     owned_runtime: Option<Runtime>,
@@ -1161,7 +1177,7 @@ fn validate_otel_signal_endpoint(endpoint: &str) -> PyResult<()> {
 }
 
 /// Mutable configuration for an OTLP log subscriber.
-#[pyclass(name = "OpenTelemetryLogConfig")]
+#[pyclass(name = "OpenTelemetryLogConfig", module = "nemo_relay._native")]
 pub struct PyOpenTelemetryLogConfig {
     #[pyo3(get, set)]
     pub(crate) transport: String,
@@ -1313,7 +1329,7 @@ impl PyOpenTelemetryLogConfig {
 }
 
 /// OTLP log-backed Relay event subscriber.
-#[pyclass(name = "OpenTelemetryLogSubscriber")]
+#[pyclass(name = "OpenTelemetryLogSubscriber", module = "nemo_relay._native")]
 pub struct PyOpenTelemetryLogSubscriber {
     inner: nemo_relay_observability::otel_logs::OpenTelemetryLogSubscriber,
 }
@@ -1366,7 +1382,13 @@ impl PyOpenTelemetryLogSubscriber {
 }
 
 /// Preferred aggregation temporality for OTLP metrics.
-#[pyclass(name = "MetricTemporality", eq, eq_int, from_py_object)]
+#[pyclass(
+    name = "MetricTemporality",
+    module = "nemo_relay._native",
+    eq,
+    eq_int,
+    from_py_object
+)]
 #[derive(Clone, Copy, PartialEq)]
 pub enum PyMetricTemporality {
     Cumulative = 0,
@@ -1385,7 +1407,7 @@ impl From<PyMetricTemporality> for nemo_relay_observability::otel_metrics::Metri
 }
 
 /// Mutable configuration for an OTLP metric subscriber.
-#[pyclass(name = "OpenTelemetryMetricConfig")]
+#[pyclass(name = "OpenTelemetryMetricConfig", module = "nemo_relay._native")]
 pub struct PyOpenTelemetryMetricConfig {
     #[pyo3(get, set)]
     pub(crate) transport: String,
@@ -1532,7 +1554,7 @@ impl PyOpenTelemetryMetricConfig {
 }
 
 /// OTLP metric-backed Relay event subscriber.
-#[pyclass(name = "OpenTelemetryMetricSubscriber")]
+#[pyclass(name = "OpenTelemetryMetricSubscriber", module = "nemo_relay._native")]
 pub struct PyOpenTelemetryMetricSubscriber {
     inner: nemo_relay_observability::otel_metrics::OpenTelemetryMetricSubscriber,
 }

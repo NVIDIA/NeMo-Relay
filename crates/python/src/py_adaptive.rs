@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::convert::{json_to_py, opt_py_to_json, py_to_json};
 use crate::py_types::{PyAnnotatedLLMRequest, PyScopeHandle};
 
-#[pyclass(name = "AdaptiveRuntime")]
+#[pyclass(name = "AdaptiveRuntime", module = "nemo_relay._native")]
 pub struct PyAdaptiveRuntime {
     inner: Arc<tokio::sync::Mutex<Option<PyAdaptiveRuntimeState>>>,
     sync_calls: Mutex<()>,

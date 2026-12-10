@@ -8,7 +8,11 @@ use super::{
     Python, ScopeEvent, json_to_py, opt_json_to_py,
 };
 
-#[pyclass(name = "ScopeEvent", skip_from_py_object)]
+#[pyclass(
+    name = "ScopeEvent",
+    module = "nemo_relay._native",
+    skip_from_py_object
+)]
 #[derive(Clone)]
 pub struct PyScopeEvent {
     pub inner: ScopeEvent,
@@ -128,7 +132,7 @@ impl PyScopeEvent {
     }
 }
 
-#[pyclass(name = "MarkEvent", skip_from_py_object)]
+#[pyclass(name = "MarkEvent", module = "nemo_relay._native", skip_from_py_object)]
 #[derive(Clone)]
 pub struct PyMarkEvent {
     pub inner: MarkEvent,

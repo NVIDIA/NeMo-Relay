@@ -190,7 +190,7 @@ fn python_event_loop_running(py: Python<'_>) -> PyResult<bool> {
     }
 }
 
-#[pyclass]
+#[pyclass(module = "nemo_relay._native")]
 struct SafeFutureCanceller {
     sender: Option<tokio::sync::oneshot::Sender<()>>,
 }
@@ -207,7 +207,7 @@ impl SafeFutureCanceller {
     }
 }
 
-#[pyclass(frozen)]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct SafeFutureCompleter {
     future: Py<PyAny>,
     result: Result<Py<PyAny>, Py<PyBaseException>>,

@@ -170,7 +170,7 @@ struct ScheduledTask {
     result: PyValueFuture,
 }
 
-#[pyclass]
+#[pyclass(module = "nemo_relay._native")]
 struct SchedulePythonAwaitable {
     awaitable: Option<Py<PyAny>>,
     sender: Option<tokio::sync::oneshot::Sender<PyResult<ScheduledTask>>>,
@@ -1290,7 +1290,7 @@ fn isolated_python_continuation_context(
 /// The Python intercept calls `await next(args)` to invoke the next layer
 /// in the middleware chain (or the original default function).  The wrapper
 /// is reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass]
+#[pyclass(module = "nemo_relay._native")]
 struct PyToolNextFn {
     inner: ToolExecutionNextFn,
     context: MiddlewareContinuationContext,
@@ -1318,7 +1318,7 @@ impl PyToolNextFn {
 
 /// Python-callable wrapper for the Rust `LlmExecutionNextFn`.
 /// Reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass]
+#[pyclass(module = "nemo_relay._native")]
 struct PyLlmNextFn {
     inner: LlmExecutionNextFn,
     context: MiddlewareContinuationContext,
@@ -1341,7 +1341,7 @@ impl PyLlmNextFn {
 
 /// Python-callable wrapper for the Rust `LlmStreamExecutionNextFn`.
 /// Reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass]
+#[pyclass(module = "nemo_relay._native")]
 struct PyLlmStreamNextFn {
     inner: LlmStreamExecutionNextFn,
     context: MiddlewareContinuationContext,

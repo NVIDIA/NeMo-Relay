@@ -48,6 +48,7 @@ from nemo_relay import (
     ScopeType,
     ToolAttributes,
     ToolExecutionResult,
+    _native,
     llm,
     scope,
     subscribers,
@@ -1746,3 +1747,14 @@ class TestConfigReferenceCycles:
         gc.collect()
 
         assert reference() is None
+
+
+class TestNativeClassModules:
+    def test_native_classes_name_the_native_module(self) -> None:
+        misplaced = {
+            name: value.__module__
+            for name, value in vars(_native).items()
+            if isinstance(value, type) and value.__module__ != _native.__name__
+        }
+
+        assert misplaced == {}

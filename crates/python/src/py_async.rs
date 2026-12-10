@@ -75,7 +75,7 @@ pub(crate) fn on_event_loop(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> bo
         .is_ok_and(|running| running.is(event_loop))
 }
 
-#[pyclass(frozen)]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct FutureWake {
     waiter: Py<PyAny>,
     queued: Arc<AtomicBool>,
@@ -164,7 +164,7 @@ impl Wake for EventLoopWake {
     }
 }
 
-#[pyclass]
+#[pyclass(module = "nemo_relay._native")]
 struct EventLoopFuture {
     future: Mutex<Option<PythonFuture>>,
     event_loop: Py<PyAny>,
@@ -295,7 +295,7 @@ where
         .call1((driver,))
 }
 
-#[pyclass]
+#[pyclass(module = "nemo_relay._native")]
 struct TaskComplete {
     sender: Option<tokio::sync::oneshot::Sender<PyResult<Py<PyAny>>>>,
 }

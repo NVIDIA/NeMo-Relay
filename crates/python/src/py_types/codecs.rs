@@ -29,7 +29,7 @@ use nemo_relay_types::codec::content::ContentSelection;
 use nemo_relay_types::codec::response::FinishReason;
 
 /// A resolved request codec available while an LLM request sanitizer runs.
-#[pyclass(name = "LlmSanitizeRequestCodec")]
+#[pyclass(name = "LlmSanitizeRequestCodec", module = "nemo_relay._native")]
 pub struct PyLlmSanitizeRequestCodec {
     pub(crate) inner: Arc<dyn LlmCodec>,
 }
@@ -58,7 +58,7 @@ impl PyLlmSanitizeRequestCodec {
 }
 
 /// A resolved response codec available while an LLM response sanitizer runs.
-#[pyclass(name = "LlmSanitizeResponseCodec")]
+#[pyclass(name = "LlmSanitizeResponseCodec", module = "nemo_relay._native")]
 pub struct PyLlmSanitizeResponseCodec {
     pub(crate) inner: Arc<dyn LlmResponseCodec>,
 }
@@ -99,7 +99,11 @@ impl PyLlmSanitizeResponseCodec {
 ///     system_prompt() -> str | None: Text of the first system message.
 ///     last_user_message() -> str | None: Text of the last user message.
 ///     has_tool_calls() -> bool: Whether any assistant message has tool calls.
-#[pyclass(name = "AnnotatedLLMRequest", from_py_object)]
+#[pyclass(
+    name = "AnnotatedLLMRequest",
+    module = "nemo_relay._native",
+    from_py_object
+)]
 #[derive(Clone)]
 pub struct PyAnnotatedLLMRequest {
     pub inner: AnnotatedLLMRequest,
@@ -591,7 +595,11 @@ impl PyAnnotatedLLMRequest {
 /// Helper methods:
 ///     response_text() -> str | None: Text content of the response message.
 ///     has_tool_calls() -> bool: Whether the response contains tool calls.
-#[pyclass(name = "AnnotatedLLMResponse", skip_from_py_object)]
+#[pyclass(
+    name = "AnnotatedLLMResponse",
+    module = "nemo_relay._native",
+    skip_from_py_object
+)]
 #[derive(Clone)]
 pub struct PyAnnotatedLLMResponse {
     pub inner: AnnotatedLLMResponse,
@@ -843,7 +851,7 @@ impl PyAnnotatedLLMResponse {
 /// annotated_req = codec.decode(request)
 /// annotated_resp = codec.decode_response(response)
 /// ```
-#[pyclass(name = "OpenAIChatCodec")]
+#[pyclass(name = "OpenAIChatCodec", module = "nemo_relay._native")]
 pub struct PyOpenAIChatCodec {
     pub(crate) inner_codec: Arc<dyn LlmCodec>,
     pub(crate) inner_response_codec: Arc<dyn LlmResponseCodec>,
@@ -910,7 +918,7 @@ impl PyOpenAIChatCodec {
 /// annotated_req = codec.decode(request)
 /// annotated_resp = codec.decode_response(response)
 /// ```
-#[pyclass(name = "OpenAIResponsesCodec")]
+#[pyclass(name = "OpenAIResponsesCodec", module = "nemo_relay._native")]
 pub struct PyOpenAIResponsesCodec {
     pub(crate) inner_codec: Arc<dyn LlmCodec>,
     pub(crate) inner_response_codec: Arc<dyn LlmResponseCodec>,
@@ -977,7 +985,7 @@ impl PyOpenAIResponsesCodec {
 /// annotated_req = codec.decode(request)
 /// annotated_resp = codec.decode_response(response)
 /// ```
-#[pyclass(name = "AnthropicMessagesCodec")]
+#[pyclass(name = "AnthropicMessagesCodec", module = "nemo_relay._native")]
 pub struct PyAnthropicMessagesCodec {
     pub(crate) inner_codec: Arc<dyn LlmCodec>,
     pub(crate) inner_response_codec: Arc<dyn LlmResponseCodec>,
@@ -1044,7 +1052,7 @@ impl PyAnthropicMessagesCodec {
 /// annotated_req = codec.decode(request)
 /// annotated_resp = codec.decode_response(response)
 /// ```
-#[pyclass(name = "OCIGenAIChatCodec")]
+#[pyclass(name = "OCIGenAIChatCodec", module = "nemo_relay._native")]
 pub struct PyOCIGenAIChatCodec {
     pub(crate) inner_codec: Arc<dyn LlmCodec>,
     pub(crate) inner_response_codec: Arc<dyn LlmResponseCodec>,
@@ -1111,7 +1119,7 @@ impl PyOCIGenAIChatCodec {
 /// annotated_req = codec.decode(request)
 /// annotated_resp = codec.decode_response(response)
 /// ```
-#[pyclass(name = "GeminiGenerateContentCodec")]
+#[pyclass(name = "GeminiGenerateContentCodec", module = "nemo_relay._native")]
 pub struct PyGeminiGenerateContentCodec {
     pub(crate) inner_codec: Arc<dyn LlmCodec>,
     pub(crate) inner_response_codec: Arc<dyn LlmResponseCodec>,
