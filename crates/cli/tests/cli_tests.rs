@@ -762,6 +762,46 @@ fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
     assert!(TcpStream::connect(persistent_address).is_err());
 }
 
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_rejects_an_invalid_default_endpoint_only_without_an_explicit_bind() {
+    let temp = tempfile::tempdir().unwrap();
+    let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = foreign.local_addr().unwrap();
+
+    for value in ["invalid", "0.0.0.0:4040", "127.0.0.1:0"] {
+        let stop = |arguments: &[&str]| {
+            let output = Command::new(gateway_bin())
+                .args(arguments)
+                .env_remove("NEMO_RELAY_GATEWAY_BIND")
+                .env("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND", value)
+                .env("HOME", temp.path())
+                .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                .env("TMPDIR", temp.path())
+                .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+                .output()
+                .unwrap();
+            assert!(!output.status.success(), "override={value}");
+            String::from_utf8_lossy(&output.stderr).into_owned()
+        };
+
+        let rejected = stop(&["gateway", "stop"]);
+        assert!(
+            rejected.contains("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND"),
+            "override={value}: {rejected}"
+        );
+
+        let explicit = stop(&["--bind", &address.to_string(), "gateway", "stop"]);
+        assert!(
+            explicit.contains("refusing to stop non-Relay process")
+                && explicit.contains(&address.to_string()),
+            "override={value}: {explicit}"
+        );
+    }
+
+    assert_eq!(foreign.local_addr().unwrap(), address);
+}
+
 #[test]
 fn cli_gateway_start_honors_explicit_logging_without_config() {
     let temp = tempfile::tempdir().unwrap();
