@@ -250,6 +250,43 @@ class TestSubscribers:
         )
         assert completed.returncode == 0, completed.stderr
 
+    def test_async_flush_recovers_after_bridge_thread_fails_to_start(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import threading
+
+            from nemo_relay import subscribers
+
+            start = threading.Thread.start
+
+            def refuse_start(thread):
+                raise RuntimeError("can't start new thread")
+
+            async def run():
+                threading.Thread.start = refuse_start
+                try:
+                    await subscribers.flush_async()
+                except RuntimeError as error:
+                    assert str(error) == "can't start new thread"
+                else:
+                    raise AssertionError("flush_async did not raise")
+                finally:
+                    threading.Thread.start = start
+                await subscribers.flush_async()
+
+            asyncio.run(run())
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+
     def test_cancelled_async_flush_does_not_block_process_exit(self) -> None:
         script = textwrap.dedent(
             """

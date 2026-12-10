@@ -76,22 +76,20 @@ class _FlushBridge:
         loop: asyncio.AbstractEventLoop,
         completed: asyncio.Future[None],
     ) -> None:
-        thread_to_start: threading.Thread | None = None
         with self._lock:
-            token = self._next_token
-            self._next_token += 1
-            self._pending[token] = (loop, completed)
             if self._thread is None:
-                self._thread = threading.Thread(
+                thread = threading.Thread(
                     target=self._run,
                     name="nemo-relay-flush",
                     daemon=True,
                 )
-                thread_to_start = self._thread
+                thread.start()
+                self._thread = thread
+            token = self._next_token
+            self._next_token += 1
+            self._pending[token] = (loop, completed)
             self._wake.set()
         completed.add_done_callback(lambda _future: self._discard(token))
-        if thread_to_start is not None:
-            thread_to_start.start()
 
     def _discard(self, token: int) -> None:
         with self._lock:
