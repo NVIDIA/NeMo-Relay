@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::fmt;
+use std::io::Write;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::ExitCode;
@@ -54,7 +55,7 @@ pub(crate) async fn execute(
         GatewaySubcommand::Start => super::serve_gateway(server, bootstrap_shutdown_token).await,
         GatewaySubcommand::Stop { force } => {
             let outcome = stop(stop_endpoint(server)?, force)?;
-            println!("{outcome}");
+            report(&outcome);
             Ok(ExitCode::SUCCESS)
         }
     }
@@ -126,6 +127,16 @@ impl fmt::Display for StopOutcome {
                  gateway listening at that endpoint."
             ),
         }
+    }
+}
+
+fn report(outcome: &StopOutcome) {
+    let mut stdout = std::io::stdout().lock();
+    if let Err(error) = writeln!(stdout, "{outcome}").and_then(|()| stdout.flush()) {
+        let _ = writeln!(
+            std::io::stderr(),
+            "warning: failed to write the gateway stop result to stdout: {error}"
+        );
     }
 }
 

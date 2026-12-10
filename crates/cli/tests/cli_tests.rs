@@ -695,6 +695,58 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
     }
 }
 
+#[test]
+fn cli_gateway_stop_succeeds_when_its_output_streams_are_closed() {
+    for stderr_closed in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = probe.local_addr().unwrap();
+        drop(probe);
+        let relay = |subcommand: &str| {
+            let mut command = Command::new(gateway_bin());
+            command
+                .args(["--bind", &address.to_string(), "gateway", subcommand])
+                .env("HOME", temp.path())
+                .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                .env("TMPDIR", temp.path())
+                .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+            command
+        };
+
+        let gateway = ChildGuard::new(
+            relay("start")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        wait_for_port_open(address);
+
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let mut stop = relay("stop");
+        stop.stdout(writer.try_clone().unwrap());
+        if stderr_closed {
+            stop.stderr(writer);
+        }
+        let output = stop.output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "stderr_closed={stderr_closed}: {stderr}"
+        );
+        if !stderr_closed {
+            assert!(
+                stderr.contains("failed to write the gateway stop result to stdout"),
+                "{stderr}"
+            );
+        }
+
+        let _ = gateway.wait();
+        assert!(TcpStream::connect(address).is_err());
+    }
+}
+
 #[cfg(feature = "__test-cli-port-override")]
 #[test]
 fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
