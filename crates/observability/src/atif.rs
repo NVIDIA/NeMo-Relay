@@ -1599,6 +1599,31 @@ pub(crate) fn anthropic_messages_tool_use_items(output: &Json) -> Option<Vec<&Js
     (!tool_use_items.is_empty()).then_some(tool_use_items)
 }
 
+/// ATIF requires each step tool call's `arguments` to be a JSON object.
+///
+/// Provider-aware views keep free-form input, such as an OpenAI Responses
+/// `custom_tool_call` (Codex `exec`), as exact text. Wrap that text under
+/// `input`, the provider's field name, without parsing it, so text that looks
+/// like JSON stays literal.
+fn atif_tool_calls_with_object_arguments(calls: Vec<AtifToolCall>) -> Vec<AtifToolCall> {
+    calls
+        .into_iter()
+        .map(|call| AtifToolCall {
+            arguments: atif_object_arguments(call.arguments),
+            ..call
+        })
+        .collect()
+}
+
+fn atif_object_arguments(arguments: Json) -> Json {
+    match arguments {
+        Json::Object(_) => arguments,
+        Json::String(input) => serde_json::json!({ "input": input }),
+        Json::Null => serde_json::json!({}),
+        other => serde_json::json!({ "value": other }),
+    }
+}
+
 pub(crate) fn normalize_tool_arguments(raw_arguments: Option<&Json>) -> Json {
     let Some(raw_arguments) = raw_arguments else {
         return serde_json::json!({});
@@ -2950,6 +2975,7 @@ impl StepConversionState {
         let reasoning_effort = self.pending_reasoning_efforts.remove(&event.uuid());
         let tool_calls = event_tool_calls(event);
         let tool_call_order = refresh_tool_call_lookup(&mut self.last_tool_call_map, &tool_calls);
+        let tool_calls = tool_calls.map(atif_tool_calls_with_object_arguments);
         let reasoning_content = extract_reasoning_content(output);
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
         let paired_start_model = lookups

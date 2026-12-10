@@ -619,7 +619,8 @@ fn atif_runtime_view_preserves_custom_call_metadata_and_result_correlation() {
         let calls = agent.tool_calls.as_ref().unwrap();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].tool_call_id, "call-1");
-        assert_eq!(calls[0].arguments, json!(input));
+        // ATIF requires object arguments; free-form input stays exact text under `input`.
+        assert_eq!(calls[0].arguments, json!({ "input": input }));
         assert_eq!(
             calls[0].extra.as_ref().unwrap()["provider_data"]["status"],
             "ok"
