@@ -141,6 +141,18 @@ environments = ["python_full_version >= '3.11.5'"]
 managed = true
 default-groups = ["dev", "test"]
 package = true
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "rust-toolchain.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "crates/*/Cargo.toml" },
+    { file = "crates/*/build.rs" },
+    { file = "crates/*/src/**/*.rs" },
+    { file = "crates/types/schemas/*.json" },
+    { file = "crates/worker-proto/buf.lock" },
+    { file = "crates/worker-proto/proto/**/*.proto" },
+]
 override-dependencies = [
     "opentelemetry-api>=1.45.2",
     "opentelemetry-sdk>=1.45.2",
