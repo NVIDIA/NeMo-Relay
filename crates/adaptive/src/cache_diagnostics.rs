@@ -13,6 +13,7 @@ use crate::acg::{CacheRequestFacts, CapabilityRegistry};
 use chrono::{DateTime, Utc};
 use nemo_relay_types::codec::request::AnnotatedLlmRequest;
 
+use crate::acg_diagnostics::{AcgDiagnostics, Failure, Operation};
 use crate::acg_profile::derive_acg_learning_key;
 use crate::types::cache::HotCache;
 
@@ -52,9 +53,35 @@ pub fn build_cache_request_facts(
     hot_cache: &Arc<RwLock<HotCache>>,
     tracker: &Arc<RwLock<CacheDiagnosticsTracker>>,
 ) -> Option<CacheRequestFacts> {
-    let prompt_ir = build_prompt_ir(annotated_request).ok()?;
-    let hot_cache = hot_cache.read().ok()?;
-    let mut tracker = tracker.write().ok()?;
+    build_cache_request_facts_with_diagnostics(
+        agent_id,
+        provider,
+        annotated_request,
+        hot_cache,
+        tracker,
+        &AcgDiagnostics::default(),
+    )
+}
+
+pub(crate) fn build_cache_request_facts_with_diagnostics(
+    agent_id: &str,
+    provider: &str,
+    annotated_request: &AnnotatedLlmRequest,
+    hot_cache: &Arc<RwLock<HotCache>>,
+    tracker: &Arc<RwLock<CacheDiagnosticsTracker>>,
+    diagnostics: &AcgDiagnostics,
+) -> Option<CacheRequestFacts> {
+    let prompt_ir = build_prompt_ir(annotated_request)
+        .inspect_err(|_| diagnostics.record(Operation::RequestFacts, Failure::BuildPromptIr))
+        .ok()?;
+    let hot_cache = hot_cache
+        .read()
+        .inspect_err(|_| diagnostics.record(Operation::RequestFacts, Failure::HotCachePoisoned))
+        .ok()?;
+    let mut tracker = tracker
+        .write()
+        .inspect_err(|_| diagnostics.record(Operation::RequestFacts, Failure::TrackerPoisoned))
+        .ok()?;
     let profile_key = derive_acg_learning_key(agent_id, annotated_request);
 
     Some(build_cache_request_facts_from_prompt_ir(

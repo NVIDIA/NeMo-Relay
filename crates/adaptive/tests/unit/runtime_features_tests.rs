@@ -363,6 +363,7 @@ impl AdaptiveFeature for PartiallyFailingFeature {
 #[test]
 fn build_learners_filters_unknown_entries() {
     let learners = build_learners(
+        &AcgDiagnostics::default(),
         "agent-a",
         &["latency_sensitivity".to_string(), "unknown".to_string()],
         None,
@@ -534,6 +535,7 @@ async fn telemetry_feature_registers_subscriber_and_starts_drain_task() {
     .await
     .unwrap();
     let mut feature = TelemetryFeature::new(
+        &AcgDiagnostics::default(),
         TelemetryComponentConfig {
             subscriber_name: Some("adaptive_feature_test_subscriber".into()),
             learners: vec!["latency_sensitivity".into()],
@@ -575,6 +577,7 @@ async fn telemetry_feature_requires_backend() {
         .await
         .unwrap();
     let mut feature = TelemetryFeature::new(
+        &AcgDiagnostics::default(),
         TelemetryComponentConfig::default(),
         "agent-telemetry".into(),
         Uuid::now_v7(),
@@ -711,6 +714,8 @@ async fn adaptive_runtime_register_survives_hot_cache_seed_failures() {
     let report = validate_config(&config);
     let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel();
     let mut runtime = AdaptiveRuntime {
+        diagnostic_context: Diagnostics::default(),
+        diagnostics: AcgDiagnostics::default(),
         config,
         report,
         registered_agent_id: None,
@@ -872,6 +877,7 @@ async fn adaptive_runtime_helper_methods_cover_report_wait_for_idle_and_feature_
     assert_eq!(runtime_without_backend.pending_features("agent-a").len(), 2);
     assert_eq!(
         build_learners(
+            &AcgDiagnostics::default(),
             "agent-a",
             &["tool_parallelism".to_string(), "acg".to_string()],
             config.acg.as_ref(),

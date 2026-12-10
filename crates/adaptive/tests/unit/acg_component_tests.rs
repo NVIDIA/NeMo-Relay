@@ -73,8 +73,8 @@ fn adaptive_content_changed_media_allows_only_the_real_stable_scaffold_to_be_hin
     };
     let first = request("YQ==");
     let live = request("Yg==");
-    let first_view = build_semantic_request_view(&first).unwrap();
-    let live_view = build_semantic_request_view(&live).unwrap();
+    let first_view = build_semantic_request_view(&AcgDiagnostics::default(), &first).unwrap();
+    let live_view = build_semantic_request_view(&AcgDiagnostics::default(), &live).unwrap();
     let first_ir = crate::acg::ir_builder::build_prompt_ir(&first_view.annotated_request).unwrap();
     let live_ir = crate::acg::ir_builder::build_prompt_ir(&live_view.annotated_request).unwrap();
     assert_eq!(first_ir.blocks.len(), 2);
@@ -105,8 +105,15 @@ fn adaptive_content_changed_media_allows_only_the_real_stable_scaffold_to_be_hin
         guard.acg_observation_count = 2;
     }
     let plugin = build_provider_plugin("anthropic").unwrap();
-    let translated =
-        translate_request(&live, "media-agent", "anthropic", plugin.as_ref(), &cache).unwrap();
+    let translated = translate_request(
+        &AcgDiagnostics::default(),
+        &live,
+        "media-agent",
+        "anthropic",
+        plugin.as_ref(),
+        &cache,
+    )
+    .unwrap();
     assert!(translated.content["system"][0]["cache_control"].is_object());
     assert_eq!(translated.content["messages"], live.content["messages"]);
 }
@@ -352,7 +359,8 @@ fn stability_for_request(
     request: &LlmRequest,
     mut stability: StabilityAnalysisResult,
 ) -> StabilityAnalysisResult {
-    let view = build_semantic_request_view(request).expect("fixture request should decode");
+    let view = build_semantic_request_view(&AcgDiagnostics::default(), request)
+        .expect("fixture request should decode");
     let prompt_ir = crate::acg::ir_builder::build_prompt_ir(&view.annotated_request)
         .expect("fixture request should build prompt ir");
     stability.stable_prefix_length = stability.stable_prefix_length.min(prompt_ir.blocks.len());
@@ -493,6 +501,7 @@ fn acg_component_translate_request_degrades_when_provider_semantics_do_not_match
     let plugin = build_provider_plugin("anthropic").expect("anthropic plugin should build");
 
     let translated = translate_request(
+        &AcgDiagnostics::default(),
         &request,
         "agent-1",
         "anthropic",
@@ -517,8 +526,15 @@ fn acg_component_translate_request_applies_openai_semantics_on_resolved_request_
     ));
     let plugin = build_provider_plugin("openai").expect("openai plugin should build");
 
-    let translated = translate_request(&request, "agent-1", "openai", plugin.as_ref(), &hot_cache)
-        .expect("openai request should translate through the resolved responses surface");
+    let translated = translate_request(
+        &AcgDiagnostics::default(),
+        &request,
+        "agent-1",
+        "openai",
+        plugin.as_ref(),
+        &hot_cache,
+    )
+    .expect("openai request should translate through the resolved responses surface");
 
     assert!(translated.content.get("input").is_some());
     assert_eq!(
@@ -534,6 +550,7 @@ fn acg_component_translate_request_passes_through_when_planner_finds_no_profitab
     let plugin = build_provider_plugin("anthropic").expect("anthropic plugin should build");
 
     let translated = translate_request(
+        &AcgDiagnostics::default(),
         &request,
         "agent-1",
         "anthropic",
@@ -575,7 +592,15 @@ fn acg_component_translate_request_errors_are_fail_open() {
     }));
 
     assert!(
-        translate_request(&request, "agent-1", "openai", plugin.as_ref(), &hot_cache).is_none(),
+        translate_request(
+            &AcgDiagnostics::default(),
+            &request,
+            "agent-1",
+            "openai",
+            plugin.as_ref(),
+            &hot_cache
+        )
+        .is_none(),
         "incompatible provider/request-surface rewrites should pass through",
     );
 }
@@ -599,6 +624,7 @@ fn acg_component_translate_request_applies_multiple_ordered_anthropic_breakpoint
     }));
 
     let translated = translate_request(
+        &AcgDiagnostics::default(),
         &request,
         "agent-1",
         "anthropic",
@@ -776,8 +802,8 @@ fn rewrite_request_with_hot_cache_adaptive_placement_differs_by_state() {
 #[test]
 fn acg_component_translate_request_uses_learning_key_for_profile_lookup() {
     let request = sample_layered_anthropic_request();
-    let semantic_request_view =
-        build_semantic_request_view(&request).expect("anthropic request should decode");
+    let semantic_request_view = build_semantic_request_view(&AcgDiagnostics::default(), &request)
+        .expect("anthropic request should decode");
     let learning_key = crate::acg_profile::derive_acg_learning_key(
         "agent-1",
         &semantic_request_view.annotated_request,
@@ -806,6 +832,7 @@ fn acg_component_translate_request_uses_learning_key_for_profile_lookup() {
     }));
 
     let translated = translate_request(
+        &AcgDiagnostics::default(),
         &request,
         "agent-1",
         "anthropic",
@@ -838,6 +865,7 @@ async fn acg_component_stream_execution_intercept_rewrites_streaming_requests() 
     }));
 
     let intercept = create_acg_llm_stream_execution_intercept(
+        AcgDiagnostics::default(),
         hot_cache,
         "agent-1".to_string(),
         "anthropic".to_string(),
@@ -942,9 +970,14 @@ async fn acg_component_load_persisted_state_prefers_stability_and_falls_back_to_
         .store_stability(&acg_state_key("agent-stable"), &stability)
         .await
         .unwrap();
-    load_persisted_acg_state("agent-stable", &backend, &hot_cache)
-        .await
-        .unwrap();
+    load_persisted_acg_state(
+        &AcgDiagnostics::default(),
+        "agent-stable",
+        &backend,
+        &hot_cache,
+    )
+    .await
+    .unwrap();
     {
         let guard = hot_cache.read().unwrap();
         assert_eq!(guard.acg_stability.as_ref().unwrap().total_observations, 5);
@@ -958,9 +991,14 @@ async fn acg_component_load_persisted_state_prefers_stability_and_falls_back_to_
         )
         .await
         .unwrap();
-    load_persisted_acg_state("agent-observed", &backend, &hot_cache)
-        .await
-        .unwrap();
+    load_persisted_acg_state(
+        &AcgDiagnostics::default(),
+        "agent-observed",
+        &backend,
+        &hot_cache,
+    )
+    .await
+    .unwrap();
 
     let guard = hot_cache.read().unwrap();
     assert!(guard.acg_stability.is_none());
@@ -991,16 +1029,36 @@ async fn acg_component_rehydrates_matching_profile_and_rejects_changed_scaffold(
         acg_stability: None,
         acg_observation_count: 0,
     }));
-    load_persisted_acg_state(agent_id, &backend, &hot_cache)
+    load_persisted_acg_state(&AcgDiagnostics::default(), agent_id, &backend, &hot_cache)
         .await
         .unwrap();
     let plugin = build_provider_plugin("openai").unwrap();
 
-    assert!(translate_request(&request, agent_id, "openai", plugin.as_ref(), &hot_cache).is_some());
+    assert!(
+        translate_request(
+            &AcgDiagnostics::default(),
+            &request,
+            agent_id,
+            "openai",
+            plugin.as_ref(),
+            &hot_cache
+        )
+        .is_some()
+    );
 
     let mut changed = request;
     changed.content["instructions"] = json!("A different system policy.");
-    assert!(translate_request(&changed, agent_id, "openai", plugin.as_ref(), &hot_cache).is_none());
+    assert!(
+        translate_request(
+            &AcgDiagnostics::default(),
+            &changed,
+            agent_id,
+            "openai",
+            plugin.as_ref(),
+            &hot_cache
+        )
+        .is_none()
+    );
 }
 
 #[tokio::test]
@@ -1008,9 +1066,14 @@ async fn acg_component_load_persisted_state_handles_empty_backend_and_poisoned_c
     let backend = InMemoryBackend::new();
     let hot_cache = sample_hot_cache();
 
-    load_persisted_acg_state("missing-agent", &backend, &hot_cache)
-        .await
-        .unwrap();
+    load_persisted_acg_state(
+        &AcgDiagnostics::default(),
+        "missing-agent",
+        &backend,
+        &hot_cache,
+    )
+    .await
+    .unwrap();
     assert_eq!(hot_cache.read().unwrap().acg_observation_count, 8);
 
     backend
@@ -1027,9 +1090,14 @@ async fn acg_component_load_persisted_state_handles_empty_backend_and_poisoned_c
         panic!("poison acg hot cache");
     });
 
-    let error = load_persisted_acg_state("poisoned-agent", &backend, &poisoned_cache)
-        .await
-        .unwrap_err();
+    let error = load_persisted_acg_state(
+        &AcgDiagnostics::default(),
+        "poisoned-agent",
+        &backend,
+        &poisoned_cache,
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(error, AdaptiveError::Internal(message) if message.contains("hot cache lock poisoned"))
     );
@@ -1050,18 +1118,26 @@ fn acg_component_build_provider_plugin_supports_passthrough_and_rejects_unknown(
 #[test]
 fn acg_component_build_semantic_request_view_decodes_supported_surfaces_and_rejects_unknown_shape()
 {
-    let anthropic = build_semantic_request_view(&sample_anthropic_request()).unwrap();
+    let anthropic =
+        build_semantic_request_view(&AcgDiagnostics::default(), &sample_anthropic_request())
+            .unwrap();
     assert_eq!(anthropic.request_surface, RequestSurface::AnthropicMessages);
     assert_eq!(
         anthropic.annotated_request.model.as_deref(),
         Some("claude-sonnet-4-20250514")
     );
 
-    let chat = build_semantic_request_view(&sample_openai_chat_request()).unwrap();
+    let chat =
+        build_semantic_request_view(&AcgDiagnostics::default(), &sample_openai_chat_request())
+            .unwrap();
     assert_eq!(chat.request_surface, RequestSurface::OpenAIChat);
     assert_eq!(chat.annotated_request.model.as_deref(), Some("gpt-4o"));
 
-    let responses = build_semantic_request_view(&sample_openai_responses_request()).unwrap();
+    let responses = build_semantic_request_view(
+        &AcgDiagnostics::default(),
+        &sample_openai_responses_request(),
+    )
+    .unwrap();
     assert_eq!(responses.request_surface, RequestSurface::OpenAIResponses);
     assert_eq!(
         responses.annotated_request.model.as_deref(),
@@ -1073,7 +1149,7 @@ fn acg_component_build_semantic_request_view_decodes_supported_surfaces_and_reje
         content: json!({"model": "unknown"}),
     };
     assert!(matches!(
-        build_semantic_request_view(&invalid),
+        build_semantic_request_view(&AcgDiagnostics::default(), &invalid),
         Err(AdaptiveError::Internal(message)) if message.contains("unable to resolve request surface")
     ));
 }
@@ -1353,7 +1429,7 @@ fn acg_component_resolves_anthropic_models_without_falling_back_to_old_versions(
 #[test]
 fn acg_component_build_hint_translation_and_apply_hint_translation_cover_passthrough_and_errors() {
     let request = sample_openai_chat_request();
-    let semantic_view = build_semantic_request_view(&request).unwrap();
+    let semantic_view = build_semantic_request_view(&AcgDiagnostics::default(), &request).unwrap();
     let prompt_ir =
         crate::acg::ir_builder::build_prompt_ir(&semantic_view.annotated_request).unwrap();
     let plugin = build_provider_plugin("openai").unwrap();
@@ -1400,7 +1476,7 @@ fn acg_component_build_hint_translation_and_apply_hint_translation_cover_passthr
 fn acg_component_translate_request_uses_profile_specific_stability_and_fails_open_without_any_stability()
  {
     let request = sample_openai_responses_request();
-    let semantic_view = build_semantic_request_view(&request).unwrap();
+    let semantic_view = build_semantic_request_view(&AcgDiagnostics::default(), &request).unwrap();
     let learning_key = crate::acg_profile::derive_acg_learning_key(
         "agent-profile",
         &semantic_view.annotated_request,
@@ -1420,6 +1496,7 @@ fn acg_component_translate_request_uses_profile_specific_stability_and_fails_ope
     }));
 
     let translated = translate_request(
+        &AcgDiagnostics::default(),
         &request,
         "agent-profile",
         "openai",
@@ -1439,6 +1516,7 @@ fn acg_component_translate_request_uses_profile_specific_stability_and_fails_ope
     }));
     assert!(
         translate_request(
+            &AcgDiagnostics::default(),
             &request,
             "agent-profile",
             "openai",
@@ -1468,6 +1546,7 @@ async fn acg_component_execution_intercept_rewrites_non_streaming_requests() {
     }));
 
     let intercept = create_acg_llm_execution_intercept(
+        AcgDiagnostics::default(),
         hot_cache,
         "agent-1".to_string(),
         "anthropic".to_string(),
@@ -1493,6 +1572,7 @@ fn acg_component_request_intercept_passes_original_request_and_annotation_when_t
     let annotated = sample_annotated_request("unknown-model");
     let plugin = build_provider_plugin("anthropic").unwrap();
     let intercept = create_acg_llm_request_intercept(
+        AcgDiagnostics::default(),
         sample_hot_cache(),
         "agent-1".to_string(),
         "anthropic".to_string(),
@@ -1518,9 +1598,14 @@ fn acg_component_request_intercept_passes_original_request_and_annotation_when_t
 #[tokio::test]
 async fn acg_component_register_fails_open_when_stability_backend_errors() {
     let hot_cache = sample_hot_cache();
-    let error = load_persisted_acg_state("agent-1", &FailingStabilityBackend, &hot_cache)
-        .await
-        .unwrap_err();
+    let error = load_persisted_acg_state(
+        &AcgDiagnostics::default(),
+        "agent-1",
+        &FailingStabilityBackend,
+        &hot_cache,
+    )
+    .await
+    .unwrap_err();
 
     assert!(
         matches!(error, AdaptiveError::Storage(message) if message.contains("stability failed"))
@@ -1551,7 +1636,8 @@ fn acg_component_decode_request_for_surface_reports_codec_specific_errors() {
 #[test]
 fn acg_component_build_hint_translation_succeeds_for_openai_and_anthropic() {
     let openai_request = sample_openai_chat_request();
-    let openai_view = build_semantic_request_view(&openai_request).unwrap();
+    let openai_view =
+        build_semantic_request_view(&AcgDiagnostics::default(), &openai_request).unwrap();
     let openai_prompt_ir =
         crate::acg::ir_builder::build_prompt_ir(&openai_view.annotated_request).unwrap();
     let openai_plugin = build_provider_plugin("openai").unwrap();
@@ -1592,7 +1678,8 @@ fn acg_component_build_hint_translation_succeeds_for_openai_and_anthropic() {
     );
 
     let anthropic_request = sample_layered_anthropic_request();
-    let anthropic_view = build_semantic_request_view(&anthropic_request).unwrap();
+    let anthropic_view =
+        build_semantic_request_view(&AcgDiagnostics::default(), &anthropic_request).unwrap();
     let anthropic_prompt_ir =
         crate::acg::ir_builder::build_prompt_ir(&anthropic_view.annotated_request).unwrap();
     let anthropic_plugin = build_provider_plugin("anthropic").unwrap();
@@ -1663,6 +1750,7 @@ fn acg_component_translate_request_fails_open_for_invalid_requests() {
 
     assert!(
         translate_request(
+            &AcgDiagnostics::default(),
             &invalid_request,
             "agent-invalid",
             "anthropic",
@@ -1681,6 +1769,7 @@ async fn acg_component_execution_intercept_passes_original_request_when_translat
     };
     let plugin = build_provider_plugin("anthropic").unwrap();
     let intercept = create_acg_llm_execution_intercept(
+        AcgDiagnostics::default(),
         sample_hot_cache(),
         "agent-1".to_string(),
         "anthropic".to_string(),
@@ -1709,6 +1798,7 @@ async fn acg_component_stream_execution_intercept_passes_original_request_when_t
     };
     let plugin = build_provider_plugin("anthropic").unwrap();
     let intercept = create_acg_llm_stream_execution_intercept(
+        AcgDiagnostics::default(),
         sample_hot_cache(),
         "agent-1".to_string(),
         "anthropic".to_string(),
@@ -1761,6 +1851,7 @@ fn acg_component_request_intercept_preserves_earlier_annotation_edits() {
         acg_observation_count: 6,
     }));
     let intercept = create_acg_llm_request_intercept(
+        AcgDiagnostics::default(),
         hot_cache,
         "agent-1".to_string(),
         "anthropic".to_string(),
@@ -1799,6 +1890,182 @@ fn acg_component_request_intercept_preserves_earlier_annotation_edits() {
             assert!(marker_positions(&encoded).is_empty());
         } else {
             assert!(encoded.content["system"][0]["cache_control"].is_object());
+        }
+    }
+}
+
+#[tokio::test]
+async fn operational_diagnostics_preserve_requests_and_distinguish_poison_from_warmup() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let diagnostics = AcgDiagnostics::new(Some(&context), true);
+    let cache = sample_hot_cache();
+    cache.write().unwrap().acg_stability = None;
+    let plugin = build_provider_plugin("anthropic").unwrap();
+    let request = sample_anthropic_request();
+    let codec = request_codec(RequestSurface::AnthropicMessages.provider_surface());
+    let annotated = codec.decode(&request).unwrap();
+    let scoped = create_acg_llm_request_intercept(
+        diagnostics.clone(),
+        cache.clone(),
+        "agent".into(),
+        "anthropic".into(),
+        plugin.clone(),
+    );
+    let call_scoped = || scoped("test".into(), request.clone(), Some(annotated.clone()));
+    let warmup = call_scoped().await.unwrap();
+    assert_eq!(warmup.request, request);
+    let snapshot = || {
+        context
+            .snapshot(&DiagnosticQuery::default())
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+    };
+    assert!(snapshot().events.is_empty());
+
+    std::thread::scope(|scope| {
+        assert!(
+            scope
+                .spawn(|| {
+                    let _lock = cache.write().unwrap();
+                    panic!("poison the ACG cache");
+                })
+                .join()
+                .is_err()
+        );
+    });
+    let result = call_scoped().await.unwrap();
+    assert_eq!(result.request, request);
+    assert_eq!(result.annotated_request.as_ref(), Some(&annotated));
+    let execution = create_acg_llm_execution_intercept(
+        diagnostics.clone(),
+        cache.clone(),
+        "agent".into(),
+        "anthropic".into(),
+        plugin.clone(),
+    );
+    let result = execution(
+        "test",
+        request.clone(),
+        LlmExecutionContext::default(),
+        Arc::new(|request| Box::pin(async move { Ok(request.content) })),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result, request.content);
+    let streaming = create_acg_llm_stream_execution_intercept(
+        diagnostics.clone(),
+        cache.clone(),
+        "agent".into(),
+        "anthropic".into(),
+        plugin,
+    );
+    let mut stream = streaming(
+        "test",
+        request.clone(),
+        LlmExecutionContext::default(),
+        Arc::new(|request| {
+            Box::pin(async move {
+                Ok(LlmJsonStream::new(tokio_stream::iter([
+                    Ok(request.content),
+                ])))
+            })
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(stream.next().await.unwrap().unwrap(), request.content);
+
+    assert!(
+        crate::cache_diagnostics::build_cache_request_facts_with_diagnostics(
+            "agent",
+            "anthropic",
+            &annotated,
+            &cache,
+            &Default::default(),
+            &diagnostics
+        )
+        .is_none()
+    );
+    let events = snapshot().events;
+    assert_eq!(events.len(), 4);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event.code() == "acg.rewrite_failed")
+            .count(),
+        3
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event.code() == "acg.request_facts_failed")
+            .count(),
+        1
+    );
+    for event in events {
+        assert_eq!(event.component.key, "adaptive.acg");
+        assert_eq!(event.classification.failure_class(), Some("invalid_state"));
+        assert_eq!(event.detail.unwrap().message, "Hot cache lock poisoned");
+    }
+}
+
+#[tokio::test]
+async fn operational_diagnostics_seed_failures_respect_context_and_capacity() {
+    use nemo_relay_diagnostics::{
+        DiagnosticLimits, DiagnosticQuery, Diagnostics, DiagnosticsSettings,
+    };
+
+    let make_context = |enabled, max_extensions| {
+        Diagnostics::from_settings(
+            Diagnostics::default().source().clone(),
+            DiagnosticsSettings {
+                enabled,
+                limits: DiagnosticLimits {
+                    max_extensions,
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap()
+    };
+    let selected = make_context(true, 4);
+    let other = make_context(true, 4);
+    let disabled = make_context(false, 4);
+    let full = make_context(true, 0);
+    for context in [None, Some(&disabled), Some(&full), Some(&selected)] {
+        let diagnostics = AcgDiagnostics::new(context, true);
+        let result = load_persisted_acg_state(
+            &diagnostics,
+            "agent",
+            &FailingStabilityBackend,
+            &sample_hot_cache(),
+        )
+        .await;
+        assert!(result.is_err());
+    }
+    for (context, expected) in [(&full, 0), (&other, 0), (&selected, 1)] {
+        let snapshot = context
+            .snapshot(&DiagnosticQuery::default())
+            .unwrap()
+            .to_snapshot()
+            .unwrap();
+        assert_eq!(snapshot.events.len(), expected);
+        if let Some(event) = snapshot.events.first() {
+            assert_eq!(event.code(), "acg.seed_failed");
+            assert_eq!(
+                event.classification.failure_class(),
+                Some("execution_failed")
+            );
         }
     }
 }
