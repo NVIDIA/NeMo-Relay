@@ -8761,10 +8761,11 @@ fn test_argument_free_delegation_tool_attaches_child_agent_before_return() {
             "session_id": "child-session"
         }))
         .build();
-    let mut child_mark = event_builder(child_mark_uuid, EventType::Mark)
-        .name("child.work")
+    let mut child_llm = event_builder(child_mark_uuid, EventType::End)
+        .name("worker-llm")
         .parent_uuid(child_uuid)
-        .output(json!({"step": "done"}))
+        .scope_type(ScopeType::Llm)
+        .output(json!({"content": "worker started"}))
         .build();
     let mut child_end = event_builder(child_uuid, EventType::End)
         .name("worker-agent")
@@ -8789,7 +8790,7 @@ fn test_argument_free_delegation_tool_attaches_child_agent_before_return() {
             &mut llm_end,
             &mut tool_start,
             &mut child_start,
-            &mut child_mark,
+            &mut child_llm,
             &mut child_end,
             &mut tool_end,
             &mut root_end,
@@ -8805,7 +8806,7 @@ fn test_argument_free_delegation_tool_attaches_child_agent_before_return() {
             llm_end,
             tool_start,
             child_start,
-            child_mark,
+            child_llm,
             child_end,
             tool_end,
             root_end,
@@ -8827,7 +8828,10 @@ fn test_argument_free_delegation_tool_attaches_child_agent_before_return() {
 
     let results = &agent.observation.as_ref().unwrap().results;
     assert_eq!(results.len(), 1);
-    assert_eq!(results[0].source_call_id.as_deref(), Some(synthesized.as_str()));
+    assert_eq!(
+        results[0].source_call_id.as_deref(),
+        Some(synthesized.as_str())
+    );
     assert_eq!(results[0].content, Some(json!("worker done")));
     let refs = results[0].subagent_trajectory_ref.as_ref().unwrap();
     assert_eq!(refs.len(), 1);

@@ -1889,8 +1889,7 @@ impl EventLookupMaps {
                 }
             }
             if !bookkeeping_scope_uuids.contains(&event.uuid())
-                && event.scope_category()
-                    == Some(nemo_relay_types::api::event::ScopeCategory::End)
+                && event.scope_category() == Some(nemo_relay_types::api::event::ScopeCategory::End)
                 && event.category().map(|category| category.as_str()) == Some("llm")
                 && event.data().is_some()
             {
