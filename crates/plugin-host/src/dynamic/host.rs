@@ -24,6 +24,9 @@ use crate::{
     plugin_configuration_report_for_host, run_owned_plugin_mutation,
 };
 use nemo_relay_diagnostics::Diagnostics;
+use nemo_relay_runtime::api::runtime::subscriber_dispatcher::{
+    DispatchDiagnosticsLease, attach_dispatch_diagnostics,
+};
 
 use super::native::load_native_plugins_with_trust;
 use super::trust::DynamicPluginLoadTrust;
@@ -168,6 +171,7 @@ pub struct PluginHostActivation {
     report: PluginHostReport,
     native: Option<NativePluginActivation>,
     worker: Option<WorkerPluginActivation>,
+    dispatch_diagnostics: Option<DispatchDiagnosticsLease>,
     claim: Option<PluginHostLease>,
 }
 
@@ -269,6 +273,7 @@ impl PluginHostActivation {
             "Dynamic plugin activation started"
         );
         let claim = acquire_plugin_host_lease()?;
+        let dispatch_diagnostics = attach_dispatch_diagnostics(&diagnostic_context);
 
         // Builtin registration is cached process-wide. It must complete before
         // a dynamic plugin can claim a reserved builtin kind and permanently
@@ -377,6 +382,7 @@ impl PluginHostActivation {
                 if let Some(worker) = worker {
                     std::mem::forget(worker);
                 }
+                std::mem::forget(dispatch_diagnostics);
                 std::mem::forget(claim);
                 return Err(crate::PluginError::RegistrationFailed(format!(
                     concat!(
@@ -405,6 +411,7 @@ impl PluginHostActivation {
                 },
                 native,
                 worker,
+                dispatch_diagnostics,
                 claim: Some(claim),
             },
             report,
@@ -488,6 +495,7 @@ impl PluginHostActivation {
         // process-wide host claim.
         self.native.take();
         self.worker.take();
+        self.dispatch_diagnostics.take();
         self.claim.take();
         self.active = false;
 
@@ -512,6 +520,9 @@ impl PluginHostActivation {
         }
         if let Some(worker) = self.worker.take() {
             std::mem::forget(worker);
+        }
+        if let Some(dispatch_diagnostics) = self.dispatch_diagnostics.take() {
+            std::mem::forget(dispatch_diagnostics);
         }
         if let Some(claim) = self.claim.take() {
             std::mem::forget(claim);

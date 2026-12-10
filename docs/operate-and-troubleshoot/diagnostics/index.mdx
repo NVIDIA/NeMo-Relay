@@ -446,6 +446,24 @@ regardless of its outcome.
 For catalogue changes, refer to the contributor guidance on
 [diagnostic producer contracts](/contribute/runtime-contract-docs#diagnostic-producer-contracts).
 
+### Event Dispatcher
+
+With diagnostics enabled, the `runtime.event_dispatch` component records failures
+that prevent event delivery or interrupt a Rust subscriber callback. Select the
+component key and, optionally, one of its `event_dispatch` operation codes.
+
+| Code | Operation |
+| --- | --- |
+| `event_dispatch.start_failed` | Start the subscriber dispatcher. Recorded once per selected recorder for a cached startup failure. |
+| `event_dispatch.enqueue_failed` | Queue an event for delivery. Counted per rejected event. |
+| `event_dispatch.transform_failed` | Apply a required event transform. A failure drops the event. |
+| `event_dispatch.subscriber_callback_failed` | Deliver an event to a Rust subscriber. A panic affects that callback invocation, and delivery continues to other subscribers. |
+
+Recording uses the host's selected context, or the already-selected process
+context during standalone execution. A queued event retains the context
+selected when it was submitted. Evidence describes the failing operation and
+cause without including event data or panic text.
+
 ### Plugin Producer Boundaries
 
 The shared runtime service records host configuration and component activation

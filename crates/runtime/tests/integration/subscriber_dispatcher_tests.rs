@@ -339,6 +339,10 @@ fn scope_end_sanitizer_keeps_the_ending_scope_across_await() {
 
 #[test]
 fn dispatcher_continues_after_subscriber_panic() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+    use nemo_relay_runtime::api::runtime::subscriber_dispatcher::attach_dispatch_diagnostics;
+    use std::sync::atomic::AtomicUsize;
+
     let _lock = TEST_MUTEX.lock().unwrap();
     flush_subscribers().unwrap();
     reset_global();
@@ -350,7 +354,7 @@ fn dispatcher_continues_after_subscriber_panic() {
         "panic-isolated-subscriber",
         Arc::new(move |event| {
             if event.name() == "panic-isolated" {
-                panic!("subscriber failed");
+                panic!("private panic payload");
             }
             observed_events
                 .lock()
@@ -359,13 +363,90 @@ fn dispatcher_continues_after_subscriber_panic() {
         }),
     )
     .unwrap();
+    let later_subscriber_events = Arc::new(Mutex::new(Vec::new()));
+    let observer_events = Arc::clone(&later_subscriber_events);
+    register_subscriber(
+        "zz-panic-isolation-observer",
+        Arc::new(move |event| {
+            observer_events
+                .lock()
+                .unwrap()
+                .push(event.name().to_string())
+        }),
+    )
+    .unwrap();
+
+    emit_mark("panic-isolated");
+    flush_subscribers().unwrap();
+    assert!(Diagnostics::selected_process_default().is_none());
+    let context = Diagnostics::install_process_default(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let projections = Arc::new(AtomicUsize::new(0));
+    let projection_count = Arc::clone(&projections);
+    let _projection = context
+        .subscribe_projection(move |_| {
+            projection_count.fetch_add(1, Ordering::Relaxed);
+        })
+        .unwrap();
+    let disabled = attach_dispatch_diagnostics(&Diagnostics::default()).unwrap();
+    emit_mark("panic-isolated");
+    flush_subscribers().unwrap();
+    assert!(
+        context
+            .snapshot(&DiagnosticQuery::default())
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+            .events
+            .is_empty()
+    );
+    drop(disabled);
 
     emit_mark("panic-isolated");
     emit_mark("after-panic");
     flush_subscribers().unwrap();
     deregister_subscriber("panic-isolated-subscriber").unwrap();
+    deregister_subscriber("zz-panic-isolation-observer").unwrap();
 
     assert_eq!(observed.lock().unwrap().as_slice(), ["after-panic"]);
+    assert_eq!(
+        later_subscriber_events.lock().unwrap().as_slice(),
+        [
+            "panic-isolated",
+            "panic-isolated",
+            "panic-isolated",
+            "after-panic"
+        ]
+    );
+    assert_eq!(projections.load(Ordering::Relaxed), 0);
+
+    let snapshot = context
+        .snapshot(&DiagnosticQuery {
+            code: Some("event_dispatch.subscriber_callback_failed".into()),
+            component_key: Some("runtime.event_dispatch".into()),
+            failure_class: Some("execution_failed".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].count.get(), 1);
+    assert_eq!(
+        snapshot.events[0].message(),
+        Some("Event subscriber panicked during delivery")
+    );
+    assert!(
+        !serde_json::to_string(&snapshot)
+            .unwrap()
+            .contains("private panic payload")
+    );
 }
 
 #[test]
@@ -484,4 +565,70 @@ fn dispatcher_clears_observability_fields_when_an_async_sanitizer_panics() {
     deregister_mark_sanitize_guardrail("successful-mark-sanitizer").unwrap();
     deregister_mark_sanitize_guardrail("panic-mark-sanitizer").unwrap();
     deregister_subscriber("panic-sanitizer-subscriber").unwrap();
+}
+
+#[test]
+fn queued_subscriber_failures_keep_the_original_diagnostics_selection() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+    use nemo_relay_runtime::api::runtime::subscriber_dispatcher::attach_dispatch_diagnostics;
+
+    let _lock = TEST_MUTEX.lock().unwrap();
+    flush_subscribers().unwrap();
+    reset_global();
+    setup_isolated_thread();
+    let new_context = || {
+        Diagnostics::from_settings(
+            Diagnostics::default().source().clone(),
+            DiagnosticsSettings {
+                enabled: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let first = new_context();
+    let replacement = new_context();
+    let first_lease = attach_dispatch_diagnostics(&first).unwrap();
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let release_rx = Mutex::new(release_rx);
+    register_subscriber(
+        "queued-diagnostics-fixture",
+        Arc::new(move |event| match event.name() {
+            "blocked-dispatch" => {
+                started_tx.send(()).unwrap();
+                release_rx.lock().unwrap().recv().unwrap();
+            }
+            _ => panic!("test subscriber panic"),
+        }),
+    )
+    .unwrap();
+
+    emit_mark("blocked-dispatch");
+    started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    emit_mark("queued-under-first-selection");
+    drop(first_lease);
+    let _replacement_lease = attach_dispatch_diagnostics(&replacement).unwrap();
+    emit_mark("queued-under-replacement");
+    release_tx.send(()).unwrap();
+    flush_subscribers().unwrap();
+    deregister_subscriber("queued-diagnostics-fixture").unwrap();
+
+    let read = |context: &Diagnostics| {
+        context
+            .snapshot(&DiagnosticQuery {
+                component_key: Some("runtime.event_dispatch".into()),
+                ..Default::default()
+            })
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+    };
+    assert!(read(&first).events.is_empty());
+    let current = read(&replacement);
+    assert_eq!(current.events.len(), 1);
+    assert_eq!(
+        current.events[0].code(),
+        "event_dispatch.subscriber_callback_failed"
+    );
 }

@@ -5,8 +5,9 @@ use super::native::{
     dispatch_sanitized_event_with_delivery, dispatcher_sender, enqueue_dispatch_message,
     flush_queued_subscribers, flush_subscribers, flush_subscribers_with_started_signal,
     prepare_for_fork, register_async_publication, register_pending_publication,
-    resume_after_fork_parent, sanitize_event_snapshot, set_sanitizer_runtime_failure_for_test,
-    spawn_background_publication, with_async_publication_context, with_pending_publication,
+    resume_after_fork_parent, sanitize_event_snapshot, sanitize_event_snapshot_with_diagnostics,
+    set_sanitizer_runtime_failure_for_test, spawn_background_publication,
+    with_async_publication_context, with_pending_publication,
 };
 use super::{
     EventSubscriberFn, SubscriberDelivery, publication_context, retain_current_publication,
@@ -15,15 +16,28 @@ use super::{
 use crate::api::event::{BaseEvent, Event, EventCategory, MarkEvent, ScopeCategory, ScopeEvent};
 use crate::api::registry::RegistryRecord;
 use crate::api::runtime::MiddlewareContinuationContext;
+use crate::api::runtime::event_dispatch_diagnostics::DispatchDiagnostics;
 use crate::api::runtime::scope_stack::{create_scope_stack, current_scope_stack};
 use crate::api::runtime::{EventMetadataInjectorFn, EventSanitizeFn};
 use crate::api::scope::ScopeType;
 use crate::error::FlowError;
+use nemo_relay_diagnostics::{Diagnostics, DiagnosticsSettings};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::task::{Context, Waker};
 use uuid::Uuid;
+
+fn dispatch_test_context() -> Diagnostics {
+    Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
 
 #[test]
 fn failed_delivery_receipt_reports_the_closed_completion_channel() {
@@ -53,13 +67,37 @@ fn unavailable_transform_runtime_drops_the_event_without_invoking_the_transform(
         observed.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move { event })
     });
-    set_sanitizer_runtime_failure_for_test(Some("transform runtime unavailable"));
-    let (published, nested) =
-        sanitize_event_snapshot(event, Some(transform), Vec::new(), Vec::new(), None);
+    let context = dispatch_test_context();
+    let diagnostics = DispatchDiagnostics::new(&context);
+    set_sanitizer_runtime_failure_for_test(Some("private runtime setup issue"));
+    let (published, nested) = sanitize_event_snapshot_with_diagnostics(
+        event,
+        Some(transform),
+        Vec::new(),
+        Vec::new(),
+        None,
+        Some(&diagnostics),
+    );
     set_sanitizer_runtime_failure_for_test(None);
     assert!(published.is_none());
     assert!(nested.is_empty());
     assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    let snapshot = context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), 1);
+    let event = &snapshot.events[0];
+    assert_eq!(event.code(), "event_dispatch.transform_failed");
+    assert_eq!(event.classification.failure_class(), Some("unavailable"));
+    assert!(
+        !event
+            .message()
+            .unwrap()
+            .contains("private runtime setup issue")
+    );
 }
 
 #[test]
@@ -153,6 +191,7 @@ fn flush_waits_for_active_but_not_later_publication_barriers() {
             subscribers: vec![subscriber.clone()],
             scope_stack: current_scope_stack(),
             publication_context: None,
+            diagnostics: None,
             lineage: None,
             completion: None,
         })
@@ -190,6 +229,7 @@ fn flush_waits_for_active_but_not_later_publication_barriers() {
             subscribers: vec![subscriber],
             scope_stack: current_scope_stack(),
             publication_context: None,
+            diagnostics: None,
             lineage: None,
             completion: None,
         }])
@@ -233,6 +273,7 @@ fn pending_publication_defers_flush_without_blocking_unrelated_delivery() {
         subscribers: vec![subscriber],
         scope_stack: current_scope_stack(),
         publication_context: None,
+        diagnostics: None,
         lineage: None,
         completion: None,
     });
@@ -348,6 +389,7 @@ fn flush_does_not_wait_for_later_delivery() {
             subscribers: Vec::new(),
             scope_stack: current_scope_stack(),
             publication_context: None,
+            diagnostics: None,
             lineage: None,
             completion: None,
         })
@@ -467,6 +509,7 @@ fn subscriber_delivery_receipt_does_not_capture_later_events() {
         subscribers: Vec::new(),
         scope_stack: current_scope_stack(),
         publication_context: None,
+        diagnostics: None,
         lineage: None,
         completion: None,
     });
@@ -584,6 +627,7 @@ fn nested_publication_barrier_precedes_already_queued_delivery() {
                         subscribers: vec![nested_subscriber.clone()],
                         scope_stack: nested_scope_stack.clone(),
                         publication_context: None,
+                        diagnostics: None,
                         lineage: None,
                         completion: None,
                     }));
@@ -608,6 +652,7 @@ fn nested_publication_barrier_precedes_already_queued_delivery() {
                             subscribers: vec![nested_subscriber],
                             scope_stack: nested_scope_stack,
                             publication_context: None,
+                            diagnostics: None,
                             lineage: None,
                             completion: None,
                         }])
@@ -620,6 +665,7 @@ fn nested_publication_barrier_precedes_already_queued_delivery() {
             subscribers: vec![subscriber.clone()],
             scope_stack: current_scope_stack(),
             publication_context: None,
+            diagnostics: None,
             lineage: None,
             completion: None,
         })
@@ -636,6 +682,7 @@ fn nested_publication_barrier_precedes_already_queued_delivery() {
             subscribers: vec![subscriber],
             scope_stack: current_scope_stack(),
             publication_context: None,
+            diagnostics: None,
             lineage: None,
             completion: None,
         })
@@ -704,6 +751,7 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 subscribers: vec![grandchild_subscriber.clone()],
                 scope_stack: current_scope_stack(),
                 publication_context: None,
+                diagnostics: None,
                 lineage: None,
                 completion: None,
             }));
@@ -743,6 +791,7 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 subscribers: vec![child_subscriber.clone()],
                 scope_stack: current_scope_stack(),
                 publication_context: None,
+                diagnostics: None,
                 lineage: None,
                 completion: None,
             }));
@@ -767,6 +816,7 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
             subscribers: vec![outer_subscriber],
             scope_stack: current_scope_stack(),
             publication_context: None,
+            diagnostics: None,
             lineage: None,
             completion: None,
         })
@@ -783,6 +833,7 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
             subscribers: vec![later_subscriber],
             scope_stack: current_scope_stack(),
             publication_context: None,
+            diagnostics: None,
             lineage: None,
             completion: None,
         })
@@ -817,6 +868,7 @@ fn mark_delivery(name: &str, subscriber: EventSubscriberFn) -> DispatcherMessage
         subscribers: vec![subscriber],
         scope_stack: current_scope_stack(),
         publication_context: None,
+        diagnostics: None,
         lineage: None,
         completion: None,
     }
@@ -1611,14 +1663,47 @@ fn synchronous_transform_panics_drop_only_the_current_event() {
         "name": "synchronous-transform-panic"
     }))
     .expect("valid event");
+    let context = dispatch_test_context();
+    let diagnostics = DispatchDiagnostics::new(&context);
     let transform: super::EventTransformFn =
         Box::new(|_| panic!("transform panicked before returning its future"));
 
-    let (published, nested) =
-        sanitize_event_snapshot(event, Some(transform), Vec::new(), Vec::new(), None);
+    let (published, nested) = sanitize_event_snapshot_with_diagnostics(
+        event.clone(),
+        Some(transform),
+        Vec::new(),
+        Vec::new(),
+        None,
+        Some(&diagnostics),
+    );
 
     assert!(published.is_none());
     assert!(nested.is_empty());
+    let (healthy, _) = sanitize_event_snapshot_with_diagnostics(
+        event.clone(),
+        None,
+        Vec::new(),
+        Vec::new(),
+        None,
+        Some(&diagnostics),
+    );
+    assert_eq!(healthy, Some(event));
+    let snapshot = context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), 1);
+    let event = &snapshot.events[0];
+    assert_eq!(event.code(), "event_dispatch.transform_failed");
+    assert_eq!(
+        event.classification.failure_class(),
+        Some("execution_failed")
+    );
+    assert_eq!(
+        event.message(),
+        Some("Required event transform panicked and the event was dropped")
+    );
 }
 
 #[test]

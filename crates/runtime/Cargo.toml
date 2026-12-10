@@ -17,6 +17,7 @@ workspace = true
 [dependencies]
 # First-party crates.
 nemo-relay-codecs.workspace = true
+nemo-relay-diagnostics.workspace = true
 nemo-relay-types.workspace = true
 
 # Third-party dependencies.
@@ -37,7 +38,6 @@ uuid = { workspace = true, features = ["v7", "serde"] }
 
 [dev-dependencies]
 # First-party crates.
-nemo-relay-diagnostics.workspace = true
 nemo-relay-model-pricing = { workspace = true }
 nemo-relay-resource-metrics.workspace = true
 
