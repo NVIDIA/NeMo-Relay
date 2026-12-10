@@ -12,7 +12,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1266,6 +1266,14 @@ async fn healthz(State(state): State<AppState>, headers: HeaderMap) -> Response 
         .into_response()
 }
 
+/// Set once this process has published its ready file. A later failure is not a startup failure.
+static READY_FILE_PUBLISHED: AtomicBool = AtomicBool::new(false);
+
+/// Whether this process has published its ready file to a launcher.
+pub(crate) fn ready_file_published() -> bool {
+    READY_FILE_PUBLISHED.load(Ordering::Acquire)
+}
+
 fn write_ready_file(path: &Path, bind: SocketAddr, instance_id: &str) -> Result<(), CliError> {
     let bytes = serde_json::to_vec(&serde_json::json!({
         "address": bind,
@@ -1294,7 +1302,9 @@ fn write_ready_file(path: &Path, bind: SocketAddr, instance_id: &str) -> Result<
             "failed to publish readiness file {}: {error}",
             path.display()
         ))
-    })
+    })?;
+    READY_FILE_PUBLISHED.store(true, Ordering::Release);
+    Ok(())
 }
 
 fn plugin_idle_timeout() -> Result<Option<Duration>, CliError> {
