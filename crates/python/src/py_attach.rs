@@ -6,7 +6,6 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 
-use nemo_relay_adaptive::error::AdaptiveError;
 use nemo_relay_types::error::FlowError;
 use nemo_relay_types::plugin::PluginError;
 use pyo3::exceptions::PyRuntimeError;
@@ -43,12 +42,6 @@ impl From<InterpreterShutdown> for FlowError {
 impl From<InterpreterShutdown> for PyErr {
     fn from(_: InterpreterShutdown) -> Self {
         PyRuntimeError::new_err(SHUTDOWN_MESSAGE)
-    }
-}
-
-impl From<InterpreterShutdown> for AdaptiveError {
-    fn from(_: InterpreterShutdown) -> Self {
-        Self::Internal(SHUTDOWN_MESSAGE.into())
     }
 }
 

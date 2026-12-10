@@ -291,7 +291,7 @@ fn cancel_python_task(
     Ok(())
 }
 
-pub(crate) fn cancellable_future_with_locals(
+fn cancellable_future_with_locals(
     py: Python<'_>,
     result: Py<PyAny>,
     task_locals: &TaskLocals,

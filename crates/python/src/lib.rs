@@ -37,7 +37,6 @@ mod py_diagnostics;
 #[doc(hidden)]
 pub mod py_plugin;
 mod py_runtime;
-mod py_storage;
 #[doc(hidden)]
 pub mod py_types;
 #[cfg(test)]
