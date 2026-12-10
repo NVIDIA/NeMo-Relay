@@ -441,6 +441,16 @@ fn register_fixture_tool_hooks(
             if exit_in_tool_request && name == "terminate-worker" {
                 std::process::exit(44);
             }
+            if name == "install-runtime-gate" || name == "rebind-runtime-gate" {
+                let disabled = name == "install-runtime-gate";
+                runtime.register_conditional_middleware_guardrail(
+                    "fixture_runtime_gate",
+                    BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+                    "fixture_runtime_gate_target",
+                    move |_, _| async move { Ok(disabled.then(|| "fixture runtime policy".into())) },
+                ).await?;
+                return Ok(args);
+            }
             if tool_request_error {
                 return Err(WorkerSdkError::Callback(
                     "fixture tool request error requested".into(),

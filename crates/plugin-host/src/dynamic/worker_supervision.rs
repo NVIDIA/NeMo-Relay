@@ -38,23 +38,78 @@ impl RequiredWorkerHealth {
     }
 }
 
-#[derive(Default)]
 pub(super) struct WorkerDispatch {
-    current: Mutex<Weak<WorkerProcess>>,
+    // None closes dispatch permanently. An empty Weak means startup is still in progress.
+    current: Mutex<Option<Weak<WorkerProcess>>>,
     pub(super) gates: Mutex<HashMap<WorkerGateSpec, Weak<WorkerGateRegistration>>>,
+}
+
+impl Default for WorkerDispatch {
+    fn default() -> Self {
+        Self {
+            current: Mutex::new(Some(Weak::new())),
+            gates: Mutex::default(),
+        }
+    }
 }
 
 impl WorkerDispatch {
     pub(super) fn current(&self) -> Option<Arc<WorkerProcess>> {
-        self.current.lock().ok()?.upgrade()
+        self.current.lock().ok()?.as_ref()?.upgrade()
     }
 
-    fn publish(&self, process: &Arc<WorkerProcess>) {
-        *self.current.lock().expect("worker dispatch lock") = Arc::downgrade(process);
+    pub(super) fn selected_gate(
+        &self,
+        spec: &WorkerGateSpec,
+    ) -> Option<(Arc<WorkerProcess>, bool)> {
+        let selected = self.current.lock().ok()?;
+        let worker = selected.as_ref()?.upgrade()?;
+        let gates = worker
+            .host_state
+            .conditional_middleware_guardrails
+            .lock()
+            .ok()?;
+        let restored = gates
+            .values()
+            .find(|gate| gate.registration.spec == *spec)?
+            .restored;
+        Some((worker.clone(), restored))
+    }
+
+    pub(super) fn publish_replacement(
+        &self,
+        previous: &WorkerProcess,
+        candidate: &Arc<WorkerProcess>,
+    ) -> crate::Result<()> {
+        if candidate.registrations.get() != previous.registrations.get()
+            || candidate.host_state.startup_gates.get() != previous.host_state.startup_gates.get()
+        {
+            return Err(PluginError::RegistrationFailed(
+                "replacement worker returned different registrations".into(),
+            ));
+        }
+        candidate
+            .host_state
+            .restore_gates_from(&previous.host_state)?;
+        if !candidate.is_running().unwrap_or(false) {
+            return Err(PluginError::RegistrationFailed(
+                "replacement worker exited before activation".into(),
+            ));
+        }
+        self.publish(candidate)
+    }
+
+    pub(super) fn publish(&self, process: &Arc<WorkerProcess>) -> crate::Result<()> {
+        let mut selected = self.current.lock().expect("worker dispatch lock");
+        let target = selected.as_mut().ok_or_else(|| {
+            PluginError::RegistrationFailed("worker activation is closing".into())
+        })?;
+        *target = Arc::downgrade(process);
+        Ok(())
     }
 
     pub(super) fn clear(&self) {
-        *self.current.lock().expect("worker dispatch lock") = Weak::new();
+        *self.current.lock().expect("worker dispatch lock") = None;
     }
 
     fn is_ready(&self) -> bool {
@@ -98,7 +153,7 @@ impl WorkerSupervisor {
     ) -> crate::Result<Self> {
         let (stop, stopped) = watch::channel(false);
         let (wake, wakeup) = mpsc::channel();
-        dispatch.publish(&initial);
+        dispatch.publish(&initial)?;
         let thread = thread::Builder::new()
             .name("nemo-relay-worker-supervisor".into())
             .spawn(move || supervise(initial, dispatch, source, stopped, wakeup))
@@ -177,19 +232,9 @@ fn supervise(
             plugin_id = source.spec.plugin_id.as_str();
             "Worker process exited. Relay will try to restart it"
         );
-        let cleanup = current.shutdown_checked(WorkerShutdown::Crashed);
-        if !cleanup.errors.is_empty() {
-            log::warn!(
-                target: "nemo_relay.worker",
-                event = "crashed_worker_cleanup_failed",
-                plugin_id = source.spec.plugin_id.as_str(),
-                failure_count = cleanup.errors.len();
-                "Crashed worker cleanup failed"
-            );
-        }
-        if !cleanup.safe_to_unload {
-            // Keep ownership until shutdown can retry cleanup.
-            let _ = wake.recv();
+        if !retry_cleanup(&current.plugin_kind, &stop, &wake, || {
+            current.shutdown_checked(WorkerShutdown::Crashed)
+        }) {
             break;
         }
         if ready_since.elapsed() >= STABLE_WORKER_TIME {
@@ -197,7 +242,6 @@ fn supervise(
         }
         match retry_replacement(&source, &dispatch, &stop, &wake, &current, &mut delay) {
             Ok(Some(replacement)) => {
-                dispatch.publish(&replacement);
                 current
                     .host_state
                     .cleanup_conditional_middleware_guardrails();
@@ -226,6 +270,35 @@ fn supervise(
         _ => WorkerShutdown::Graceful,
     };
     SupervisorExit::shutdown(current, mode)
+}
+
+pub(super) fn retry_cleanup(
+    plugin_id: &str,
+    stop: &watch::Receiver<bool>,
+    wake: &mpsc::Receiver<()>,
+    mut cleanup: impl FnMut() -> DynamicPluginTeardownOutcome,
+) -> bool {
+    let mut delay = INITIAL_RESTART_DELAY;
+    while !*stop.borrow() {
+        let cleanup = cleanup();
+        if !cleanup.errors.is_empty() {
+            log::warn!(
+                target: "nemo_relay.worker",
+                event = "worker_recovery_cleanup_failed",
+                plugin_id = plugin_id,
+                failure_count = cleanup.errors.len();
+                "Worker cleanup during recovery reported errors"
+            );
+        }
+        if cleanup.safe_to_unload {
+            return true;
+        }
+        if wake.recv_timeout(delay) == Err(mpsc::RecvTimeoutError::Disconnected) {
+            break;
+        }
+        delay = (delay * 2).min(MAX_RESTART_DELAY);
+    }
+    false
 }
 
 fn wait_for_exit(
@@ -271,16 +344,18 @@ fn retry_replacement(
         }
         *delay = (*delay * 2).min(MAX_RESTART_DELAY);
         match restart(source, dispatch, stop, previous) {
-            Ok(replacement) if !*stop.borrow() => return Ok(Some(replacement)),
-            Ok(replacement) => {
-                let exit = SupervisorExit::shutdown(replacement, WorkerShutdown::Unpublished);
-                return if exit.outcome.errors.is_empty() {
-                    Ok(None)
-                } else {
-                    Err(exit)
-                };
+            Ok(replacement) => return Ok(Some(replacement)),
+            Err(RestartError::Cleanup(exit)) => {
+                let candidate = exit
+                    .pending_cleanup
+                    .as_ref()
+                    .expect("unsafe cleanup retains worker");
+                if !retry_cleanup(&candidate.plugin_kind, stop, wake, || {
+                    candidate.shutdown_checked(WorkerShutdown::Unpublished)
+                }) {
+                    return Err(exit);
+                }
             }
-            Err(RestartError::Cleanup(exit)) => return Err(exit),
             Err(RestartError::Retry(error)) if !*stop.borrow() => {
                 log::warn!(
                     target: "nemo_relay.worker",
@@ -326,25 +401,12 @@ fn restart(
             Some(stop),
             replacement.prepare_registrations(),
         )??;
-        let read_gates = |worker: &WorkerProcess| {
-            worker
-                .host_state
-                .gate_specs()
-                .map_err(|error| PluginError::RegistrationFailed(error.to_string()))
-        };
-        if replacement.registrations.get() != previous.registrations.get()
-            || read_gates(&replacement)? != read_gates(previous)?
-        {
+        if *stop.borrow() {
             return Err(PluginError::RegistrationFailed(
-                "replacement worker returned different registrations".into(),
+                "worker activation is closing".into(),
             ));
         }
-        if !replacement.is_running().unwrap_or(false) {
-            return Err(PluginError::RegistrationFailed(
-                "replacement worker exited before activation".into(),
-            ));
-        }
-        Ok(())
+        dispatch.publish_replacement(previous, &replacement)
     })();
     if let Err(error) = result {
         let exit = SupervisorExit::shutdown(replacement, WorkerShutdown::Unpublished);

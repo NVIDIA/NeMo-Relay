@@ -573,6 +573,33 @@ async fn rust_worker_conditional_middleware_callback_controls_target_and_cleans_
 }
 
 #[tokio::test]
+async fn eager_worker_gates_apply_before_component_registration() {
+    use nemo_relay_runtime::api::registry::{
+        RuntimeRegistrationKind, runtime_registration_is_enabled,
+    };
+
+    let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    let fixture = build_fixture_worker();
+    let (_dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let target = || {
+        runtime_registration_is_enabled(
+            RuntimeRegistrationKind::Subscriber,
+            "fixture_worker_gate_target",
+        )
+    };
+    let activation = load_worker_plugins([WorkerPluginLoadSpec {
+        plugin_id: "fixture_worker".into(),
+        manifest_ref: manifest_ref.to_string_lossy().into_owned(),
+        environment_ref: None,
+        config: Map::new(),
+    }])
+    .unwrap();
+    assert!(!target());
+    activation.clear();
+    assert!(target());
+}
+
+#[tokio::test]
 async fn rust_worker_event_metadata_injector_error_preserves_event_delivery() {
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
     let fixture = build_fixture_worker();
@@ -676,6 +703,66 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
 }
 
 #[tokio::test]
+async fn worker_relaunch_rechecks_the_verified_snapshot_before_spawning() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    let fixture = build_fixture_worker();
+    let (dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let entered = dir.path().join("entered.json");
+    std::fs::write(dir.path().join("release"), "").unwrap();
+    let verified = Arc::new(AtomicBool::new(true));
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let verifier: crate::WorkerSnapshotVerifier = Arc::new({
+        let verified = verified.clone();
+        let attempts = attempts.clone();
+        move || {
+            let valid = verified.load(Ordering::Acquire);
+            attempts.fetch_add(1, Ordering::Release);
+            if valid {
+                Ok(())
+            } else {
+                Err(crate::PluginError::InvalidConfig(
+                    "test snapshot changed".into(),
+                ))
+            }
+        }
+    });
+    let (mut activation, _) =
+        crate::PluginHostActivation::initialize_with_worker_snapshot_verifiers(
+            PluginConfig::default(),
+            [VerifiedDynamicPluginSpec {
+                plugin_id: "fixture_worker".into(),
+                kind: DynamicPluginKind::Worker,
+                manifest_ref: manifest_ref.to_string_lossy().into_owned(),
+                environment_ref: None,
+                config: Map::from_iter([
+                    ("exit_in_tool_request".into(), json!(true)),
+                    ("register_gate_directory".into(), json!(dir.path())),
+                ]),
+            }],
+            std::collections::HashMap::from([("fixture_worker".into(), verifier)]),
+        )
+        .await
+        .unwrap();
+    let health = activation.required_worker_health(|_| true);
+    let initial = attempts.load(Ordering::Acquire);
+    std::fs::remove_file(&entered).unwrap();
+    verified.store(false, Ordering::Release);
+    tool_request_intercepts("terminate-worker", json!({}))
+        .await
+        .unwrap_err();
+
+    wait_for_worker_recovery(|| attempts.load(Ordering::Acquire) > initial).await;
+    assert!(!entered.exists());
+    assert!(!health.is_ready());
+    verified.store(true, Ordering::Release);
+    wait_for_worker_recovery(|| health.is_ready()).await;
+    assert!(entered.is_file());
+    activation.close().unwrap();
+}
+
+#[tokio::test]
 async fn python_worker_recovers_after_exit_and_keeps_policy() {
     let Some(environment_ref) = std::env::var_os("NEMO_RELAY_PYTHON_PLUGIN_TEST_ENVIRONMENT")
     else {
@@ -776,7 +863,7 @@ async def main():
 }
 
 async fn wait_for_worker_recovery(mut ready: impl FnMut() -> bool) {
-    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while !ready() {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }

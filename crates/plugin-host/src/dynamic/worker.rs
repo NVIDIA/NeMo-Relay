@@ -5,14 +5,14 @@
 
 #[cfg(test)]
 use crate::HostPluginRegistrationContext;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -245,26 +245,35 @@ pub fn load_worker_plugins_with_diagnostics<I>(
 where
     I: IntoIterator<Item = WorkerPluginLoadSpec>,
 {
-    load_worker_plugins_inner(specs, false, &HashMap::new(), &mut Vec::new(), diagnostics)
+    load_worker_plugins_inner(
+        specs,
+        false,
+        &HashMap::new(),
+        &HashMap::new(),
+        &mut Vec::new(),
+        diagnostics,
+    )
 }
 
 /// Prepare workers without calling Register until their host component activates.
 pub(super) fn prepare_worker_plugins_with_trust<I>(
     specs: I,
     trust: &HashMap<String, DynamicPluginLoadTrust>,
+    verifiers: &HashMap<String, crate::WorkerSnapshotVerifier>,
     skipped: &mut Vec<super::DynamicPluginValidationReport>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
 ) -> crate::Result<WorkerPluginActivation>
 where
     I: IntoIterator<Item = WorkerPluginLoadSpec>,
 {
-    load_worker_plugins_inner(specs, true, trust, skipped, diagnostics)
+    load_worker_plugins_inner(specs, true, trust, verifiers, skipped, diagnostics)
 }
 
 fn load_worker_plugins_inner<I>(
     specs: I,
     defer_registration: bool,
     trust: &HashMap<String, DynamicPluginLoadTrust>,
+    verifiers: &HashMap<String, crate::WorkerSnapshotVerifier>,
     skipped: &mut Vec<super::DynamicPluginValidationReport>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
 ) -> crate::Result<WorkerPluginActivation>
@@ -289,6 +298,7 @@ where
             defer_registration,
             manifest,
             load_trust.cloned(),
+            verifiers.get(&spec.plugin_id).cloned(),
             diagnostics,
         )?;
         let plugin_kind = instance.plugin_kind.clone();
@@ -395,6 +405,7 @@ impl Plugin for WorkerPluginAdapter {
 struct WorkerSource {
     spec: WorkerPluginLoadSpec,
     trust: Option<DynamicPluginLoadTrust>,
+    snapshot_verifier: Option<crate::WorkerSnapshotVerifier>,
     manifest: DynamicPluginManifest,
     diagnostics: nemo_relay_diagnostics::Diagnostics,
 }
@@ -498,6 +509,7 @@ impl WorkerPluginInstance {
             true,
             Some(source.manifest.clone()),
             source.trust.clone(),
+            source.snapshot_verifier.clone(),
             &source.diagnostics,
         )
     }
@@ -648,7 +660,7 @@ impl WorkerProcess {
             );
         }
         if matches!(shutdown_mode, WorkerShutdown::Crashed) {
-            self.host_state.gates_active.store(false, Ordering::Release);
+            self.host_state.freeze_gates();
         } else {
             self.host_state.cleanup_conditional_middleware_guardrails();
         }
@@ -882,6 +894,7 @@ fn load_one_worker_plugin(
     defer_registration: bool,
     verified_manifest: Option<DynamicPluginManifest>,
     trust: Option<DynamicPluginLoadTrust>,
+    snapshot_verifier: Option<crate::WorkerSnapshotVerifier>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
 ) -> crate::Result<Arc<WorkerPluginInstance>> {
     let (manifest, manifest_ref) = match verified_manifest {
@@ -907,21 +920,24 @@ fn load_one_worker_plugin(
         },
         manifest,
         trust,
+        snapshot_verifier,
         diagnostics: diagnostics.clone(),
     };
     let dispatch = Arc::new(WorkerDispatch::default());
     let initial = launch_worker_process(&source, &dispatch, None)?;
-    if !defer_registration && !diagnostics_have_errors(&initial.validation_diagnostics) {
-        block_on_handle(&initial.runtime.handle(), initial.prepare_registrations())?;
-    }
-    Ok(Arc::new(WorkerPluginInstance {
+    let instance = Arc::new(WorkerPluginInstance {
         source: Some(source),
         component_workers: Mutex::new(Vec::new()),
         initial,
         dispatch,
         supervisor: Mutex::new(None),
         closing: AtomicBool::new(false),
-    }))
+    });
+    if !defer_registration && !diagnostics_have_errors(&instance.validation_diagnostics) {
+        block_on_handle(&instance.runtime.handle(), instance.prepare_registrations())?;
+        instance.start_supervision()?;
+    }
+    Ok(instance)
 }
 
 fn launch_worker_process(
@@ -929,6 +945,9 @@ fn launch_worker_process(
     dispatch: &Arc<WorkerDispatch>,
     stop: Option<&watch::Receiver<bool>>,
 ) -> crate::Result<Arc<WorkerProcess>> {
+    if let Some(verify_snapshot) = &source.snapshot_verifier {
+        verify_snapshot()?;
+    }
     let WorkerSource {
         spec,
         manifest,
@@ -1848,8 +1867,8 @@ impl WorkerProcess {
         }) {
             validate_llm_execution_context_compatibility(&self.relay_compat, &self.plugin_kind)?;
         }
-        let initial_gates = register.conditional_middleware_guardrails;
-        for gate in initial_gates {
+        let mut initial_gates = HashSet::new();
+        for gate in register.conditional_middleware_guardrails {
             let kinds = gate
                 .kinds
                 .into_iter()
@@ -1868,22 +1887,22 @@ impl WorkerProcess {
                         })
                 })
                 .collect::<crate::Result<BTreeSet<_>>>()?;
-            if let Err(error) = self
-                .host_state
-                .register_owned_conditional_middleware_guardrail(
-                    gate.name,
-                    kinds,
-                    gate.registration_name,
-                    gate.reason,
-                    gate.callback,
-                )
-            {
+            let spec = WorkerGateSpec {
+                name: gate.name,
+                kinds,
+                registration_name: gate.registration_name,
+                reason: gate.reason,
+                callback: gate.callback,
+            };
+            if let Err(error) = self.host_state.register_owned_gate(spec.clone()) {
                 self.host_state.cleanup_conditional_middleware_guardrails();
                 return Err(PluginError::RegistrationFailed(format!(
                     "worker initial conditional middleware guardrail failed: {error}"
                 )));
             }
+            initial_gates.insert(spec);
         }
+        self.host_state.startup_gates.get_or_init(|| initial_gates);
 
         log::info!(
             target: "nemo_relay.worker",
@@ -3609,7 +3628,15 @@ struct WorkerHostRuntimeState {
     codecs: Mutex<HashMap<String, WorkerCodecCapability>>,
     gates_active: AtomicBool,
     dispatch: std::sync::Weak<WorkerDispatch>,
-    conditional_middleware_guardrails: Mutex<HashMap<String, Arc<WorkerGateRegistration>>>,
+    startup_gates: OnceLock<HashSet<WorkerGateSpec>>,
+    conditional_middleware_guardrails: Mutex<HashMap<String, OwnedWorkerGate>>,
+}
+
+#[derive(Clone)]
+struct OwnedWorkerGate {
+    registration: Arc<WorkerGateRegistration>,
+    // The new worker can claim this registration by registering the same gate.
+    restored: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -3793,6 +3820,7 @@ impl WorkerHostRuntimeState {
             codecs: Mutex::new(HashMap::new()),
             gates_active: AtomicBool::new(true),
             dispatch: std::sync::Weak::new(),
+            startup_gates: OnceLock::new(),
             conditional_middleware_guardrails: Mutex::new(HashMap::new()),
         }
     }
@@ -3815,11 +3843,50 @@ impl WorkerHostRuntimeState {
         drop(owned);
     }
 
-    fn gate_specs(&self) -> FlowResult<std::collections::HashSet<WorkerGateSpec>> {
-        self.conditional_middleware_guardrails
+    fn restore_gates_from(&self, previous: &Self) -> crate::Result<()> {
+        let gate_error =
+            |_| PluginError::RegistrationFailed("worker gate ownership lock poisoned".into());
+        let previous = previous
+            .conditional_middleware_guardrails
             .lock()
-            .map(|owned| owned.values().map(|gate| gate.spec.clone()).collect())
-            .map_err(|_| FlowError::Internal("worker gate ownership lock poisoned".into()))
+            .map_err(gate_error)?;
+        let mut current = self
+            .conditional_middleware_guardrails
+            .lock()
+            .map_err(gate_error)?;
+        for (handle, old) in previous.iter() {
+            let spec = &old.registration.spec;
+            match current
+                .values()
+                .find(|gate| gate.registration.spec.name == spec.name)
+            {
+                Some(gate) if gate.registration.spec != *spec => {
+                    return Err(PluginError::RegistrationFailed(format!(
+                        "replacement worker changed the runtime gate '{}'",
+                        spec.name
+                    )));
+                }
+                Some(_) => {}
+                None => {
+                    current.insert(
+                        handle.clone(),
+                        OwnedWorkerGate {
+                            registration: old.registration.clone(),
+                            restored: spec.callback,
+                        },
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn freeze_gates(&self) {
+        let _owned = self
+            .conditional_middleware_guardrails
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        self.gates_active.store(false, Ordering::Release);
     }
 
     fn register_owned_conditional_middleware_guardrail(
@@ -3830,6 +3897,16 @@ impl WorkerHostRuntimeState {
         reason: String,
         callback: bool,
     ) -> FlowResult<String> {
+        self.register_owned_gate(WorkerGateSpec {
+            name,
+            kinds,
+            registration_name,
+            reason,
+            callback,
+        })
+    }
+
+    fn register_owned_gate(&self, spec: WorkerGateSpec) -> FlowResult<String> {
         let mut owned_gates = self
             .conditional_middleware_guardrails
             .lock()
@@ -3841,19 +3918,20 @@ impl WorkerHostRuntimeState {
                 "worker activation is shutting down".into(),
             ));
         }
-        if owned_gates.values().any(|gate| gate.spec.name == name) {
+        if let Some((handle, gate)) = owned_gates
+            .iter_mut()
+            .find(|(_, gate)| gate.registration.spec.name == spec.name)
+        {
+            if gate.restored && gate.registration.spec == spec {
+                gate.restored = false;
+                return Ok(handle.clone());
+            }
             return Err(FlowError::AlreadyExists(format!(
-                "conditional middleware guardrail '{name}' already exists for this activation"
+                "conditional middleware guardrail '{}' already exists for this activation",
+                spec.name
             )));
         }
         let handle = format!("gate-{}", Uuid::now_v7());
-        let spec = WorkerGateSpec {
-            name,
-            kinds,
-            registration_name,
-            reason,
-            callback,
-        };
         let gate = if let Some(dispatch) = self.dispatch.upgrade() {
             // Matching generations share a registry entry. A request that has already
             // looked up this entry will still consult the selected generation after cutover.
@@ -3872,7 +3950,13 @@ impl WorkerHostRuntimeState {
         } else {
             self.install_gate(spec, &handle, None)?
         };
-        owned_gates.insert(handle.clone(), gate);
+        owned_gates.insert(
+            handle.clone(),
+            OwnedWorkerGate {
+                registration: gate,
+                restored: false,
+            },
+        );
         Ok(handle)
     }
 
@@ -3888,29 +3972,21 @@ impl WorkerHostRuntimeState {
         );
         let dispatch = dispatch.map(Arc::downgrade);
         let policy = spec.clone();
+        let cached = Mutex::new(None::<String>);
         register_conditional_middleware_guardrail(
             &qualified_name,
             spec.kinds.clone(),
             &spec.registration_name,
             Arc::new(move |kinds, registration_name| {
                 let result = if let Some(dispatch) = &dispatch {
-                    let current = dispatch.upgrade()?.current()?;
-                    // Staged gates have no effect until their process is selected.
-                    if !current
-                        .host_state
-                        .conditional_middleware_guardrails
-                        .lock()
-                        .ok()?
-                        .values()
-                        .any(|gate| gate.spec == policy)
-                    {
-                        return None;
-                    }
+                    let (current, restored) = dispatch.upgrade()?.selected_gate(&policy)?;
                     if !policy.callback {
                         return Some(policy.reason.clone());
                     }
-                    if !current.is_running().unwrap_or(false) {
-                        return None;
+                    // Only the worker can rebuild a callback closure. Until it claims the
+                    // restored gate, keep the last decision for this registration.
+                    if restored || !current.is_running().unwrap_or(false) {
+                        return cached.lock().ok()?.clone();
                     }
                     current.clone_for_callback().invoke_conditional_middleware(
                         &policy.name,
@@ -3923,7 +3999,12 @@ impl WorkerHostRuntimeState {
                     return Some(policy.reason.clone());
                 };
                 match result {
-                    Ok(reason) => reason,
+                    Ok(reason) => {
+                        if let Ok(mut last) = cached.lock() {
+                            *last = reason.clone();
+                        }
+                        reason
+                    }
                     Err(error) => {
                         log::warn!(
                             target: "nemo_relay.worker",
@@ -5059,7 +5140,12 @@ impl RelayHostRuntime for WorkerHostRuntimeService {
             .conditional_middleware_guardrails
             .lock()
             .map_err(|error| Status::internal(format!("gate ownership lock poisoned: {error}")))?;
-        let removed = owned_gates.remove(&request.handle);
+        let removed = self
+            .state
+            .gates_active
+            .load(Ordering::Acquire)
+            .then(|| owned_gates.remove(&request.handle))
+            .flatten();
         drop(owned_gates);
         let removed = removed.is_some();
         Ok(Response::new(

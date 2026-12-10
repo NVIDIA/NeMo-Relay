@@ -31,6 +31,7 @@ use super::{
     DynamicPluginKind, DynamicPluginTeardownOutcome, NativePluginActivation, NativePluginLoadSpec,
     PluginHostReport, resolve_plugin_host_config,
 };
+use crate::WorkerSnapshotVerifier;
 
 use super::worker::prepare_worker_plugins_with_trust;
 use super::{RequiredWorkerHealth, WorkerPluginActivation, WorkerPluginLoadSpec};
@@ -120,6 +121,7 @@ async fn activate_resolved(
         resolved.diagnostics,
         resolved.load_trust,
         resolved.native_artifacts,
+        HashMap::new(),
         diagnostic_context.clone(),
     )
     .await?;
@@ -186,6 +188,7 @@ impl PluginHostActivation {
             Vec::new(),
             HashMap::new(),
             Vec::new(),
+            HashMap::new(),
             Diagnostics::process_default().clone(),
         )
         .await?;
@@ -210,6 +213,18 @@ impl PluginHostActivation {
     where
         I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
     {
+        Self::initialize_with_worker_snapshot_verifiers(config, dynamic_plugins, HashMap::new())
+            .await
+    }
+
+    pub(crate) async fn initialize_with_worker_snapshot_verifiers<I>(
+        config: PluginConfig,
+        dynamic_plugins: I,
+        worker_verifiers: HashMap<String, WorkerSnapshotVerifier>,
+    ) -> Result<(Self, ConfigReport)>
+    where
+        I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
+    {
         let dynamic_plugins = dynamic_plugins.into_iter().collect::<Vec<_>>();
         validate_dynamic_plugin_specs(&dynamic_plugins)?;
         let resolved_config = super::sanitized_plugin_config(&config);
@@ -219,6 +234,7 @@ impl PluginHostActivation {
             Vec::new(),
             HashMap::new(),
             Vec::new(),
+            worker_verifiers,
             Diagnostics::process_default().clone(),
         )
         .await?;
@@ -237,6 +253,7 @@ impl PluginHostActivation {
         diagnostics: Vec<crate::ConfigDiagnostic>,
         load_trust: HashMap<String, DynamicPluginLoadTrust>,
         native_artifacts: Vec<super::native::PreparedNativePlugin>,
+        worker_verifiers: HashMap<String, WorkerSnapshotVerifier>,
         diagnostic_context: Diagnostics,
     ) -> Result<(Self, ConfigReport)> {
         run_owned_plugin_mutation("dynamic plugin activation", move || async move {
@@ -246,6 +263,7 @@ impl PluginHostActivation {
                 diagnostics,
                 load_trust,
                 native_artifacts,
+                worker_verifiers,
                 diagnostic_context,
             )
             .await
@@ -259,6 +277,7 @@ impl PluginHostActivation {
         diagnostics: Vec<crate::ConfigDiagnostic>,
         load_trust: HashMap<String, DynamicPluginLoadTrust>,
         native_artifacts: Vec<super::native::PreparedNativePlugin>,
+        worker_verifiers: HashMap<String, WorkerSnapshotVerifier>,
         diagnostic_context: Diagnostics,
     ) -> Result<(Self, ConfigReport)> {
         let dynamic_plugin_count = dynamic_plugins.len();
@@ -315,6 +334,7 @@ impl PluginHostActivation {
                     prepare_worker_plugins_with_trust(
                         worker_specs,
                         &load_trust,
+                        &worker_verifiers,
                         &mut skipped,
                         &diagnostic_context,
                     )

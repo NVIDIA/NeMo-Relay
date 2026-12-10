@@ -885,7 +885,17 @@ async fn healthz_returns_ok() {
 
 #[tokio::test]
 async fn readiness_reports_worker_crash_until_replacement_registers() {
+    use nemo_relay_runtime::api::registry::{
+        RuntimeRegistrationKind, runtime_registration_is_enabled,
+    };
     use nemo_relay_runtime::api::tool::tool_request_intercepts;
+
+    let runtime_target_enabled = || {
+        runtime_registration_is_enabled(
+            RuntimeRegistrationKind::Subscriber,
+            "fixture_runtime_gate_target",
+        )
+    };
 
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let _ = crate::test_support::plugin_host::test_close_plugin_host();
@@ -955,13 +965,17 @@ entrypoint = {}
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
     };
     assert_eq!(probe("/readyz").await.unwrap().status(), StatusCode::OK);
+    tool_request_intercepts("install-runtime-gate", json!({}))
+        .await
+        .unwrap();
+    assert!(!runtime_target_enabled());
     std::fs::remove_file(&release).unwrap();
     std::fs::remove_file(&entered).unwrap();
 
     tool_request_intercepts("terminate-worker", json!({}))
         .await
         .expect_err("fixture worker should exit during callback");
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(Duration::from_secs(5), async {
         while !entered.is_file() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -997,7 +1011,7 @@ entrypoint = {}
     }
 
     std::fs::write(&release, "").unwrap();
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(Duration::from_secs(5), async {
         while probe("/readyz").await.unwrap().status() != StatusCode::OK {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -1008,6 +1022,17 @@ entrypoint = {}
         .await
         .unwrap();
     assert_eq!(rewritten["worker_plugin"], true);
+    assert!(
+        !runtime_target_enabled(),
+        "the last gate decision survives a restart"
+    );
+    tool_request_intercepts("rebind-runtime-gate", json!({}))
+        .await
+        .unwrap();
+    assert!(
+        runtime_target_enabled(),
+        "the replacement can take over its gate"
+    );
     activation.clear().expect("recovered host should close");
 }
 

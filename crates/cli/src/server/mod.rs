@@ -1491,11 +1491,25 @@ async fn activate_server_plugins(
         .map(|plugin| plugin.plugin_id.clone())
         .collect::<std::collections::HashSet<_>>();
     let mut snapshots = Vec::new();
+    let mut worker_verifiers = std::collections::HashMap::new();
     let specs = dynamic_plugins
         .into_iter()
         .map(|plugin| {
             if let Some(snapshot) = plugin.activation_snapshot.as_ref() {
-                snapshot.verify_current()?;
+                if plugin.kind == nemo_relay_plugin_host::dynamic::DynamicPluginKind::Worker {
+                    let snapshot = snapshot.clone();
+                    let verify: nemo_relay_plugin_host::WorkerSnapshotVerifier =
+                        Arc::new(move || {
+                            snapshot.verify_current().map_err(|error| {
+                                nemo_relay_plugin_host::PluginError::InvalidConfig(
+                                    error.to_string(),
+                                )
+                            })
+                        });
+                    worker_verifiers.insert(plugin.plugin_id.clone(), verify);
+                } else {
+                    snapshot.verify_current()?;
+                }
             }
             let manifest_ref = plugin
                 .activation_snapshot
@@ -1526,9 +1540,13 @@ async fn activate_server_plugins(
             })
         })
         .collect::<Result<Vec<_>, CliError>>()?;
-    let (host, _) = nemo_relay_plugin_host::initialize_with_verified_specs(plugin_config, specs)
-        .await
-        .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;
+    let (host, _) = nemo_relay_plugin_host::initialize_with_worker_snapshot_verifiers(
+        plugin_config,
+        specs,
+        worker_verifiers,
+    )
+    .await
+    .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;
     Ok(Some(ServerPluginActivation {
         worker_health: host.required_worker_health(|id| required_workers.contains(id)),
         host,

@@ -532,16 +532,19 @@ fn worker_gate_cleanup_recovers_a_poisoned_ownership_lock() {
         .expect("gate ownership lock")
         .insert(
             "gate-handle".into(),
-            Arc::new(WorkerGateRegistration {
-                spec: WorkerGateSpec {
-                    name: "owned-gate".into(),
-                    kinds: BTreeSet::new(),
-                    registration_name: String::new(),
-                    reason: String::new(),
-                    callback: false,
-                },
-                qualified_name: "missing-global-gate".into(),
-            }),
+            OwnedWorkerGate {
+                restored: false,
+                registration: Arc::new(WorkerGateRegistration {
+                    spec: WorkerGateSpec {
+                        name: "owned-gate".into(),
+                        kinds: BTreeSet::new(),
+                        registration_name: String::new(),
+                        reason: String::new(),
+                        callback: false,
+                    },
+                    qualified_name: "missing-global-gate".into(),
+                }),
+            },
         );
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _guard = state
@@ -4960,6 +4963,52 @@ fn callback_for_client(
         },
         shutdown_tx,
     )
+}
+
+#[test]
+fn worker_recovery_retries_unsafe_cleanup_before_restarting() {
+    let (_stop, stopped) = watch::channel(false);
+    let (_wake, wakeup) = std::sync::mpsc::channel();
+    let mut attempts = 0;
+    assert!(supervision::retry_cleanup(
+        "fixture_worker",
+        &stopped,
+        &wakeup,
+        || {
+            attempts += 1;
+            let mut outcome = DynamicPluginTeardownOutcome::success();
+            if attempts == 1 {
+                outcome.record_error("scope cleanup timed out", false);
+            }
+            outcome
+        }
+    ));
+    assert_eq!(attempts, 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mismatched_worker_plan_never_becomes_the_dispatch_target() {
+    let (previous, _previous_server) = fake_worker_instance(vec![registration(
+        RegistrationSurface::ToolConditionalExecutionGuardrail,
+        "original-policy",
+    )])
+    .await;
+    let (candidate, _candidate_server) = fake_worker_instance(vec![registration(
+        RegistrationSurface::ToolConditionalExecutionGuardrail,
+        "different-policy",
+    )])
+    .await;
+    let dispatch = &previous.dispatch;
+    dispatch.publish(&previous.initial).unwrap();
+
+    let error = dispatch
+        .publish_replacement(&previous.initial, &candidate.initial)
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("different registrations"),
+        "{error}"
+    );
+    assert!(Arc::ptr_eq(&dispatch.current().unwrap(), &previous.initial));
 }
 
 /// Builds a worker instance with the registrations needed by a test.
