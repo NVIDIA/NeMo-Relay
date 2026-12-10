@@ -111,11 +111,17 @@ fn python_snapshot_paths_enforce_the_windows_utf16_limit_without_verbatim_prefix
 
 #[cfg(windows)]
 #[test]
-fn python_snapshot_layout_fits_an_ordinary_windows_profile() {
+fn python_snapshot_layout_fits_a_long_windows_profile() {
     let _env = EnvScope::set(&[(ACTIVATION_SNAPSHOT_DIR_ENV, None)]);
     let parent = Path::new(r"C:\Users\local-rgangele\AppData\Local\Temp");
     let old_root = parent.join(format!("nrs-{}", "a".repeat(32)));
-    let root = parent.join(activation_snapshot_root().unwrap().file_name().unwrap());
+    let long_profile = Path::new(
+        r"C:\Company\Workstation\Users\firstname.lastname-engineering-development-profile\AppData\Local\Temp",
+    );
+    let root = activation_snapshot_root().unwrap();
+    let snapshot = long_profile
+        .join(root.file_name().unwrap())
+        .join(SNAPSHOT_ENVIRONMENTS_DIR);
     let environment_name = "b".repeat(64);
     let compact_name = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([0xbb; 32]);
     for package_path in [
@@ -127,11 +133,9 @@ fn python_snapshot_layout_fits_an_ordinary_windows_profile() {
             .join(&environment_name)
             .join(package_path);
         assert!(validate_windows_python_snapshot_path(&old_path).is_err());
-        let path = root
-            .join(SNAPSHOT_ENVIRONMENTS_DIR)
-            .join(&compact_name)
-            .join(package_path);
-        validate_windows_python_snapshot_path(&path).unwrap();
+        let prior_path = snapshot.join(&compact_name).join(package_path);
+        assert!(validate_windows_python_snapshot_path(&prior_path).is_err());
+        validate_windows_python_snapshot_path(&snapshot.join(package_path)).unwrap();
     }
 }
 
@@ -834,14 +838,14 @@ fn snapshot_digest_hashes_python_launcher_symlink_without_following_it() {
     let launcher = bin.join("python");
     symlink("/missing/python-a", &launcher).unwrap();
 
-    let first_verification = snapshot_tree_digest(&root, false).unwrap();
-    let first_identity = snapshot_tree_digest(&root, true).unwrap();
+    let first_verification = snapshot_tree_digest(&root, None).unwrap();
+    let first_identity = snapshot_tree_digest(&root, Some("acme.python")).unwrap();
 
     std::fs::remove_file(&launcher).unwrap();
     std::fs::write(&launcher, b"/missing/python-a").unwrap();
     assert_ne!(
         first_verification,
-        snapshot_tree_digest(&root, false).unwrap(),
+        snapshot_tree_digest(&root, None).unwrap(),
         "a regular file must not collide with an equivalent symlink target"
     );
 
@@ -850,12 +854,12 @@ fn snapshot_digest_hashes_python_launcher_symlink_without_following_it() {
 
     assert_ne!(
         first_verification,
-        snapshot_tree_digest(&root, false).unwrap(),
+        snapshot_tree_digest(&root, None).unwrap(),
         "verification must include the exact launcher target"
     );
     assert_eq!(
         first_identity,
-        snapshot_tree_digest(&root, true).unwrap(),
+        snapshot_tree_digest(&root, Some("acme.python")).unwrap(),
         "managed environment contents are excluded from stable gateway identity"
     );
 }
@@ -2573,22 +2577,19 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
     assert_eq!(snapshot.closure_digest(), source_closure_digest);
     let copied_environment = PathBuf::from(snapshot.activation_environment_ref().unwrap());
     assert_ne!(copied_environment, environment_path);
-    assert_eq!(
-        copied_environment.parent().unwrap().file_name(),
-        Some(OsStr::new(SNAPSHOT_ENVIRONMENTS_DIR))
-    );
     #[cfg(not(windows))]
-    assert_eq!(copied_environment.file_name(), environment_path.file_name());
-    #[cfg(windows)]
     {
-        let hash = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(copied_environment.file_name().unwrap().to_str().unwrap())
-            .unwrap();
         assert_eq!(
-            hash.as_slice(),
-            Sha256::digest(b"acme.python-snapshot").as_slice()
+            copied_environment.parent().unwrap().file_name(),
+            Some(OsStr::new(SNAPSHOT_ENVIRONMENTS_DIR))
         );
+        assert_eq!(copied_environment.file_name(), environment_path.file_name());
     }
+    #[cfg(windows)]
+    assert_eq!(
+        copied_environment,
+        snapshot.root.join(SNAPSHOT_ENVIRONMENTS_DIR)
+    );
     assert_eq!(
         std::fs::read(copied_environment.join(grpc_relative)).unwrap(),
         b"grpc package content"
@@ -2609,7 +2610,7 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         Err(error) => error.to_string(),
     };
     assert!(
-        !load_error.contains("not the lifecycle-managed path"),
+        load_error.contains("not the lifecycle-managed path") == cfg!(windows),
         "{load_error}"
     );
 
@@ -6354,7 +6355,7 @@ fn streamed_integrity_hashes_preserve_existing_digest_formats_and_snapshot_bytes
     // These hashes use the old format. Empty files and files larger than one
     // chunk must keep the same hashes so existing attestations stay valid.
     let snapshot_digest = "1a09783296332b227ef7ed966085d214181f136f56bb59f8c937efa13c9ffd6b";
-    assert_eq!(snapshot_tree_digest(&root, false).unwrap(), snapshot_digest);
+    assert_eq!(snapshot_tree_digest(&root, None).unwrap(), snapshot_digest);
     assert_eq!(
         environment::environment_tree_digest(&root).unwrap(),
         if cfg!(windows) {
@@ -6543,7 +6544,7 @@ async fn python_snapshot_preflight_rejects_long_paths_without_creating_snapshots
     )
     .unwrap();
     let calls = runner.calls().len();
-    let long_parent = temp.path().join("s".repeat(150));
+    let long_parent = temp.path().join("s".repeat(235));
     unsafe {
         std::env::set_var(ACTIVATION_SNAPSHOT_DIR_ENV, &long_parent);
     }
@@ -6613,71 +6614,63 @@ fn python_snapshot_preflight_matches_activation_at_the_path_limit() {
     // Activation normalizes the manifest ID before selecting the managed environment.
     let manifest_path = write_python_dynamic_manifest(&plugin_dir, &format!(" {plugin_id} "));
     let (manifest, _) = DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
-    let hash = Sha256::digest(plugin_id.as_bytes());
-    let environment_name = hash
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let managed = temp.path().join(MANAGED_ENVIRONMENTS_DIR);
+    let source = managed.join(environment::managed_environment_name(plugin_id));
+    std::fs::create_dir_all(&source).unwrap();
+    let mismatched = managed.join(environment::managed_environment_name("other.plugin"));
+    let error = preflight::validate_python_snapshot_paths(&manifest, mismatched.to_str())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("not the lifecycle-managed path"), "{error}");
 
-    for source_name in [environment_name.as_str(), "unexpected-environment-name"] {
-        let source = temp.path().join(source_name);
-        std::fs::create_dir(&source).unwrap();
-        for limit in [259, 260] {
-            // The configured parent does not exist. Preflight must normalize its
-            // existing ancestor without creating the parent or a snapshot.
-            let parent = temp.path().join(format!("snapshots-{limit}"));
-            let _env = EnvScope::set(&[(ACTIVATION_SNAPSHOT_DIR_ENV, Some(parent.as_os_str()))]);
-            let projected_root = preflight::projected_snapshot_root(&parent).unwrap();
-            let projected =
-                snapshot_python_environment_path(&projected_root, &source, plugin_id).unwrap();
-            assert_eq!(projected_root.file_name().unwrap().len(), 26);
-            assert_eq!(projected.parent().unwrap().file_name().unwrap(), "e");
-            if source_name == environment_name {
-                assert_eq!(projected.file_name().unwrap().len(), 43);
-            } else {
-                assert_eq!(projected.file_name().unwrap(), source_name);
-            }
-            let prefix_length = projected.join("x").as_os_str().encode_wide().count() - 4;
-            let filename = "x".repeat(limit - prefix_length + 1);
-            let source_file = source.join(&filename);
-            std::fs::write(&source_file, b"fixture").unwrap();
-            let preflight = preflight::validate_python_snapshot_paths(
-                &manifest,
-                Some(source.to_str().unwrap()),
-            );
-            assert!(!parent.exists());
+    for limit in [259, 260] {
+        // The configured parent does not exist. Preflight must normalize its
+        // existing ancestor without creating the parent or a snapshot.
+        let parent = temp.path().join(format!("snapshots-{limit}"));
+        let _env = EnvScope::set(&[(ACTIVATION_SNAPSHOT_DIR_ENV, Some(parent.as_os_str()))]);
+        let projected_root = preflight::projected_snapshot_root(&parent).unwrap();
+        let projected =
+            snapshot_python_environment_path(&projected_root, &source, plugin_id).unwrap();
+        assert_eq!(projected_root.file_name().unwrap().len(), 26);
+        assert_eq!(projected, projected_root.join("e"));
+        let prefix_length = projected.join("x").as_os_str().encode_wide().count() - 4;
+        let filename = "x".repeat(limit - prefix_length + 1);
+        let source_file = source.join(&filename);
+        std::fs::write(&source_file, b"fixture").unwrap();
+        let preflight =
+            preflight::validate_python_snapshot_paths(&manifest, Some(source.to_str().unwrap()));
+        assert!(!parent.exists());
 
-            let root = activation_snapshot_root().unwrap();
-            let root = std::fs::canonicalize(root.parent().unwrap())
-                .unwrap()
-                .join(root.file_name().unwrap());
-            let destination = snapshot_python_environment_path(&root, &source, plugin_id).unwrap();
-            let activation = copy_snapshot_directory(
-                &source,
-                &destination,
-                &mut HashMap::new(),
-                &mut SnapshotBudget::default(),
-                true,
-                &mut Vec::new(),
+        let root = activation_snapshot_root().unwrap();
+        let root = std::fs::canonicalize(root.parent().unwrap())
+            .unwrap()
+            .join(root.file_name().unwrap());
+        let destination = snapshot_python_environment_path(&root, &source, plugin_id).unwrap();
+        let activation = copy_snapshot_directory(
+            &source,
+            &destination,
+            &mut HashMap::new(),
+            &mut SnapshotBudget::default(),
+            true,
+            &mut Vec::new(),
+        );
+        if limit == 259 {
+            preflight.unwrap();
+            activation.unwrap();
+            assert_eq!(
+                std::fs::read(destination.join(&filename)).unwrap(),
+                b"fixture"
             );
-            if limit == 259 {
-                preflight.unwrap();
-                activation.unwrap();
-                assert_eq!(
-                    std::fs::read(destination.join(&filename)).unwrap(),
-                    b"fixture"
+        } else {
+            for error in [preflight.unwrap_err(), activation.unwrap_err()] {
+                assert!(
+                    error.to_string().contains("260 UTF-16 code units"),
+                    "{error}"
                 );
-            } else {
-                for error in [preflight.unwrap_err(), activation.unwrap_err()] {
-                    assert!(
-                        error.to_string().contains("260 UTF-16 code units"),
-                        "{error}"
-                    );
-                }
             }
-            std::fs::remove_file(source_file).unwrap();
-            std::fs::remove_dir_all(parent).unwrap();
         }
+        std::fs::remove_file(source_file).unwrap();
+        std::fs::remove_dir_all(parent).unwrap();
     }
 }
 

@@ -753,11 +753,16 @@ fn managed_environment_path(state_path: &Path, plugin_id: &str) -> Result<PathBu
             state_path.display()
         )
     })?;
-    let digest = Sha256::digest(plugin_id.trim().as_bytes())
+    Ok(parent
+        .join(MANAGED_ENVIRONMENTS_DIR)
+        .join(managed_environment_name(plugin_id)))
+}
+
+pub(super) fn managed_environment_name(plugin_id: &str) -> String {
+    Sha256::digest(plugin_id.trim().as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
-    Ok(parent.join(MANAGED_ENVIRONMENTS_DIR).join(digest))
+        .collect()
 }
 
 fn configured_python_executable() -> OsString {

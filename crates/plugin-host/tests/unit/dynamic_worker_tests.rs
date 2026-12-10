@@ -601,7 +601,7 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
         .collect::<String>();
     let temp = tempfile::tempdir().unwrap();
     let managed = temp.path().join(MANAGED_ENVIRONMENTS_DIR).join(digest);
-    let python = resolve_python_executable(plugin_id, managed.to_str()).unwrap();
+    let python = resolve_python_executable(plugin_id, managed.to_str(), None).unwrap();
     assert!(python.starts_with(&managed));
 
     #[cfg(windows)]
@@ -616,22 +616,41 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
                 temp.path()
                     .join("e")
                     .join(managed.file_name().unwrap())
-                    .to_str()
+                    .to_str(),
+                None,
             )
             .is_err()
         );
         assert_eq!(
-            resolve_python_executable(plugin_id, compact.to_str()).unwrap(),
+            resolve_python_executable(plugin_id, compact.to_str(), None).unwrap(),
             compact.join("Scripts/python.exe")
         );
-        assert!(resolve_python_executable("another.plugin", compact.to_str()).is_err());
+        assert!(resolve_python_executable("another.plugin", compact.to_str(), None).is_err());
         assert!(
-            resolve_python_executable(plugin_id, compact.with_file_name("abcd").to_str()).is_err()
+            resolve_python_executable(plugin_id, compact.with_file_name("abcd").to_str(), None)
+                .is_err()
+        );
+    }
+
+    #[cfg(windows)]
+    {
+        let snapshot = temp.path().join("snapshot");
+        let manifest = snapshot.join("runtime/relay-plugin.toml");
+        let environment = snapshot.join("e");
+        let other_environment = temp.path().join("other-snapshot/e");
+        assert_eq!(
+            resolve_python_executable(plugin_id, environment.to_str(), Some(&manifest)).unwrap(),
+            environment.join("Scripts/python.exe")
+        );
+        assert!(resolve_python_executable(plugin_id, environment.to_str(), None).is_err());
+        assert!(
+            resolve_python_executable(plugin_id, other_environment.to_str(), Some(&manifest))
+                .is_err()
         );
     }
 
     let outside = std::env::temp_dir().join("unmanaged-python-environment");
-    let error = resolve_python_executable(plugin_id, outside.to_str())
+    let error = resolve_python_executable(plugin_id, outside.to_str(), None)
         .expect_err("an arbitrary environment path should be rejected");
     assert!(
         error
@@ -649,7 +668,7 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
         symlink(&target, &managed).unwrap();
 
         assert_eq!(
-            resolve_python_executable(plugin_id, managed.to_str()).unwrap(),
+            resolve_python_executable(plugin_id, managed.to_str(), None).unwrap(),
             python
         );
     }
@@ -716,6 +735,7 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
             runtime: WorkerRuntime::Python,
             manifest_path: &temp.path().join("plugin.toml"),
             environment_ref: managed.to_str(),
+            allow_verified_snapshots: false,
             plugin_id,
             entrypoint: "acme_worker:create_plugin",
             activation_id: "activation",

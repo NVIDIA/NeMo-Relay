@@ -218,7 +218,14 @@ pub fn load_worker_plugins_with_diagnostics<I>(
 where
     I: IntoIterator<Item = WorkerPluginLoadSpec>,
 {
-    load_worker_plugins_inner(specs, false, &HashMap::new(), &mut Vec::new(), diagnostics)
+    load_worker_plugins_inner(
+        specs,
+        false,
+        &HashMap::new(),
+        &mut Vec::new(),
+        diagnostics,
+        false,
+    )
 }
 
 /// Prepare workers without calling Register until their host component activates.
@@ -227,11 +234,19 @@ pub(super) fn prepare_worker_plugins_with_trust<I>(
     trust: &HashMap<String, DynamicPluginLoadTrust>,
     skipped: &mut Vec<super::DynamicPluginValidationReport>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
+    allow_verified_snapshots: bool,
 ) -> crate::Result<WorkerPluginActivation>
 where
     I: IntoIterator<Item = WorkerPluginLoadSpec>,
 {
-    load_worker_plugins_inner(specs, true, trust, skipped, diagnostics)
+    load_worker_plugins_inner(
+        specs,
+        true,
+        trust,
+        skipped,
+        diagnostics,
+        allow_verified_snapshots,
+    )
 }
 
 fn load_worker_plugins_inner<I>(
@@ -240,6 +255,7 @@ fn load_worker_plugins_inner<I>(
     trust: &HashMap<String, DynamicPluginLoadTrust>,
     skipped: &mut Vec<super::DynamicPluginValidationReport>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
+    allow_verified_snapshots: bool,
 ) -> crate::Result<WorkerPluginActivation>
 where
     I: IntoIterator<Item = WorkerPluginLoadSpec>,
@@ -256,7 +272,13 @@ where
             },
             None => None,
         };
-        let instance = load_one_worker_plugin(&spec, defer_registration, manifest, diagnostics)?;
+        let instance = load_one_worker_plugin(
+            &spec,
+            defer_registration,
+            manifest,
+            diagnostics,
+            allow_verified_snapshots,
+        )?;
         let plugin_kind = instance.plugin_kind.clone();
         let registration_id = register_plugin_tracked(Arc::new(WorkerPluginAdapter {
             plugin_kind: plugin_kind.clone(),
@@ -358,6 +380,7 @@ struct WorkerSource {
     spec: WorkerPluginLoadSpec,
     manifest: DynamicPluginManifest,
     diagnostics: nemo_relay_diagnostics::Diagnostics,
+    allow_verified_snapshots: bool,
 }
 
 struct WorkerPluginInstance {
@@ -437,6 +460,7 @@ impl WorkerPluginInstance {
             true,
             Some(source.manifest.clone()),
             &source.diagnostics,
+            source.allow_verified_snapshots,
         )
     }
 
@@ -749,6 +773,7 @@ fn load_one_worker_plugin(
     defer_registration: bool,
     verified_manifest: Option<DynamicPluginManifest>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
+    allow_verified_snapshots: bool,
 ) -> crate::Result<Arc<WorkerPluginInstance>> {
     use nemo_relay_diagnostics::{
         FailureClass, PluginExecution, PluginOperationFailureCode as Operation, PluginPhase,
@@ -907,6 +932,7 @@ fn load_one_worker_plugin(
             runtime,
             manifest_path: &manifest_path,
             environment_ref: spec.environment_ref.as_deref(),
+            allow_verified_snapshots,
             plugin_id: &spec.plugin_id,
             entrypoint: &entrypoint,
             forward_env: match &manifest.load {
@@ -1097,6 +1123,7 @@ fn load_one_worker_plugin(
             spec: spec.clone(),
             manifest: manifest.clone(),
             diagnostics: diagnostics.clone(),
+            allow_verified_snapshots,
         }),
         component_workers: Mutex::new(Vec::new()),
         callback_timeouts,
@@ -1436,6 +1463,7 @@ struct WorkerProcessLaunch<'a> {
     runtime: WorkerRuntime,
     manifest_path: &'a Path,
     environment_ref: Option<&'a str>,
+    allow_verified_snapshots: bool,
     plugin_id: &'a str,
     entrypoint: &'a str,
     activation_id: &'a str,
@@ -1454,7 +1482,13 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
         .unwrap_or_else(|| Path::new("."));
     let (mut command, command_display) = match spec.runtime {
         WorkerRuntime::Python => {
-            let python = resolve_python_executable(spec.plugin_id, spec.environment_ref)?;
+            let verified_manifest_path =
+                spec.allow_verified_snapshots.then_some(spec.manifest_path);
+            let python = resolve_python_executable(
+                spec.plugin_id,
+                spec.environment_ref,
+                verified_manifest_path,
+            )?;
             if !python.is_file() {
                 return Err(PluginError::RegistrationFailed(format!(
                     "configured Python worker environment interpreter '{}' does not exist",
@@ -1551,6 +1585,7 @@ fn minimize_worker_environment(command: &mut Command, forward_env: &[String]) {
 fn resolve_python_executable(
     plugin_id: &str,
     environment_ref: Option<&str>,
+    verified_manifest_path: Option<&Path>,
 ) -> crate::Result<PathBuf> {
     let environment_ref = environment_ref.ok_or_else(|| {
         PluginError::InvalidConfig(
@@ -1577,8 +1612,21 @@ fn resolve_python_executable(
     };
     #[cfg(not(windows))]
     let is_compact_snapshot = false;
-    let is_managed_path =
-        environment.is_absolute() && (is_persisted_environment || is_compact_snapshot);
+    // The CLI checks the snapshot before passing this manifest and environment
+    // together. Only accept the environment from that manifest's snapshot root.
+    let is_verified_snapshot = cfg!(windows)
+        && verified_manifest_path.is_some_and(|manifest| {
+            let Some(runtime_dir) = manifest.parent() else {
+                return false;
+            };
+            manifest.file_name() == Some(std::ffi::OsStr::new("relay-plugin.toml"))
+                && runtime_dir.file_name() == Some(std::ffi::OsStr::new("runtime"))
+                && runtime_dir
+                    .parent()
+                    .is_some_and(|root| environment == root.join("e"))
+        });
+    let is_managed_path = environment.is_absolute()
+        && (is_persisted_environment || is_compact_snapshot || is_verified_snapshot);
     if !is_managed_path {
         return Err(PluginError::InvalidConfig(format!(
             "Python worker environment_ref '{}' is not the lifecycle-managed path for plugin '{plugin_id}'",
