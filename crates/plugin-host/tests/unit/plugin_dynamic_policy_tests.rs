@@ -117,6 +117,55 @@ fn native_diagnostic_read_grant_preserves_explicit_denials_across_file_layers() 
 }
 
 #[test]
+fn higher_attestation_policy_does_not_inherit_a_lower_artifact_pin() {
+    let digest = format!("sha256:{}", "f".repeat(64));
+    let lower: FileDynamicPluginHostPolicy = toml::from_str(&format!(
+        "[overrides.\"fixture.policy\"]\nattestation = \"integrity_only\"\nartifact_sha256 = {digest:?}\n"
+    ))
+    .unwrap();
+    let mut policy: DynamicPluginHostPolicy = lower.into();
+    let evaluated = evaluate_dynamic_plugin_host_policy(&policy, &manifest());
+    assert_eq!(evaluated.artifact_sha256.as_deref(), Some(digest.as_str()));
+    assert_eq!(
+        evaluated.attestation_mode,
+        DynamicPluginAttestationMode::IntegrityOnly
+    );
+
+    let upper: FileDynamicPluginHostPolicy =
+        toml::from_str("[overrides.\"fixture.policy\"]\nattestation = \"signature_if_present\"\n")
+            .unwrap();
+    policy.merge_from(upper.into());
+    let evaluated = evaluate_dynamic_plugin_host_policy(&policy, &manifest());
+    assert_eq!(evaluated.artifact_sha256, None);
+    assert!(evaluated.unpinned_id_exception);
+    assert_eq!(
+        evaluated.attestation_mode,
+        DynamicPluginAttestationMode::SignatureRequired
+    );
+}
+
+#[test]
+fn artifact_sha256_requires_a_sha256_digest_and_normalizes_hex() {
+    let valid = "A5".repeat(32);
+    for invalid in [
+        valid.clone(),
+        format!("sha256:{}", "a".repeat(63)),
+        format!("sha256:{}", "g".repeat(64)),
+    ] {
+        let input = format!("[overrides.'fixture.policy']\nartifact_sha256 = {invalid:?}\n");
+        assert!(toml::from_str::<FileDynamicPluginHostPolicy>(&input).is_err());
+    }
+    let input = format!("[overrides.'fixture.policy']\nartifact_sha256 = ' sha256:{valid} '\n");
+    let policy: DynamicPluginHostPolicy = toml::from_str::<FileDynamicPluginHostPolicy>(&input)
+        .unwrap()
+        .into();
+    assert_eq!(
+        policy.overrides["fixture.policy"].artifact_sha256,
+        Some(format!("sha256:{}", valid.to_lowercase()))
+    );
+}
+
+#[test]
 fn native_diagnostic_read_grant_requires_a_boolean_in_every_file_representation() {
     for table in ["[defaults]", "[[rules]]", "[overrides.\"fixture.policy\"]"] {
         for value in ["\"true\"", "1", "[]", "{}"] {

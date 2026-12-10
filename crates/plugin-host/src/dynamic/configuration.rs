@@ -199,6 +199,8 @@ struct PluginFilePlugins {
 struct FileDynamicPlugin {
     manifest: String,
     #[serde(default)]
+    managed: bool,
+    #[serde(default)]
     config: Map<String, Json>,
 }
 
@@ -430,7 +432,9 @@ impl PreparedPluginHostConfig {
         {
             let plugin_id = manifest.plugin.id.trim().to_owned();
             let state = state_for_plugin(&source, &manifest_ref, &plugin_id)?;
-            let selected = state.as_ref().map(|state| state.selected).unwrap_or(true);
+            let selected = state
+                .as_ref()
+                .map_or(!declared.managed, |state| state.selected);
             let evaluated_policy = evaluate_dynamic_plugin_host_policy(&policy, &manifest);
             let (report, artifact_bytes) = validate_declaration_with_artifact(
                 &manifest,
