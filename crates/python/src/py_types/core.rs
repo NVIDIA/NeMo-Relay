@@ -483,19 +483,20 @@ impl PyScopeAttributes {
 /// Relay-owned integrations pass the exception classes that pause execution, such as
 /// LangGraph's ``GraphBubbleUp``. When the tool body or a tool execution intercept raises an
 /// instance of one of them, the tool span ends as ``UNSET`` instead of ``ERROR``.
-#[pyclass(name = "_ToolInterruption", from_py_object)]
-#[derive(Clone)]
+#[pyclass(name = "_ToolInterruption", frozen)]
 pub struct PyToolInterruption {
-    pub exception_types: Arc<Py<PyAny>>,
+    pub exception_types: Py<PyAny>,
 }
 
 #[pymethods]
 impl PyToolInterruption {
     #[new]
     pub(crate) fn new(exception_types: Py<PyAny>) -> Self {
-        Self {
-            exception_types: Arc::new(exception_types),
-        }
+        Self { exception_types }
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.exception_types)
     }
 }
 
@@ -1366,11 +1367,10 @@ impl PyLLMRequestInterceptOutcome {
 }
 
 /// Canonical application-visible result returned by Python tool producers.
-#[pyclass(name = "ToolExecutionResult", from_py_object, generic)]
-#[derive(Clone)]
+#[pyclass(name = "ToolExecutionResult", frozen, generic)]
 pub struct PyToolExecutionResult {
-    result: Arc<Py<PyAny>>,
-    annotation: Option<Arc<Py<PyAny>>>,
+    result: Py<PyAny>,
+    annotation: Option<Py<PyAny>>,
 }
 
 #[pymethods]
@@ -1379,46 +1379,50 @@ impl PyToolExecutionResult {
     #[pyo3(signature = (result, annotation=None))]
     fn new(result: &Bound<'_, PyAny>, annotation: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
         Ok(Self {
-            result: Arc::new(result.clone().unbind()),
+            result: result.clone().unbind(),
             annotation: annotation
                 .filter(|value| !value.is_none())
-                .map(|value| Arc::new(value.clone().unbind())),
+                .map(|value| value.clone().unbind()),
         })
     }
 
     #[getter]
     fn result(&self, py: Python<'_>) -> Py<PyAny> {
-        self.result.as_ref().clone_ref(py)
+        self.result.clone_ref(py)
     }
 
     #[getter]
     fn annotation(&self, py: Python<'_>) -> Py<PyAny> {
         self.annotation
             .as_ref()
-            .map_or_else(|| py.None(), |value| value.as_ref().clone_ref(py))
+            .map_or_else(|| py.None(), |value| value.clone_ref(py))
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.result)?;
+        visit.call(&self.annotation)
     }
 }
 
 impl PyToolExecutionResult {
     pub(crate) fn from_inner(py: Python<'_>, inner: ToolExecutionResult) -> PyResult<Self> {
         Ok(Self {
-            result: Arc::new(json_to_py(py, &inner.result)?),
+            result: json_to_py(py, &inner.result)?,
             annotation: inner
                 .annotation
                 .as_ref()
                 .map(|value| json_to_py(py, value))
-                .transpose()?
-                .map(Arc::new),
+                .transpose()?,
         })
     }
 
     pub(crate) fn to_inner(&self, py: Python<'_>) -> PyResult<ToolExecutionResult> {
         Ok(ToolExecutionResult {
-            result: py_to_json(self.result.as_ref().bind(py))?,
+            result: py_to_json(self.result.bind(py))?,
             annotation: self
                 .annotation
                 .as_ref()
-                .map(|value| py_to_json(value.as_ref().bind(py)))
+                .map(|value| py_to_json(value.bind(py)))
                 .transpose()?,
         })
     }
@@ -1428,7 +1432,7 @@ impl PyToolExecutionResult {
 #[pyclass(name = "ToolExecutionContext", frozen)]
 pub struct PyToolExecutionContext {
     tool_name: String,
-    args: Arc<Py<PyAny>>,
+    args: Py<PyAny>,
     tool_call_id: Option<String>,
     execution_context: Option<nemo_relay_types::api::tool::ApplicationExecutionContext>,
 }
@@ -1444,7 +1448,7 @@ impl PyToolExecutionContext {
     /// JSON argument payload entering this intercept.
     #[getter]
     fn args(&self, py: Python<'_>) -> Py<PyAny> {
-        self.args.as_ref().clone_ref(py)
+        self.args.clone_ref(py)
     }
 
     /// Provider-issued tool-call correlation identifier, or `None` when the
@@ -1470,13 +1474,17 @@ impl PyToolExecutionContext {
             self.tool_name, self.tool_call_id
         )
     }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.args)
+    }
 }
 
 impl PyToolExecutionContext {
     pub(crate) fn from_inner(py: Python<'_>, inner: &ToolExecutionContext) -> PyResult<Self> {
         Ok(Self {
             tool_name: inner.tool_name().to_string(),
-            args: Arc::new(json_to_py(py, inner.args())?),
+            args: json_to_py(py, inner.args())?,
             tool_call_id: inner.tool_call_id().map(str::to_string),
             execution_context: inner.execution_context().cloned(),
         })

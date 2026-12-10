@@ -162,3 +162,58 @@ fn stream_driver_handles_native_timer_wakeups_and_cancellation() {
         event_loop.call_method0("close").unwrap();
     });
 }
+
+#[test]
+fn future_wake_reference_cycle_is_collected() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let event_loop = py
+            .import("asyncio")
+            .unwrap()
+            .call_method0("new_event_loop")
+            .unwrap();
+        let waiter = event_loop.call_method0("create_future").unwrap();
+        let wake = FutureWake {
+            waiter: waiter.clone().unbind(),
+            queued: Arc::new(AtomicBool::new(false)),
+        };
+        waiter.call_method1("add_done_callback", (wake,)).unwrap();
+        let reference = pyo3::types::PyWeakrefReference::new(&waiter).unwrap();
+        drop(waiter);
+        event_loop.call_method0("close").unwrap();
+        py.import("gc").unwrap().call_method0("collect").unwrap();
+
+        assert!(reference.upgrade().is_none());
+    });
+}
+
+#[test]
+fn stream_driver_reference_cycles_are_collected() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let event_loop = py
+            .import("asyncio")
+            .unwrap()
+            .call_method0("new_event_loop")
+            .unwrap();
+        let fallback = event_loop.call_method0("create_future").unwrap();
+        let driver = EventLoopFuture {
+            future: Mutex::new(None),
+            event_loop: event_loop.clone().unbind(),
+            local_polling: None,
+            fallback: Some(fallback.clone().unbind()),
+        };
+        fallback
+            .call_method1("add_done_callback", (driver,))
+            .unwrap();
+        event_loop.setattr("pending", &fallback).unwrap();
+        event_loop.call_method0("close").unwrap();
+        let through_loop = pyo3::types::PyWeakrefReference::new(&event_loop).unwrap();
+        let through_fallback = pyo3::types::PyWeakrefReference::new(&fallback).unwrap();
+        drop((event_loop, fallback));
+        py.import("gc").unwrap().call_method0("collect").unwrap();
+
+        assert!(through_loop.upgrade().is_none());
+        assert!(through_fallback.upgrade().is_none());
+    });
+}

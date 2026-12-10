@@ -15,6 +15,7 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
+use pyo3::pyclass::{PyTraverseError, PyVisit};
 
 use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 
@@ -74,7 +75,7 @@ pub(crate) fn on_event_loop(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> bo
         .is_ok_and(|running| running.is(event_loop))
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 struct FutureWake {
     waiter: Py<PyAny>,
     queued: Arc<AtomicBool>,
@@ -89,6 +90,10 @@ impl FutureWake {
             waiter.call_method1("set_result", (py.None(),))?;
         }
         Ok(())
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.waiter)
     }
 }
 
@@ -142,7 +147,7 @@ impl Wake for EventLoopWake {
             let _pending = PendingException::take(py);
             let event_loop = self.event_loop.bind(py);
             if on_event_loop(py, event_loop) {
-                self.callback.borrow(py).__call__(py).is_ok()
+                self.callback.get().__call__(py).is_ok()
             } else {
                 !event_loop
                     .call_method0("is_closed")
@@ -235,6 +240,19 @@ impl EventLoopFuture {
         if let Some(fallback) = self.fallback.take() {
             let _ = fallback.bind(py).call_method0("cancel");
         }
+        self.future
+            .get_mut()
+            .expect("stream future lock poisoned")
+            .take();
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.event_loop)?;
+        visit.call(&self.fallback)
+    }
+
+    fn __clear__(&mut self) {
+        self.fallback = None;
         self.future
             .get_mut()
             .expect("stream future lock poisoned")

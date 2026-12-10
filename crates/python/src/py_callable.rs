@@ -1240,7 +1240,7 @@ pub fn wrap_py_tool_exec_fn(
                 let result = resolve_py_object_or_future(outcome).await?;
                 attach(|python| {
                     result
-                        .extract::<PyToolExecutionResult>(python)
+                        .extract::<PyRef<'_, PyToolExecutionResult>>(python)
                         .map_err(tool_execution_callback_result_error)?
                         .to_inner(python)
                         .map_err(|error| FlowError::Internal(error.to_string()))

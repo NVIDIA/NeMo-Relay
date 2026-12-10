@@ -49,7 +49,9 @@ use nemo_relay_types::codec::response::AnnotatedLlmResponse;
 use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 use pyo3::IntoPyObjectExt;
+use pyo3::exceptions::PyBaseException;
 use pyo3::prelude::*;
+use pyo3::pyclass::{PyTraverseError, PyVisit};
 use pyo3::types::PySet;
 use tokio_stream::StreamExt;
 use uuid::Uuid;
@@ -205,24 +207,32 @@ impl SafeFutureCanceller {
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 struct SafeFutureCompleter {
     future: Py<PyAny>,
-    result: Option<PyResult<Py<PyAny>>>,
+    result: Result<Py<PyAny>, Py<PyBaseException>>,
 }
 
 #[pymethods]
 impl SafeFutureCompleter {
-    fn __call__(&mut self, py: Python<'_>) -> PyResult<()> {
+    fn __call__(&self, py: Python<'_>) -> PyResult<()> {
         let future = self.future.bind(py);
         if future.call_method0("cancelled")?.is_truthy()? {
             return Ok(());
         }
-        match self.result.take().expect("future completion result") {
-            Ok(value) => future.call_method1("set_result", (value.bind(py),))?,
-            Err(error) => future.call_method1("set_exception", (error.into_bound_py_any(py)?,))?,
+        match &self.result {
+            Ok(value) => future.call_method1("set_result", (value,))?,
+            Err(error) => future.call_method1("set_exception", (error,))?,
         };
         Ok(())
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.future)?;
+        match &self.result {
+            Ok(value) => visit.call(value),
+            Err(error) => visit.call(error),
+        }
     }
 }
 
@@ -289,7 +299,9 @@ where
                 "call_soon_threadsafe",
                 (SafeFutureCompleter {
                     future: completion_future,
-                    result: Some(result.and_then(|value| value.into_py_any(py))),
+                    result: result
+                        .and_then(|value| value.into_py_any(py))
+                        .map_err(|error| error.into_value(py)),
                 },),
             );
         });
@@ -1095,7 +1107,7 @@ fn tool_call(
 fn tool_call_end(
     py: Python<'_>,
     handle: &PyToolHandle,
-    result: PyToolExecutionResult,
+    result: &PyToolExecutionResult,
     data: Option<&Bound<'_, PyAny>>,
     metadata: Option<&Bound<'_, PyAny>>,
     timestamp: Option<&Bound<'_, PyAny>>,
@@ -1224,11 +1236,11 @@ fn tool_call_execute_with_interruption<'py>(
     tool_call_id: Option<String>,
     execution_options: Option<PyExecutionOptions>,
     execution_context: Option<&Bound<'py, PyAny>>,
-    interruption: Option<crate::py_types::PyToolInterruption>,
+    interruption: Option<Py<crate::py_types::PyToolInterruption>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let args_json = py_tool_arguments_to_json(args)?;
     let is_interruption = interruption.map(|interruption| {
-        Arc::new(move |error: &FlowError| interruption.matches(error))
+        Arc::new(move |error: &FlowError| interruption.get().matches(error))
             as core_tool_api::ToolInterruptionCheck
     });
     let execution_options = execution_options.map(Into::into).unwrap_or_default();

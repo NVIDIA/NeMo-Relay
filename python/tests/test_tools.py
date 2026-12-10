@@ -12,6 +12,7 @@ import sys
 import textwrap
 import traceback
 import warnings
+import weakref
 from collections import UserDict, UserList
 from collections.abc import Awaitable, Callable, Iterator, Mapping, ValuesView
 from dataclasses import InitVar, dataclass, field
@@ -248,6 +249,19 @@ class TestTools:
         assert end.category_profile == {
             "tool_result_annotation": {"provider": "manual"},
         }
+
+    def test_result_reference_cycles_are_collected(self) -> None:
+        class Payload(list[object]):
+            pass
+
+        payload, annotation = Payload(), Payload()
+        payload.append(ToolExecutionResult(payload))
+        annotation.append(ToolExecutionResult(None, annotation))
+        references = [weakref.ref(payload), weakref.ref(annotation)]
+        del payload, annotation
+        gc.collect()
+
+        assert [reference() for reference in references] == [None, None]
 
     def test_call_with_attributes(self) -> None:
         attrs = ToolAttributes(ToolAttributes.REMOTE)
@@ -982,6 +996,36 @@ class TestToolIntercepts:
             lambda context, next_call: ToolExecutionInterceptOutcome({"intercepted": True}),
         )
         assert intercepts.deregister_tool_execution("py_exec_int")
+
+    def test_execution_context_reference_cycle_is_collected(self) -> None:
+        class Marker:
+            pass
+
+        references: list[weakref.ref[Marker]] = []
+
+        async def keep_context(
+            context: ToolExecutionContext,
+            next_call: Callable[[Json], Awaitable[ToolExecutionResult[Json]]],
+        ) -> ToolExecutionInterceptOutcome:
+            marker = Marker()
+            references.append(weakref.ref(marker))
+            arguments = cast(dict[str, object], context.args)
+            arguments["context"] = context
+            arguments["marker"] = marker
+            downstream = await next_call({})
+            return ToolExecutionInterceptOutcome(downstream.result)
+
+        async def run() -> None:
+            await tools.execute("context_cycle", {}, lambda arguments: ToolExecutionResult(arguments))
+
+        intercepts.register_tool_execution("py_context_cycle", 1, keep_context)
+        try:
+            asyncio.run(run())
+        finally:
+            intercepts.deregister_tool_execution("py_context_cycle")
+        gc.collect()
+
+        assert references[0]() is None
 
     async def test_execution_intercept_next_raises_original_exception(self) -> None:
         class ToolFailure(ValueError):
@@ -2025,3 +2069,16 @@ class TestPrivateToolInterruption:
         nemo_relay.subscribers.flush()
         end = _tool_event(subscribed_events, "interruption_tool", "end")
         assert cast(dict[str, Any], end.metadata)["otel.status_code"] == status
+
+    def test_interruption_reference_cycle_is_collected(self) -> None:
+        from nemo_relay._native import _ToolInterruption
+
+        class Paused(Exception):
+            holder: _ToolInterruption
+
+        Paused.holder = _ToolInterruption((Paused,))
+        reference = weakref.ref(Paused)
+        del Paused
+        gc.collect()
+
+        assert reference() is None
