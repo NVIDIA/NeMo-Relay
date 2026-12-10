@@ -321,6 +321,7 @@ impl AdaptiveRuntime {
         provider: &str,
         annotated_request: &AnnotatedLlmRequest,
     ) -> Option<CacheRequestFacts> {
+        self.diagnostics.register_for_request_facts();
         cache_diagnostics::build_cache_request_facts_with_diagnostics(
             agent_id,
             provider,

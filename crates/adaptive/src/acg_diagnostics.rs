@@ -3,9 +3,11 @@
 
 //! Operational failures observed by the Adaptive Cache Governor.
 
-use std::collections::HashMap;
 use std::num::NonZeroU64;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use nemo_relay_diagnostics::{
     ComponentRecorder, ComponentRegistration, DiagnosticAvailability, DiagnosticOutcome,
@@ -81,59 +83,79 @@ impl Failure {
 #[derive(Clone, Default)]
 pub(crate) struct AcgDiagnostics(Option<Arc<State>>);
 
+const CODES: [(Operation, &str, &str); 4] = [
+    (
+        RequestFacts,
+        "request_facts_failed",
+        "Failed to collect cache request facts",
+    ),
+    (Rewrite, "rewrite_failed", "Failed to optimize a request"),
+    (
+        Seed,
+        "seed_failed",
+        "Failed to restore cache governor state",
+    ),
+    (
+        Learn,
+        "learning_failed",
+        "Failed to learn cache governor state",
+    ),
+];
+
+const ADMISSION_RETRY_INTERVAL: Duration = Duration::from_secs(1);
+
 struct State {
     context: Diagnostics,
-    recorder: OnceLock<Option<Recorder>>,
-}
-
-struct Recorder {
-    component: ComponentRecorder,
-    codes: HashMap<Operation, ExtensionHandle>,
+    component: OnceLock<ComponentRecorder>,
+    codes: [OnceLock<ExtensionHandle>; CODES.len()],
+    retry_after: Mutex<Option<Instant>>,
 }
 
 impl State {
-    fn recorder(&self) -> Option<&Recorder> {
-        self.recorder
-            .get_or_init(|| {
-                let component = self
+    fn recorder(&self, operation: Operation) -> Option<(&ComponentRecorder, ExtensionHandle)> {
+        let code = &self.codes[operation as usize];
+        if code.get().is_none() {
+            self.register_missing(code);
+        }
+        Some((self.component.get()?, *code.get()?))
+    }
+
+    fn register_missing(&self, requested: &OnceLock<ExtensionHandle>) {
+        // The first caller admits the shared component and its codes. Recheck the
+        // requested code after acquiring the lock in case another caller admitted it.
+        let mut retry_after = self.retry_after.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        if requested.get().is_some() || retry_after.is_some_and(|deadline| now < deadline) {
+            return;
+        }
+        *retry_after = Some(now + ADMISSION_RETRY_INTERVAL);
+        let component = match self.component.get() {
+            Some(component) => component,
+            None => {
+                let Ok(component) = self
                     .context
                     .register_component(ComponentRegistration::new("adaptive.acg", &[]))
-                    .ok()?;
-                let mut codes = HashMap::new();
-                for (operation, name, description) in [
-                    (
-                        RequestFacts,
-                        "request_facts_failed",
-                        "Failed to collect cache request facts",
-                    ),
-                    (Rewrite, "rewrite_failed", "Failed to optimize a request"),
-                    (
-                        Seed,
-                        "seed_failed",
-                        "Failed to restore cache governor state",
-                    ),
-                    (
-                        Learn,
-                        "learning_failed",
-                        "Failed to learn cache governor state",
-                    ),
-                ] {
-                    if let Ok(Some(handle)) = component.register_extension(ExtensionRegistration {
-                        namespace: "acg",
-                        name,
-                        description,
-                        allowed_classes: &[
-                            FailureClass::InvalidState,
-                            FailureClass::ExecutionFailed,
-                        ],
-                        outcome: DiagnosticOutcome::Failure,
-                    }) {
-                        codes.insert(operation, handle);
-                    }
-                }
-                Some(Recorder { component, codes })
-            })
-            .as_ref()
+                else {
+                    return;
+                };
+                self.component.get_or_init(|| component)
+            }
+        };
+        for (op, name, description) in CODES {
+            let slot = &self.codes[op as usize];
+            if slot.get().is_some() {
+                continue;
+            }
+            if let Ok(Some(handle)) = component.register_extension(ExtensionRegistration {
+                namespace: "acg",
+                name,
+                description,
+                allowed_classes: &[FailureClass::InvalidState, FailureClass::ExecutionFailed],
+                outcome: DiagnosticOutcome::Failure,
+            }) {
+                let _ = slot.set(handle);
+            }
+        }
     }
 }
 
@@ -144,22 +166,29 @@ impl AcgDiagnostics {
         else {
             return Self::default();
         };
-        let state = Arc::new(State {
+        let diagnostics = Self(Some(Arc::new(State {
             context: context.clone(),
-            recorder: OnceLock::new(),
-        });
+            component: OnceLock::new(),
+            codes: Default::default(),
+            retry_after: Mutex::default(),
+        })));
         // Standalone request-fact callers can use ACG without configuring the intercept.
         if acg_configured {
-            state.recorder();
+            diagnostics.register_for_request_facts();
         }
-        Self(Some(state))
+        diagnostics
+    }
+
+    pub(crate) fn register_for_request_facts(&self) {
+        if let Some(state) = &self.0 {
+            state.recorder(RequestFacts);
+        }
     }
 
     pub(crate) fn record(&self, operation: Operation, failure: Failure) {
-        if let Some(recorder) = self.0.as_ref().and_then(|state| state.recorder())
-            && let Some(&code) = recorder.codes.get(&operation)
+        if let Some((component, code)) = self.0.as_ref().and_then(|state| state.recorder(operation))
         {
-            let _ = recorder.component.record_without_projection_lazy(|| {
+            let _ = component.record_without_projection_lazy(|| {
                 let (class, detail) = failure.classification();
                 Observation::extension(
                     code,

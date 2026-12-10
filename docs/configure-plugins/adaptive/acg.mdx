@@ -213,7 +213,14 @@ For details, refer to
 
 Enable [Relay diagnostics](/operate-and-troubleshoot/diagnostics) at startup
 to inspect failures under the component key `adaptive.acg`. ACG uses the
-diagnostics context selected by the host. The diagnostics snapshot includes
+diagnostics context selected by the host. A configured governor registers its
+component at runtime construction. A runtime without a configured governor
+registers it on the first call to build cache request facts, even when the call
+succeeds. If capacity is exhausted, later calls that need a missing registration
+can retry once per second per runtime. Already registered codes continue to
+record failures. Failures missed during admission are not replayed.
+
+The diagnostics snapshot includes
 failure counts and bounded evidence for these operations.
 
 | Code | Operation |

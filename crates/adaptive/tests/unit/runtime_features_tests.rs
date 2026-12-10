@@ -1316,3 +1316,157 @@ fn queue_completed_agent_run(runtime: &mut AdaptiveRuntime) {
     }
     drop(tx);
 }
+
+fn acg_diagnostics_context(max_components: usize, max_extensions: usize) -> Diagnostics {
+    use nemo_relay_diagnostics::{DiagnosticLimits, DiagnosticsSettings};
+    Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            limits: DiagnosticLimits {
+                max_components,
+                max_extensions,
+                ..Default::default()
+            },
+        },
+    )
+    .unwrap()
+}
+
+fn acg_snapshot(context: &Diagnostics) -> nemo_relay_diagnostics::DiagnosticSnapshot {
+    context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn acg_diagnostics_register_on_first_healthy_request_facts() {
+    let context = acg_diagnostics_context(1, 4);
+    let runtime = AdaptiveRuntime::new_with_diagnostics(AdaptiveConfig::default(), Some(&context))
+        .await
+        .unwrap();
+    assert!(acg_snapshot(&context).components.is_empty());
+    assert!(
+        runtime
+            .build_cache_request_facts("agent", "openai", &Default::default())
+            .is_some()
+    );
+    let snapshot = acg_snapshot(&context);
+    assert!(snapshot.events.is_empty());
+    assert_eq!(snapshot.coverage.loss.components_rejected.value.get(), 0);
+    assert_eq!(snapshot.components.len(), 1);
+    let row = &snapshot.components[0];
+    assert_eq!(row.identity.key, "adaptive.acg");
+    assert!(row.closed_at.is_none());
+    drop(runtime);
+    assert!(acg_snapshot(&context).components[0].closed_at.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn acg_diagnostics_request_facts_retry_after_component_capacity_recovers() {
+    let context = acg_diagnostics_context(1, 4);
+    let blocker = context
+        .register_component(nemo_relay_diagnostics::ComponentRegistration::new(
+            "busy",
+            &[],
+        ))
+        .unwrap();
+    let runtime = AdaptiveRuntime::new_with_diagnostics(AdaptiveConfig::default(), Some(&context))
+        .await
+        .unwrap();
+    let facts = || runtime.build_cache_request_facts("agent", "openai", &Default::default());
+    assert!(facts().is_some());
+    assert!(
+        std::panic::catch_unwind(|| {
+            let _guard = runtime.hot_cache.write().unwrap();
+            panic!("poison hot cache");
+        })
+        .is_err()
+    );
+    for _ in 0..8 {
+        assert!(facts().is_none());
+    }
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.coverage.loss.components_rejected.value.get(), 1);
+    assert!(snapshot.events.is_empty());
+
+    drop(blocker);
+    tokio::time::advance(Duration::from_millis(999)).await;
+    assert!(facts().is_none());
+    assert!(acg_snapshot(&context).events.is_empty());
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(facts().is_none());
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.components.len(), 1);
+    assert_eq!(snapshot.components[0].identity.key, "adaptive.acg");
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].code(), "acg.request_facts_failed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn acg_diagnostics_retry_missing_codes_and_preserve_admitted_evidence() {
+    use nemo_relay_diagnostics::{DiagnosticOutcome, ExtensionRegistration, FailureClass};
+    let context = acg_diagnostics_context(2, 4);
+    let blocker = context
+        .register_component(nemo_relay_diagnostics::ComponentRegistration::new(
+            "busy",
+            &[],
+        ))
+        .unwrap();
+    blocker
+        .register_extension(ExtensionRegistration {
+            namespace: "busy",
+            name: "occupied",
+            description: "Occupy one extension",
+            allowed_classes: &[FailureClass::ExecutionFailed],
+            outcome: DiagnosticOutcome::Failure,
+        })
+        .unwrap()
+        .unwrap();
+    let diagnostics = AcgDiagnostics::new(Some(&context), true);
+    diagnostics.record(Operation::RequestFacts, Failure::BuildPromptIr);
+    let initial = acg_snapshot(&context);
+    assert_eq!(initial.events.len(), 1);
+    assert_eq!(initial.coverage.loss.keys_rejected.value.get(), 1);
+    drop(blocker);
+    diagnostics.record(Operation::Learn, Failure::PersistLearningState);
+    assert_eq!(acg_snapshot(&context).events.len(), 1);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    diagnostics.record(Operation::Learn, Failure::PersistLearningState);
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.events.len(), 2);
+    assert!(
+        snapshot
+            .events
+            .iter()
+            .any(|e| e.code() == "acg.learning_failed")
+    );
+    assert!(
+        snapshot
+            .events
+            .iter()
+            .all(|e| e.component == initial.events[0].component)
+    );
+    assert_eq!(snapshot.coverage.loss.keys_rejected.value.get(), 1);
+}
+
+#[test]
+fn acg_diagnostics_concurrent_first_failures_share_one_recorder() {
+    let context = acg_diagnostics_context(1, 4);
+    let diagnostics = AcgDiagnostics::new(Some(&context), false);
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                start.wait();
+                diagnostics.record(Operation::RequestFacts, Failure::BuildPromptIr);
+            });
+        }
+    });
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.events.len(), 8);
+    assert_eq!(snapshot.components.len(), 1);
+    assert_eq!(snapshot.coverage.loss.components_rejected.value.get(), 0);
+}
