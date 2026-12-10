@@ -1036,6 +1036,78 @@ def test_propagate_scope_to_thread_shares_a_thread_bound_stack() -> None:
         executor.submit(inspect_worker).result(timeout=5)
 
 
+@pytest.mark.parametrize(
+    "read_stack",
+    [
+        pytest.param(nemo_relay.get_scope_stack, id="get-scope-stack"),
+        pytest.param(nemo_relay.propagate_scope_to_thread, id="propagate-scope-to-thread"),
+    ],
+)
+def test_stack_readers_return_the_thread_bound_object(read_stack: Callable[[], nemo_relay.ScopeStack]) -> None:
+    stack = nemo_relay.create_scope_stack()
+
+    def read_bound() -> nemo_relay.ScopeStack:
+        nemo_relay.set_thread_scope_stack(stack)
+        return read_stack()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        assert executor.submit(read_bound).result(timeout=5) is stack
+
+
+def test_scope_stacks_compare_by_the_stack_they_wrap() -> None:
+    bound = nemo_relay.create_scope_stack()
+    scoped = nemo_relay.create_scope_stack()
+
+    def read_scoped() -> nemo_relay.ScopeStack:
+        nemo_relay.set_thread_scope_stack(bound)
+        with nemo_relay.use_scope_stack(scoped):
+            return contextvars.Context().run(nemo_relay.get_scope_stack)
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        read = executor.submit(read_scoped).result(timeout=5)
+
+    assert read is not scoped
+    assert read == scoped
+    assert hash(read) == hash(scoped)
+    assert read != bound
+
+
+async def test_fork_bound_thread_hands_its_fork_to_further_threads(
+    restore_native_scope_stack: None, subscribed_events: list[nemo_relay.Event]
+) -> None:
+    def current_parent() -> str:
+        return nemo_relay.capture_propagation_context().parent_uuid
+
+    def bound_parent(stack: nemo_relay.ScopeStack) -> str:
+        nemo_relay.set_thread_scope_stack(stack)
+        return current_parent()
+
+    def hand_onward(fork: nemo_relay.ScopeStack) -> list[str]:
+        nemo_relay.set_thread_scope_stack(fork)
+        with ThreadPoolExecutor(max_workers=1) as second:
+            propagated = second.submit(bound_parent, nemo_relay.propagate_scope_to_thread()).result(timeout=5)
+        return [propagated, bound_parent(nemo_relay.get_scope_stack())]
+
+    parents: list[str] = []
+
+    def tool(arguments: nemo_relay.Json) -> nemo_relay.ToolExecutionResult[nemo_relay.Json]:
+        with ThreadPoolExecutor(max_workers=1) as first:
+            parents.extend(first.submit(hand_onward, nemo_relay.fork_scope_stack()).result(timeout=5))
+        return nemo_relay.ToolExecutionResult(arguments)
+
+    with nemo_relay.use_scope_stack(nemo_relay.create_scope_stack()):
+        with nemo_relay.scope.scope("fork-owner", nemo_relay.ScopeType.Agent):
+            await nemo_relay.tools.execute("fork-tool", {}, tool)
+        await nemo_relay.subscribers.flush_async()
+
+    tool_start = next(
+        event
+        for event in subscribed_events
+        if isinstance(event, nemo_relay.ScopeEvent) and event.scope_category == "start" and event.name == "fork-tool"
+    )
+    assert parents == [tool_start.uuid, tool_start.uuid]
+
+
 def test_scope_stack_snapshot_absence_and_contextvar_only_root() -> None:
     """Inspection does not activate a stack and honors Python-only bindings."""
 

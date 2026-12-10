@@ -554,6 +554,11 @@ pub fn fork_scope_stack(stack: Option<&PyScopeStack>) -> PyResult<PyScopeStack> 
 thread_local! {
     // A foreign event-loop thread can switch Python ContextVars between calls.
     static FORK_ORIGIN: RefCell<Option<PyThreadContextState>> = const { RefCell::new(None) };
+    static BOUND_SCOPE_STACK: RefCell<Option<Py<PyScopeStack>>> = const { RefCell::new(None) };
+}
+
+fn replace_bound_scope_stack(stack: Option<Py<PyScopeStack>>) {
+    drop(BOUND_SCOPE_STACK.with(|bound| bound.replace(stack)));
 }
 
 fn capture_python_thread_context() -> PyThreadContextState {
@@ -655,32 +660,36 @@ pub fn create_scope_stack_from_propagation(
 ///     stack: The ``ScopeStack`` to bind to the current thread.
 #[pyfunction]
 #[pyo3(signature = (stack, publication_scope=None))]
-pub fn set_thread_scope_stack(stack: &PyScopeStack, publication_scope: Option<&PyScopeStack>) {
-    if synchronize_forked_context(stack, true) {
-        return;
+pub fn set_thread_scope_stack(stack: Py<PyScopeStack>, publication_scope: Option<&PyScopeStack>) {
+    let scope_stack = stack.get();
+    if !synchronize_forked_context(scope_stack, true) {
+        bind_thread_scope_stack(scope_stack.inner.clone());
+        sync_thread_publication_buffer(match publication_scope {
+            Some(publication_scope) => publication_scope.publication_buffer.clone(),
+            None => scope_stack.publication_buffer.clone(),
+        });
     }
-    bind_thread_scope_stack(stack.inner.clone());
-    sync_thread_publication_buffer(match publication_scope {
-        Some(publication_scope) => publication_scope.publication_buffer.clone(),
-        None => stack.publication_buffer.clone(),
-    });
+    replace_bound_scope_stack(Some(stack));
 }
 
 /// Capture the scope stack currently installed in native thread-local storage.
 #[pyfunction]
-pub fn capture_thread_scope_stack() -> PyThreadScopeStackBinding {
+pub fn capture_thread_scope_stack(py: Python<'_>) -> PyThreadScopeStackBinding {
     PyThreadScopeStackBinding {
         state: capture_python_thread_context(),
         fork_origin: FORK_ORIGIN.with(|origin| origin.borrow().clone()),
+        bound: BOUND_SCOPE_STACK
+            .with(|bound| bound.borrow().as_ref().map(|stack| stack.clone_ref(py))),
     }
 }
 
 /// Restore a complete native thread binding captured by
 /// `capture_thread_scope_stack`.
 #[pyfunction]
-pub fn restore_thread_scope_stack(binding: &PyThreadScopeStackBinding) {
+pub fn restore_thread_scope_stack(py: Python<'_>, binding: &PyThreadScopeStackBinding) {
     FORK_ORIGIN.with(|origin| *origin.borrow_mut() = binding.fork_origin.clone());
     restore_python_thread_context(&binding.state);
+    replace_bound_scope_stack(binding.bound.as_ref().map(|stack| stack.clone_ref(py)));
 }
 
 /// Sync a ``ScopeStack`` to the current thread's Rust thread-local storage
@@ -722,13 +731,31 @@ pub fn py_scope_stack_active() -> bool {
 }
 
 #[pyfunction]
-fn active_scope_stack() -> Option<PyScopeStack> {
-    scope_stack_is_active().then(|| PyScopeStack {
-        inner: current_scope_stack_handle(),
-        publication_buffer: capture_nested_publication_buffer(),
-        execution_context: None,
-        is_explicit_fork: false,
-    })
+fn active_scope_stack(py: Python<'_>) -> PyResult<Option<Py<PyScopeStack>>> {
+    if !scope_stack_is_active() {
+        return Ok(None);
+    }
+    let inner = current_scope_stack_handle();
+    let bound = BOUND_SCOPE_STACK.with(|bound| {
+        bound
+            .borrow()
+            .as_ref()
+            .filter(|stack| Arc::ptr_eq(&stack.get().inner, &inner))
+            .map(|stack| stack.clone_ref(py))
+    });
+    match bound {
+        Some(stack) => Ok(Some(stack)),
+        None => Py::new(
+            py,
+            PyScopeStack {
+                inner,
+                publication_buffer: capture_nested_publication_buffer(),
+                execution_context: None,
+                is_explicit_fork: false,
+            },
+        )
+        .map(Some),
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -258,6 +258,25 @@ fn fork_scope_stack_selects_captured_stack_event_and_trace() {
     });
 }
 
+#[test]
+fn active_scope_stack_follows_the_bound_object_through_capture_and_restore() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let stack = Py::new(py, create_scope_stack()).unwrap();
+        let replacement = Py::new(py, create_scope_stack()).unwrap();
+        set_thread_scope_stack(stack.clone_ref(py), None);
+        let binding = capture_thread_scope_stack(py);
+
+        set_thread_scope_stack(replacement.clone_ref(py), None);
+        let replaced = active_scope_stack(py).unwrap().unwrap();
+        restore_thread_scope_stack(py, &binding);
+        let restored = active_scope_stack(py).unwrap().unwrap();
+
+        assert!(replaced.is(&replacement));
+        assert!(restored.is(&stack));
+    });
+}
+
 /// Verify Python scope bindings and manual tool and LLM lifecycles.
 #[test]
 fn py_api_helpers_and_scope_lifecycle_round_trip() {
@@ -268,21 +287,18 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         assert!(module.getattr("create_scope_stack").is_ok());
         assert!(module.getattr("llm_call_end").is_ok());
 
-        assert!(active_scope_stack().is_none());
-        let stack = create_scope_stack();
-        set_thread_scope_stack(&stack, None);
-        sync_thread_scope_stack(&stack, None);
+        assert!(active_scope_stack(py).unwrap().is_none());
+        let stack = Py::new(py, create_scope_stack()).unwrap();
+        set_thread_scope_stack(stack.clone_ref(py), None);
+        sync_thread_scope_stack(stack.get(), None);
         assert!(py_scope_stack_active());
-        assert!(Arc::ptr_eq(
-            &active_scope_stack().unwrap().inner,
-            &stack.inner
-        ));
+        assert!(active_scope_stack(py).unwrap().unwrap().is(&stack));
 
-        let thread_binding = capture_thread_scope_stack();
+        let thread_binding = capture_thread_scope_stack(py);
         assert_eq!(thread_binding.__repr__(), "<_ThreadScopeStackBinding>");
-        let replacement = create_scope_stack();
-        set_thread_scope_stack(&replacement, None);
-        restore_thread_scope_stack(&thread_binding);
+        let replacement = Py::new(py, create_scope_stack()).unwrap();
+        set_thread_scope_stack(replacement, None);
+        restore_thread_scope_stack(py, &thread_binding);
         assert!(py_scope_stack_active());
 
         let rooted_context = capture_propagation_context().unwrap();
@@ -298,9 +314,13 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         let rooted_context =
             capture_propagation_context_with_root(Some(&propagation_root.to_string())).unwrap();
         assert_eq!(rooted_context.inner.root_uuid, Some(propagation_root));
-        let propagated_stack = create_scope_stack_from_propagation(&rooted_context).unwrap();
-        set_thread_scope_stack(&propagated_stack, None);
-        restore_thread_scope_stack(&thread_binding);
+        let propagated_stack = Py::new(
+            py,
+            create_scope_stack_from_propagation(&rooted_context).unwrap(),
+        )
+        .unwrap();
+        set_thread_scope_stack(propagated_stack, None);
+        restore_thread_scope_stack(py, &thread_binding);
         assert!(capture_propagation_context_with_root(Some("not-a-uuid")).is_err());
 
         let handle = get_handle().unwrap();
@@ -638,8 +658,8 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
 
-        let stack = create_scope_stack();
-        set_thread_scope_stack(&stack, None);
+        let stack = Py::new(py, create_scope_stack()).unwrap();
+        set_thread_scope_stack(stack, None);
         let root = get_handle().unwrap();
         let child = push_scope(
             py,

@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use pyo3::prelude::*;
+use pyo3::pyclass::{PyTraverseError, PyVisit};
 
 use crate::convert::flow_error_to_py_err;
 use crate::py_attach::attach;
@@ -262,12 +264,26 @@ impl Drop for PyLlmStream {
 ///
 /// Each ``ScopeStack`` wraps an independent scope stack with its own root
 /// scope. Use ``create_scope_stack()`` to obtain one.
-#[pyclass(name = "ScopeStack")]
+#[pyclass(name = "ScopeStack", frozen, eq, hash)]
 pub struct PyScopeStack {
     pub(crate) inner: ScopeStackHandle,
     pub(crate) publication_buffer: Option<PublicationBuffer>,
     pub(crate) execution_context: Option<MiddlewareContinuationContext>,
     pub(crate) is_explicit_fork: bool,
+}
+
+impl PartialEq for PyScopeStack {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+}
+
+impl Eq for PyScopeStack {}
+
+impl Hash for PyScopeStack {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.inner).hash(state);
+    }
 }
 
 #[pymethods]
@@ -278,10 +294,11 @@ impl PyScopeStack {
 }
 
 /// Opaque captured native thread binding used to restore a Python scope context.
-#[pyclass(name = "_ThreadScopeStackBinding")]
+#[pyclass(name = "_ThreadScopeStackBinding", frozen)]
 pub struct PyThreadScopeStackBinding {
     pub(crate) state: PyThreadContextState,
     pub(crate) fork_origin: Option<PyThreadContextState>,
+    pub(crate) bound: Option<Py<PyScopeStack>>,
 }
 
 #[derive(Clone)]
@@ -295,6 +312,10 @@ pub(crate) struct PyThreadContextState {
 impl PyThreadScopeStackBinding {
     pub(crate) fn __repr__(&self) -> String {
         "<_ThreadScopeStackBinding>".to_string()
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.bound)
     }
 }
 
