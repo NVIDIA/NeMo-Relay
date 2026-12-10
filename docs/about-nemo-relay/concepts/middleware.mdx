@@ -463,12 +463,20 @@ flowchart LR
     RequestPhase --> StreamIntercepts --> Provider --> Chunks --> Finalize --> ResponsePhase
 ```
 
-Before LLM request sanitizers run, Relay removes standard credential headers
-from the event-only request copy: `authorization`, `proxy-authorization`,
-`cookie`, `x-api-key`, `api-key`, `anthropic-api-key`, and `x-goog-api-key`.
+Before LLM request sanitizers run, Relay removes credential headers from the
+event-only request copy:
+
+- the standard names `authorization`, `proxy-authorization`, `cookie`,
+  `x-api-key`, `api-key`, `anthropic-api-key`, and `x-goog-api-key`;
+- any name that, split on `-` and `_`, has a segment `auth`, `authorization`,
+  `oauth`, `token`, `secret`, `password`, `passwd`, `cookie`, `credential`,
+  `credentials`, `signature`, or `apikey`, or the segments `api` then `key`.
+  For example, `x-custom-auth` and `x-amz-security-token` are removed, and
+  `x-author` is kept.
+
 Header-name matching is case-insensitive. This protects sanitizer callbacks,
 subscribers, and exporters without changing the request sent to the provider.
-Configure a PII sanitizer for custom credential header names.
+Configure a PII sanitizer for other custom credential header names.
 
 ## Codec-Aware LLM Sanitizers
 
