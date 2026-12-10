@@ -267,12 +267,6 @@ where
                                 &trust.policy,
                             )?))
                         }
-                        Some(WorkerRuntime::Python) => {
-                            return Err(PluginError::InvalidConfig(format!(
-                                "Python worker '{}' requires a CLI-verified package environment for artifact approval",
-                                spec.plugin_id
-                            )));
-                        }
                         _ => None,
                     },
                     _ => None,

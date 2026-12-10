@@ -237,6 +237,39 @@ fn pinned_python_worker_checks_the_source_module_named_by_its_entrypoint() {
     let accepted =
         evaluate_dynamic_plugin_trust(&manifest, manifest_ref.to_str().unwrap(), &policy);
     assert!(accepted.is_satisfied());
+
+    let manifest_ref = manifest_ref.to_str().unwrap();
+    let mut trust = DynamicPluginLoadTrust { manifest, policy };
+    let mut skipped = Vec::new();
+    let error = trust
+        .artifact_for_load(manifest_ref, &mut skipped)
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("CLI-verified package environment")
+    );
+    assert!(skipped.is_empty());
+
+    trust.policy.startup_class = super::super::DynamicPluginStartupClass::Optional;
+    assert!(
+        trust
+            .artifact_for_load(manifest_ref, &mut skipped)
+            .unwrap()
+            .is_none()
+    );
+    let [report] = skipped.as_slice() else {
+        panic!("an optional worker should report one refusal");
+    };
+    assert!(!report.selected);
+    assert_eq!(report.status.environment, DynamicPluginCheckState::Invalid);
+    assert_eq!(report.failure.as_ref().unwrap().code, "environment_failed");
+
+    trust.policy.artifact_sha256 = None;
+    assert!(matches!(
+        trust.artifact_for_load(manifest_ref, &mut skipped).unwrap(),
+        Some((_, None))
+    ));
 }
 
 #[test]

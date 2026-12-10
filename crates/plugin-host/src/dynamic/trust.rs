@@ -246,7 +246,29 @@ impl DynamicPluginLoadTrust {
         manifest_ref: &str,
         skipped: &mut Vec<super::DynamicPluginValidationReport>,
     ) -> crate::Result<Option<(DynamicPluginManifest, Option<Vec<u8>>)>> {
-        let (report, artifact) = self.validation_report(manifest_ref);
+        let (mut report, artifact) = self.validation_report(manifest_ref);
+        // The embedding host has no CLI-verified Python environment to bind
+        // to an approved source module. Legacy unpinned workers carry no
+        // approved bytes and can still enter the worker loader.
+        if report.failure.is_none()
+            && artifact.is_some()
+            && matches!(
+                &self.manifest.load,
+                DynamicPluginManifestLoad::Worker(load)
+                    if load.runtime == Some(WorkerRuntime::Python)
+            )
+        {
+            report.selected = false;
+            report.status.environment = DynamicPluginCheckState::Invalid;
+            report.failure = Some(DynamicPluginFailure {
+                phase: DynamicPluginFailurePhase::Activation,
+                code: "environment_failed".into(),
+                message: format!(
+                    "Python worker '{}' requires a CLI-verified package environment for artifact approval",
+                    report.plugin_id
+                ),
+            });
+        }
         if let Some(failure) = &report.failure {
             if self.policy.startup_class == super::DynamicPluginStartupClass::Optional {
                 skipped.push(report);
