@@ -33,8 +33,8 @@ use crate::configuration::resolve_plugins_config;
 use crate::configuration::{
     ResolvedConfig, ResolvedDynamicPluginConfig, diagnostic_plugin_config_paths,
     explicit_plugin_config_path, load_bounded_dynamic_plugin_manifest_bytes,
-    resolve_dynamic_plugin_policy_from_paths, resolve_plugin_config_from_paths,
-    resolve_plugins_config_with_path,
+    resolve_dynamic_plugin_policy_from_paths, resolve_dynamic_plugin_policy_with_replacement,
+    resolve_plugin_config_from_paths, resolve_plugins_config_with_path,
 };
 use crate::error::{CliError, PluginLifecycleFailureKind};
 use crate::filesystem::bounded::{
@@ -46,8 +46,8 @@ use crate::plugins::policy::{
 use crate::server::GatewayOverrides;
 
 use super::config_io::{
-    append_dynamic_plugin_reference, dynamic_manifest_refs, remove_dynamic_plugin_reference,
-    target_scope,
+    append_dynamic_plugin_reference, dynamic_manifest_refs, plugin_toml_with_approval,
+    remove_dynamic_plugin_reference, target_scope,
 };
 use super::schema::PluginConfigSchema;
 use super::{
@@ -159,12 +159,37 @@ fn add_with_environment_runner_mode(
     const COMMAND: &str = "plugins add";
 
     let explicit_plugin_config = lifecycle_plugin_config_path(server);
-    let mut resolved = resolve_plugins_config_with_path(
+    let resolved = resolve_plugins_config_with_path(
         server.config.as_ref(),
         server.plugin_config_path.as_ref(),
     )?;
     let (manifest, manifest_ref) = load_manifest_for_action("add", &command.path)?;
     let plugin_id = manifest.plugin.id.trim().to_owned();
+    let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
+    load_config_schema_for_manifest(&manifest, &manifest_ref)?;
+    let revived = match find_record_by_id(&scopes, &plugin_id)? {
+        Some(existing) if !existing.record.is_tombstoned() => {
+            return Err(CliError::Config(format!(
+                "dynamic plugin '{}' is already registered in the {} lifecycle scope",
+                plugin_id, existing.scope
+            )));
+        }
+        Some(_) => true,
+        None => false,
+    };
+
+    if explicit_plugin_config.is_some() && scope_flags_selected(&command.scope) {
+        return Err(CliError::Config(
+            "--config cannot be combined with --user or --global for `plugins add`; the same applies to --plugin-config-path"
+                .into(),
+        ));
+    }
+
+    let (plugins_toml_path, state_path, scope) = scoped_paths_for_add(
+        target_scope(&command.scope)?,
+        explicit_plugin_config.as_ref(),
+    )?;
+    let scope_index = ensure_scope(&mut scopes, scope, plugins_toml_path.clone(), state_path);
     let approval = if let Some(approval) = approval {
         let (digest, mode) = match approval {
             InstallApproval::Signed(digest) => {
@@ -197,44 +222,30 @@ fn add_with_environment_runner_mode(
                 (digest, mode)
             }
         };
-        let effect = resolved
-            .dynamic_plugin_policy
-            .overrides
-            .entry(plugin_id.clone())
-            .or_default();
-        effect.attestation = Some(mode);
-        effect.artifact_sha256 = Some(digest.to_owned());
-        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
-        Some((digest, mode))
+        Some((plugin_id.as_str(), digest, mode))
     } else {
         None
     };
-    let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
-    load_config_schema_for_manifest(&manifest, &manifest_ref)?;
-    let revived = match find_record_by_id(&scopes, &plugin_id)? {
-        Some(existing) if !existing.record.is_tombstoned() => {
+    let policy = if let Some((_, digest, mode)) = approval {
+        let proposed = plugin_toml_with_approval(&plugins_toml_path, approval)?;
+        let mut configured = resolve_dynamic_plugin_policy_with_replacement(
+            diagnostic_plugin_config_paths(
+                server.config.as_ref(),
+                server.plugin_config_path.as_ref(),
+            ),
+            Some((&plugins_toml_path, &proposed)),
+        )?;
+        crate::plugins::policy::apply_secure_runtime_defaults(&mut configured);
+        let policy = evaluate_dynamic_plugin_host_policy(&configured, &manifest);
+        if policy.artifact_sha256.as_deref() != Some(digest) || policy.attestation_mode != mode {
             return Err(CliError::Config(format!(
-                "dynamic plugin '{}' is already registered in the {} lifecycle scope",
-                plugin_id, existing.scope
+                "effective host policy would override the artifact approval for '{plugin_id}'"
             )));
         }
-        Some(_) => true,
-        None => false,
+        policy
+    } else {
+        evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest)
     };
-
-    if explicit_plugin_config.is_some() && scope_flags_selected(&command.scope) {
-        return Err(CliError::Config(
-            "--config cannot be combined with --user or --global for `plugins add`; the same applies to --plugin-config-path"
-                .into(),
-        ));
-    }
-
-    let (plugins_toml_path, state_path, scope) = scoped_paths_for_add(
-        target_scope(&command.scope)?,
-        explicit_plugin_config.as_ref(),
-    )?;
-    let scope_index = ensure_scope(&mut scopes, scope, plugins_toml_path.clone(), state_path);
-    let policy = evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
     let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
     if !policy.policy_satisfied {
         return Err(plugin_refused_with_code(
@@ -336,7 +347,6 @@ fn add_with_environment_runner_mode(
         );
         return Err(error);
     }
-    let approval = approval.map(|(digest, mode)| (plugin_id.as_str(), digest, mode));
     if let Err(error) = append_dynamic_plugin_reference(&plugins_toml_path, &manifest_ref, approval)
     {
         cleanup_provisioned_environment(
@@ -1079,7 +1089,7 @@ impl DynamicPluginActivationSnapshot {
         }
         if policy.artifact_sha256.is_some() || trust.authenticity == DynamicPluginCheckState::Valid
         {
-            nemo_relay_plugin_host::dynamic::verify_native_snapshot_dependencies(
+            nemo_relay_plugin_host::dynamic::verify_snapshot_dependencies(
                 &manifest,
                 activation_manifest.to_string_lossy().as_ref(),
                 &policy,

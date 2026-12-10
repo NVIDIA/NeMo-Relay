@@ -136,6 +136,10 @@ class SummaryChecks(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(json.loads((output / "comparison.json").read_text())["harness"], harness)
+                plugins = tomllib.loads((output / "routed/plugins.toml").read_text())["plugins"]
+                self.assertEqual(
+                    plugins["dynamic"][0]["manifest"], str(Path(__file__).resolve().with_name("relay-plugin.toml"))
+                )
                 self.assertTrue((output / "routed/ticket-id-1/service.py").exists())
                 self.assertFalse((output / "routed/dependency-plan-1").exists())
                 self.assertFalse((output / "results.json").exists())

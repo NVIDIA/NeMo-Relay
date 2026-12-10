@@ -898,25 +898,50 @@ fn assert_installer_saves_approved_artifact(
     server: &GatewayOverrides,
     runner: &FakeGh,
 ) {
-    let install_approved = |digest: &str| {
+    let install_approved = |digest: &str, no_enable| {
         install_from_source_with_approval(
             "fixture:sample@0.1.0".into(),
             ConfigurationScope::User,
-            false,
+            no_enable,
             Some(digest),
             false,
             server,
             &FakeBundleSource { archive },
         )
     };
-    let mismatch = install_approved(&format!("sha256:{}", "0".repeat(64))).unwrap_err();
+    let previous_digest = format!("sha256:{}", "0".repeat(64));
+    let mismatch = install_approved(&previous_digest, false).unwrap_err();
     assert!(
         mismatch
             .to_string()
             .contains("does not match --approve-sha256")
     );
     let digest = format!("sha256:{artifact_digest}");
-    install_approved(&digest).unwrap();
+    let user_path = config_path(ConfigurationScope::User).unwrap();
+    let user_override = format!(
+        "[plugins.policy.overrides.\"tests.github_install \"]\nattestation = \"signature_if_present\"\nartifact_sha256 = {previous_digest:?}\nstartup = \"optional\"\n"
+    );
+    fs::write(&user_path, &user_override).unwrap();
+    let system_path = global_plugin_config_path();
+    fs::create_dir_all(system_path.parent().unwrap()).unwrap();
+    fs::write(&system_path, &user_override).unwrap();
+
+    let error = install_approved(&digest, true).unwrap_err().to_string();
+    assert!(
+        error.contains("effective host policy would override"),
+        "{error}"
+    );
+    assert_eq!(fs::read_to_string(&user_path).unwrap(), user_override);
+    assert_eq!(fs::read_to_string(&system_path).unwrap(), user_override);
+    let scopes = load_scoped_registries(None).unwrap();
+    assert!(
+        find_record_by_id(&scopes, "tests.github_install")
+            .unwrap()
+            .is_none_or(|entry| entry.record.is_tombstoned())
+    );
+
+    fs::remove_file(system_path).unwrap();
+    install_approved(&digest, false).unwrap();
     let scopes = load_scoped_registries(None).unwrap();
     let approved = find_record_by_id(&scopes, "tests.github_install")
         .unwrap()
@@ -931,6 +956,10 @@ fn assert_installer_saves_approved_artifact(
         server,
     )
     .unwrap();
+    assert!(config.contains("startup = \"optional\""));
+    // Uninstall retains the policy. Remove it in this fixture so the local
+    // install must write its own pin.
+    fs::write(&user_path, "").unwrap();
     let archive_digest = format!("sha256:{}", sha256_file(archive).unwrap());
     install_with_approval(
         format!("file:{}", archive.display()),
@@ -942,8 +971,15 @@ fn assert_installer_saves_approved_artifact(
         runner,
     )
     .unwrap();
-    let config = fs::read_to_string(&approved.plugins_toml_path).unwrap();
-    assert!(config.contains(&format!("artifact_sha256 = {digest:?}")));
+    let policy = resolve_plugins_config_with_path(None, None)
+        .unwrap()
+        .dynamic_plugin_policy;
+    assert_eq!(
+        policy.overrides["tests.github_install"]
+            .artifact_sha256
+            .as_deref(),
+        Some(digest.as_str())
+    );
 }
 
 fn assert_unsigned_install_requires_approval(

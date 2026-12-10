@@ -261,7 +261,10 @@ where
                         Some(WorkerRuntime::Rust | WorkerRuntime::Command) => {
                             Some(Arc::new(StagedWorkerCommand::new(
                                 load.entrypoint.as_deref().expect("validated entrypoint"),
-                                &bytes,
+                                bytes,
+                                &spec.manifest_ref,
+                                &manifest,
+                                &trust.policy,
                             )?))
                         }
                         Some(WorkerRuntime::Python) => {
@@ -389,29 +392,85 @@ struct StagedWorkerCommand {
     executable: PathBuf,
 }
 
-impl StagedWorkerCommand {
-    fn new(entrypoint: &str, bytes: &[u8]) -> crate::Result<Self> {
-        let name = Path::new(entrypoint).file_name().ok_or_else(|| {
+pub(super) fn capture_verified_worker_command(
+    path: &Path,
+    bytes: Vec<u8>,
+    manifest_ref: &str,
+    manifest: &DynamicPluginManifest,
+    policy: &super::EvaluatedDynamicPluginHostPolicy,
+) -> crate::Result<super::native_library::NativeLibraryArtifact> {
+    use object::FileKind;
+    if matches!(
+        FileKind::parse(bytes.as_slice()),
+        Ok(FileKind::Elf32
+            | FileKind::Elf64
+            | FileKind::MachO32
+            | FileKind::MachO64
+            | FileKind::MachOFat32
+            | FileKind::MachOFat64
+            | FileKind::Pe32
+            | FileKind::Pe64)
+    ) {
+        let root = Path::new(manifest_ref)
+            .parent()
+            .unwrap_or_else(|| Path::new("."));
+        let artifact = super::native_dependencies::capture_worker(path, root, bytes)
+            .map_err(PluginError::InvalidConfig)?;
+        super::native::verify_dependency_closure(&artifact, manifest, manifest_ref, Some(policy))?;
+        Ok(artifact)
+    } else {
+        if manifest
+            .integrity
+            .as_ref()
+            .is_some_and(|integrity| !integrity.dependencies.is_empty())
+        {
+            return Err(PluginError::InvalidConfig(
+                "worker integrity.dependencies requires a compiled executable".into(),
+            ));
+        }
+        let name = path.file_name().ok_or_else(|| {
             PluginError::InvalidConfig("verified worker entrypoint has no file name".into())
         })?;
-        let stage = || -> std::io::Result<Self> {
-            let directory = tempfile::Builder::new().prefix("nmrw-exec-").tempdir()?;
-            let executable = directory.path().join(name);
-            std::fs::write(&executable, bytes)?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o500))?;
-            }
-            Ok(Self {
-                _directory: directory,
-                executable,
-            })
-        };
-        stage().map_err(|error| {
-            PluginError::InvalidConfig(format!(
-                "could not stage verified worker executable: {error}"
-            ))
+        let file = PathBuf::from(name);
+        super::native_library::NativeLibraryArtifact::new(file.clone(), [(file, bytes)])
+            .map_err(PluginError::InvalidConfig)
+    }
+}
+
+impl StagedWorkerCommand {
+    fn new(
+        entrypoint: &str,
+        bytes: Vec<u8>,
+        manifest_ref: &str,
+        manifest: &DynamicPluginManifest,
+        policy: &super::EvaluatedDynamicPluginHostPolicy,
+    ) -> crate::Result<Self> {
+        let path = super::resolve_dynamic_plugin_artifact_path(manifest_ref, entrypoint);
+        Self::stage(capture_verified_worker_command(
+            &path,
+            bytes,
+            manifest_ref,
+            manifest,
+            policy,
+        )?)
+    }
+
+    fn stage(artifact: super::native_library::NativeLibraryArtifact) -> crate::Result<Self> {
+        let (executable, directory) = artifact.stage().map_err(PluginError::InvalidConfig)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o500)).map_err(
+                |error| {
+                    PluginError::InvalidConfig(format!(
+                        "could not set permissions on verified worker executable: {error}"
+                    ))
+                },
+            )?;
+        }
+        Ok(Self {
+            _directory: directory,
+            executable,
         })
     }
 }

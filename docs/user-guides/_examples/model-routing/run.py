@@ -171,7 +171,8 @@ def main():
         or endpoint.fragment
     ):
         parser.error("NVIDIA_BASE_URL must be HTTPS without embedded credentials, query, or fragment")
-    manifest = Path("relay-plugin.toml").resolve()
+    source = Path(__file__).resolve().parent
+    manifest = source / "relay-plugin.toml"
     if plugin_config := os.environ.get("SWITCHYARD_PLUGIN_CONFIG"):
         try:
             install_config = Path(plugin_config).resolve()
@@ -180,10 +181,9 @@ def main():
             (entry,) = installed["dynamic"]
             manifest = (install_config.parent / entry["manifest"]).resolve()
             if not manifest.is_file():
-                raise ValueError("missing plugin manifest")
-        except (OSError, ValueError, TypeError, KeyError):
-            parser.error("SWITCHYARD_PLUGIN_CONFIG must name the signed Switchyard installation's plugins.toml")
-    source = Path(__file__).resolve().parent
+                raise ValueError(f"plugin manifest does not exist at {manifest}")
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            parser.error(f"Could not load Switchyard from SWITCHYARD_PLUGIN_CONFIG: {error}")
     output = args.output.resolve()
     routes = (source / "routes.toml").read_text()
     for name in ["NVIDIA_BASE_URL", "EFFICIENT_MODEL", "CAPABLE_MODEL", "JUDGE_MODEL"]:

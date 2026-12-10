@@ -49,8 +49,8 @@ versions, and runtime artifact.
 
 Relay verifies the artifact signature with a trusted key and saves the
 artifact digest in `plugins.toml`. For Python workers, Relay also verifies
-the archive signature before package setup. If the required signatures are
-missing, follow [Approve an Unsigned Artifact](#approve-an-unsigned-artifact).
+the archive signature before package setup. If your policy allows unsigned
+artifacts, follow [Approve an Unsigned Artifact](#approve-an-unsigned-artifact).
 Use `--no-enable` to install the plugin and leave it disabled while you
 configure it. Enabled plugins load when the gateway starts.
 
@@ -143,6 +143,11 @@ the digest matches the bytes you approve. Then pass the same value to
 nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --print-sha256
 nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --approve-sha256 'sha256:<approved-sha256>'
 ```
+
+Digest approval keeps an explicit `signature_required` setting in force.
+If the host operator wants to approve an unsigned artifact under that policy,
+change the applicable attestation setting to `signature_if_present` first.
+This applies to Python workers, native plugins, and executable workers.
 
 For Python workers and local bundles, review the full archive. Relay checks
 the signature or the approved archive digest before Python package setup runs.

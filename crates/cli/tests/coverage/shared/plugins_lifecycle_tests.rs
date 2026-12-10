@@ -920,7 +920,7 @@ struct EnvScope {
 
 impl EnvScope {
     fn hermetic(temp: &tempfile::TempDir) -> Self {
-        Self::hermetic_with_policy(temp, None)
+        Self::hermetic_with_policy(temp, Some(&temp.path().join("system")))
     }
 
     fn hermetic_unsigned(temp: &tempfile::TempDir) -> Self {

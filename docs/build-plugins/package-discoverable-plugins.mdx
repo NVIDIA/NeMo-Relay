@@ -291,9 +291,10 @@ trusted_public_keys = ["<public_key_value>"]
 
 Do not copy a package's claimed public key into host policy without independently
 confirming the publisher. Recalculate the digest and sign again after every
-artifact change. Native sidecar dependencies need their own digest and signature
-under `integrity.dependencies`; sign each dependency's exact bytes with the same
-procedure. Then run `nemo-relay plugins validate path/to/relay-plugin.toml`
+artifact change. Native plugins and compiled workers need a digest and
+signature for each bundled library they link to. Use the file's package-relative
+path under `integrity.dependencies`. Sign each library's exact bytes with the
+same procedure. Then run `nemo-relay plugins validate path/to/relay-plugin.toml`
 under the intended host policy before enabling the plugin.
 
 ### Sign Python Release Archives

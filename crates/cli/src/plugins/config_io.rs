@@ -329,33 +329,20 @@ pub(crate) fn write_plugin_config(path: &Path, config: &PluginConfig) -> Result<
     document.write()
 }
 
-pub(crate) fn append_dynamic_plugin_reference(
-    path: &Path,
-    manifest_ref: &str,
-    approval: Option<(
-        &str,
-        &str,
-        nemo_relay_plugin_host::dynamic::DynamicPluginAttestationMode,
-    )>,
-) -> Result<(), CliError> {
-    let mut root = read_plugin_toml_root(path)?;
+pub(crate) type ArtifactApproval<'a> = (
+    &'a str,
+    &'a str,
+    nemo_relay_plugin_host::dynamic::DynamicPluginAttestationMode,
+);
 
-    let root_table = root
-        .as_table_mut()
-        .expect("root plugin TOML is always a table");
-    let plugins = root_table
-        .entry("plugins")
-        .or_insert_with(|| toml::Value::Table(toml::map::Map::new()))
-        .as_table_mut()
-        .ok_or_else(|| {
-            CliError::Config(format!(
-                "invalid plugin TOML in {}: [plugins] must be a table",
-                path.display()
-            ))
-        })?;
+pub(crate) fn plugin_toml_with_approval(
+    path: &Path,
+    approval: Option<ArtifactApproval<'_>>,
+) -> Result<toml::Value, CliError> {
+    let mut root = read_plugin_toml_root(path)?;
     if let Some((id, digest, attestation)) = approval {
-        let mut table = &mut *plugins;
-        for key in ["policy", "overrides", id] {
+        let mut table = root.as_table_mut().expect("plugin TOML root is a table");
+        for key in ["plugins", "policy", "overrides"] {
             table = table
                 .entry(key)
                 .or_insert_with(|| toml::Value::Table(toml::Table::new()))
@@ -364,9 +351,44 @@ pub(crate) fn append_dynamic_plugin_reference(
                     CliError::Config(format!("plugin policy entry '{key}' must be a table"))
                 })?;
         }
-        table.insert("artifact_sha256".into(), digest.into());
-        table.insert("attestation".into(), attestation.to_string().into());
+        // Match the policy reader's sorted, last-entry-wins normalization.
+        let stored_id = table
+            .keys()
+            .filter(|stored| stored.trim() == id)
+            .max()
+            .cloned()
+            .unwrap_or_else(|| id.to_owned());
+        let effect = table
+            .entry(stored_id)
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+            .as_table_mut()
+            .ok_or_else(|| {
+                CliError::Config(format!("plugin policy entry '{id}' must be a table"))
+            })?;
+        effect.insert("artifact_sha256".into(), digest.into());
+        effect.insert("attestation".into(), attestation.to_string().into());
     }
+    Ok(root)
+}
+
+pub(crate) fn append_dynamic_plugin_reference(
+    path: &Path,
+    manifest_ref: &str,
+    approval: Option<ArtifactApproval<'_>>,
+) -> Result<(), CliError> {
+    let mut root = plugin_toml_with_approval(path, approval)?;
+    let plugins = root
+        .as_table_mut()
+        .expect("root plugin TOML is always a table")
+        .entry("plugins")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+        .as_table_mut()
+        .ok_or_else(|| {
+            CliError::Config(format!(
+                "invalid plugin TOML in {}: [plugins] must be a table",
+                path.display()
+            ))
+        })?;
     let dynamic = plugins
         .entry("dynamic")
         .or_insert_with(|| toml::Value::Array(Vec::new()))

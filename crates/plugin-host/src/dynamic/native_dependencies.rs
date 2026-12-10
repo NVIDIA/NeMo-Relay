@@ -488,7 +488,15 @@ pub(super) fn capture(
     manifest_root: &Path,
     bytes: Vec<u8>,
 ) -> Result<NativeLibraryArtifact, String> {
-    capture_with_tokens(library, manifest_root, bytes, None)
+    capture_with_tokens(library, manifest_root, bytes, None, false)
+}
+
+pub(super) fn capture_worker(
+    executable: &Path,
+    manifest_root: &Path,
+    bytes: Vec<u8>,
+) -> Result<NativeLibraryArtifact, String> {
+    capture_with_tokens(executable, manifest_root, bytes, None, true)
 }
 
 /// Mutable state for capturing each physical image once while retaining loader aliases.
@@ -607,6 +615,7 @@ fn capture_with_tokens(
     manifest_root: &Path,
     bytes: Vec<u8>,
     tokens: Option<&ElfTokens>,
+    worker: bool,
 ) -> Result<NativeLibraryArtifact, String> {
     let target = ElfTarget::from_header(&bytes);
     let is_macho = matches!(
@@ -662,7 +671,20 @@ fn capture_with_tokens(
     };
     let mut pending = VecDeque::from([(main, Vec::<String>::new())]);
     while let Some((path, inherited)) = pending.pop_front() {
-        let parsed = imports(&capture.files[&path])?;
+        let mut parsed = imports(&capture.files[&path])?;
+        if worker && is_macho {
+            let executable_dir = relative
+                .parent()
+                .expect("executable has a package directory");
+            let from_loader = super::native_library::relative_link(&path, executable_dir);
+            for search in parsed.search.iter_mut().chain(&mut parsed.libraries) {
+                if let Some(tail) = search.strip_prefix("@executable_path")
+                    && (tail.is_empty() || tail.starts_with('/'))
+                {
+                    *search = format!("@loader_path/{}{tail}", from_loader.display());
+                }
+            }
+        }
         let origin = root
             .join(&path)
             .parent()

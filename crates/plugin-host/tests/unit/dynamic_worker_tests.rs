@@ -46,11 +46,39 @@ use tonic::transport::Server;
 use super::*;
 
 #[test]
-fn stages_the_verified_worker_executable() {
-    let artifact = b"fixture bytes";
-    let command = StagedWorkerCommand::new("somewhere/relay-fixture.exe", artifact).unwrap();
-    assert_eq!(command.executable.file_name().unwrap(), "relay-fixture.exe");
-    assert_eq!(std::fs::read(&command.executable).unwrap(), artifact);
+#[cfg(unix)]
+fn launches_verified_worker_with_its_relative_companion_file() {
+    let artifact = crate::dynamic::native_library::NativeLibraryArtifact::new(
+        "bin/probe.sh".into(),
+        [
+            (
+                "bin/probe.sh".into(),
+                b"#!/bin/sh\nread -r value < \"${0%/*}/../lib/value\"\n[ \"$value\" = verified ]\n"
+                    .to_vec(),
+            ),
+            ("lib/value".into(), b"verified\n".to_vec()),
+        ],
+    )
+    .unwrap();
+    let command = StagedWorkerCommand::stage(artifact).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let mut child = spawn_worker_process(WorkerProcessLaunch {
+        forward_env: &[],
+        runtime: WorkerRuntime::Command,
+        manifest_path: &temp.path().join("relay-plugin.toml"),
+        environment_ref: None,
+        plugin_id: "tests.verified_worker",
+        entrypoint: "bin/probe.sh",
+        verified_command: Some(&command.executable),
+        activation_id: "activation",
+        auth_token: "token",
+        host_endpoint: "http://127.0.0.1:1",
+        worker_endpoint: "http://127.0.0.1:2",
+        worker_endpoint_file: None,
+        max_message_bytes: &WorkerCallbackMessageLimits::default(),
+    })
+    .unwrap();
+    assert!(child.wait().unwrap().success());
 }
 
 const ACTIVATION_ID: &str = "activation-test";

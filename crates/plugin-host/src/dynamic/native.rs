@@ -299,24 +299,41 @@ fn load_one_native_plugin(
     ))
 }
 
-/// Verify native dependencies in a CLI-owned activation snapshot before handoff.
+/// Verify executable dependencies in a CLI-owned activation snapshot before handoff.
 #[doc(hidden)]
-pub fn verify_native_snapshot_dependencies(
+pub fn verify_snapshot_dependencies(
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,
     policy: &super::EvaluatedDynamicPluginHostPolicy,
 ) -> crate::Result<()> {
-    let DynamicPluginManifestLoad::RustDynamic(load) = &manifest.load else {
-        return Ok(());
+    let (entrypoint, worker) = match &manifest.load {
+        DynamicPluginManifestLoad::RustDynamic(load) => (load.library.as_deref(), false),
+        DynamicPluginManifestLoad::Worker(load)
+            if matches!(
+                load.runtime,
+                Some(super::WorkerRuntime::Rust | super::WorkerRuntime::Command)
+            ) =>
+        {
+            (load.entrypoint.as_deref(), true)
+        }
+        _ => return Ok(()),
     };
-    let Some(library) = load.library.as_deref() else {
-        return Err(PluginError::InvalidConfig(
-            "load.library is required".into(),
-        ));
-    };
-    let path = super::resolve_dynamic_plugin_artifact_path(manifest_ref, library);
-    let bytes = super::read_bounded_regular_file(&path, "native plugin library")
+    let entrypoint = entrypoint.ok_or_else(|| {
+        PluginError::InvalidConfig("plugin executable or library path is required".into())
+    })?;
+    let path = super::resolve_dynamic_plugin_artifact_path(manifest_ref, entrypoint);
+    let bytes = super::read_bounded_regular_file(&path, "plugin executable or library")
         .map_err(PluginError::InvalidConfig)?;
+    if worker {
+        return super::worker::capture_verified_worker_command(
+            &path,
+            bytes,
+            manifest_ref,
+            manifest,
+            policy,
+        )
+        .map(drop);
+    }
     let root = Path::new(manifest_ref)
         .parent()
         .unwrap_or_else(|| Path::new("."));
@@ -326,7 +343,7 @@ pub fn verify_native_snapshot_dependencies(
 }
 
 /// Verify the captured bytes, rather than reopening mutable dependency paths.
-fn verify_dependency_closure(
+pub(super) fn verify_dependency_closure(
     artifact: &super::native_library::NativeLibraryArtifact,
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,

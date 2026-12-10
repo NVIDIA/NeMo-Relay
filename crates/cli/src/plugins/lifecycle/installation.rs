@@ -57,15 +57,13 @@ impl BundleSource for LocalArchive {
             .and_then(|name| name.to_str())
             .filter(|name| name.ends_with(".zip") || name.ends_with(".tar.gz"))
             .ok_or_else(|| error("local plugin source must be a .zip or .tar.gz archive"))?;
-        let mut file = File::open(&self.0)?;
-        let metadata = file.metadata()?;
-        if !metadata.is_file() || metadata.len() > MAX_ARCHIVE_BYTES {
-            return Err(error(
-                "plugin archive must be a regular file no larger than 512 MiB",
-            ));
-        }
+        let file = open_bounded_regular_file(&self.0, "plugin archive").map_err(error)?;
         let archive = download.join(asset);
-        write_bounded(&mut file, &archive, metadata.len())?;
+        let mut output = File::create(&archive)?;
+        file.stream(|chunk| {
+            std::io::Write::write_all(&mut output, chunk).map_err(|e| e.to_string())
+        })
+        .map_err(error)?;
         Ok(VerifiedBundle {
             sha256: sha256_file(&archive)?,
             archive,
