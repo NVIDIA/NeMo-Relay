@@ -122,7 +122,8 @@ impl fmt::Display for StopOutcome {
                 formatter,
                 "No gateway is listening at {bind}. No process was stopped.\n\
                  Relay process {pid} is listening at the persistent shared gateway endpoint \
-                 {persistent}. Run `nemo-relay --bind {persistent} gateway stop` to stop it."
+                 {persistent}. Run `nemo-relay --bind {persistent} gateway stop` to stop the \
+                 gateway listening at that endpoint."
             ),
         }
     }

@@ -735,7 +735,7 @@ fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
             "No gateway is listening at {default_address}. No process was stopped.\n\
              Relay process {persistent_pid} is listening at the persistent shared gateway \
              endpoint {persistent_address}. Run `nemo-relay --bind {persistent_address} gateway \
-             stop` to stop it."
+             stop` to stop the gateway listening at that endpoint."
         )
     );
     assert!(TcpStream::connect(persistent_address).is_ok());
