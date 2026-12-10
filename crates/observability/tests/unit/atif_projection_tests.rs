@@ -9021,3 +9021,95 @@ fn test_outer_string_prompt_survives_when_inner_has_no_request() {
         .collect();
     assert_eq!(user_messages, vec![&json!("Only prompt")]);
 }
+
+#[test]
+fn test_deduplicated_inner_span_does_not_suppress_outer_prompt() {
+    let exporter = AtifExporter::new("session-dedupe-inner".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let outer_uuid = Uuid::now_v7();
+    let projected_uuid = Uuid::now_v7();
+    let raw_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+    let inner_response = json!({"content": "Finished"});
+
+    let mut outer_start = event_builder(outer_uuid, EventType::Start)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .input(json!({"messages": [{"role": "user", "content": "Shared prompt"}]}))
+        .build();
+    // Lower-fidelity projection of the same physical call: dedupe drops this span.
+    let mut projected_start = event_builder(projected_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .metadata(json!({"projection": true}))
+        .input(json!({"messages": [{"role": "user", "content": "Shared prompt"}]}))
+        .build();
+    let mut projected_end = event_builder(projected_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .metadata(json!({"projection": true}))
+        .output(inner_response.clone())
+        .build();
+    // The surviving span is a paired continuation, so it emits no user step of its own.
+    let mut raw_start = event_builder(raw_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .input(json!({
+            "messages": [
+                {"role": "user", "content": "Shared prompt"},
+                {"role": "tool", "content": "done"}
+            ]
+        }))
+        .build();
+    let mut raw_end = event_builder(raw_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .output(inner_response)
+        .build();
+    let mut outer_end = event_builder(outer_uuid, EventType::End)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .output(json!({}))
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut outer_start,
+            &mut projected_start,
+            &mut raw_start,
+            &mut projected_end,
+            &mut raw_end,
+            &mut outer_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([
+            outer_start,
+            projected_start,
+            raw_start,
+            projected_end,
+            raw_end,
+            outer_end,
+        ]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let user_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(
+        user_messages,
+        vec![&json!("Shared prompt")],
+        "the prompt must survive when dedupe drops the span that would have carried it"
+    );
+}

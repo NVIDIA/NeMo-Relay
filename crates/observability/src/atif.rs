@@ -1872,7 +1872,18 @@ impl EventLookupMaps {
         llm_dedupe_events: &[&EventView<'_>],
         tool_correlation_events: &[&EventView<'_>],
     ) -> Self {
-        let bookkeeping_scope_uuids = bookkeeping_scope_uuids(events, tool_correlation_events);
+        let metrics_scopes = hermes_metrics_scope_uuids(tool_correlation_events);
+        let filtered_llm_dedupe_events = llm_dedupe_events
+            .iter()
+            .copied()
+            .filter(|event| !metrics_scopes.contains(&event.uuid()))
+            .collect::<Vec<_>>();
+        let llm_dedupe = build_llm_dedupe(&filtered_llm_dedupe_events);
+        let bookkeeping_scope_uuids = bookkeeping_scope_uuids(
+            events,
+            tool_correlation_events,
+            &llm_dedupe.suppressed_events,
+        );
         let mut name_map = std::collections::HashMap::new();
         let mut start_ts_map = std::collections::HashMap::new();
         let mut llm_end_uuids = HashSet::new();
@@ -1896,17 +1907,11 @@ impl EventLookupMaps {
                 llm_end_uuids.insert(event.uuid());
             }
         }
-        let filtered_llm_dedupe_events = llm_dedupe_events
-            .iter()
-            .copied()
-            .filter(|event| !bookkeeping_scope_uuids.contains(&event.uuid()))
-            .collect::<Vec<_>>();
         let filtered_tool_correlation_events = tool_correlation_events
             .iter()
             .copied()
             .filter(|event| !bookkeeping_scope_uuids.contains(&event.uuid()))
             .collect::<Vec<_>>();
-        let llm_dedupe = build_llm_dedupe(&filtered_llm_dedupe_events);
         Self {
             name_map,
             start_ts_map,
@@ -1975,9 +1980,14 @@ struct LlmScopeFacts<'a> {
 }
 
 /// Collect what each `llm` scope in the projection says about its request and response.
+///
+/// `suppressed` holds the LLM spans the dedupe pass drops. A span that never reaches the
+/// projection cannot carry the user turn that replaces an outer prompt, so it is excluded
+/// from the replacement evidence.
 fn collect_llm_scope_facts<'a>(
     scoped_events: &[&'a EventView<'a>],
     bookkeeping: &HashSet<Uuid>,
+    suppressed: &HashSet<Uuid>,
 ) -> LlmScopeFacts<'a> {
     let mut facts = LlmScopeFacts::default();
     for event in scoped_events {
@@ -2009,6 +2019,9 @@ fn collect_llm_scope_facts<'a>(
             continue;
         }
         facts.with_request.insert(start.uuid());
+        if suppressed.contains(&start.uuid()) {
+            continue;
+        }
         if llm_start_emits_user_turn(start, facts.with_end.contains(&start.uuid())) {
             facts.with_projected_user_turn.insert(start.uuid());
         }
@@ -2041,6 +2054,15 @@ fn llm_container_scopes(
     (containers, with_inner_request)
 }
 
+/// Scope UUIDs of the Hermes shared-metrics bookkeeping scopes in `events`.
+pub(crate) fn hermes_metrics_scope_uuids(events: &[&EventView<'_>]) -> HashSet<Uuid> {
+    events
+        .iter()
+        .filter(|event| is_hermes_metrics_bookkeeping_event(event))
+        .map(|event| event.uuid())
+        .collect()
+}
+
 /// Collect scope UUIDs that are bookkeeping-only and must be skipped for both start and end.
 ///
 /// Two kinds of bookkeeping scopes are recognized:
@@ -2051,10 +2073,13 @@ fn llm_container_scopes(
 ///    hold the only user request.
 ///
 /// Using the same set for both start and end guarantees that a real outer `llm` scope with
-/// its own prompt and response keeps both its request and response.
+/// its own prompt and response keeps both its request and response. `suppressed` is the
+/// dedupe result, so a span that never reaches the projection is not counted as the turn
+/// that replaces an outer prompt.
 pub(crate) fn bookkeeping_scope_uuids(
     all_events: &[&EventView<'_>],
     scoped_events: &[&EventView<'_>],
+    suppressed: &HashSet<Uuid>,
 ) -> HashSet<Uuid> {
     let mut parents: HashMap<Uuid, Option<Uuid>> = HashMap::new();
     for event in all_events {
@@ -2063,12 +2088,8 @@ pub(crate) fn bookkeeping_scope_uuids(
             .or_insert_with(|| event.parent_uuid());
     }
 
-    let mut bookkeeping: HashSet<Uuid> = scoped_events
-        .iter()
-        .filter(|event| is_hermes_metrics_bookkeeping_event(event))
-        .map(|event| event.uuid())
-        .collect();
-    let facts = collect_llm_scope_facts(scoped_events, &bookkeeping);
+    let mut bookkeeping = hermes_metrics_scope_uuids(scoped_events);
+    let facts = collect_llm_scope_facts(scoped_events, &bookkeeping, suppressed);
     let (containers, with_inner_request) = llm_container_scopes(&facts, &parents);
     for container_uuid in containers {
         if facts.with_real_end.contains(&container_uuid) {
