@@ -65,6 +65,9 @@ mod local_edit_tests;
 #[path = "document_target_tests.rs"]
 mod document_target_tests;
 
+#[path = "publication_diagnostics_tests.rs"]
+mod publication_diagnostics_tests;
+
 #[path = "recursive_export_tests.rs"]
 mod recursive_export_tests;
 
@@ -9073,7 +9076,11 @@ async fn shared_response_fields_are_hashed_once_and_removed_extensions_preserve_
     }
 }
 
-struct ProjectingWidgetCodec;
+#[derive(Clone, Copy)]
+enum ProjectingWidgetCodec {
+    Success,
+    Fail,
+}
 
 impl LlmCodec for ProjectingWidgetCodec {
     fn decode(&self, request: &LlmRequest) -> nemo_relay_types::error::Result<AnnotatedLlmRequest> {
@@ -9094,10 +9101,29 @@ impl LlmCodec for ProjectingWidgetCodec {
     }
 }
 impl nemo_relay_types::codec::redaction::LlmRequestRedaction for ProjectingWidgetCodec {
+    fn covers_normalized_input(&self, _: &LlmRequest) -> bool {
+        true
+    }
+
+    fn edit_request(
+        &self,
+        _: &LlmRequest,
+        _: nemo_relay_types::codec::redaction::NormalizedEdits<'_>,
+    ) -> nemo_relay_types::error::Result<Option<LlmRequest>> {
+        Err(nemo_relay_types::error::FlowError::Internal(
+            "private-codec-error".into(),
+        ))
+    }
+
     fn project_request(
         &self,
         _: &AnnotatedLlmRequest,
     ) -> nemo_relay_types::error::Result<Option<LlmRequest>> {
+        if matches!(self, Self::Fail) {
+            return Err(nemo_relay_types::error::FlowError::Internal(
+                "private-codec-error".into(),
+            ));
+        }
         Ok(Some(LlmRequest {
             headers: Default::default(),
             content: json!({"widget":"approved request"}),
@@ -9118,10 +9144,29 @@ impl LlmResponseCodec for ProjectingWidgetCodec {
     }
 }
 impl nemo_relay_types::codec::redaction::LlmResponseRedaction for ProjectingWidgetCodec {
+    fn covers_normalized_output(&self, _: &Json) -> bool {
+        true
+    }
+
+    fn edit_response(
+        &self,
+        _: &Json,
+        _: nemo_relay_types::codec::redaction::NormalizedEdits<'_>,
+    ) -> nemo_relay_types::error::Result<Option<Json>> {
+        Err(nemo_relay_types::error::FlowError::Internal(
+            "private-codec-error".into(),
+        ))
+    }
+
     fn project_response(
         &self,
         _: &nemo_relay_types::codec::response::AnnotatedLlmResponse,
     ) -> nemo_relay_types::error::Result<Option<Json>> {
+        if matches!(self, Self::Fail) {
+            return Err(nemo_relay_types::error::FlowError::Internal(
+                "private-codec-error".into(),
+            ));
+        }
         Ok(Some(json!({"widget":"approved"})))
     }
 }
@@ -9159,8 +9204,8 @@ async fn managed_trajectory_publishes_the_opaque_codecs_clean_request_and_respon
                     content: json!({"widget":"SECRET request"}),
                 })
                 .func(noop_openai_chat_exec_fn(resp))
-                .codec(Arc::new(ProjectingWidgetCodec))
-                .response_codec(Arc::new(ProjectingWidgetCodec))
+                .codec(Arc::new(ProjectingWidgetCodec::Success))
+                .response_codec(Arc::new(ProjectingWidgetCodec::Success))
                 .build(),
         )
         .await

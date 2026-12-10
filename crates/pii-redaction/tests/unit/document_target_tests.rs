@@ -285,8 +285,9 @@ async fn document_overlap_hashes_once_and_unknown_coverage_is_omitted() {
         REASON
     );
     assert!(callback(collision, ctx).await.unwrap().is_none());
-    let opaque =
-        LlmSanitizeResponseContext::for_response_codec(Some(Arc::new(ProjectingWidgetCodec)));
+    let opaque = LlmSanitizeResponseContext::for_response_codec(Some(Arc::new(
+        ProjectingWidgetCodec::Success,
+    )));
     let custom = json!({"widget":"answer","private_notes":REASON});
     assert!(
         callback(custom.clone(), opaque.clone())
