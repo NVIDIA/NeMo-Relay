@@ -502,7 +502,9 @@ async fn run_default_reporting_startup_error(
     bootstrap_shutdown_token: Option<String>,
 ) -> Result<ExitCode, error::CliError> {
     let result = run_default(server, bootstrap_shutdown_token).await;
-    if let (Err(error), Some(ready_file)) = (&result, server.ready_file.as_deref()) {
+    if let (Err(error), Some(ready_file)) = (&result, server.ready_file.as_deref())
+        && !server::ready_file_published()
+    {
         crate::bootstrap::write_startup_error(ready_file, &error.to_string());
     }
     result
