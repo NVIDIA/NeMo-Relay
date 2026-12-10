@@ -339,20 +339,17 @@ def build_cache_telemetry_event(
     timestamp: str | None = None,
 ) -> JsonObject | None:
     """Build one canonical cache telemetry event from usage plus request facts."""
-    return cast(
-        JsonObject | None,
-        _build_cache_telemetry_event(
-            provider=provider,
-            request_id=request_id,
-            usage=usage,
-            request_facts=request_facts,
-            agent_id=agent_id,
-            template_version=template_version,
-            toolset_hash=toolset_hash,
-            model_family=model_family,
-            tenant_scope=tenant_scope,
-            timestamp=timestamp,
-        ),
+    return _build_cache_telemetry_event(
+        provider=provider,
+        request_id=request_id,
+        usage=usage,
+        request_facts=request_facts,
+        agent_id=agent_id,
+        template_version=template_version,
+        toolset_hash=toolset_hash,
+        model_family=model_family,
+        tenant_scope=tenant_scope,
+        timestamp=timestamp,
     )
 
 

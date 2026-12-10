@@ -367,16 +367,16 @@ impl PyAtofEndpointConfig {
 #[pymethods]
 impl PyAtofEndpointConfig {
     #[new]
-    #[pyo3(signature = (url, *, transport="http_post".to_string(), headers=None, header_env=None, timeout_millis=3000, field_name_policy="preserve".to_string(), allow_insecure=false))]
+    #[pyo3(signature = (url, *, transport="http_post", headers=None, header_env=None, timeout_millis=3000, field_name_policy="preserve", allow_insecure=false))]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         py: Python<'_>,
         url: String,
-        transport: String,
+        transport: &str,
         headers: Option<&Bound<'_, PyAny>>,
         header_env: Option<&Bound<'_, PyAny>>,
         timeout_millis: u64,
-        field_name_policy: String,
+        field_name_policy: &str,
         allow_insecure: bool,
     ) -> PyResult<Self> {
         let headers = match headers {
@@ -389,11 +389,11 @@ impl PyAtofEndpointConfig {
         };
         Ok(Self {
             url,
-            transport,
+            transport: transport.to_string(),
             headers,
             header_env,
             timeout_millis,
-            field_name_policy,
+            field_name_policy: field_name_policy.to_string(),
             allow_insecure,
         })
     }
@@ -697,14 +697,14 @@ pub(crate) struct PyOtlpFileSink {
 #[pymethods]
 impl PyOtlpFileSink {
     #[new]
-    #[pyo3(signature = (otel_type, output_directory, filename=None, format="json_lines".to_string(), mode="overwrite".to_string()))]
+    #[pyo3(signature = (otel_type, output_directory, filename=None, format="json_lines", mode="overwrite"))]
     pub(crate) fn new(
         py: Python<'_>,
         otel_type: String,
         output_directory: String,
         filename: Option<String>,
-        format: String,
-        mode: String,
+        format: &str,
+        mode: &str,
     ) -> PyResult<Self> {
         Ok(Self {
             otel_type,
@@ -714,8 +714,8 @@ impl PyOtlpFileSink {
             instrumentation_scope: "opentelemetry".to_string(),
             output_directory,
             filename,
-            format,
-            mode,
+            format: format.to_string(),
+            mode: mode.to_string(),
             completed_span_context_ttl_millis: 60_000,
             mark_projection: "inherit".to_string(),
             mark_exclude_names: string_list(

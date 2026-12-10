@@ -24,9 +24,199 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from datetime import datetime
-from typing import ClassVar, Generic, Literal, Optional, TypeAlias, TypedDict, TypeVar
+from types import GenericAlias
+from typing import ClassVar, Generic, Literal, Optional, Self, TypeAlias, TypedDict, TypeVar, final
 
 from nemo_relay import ApplicationExecutionContext
+
+__all__ = [
+    "AdaptiveRuntime",
+    "AnnotatedLLMRequest",
+    "AnnotatedLLMResponse",
+    "AnthropicMessagesCodec",
+    "AtifExporter",
+    "AtofExporter",
+    "AtofExporterConfig",
+    "AtofExporterMode",
+    "AtofStreamSinkConfig",
+    "ContentEntry",
+    "ContentIterator",
+    "ContentLocation",
+    "DiagnosticsReader",
+    "ExecutionOptions",
+    "ExporterRuntimeDiagnostic",
+    "ExporterRuntimeDiagnostics",
+    "GeminiGenerateContentCodec",
+    "LLMAttributes",
+    "LLMHandle",
+    "LLMRequest",
+    "LLMRequestInterceptOutcome",
+    "LlmCodecIdentity",
+    "LlmExecutionContext",
+    "LlmRequestContext",
+    "LlmResponseContext",
+    "LlmSanitizeRequestCodec",
+    "LlmSanitizeRequestContext",
+    "LlmSanitizeResponseCodec",
+    "LlmSanitizeResponseContext",
+    "LlmStream",
+    "LogSeverity",
+    "MarkEvent",
+    "MessageView",
+    "MetricKind",
+    "MetricMeasurement",
+    "MetricTemporality",
+    "MetricValueType",
+    "OCIGenAIChatCodec",
+    "OpenAIChatCodec",
+    "OpenAIResponsesCodec",
+    "OpenTelemetryConfig",
+    "OpenTelemetryFileSinkConfig",
+    "OpenTelemetryLogConfig",
+    "OpenTelemetryLogSubscriber",
+    "OpenTelemetryMetricConfig",
+    "OpenTelemetryMetricSubscriber",
+    "OpenTelemetrySubscriber",
+    "OpenTelemetryTlsConfig",
+    "PayloadView",
+    "PendingMarkSpec",
+    "PluginContext",
+    "PropagationContext",
+    "ScopeAttributes",
+    "ScopeEvent",
+    "ScopeHandle",
+    "ScopeStack",
+    "ScopeStackEntry",
+    "ScopeStackSnapshot",
+    "ScopeType",
+    "ToolAttributes",
+    "ToolCallView",
+    "ToolExecutionContext",
+    "ToolExecutionInterceptOutcome",
+    "ToolExecutionResult",
+    "ToolHandle",
+    "ToolResultView",
+    "_PluginHostActivation",
+    "_TextIterator",
+    "_ThreadScopeStackBinding",
+    "_ToolInterruption",
+    "_collect_resource_metrics",
+    "_diagnostics_query_contract",
+    "_shutdown_default_logging",
+    "_tool_call_execute_with_interruption",
+    "active_scope_stack",
+    "build_cache_telemetry_event",
+    "capture_propagation_context",
+    "capture_propagation_context_with_root",
+    "capture_rootless_propagation_context",
+    "capture_thread_scope_stack",
+    "capture_traceparent",
+    "create_scope_stack",
+    "create_scope_stack_from_propagation",
+    "current_scope_stack_snapshot",
+    "deregister_conditional_middleware_guardrail",
+    "deregister_event_metadata_injector",
+    "deregister_llm_conditional_execution_guardrail",
+    "deregister_llm_execution_intercept",
+    "deregister_llm_request_intercept",
+    "deregister_llm_sanitize_request_guardrail",
+    "deregister_llm_sanitize_response_guardrail",
+    "deregister_llm_stream_execution_intercept",
+    "deregister_mark_sanitize_guardrail",
+    "deregister_plugin",
+    "deregister_scope_sanitize_end_guardrail",
+    "deregister_scope_sanitize_start_guardrail",
+    "deregister_subscriber",
+    "deregister_tool_conditional_execution_guardrail",
+    "deregister_tool_execution_intercept",
+    "deregister_tool_request_intercept",
+    "deregister_tool_sanitize_request_guardrail",
+    "deregister_tool_sanitize_response_guardrail",
+    "diagnostics_reader",
+    "event",
+    "flush_subscribers",
+    "fork_scope_stack",
+    "get_handle",
+    "initialize",
+    "list_plugin_kinds",
+    "list_runtime_registrations",
+    "llm_call",
+    "llm_call_end",
+    "llm_call_execute",
+    "llm_conditional_execution",
+    "llm_request_intercepts",
+    "llm_stream_call_execute",
+    "log",
+    "metric",
+    "pop_scope",
+    "push_scope",
+    "register_conditional_middleware_guardrail",
+    "register_event_metadata_injector",
+    "register_llm_conditional_execution_guardrail",
+    "register_llm_execution_intercept",
+    "register_llm_request_intercept",
+    "register_llm_sanitize_request_guardrail",
+    "register_llm_sanitize_response_guardrail",
+    "register_llm_stream_execution_intercept",
+    "register_mark_sanitize_guardrail",
+    "register_plugin",
+    "register_scope_sanitize_end_guardrail",
+    "register_scope_sanitize_start_guardrail",
+    "register_subscriber",
+    "register_tool_conditional_execution_guardrail",
+    "register_tool_execution_intercept",
+    "register_tool_request_intercept",
+    "register_tool_sanitize_request_guardrail",
+    "register_tool_sanitize_response_guardrail",
+    "restore_thread_scope_stack",
+    "scope_deregister_event_metadata_injector",
+    "scope_deregister_llm_conditional_execution_guardrail",
+    "scope_deregister_llm_execution_intercept",
+    "scope_deregister_llm_request_intercept",
+    "scope_deregister_llm_sanitize_request_guardrail",
+    "scope_deregister_llm_sanitize_response_guardrail",
+    "scope_deregister_llm_stream_execution_intercept",
+    "scope_deregister_mark_sanitize_guardrail",
+    "scope_deregister_scope_sanitize_end_guardrail",
+    "scope_deregister_scope_sanitize_start_guardrail",
+    "scope_deregister_subscriber",
+    "scope_deregister_tool_conditional_execution_guardrail",
+    "scope_deregister_tool_execution_intercept",
+    "scope_deregister_tool_request_intercept",
+    "scope_deregister_tool_sanitize_request_guardrail",
+    "scope_deregister_tool_sanitize_response_guardrail",
+    "scope_register_event_metadata_injector",
+    "scope_register_llm_conditional_execution_guardrail",
+    "scope_register_llm_execution_intercept",
+    "scope_register_llm_request_intercept",
+    "scope_register_llm_sanitize_request_guardrail",
+    "scope_register_llm_sanitize_response_guardrail",
+    "scope_register_llm_stream_execution_intercept",
+    "scope_register_mark_sanitize_guardrail",
+    "scope_register_scope_sanitize_end_guardrail",
+    "scope_register_scope_sanitize_start_guardrail",
+    "scope_register_subscriber",
+    "scope_register_tool_conditional_execution_guardrail",
+    "scope_register_tool_execution_intercept",
+    "scope_register_tool_request_intercept",
+    "scope_register_tool_sanitize_request_guardrail",
+    "scope_register_tool_sanitize_response_guardrail",
+    "scope_stack_active",
+    "set_latency_sensitivity",
+    "set_thread_scope_stack",
+    "subscriber_dispatcher_after_fork_child",
+    "subscriber_dispatcher_after_fork_parent",
+    "subscriber_dispatcher_before_fork",
+    "sync_thread_scope_stack",
+    "tool_call",
+    "tool_call_end",
+    "tool_call_execute",
+    "tool_conditional_execution",
+    "tool_request_intercepts",
+    "validate",
+    "validate_adaptive_config",
+    "validate_exact",
+]
 
 _JsonPrimitive: TypeAlias = str | int | float | bool | None
 _JsonValue: TypeAlias = _JsonPrimitive | list["_JsonValue"] | dict[str, "_JsonValue"]
@@ -35,12 +225,13 @@ _Json: TypeAlias = _JsonValue
 _MessageContent: TypeAlias = str | Sequence[Mapping[str, _JsonValue]]
 _TToolResult = TypeVar("_TToolResult")
 
+@final
 class ExecutionOptions:
     """Choose which stages run for one call. All stages run by default."""
 
-    def __init__(
-        self, *, conditional_execution: bool = True, request_intercepts: bool = True, execution_intercepts: bool = True
-    ) -> None: ...
+    def __new__(
+        cls, *, conditional_execution: bool = True, request_intercepts: bool = True, execution_intercepts: bool = True
+    ) -> Self: ...
     @property
     def conditional_execution(self) -> bool: ...
     @property
@@ -134,6 +325,7 @@ _LlmStreamExecutionIntercept: TypeAlias = Callable[
     AsyncIterator[_Json] | Awaitable[AsyncIterator[_Json]],
 ]
 
+@final
 class LlmCodecIdentity:
     """Structured identity of the active managed LLM codec."""
 
@@ -142,6 +334,7 @@ class LlmCodecIdentity:
     @property
     def id(self) -> str | None: ...
 
+@final
 class LlmSanitizeRequestContext:
     """Request codec context shared by sanitizer and execution callbacks."""
 
@@ -149,6 +342,7 @@ class LlmSanitizeRequestContext:
     def codec(self) -> LlmCodecIdentity: ...
     def resolve_codec(self) -> LlmSanitizeRequestCodec | None: ...
 
+@final
 class LlmSanitizeResponseContext:
     """Response codec context shared by sanitizer and execution callbacks."""
 
@@ -162,6 +356,7 @@ LlmResponseContext: TypeAlias = LlmSanitizeResponseContext
 class _LlmApplicationExecutionContext(TypedDict, total=False):
     data: dict[str, _Json]
 
+@final
 class LlmExecutionContext:
     """Codec access and application data for one managed LLM call."""
 
@@ -172,13 +367,16 @@ class LlmExecutionContext:
     @property
     def execution_context(self) -> _LlmApplicationExecutionContext | None: ...
 
+@final
 class LlmSanitizeRequestCodec:
     def decode(self, request: LLMRequest) -> AnnotatedLLMRequest: ...
     def encode(self, annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest: ...
 
+@final
 class LlmSanitizeResponseCodec:
     def decode_response(self, response: _Json) -> AnnotatedLLMResponse: ...
 
+@final
 class ScopeAttributes:
     """Bitflags describing scope properties.
 
@@ -202,14 +400,11 @@ class ScopeAttributes:
     PARALLEL: int
     RELOCATABLE: int
 
-    def __init__(self, value: int = 0) -> None:
+    def __new__(cls, value: int = 0) -> Self:
         """Create a scope-attribute bitmask.
 
         Args:
             value: Raw integer bitmask. Defaults to no flags.
-
-        Returns:
-            ``None``.
         """
         ...
     @property
@@ -224,13 +419,16 @@ class ScopeAttributes:
     def value(self) -> int:
         """Return the raw integer bitmask."""
         ...
-    def __or__(self, other: ScopeAttributes) -> ScopeAttributes:
+    def __or__(self, other: ScopeAttributes, /) -> ScopeAttributes:
         """Return the union of two scope-attribute bitmasks."""
         ...
-    def __and__(self, other: ScopeAttributes) -> ScopeAttributes:
+    def __ror__(self, other: ScopeAttributes, /) -> ScopeAttributes: ...
+    def __and__(self, other: ScopeAttributes, /) -> ScopeAttributes:
         """Return the intersection of two scope-attribute bitmasks."""
         ...
+    def __rand__(self, other: ScopeAttributes, /) -> ScopeAttributes: ...
 
+@final
 class ToolAttributes:
     """Bitflags describing tool call properties.
 
@@ -248,14 +446,11 @@ class ToolAttributes:
 
     REMOTE: int
 
-    def __init__(self, value: int = 0) -> None:
+    def __new__(cls, value: int = 0) -> Self:
         """Create a tool-attribute bitmask.
 
         Args:
             value: Raw integer bitmask. Defaults to no flags.
-
-        Returns:
-            ``None``.
         """
         ...
     @property
@@ -266,13 +461,16 @@ class ToolAttributes:
     def value(self) -> int:
         """Return the raw integer bitmask."""
         ...
-    def __or__(self, other: ToolAttributes) -> ToolAttributes:
+    def __or__(self, other: ToolAttributes, /) -> ToolAttributes:
         """Return the union of two tool-attribute bitmasks."""
         ...
-    def __and__(self, other: ToolAttributes) -> ToolAttributes:
+    def __ror__(self, other: ToolAttributes, /) -> ToolAttributes: ...
+    def __and__(self, other: ToolAttributes, /) -> ToolAttributes:
         """Return the intersection of two tool-attribute bitmasks."""
         ...
+    def __rand__(self, other: ToolAttributes, /) -> ToolAttributes: ...
 
+@final
 class LLMAttributes:
     """Bitflags describing LLM call properties.
 
@@ -291,14 +489,11 @@ class LLMAttributes:
     STATEFUL: int
     STREAMING: int
 
-    def __init__(self, value: int = 0) -> None:
+    def __new__(cls, value: int = 0) -> Self:
         """Create an LLM-attribute bitmask.
 
         Args:
             value: Raw integer bitmask. Defaults to no flags.
-
-        Returns:
-            ``None``.
         """
         ...
     @property
@@ -313,13 +508,16 @@ class LLMAttributes:
     def value(self) -> int:
         """Return the raw integer bitmask."""
         ...
-    def __or__(self, other: LLMAttributes) -> LLMAttributes:
+    def __or__(self, other: LLMAttributes, /) -> LLMAttributes:
         """Return the union of two LLM-attribute bitmasks."""
         ...
-    def __and__(self, other: LLMAttributes) -> LLMAttributes:
+    def __ror__(self, other: LLMAttributes, /) -> LLMAttributes: ...
+    def __and__(self, other: LLMAttributes, /) -> LLMAttributes:
         """Return the intersection of two LLM-attribute bitmasks."""
         ...
+    def __rand__(self, other: LLMAttributes, /) -> LLMAttributes: ...
 
+@final
 class ScopeType:
     """Enum identifying the kind of execution scope.
 
@@ -355,6 +553,7 @@ class ScopeType:
     Unknown: ScopeType
     """Unknown or unspecified scope type."""
 
+@final
 class LogSeverity:
     """Typed severity attached to marks exported as OpenTelemetry logs."""
 
@@ -364,6 +563,7 @@ class LogSeverity:
     Warn: ClassVar[LogSeverity]
     Error: ClassVar[LogSeverity]
 
+@final
 class MetricKind:
     """OpenTelemetry instrument kind recorded by a metric measurement."""
 
@@ -372,6 +572,7 @@ class MetricKind:
     Gauge: ClassVar[MetricKind]
     Histogram: ClassVar[MetricKind]
 
+@final
 class MetricValueType:
     """Explicit numeric representation used by a metric measurement."""
 
@@ -379,20 +580,21 @@ class MetricValueType:
     I64: ClassVar[MetricValueType]
     F64: ClassVar[MetricValueType]
 
+@final
 class MetricMeasurement:
     """One typed recording operation emitted by ``scope.metric``."""
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         name: str,
         kind: MetricKind,
         value_type: MetricValueType,
         value: int | float,
-        unit: str | None = ...,
-        description: str | None = ...,
-        attributes: Mapping[str, _JsonValue] | None = ...,
-        boundaries: Sequence[float] | None = ...,
-    ) -> None: ...
+        unit: str | None = None,
+        description: str | None = None,
+        attributes: Mapping[str, _JsonValue] | None = None,
+        boundaries: Sequence[float] | None = None,
+    ) -> Self: ...
     @property
     def name(self) -> str: ...
     @property
@@ -410,6 +612,7 @@ class MetricMeasurement:
     @property
     def boundaries(self) -> list[float] | None: ...
 
+@final
 class ScopeHandle:
     """An active execution scope in the scope stack.
 
@@ -455,6 +658,7 @@ class ScopeHandle:
         """Return metadata captured on the scope, if any."""
         ...
 
+@final
 class ToolHandle:
     """An active tool call.
 
@@ -491,6 +695,7 @@ class ToolHandle:
         """Return metadata captured on the tool call, if any."""
         ...
 
+@final
 class LLMHandle:
     """An active LLM call.
 
@@ -527,6 +732,7 @@ class LLMHandle:
         """Return metadata captured on the LLM call, if any."""
         ...
 
+@final
 class LLMRequest:
     """An LLM request carrying headers and a content payload.
 
@@ -541,16 +747,13 @@ class LLMRequest:
         their own payload shapes and required fields.
     """
 
-    def __init__(self, headers: Mapping[str, _JsonValue], content: _Json) -> None:
+    def __new__(cls, headers: Mapping[str, _JsonValue], content: _Json) -> Self:
         """Create an LLM request.
 
         Args:
             headers: Header-like metadata mapping.
             content: Any JSON-compatible request payload. Provider codecs may
                 require an object with specific fields.
-
-        Returns:
-            ``None``.
 
         Exceptional flow:
             Raises native conversion errors for invalid headers or content
@@ -566,18 +769,19 @@ class LLMRequest:
         """Return the request content as a JSON-compatible value."""
         ...
 
+@final
 class PendingMarkSpec:
     """A runtime-owned mark specification returned by lifecycle middleware."""
-    def __init__(
-        self,
+    def __new__(
+        cls,
         name: str,
-        category: Optional[str] = ...,
-        category_profile: Optional[_Json] = ...,
-        data: Optional[_Json] = ...,
-        metadata: Optional[_Json] = ...,
-        data_schema: Optional[_DataSchema] = ...,
-        severity: Optional[LogSeverity] = ...,
-    ) -> None: ...
+        category: Optional[str] = None,
+        category_profile: Optional[_Json] = None,
+        data: Optional[_Json] = None,
+        metadata: Optional[_Json] = None,
+        data_schema: Optional[_DataSchema] = None,
+        severity: Optional[LogSeverity] = None,
+    ) -> Self: ...
     @property
     def name(self) -> str: ...
     @property
@@ -593,15 +797,16 @@ class PendingMarkSpec:
     @property
     def severity(self) -> Optional[LogSeverity]: ...
 
+@final
 class LLMRequestInterceptOutcome:
     """Canonical result returned by an LLM request intercept."""
-    def __init__(
-        self,
+    def __new__(
+        cls,
         request: LLMRequest,
-        annotated_request: Optional[AnnotatedLLMRequest] = ...,
+        annotated_request: Optional[AnnotatedLLMRequest] = None,
         pending_marks: list[PendingMarkSpec] = ...,
-        optimization_contributions: Optional[Sequence[Mapping[str, _JsonValue]]] = ...,
-    ) -> None: ...
+        optimization_contributions: Optional[Sequence[Mapping[str, _JsonValue]]] = None,
+    ) -> Self: ...
     @property
     def request(self) -> LLMRequest: ...
     @property
@@ -613,18 +818,21 @@ class LLMRequestInterceptOutcome:
         """Return ordered plugin-neutral optimization contribution objects."""
         ...
 
+@final
 class ToolExecutionResult(Generic[_TToolResult]):
     """Canonical application-visible result of tool execution.
 
     ``result`` is owned by the application. ``annotation`` is an optional opaque
     adjacent metadata value that Relay transports without interpretation.
     """
-    def __init__(self, result: _TToolResult, annotation: _Json | None = ...) -> None: ...
+    def __new__(cls, result: _TToolResult, annotation: _Json | None = None) -> Self: ...
     @property
     def result(self) -> _TToolResult: ...
     @property
     def annotation(self) -> _Json | None: ...
+    def __class_getitem__(cls, key: object) -> GenericAlias: ...
 
+@final
 class ToolExecutionContext:
     """Per-call context delivered to a tool execution intercept.
 
@@ -644,6 +852,7 @@ class ToolExecutionContext:
         """A defensive copy of the host-supplied invocation object; not metadata or authority."""
         ...
 
+@final
 class ToolExecutionInterceptOutcome:
     """Canonical result returned by a tool execution intercept.
 
@@ -651,13 +860,13 @@ class ToolExecutionInterceptOutcome:
     ``pending_marks`` are Relay-owned lifecycle metadata emitted after the
     tool-end event and are not included in the application-visible result.
     """
-    def __init__(
-        self,
+    def __new__(
+        cls,
         result: _Json,
         pending_marks: list[PendingMarkSpec] = ...,
         *,
-        annotation: _Json | None = ...,
-    ) -> None: ...
+        annotation: _Json | None = None,
+    ) -> Self: ...
     @property
     def result(self) -> _Json: ...
     @property
@@ -665,6 +874,7 @@ class ToolExecutionInterceptOutcome:
     @property
     def pending_marks(self) -> list[PendingMarkSpec]: ...
 
+@final
 class MessageView:
     """Read-only snapshot; entries retain selected Rust content independently of annotations."""
 
@@ -686,6 +896,12 @@ class MessageView:
         """Join eligible text with newlines; preserve empty strings and whitespace."""
         ...
 
+@final
+class _TextIterator(Iterator[str]):
+    def __iter__(self) -> _TextIterator: ...
+    def __next__(self) -> str: ...
+
+@final
 class ContentIterator(Iterator[ContentEntry]):
     """Single-pass typed iterator retaining its snapshot."""
 
@@ -696,6 +912,7 @@ class ContentIterator(Iterator[ContentEntry]):
         """Return the next typed entry, or raise StopIteration."""
         ...
 
+@final
 class ContentLocation:
     """Read-only location in a normalized snapshot, not an editing handle."""
 
@@ -728,6 +945,7 @@ class ContentLocation:
         """Return the content/tool-call array index, or None for a scalar."""
         ...
 
+@final
 class ContentEntry:
     """Typed read-only entry sharing its snapshot; returned Python values are independent."""
 
@@ -777,6 +995,7 @@ class ContentEntry:
         """Return the provider-native discriminator."""
         ...
 
+@final
 class ToolCallView:
     """Read-only tool invocation backed by shared snapshot storage."""
 
@@ -797,6 +1016,7 @@ class ToolCallView:
         """Return arguments without parsing strings or rendering JSON."""
         ...
 
+@final
 class ToolResultView:
     """Read-only tool result whose payload is excluded from default text."""
 
@@ -821,6 +1041,7 @@ class ToolResultView:
         """Return the complete result payload without recursive text extraction."""
         ...
 
+@final
 class PayloadView:
     """Original tool payload representation backed by shared snapshot storage."""
 
@@ -833,6 +1054,7 @@ class PayloadView:
         """Materialize an independent Python value without parsing/rendering strings."""
         ...
 
+@final
 class AnnotatedLLMRequest:
     """Structured view of an LLM request produced by a codec.
 
@@ -845,8 +1067,8 @@ class AnnotatedLLMRequest:
         parameters, tools, and extra provider fields.
     """
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         messages: Sequence[Mapping[str, _JsonValue]],
         *,
         instructions: Optional[_MessageContent] = None,
@@ -856,7 +1078,7 @@ class AnnotatedLLMRequest:
         tool_choice: Optional[str | Mapping[str, _JsonValue]] = None,
         api_specific: Optional[Mapping[str, _JsonValue]] = None,
         extra: Optional[Mapping[str, _JsonValue]] = None,
-    ) -> None:
+    ) -> Self:
         """Create a normalized LLM request view.
 
         Args:
@@ -868,9 +1090,6 @@ class AnnotatedLLMRequest:
             tool_choice: Optional tool-selection directive.
             api_specific: Optional tagged provider-specific request fields.
             extra: Optional unknown future top-level fields.
-
-        Returns:
-            ``None``.
 
         Exceptional flow:
             Raises conversion errors when JSON-like inputs cannot be converted
@@ -1064,6 +1283,7 @@ class AnnotatedLLMRequest:
         """Return whether the normalized request includes tool declarations."""
         ...
 
+@final
 class AnnotatedLLMResponse:
     """Structured view of an LLM response produced by a response codec.
 
@@ -1076,8 +1296,8 @@ class AnnotatedLLMResponse:
         provider-specific fields consistently.
     """
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         id: Optional[str] = None,
         model: Optional[str] = None,
         message: Optional[_JsonValue] = None,
@@ -1087,7 +1307,7 @@ class AnnotatedLLMResponse:
         api_specific: Optional[Mapping[str, _JsonValue]] = None,
         extra: Optional[Mapping[str, _JsonValue]] = None,
         reasoning_parts: Optional[Sequence[Mapping[str, str]]] = None,
-    ) -> None:
+    ) -> Self:
         """Create a normalized LLM response view.
 
         Args:
@@ -1099,9 +1319,6 @@ class AnnotatedLLMResponse:
             usage: Optional normalized usage accounting.
             api_specific: Optional API-specific response fields.
             extra: Optional additional response fields.
-
-        Returns:
-            ``None``.
 
         Exceptional flow:
             Raises conversion errors when JSON-like inputs cannot be converted
@@ -1156,6 +1373,7 @@ class AnnotatedLLMResponse:
         """Return whether the response contains tool-call payloads."""
         ...
 
+@final
 class ScopeEvent:
     """ATOF scope lifecycle event emitted to subscribers.
 
@@ -1235,6 +1453,7 @@ class ScopeEvent:
         """Return this event as canonical subscriber JSON."""
         ...
 
+@final
 class MarkEvent:
     """ATOF point-in-time mark event emitted to subscribers.
 
@@ -1301,6 +1520,7 @@ class MarkEvent:
         """Return this event as canonical subscriber JSON."""
         ...
 
+@final
 class AtifExporter:
     """ATIF trajectory exporter that collects events and exports trajectories.
 
@@ -1313,8 +1533,8 @@ class AtifExporter:
         string.
     """
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         session_id: str,
         agent_name: str,
         agent_version: str,
@@ -1322,7 +1542,7 @@ class AtifExporter:
         model_name: Optional[str] = None,
         tool_definitions: Optional[list[_JsonObject]] = None,
         extra: Optional[_Json] = None,
-    ) -> None:
+    ) -> Self:
         """Create an ATIF exporter.
 
         Args:
@@ -1332,9 +1552,6 @@ class AtifExporter:
             model_name: Optional primary model name.
             tool_definitions: Optional tool schema objects.
             extra: Optional additional JSON-compatible trajectory metadata.
-
-        Returns:
-            ``None``.
         """
         ...
     def register(self, name: str) -> None:
@@ -1353,12 +1570,14 @@ class AtifExporter:
         """Clear collected events without changing subscriber registration."""
         ...
 
+@final
 class AtofExporterMode:
     """File write mode for ``AtofExporter``."""
 
     Append: ClassVar[AtofExporterMode]
     Overwrite: ClassVar[AtofExporterMode]
 
+@final
 class AtofStreamSinkConfig:
     """One stream sink for raw ATOF events."""
 
@@ -1371,8 +1590,8 @@ class AtofStreamSinkConfig:
     allow_insecure: bool
     """Allow ``http://`` or ``ws://`` to any host; events and configured headers travel unencrypted."""
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         url: str,
         *,
         transport: str = "http_post",
@@ -1381,13 +1600,14 @@ class AtofStreamSinkConfig:
         timeout_millis: int = 3000,
         field_name_policy: str = "preserve",
         allow_insecure: bool = False,
-    ) -> None:
+    ) -> Self:
         """Create an ATOF stream sink config.
 
         ``headers=None`` is converted to an empty dict; the instance field is
         always non-optional.
         """
 
+@final
 class AtofExporterConfig:
     """One tagged sink configuration for the manual ATOF exporter."""
 
@@ -1403,14 +1623,15 @@ class AtofExporterConfig:
     field_name_policy: str
     allow_insecure: bool
 
-    def __init__(self) -> None:
+    def __new__(cls) -> Self:
         """Create an ATOF exporter config with native defaults."""
         ...
 
+@final
 class AtofExporter:
     """Single-sink exporter that writes or streams raw ATOF events."""
 
-    def __init__(self, config: AtofExporterConfig) -> None:
+    def __new__(cls, config: AtofExporterConfig) -> Self:
         """Create an ATOF JSONL exporter from config."""
         ...
     @property
@@ -1445,6 +1666,7 @@ class AtofExporter:
         """Return delivery diagnostics recorded by a stream sink."""
         ...
 
+@final
 class ScopeStack:
     """An isolated scope stack for per-request or per-task isolation.
 
@@ -1461,6 +1683,7 @@ class ScopeStack:
         """Return a debug representation of the native scope stack."""
         ...
 
+@final
 class LlmStream:
     """An async iterator of JSON chunks from a streaming LLM response.
 
@@ -1487,16 +1710,18 @@ class LlmStream:
         """
         ...
 
+@final
 class OpenTelemetryTlsConfig:
     """Paths to PEM certificate and private key files for one OTLP endpoint."""
 
     certificate: str | None
     client_certificate: str | None
     private_key: str | None
-    def __init__(
-        self, certificate: str | None = None, client_certificate: str | None = None, private_key: str | None = None
-    ) -> None: ...
+    def __new__(
+        cls, certificate: str | None = None, client_certificate: str | None = None, private_key: str | None = None
+    ) -> Self: ...
 
+@final
 class OpenTelemetryConfig:
     """Mutable configuration for ``OpenTelemetrySubscriber``.
 
@@ -1523,11 +1748,11 @@ class OpenTelemetryConfig:
     promote_metadata_prefixes: list[str]
     promote_resource_metadata_prefixes: list[str]
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         otel_type: Literal["full", "gen_ai", "openinference"],
         endpoint: str,
-    ) -> None:
+    ) -> Self:
         """Create a typed OpenTelemetry config for the required endpoint."""
         ...
     @property
@@ -1574,6 +1799,7 @@ class OpenTelemetryConfig:
         """Set one OpenTelemetry resource attribute key/value pair."""
         ...
 
+@final
 class OpenTelemetryFileSinkConfig:
     """Configuration for a subscriber that writes OTLP to a local file.
 
@@ -1599,14 +1825,14 @@ class OpenTelemetryFileSinkConfig:
     promote_metadata_prefixes: list[str]
     promote_resource_metadata_prefixes: list[str]
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         otel_type: Literal["full", "gen_ai", "openinference"],
         output_directory: str,
         filename: Optional[str] = None,
         format: Literal["json_lines", "proto"] = "json_lines",
         mode: Literal["append", "overwrite"] = "overwrite",
-    ) -> None:
+    ) -> Self:
         """Create a file sink config."""
         ...
     def set_resource_attribute(self, key: str, value: str) -> None:
@@ -1621,6 +1847,7 @@ class OpenTelemetryFileSinkConfig:
         """Replace configured full/OpenInference attribute aliases."""
         ...
 
+@final
 class OpenTelemetrySubscriber:
     """OpenTelemetry-backed NeMo Relay event subscriber.
 
@@ -1632,7 +1859,7 @@ class OpenTelemetrySubscriber:
         shut it down before process exit when deterministic export is required.
     """
 
-    def __init__(self, config: OpenTelemetryConfig | OpenTelemetryFileSinkConfig) -> None:
+    def __new__(cls, config: OpenTelemetryConfig | OpenTelemetryFileSinkConfig) -> Self:
         """Create a subscriber from an endpoint or file sink configuration."""
         ...
     def register(self, name: str) -> None:
@@ -1651,6 +1878,7 @@ class OpenTelemetrySubscriber:
         """Return a bounded snapshot of exporter and event-processing diagnostics."""
         ...
 
+@final
 class ExporterRuntimeDiagnostic:
     """One runtime diagnostic recorded by an exporter or subscriber."""
 
@@ -1661,6 +1889,7 @@ class ExporterRuntimeDiagnostic:
     @property
     def count(self) -> int: ...
 
+@final
 class ExporterRuntimeDiagnostics:
     """Snapshot of runtime diagnostics from an exporter or subscriber."""
 
@@ -1668,6 +1897,7 @@ class ExporterRuntimeDiagnostics:
     def entries(self) -> list[ExporterRuntimeDiagnostic]: ...
     def get(self, code: str) -> ExporterRuntimeDiagnostic | None: ...
 
+@final
 class OpenTelemetryLogConfig:
     """Mutable configuration for ``OpenTelemetryLogSubscriber``."""
 
@@ -1685,7 +1915,7 @@ class OpenTelemetryLogConfig:
     scheduled_delay_millis: int
     completed_span_context_ttl_millis: int
 
-    def __init__(self, endpoint: str) -> None: ...
+    def __new__(cls, endpoint: str) -> Self: ...
     @property
     def headers(self) -> dict[str, str]: ...
     @headers.setter
@@ -1703,16 +1933,18 @@ class OpenTelemetryLogConfig:
     def set_header_from_env(self, key: str, variable: str) -> None: ...
     def set_resource_attribute(self, key: str, value: str) -> None: ...
 
+@final
 class OpenTelemetryLogSubscriber:
     """Subscriber that exports severity-tagged marks through OTLP logs."""
 
-    def __init__(self, config: OpenTelemetryLogConfig) -> None: ...
+    def __new__(cls, config: OpenTelemetryLogConfig) -> Self: ...
     def register(self, name: str) -> None: ...
     def deregister(self, name: str) -> bool: ...
     def force_flush(self) -> None: ...
     def shutdown(self) -> None: ...
     def runtime_diagnostics(self) -> ExporterRuntimeDiagnostics: ...
 
+@final
 class MetricTemporality:
     """Preferred aggregation temporality for OTLP metric export."""
 
@@ -1720,6 +1952,7 @@ class MetricTemporality:
     Delta: ClassVar[MetricTemporality]
     LowMemory: ClassVar[MetricTemporality]
 
+@final
 class OpenTelemetryMetricConfig:
     """Mutable configuration for ``OpenTelemetryMetricSubscriber``."""
 
@@ -1736,7 +1969,7 @@ class OpenTelemetryMetricConfig:
     max_instruments: int
     cardinality_limit: int
 
-    def __init__(self, endpoint: str) -> None: ...
+    def __new__(cls, endpoint: str) -> Self: ...
     @property
     def headers(self) -> dict[str, str]: ...
     @headers.setter
@@ -1754,16 +1987,18 @@ class OpenTelemetryMetricConfig:
     def set_header_from_env(self, key: str, variable: str) -> None: ...
     def set_resource_attribute(self, key: str, value: str) -> None: ...
 
+@final
 class OpenTelemetryMetricSubscriber:
     """Subscriber that records metric marks and exports them through OTLP metrics."""
 
-    def __init__(self, config: OpenTelemetryMetricConfig) -> None: ...
+    def __new__(cls, config: OpenTelemetryMetricConfig) -> Self: ...
     def register(self, name: str) -> None: ...
     def deregister(self, name: str) -> bool: ...
     def force_flush(self) -> None: ...
     def shutdown(self) -> None: ...
     def runtime_diagnostics(self) -> ExporterRuntimeDiagnostics: ...
 
+@final
 class OpenAIChatCodec:
     """Built-in codec for OpenAI Chat Completions requests and responses.
 
@@ -1771,7 +2006,7 @@ class OpenAIChatCodec:
         Native codec bridge for Chat Completions payloads.
     """
 
-    def __init__(self) -> None:
+    def __new__(cls) -> Self:
         """Create an OpenAI Chat codec."""
         ...
     def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
@@ -1784,6 +2019,7 @@ class OpenAIChatCodec:
         """Decode a Chat Completions response into a normalized response view."""
         ...
 
+@final
 class OpenAIResponsesCodec:
     """Built-in codec for OpenAI Responses requests and responses.
 
@@ -1791,7 +2027,7 @@ class OpenAIResponsesCodec:
         Native codec bridge for OpenAI Responses payloads.
     """
 
-    def __init__(self) -> None:
+    def __new__(cls) -> Self:
         """Create an OpenAI Responses codec."""
         ...
     def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
@@ -1804,6 +2040,7 @@ class OpenAIResponsesCodec:
         """Decode a Responses response into a normalized response view."""
         ...
 
+@final
 class AnthropicMessagesCodec:
     """Built-in codec for Anthropic Messages requests and responses.
 
@@ -1811,7 +2048,7 @@ class AnthropicMessagesCodec:
         Native codec bridge for Anthropic Messages payloads.
     """
 
-    def __init__(self) -> None:
+    def __new__(cls) -> Self:
         """Create an Anthropic Messages codec."""
         ...
     def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
@@ -1824,6 +2061,7 @@ class AnthropicMessagesCodec:
         """Decode an Anthropic response into a normalized response view."""
         ...
 
+@final
 class OCIGenAIChatCodec:
     """Built-in codec for OCI Generative AI chat requests and responses.
 
@@ -1831,7 +2069,7 @@ class OCIGenAIChatCodec:
         Native codec bridge for OCI Generative AI chat payloads.
     """
 
-    def __init__(self) -> None:
+    def __new__(cls) -> Self:
         """Create an OCI Generative AI chat codec."""
         ...
     def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
@@ -1844,6 +2082,7 @@ class OCIGenAIChatCodec:
         """Decode an OCI GenAI chat response into a normalized response view."""
         ...
 
+@final
 class GeminiGenerateContentCodec:
     """Built-in codec for Gemini generateContent requests and responses.
 
@@ -1851,7 +2090,7 @@ class GeminiGenerateContentCodec:
         Native codec bridge for Gemini generateContent payloads.
     """
 
-    def __init__(self) -> None:
+    def __new__(cls) -> Self:
         """Create a Gemini generateContent codec."""
         ...
     def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
@@ -1864,6 +2103,7 @@ class GeminiGenerateContentCodec:
         """Decode a Gemini response into a normalized response view."""
         ...
 
+@final
 class AdaptiveRuntime:
     """Hosted adaptive runtime bridge implemented by the native extension.
 
@@ -1875,7 +2115,7 @@ class AdaptiveRuntime:
         integrations that need lifecycle-managed adaptive features.
     """
 
-    def __init__(self, config: object) -> None:
+    def __new__(cls, config: object) -> Self:
         """Create a runtime from an adaptive config object or mapping."""
         ...
     async def register(self) -> None:
@@ -1920,6 +2160,7 @@ class AdaptiveRuntime:
         """
         ...
 
+@final
 class PluginContext:
     """Native plugin registration context passed to plugin implementations.
 
@@ -1930,6 +2171,14 @@ class PluginContext:
         Python plugin protocols expose the public shape. The native class exists
         for runtime registration callbacks.
     """
+    def register_subscriber(self, name: str, callback: Callable[[ScopeEvent | MarkEvent], None]) -> None: ...
+    def register_conditional_middleware_guardrail(
+        self,
+        name: str,
+        kinds: set[str],
+        registration_name: str,
+        guardrail: Callable[[set[str], str], str | None],
+    ) -> None: ...
     def register_event_metadata_injector(self, name: str, priority: int, callback: _EventMetadataInjector) -> None: ...
     def register_mark_sanitize_guardrail(self, name: str, priority: int, callback: _EventSanitizeGuardrail) -> None: ...
     def register_scope_sanitize_start_guardrail(
@@ -1937,6 +2186,37 @@ class PluginContext:
     ) -> None: ...
     def register_scope_sanitize_end_guardrail(
         self, name: str, priority: int, callback: _EventSanitizeGuardrail
+    ) -> None: ...
+    def register_tool_sanitize_request_guardrail(
+        self, name: str, priority: int, callback: _ToolSanitizeGuardrail
+    ) -> None: ...
+    def register_tool_sanitize_response_guardrail(
+        self, name: str, priority: int, callback: _ToolSanitizeGuardrail
+    ) -> None: ...
+    def register_tool_conditional_execution_guardrail(
+        self, name: str, priority: int, callback: _ToolConditionalExecutionGuardrail
+    ) -> None: ...
+    def register_llm_sanitize_request_guardrail(
+        self, name: str, priority: int, callback: _LlmSanitizeRequestGuardrail
+    ) -> None: ...
+    def register_llm_sanitize_response_guardrail(
+        self, name: str, priority: int, callback: _LlmSanitizeResponseGuardrail
+    ) -> None: ...
+    def register_llm_conditional_execution_guardrail(
+        self, name: str, priority: int, callback: _LlmConditionalExecutionGuardrail
+    ) -> None: ...
+    def register_llm_request_intercept(
+        self, name: str, priority: int, break_chain: bool, callback: _LlmRequestIntercept
+    ) -> None: ...
+    def register_llm_execution_intercept(self, name: str, priority: int, callback: _LlmExecutionIntercept) -> None: ...
+    def register_llm_stream_execution_intercept(
+        self, name: str, priority: int, callback: _LlmStreamExecutionIntercept
+    ) -> None: ...
+    def register_tool_request_intercept(
+        self, name: str, priority: int, break_chain: bool, callback: _ToolRequestIntercept
+    ) -> None: ...
+    def register_tool_execution_intercept(
+        self, name: str, priority: int, callback: _ToolExecutionIntercept
     ) -> None: ...
 
 def register_event_metadata_injector(name: str, priority: int, injector: _EventMetadataInjector) -> None: ...
@@ -1974,17 +2254,17 @@ def create_scope_stack() -> ScopeStack:
         Native allocation errors propagate unchanged.
     """
     ...
-
+@final
 class PropagationContext:
     """Transport-neutral Relay causal context."""
-    def __init__(
-        self,
+    def __new__(
+        cls,
         parent_uuid: str,
         root_uuid: str | None = None,
         version: int = 1,
         traceparent: str | None = None,
         tracestate: str | None = None,
-    ) -> None: ...
+    ) -> Self: ...
     @property
     def version(self) -> int: ...
     @property
@@ -2012,7 +2292,7 @@ def capture_propagation_context_with_root(root_uuid: str | None) -> PropagationC
 def capture_traceparent() -> str: ...
 def create_scope_stack_from_propagation(context: PropagationContext) -> ScopeStack: ...
 def fork_scope_stack(stack: ScopeStack | None = None) -> ScopeStack: ...
-
+@final
 class _ThreadScopeStackBinding: ...
 
 def capture_thread_scope_stack() -> _ThreadScopeStackBinding: ...
@@ -2225,11 +2505,11 @@ def tool_call_end(
         datetimes.
     """
     ...
-
+@final
 class _ToolInterruption:
     """Internal check that records a tool call that raised one of ``exception_types`` as ``UNSET``."""
 
-    def __init__(self, exception_types: type[BaseException] | tuple[type[BaseException], ...]) -> None: ...
+    def __new__(cls, exception_types: type[BaseException] | tuple[type[BaseException], ...]) -> Self: ...
 
 def _tool_call_execute_with_interruption(
     name: str,
@@ -3132,7 +3412,7 @@ def scope_deregister_subscriber(scope_uuid: str, name: str) -> bool:
         ``True`` if a subscriber was removed, otherwise ``False``.
     """
     ...
-
+@final
 class _PluginHostActivation:
     """Native owner for one process-wide static and dynamic plugin host."""
 
@@ -3199,16 +3479,24 @@ def deregister_plugin(plugin_kind: str) -> bool:
     """
     ...
 
-def build_cache_telemetry_event(*args: object, **kwargs: object) -> _JsonObject:
+def build_cache_telemetry_event(
+    *,
+    provider: str,
+    request_id: str,
+    usage: Mapping[str, _JsonValue] | None = None,
+    request_facts: Mapping[str, _JsonValue] | None = None,
+    agent_id: str,
+    template_version: str,
+    toolset_hash: str,
+    model_family: str,
+    tenant_scope: str,
+    timestamp: str | None = None,
+) -> _JsonObject | None:
     """Build a normalized adaptive cache telemetry event.
 
-    Args:
-        *args: Positional values accepted by the native adaptive helper.
-        **kwargs: Provider, request, usage, template, model, tenant, and
-            timestamp values accepted by the native adaptive helper.
-
     Returns:
-        Cache telemetry event as a JSON object.
+        Cache telemetry event as a JSON object, or ``None`` when the inputs
+        do not produce one.
     """
     ...
 
@@ -3240,21 +3528,7 @@ def set_latency_sensitivity(level: int) -> None:
         Native validation errors propagate when ``level`` is unsupported.
     """
     ...
-
-def __getattr__(name: str) -> object:
-    """Resolve dynamic native attributes not represented by static stubs.
-
-    Args:
-        name: Attribute name to resolve.
-
-    Returns:
-        Native attribute object.
-
-    Exceptional flow:
-        Raises ``AttributeError`` when no native attribute exists.
-    """
-    ...
-
+@final
 class ScopeStackEntry:
     """Immutable UUID and canonical type of one visible scope."""
     @property
@@ -3262,13 +3536,14 @@ class ScopeStackEntry:
     @property
     def scope_type(self) -> ScopeType: ...
 
+@final
 class ScopeStackSnapshot:
     """Detached root-to-top scope identities."""
     @property
     def scopes(self) -> list[ScopeStackEntry]: ...
 
 def current_scope_stack_snapshot(stack: ScopeStack | None = None) -> ScopeStackSnapshot | None: ...
-
+@final
 class DiagnosticsReader:
     """Restricted in-process reader; returned pages never retain core leases."""
 

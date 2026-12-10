@@ -156,12 +156,12 @@ fn py_shutdown_default_logging(py: Python<'_>) -> PyResult<()> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (level, message, target = String::new(), fields = None))]
+#[pyo3(signature = (level, message, target = "", fields = None))]
 fn log(
     py: Python<'_>,
     level: String,
     message: String,
-    target: String,
+    target: &str,
     fields: Option<Py<PyAny>>,
 ) -> PyResult<()> {
     let fields = fields.map(|value| py_to_json(value.bind(py))).transpose()?;

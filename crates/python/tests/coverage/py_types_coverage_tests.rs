@@ -513,8 +513,8 @@ fn test_open_telemetry_file_sink_config_writes_a_trace_file() {
             "full".into(),
             directory.path().display().to_string(),
             Some("py-trace.jsonl".into()),
-            "json_lines".into(),
-            "overwrite".into(),
+            "json_lines",
+            "overwrite",
         )
         .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();
@@ -534,8 +534,8 @@ fn test_open_telemetry_file_sink_defaults_name_the_file_after_the_format() {
             "full".into(),
             directory.path().display().to_string(),
             None,
-            "proto".into(),
-            "overwrite".into(),
+            "proto",
+            "overwrite",
         )
         .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();
@@ -573,8 +573,8 @@ fn test_open_telemetry_file_sink_rejects_invalid_inputs() {
                 "full".into(),
                 directory.path().display().to_string(),
                 filename.map(str::to_string),
-                format.into(),
-                mode.into(),
+                format,
+                mode,
             )
             .unwrap();
             let config = pyo3::Py::new(py, config).unwrap();
@@ -592,8 +592,8 @@ fn test_open_telemetry_file_sink_rejects_invalid_inputs() {
             "full".into(),
             String::new(),
             None,
-            "json_lines".into(),
-            "overwrite".into(),
+            "json_lines",
+            "overwrite",
         )
         .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();

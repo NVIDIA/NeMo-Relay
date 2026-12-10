@@ -374,13 +374,13 @@ fn validate_adaptive_config(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResu
 }
 
 #[pyfunction]
-fn set_latency_sensitivity(value: u32) -> PyResult<()> {
-    if value == 0 {
+fn set_latency_sensitivity(level: u32) -> PyResult<()> {
+    if level == 0 {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "sensitivity must be positive (> 0)",
         ));
     }
-    adaptive_set_latency_sensitivity(value)
+    adaptive_set_latency_sensitivity(level)
         .map_err(|err| pyo3::exceptions::PyRuntimeError::new_err(err.to_string()))
 }
 
