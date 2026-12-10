@@ -8,15 +8,18 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import gc
 import json
+import logging
 import os
 import re
 import subprocess
 import sys
 import threading
+import weakref
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Final
+from typing import TYPE_CHECKING, Annotated, Final, Self, cast
 from unittest import mock
 
 import httpx
@@ -75,7 +78,7 @@ if TYPE_CHECKING:
     from litellm.integrations.prompt_management_base import PromptManagementClient
     from litellm.types.prompts.init_prompts import PromptSpec
     from litellm.types.router import GenericLiteLLMParams
-    from litellm.types.utils import ModelResponse, StandardCallbackDynamicParams
+    from litellm.types.utils import ModelResponse, ModelResponseStream, StandardCallbackDynamicParams
     from openai import AsyncOpenAI
 
 _CLAUDE: Final = "claude-sonnet-4-5-20250929"
@@ -150,6 +153,7 @@ except TypeError as error:
     print(error)
 """
 _SSE: Final = {"content-type": "text/event-stream"}
+_LITE_LLM_LOGGER: Final = "nemo_relay.integrations.google_adk._backends._lite_llm"
 _ADK_USAGE_DUMP_WARNING: Final[
     Annotated[str, "Filter for the Pydantic warning ADK causes when it dumps LiteLLM usage with a cost breakdown."]
 ] = "ignore:Pydantic serializer warnings:UserWarning"
@@ -236,6 +240,30 @@ class _HeldReadBody(_HeldCloseBody):
         await self.next_chunk.wait()
         for chunk in rest:
             yield _sse(chunk)
+
+
+class _HeldCloseStream:
+    def __init__(self, chunk: ModelResponseStream, *, error: Exception | None) -> None:
+        self.chunk = chunk
+        self.error = error
+        self.closing = asyncio.Event()
+        self.release = asyncio.Event()
+        self.closed = asyncio.Event()
+        self.closer: asyncio.Task[object] | None = None
+
+    def __aiter__(self) -> Self:
+        return self
+
+    async def __anext__(self) -> ModelResponseStream:
+        return self.chunk
+
+    async def aclose(self) -> None:
+        self.closer = asyncio.current_task()
+        self.closing.set()
+        await self.release.wait()
+        if self.error is not None:
+            raise self.error
+        self.closed.set()
 
 
 def _text(text: str) -> nemo_relay.JsonObject:
@@ -1424,6 +1452,98 @@ async def test_closing_an_attempt_closes_the_lite_llm_stream_adk_leaves_open() -
         await body.closed_event.wait()
 
     assert body.closed
+
+
+async def _cancel_reader_during_close(stream: _HeldCloseStream) -> None:
+    from nemo_relay.integrations.google_adk._backends import Attempt
+    from nemo_relay.integrations.google_adk._backends._lite_llm import _recorded_completions
+
+    recorded = _recorded_completions(
+        cast("CustomStreamWrapper", stream), Attempt(tool_choice=None, headers={}, provider="openai")
+    )
+
+    async def read_one_chunk() -> None:
+        async with contextlib.aclosing(recorded) as chunks:
+            await anext(chunks)
+
+    reader = asyncio.create_task(read_one_chunk())
+    async with asyncio.timeout(HANG_TIMEOUT):
+        await stream.closing.wait()
+    reader.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await reader
+
+
+async def test_a_lite_llm_stream_close_outliving_its_cancelled_reader_survives_garbage_collection() -> None:
+    _import_litellm()
+    from litellm.types.utils import ModelResponseStream
+
+    stream = _HeldCloseStream(ModelResponseStream(), error=None)
+    closed, release = stream.closed, weakref.ref(stream.release)
+    await _cancel_reader_during_close(stream)
+    del stream
+    await asyncio.sleep(0)
+
+    gc.collect()
+
+    present(release()).set()
+    async with asyncio.timeout(HANG_TIMEOUT):
+        await closed.wait()
+
+
+async def test_a_lite_llm_stream_close_failing_after_its_reader_is_cancelled_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _import_litellm()
+    from litellm.types.utils import ModelResponseStream
+
+    stream = _HeldCloseStream(ModelResponseStream(), error=ConnectionError("provider close failed"))
+    await _cancel_reader_during_close(stream)
+
+    stream.release.set()
+    with caplog.at_level(logging.ERROR, logger=_LITE_LLM_LOGGER):
+        async with asyncio.timeout(HANG_TIMEOUT):
+            await asyncio.wait([present(stream.closer)])
+
+    failures = [record.getMessage() for record in caplog.records if record.name == _LITE_LLM_LOGGER and record.exc_info]
+    assert failures == ["NeMo Relay: closing a LiteLLM stream failed"]
+
+
+async def test_a_lite_llm_stream_close_finishing_after_its_reader_is_cancelled_is_released() -> None:
+    _import_litellm()
+    from litellm.types.utils import ModelResponseStream
+
+    stream = _HeldCloseStream(ModelResponseStream(), error=None)
+    await _cancel_reader_during_close(stream)
+    closer = weakref.ref(present(stream.closer))
+
+    stream.release.set()
+    async with asyncio.timeout(HANG_TIMEOUT):
+        await asyncio.wait([present(closer())])
+    del stream
+    gc.collect()
+
+    assert closer() is None
+
+
+async def test_a_lite_llm_stream_close_cancelled_after_its_reader_is_cancelled_logs_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _import_litellm()
+    from litellm.types.utils import ModelResponseStream
+
+    stream = _HeldCloseStream(ModelResponseStream(), error=None)
+    await _cancel_reader_during_close(stream)
+    closer = present(stream.closer)
+
+    closer.cancel()
+    with caplog.at_level(logging.ERROR):
+        async with asyncio.timeout(HANG_TIMEOUT):
+            await asyncio.wait([closer])
+
+    assert closer.cancelled()
+    reports = [record.getMessage() for record in caplog.records if record.name in ("asyncio", _LITE_LLM_LOGGER)]
+    assert reports == []
 
 
 @pytest.mark.parametrize(

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from inspect import signature
@@ -62,6 +63,7 @@ if TYPE_CHECKING:
 
     from nemo_relay import JsonObject
 
+_logger = logging.getLogger(__name__)
 _Choice: TypeAlias = Literal["required", "none"]
 _ToolChoice: TypeAlias = "str | JsonObject"
 _PROVIDER_ARGS: Final[
@@ -111,6 +113,7 @@ _DYNAMIC_PROMPT_ARGS: Final[
     Annotated[tuple[str, ...], "Call arguments that make LiteLLM run prompt management without `prompt_id`."]
 ] = tuple(DynamicPromptManagementParamLiteral.list_all_params())
 _INTEGRATIONS: Final = get_args(litellm._custom_logger_compatible_callbacks_literal)
+_DETACHED_CLOSES: Final[set[asyncio.Task[None]]] = set()
 
 
 class _LiteLlmArgs(TypedDict, total=False):
@@ -474,7 +477,19 @@ async def _recorded_completions(
                 record_usage(attempt, usage.model_copy(update={"cost": _provider_cost(stream)}))
             yield chunk
     finally:
-        await asyncio.shield(stream.aclose())
+        closing = asyncio.create_task(stream.aclose())
+        try:
+            await asyncio.shield(closing)
+        except asyncio.CancelledError:
+            _DETACHED_CLOSES.add(closing)
+            closing.add_done_callback(_detached_close_done)
+            raise
+
+
+def _detached_close_done(closing: asyncio.Task[None]) -> None:
+    _DETACHED_CLOSES.discard(closing)
+    if not closing.cancelled() and (error := closing.exception()) is not None:
+        _logger.error("NeMo Relay: closing a LiteLLM stream failed", exc_info=error)
 
 
 def _provider_cost(stream: CustomStreamWrapper) -> float | None:
