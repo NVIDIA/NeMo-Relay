@@ -144,7 +144,7 @@ def _format_arg(arg: ast.arg, default: ast.AST | None = None) -> str:
     return rendered
 
 
-def _signature(node: ast.FunctionDef | ast.AsyncFunctionDef, *, drop_self: bool = False) -> str:
+def _parameters(node: ast.FunctionDef | ast.AsyncFunctionDef, *, drop_self: bool = False) -> str:
     args = node.args
     positional = list(args.posonlyargs) + list(args.args)
     if drop_self and positional and positional[0].arg in {"self", "cls"}:
@@ -164,10 +164,14 @@ def _signature(node: ast.FunctionDef | ast.AsyncFunctionDef, *, drop_self: bool 
     if args.kwarg is not None:
         rendered.append("**" + _format_arg(args.kwarg))
 
+    return ", ".join(rendered)
+
+
+def _signature(node: ast.FunctionDef | ast.AsyncFunctionDef, *, drop_self: bool = False) -> str:
     return_annotation = _annotation(node.returns)
     prefix = "async def" if isinstance(node, ast.AsyncFunctionDef) else "def"
     suffix = f" -> {return_annotation}" if return_annotation else ""
-    return f"{prefix} {node.name}({', '.join(rendered)}){suffix}"
+    return f"{prefix} {node.name}({_parameters(node, drop_self=drop_self)}){suffix}"
 
 
 def _class_bases(node: ast.ClassDef) -> list[str]:
@@ -176,8 +180,12 @@ def _class_bases(node: ast.ClassDef) -> list[str]:
 
 def _class_init_signature(node: ast.ClassDef) -> str | None:
     for item in node.body:
-        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == "__init__":
+        if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if item.name == "__init__":
             return _signature(item, drop_self=True).replace("__init__", node.name, 1)
+        if item.name == "__new__":
+            return f"def {node.name}({_parameters(item, drop_self=True)}) -> None"
     return _dataclass_init_signature(node)
 
 
