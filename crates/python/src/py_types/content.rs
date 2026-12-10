@@ -15,7 +15,7 @@ use pyo3::prelude::*;
 
 use super::{json_to_py, py_to_json};
 
-fn python_value(py: Python<'_>, value: &impl serde::Serialize) -> PyResult<Py<PyAny>> {
+pub(super) fn python_value(py: Python<'_>, value: &impl serde::Serialize) -> PyResult<Py<PyAny>> {
     pythonize::pythonize(py, value)
         .map(Bound::unbind)
         .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))

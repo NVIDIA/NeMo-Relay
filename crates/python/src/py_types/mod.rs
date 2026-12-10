@@ -7,7 +7,7 @@
 //! properties via `#[getter]`. Doc comments on `#[pyclass]` and `#[pymethods]`
 //! become Python `help()` output.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 #[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -97,7 +97,7 @@ fn to_python_json_string<T: Serialize>(
         .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(format!("{error_prefix}: {e}")))
 }
 
-fn py_string_map(obj: &Bound<'_, PyAny>, field_name: &str) -> PyResult<HashMap<String, String>> {
+fn py_string_map(obj: &Bound<'_, PyAny>, field_name: &str) -> PyResult<BTreeMap<String, String>> {
     let json = py_to_json(obj)?;
     let serde_json::Value::Object(map) = json else {
         return Err(pyo3::exceptions::PyValueError::new_err(format!(
@@ -105,7 +105,7 @@ fn py_string_map(obj: &Bound<'_, PyAny>, field_name: &str) -> PyResult<HashMap<S
         )));
     };
 
-    let mut out = HashMap::with_capacity(map.len());
+    let mut out = BTreeMap::new();
     for (key, value) in map {
         let serde_json::Value::String(value) = value else {
             return Err(pyo3::exceptions::PyValueError::new_err(format!(

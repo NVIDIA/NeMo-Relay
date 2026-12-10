@@ -467,22 +467,27 @@ fn test_open_telemetry_config_and_subscriber_cover_lifecycle() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
         let mut config =
-            PyOpenTelemetryConfig::new("full".into(), "http://localhost:4318/v1/traces".into());
+            PyOpenTelemetryConfig::new(py, "full".into(), "http://localhost:4318/v1/traces".into())
+                .unwrap();
         config.service_name = "py-agent".into();
         config.service_namespace = Some("agents".into());
         config.service_version = Some("1.0.0".into());
         config.instrumentation_scope = "py-scope".into();
         config.timeout_millis = 1250;
-        config.set_header("authorization".into(), "Bearer token".into());
-        config.set_resource_attribute("deployment.environment".into(), "test".into());
+        config
+            .set_header(py, "authorization".into(), "Bearer token".into())
+            .unwrap();
+        config
+            .set_resource_attribute(py, "deployment.environment".into(), "test".into())
+            .unwrap();
 
         assert!(config.__repr__().contains("OpenTelemetryConfig"));
         assert_eq!(
-            py_to_json(config.headers(py).unwrap().bind(py)).unwrap(),
+            py_to_json(config.headers.bind(py).as_any()).unwrap(),
             json!({"authorization": "Bearer token"})
         );
         assert_eq!(
-            py_to_json(config.resource_attributes(py).unwrap().bind(py)).unwrap(),
+            py_to_json(config.resource_attributes.bind(py).as_any()).unwrap(),
             json!({"deployment.environment": "test"})
         );
 
@@ -504,12 +509,14 @@ fn test_open_telemetry_file_sink_config_writes_a_trace_file() {
     let directory = tempfile::tempdir().unwrap();
     Python::attach(|py| {
         let config = PyOtlpFileSink::new(
+            py,
             "full".into(),
             directory.path().display().to_string(),
             Some("py-trace.jsonl".into()),
             "json_lines".into(),
             "overwrite".into(),
-        );
+        )
+        .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();
         let subscriber = PyOpenTelemetrySubscriber::new(config.bind(py).as_any()).unwrap();
         assert!(directory.path().join("py-trace.jsonl").is_file());
@@ -523,12 +530,14 @@ fn test_open_telemetry_file_sink_defaults_name_the_file_after_the_format() {
     let directory = tempfile::tempdir().unwrap();
     Python::attach(|py| {
         let config = PyOtlpFileSink::new(
+            py,
             "full".into(),
             directory.path().display().to_string(),
             None,
             "proto".into(),
             "overwrite".into(),
-        );
+        )
+        .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();
         let subscriber = PyOpenTelemetrySubscriber::new(config.bind(py).as_any()).unwrap();
         assert!(
@@ -560,12 +569,14 @@ fn test_open_telemetry_file_sink_rejects_invalid_inputs() {
             ),
         ] {
             let config = PyOtlpFileSink::new(
+                py,
                 "full".into(),
                 directory.path().display().to_string(),
                 filename.map(str::to_string),
                 format.into(),
                 mode.into(),
-            );
+            )
+            .unwrap();
             let config = pyo3::Py::new(py, config).unwrap();
             let Err(error) = PyOpenTelemetrySubscriber::new(config.bind(py).as_any()) else {
                 panic!("expected {expected:?} to be rejected");
@@ -577,12 +588,14 @@ fn test_open_telemetry_file_sink_rejects_invalid_inputs() {
         }
 
         let config = PyOtlpFileSink::new(
+            py,
             "full".into(),
             String::new(),
             None,
             "json_lines".into(),
             "overwrite".into(),
-        );
+        )
+        .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();
         let Err(error) = PyOpenTelemetrySubscriber::new(config.bind(py).as_any()) else {
             panic!("a blank output_directory must be rejected");
@@ -596,7 +609,8 @@ fn test_open_telemetry_config_rejects_invalid_inputs() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
         let mut config =
-            PyOpenTelemetryConfig::new("full".into(), "http://localhost:4318/v1/traces".into());
+            PyOpenTelemetryConfig::new(py, "full".into(), "http://localhost:4318/v1/traces".into())
+                .unwrap();
         let bad_headers = PyList::empty(py);
         assert!(config.set_headers(&bad_headers.into_any()).is_err());
 
@@ -604,17 +618,17 @@ fn test_open_telemetry_config_rejects_invalid_inputs() {
         assert!(config.set_resource_attributes(bad_attrs.bind(py)).is_err());
 
         config.otel_type = "invalid".into();
-        let err = config.to_rust_config().unwrap_err();
+        let err = config.to_rust_config(py).unwrap_err();
         assert!(err.to_string().contains("type must be"));
 
         config.otel_type = "full".into();
         config.endpoint = " ".into();
-        let err = config.to_rust_config().unwrap_err();
+        let err = config.to_rust_config(py).unwrap_err();
         assert!(err.to_string().contains("endpoint is required"));
 
         config.endpoint = "http://localhost:4318/v1/traces".into();
         config.transport = "invalid".into();
-        let err = config.to_rust_config().unwrap_err();
+        let err = config.to_rust_config(py).unwrap_err();
         assert!(err.to_string().contains("transport must be"));
     });
 }
@@ -624,24 +638,30 @@ fn test_openinference_typed_otel_config_and_subscriber_cover_lifecycle() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
         let mut config = PyOpenTelemetryConfig::new(
+            py,
             "openinference".into(),
             "http://localhost:4318/v1/traces".into(),
-        );
+        )
+        .unwrap();
         config.service_name = "py-agent".into();
         config.service_namespace = Some("agents".into());
         config.service_version = Some("1.0.0".into());
         config.instrumentation_scope = "py-scope".into();
         config.timeout_millis = 1250;
-        config.set_header("authorization".into(), "Bearer token".into());
-        config.set_resource_attribute("deployment.environment".into(), "test".into());
+        config
+            .set_header(py, "authorization".into(), "Bearer token".into())
+            .unwrap();
+        config
+            .set_resource_attribute(py, "deployment.environment".into(), "test".into())
+            .unwrap();
 
         assert!(config.__repr__().contains("OpenTelemetryConfig"));
         assert_eq!(
-            py_to_json(config.headers(py).unwrap().bind(py)).unwrap(),
+            py_to_json(config.headers.bind(py).as_any()).unwrap(),
             json!({"authorization": "Bearer token"})
         );
         assert_eq!(
-            py_to_json(config.resource_attributes(py).unwrap().bind(py)).unwrap(),
+            py_to_json(config.resource_attributes.bind(py).as_any()).unwrap(),
             json!({"deployment.environment": "test"})
         );
 
@@ -662,9 +682,11 @@ fn test_openinference_typed_otel_config_rejects_invalid_inputs() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
         let mut config = PyOpenTelemetryConfig::new(
+            py,
             "openinference".into(),
             "http://localhost:4318/v1/traces".into(),
-        );
+        )
+        .unwrap();
         let bad_headers = PyList::empty(py);
         assert!(config.set_headers(&bad_headers.into_any()).is_err());
 
@@ -672,7 +694,7 @@ fn test_openinference_typed_otel_config_rejects_invalid_inputs() {
         assert!(config.set_resource_attributes(bad_attrs.bind(py)).is_err());
 
         config.transport = "invalid".into();
-        let err = config.to_rust_config().unwrap_err();
+        let err = config.to_rust_config(py).unwrap_err();
         assert!(err.to_string().contains("transport must be"));
     });
 }

@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use pyo3::prelude::*;
+use pyo3::pyclass::{PyTraverseError, PyVisit};
+use pyo3::types::{PyDict, PyList};
 use std::path::PathBuf;
 use tokio::runtime::{Handle, Runtime};
 
+use super::content::python_value;
 use super::{
     Bound, Duration, HashMap, PyAny, PyLogSeverity, PyRef, PyResult, Python, json_to_py,
     py_string_map, py_to_json, to_python_json_string, to_python_json_value,
@@ -13,14 +16,45 @@ use super::{
 use super::{
     FORCE_ATIF_EXPORT_JSON_SERIALIZATION_ERROR, FORCE_ATIF_EXPORT_VALUE_SERIALIZATION_ERROR,
 };
+use crate::convert::depythonize;
+
+fn string_dict(value: &Bound<'_, PyAny>, field_name: &str) -> PyResult<Py<PyDict>> {
+    let dict = PyDict::new(value.py());
+    for (key, value) in py_string_map(value, field_name)? {
+        dict.set_item(key, value)?;
+    }
+    Ok(dict.unbind())
+}
+
+fn string_list(py: Python<'_>, values: Vec<String>) -> PyResult<Py<PyList>> {
+    Ok(PyList::new(py, values)?.unbind())
+}
+
+fn parse_attribute_mappings(
+    value: &Bound<'_, PyAny>,
+) -> PyResult<Vec<nemo_relay_observability::OtlpAttributeMapping>> {
+    let mappings: Vec<nemo_relay_observability::OtlpAttributeMapping> =
+        depythonize(value, |error| {
+            format!("attribute_mappings must be a list of mappings: {error}")
+        })?;
+    nemo_relay_observability::validate_attribute_mappings(&mappings)
+        .map_err(pyo3::exceptions::PyValueError::new_err)?;
+    Ok(mappings)
+}
+
+fn metadata_promotion_prefixes(py: Python<'_>, prefixes: &Py<PyList>) -> PyResult<Vec<String>> {
+    let prefixes: Vec<String> = prefixes.bind(py).extract()?;
+    nemo_relay_observability::validate_metadata_promotion_prefixes(&prefixes)
+        .map_err(pyo3::exceptions::PyValueError::new_err)?;
+    Ok(prefixes)
+}
 
 // ---------------------------------------------------------------------------
 // AtifExporter
 // ---------------------------------------------------------------------------
 
 /// Paths to PEM certificate and private key files for one OTLP endpoint.
-#[pyclass(name = "OpenTelemetryTlsConfig", from_py_object)]
-#[derive(Clone, Default)]
+#[pyclass(name = "OpenTelemetryTlsConfig")]
 pub struct PyOpenTelemetryTlsConfig {
     #[pyo3(get, set)]
     pub(crate) certificate: Option<String>,
@@ -259,17 +293,16 @@ impl From<nemo_relay_observability::atof::AtofExporterMode> for PyAtofExporterMo
 ///
 /// Configures a remote endpoint URL, transport (`http_post`, `websocket`, or
 /// `ndjson`), optional string headers, and a positive timeout in milliseconds.
-#[pyclass(name = "AtofStreamSinkConfig", from_py_object)]
-#[derive(Clone)]
+#[pyclass(name = "AtofStreamSinkConfig")]
 pub struct PyAtofEndpointConfig {
     #[pyo3(get, set)]
     pub(crate) url: String,
     #[pyo3(get, set)]
     pub(crate) transport: String,
-    #[pyo3(get, set)]
-    pub(crate) headers: HashMap<String, String>,
-    #[pyo3(get, set)]
-    pub(crate) header_env: HashMap<String, String>,
+    #[pyo3(get)]
+    pub(crate) headers: Py<PyDict>,
+    #[pyo3(get)]
+    pub(crate) header_env: Py<PyDict>,
     #[pyo3(get, set)]
     pub(crate) timeout_millis: u64,
     #[pyo3(get, set)]
@@ -279,7 +312,10 @@ pub struct PyAtofEndpointConfig {
 }
 
 impl PyAtofEndpointConfig {
-    fn to_rust_config(&self) -> PyResult<nemo_relay_observability::atof::AtofEndpointConfig> {
+    fn to_rust_config(
+        &self,
+        py: Python<'_>,
+    ) -> PyResult<nemo_relay_observability::atof::AtofEndpointConfig> {
         let Some(transport) =
             nemo_relay_observability::atof::AtofEndpointTransport::parse(&self.transport)
         else {
@@ -302,11 +338,11 @@ impl PyAtofEndpointConfig {
         config = config
             .with_field_name_policy(field_name_policy)
             .with_allow_insecure(self.allow_insecure);
-        for (key, value) in &self.headers {
-            config = config.with_header(key.clone(), value.clone());
+        for (key, value) in py_string_map(self.headers.bind(py), "headers")? {
+            config = config.with_header(key, value);
         }
-        for (key, variable) in &self.header_env {
-            config = config.with_header_env(key.clone(), variable.clone());
+        for (key, variable) in py_string_map(self.header_env.bind(py), "header_env")? {
+            config = config.with_header_env(key, variable);
         }
         Ok(config)
     }
@@ -316,7 +352,9 @@ impl PyAtofEndpointConfig {
 impl PyAtofEndpointConfig {
     #[new]
     #[pyo3(signature = (url, *, transport="http_post".to_string(), headers=None, header_env=None, timeout_millis=3000, field_name_policy="preserve".to_string(), allow_insecure=false))]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
+        py: Python<'_>,
         url: String,
         transport: String,
         headers: Option<&Bound<'_, PyAny>>,
@@ -326,12 +364,12 @@ impl PyAtofEndpointConfig {
         allow_insecure: bool,
     ) -> PyResult<Self> {
         let headers = match headers {
-            Some(headers) if !headers.is_none() => py_string_map(headers, "headers")?,
-            _ => HashMap::new(),
+            Some(headers) if !headers.is_none() => string_dict(headers, "headers")?,
+            _ => PyDict::new(py).unbind(),
         };
         let header_env = match header_env {
-            Some(header_env) if !header_env.is_none() => py_string_map(header_env, "header_env")?,
-            _ => HashMap::new(),
+            Some(header_env) if !header_env.is_none() => string_dict(header_env, "header_env")?,
+            _ => PyDict::new(py).unbind(),
         };
         Ok(Self {
             url,
@@ -344,11 +382,28 @@ impl PyAtofEndpointConfig {
         })
     }
 
+    #[setter]
+    fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.headers = string_dict(headers, "headers")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.header_env = string_dict(header_env, "header_env")?;
+        Ok(())
+    }
+
     pub(crate) fn __repr__(&self) -> String {
         format!(
             "<AtofStreamSinkConfig transport={:?} url={:?}>",
             self.transport, self.url
         )
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.headers)?;
+        visit.call(&self.header_env)
     }
 }
 
@@ -367,10 +422,10 @@ pub struct PyAtofExporterConfig {
     pub(crate) url: String,
     #[pyo3(get, set)]
     pub(crate) transport: String,
-    #[pyo3(get, set)]
-    pub(crate) headers: HashMap<String, String>,
-    #[pyo3(get, set)]
-    pub(crate) header_env: HashMap<String, String>,
+    #[pyo3(get)]
+    pub(crate) headers: Py<PyDict>,
+    #[pyo3(get)]
+    pub(crate) header_env: Py<PyDict>,
     #[pyo3(get, set)]
     pub(crate) timeout_millis: u64,
     #[pyo3(get, set)]
@@ -380,7 +435,10 @@ pub struct PyAtofExporterConfig {
 }
 
 impl PyAtofExporterConfig {
-    fn to_rust_config(&self) -> PyResult<nemo_relay_observability::atof::AtofExporterConfig> {
+    fn to_rust_config(
+        &self,
+        py: Python<'_>,
+    ) -> PyResult<nemo_relay_observability::atof::AtofExporterConfig> {
         match self.sink_type.as_str() {
             "file" => Ok(nemo_relay_observability::atof::AtofExporterConfig::new()
                 .with_output_directory(PathBuf::from(self.output_directory.clone()))
@@ -395,13 +453,13 @@ impl PyAtofExporterConfig {
                 PyAtofEndpointConfig {
                     url: self.url.clone(),
                     transport: self.transport.clone(),
-                    headers: self.headers.clone(),
-                    header_env: self.header_env.clone(),
+                    headers: self.headers.clone_ref(py),
+                    header_env: self.header_env.clone_ref(py),
                     timeout_millis: self.timeout_millis,
                     field_name_policy: self.field_name_policy.clone(),
                     allow_insecure: self.allow_insecure,
                 }
-                .to_rust_config()
+                .to_rust_config(py)
                 .map(|sink| {
                     nemo_relay_observability::atof::AtofExporterConfig::new().with_stream_sink(sink)
                 })
@@ -416,7 +474,7 @@ impl PyAtofExporterConfig {
 #[pymethods]
 impl PyAtofExporterConfig {
     #[new]
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(py: Python<'_>) -> Self {
         let config = nemo_relay_observability::atof::AtofFileSinkConfig::new();
         Self {
             sink_type: "file".to_string(),
@@ -425,16 +483,33 @@ impl PyAtofExporterConfig {
             filename: config.filename,
             url: String::new(),
             transport: "http_post".to_string(),
-            headers: HashMap::new(),
-            header_env: HashMap::new(),
+            headers: PyDict::new(py).unbind(),
+            header_env: PyDict::new(py).unbind(),
             timeout_millis: 3000,
             field_name_policy: "preserve".to_string(),
             allow_insecure: false,
         }
     }
 
+    #[setter]
+    fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.headers = string_dict(headers, "headers")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.header_env = string_dict(header_env, "header_env")?;
+        Ok(())
+    }
+
     pub(crate) fn __repr__(&self) -> String {
         format!("<AtofExporterConfig sink_type={:?}>", self.sink_type)
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.headers)?;
+        visit.call(&self.header_env)
     }
 }
 
@@ -451,7 +526,7 @@ pub struct PyAtofExporter {
 impl PyAtofExporter {
     #[new]
     pub(crate) fn new(config: PyRef<'_, PyAtofExporterConfig>) -> PyResult<Self> {
-        let inner = nemo_relay_plugin_host::exporter::atof(config.to_rust_config()?)
+        let inner = nemo_relay_plugin_host::exporter::atof(config.to_rust_config(config.py())?)
             .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
         Ok(Self { inner })
     }
@@ -529,7 +604,7 @@ pub struct PyOpenTelemetryConfig {
     #[pyo3(get, set)]
     pub(crate) endpoint: String,
     #[pyo3(get, set)]
-    pub(crate) tls: Option<PyOpenTelemetryTlsConfig>,
+    pub(crate) tls: Option<Py<PyOpenTelemetryTlsConfig>>,
     #[pyo3(get, set)]
     pub(crate) service_name: String,
     #[pyo3(get, set)]
@@ -544,18 +619,22 @@ pub struct PyOpenTelemetryConfig {
     pub(crate) completed_span_context_ttl_millis: u64,
     #[pyo3(get, set)]
     pub(crate) mark_projection: String,
-    #[pyo3(get, set)]
-    pub(crate) mark_exclude_names: Vec<String>,
-    pub(crate) headers: HashMap<String, String>,
-    pub(crate) header_env: HashMap<String, String>,
+    #[pyo3(get)]
+    pub(crate) mark_exclude_names: Py<PyList>,
+    #[pyo3(get)]
+    pub(crate) headers: Py<PyDict>,
+    #[pyo3(get)]
+    pub(crate) header_env: Py<PyDict>,
     #[pyo3(get, set)]
     pub(crate) allow_insecure: bool,
-    pub(crate) resource_attributes: HashMap<String, String>,
-    pub(crate) attribute_mappings: Vec<nemo_relay_observability::OtlpAttributeMapping>,
-    #[pyo3(get, set)]
-    pub(crate) promote_metadata_prefixes: Vec<String>,
-    #[pyo3(get, set)]
-    pub(crate) promote_resource_metadata_prefixes: Vec<String>,
+    #[pyo3(get)]
+    pub(crate) resource_attributes: Py<PyDict>,
+    #[pyo3(get)]
+    pub(crate) attribute_mappings: Py<PyAny>,
+    #[pyo3(get)]
+    pub(crate) promote_metadata_prefixes: Py<PyList>,
+    #[pyo3(get)]
+    pub(crate) promote_resource_metadata_prefixes: Py<PyList>,
 }
 
 /// Configuration for an OpenTelemetry subscriber writing OTLP to a local file.
@@ -564,8 +643,7 @@ pub struct PyOpenTelemetryConfig {
 /// ```python
 /// config = OpenTelemetryFileSinkConfig("full", "/tmp/relay-traces")
 /// ```
-#[pyclass(name = "OpenTelemetryFileSinkConfig", skip_from_py_object)]
-#[derive(Clone)]
+#[pyclass(name = "OpenTelemetryFileSinkConfig")]
 pub(crate) struct PyOtlpFileSink {
     #[pyo3(get, set, name = "type")]
     pub(crate) otel_type: String,
@@ -589,14 +667,15 @@ pub(crate) struct PyOtlpFileSink {
     pub(crate) completed_span_context_ttl_millis: u64,
     #[pyo3(get, set)]
     pub(crate) mark_projection: String,
-    #[pyo3(get, set)]
-    pub(crate) mark_exclude_names: Vec<String>,
-    #[pyo3(get, set)]
-    pub(crate) promote_metadata_prefixes: Vec<String>,
-    #[pyo3(get, set)]
-    pub(crate) promote_resource_metadata_prefixes: Vec<String>,
+    #[pyo3(get)]
+    pub(crate) mark_exclude_names: Py<PyList>,
+    #[pyo3(get)]
+    pub(crate) promote_metadata_prefixes: Py<PyList>,
+    #[pyo3(get)]
+    pub(crate) promote_resource_metadata_prefixes: Py<PyList>,
     pub(crate) resource_attributes: HashMap<String, String>,
-    pub(crate) attribute_mappings: Vec<nemo_relay_observability::OtlpAttributeMapping>,
+    #[pyo3(get)]
+    pub(crate) attribute_mappings: Py<PyAny>,
 }
 
 #[pymethods]
@@ -604,13 +683,14 @@ impl PyOtlpFileSink {
     #[new]
     #[pyo3(signature = (otel_type, output_directory, filename=None, format="json_lines".to_string(), mode="overwrite".to_string()))]
     pub(crate) fn new(
+        py: Python<'_>,
         otel_type: String,
         output_directory: String,
         filename: Option<String>,
         format: String,
         mode: String,
-    ) -> Self {
-        Self {
+    ) -> PyResult<Self> {
+        Ok(Self {
             otel_type,
             service_name: "unknown_service".to_string(),
             service_namespace: None,
@@ -622,12 +702,15 @@ impl PyOtlpFileSink {
             mode,
             completed_span_context_ttl_millis: 60_000,
             mark_projection: "inherit".to_string(),
-            mark_exclude_names: nemo_relay_observability::default_mark_exclude_names(),
-            promote_metadata_prefixes: Vec::new(),
-            promote_resource_metadata_prefixes: Vec::new(),
+            mark_exclude_names: string_list(
+                py,
+                nemo_relay_observability::default_mark_exclude_names(),
+            )?,
+            promote_metadata_prefixes: PyList::empty(py).unbind(),
+            promote_resource_metadata_prefixes: PyList::empty(py).unbind(),
             resource_attributes: HashMap::new(),
-            attribute_mappings: Vec::new(),
-        }
+            attribute_mappings: PyList::empty(py).into_any().unbind(),
+        })
     }
 
     /// Add an OpenTelemetry resource attribute.
@@ -635,27 +718,36 @@ impl PyOtlpFileSink {
         self.resource_attributes.insert(key, value);
     }
 
-    #[getter]
-    pub(crate) fn attribute_mappings(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(
-            py,
-            &serde_json::to_value(&self.attribute_mappings).unwrap_or_default(),
-        )
+    #[setter]
+    fn set_mark_exclude_names(&mut self, py: Python<'_>, names: Vec<String>) -> PyResult<()> {
+        self.mark_exclude_names = string_list(py, names)?;
+        Ok(())
     }
 
     #[setter]
-    pub(crate) fn set_attribute_mappings(
+    fn set_promote_metadata_prefixes(
         &mut self,
-        attribute_mappings: &Bound<'_, PyAny>,
+        py: Python<'_>,
+        prefixes: Vec<String>,
     ) -> PyResult<()> {
+        self.promote_metadata_prefixes = string_list(py, prefixes)?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_promote_resource_metadata_prefixes(
+        &mut self,
+        py: Python<'_>,
+        prefixes: Vec<String>,
+    ) -> PyResult<()> {
+        self.promote_resource_metadata_prefixes = string_list(py, prefixes)?;
+        Ok(())
+    }
+
+    #[setter]
+    pub(crate) fn set_attribute_mappings(&mut self, mappings: &Bound<'_, PyAny>) -> PyResult<()> {
         self.attribute_mappings =
-            serde_json::from_value(py_to_json(attribute_mappings)?).map_err(|error| {
-                pyo3::exceptions::PyValueError::new_err(format!(
-                    "attribute_mappings must be a list of mappings: {error}"
-                ))
-            })?;
-        nemo_relay_observability::validate_attribute_mappings(&self.attribute_mappings)
-            .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+            python_value(mappings.py(), &parse_attribute_mappings(mappings)?)?;
         Ok(())
     }
 
@@ -665,11 +757,19 @@ impl PyOtlpFileSink {
             self.output_directory, self.format
         )
     }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.mark_exclude_names)?;
+        visit.call(&self.promote_metadata_prefixes)?;
+        visit.call(&self.promote_resource_metadata_prefixes)?;
+        visit.call(&self.attribute_mappings)
+    }
 }
 
 impl PyOtlpFileSink {
     pub(crate) fn to_rust_config(
         &self,
+        py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::otel::OpenTelemetryFileSinkConfig> {
         let otel_type = parse_py_otel_type(&self.otel_type)?;
         let mut config = nemo_relay_observability::otel::OpenTelemetryFileSinkConfig::new(
@@ -697,26 +797,20 @@ impl PyOtlpFileSink {
         let mark_projection =
             serde_json::from_value(serde_json::Value::String(self.mark_projection.clone()))
                 .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-        nemo_relay_observability::validate_attribute_mappings(&self.attribute_mappings)
-            .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-        for prefixes in [
-            &self.promote_metadata_prefixes,
-            &self.promote_resource_metadata_prefixes,
-        ] {
-            nemo_relay_observability::validate_metadata_promotion_prefixes(prefixes)
-                .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-        }
+        let attribute_mappings = parse_attribute_mappings(self.attribute_mappings.bind(py))?;
+        let promote_metadata_prefixes =
+            metadata_promotion_prefixes(py, &self.promote_metadata_prefixes)?;
+        let promote_resource_metadata_prefixes =
+            metadata_promotion_prefixes(py, &self.promote_resource_metadata_prefixes)?;
         Ok(config
             .with_completed_span_context_ttl(std::time::Duration::from_millis(
                 self.completed_span_context_ttl_millis,
             ))
             .with_mark_projection(mark_projection)
-            .with_mark_exclude_names(self.mark_exclude_names.clone())
-            .with_attribute_mappings(self.attribute_mappings.clone())
-            .with_promote_metadata_prefixes(self.promote_metadata_prefixes.clone())
-            .with_promote_resource_metadata_prefixes(
-                self.promote_resource_metadata_prefixes.clone(),
-            ))
+            .with_mark_exclude_names(self.mark_exclude_names.bind(py).extract::<Vec<String>>()?)
+            .with_attribute_mappings(attribute_mappings)
+            .with_promote_metadata_prefixes(promote_metadata_prefixes)
+            .with_promote_resource_metadata_prefixes(promote_resource_metadata_prefixes))
     }
 }
 
@@ -746,6 +840,7 @@ impl PyOtlpFileSink {
 impl PyOpenTelemetryConfig {
     pub(crate) fn to_rust_config(
         &self,
+        py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::otel::OpenTelemetryConfig> {
         let otel_type = match self.otel_type.as_str() {
             "full" => nemo_relay_observability::OpenTelemetryType::Full,
@@ -778,48 +873,42 @@ impl PyOpenTelemetryConfig {
         if let Some(version) = &self.service_version {
             config = config.with_service_version(version.clone());
         }
-        for (key, value) in &self.headers {
-            config = config.with_header(key.clone(), value.clone());
+        for (key, value) in py_string_map(self.headers.bind(py), "headers")? {
+            config = config.with_header(key, value);
         }
-        for (key, variable) in &self.header_env {
-            config = config.with_header_env(key.clone(), variable.clone());
+        for (key, variable) in py_string_map(self.header_env.bind(py), "header_env")? {
+            config = config.with_header_env(key, variable);
         }
         if let Some(tls) = &self.tls {
-            config = config.with_tls(tls.to_rust());
+            config = config.with_tls(tls.try_borrow(py)?.to_rust());
         }
         config = config.with_allow_insecure(self.allow_insecure);
-        for (key, value) in &self.resource_attributes {
-            config = config.with_resource_attribute(key.clone(), value.clone());
+        for (key, value) in py_string_map(self.resource_attributes.bind(py), "resource_attributes")?
+        {
+            config = config.with_resource_attribute(key, value);
         }
         let mark_projection =
             serde_json::from_value(serde_json::Value::String(self.mark_projection.clone()))
                 .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-        nemo_relay_observability::validate_attribute_mappings(&self.attribute_mappings)
-            .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-        nemo_relay_observability::validate_metadata_promotion_prefixes(
-            &self.promote_metadata_prefixes,
-        )
-        .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-        nemo_relay_observability::validate_metadata_promotion_prefixes(
-            &self.promote_resource_metadata_prefixes,
-        )
-        .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+        let attribute_mappings = parse_attribute_mappings(self.attribute_mappings.bind(py))?;
+        let promote_metadata_prefixes =
+            metadata_promotion_prefixes(py, &self.promote_metadata_prefixes)?;
+        let promote_resource_metadata_prefixes =
+            metadata_promotion_prefixes(py, &self.promote_resource_metadata_prefixes)?;
         Ok(config
             .with_mark_projection(mark_projection)
-            .with_mark_exclude_names(self.mark_exclude_names.clone())
-            .with_attribute_mappings(self.attribute_mappings.clone())
-            .with_promote_metadata_prefixes(self.promote_metadata_prefixes.clone())
-            .with_promote_resource_metadata_prefixes(
-                self.promote_resource_metadata_prefixes.clone(),
-            ))
+            .with_mark_exclude_names(self.mark_exclude_names.bind(py).extract::<Vec<String>>()?)
+            .with_attribute_mappings(attribute_mappings)
+            .with_promote_metadata_prefixes(promote_metadata_prefixes)
+            .with_promote_resource_metadata_prefixes(promote_resource_metadata_prefixes))
     }
 }
 
 #[pymethods]
 impl PyOpenTelemetryConfig {
     #[new]
-    pub(crate) fn new(otel_type: String, endpoint: String) -> Self {
-        Self {
+    pub(crate) fn new(py: Python<'_>, otel_type: String, endpoint: String) -> PyResult<Self> {
+        Ok(Self {
             otel_type,
             transport: "http_binary".to_string(),
             endpoint,
@@ -831,48 +920,30 @@ impl PyOpenTelemetryConfig {
             timeout_millis: 3_000,
             completed_span_context_ttl_millis: 60_000,
             mark_projection: "inherit".to_string(),
-            mark_exclude_names: nemo_relay_observability::default_mark_exclude_names(),
-            headers: HashMap::new(),
-            header_env: HashMap::new(),
+            mark_exclude_names: string_list(
+                py,
+                nemo_relay_observability::default_mark_exclude_names(),
+            )?,
+            headers: PyDict::new(py).unbind(),
+            header_env: PyDict::new(py).unbind(),
             allow_insecure: false,
-            resource_attributes: HashMap::new(),
-            attribute_mappings: Vec::new(),
-            promote_metadata_prefixes: Vec::new(),
-            promote_resource_metadata_prefixes: Vec::new(),
-        }
-    }
-
-    #[getter]
-    pub(crate) fn headers(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(py, &serde_json::to_value(&self.headers).unwrap_or_default())
+            resource_attributes: PyDict::new(py).unbind(),
+            attribute_mappings: PyList::empty(py).into_any().unbind(),
+            promote_metadata_prefixes: PyList::empty(py).unbind(),
+            promote_resource_metadata_prefixes: PyList::empty(py).unbind(),
+        })
     }
 
     #[setter]
     pub(crate) fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.headers = py_string_map(headers, "headers")?;
+        self.headers = string_dict(headers, "headers")?;
         Ok(())
-    }
-
-    #[getter]
-    pub(crate) fn header_env(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(
-            py,
-            &serde_json::to_value(&self.header_env).unwrap_or_default(),
-        )
     }
 
     #[setter]
     pub(crate) fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.header_env = py_string_map(header_env, "header_env")?;
+        self.header_env = string_dict(header_env, "header_env")?;
         Ok(())
-    }
-
-    #[getter]
-    pub(crate) fn resource_attributes(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(
-            py,
-            &serde_json::to_value(&self.resource_attributes).unwrap_or_default(),
-        )
     }
 
     #[setter]
@@ -880,44 +951,63 @@ impl PyOpenTelemetryConfig {
         &mut self,
         resource_attributes: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        self.resource_attributes = py_string_map(resource_attributes, "resource_attributes")?;
+        self.resource_attributes = string_dict(resource_attributes, "resource_attributes")?;
         Ok(())
-    }
-
-    #[getter]
-    pub(crate) fn attribute_mappings(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(
-            py,
-            &serde_json::to_value(&self.attribute_mappings).unwrap_or_default(),
-        )
     }
 
     #[setter]
-    pub(crate) fn set_attribute_mappings(
-        &mut self,
-        attribute_mappings: &Bound<'_, PyAny>,
-    ) -> PyResult<()> {
-        self.attribute_mappings =
-            serde_json::from_value(py_to_json(attribute_mappings)?).map_err(|error| {
-                pyo3::exceptions::PyValueError::new_err(format!(
-                    "attribute_mappings must be a list of mappings: {error}"
-                ))
-            })?;
-        nemo_relay_observability::validate_attribute_mappings(&self.attribute_mappings)
-            .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+    fn set_mark_exclude_names(&mut self, py: Python<'_>, names: Vec<String>) -> PyResult<()> {
+        self.mark_exclude_names = string_list(py, names)?;
         Ok(())
     }
 
-    pub(crate) fn set_header(&mut self, key: String, value: String) {
-        self.headers.insert(key, value);
+    #[setter]
+    fn set_promote_metadata_prefixes(
+        &mut self,
+        py: Python<'_>,
+        prefixes: Vec<String>,
+    ) -> PyResult<()> {
+        self.promote_metadata_prefixes = string_list(py, prefixes)?;
+        Ok(())
     }
 
-    pub(crate) fn set_header_from_env(&mut self, key: String, variable: String) {
-        self.header_env.insert(key, variable);
+    #[setter]
+    fn set_promote_resource_metadata_prefixes(
+        &mut self,
+        py: Python<'_>,
+        prefixes: Vec<String>,
+    ) -> PyResult<()> {
+        self.promote_resource_metadata_prefixes = string_list(py, prefixes)?;
+        Ok(())
     }
 
-    pub(crate) fn set_resource_attribute(&mut self, key: String, value: String) {
-        self.resource_attributes.insert(key, value);
+    #[setter]
+    pub(crate) fn set_attribute_mappings(&mut self, mappings: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.attribute_mappings =
+            python_value(mappings.py(), &parse_attribute_mappings(mappings)?)?;
+        Ok(())
+    }
+
+    pub(crate) fn set_header(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
+        self.headers.bind(py).set_item(key, value)
+    }
+
+    pub(crate) fn set_header_from_env(
+        &self,
+        py: Python<'_>,
+        key: String,
+        variable: String,
+    ) -> PyResult<()> {
+        self.header_env.bind(py).set_item(key, variable)
+    }
+
+    pub(crate) fn set_resource_attribute(
+        &self,
+        py: Python<'_>,
+        key: String,
+        value: String,
+    ) -> PyResult<()> {
+        self.resource_attributes.bind(py).set_item(key, value)
     }
 
     pub(crate) fn __repr__(&self) -> String {
@@ -925,6 +1015,17 @@ impl PyOpenTelemetryConfig {
             "<OpenTelemetryConfig transport={:?} endpoint={:?}>",
             self.transport, self.endpoint
         )
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.tls)?;
+        visit.call(&self.mark_exclude_names)?;
+        visit.call(&self.headers)?;
+        visit.call(&self.header_env)?;
+        visit.call(&self.resource_attributes)?;
+        visit.call(&self.attribute_mappings)?;
+        visit.call(&self.promote_metadata_prefixes)?;
+        visit.call(&self.promote_resource_metadata_prefixes)
     }
 }
 
@@ -943,7 +1044,7 @@ impl PyOpenTelemetrySubscriber {
     #[new]
     pub(crate) fn new(config: &Bound<'_, PyAny>) -> PyResult<Self> {
         if let Ok(file_sink) = config.extract::<PyRef<'_, PyOtlpFileSink>>() {
-            let rust_config = file_sink.to_rust_config()?;
+            let rust_config = file_sink.to_rust_config(config.py())?;
             let inner = nemo_relay_plugin_host::exporter::opentelemetry_file(rust_config)
                 .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
             return Ok(Self {
@@ -958,7 +1059,7 @@ impl PyOpenTelemetrySubscriber {
                     "config must be an OpenTelemetryConfig or OpenTelemetryFileSinkConfig",
                 )
             })?;
-        let rust_config = config.to_rust_config()?;
+        let rust_config = config.to_rust_config(config.py())?;
         let needs_owned_runtime = config.transport == "grpc" && Handle::try_current().is_err();
         if needs_owned_runtime {
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -1067,7 +1168,7 @@ pub struct PyOpenTelemetryLogConfig {
     #[pyo3(get, set)]
     pub(crate) endpoint: String,
     #[pyo3(get, set)]
-    pub(crate) tls: Option<PyOpenTelemetryTlsConfig>,
+    pub(crate) tls: Option<Py<PyOpenTelemetryTlsConfig>>,
     #[pyo3(get, set)]
     pub(crate) service_name: String,
     #[pyo3(get, set)]
@@ -1088,16 +1189,20 @@ pub struct PyOpenTelemetryLogConfig {
     pub(crate) scheduled_delay_millis: u64,
     #[pyo3(get, set)]
     pub(crate) completed_span_context_ttl_millis: u64,
-    pub(crate) headers: HashMap<String, String>,
-    pub(crate) header_env: HashMap<String, String>,
+    #[pyo3(get)]
+    pub(crate) headers: Py<PyDict>,
+    #[pyo3(get)]
+    pub(crate) header_env: Py<PyDict>,
     #[pyo3(get, set)]
     pub(crate) allow_insecure: bool,
-    pub(crate) resource_attributes: HashMap<String, String>,
+    #[pyo3(get)]
+    pub(crate) resource_attributes: Py<PyDict>,
 }
 
 impl PyOpenTelemetryLogConfig {
     fn to_rust_config(
         &self,
+        py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::otel_logs::OpenTelemetryLogConfig> {
         validate_otel_signal_endpoint(&self.endpoint)?;
         let mut config =
@@ -1119,18 +1224,19 @@ impl PyOpenTelemetryLogConfig {
         if let Some(version) = &self.service_version {
             config = config.with_service_version(version.clone());
         }
-        for (key, value) in &self.headers {
-            config = config.with_header(key.clone(), value.clone());
+        for (key, value) in py_string_map(self.headers.bind(py), "headers")? {
+            config = config.with_header(key, value);
         }
-        for (key, variable) in &self.header_env {
-            config = config.with_header_env(key.clone(), variable.clone());
+        for (key, variable) in py_string_map(self.header_env.bind(py), "header_env")? {
+            config = config.with_header_env(key, variable);
         }
         if let Some(tls) = &self.tls {
-            config = config.with_tls(tls.to_rust());
+            config = config.with_tls(tls.try_borrow(py)?.to_rust());
         }
         config = config.with_allow_insecure(self.allow_insecure);
-        for (key, value) in &self.resource_attributes {
-            config = config.with_resource_attribute(key.clone(), value.clone());
+        for (key, value) in py_string_map(self.resource_attributes.bind(py), "resource_attributes")?
+        {
+            config = config.with_resource_attribute(key, value);
         }
         Ok(config)
     }
@@ -1139,7 +1245,7 @@ impl PyOpenTelemetryLogConfig {
 #[pymethods]
 impl PyOpenTelemetryLogConfig {
     #[new]
-    fn new(endpoint: String) -> Self {
+    fn new(py: Python<'_>, endpoint: String) -> Self {
         Self {
             transport: "http_binary".into(),
             endpoint,
@@ -1154,62 +1260,48 @@ impl PyOpenTelemetryLogConfig {
             max_export_batch_size: 512,
             scheduled_delay_millis: 1_000,
             completed_span_context_ttl_millis: 60_000,
-            headers: HashMap::new(),
-            header_env: HashMap::new(),
+            headers: PyDict::new(py).unbind(),
+            header_env: PyDict::new(py).unbind(),
             allow_insecure: false,
-            resource_attributes: HashMap::new(),
+            resource_attributes: PyDict::new(py).unbind(),
         }
-    }
-
-    #[getter]
-    fn headers(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(py, &serde_json::to_value(&self.headers).unwrap_or_default())
     }
 
     #[setter]
     fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.headers = py_string_map(headers, "headers")?;
+        self.headers = string_dict(headers, "headers")?;
         Ok(())
-    }
-
-    #[getter]
-    fn header_env(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(
-            py,
-            &serde_json::to_value(&self.header_env).unwrap_or_default(),
-        )
     }
 
     #[setter]
     fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.header_env = py_string_map(header_env, "header_env")?;
+        self.header_env = string_dict(header_env, "header_env")?;
         Ok(())
-    }
-
-    #[getter]
-    fn resource_attributes(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(
-            py,
-            &serde_json::to_value(&self.resource_attributes).unwrap_or_default(),
-        )
     }
 
     #[setter]
     fn set_resource_attributes(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.resource_attributes = py_string_map(value, "resource_attributes")?;
+        self.resource_attributes = string_dict(value, "resource_attributes")?;
         Ok(())
     }
 
-    fn set_header(&mut self, key: String, value: String) {
-        self.headers.insert(key, value);
+    fn set_header(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
+        self.headers.bind(py).set_item(key, value)
     }
 
-    fn set_header_from_env(&mut self, key: String, variable: String) {
-        self.header_env.insert(key, variable);
+    fn set_header_from_env(&self, py: Python<'_>, key: String, variable: String) -> PyResult<()> {
+        self.header_env.bind(py).set_item(key, variable)
     }
 
-    fn set_resource_attribute(&mut self, key: String, value: String) {
-        self.resource_attributes.insert(key, value);
+    fn set_resource_attribute(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
+        self.resource_attributes.bind(py).set_item(key, value)
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.tls)?;
+        visit.call(&self.headers)?;
+        visit.call(&self.header_env)?;
+        visit.call(&self.resource_attributes)
     }
 
     fn __repr__(&self) -> String {
@@ -1230,7 +1322,8 @@ pub struct PyOpenTelemetryLogSubscriber {
 impl PyOpenTelemetryLogSubscriber {
     #[new]
     fn new(config: PyRef<'_, PyOpenTelemetryLogConfig>) -> PyResult<Self> {
-        let inner = nemo_relay_plugin_host::exporter::opentelemetry_logs(config.to_rust_config()?)
+        let rust_config = config.to_rust_config(config.py())?;
+        let inner = nemo_relay_plugin_host::exporter::opentelemetry_logs(rust_config)
             .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?;
         Ok(Self { inner })
     }
@@ -1299,7 +1392,7 @@ pub struct PyOpenTelemetryMetricConfig {
     #[pyo3(get, set)]
     pub(crate) endpoint: String,
     #[pyo3(get, set)]
-    pub(crate) tls: Option<PyOpenTelemetryTlsConfig>,
+    pub(crate) tls: Option<Py<PyOpenTelemetryTlsConfig>>,
     #[pyo3(get, set)]
     pub(crate) service_name: String,
     #[pyo3(get, set)]
@@ -1318,16 +1411,20 @@ pub struct PyOpenTelemetryMetricConfig {
     pub(crate) max_instruments: usize,
     #[pyo3(get, set)]
     pub(crate) cardinality_limit: usize,
-    pub(crate) headers: HashMap<String, String>,
-    pub(crate) header_env: HashMap<String, String>,
+    #[pyo3(get)]
+    pub(crate) headers: Py<PyDict>,
+    #[pyo3(get)]
+    pub(crate) header_env: Py<PyDict>,
     #[pyo3(get, set)]
     pub(crate) allow_insecure: bool,
-    pub(crate) resource_attributes: HashMap<String, String>,
+    #[pyo3(get)]
+    pub(crate) resource_attributes: Py<PyDict>,
 }
 
 impl PyOpenTelemetryMetricConfig {
     fn to_rust_config(
         &self,
+        py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::otel_metrics::OpenTelemetryMetricConfig> {
         validate_otel_signal_endpoint(&self.endpoint)?;
         let mut config = nemo_relay_observability::otel_metrics::OpenTelemetryMetricConfig::new(
@@ -1347,18 +1444,19 @@ impl PyOpenTelemetryMetricConfig {
         if let Some(version) = &self.service_version {
             config = config.with_service_version(version.clone());
         }
-        for (key, value) in &self.headers {
-            config = config.with_header(key.clone(), value.clone());
+        for (key, value) in py_string_map(self.headers.bind(py), "headers")? {
+            config = config.with_header(key, value);
         }
-        for (key, variable) in &self.header_env {
-            config = config.with_header_env(key.clone(), variable.clone());
+        for (key, variable) in py_string_map(self.header_env.bind(py), "header_env")? {
+            config = config.with_header_env(key, variable);
         }
         if let Some(tls) = &self.tls {
-            config = config.with_tls(tls.to_rust());
+            config = config.with_tls(tls.try_borrow(py)?.to_rust());
         }
         config = config.with_allow_insecure(self.allow_insecure);
-        for (key, value) in &self.resource_attributes {
-            config = config.with_resource_attribute(key.clone(), value.clone());
+        for (key, value) in py_string_map(self.resource_attributes.bind(py), "resource_attributes")?
+        {
+            config = config.with_resource_attribute(key, value);
         }
         Ok(config)
     }
@@ -1367,7 +1465,7 @@ impl PyOpenTelemetryMetricConfig {
 #[pymethods]
 impl PyOpenTelemetryMetricConfig {
     #[new]
-    fn new(endpoint: String) -> Self {
+    fn new(py: Python<'_>, endpoint: String) -> Self {
         Self {
             transport: "http_binary".into(),
             endpoint,
@@ -1381,62 +1479,48 @@ impl PyOpenTelemetryMetricConfig {
             temporality: PyMetricTemporality::Cumulative,
             max_instruments: 256,
             cardinality_limit: 2_000,
-            headers: HashMap::new(),
-            header_env: HashMap::new(),
+            headers: PyDict::new(py).unbind(),
+            header_env: PyDict::new(py).unbind(),
             allow_insecure: false,
-            resource_attributes: HashMap::new(),
+            resource_attributes: PyDict::new(py).unbind(),
         }
-    }
-
-    #[getter]
-    fn headers(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(py, &serde_json::to_value(&self.headers).unwrap_or_default())
     }
 
     #[setter]
     fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.headers = py_string_map(headers, "headers")?;
+        self.headers = string_dict(headers, "headers")?;
         Ok(())
-    }
-
-    #[getter]
-    fn header_env(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(
-            py,
-            &serde_json::to_value(&self.header_env).unwrap_or_default(),
-        )
     }
 
     #[setter]
     fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.header_env = py_string_map(header_env, "header_env")?;
+        self.header_env = string_dict(header_env, "header_env")?;
         Ok(())
-    }
-
-    #[getter]
-    fn resource_attributes(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        json_to_py(
-            py,
-            &serde_json::to_value(&self.resource_attributes).unwrap_or_default(),
-        )
     }
 
     #[setter]
     fn set_resource_attributes(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.resource_attributes = py_string_map(value, "resource_attributes")?;
+        self.resource_attributes = string_dict(value, "resource_attributes")?;
         Ok(())
     }
 
-    fn set_header(&mut self, key: String, value: String) {
-        self.headers.insert(key, value);
+    fn set_header(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
+        self.headers.bind(py).set_item(key, value)
     }
 
-    fn set_header_from_env(&mut self, key: String, variable: String) {
-        self.header_env.insert(key, variable);
+    fn set_header_from_env(&self, py: Python<'_>, key: String, variable: String) -> PyResult<()> {
+        self.header_env.bind(py).set_item(key, variable)
     }
 
-    fn set_resource_attribute(&mut self, key: String, value: String) {
-        self.resource_attributes.insert(key, value);
+    fn set_resource_attribute(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
+        self.resource_attributes.bind(py).set_item(key, value)
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.tls)?;
+        visit.call(&self.headers)?;
+        visit.call(&self.header_env)?;
+        visit.call(&self.resource_attributes)
     }
 
     fn __repr__(&self) -> String {
@@ -1457,9 +1541,9 @@ pub struct PyOpenTelemetryMetricSubscriber {
 impl PyOpenTelemetryMetricSubscriber {
     #[new]
     fn new(config: PyRef<'_, PyOpenTelemetryMetricConfig>) -> PyResult<Self> {
-        let inner =
-            nemo_relay_plugin_host::exporter::opentelemetry_metrics(config.to_rust_config()?)
-                .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?;
+        let rust_config = config.to_rust_config(config.py())?;
+        let inner = nemo_relay_plugin_host::exporter::opentelemetry_metrics(rust_config)
+            .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?;
         Ok(Self { inner })
     }
 

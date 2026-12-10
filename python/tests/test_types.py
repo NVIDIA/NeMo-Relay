@@ -3,11 +3,15 @@
 
 """Tests for NeMo Relay Python type bindings."""
 
+import gc
 import http.server
 import json
 import threading
+import weakref
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import Protocol, TypedDict, cast
 from uuid import uuid4
 
 import pytest
@@ -18,6 +22,7 @@ from nemo_relay import (
     AtofExporter,
     AtofExporterConfig,
     AtofExporterMode,
+    AtofStreamSinkConfig,
     ExporterRuntimeDiagnostic,
     ExporterRuntimeDiagnostics,
     Json,
@@ -37,6 +42,7 @@ from nemo_relay import (
     OpenTelemetryMetricConfig,
     OpenTelemetryMetricSubscriber,
     OpenTelemetrySubscriber,
+    OpenTelemetryTlsConfig,
     ScopeAttributes,
     ScopeEvent,
     ScopeType,
@@ -135,6 +141,81 @@ def _scope_event(events, name: str, category: str, scope_category: str) -> Scope
         and event.category == category
         and event.scope_category == scope_category
     )
+
+
+class _Exporter(Protocol):
+    def register(self, name: str) -> None: ...
+    def deregister(self, name: str) -> bool: ...
+    def force_flush(self) -> None: ...
+    def shutdown(self) -> None: ...
+
+
+@contextmanager
+def _registered(exporter: _Exporter) -> Generator[None]:
+    subscriber_name = f"py_registered_{uuid4().hex}"
+    exporter.register(subscriber_name)
+    try:
+        yield
+        subscribers.flush()
+        exporter.force_flush()
+    finally:
+        exporter.deregister(subscriber_name)
+        exporter.shutdown()
+
+
+class _Held(str):
+    holder: object
+
+
+def _atof_exporter_config_holding(held: _Held) -> object:
+    config = AtofExporterConfig()
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    return config
+
+
+def _atof_stream_sink_config_holding(held: _Held) -> object:
+    config = AtofStreamSinkConfig("http://localhost:8080/events")
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    return config
+
+
+def _trace_config_holding(held: _Held) -> object:
+    config = OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    config.resource_attributes["held"] = held
+    config.mark_exclude_names.append(held)
+    config.attribute_mappings.append({"key": held, "alias": "alias"})
+    config.promote_metadata_prefixes.append(held)
+    config.promote_resource_metadata_prefixes.append(held)
+    return config
+
+
+def _file_sink_config_holding(held: _Held) -> object:
+    config = OpenTelemetryFileSinkConfig("full", "traces")
+    config.mark_exclude_names.append(held)
+    config.attribute_mappings.append({"key": held, "alias": "alias"})
+    config.promote_metadata_prefixes.append(held)
+    config.promote_resource_metadata_prefixes.append(held)
+    return config
+
+
+def _log_config_holding(held: _Held) -> object:
+    config = OpenTelemetryLogConfig("http://localhost:4318/v1/logs")
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    config.resource_attributes["held"] = held
+    return config
+
+
+def _metric_config_holding(held: _Held) -> object:
+    config = OpenTelemetryMetricConfig("http://localhost:4318/v1/metrics")
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    config.resource_attributes["held"] = held
+    return config
 
 
 class TestScopeType:
@@ -641,6 +722,23 @@ class TestAtofExporterType:
         with pytest.raises(ValueError, match="field_name_policy"):
             AtofExporter(config)
 
+    def test_stream_sink_in_place_header_edits_reach_the_exporter(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        variable = f"NEMO_RELAY_PY_ATOF_IN_PLACE_HEADER_{uuid4().hex}"
+        monkeypatch.setenv(variable, "from-env")
+        with _OtelCollector() as collector:
+            config = AtofExporterConfig()
+            config.sink_type = "stream"
+            config.url = collector.endpoint
+            config.headers["x-relay-route"] = "in-place"
+            config.header_env["x-relay-env"] = variable
+
+            with _registered(AtofExporter(config)):
+                scope.pop(scope.push("atof_in_place_scope", ScopeType.Agent))
+            request = collector.wait_for_request()
+
+        assert request["headers"]["x-relay-route"] == "in-place"
+        assert request["headers"]["x-relay-env"] == "from-env"
+
     def test_exporter_lifecycle_writes_raw_jsonl_events(self, tmp_path) -> None:
         config = AtofExporterConfig()
         config.output_directory = str(tmp_path)
@@ -935,6 +1033,134 @@ class TestOpenTelemetryTypes:
         assert config.promote_resource_metadata_prefixes == ["deployment."]
         assert "OpenTelemetryConfig" in repr(config)
 
+    def test_config_in_place_edits_reach_the_subscriber(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        variable = f"NEMO_RELAY_PY_IN_PLACE_HEADER_{uuid4().hex}"
+        monkeypatch.setenv(variable, "from-env")
+        with _OtelCollector() as collector:
+            config = OpenTelemetryConfig("full", collector.endpoint)
+            config.headers["x-relay-route"] = "in-place"
+            config.header_env["x-relay-env"] = variable
+            config.resource_attributes["deployment.environment"] = "test"
+            config.mark_projection = "tool"
+            config.mark_exclude_names.append("dropped.mark")
+            config.attribute_mappings.append({"key": "nemo_relay.scope_type", "alias": "scope.kind"})
+            config.promote_metadata_prefixes.append("nv.")
+            config.promote_resource_metadata_prefixes.append("region.")
+
+            with _registered(OpenTelemetrySubscriber(config)):
+                handle = scope.push(
+                    "in_place_scope",
+                    ScopeType.Agent,
+                    metadata={"nv.binding": "python", "region.name": "us"},
+                )
+                scope.event("dropped.mark", handle=handle)
+                scope.event("kept.mark", handle=handle)
+                scope.pop(handle)
+            request = collector.wait_for_request()
+
+        assert request["headers"]["x-relay-route"] == "in-place"
+        assert request["headers"]["x-relay-env"] == "from-env"
+        assert _otlp_string_attribute("deployment.environment", "test") in request["body"]
+        assert _otlp_string_attribute("scope.kind", "agent") in request["body"]
+        assert _otlp_string_attribute("nv.binding", "python") in request["body"]
+        assert _otlp_string_attribute("region.name", "us") in request["body"]
+        assert b"mark:kept.mark" in request["body"]
+        assert b"mark:dropped.mark" not in request["body"]
+
+    def test_log_config_in_place_edits_reach_the_subscriber(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        variable = f"NEMO_RELAY_PY_IN_PLACE_LOG_HEADER_{uuid4().hex}"
+        monkeypatch.setenv(variable, "from-env")
+        with _OtelCollector() as collector:
+            config = OpenTelemetryLogConfig(collector.endpoint)
+            config.headers["x-relay-route"] = "in-place"
+            config.header_env["x-relay-env"] = variable
+            config.resource_attributes["deployment.environment"] = "test"
+
+            with _registered(OpenTelemetryLogSubscriber(config)):
+                scope.event("in_place_log", severity=LogSeverity.Info, data={"message": "ready"})
+            request = collector.wait_for_request()
+
+        assert request["headers"]["x-relay-route"] == "in-place"
+        assert request["headers"]["x-relay-env"] == "from-env"
+        assert _otlp_string_attribute("deployment.environment", "test") in request["body"]
+
+    def test_metric_config_in_place_edits_reach_the_subscriber(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        variable = f"NEMO_RELAY_PY_IN_PLACE_METRIC_HEADER_{uuid4().hex}"
+        monkeypatch.setenv(variable, "from-env")
+        with _OtelCollector() as collector:
+            config = OpenTelemetryMetricConfig(collector.endpoint)
+            config.headers["x-relay-route"] = "in-place"
+            config.header_env["x-relay-env"] = variable
+            config.resource_attributes["deployment.environment"] = "test"
+
+            with _registered(OpenTelemetryMetricSubscriber(config)):
+                scope.metric(
+                    "in_place_metric",
+                    [MetricMeasurement("relay.tokens", MetricKind.Counter, MetricValueType.U64, 3)],
+                )
+            request = collector.wait_for_request()
+
+        assert request["headers"]["x-relay-route"] == "in-place"
+        assert request["headers"]["x-relay-env"] == "from-env"
+        assert _otlp_string_attribute("deployment.environment", "test") in request["body"]
+
+    def test_in_place_tls_edits_reach_the_subscribers(self) -> None:
+        trace_config = OpenTelemetryConfig("full", "https://127.0.0.1:4318/v1/traces")
+        trace_config.tls = OpenTelemetryTlsConfig()
+        trace_config.tls.client_certificate = "client.pem"
+        with pytest.raises(RuntimeError, match="must be supplied together"):
+            OpenTelemetrySubscriber(trace_config)
+
+        log_config = OpenTelemetryLogConfig("https://127.0.0.1:4318/v1/logs")
+        log_config.tls = OpenTelemetryTlsConfig()
+        log_config.tls.client_certificate = "client.pem"
+        with pytest.raises(RuntimeError, match="must be supplied together"):
+            OpenTelemetryLogSubscriber(log_config)
+
+        metric_config = OpenTelemetryMetricConfig("https://127.0.0.1:4318/v1/metrics")
+        metric_config.tls = OpenTelemetryTlsConfig()
+        metric_config.tls.client_certificate = "client.pem"
+        with pytest.raises(RuntimeError, match="must be supplied together"):
+            OpenTelemetryMetricSubscriber(metric_config)
+
+    @pytest.mark.parametrize(
+        ("edit", "error", "message"),
+        [
+            pytest.param(
+                lambda config: cast(dict[str, object], config.headers).update(authorization=1),
+                ValueError,
+                r"headers must be a dict\[str, str\]",
+                id="headers",
+            ),
+            pytest.param(
+                lambda config: cast(list[object], config.mark_exclude_names).append(1),
+                TypeError,
+                "'int' object",
+                id="mark_exclude_names",
+            ),
+            pytest.param(
+                lambda config: config.attribute_mappings.append({"key": "", "alias": "x"}),
+                ValueError,
+                "attribute mapping key must not be blank",
+                id="attribute_mappings",
+            ),
+            pytest.param(
+                lambda config: config.promote_metadata_prefixes.append("nv.*"),
+                ValueError,
+                "literal prefix, not a glob",
+                id="promote_metadata_prefixes",
+            ),
+        ],
+    )
+    def test_subscriber_rejects_invalid_in_place_config_edits(
+        self, edit: Callable[[OpenTelemetryConfig], None], error: type[Exception], message: str
+    ) -> None:
+        config = OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
+        edit(config)
+
+        with pytest.raises(error, match=message):
+            OpenTelemetrySubscriber(config)
+
     def test_file_sink_config_writes_a_trace_file(self, tmp_path) -> None:
         config = OpenTelemetryFileSinkConfig("full", str(tmp_path), "py-trace.jsonl")
 
@@ -1121,6 +1347,44 @@ class TestOpenTelemetryTypes:
         assert "deployment.environment" in resource_keys
         assert ("mark:kept.mark" in span_names) == (projection != "gen_ai"), span_names
         assert not any("custom.mark" in name for name in span_names), span_names
+
+    def test_file_sink_in_place_edits_reach_the_subscriber(self, tmp_path: Path) -> None:
+        config = OpenTelemetryFileSinkConfig("full", str(tmp_path), "in-place.jsonl")
+        config.mark_projection = "tool"
+        config.mark_exclude_names.append("dropped.mark")
+        config.attribute_mappings.append({"key": "nemo_relay.scope_type", "alias": "scope.kind"})
+        config.promote_metadata_prefixes.append("nv.")
+        config.promote_resource_metadata_prefixes.append("deployment.")
+
+        with _registered(OpenTelemetrySubscriber(config)):
+            handle = scope.push(
+                "in_place_agent",
+                ScopeType.Agent,
+                metadata={"nv.tenant": "acme", "deployment.environment": "test"},
+            )
+            scope.event("dropped.mark", handle=handle)
+            scope.event("kept.mark", handle=handle)
+            scope.pop(handle)
+
+        record = json.loads((tmp_path / "in-place.jsonl").read_text().splitlines()[0])
+        resource_keys = {
+            attribute["key"]
+            for resource_spans in record["resourceSpans"]
+            for attribute in resource_spans["resource"]["attributes"]
+        }
+        spans = [
+            span
+            for resource_spans in record["resourceSpans"]
+            for scope_spans in resource_spans["scopeSpans"]
+            for span in scope_spans["spans"]
+        ]
+        span_keys = {attribute["key"] for span in spans for attribute in span["attributes"]}
+        span_names = [span["name"] for span in spans]
+        assert "scope.kind" in span_keys
+        assert "nv.tenant" in span_keys
+        assert "deployment.environment" in resource_keys
+        assert "mark:kept.mark" in span_names
+        assert "mark:dropped.mark" not in span_names
 
     @pytest.mark.parametrize(
         ("field", "value", "expected"),
@@ -1459,3 +1723,26 @@ class TestOpenInferenceTypes:
             finally:
                 subscriber.deregister(subscriber_name)
                 subscriber.shutdown()
+
+
+class TestConfigReferenceCycles:
+    @pytest.mark.parametrize(
+        "hold",
+        [
+            _atof_exporter_config_holding,
+            _atof_stream_sink_config_holding,
+            _trace_config_holding,
+            _file_sink_config_holding,
+            _log_config_holding,
+            _metric_config_holding,
+        ],
+    )
+    def test_config_reference_cycle_is_collected(self, hold: Callable[[_Held], object]) -> None:
+        held = _Held("held")
+        held.holder = hold(held)
+        reference = weakref.ref(held)
+
+        del held
+        gc.collect()
+
+        assert reference() is None
