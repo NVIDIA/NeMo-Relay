@@ -5253,3 +5253,87 @@ fn plugin_schema_contains_generic_plugin_surface() {
         );
     }
 }
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn direct_otel_registrations_scope_delivery_evidence_to_the_selected_host() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+    use nemo_relay_plugin_host::rollback_registrations;
+
+    let _guard = crate::observability_test_support::test_mutex()
+        .lock()
+        .unwrap();
+    reset_runtime();
+    let _environment = automatic_host_diagnostics_environment();
+    let directory = tempfile::tempdir().unwrap();
+    let host = crate::observability_runtime::runtime_host();
+    let make_service = || {
+        Diagnostics::from_settings(
+            Diagnostics::default().source().clone(),
+            DiagnosticsSettings {
+                enabled: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let explicit_service = make_service();
+    let automatic_service = make_service();
+    let query = DiagnosticQuery {
+        component_key: Some("observability.otel.traces.delivery".into()),
+        ..Default::default()
+    };
+    let read = |service: &Diagnostics| service.snapshot(&query).unwrap().to_snapshot().unwrap();
+
+    let mut explicit = HostPluginRegistrationContext::with_diagnostics(&explicit_service);
+    let traces = build_opentelemetry_file_sink_subscribers(
+        vec![file_sink_section(directory.path())],
+        0,
+        &mut explicit,
+    )
+    .unwrap();
+    register_opentelemetry_resources(
+        "explicit-traces",
+        traces,
+        Vec::new(),
+        Vec::new(),
+        &mut explicit,
+        &host,
+    )
+    .unwrap();
+    assert_eq!(read(&explicit_service).components.len(), 1);
+    assert!(read(&automatic_service).components.is_empty());
+
+    // SAFETY: The observability test mutex serializes access to this fixture environment.
+    unsafe {
+        std::env::set_var(
+            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+            "http://127.0.0.1:1/v1/traces",
+        );
+    }
+    let mut automatic = HostPluginRegistrationContext::with_diagnostics(&automatic_service);
+    assert!(
+        register_automatic_opentelemetry(
+            AutomaticOtlpSignals {
+                traces: true,
+                logs: false,
+                metrics: false
+            },
+            &[],
+            &PlaintextPolicy::LoopbackOnly,
+            &mut automatic,
+            &host,
+        )
+        .unwrap()
+    );
+    assert_eq!(read(&automatic_service).components.len(), 1);
+    rollback_registrations(&mut automatic.into_registrations());
+    assert!(read(&automatic_service).components[0].closed_at.is_some());
+    assert!(read(&explicit_service).components[0].closed_at.is_none());
+    rollback_registrations(&mut explicit.into_registrations());
+    assert!(read(&explicit_service).components[0].closed_at.is_some());
+    for service in [&explicit_service, &automatic_service] {
+        assert!(read(service).events.is_empty());
+    }
+    assert!(directory.path().join("trace.jsonl").exists());
+}
