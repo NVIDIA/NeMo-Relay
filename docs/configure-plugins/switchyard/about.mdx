@@ -46,9 +46,9 @@ Before you install the plugin, prepare the following tools and credentials:
    nemo-relay plugins list --user
    ```
 
-Relay selects the bundle for your platform and verifies the signature with its
+Relay selects the bundle for your platform. It checks the signature with its
 [built-in NVIDIA key](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins).
-It registers `nvidia.switchyard` and saves the artifact digest in `plugins.toml`.
+Relay registers `nvidia.switchyard` and saves the artifact digest in `plugins.toml`.
 The plugin stays disabled until you configure and enable it.
 
 For a system installation, use `--global` with install and list. Run those

@@ -41,23 +41,25 @@ release.
 nemo-relay plugins install "github:NVIDIA/NeMo-Relay-Plugins@<release-tag>" --user
 ```
 
-Relay selects the bundle for your operating system, CPU, and CLI libc target.
+Relay selects the bundle for your operating system and CPU. On Linux, the
+bundle also matches the C library that your Relay CLI uses.
 On Linux, musl builds select `linux-musl-x86_64` or `linux-musl-arm64`.
 GNU builds select `linux-x86_64` or `linux-arm64`. Relay checks the archive
 checksum and release metadata. It also checks the manifest, supported Relay
 versions, and runtime artifact.
 
-Relay verifies the artifact signature with a trusted key and saves the
-artifact digest in `plugins.toml`. For Python workers, Relay also verifies
-the archive signature before package setup. If your policy allows unsigned
-artifacts, follow [Approve an Unsigned Artifact](#approve-an-unsigned-artifact).
-Use `--no-enable` to install the plugin and leave it disabled while you
-configure it. The gateway loads a managed install only after its lifecycle
-record marks it enabled.
+Relay checks the artifact signature with a trusted key. It saves the artifact
+digest in `plugins.toml`. For Python workers, Relay also checks the archive
+signature before setup. For releases without signatures, follow
+[Approve an Unsigned Artifact](#approve-an-unsigned-artifact).
+
+Use `--no-enable` to keep the plugin disabled while you configure it. The
+gateway loads an installed plugin only when it is enabled.
 
 To install a local bundle, use `file:<archive>` and approve its archive
-digest. The installer refuses to replace an existing plugin. It accepts
-`--user` or `--global` to select the configuration scope.
+digest. To replace an installed bundle, uninstall it first.
+The installer uses `--user` or `--global` to choose where to save settings.
+It rejects `--config`.
 
 ### Choose Where to Install
 
@@ -135,31 +137,35 @@ that you installed with `--no-enable`.
 
 ### Approve an Unsigned Artifact
 
-Use `--print-sha256` to have the installer check the release and print the
-digest without registering the plugin. Review the artifact and confirm that
-the digest matches the bytes you approve. Then pass the same value to
-`--approve-sha256` to install and save the approval.
+1. Run the installer with `--print-sha256` to check the release and print its
+   digest. This command leaves the plugin unregistered.
 
-```bash
-nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --print-sha256
-nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --approve-sha256 'sha256:<approved-sha256>'
-```
+   ```bash
+   nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --print-sha256
+   ```
 
-Digest approval keeps an explicit `signature_required` setting in force.
-If the host operator wants to approve an unsigned artifact under that policy,
-change the applicable attestation setting to `signature_if_present` first.
-This applies to Python workers, native plugins, and executable workers.
+2. Review the artifact. For a Python worker or any local bundle, review the
+   full archive. Check that the digest matches the file you reviewed.
+3. Run the installer again with `--approve-sha256`. Replace
+   `sha256:<approved-sha256>` with the full digest you checked. Relay saves
+   the approval in `plugins.toml`.
 
-For Python workers and local bundles, review the full archive. Relay checks
-the signature or the approved archive digest before Python package setup runs.
-The saved artifact pin identifies the entry point's source module. Use the CLI
-to activate pinned or signed Python packages. Review and approve each new
-unsigned Python archive.
+   ```bash
+   nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --approve-sha256 'sha256:<approved-sha256>'
+   ```
+
+If your policy explicitly sets `attestation = "signature_required"`, it
+still requires a signature. To allow unsigned artifacts under that policy,
+set `attestation = "signature_if_present"` for the plugin before installing.
+
+For Python workers, Relay checks the archive digest before it runs package
+setup. It saves the digest of the worker's entry point module for later checks.
+Review and approve each new unsigned archive.
 
 To approve an unsigned native library or executable worker manually, add
 this rule to the selected `plugins.toml`.
-Replace `<plugin-id>` with the ID in `relay-plugin.toml`. Registered plugins
-also show their IDs in `nemo-relay plugins list`:
+Replace `<plugin-id>` with the ID in `relay-plugin.toml`. To look up a
+registered plugin's ID, run `nemo-relay plugins list`.
 
 ```toml
 [plugins.policy.overrides."<plugin-id>"]
@@ -172,11 +178,15 @@ reviewed. Use `sha256:` followed by 64 hexadecimal digits. Relay checks the
 artifact against this digest and the digest in the manifest. A new artifact
 under the same ID needs a new approval.
 
-An ID-specific `integrity_only` or `signature_if_present` setting without a
-pin requires a verified signature. Add a pin to keep using a trusted unsigned
-artifact after upgrading. Older Relay versions reject policy files that use
-`artifact_sha256`. To switch to signature-only trust, remove `artifact_sha256`,
-set `attestation = "signature_required"`, and configure `trusted_public_keys`.
+A rule for a specific plugin ID needs a saved digest to allow an unsigned
+artifact. This applies to both `integrity_only` and `signature_if_present`.
+Without the saved digest, Relay requires a verified signature. Add the digest
+of your approved artifact to keep using it after upgrading. Older Relay
+versions reject policy files that use `artifact_sha256`.
+
+To trust a plugin by signature alone, remove `artifact_sha256` and set
+`attestation = "signature_required"`. Set `trusted_public_keys` if Relay
+has no built-in key for the plugin.
 
 After you set the policy, run `nemo-relay plugins enable <plugin-id>`.
 
@@ -197,9 +207,9 @@ Both commands accept `--global` for a system plugin. Without a scope, `remove`
 asks you to choose one if the ID appears in both scopes. `uninstall` uses the
 user scope.
 
-Relay keeps the trust policy when you remove or uninstall a plugin. A pin still
-applies to the approved artifact if you register it again. To withdraw approval,
-edit the rule or override in the file that defines it.
+Relay keeps the trust policy when you remove or uninstall a plugin. If you
+register the approved artifact again, Relay still accepts its saved digest.
+To withdraw approval, remove the digest from the rule or override that sets it.
 
 ### Register a Local Manifest
 
@@ -259,12 +269,10 @@ Relay uses pip to install Python worker dependencies. Before you run
 Set `PIP_FIND_LINKS` to add a directory or URL with wheels. For examples,
 refer to [Choose a Python Package Index](/build-plugins/workers/python#choose-a-python-package-index).
 
-To share a Python worker across users, register it in the system scope with
-`nemo-relay plugins add --global <manifest>` from an account that can write the
-system configuration directory. Ensure the system `plugins.toml`, lifecycle
-state, managed environment, and manifest are readable and traversable by every
-Relay daemon user, while keeping them writable only by administrators. Startup
-validates the managed environment without writing the shared lifecycle state.
+To share a Python worker across users, follow the
+[archive installation steps](/build-plugins/workers/python#install-and-activate-the-package)
+and use `--global` for the install. Run the command with an account that can
+write to the system configuration directory.
 
 You can also add the reference directly when configuration is provisioned by
 automation:
@@ -284,10 +292,9 @@ manifest, trust evidence, and optional static JSON Schema. During gateway
 activation, Relay loads the enabled adapter before it validates the synthesized
 component. A worker runs its `Validate` call after its process starts.
 
-Do not add a Python worker only with this TOML record. Run
-`nemo-relay plugins add <path>` to register a Python worker because Relay must
-create and retain its managed Python environment before it can activate the
-worker.
+For Python workers, install the archive with the CLI so Relay can set up the
+worker's Python environment. Use a signed release or approve the full archive
+before setup.
 
 ## Validate Before Loading Code
 
@@ -300,9 +307,9 @@ also declare the `config_schema` capability.
 Every discoverable plugin needs `source.artifact` and an `integrity.sha256`
 digest so Relay can verify the artifact. By default, Relay also requires an
 Ed25519 signature from a trusted public key.
-A host can explicitly relax the signature requirement. Digest verification
-remains required. Use `nemo-relay plugins validate <plugin-id>` to evaluate the
-resolved host policy and artifact trust evidence before you run the gateway.
+You can change the signature requirement in the host policy. Relay always
+checks the artifact digest. Run `nemo-relay plugins validate <plugin-id>` to
+check the plugin against your policy before you start the gateway.
 
 ### Set Trusted Public Keys
 
@@ -333,33 +340,30 @@ trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
 
 ### Choose Attestation and Startup Settings
 
-`startup = "required"` makes lifecycle preflight failures for an enabled plugin
-fatal. If an enabled optional plugin uses an unsupported native API or worker
-protocol, the gateway logs an error at the default log level and continues
-without the plugin. When a policy field is omitted, the host defaults to `startup =
-"required"` and `attestation = "signature_required"`. An unsigned dynamic
-plugin is therefore refused unless you sign its artifact and configure a
-trusted public key, or explicitly select `integrity_only` or
-`signature_if_present`. A later native or worker load or activation failure
-still stops gateway startup. Correct or disable the plugin to start without it.
-`attestation` accepts `integrity_only`, `signature_if_present`, or
-`signature_required`. Integrity verification always checks the declared
-artifact digest.
+The gateway defaults to `startup = "required"` and
+`attestation = "signature_required"`. Use a signed artifact with a trusted
+key. To allow an unsigned artifact, follow
+[Approve an Unsigned Artifact](#approve-an-unsigned-artifact).
 
-Failed integrity or signature verification always prevents plugin activation.
-With `startup = "optional"`, the host skips the failed plugin and continues.
-With `startup = "required"`, the failure stops host startup. The embedding host
-retains the validated manifest and host policy and rechecks trust before loading
-native libraries or launching workers. The native loader also verifies
-`load.library` against the validated digest.
+The gateway checks each enabled plugin before loading it. For example, it
+checks the signature, digest, and API or worker protocol. If a check fails,
+`startup = "required"` stops the gateway. With `startup = "optional"`, the
+gateway logs the error and skips the plugin. If the plugin fails later while
+loading or starting, the gateway stops even when the plugin is optional.
+Fix or disable the plugin before you start the gateway again.
+
+Relay checks trust again before it loads a native library or starts a worker.
+For a native plugin, it checks that `load.library` matches the verified digest.
 
 Use `[[plugins.policy.rules]]` to apply an effect by `match_kind` or
 `match_plugin_id`, and `[plugins.policy.overrides."plugin.id"]` for one
 specific plugin. Rules and overrides can set `allowed`, `startup`,
-`attestation`, `artifact_sha256`, and `trusted_public_keys`. An ID-specific rule
-can pin an unsigned artifact. If a higher-priority setting changes `attestation`,
-it must supply its own pin. When you pin a native library, Relay still requires
-signatures for its bundled native dependencies.
+`attestation`, `artifact_sha256`, and `trusted_public_keys`. If a later rule
+or override sets `attestation`, Relay uses the digest from that setting.
+Include `artifact_sha256` in that rule or override to keep the digest check
+against your saved approval. When you set an artifact digest in the policy,
+Relay still requires signatures for bundled native libraries that the artifact
+links to.
 
 Ask the plugin author for the correct manifest and artifact. If you also need
 to inspect or rebuild the package, the [native plugin guide](/build-plugins/native/about)

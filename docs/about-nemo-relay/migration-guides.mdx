@@ -239,8 +239,8 @@ Replace the full bundle, including its manifest and library.
 **How to migrate.** To upgrade an existing NeMo Switchyard plugin installation,
 such as `0.3.2`, to plugin `0.4.1` for Relay `1.0.0`:
 
-1. Stop the Relay host and save a copy of your `plugins.toml`. Keep your
-   routing and provider settings for the new installation.
+1. Stop Relay and save a copy of `plugins.toml`. Use this copy to restore your
+   routing and provider settings.
 2. Remove any old `artifact_sha256` entry from the Switchyard policy table.
    For a plugin installed with the Relay CLI, uninstall the old user
    installation and install the new bundle.
@@ -256,13 +256,13 @@ such as `0.3.2`, to plugin `0.4.1` for Relay `1.0.0`:
    Refer to [Manage Plugins](/configure-plugins/discoverable-plugins) for details.
 3. Copy your routing and provider settings into the new plugin entry. Keep the
    new `manifest` path and the trust policy saved during installation.
-4. Validate the settings:
+4. Validate the settings.
 
    ```bash
    nemo-relay plugins validate nvidia.switchyard
    ```
 
-5. Check that the report marks the plugin as valid. Then enable it:
+5. Check that the report marks the plugin as valid. Then enable it.
 
    ```bash
    nemo-relay plugins enable nvidia.switchyard
@@ -476,26 +476,25 @@ as an error and that the cancellation leaves span status unset.
 
 ## Check Plugin Signature Policy
 
-**What changed.** Plugin validation, registration, and enablement now apply
-the same default signature policy as the runtime. The default requires a
-verified signature.
+**What changed.** Relay requires a verified signature by default. It checks
+this policy when you validate, register, or enable a plugin. It also checks
+the policy at gateway startup.
 
-**How to migrate.** Sign the runtime artifact and configure the trusted public
-key. For Python releases, also sign the archive digest. The installer saves the
-artifact pin for verified releases. For an unsigned release, run
-`plugins install --print-sha256`. Review the artifact or archive, then install
-with `--approve-sha256`. Update automation to read the validation result
-and exit code. Refer to
-[Discoverable Plugins](/configure-plugins/discoverable-plugins).
+**How to migrate.** Sign the runtime artifact and set the trusted public key.
+For Python releases, also sign the archive digest. Relay saves the artifact
+digest when it installs a verified release. For unsigned releases, follow
+[Approve an Unsigned Artifact](/configure-plugins/discoverable-plugins#approve-an-unsigned-artifact).
+Update your scripts to check the validation result and exit code.
 
-**Validate.** Run `nemo-relay plugins validate <plugin-id>`. Confirm that
-the report marks the authorized bundle as valid. Check that the target
-host activates the same bundle with the same policy.
+**Validate.** Run `nemo-relay plugins validate <plugin-id>`. Check that the
+report marks the bundle as valid. Start Relay and check that it loads the
+plugin.
 
-Rust consumers that depend directly on `nemo-relay-plugin-host` must update
-complete `DynamicPluginHostPolicyEffect` and `EvaluatedDynamicPluginHostPolicy`
-struct literals for the new fields. Update exhaustive matches on
-`DynamicPluginTrustFailure` to handle artifact approval failures.
+If your Rust code uses `nemo-relay-plugin-host` directly, update any struct
+literals that list every field of `DynamicPluginHostPolicyEffect` or
+`EvaluatedDynamicPluginHostPolicy`. Add the new fields. Update matches that
+list every `DynamicPluginTrustFailure` variant to handle artifact approval
+failures.
 
 ## Remove Built-In NeMo Guardrails Configuration
 
@@ -543,8 +542,7 @@ Validation rejects an `adaptive` component that still contains a
 `adaptive.response_cache_moved` for the `response_cache` field, so a cache you
 enabled is not silently turned off.
 
-**How to migrate.** Follow these steps to migrate a user installation on
-the target Relay 1.0 host.
+**How to migrate.** Follow these steps for a user installation on Relay 1.0.
 
 1. Install the signed Response Cache release. The `--no-enable` flag keeps
    it disabled while you configure it.

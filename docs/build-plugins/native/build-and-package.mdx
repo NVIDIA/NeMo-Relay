@@ -118,13 +118,13 @@ captured dependencies stay loaded until Relay exits.
 
 Use the following procedure to validate the package, activate it, and remove it safely:
 
-The local exception below verifies the digest without authenticating the publisher.
+The local example is unsigned. Relay checks it against the digest you save.
 For shared or production packages, follow
 [Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
 and retain the default signature requirement.
 
-1. From the repository root, create a temporary Relay configuration. The
-   example artifact is unsigned. Pin the digest from your local manifest.
+1. From the repository root, create a temporary Relay configuration. Save
+   the digest from your local manifest in `plugins.toml`.
 
    ```bash
    relay_tmp="$(mktemp -d)"

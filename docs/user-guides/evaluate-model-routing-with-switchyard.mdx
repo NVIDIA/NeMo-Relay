@@ -355,14 +355,14 @@ XDG_CONFIG_HOME="$SWITCHYARD_INSTALL_ROOT" nemo-relay plugins install --user \
   github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
 ```
 
-The runner reads the installed manifest path from `plugins.toml`. Relay verifies
-the plugin signature with its
+The runner reads the manifest path from the installer's `plugins.toml`. Relay
+checks the Switchyard signature with its
 [built-in NVIDIA key](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
-when the runner enables Switchyard for each comparison.
+for each comparison.
 
 <Note title="The runner manages the example configuration">
-The runner writes isolated route, plugin, and harness configuration,
-enables and probes the native plugin, and starts/stops its task gateways.
+The runner writes separate configuration files for each comparison. It enables
+and tests the plugin. It also starts and stops the gateways for each task.
 You supply the model IDs and provider credentials.
 </Note>
 

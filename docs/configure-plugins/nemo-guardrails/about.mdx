@@ -59,9 +59,9 @@ Choose rules for the agent or application you plan to use.
    nemo-relay plugins list --user
    ```
 
-Relay verifies the signature with its
-[built-in NVIDIA key](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins)
-and saves the artifact digest in `plugins.toml`.
+Relay checks the signature with its
+[built-in NVIDIA key](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins).
+It saves the artifact digest in `plugins.toml`.
 
 For a system installation, use `--global` with install and list. Run these
 commands with an account that can write to the system directory. Install in
@@ -95,7 +95,7 @@ scopes and bundle checks.
    server. Refer to [Configuration](/configure-plugins/nemo-guardrails/configuration)
    for all plugin settings.
 
-Keep the trust policy and artifact digest that Relay saved during installation.
+Keep the trust settings that Relay saved during installation.
 
 Standalone Pi allows calls when a check fails by default. Before starting it,
 set `NEMO_RELAY_PI_FAIL=closed` in its
