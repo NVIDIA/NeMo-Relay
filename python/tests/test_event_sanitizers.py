@@ -783,6 +783,20 @@ def test_detached_callback_outlives_callback_whose_context_started_it() -> None:
     assert nested_finished.result(timeout=5) == "finished"
 
 
+def test_detached_callback_reports_its_own_cancellation() -> None:
+    async def callback() -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel("stop")
+        await asyncio.sleep(0)
+
+    finished = run_detached(callback(), None)
+
+    with pytest.raises(asyncio.CancelledError, match="^stop$"):
+        finished.result(timeout=5)
+    assert not finished.cancelled()
+
+
 def test_scope_start_and_end_sanitizers_cover_category_profile(capture_events) -> None:
     _capture_name, events = capture_events
 

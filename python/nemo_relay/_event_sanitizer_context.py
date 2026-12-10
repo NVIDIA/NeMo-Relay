@@ -91,11 +91,20 @@ async def _own(awaitable: Awaitable[_T]) -> _T:
             owner.active = False
 
 
+async def _settle(awaitable: Awaitable[_T], outcome: Future[_T]) -> None:
+    try:
+        result = await _own(awaitable)
+    except BaseException as error:
+        outcome.set_exception(error)
+        raise
+    outcome.set_result(result)
+
+
 class _CallbackLoop:
     def __init__(self) -> None:
         self._lock = Lock()
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._pending: set[object] = set()
+        self._pending: set[Future[None]] = set()
 
     def submit(self, awaitable: Awaitable[_T], context: Context | None) -> Future[_T]:
         with self._lock:
@@ -113,10 +122,11 @@ class _CallbackLoop:
                 self._loop = loop
         scheduling = Context() if context is None else context.copy()
         scheduling.run(_OWNER.set, None)
-        future = scheduling.run(lambda: asyncio.run_coroutine_threadsafe(_own(awaitable), loop))
-        self._pending.add(future)
-        future.add_done_callback(self._pending.discard)
-        return future
+        outcome: Future[_T] = Future()
+        scheduled = scheduling.run(lambda: asyncio.run_coroutine_threadsafe(_settle(awaitable, outcome), loop))
+        self._pending.add(scheduled)
+        scheduled.add_done_callback(self._pending.discard)
+        return outcome
 
     def _serve(self, loop: asyncio.AbstractEventLoop) -> None:
         while True:
