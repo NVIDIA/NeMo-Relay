@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use clap::Parser;
+use std::collections::HashSet;
 use std::ffi::OsString;
 #[cfg(unix)]
 use std::io::{BufRead, BufReader};
@@ -251,6 +252,66 @@ fn gateway_stop_refuses_foreign_or_ambiguous_listener_owners() {
     assert!(
         ambiguous.to_string().contains("multiple processes listen"),
         "{ambiguous}"
+    );
+}
+
+#[test]
+fn gateway_stop_targets_no_process_when_the_listener_closes_between_lookups() {
+    let bind = "127.0.0.1:4040".parse().unwrap();
+    let mut lookups = [
+        HashSet::from([test_listener(
+            "127.0.0.1:4040",
+            13,
+            "nemo-relay",
+            Protocol::TCP,
+        )]),
+        HashSet::new(),
+    ]
+    .into_iter();
+
+    let target = gateway::confirm_relay_listener(bind, || Ok(lookups.next().unwrap())).unwrap();
+
+    assert_eq!(target, None);
+    assert!(lookups.next().is_none());
+}
+
+#[test]
+fn gateway_stop_refuses_a_listener_whose_owner_changes_between_lookups() {
+    let bind = "127.0.0.1:4040".parse().unwrap();
+    let mut lookups = [13, 14]
+        .map(|pid| {
+            HashSet::from([test_listener(
+                "127.0.0.1:4040",
+                pid,
+                "nemo-relay",
+                Protocol::TCP,
+            )])
+        })
+        .into_iter();
+
+    let changed =
+        gateway::confirm_relay_listener(bind, || Ok(lookups.next().unwrap())).unwrap_err();
+
+    assert!(
+        changed
+            .to_string()
+            .contains("changed from PID 13 to PID 14"),
+        "{changed}"
+    );
+}
+
+#[test]
+fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
+    let bind = "127.0.0.1:4040".parse().unwrap();
+
+    let failed =
+        gateway::confirm_relay_listener(bind, || Err("permission denied".into())).unwrap_err();
+
+    assert!(
+        failed
+            .to_string()
+            .contains("listening at 127.0.0.1:4040: permission denied"),
+        "{failed}"
     );
 }
 
