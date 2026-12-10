@@ -8838,3 +8838,186 @@ fn test_argument_free_delegation_tool_attaches_child_agent_before_return() {
     assert_eq!(refs[0].trajectory_id, Some(child_uuid.to_string()));
     assert_eq!(refs[0].session_id, Some("child-session".to_string()));
 }
+
+#[test]
+fn test_outer_llm_with_content_part_array_response_keeps_both_prompts() {
+    let exporter = AtifExporter::new("session-nested-parts".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let outer_uuid = Uuid::now_v7();
+    let inner_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+
+    let mut outer_start = event_builder(outer_uuid, EventType::Start)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .input(json!({
+            "messages": [{"role": "user", "content": "Outer prompt"}]
+        }))
+        .build();
+    let mut inner_start = event_builder(inner_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .input(json!({
+            "messages": [{"role": "user", "content": "Inner prompt"}]
+        }))
+        .build();
+    let mut inner_end = event_builder(inner_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Inner reply"}}]
+        }))
+        .build();
+    let mut outer_end = event_builder(outer_uuid, EventType::End)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .output(json!([{"type": "text", "text": "Outer reply"}]))
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut outer_start,
+            &mut inner_start,
+            &mut inner_end,
+            &mut outer_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state
+            .events
+            .extend([outer_start, inner_start, inner_end, outer_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let user_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(
+        user_messages,
+        vec![&json!("Outer prompt"), &json!("Inner prompt")]
+    );
+    let agent_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "agent")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(
+        agent_messages,
+        vec![&json!("Inner reply"), &json!("Outer reply")]
+    );
+}
+
+#[test]
+fn test_outer_prompt_survives_when_inner_request_is_continuation() {
+    let exporter = AtifExporter::new("session-continuation".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let outer_uuid = Uuid::now_v7();
+    let inner_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+
+    let mut outer_start = event_builder(outer_uuid, EventType::Start)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .input(json!({
+            "messages": [{"role": "user", "content": "Only user prompt"}]
+        }))
+        .build();
+    let mut inner_start = event_builder(inner_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .input(json!({
+            "messages": [{"role": "tool", "content": "done"}]
+        }))
+        .build();
+    let mut inner_end = event_builder(inner_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Finished"}}]
+        }))
+        .build();
+    let mut outer_end = event_builder(outer_uuid, EventType::End)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .output(json!({}))
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut outer_start,
+            &mut inner_start,
+            &mut inner_end,
+            &mut outer_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state
+            .events
+            .extend([outer_start, inner_start, inner_end, outer_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let user_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(user_messages, vec![&json!("Only user prompt")]);
+}
+
+#[test]
+fn test_outer_string_prompt_survives_when_inner_has_no_request() {
+    let exporter = AtifExporter::new("session-string-prompt".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let outer_uuid = Uuid::now_v7();
+    let inner_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+
+    let mut outer_start = event_builder(outer_uuid, EventType::Start)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .input(json!("Only prompt"))
+        .build();
+    let mut inner_end = event_builder(inner_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Reply"}}]
+        }))
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [&mut outer_start, &mut inner_end],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([outer_start, inner_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let user_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(user_messages, vec![&json!("Only prompt")]);
+}

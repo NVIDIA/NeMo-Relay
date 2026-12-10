@@ -1988,7 +1988,7 @@ pub(crate) fn bookkeeping_scope_uuids(
     }
 
     let mut llm_uuids: HashSet<Uuid> = HashSet::new();
-    let mut llm_with_request: HashSet<Uuid> = HashSet::new();
+    let mut llm_starts: HashMap<Uuid, &EventView<'_>> = HashMap::new();
     let mut llm_with_end: HashSet<Uuid> = HashSet::new();
     let mut llm_with_real_end: HashSet<Uuid> = HashSet::new();
 
@@ -2001,8 +2001,8 @@ pub(crate) fn bookkeeping_scope_uuids(
             continue;
         }
         llm_uuids.insert(event.uuid());
-        if is_start_event(event) && llm_request_carries_turn(event) {
-            llm_with_request.insert(event.uuid());
+        if is_start_event(event) {
+            llm_starts.entry(event.uuid()).or_insert(event);
         }
         if event.scope_category() == Some(nemo_relay_types::api::event::ScopeCategory::End) {
             llm_with_end.insert(event.uuid());
@@ -2012,6 +2012,21 @@ pub(crate) fn bookkeeping_scope_uuids(
                     .is_some_and(|output| llm_output_carries_response(event, output))
             {
                 llm_with_real_end.insert(event.uuid());
+            }
+        }
+    }
+
+    let mut llm_with_request: HashSet<Uuid> = HashSet::new();
+    let mut llm_with_projected_user_turn: HashSet<Uuid> = HashSet::new();
+    for (uuid, start_event) in &llm_starts {
+        if bookkeeping.contains(uuid) {
+            continue;
+        }
+        if llm_request_carries_turn(start_event) {
+            llm_with_request.insert(*uuid);
+            let has_paired_end = llm_with_end.contains(uuid);
+            if llm_start_emits_user_turn(start_event, has_paired_end) {
+                llm_with_projected_user_turn.insert(*uuid);
             }
         }
     }
@@ -2029,7 +2044,7 @@ pub(crate) fn bookkeeping_scope_uuids(
             };
             if llm_uuids.contains(&parent) && !bookkeeping.contains(&parent) {
                 containers.insert(parent);
-                if llm_with_request.contains(uuid) {
+                if llm_with_projected_user_turn.contains(uuid) {
                     containers_with_inner_request.insert(parent);
                 }
             }
@@ -2054,19 +2069,34 @@ pub(crate) fn bookkeeping_scope_uuids(
 
 /// Whether an `llm` start carries the request that opens a turn.
 ///
-/// Recognizes annotated requests as well as the raw request families
+/// Requires start `data` (since `handle_llm_start` skips events with no data), and recognizes
+/// annotated requests, non-empty string prompts, and the raw request families
 /// `request_turn_state_from_raw` understands: Chat Completions `messages`, Responses `input`,
 /// Gemini `contents`, OCI `chatRequest`, and a bare `prompt`.
 pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
+    let Some(input) = event.data() else {
+        return false;
+    };
     if event.annotated_request().is_some() {
         return true;
     }
-    event.data().is_some_and(|input| {
-        let content = unwrap_llm_request(input);
-        ["messages", "input", "contents", "chatRequest", "prompt"]
-            .iter()
-            .any(|field| content.get(*field).is_some())
-    })
+    let content = unwrap_llm_request(input);
+    if content.as_str().is_some_and(|text| !text.is_empty()) {
+        return true;
+    }
+    ["messages", "input", "contents", "chatRequest", "prompt"]
+        .iter()
+        .any(|field| content.get(*field).is_some())
+}
+
+/// Whether an `llm` start will actually project a user step (rather than being skipped as a
+/// paired tool-result continuation).
+pub(crate) fn llm_start_emits_user_turn(event: &EventView<'_>, has_paired_end: bool) -> bool {
+    let Some(input) = event.data() else {
+        return false;
+    };
+    let content = unwrap_llm_request(input);
+    llm_start_user_step_message(event, &content, has_paired_end).is_some()
 }
 
 /// Whether the end payload carries a response the ATIF message projection recognises.
@@ -2079,6 +2109,9 @@ pub(crate) fn llm_output_carries_response(event: &EventView<'_>, output: &Json) 
     }
     if let Some(object) = output.as_object() {
         return extract_object_llm_response_message(output, object).is_some();
+    }
+    if output.is_array() {
+        return canonicalize_atif_content_parts(output).is_some();
     }
     output.as_str().is_some_and(|text| !text.is_empty())
 }
