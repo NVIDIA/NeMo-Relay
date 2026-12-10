@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::sync::LazyLock;
+
+use regex::{Match, Regex};
+
 use nemo_relay_plugin_host::PluginError;
 
 use super::builtin::mask_text;
@@ -135,6 +139,38 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         regex_pattern: r"\b[A-Za-z0-9+/]{86}==",
     },
 ];
+
+// Recognize ISO-style dates and timestamps with a T or space separator.
+static PHONE_DATE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?x)
+        \b [0-9]{4} -
+        (?:
+            (?:0[13578]|1[02]) - (?:0[1-9]|[12][0-9]|3[01])
+          | (?:0[469]|11)      - (?:0[1-9]|[12][0-9]|30)
+          | 02               - (?:0[1-9]|[12][0-9])
+        )
+        (?:
+            [Tt\x20] (?:[01][0-9]|2[0-3]) : [0-5][0-9]
+            (?: : (?:[0-5][0-9]|60) (?:[.,][0-9]+)? )?
+            (?: [Zz] | [+-] (?:[01][0-9]|2[0-3]) :? [0-5][0-9] )?
+        )?
+        \b",
+    )
+    .expect("ISO-style date pattern must compile")
+});
+
+pub(super) fn phone_date_spans(text: &str) -> impl Iterator<Item = Match<'_>> {
+    PHONE_DATE_PATTERN.find_iter(text).filter(|span| {
+        let bytes = text.as_bytes();
+        let before = &bytes[..span.start()];
+        let after = &bytes[span.end()..];
+        // A leading plus or an attached numeric group can be part of a phone
+        // number. Keep those candidates eligible for phone matching.
+        !matches!(before, [.., b'+'] | [.., b'0'..=b'9', b'-'])
+            && !matches!(after, [b'-', b'0'..=b'9', ..])
+    })
+}
 
 impl BuiltinDetector {
     pub(super) fn parse(value: &str) -> Result<Self, PluginError> {

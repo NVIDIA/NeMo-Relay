@@ -441,6 +441,100 @@ fn detectors_ignore_embedded_api_key_prefixes_and_redact_hex_aws_secrets() {
 }
 
 #[test]
+fn phone_detector_preserves_dates_and_redacts_adjacent_numbers() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("phone".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for (input, expected) in [
+        ("2026-12-10", "2026-12-10"),
+        ("2026-12-10T11:17:00Z", "2026-12-10T11:17:00Z"),
+        ("2026-12-10 11:17:00", "2026-12-10 11:17:00"),
+        (
+            "2026-12-10T11:17:00.250-0400",
+            "2026-12-10T11:17:00.250-0400",
+        ),
+        ("2026-12-10 415-555-0134", "2026-12-10 [REDACTED]"),
+        (
+            "é +1 (415) 555-0134 2026-12-10T11:17:00+05:30 +44 20 7946 0958",
+            "é [REDACTED] 2026-12-10T11:17:00+05:30 [REDACTED]",
+        ),
+        (
+            "2026-12-10 2026-12-11 4155550134",
+            "2026-12-10 2026-12-11 [REDACTED]",
+        ),
+        ("+2026-12-10", "[REDACTED]"),
+        ("2026-12-10-1234", "[REDACTED]"),
+        ("2026-13-10", "[REDACTED]"),
+    ] {
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from(input)),
+            Json::from(expected),
+            "{input}",
+        );
+    }
+}
+
+#[test]
+fn phone_detector_applies_date_exclusions_to_each_match_action() {
+    let date = "2026-12-10";
+    let phone = "415-555-0134";
+    let input = format!("{date} {phone}");
+    for (action, expected) in [
+        ("mask", "***-***-0134".into()),
+        ("hash", hex_sha256(phone)),
+        ("regex_replace", format!("[PHONE:{phone}]")),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("phone".into()),
+                replacement: (action == "regex_replace").then(|| "[PHONE:$0]".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from(input.clone())),
+            Json::from(format!("{date} {expected}")),
+            "{action}",
+        );
+    }
+}
+
+#[test]
+fn api_key_detector_supports_full_masking_and_replacement() {
+    for (action, unmasked, expected) in [
+        ("mask", None, "sk-***********5678"),
+        ("mask", Some(0), "******************"),
+        ("redact", None, "[REDACTED]"),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("api_key".into()),
+                unmasked_prefix: unmasked,
+                unmasked_suffix: unmasked,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from("Key: sk-example12345678")),
+            Json::from(format!("Key: {expected}")),
+        );
+    }
+}
+
+#[test]
 fn regex_replace_expands_numbered_and_named_captures() {
     let numbered_backend = CompiledBuiltinBackend::new(
         BuiltinBackendConfig {
