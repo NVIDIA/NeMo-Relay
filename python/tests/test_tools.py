@@ -14,8 +14,8 @@ import traceback
 import warnings
 from collections import UserDict, UserList
 from collections.abc import Awaitable, Callable, Iterator, Mapping, ValuesView
-from dataclasses import InitVar, dataclass
-from typing import Final, Never, cast
+from dataclasses import InitVar, dataclass, field
+from typing import ClassVar, Final, Never, cast
 from uuid import uuid4
 
 import pytest
@@ -55,6 +55,23 @@ _CONTEXT_SCHEMA_MISMATCH: Final = "tool execution context does not match Applica
 class _DataclassWithInitVar:
     value: int
     initial: InitVar[int]
+
+
+@dataclass
+class _DataclassWithClassVar:
+    value: int
+    kind: ClassVar[str] = "kind"
+
+
+@dataclass(slots=True)
+class _DataclassWithSlots:
+    value: int
+
+
+@dataclass(slots=True)
+class _DataclassWithUnsetField:
+    value: int
+    unset: int = field(init=False)
 
 
 def raise_runtime_error(message: str) -> Never:
@@ -331,7 +348,7 @@ class TestToolsAsync:
     @pytest.mark.parametrize(
         "args",
         [
-            pytest.param({"obj": _DataclassWithInitVar(1, 2)}, id="dataclass-init-var"),
+            pytest.param({"obj": _DataclassWithUnsetField(1)}, id="dataclass-unset-field"),
             pytest.param({"\ud800": 1}, id="lone-surrogate-key"),
         ],
     )
@@ -361,6 +378,19 @@ class TestToolsAsync:
         )
 
         assert result.result == {"first": {"value": 1}, "second": {"value": 1}}
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param(_DataclassWithSlots(1), id="slots"),
+            pytest.param(_DataclassWithInitVar(1, 2), id="init-var"),
+            pytest.param(_DataclassWithClassVar(1), id="class-var"),
+        ],
+    )
+    async def test_execute_converts_dataclass_fields(self, value: object) -> None:
+        result = await tools.execute("dataclass_fields", {"obj": value}, lambda args: ToolExecutionResult(args))
+
+        assert result.result == {"obj": {"value": 1}}
 
     async def test_execute_rejects_cyclic_arguments(self) -> None:
         cyclic: dict[str, Json] = {}
@@ -1247,13 +1277,27 @@ class TestToolIntercepts:
                         "set": {1},
                         "frozenset": frozenset({2}),
                         "dataclass": Point(3),
+                        "slots": _DataclassWithSlots(4),
+                        "init_var": _DataclassWithInitVar(5, 6),
+                        "class_var": _DataclassWithClassVar(7),
                     }
                 },
             )
         finally:
             assert intercepts.deregister_tool_execution("py_context_python_values")
         assert seen == [
-            {"data": {"number": 1.5, "escaped": escaped, "set": [1], "frozenset": [2], "dataclass": {"x": 3}}}
+            {
+                "data": {
+                    "number": 1.5,
+                    "escaped": escaped,
+                    "set": [1],
+                    "frozenset": [2],
+                    "dataclass": {"x": 3},
+                    "slots": {"value": 4},
+                    "init_var": {"value": 5},
+                    "class_var": {"value": 7},
+                }
+            }
         ]
 
     @pytest.mark.parametrize(
@@ -1264,7 +1308,7 @@ class TestToolIntercepts:
             pytest.param({1: "value"}, id="non-string-key"),
             pytest.param({"value": 2**70}, id="large-integer"),
             pytest.param({"value": object()}, id="unsupported-type"),
-            pytest.param({"value": _DataclassWithInitVar(1, 2)}, id="dataclass-init-var"),
+            pytest.param({"value": _DataclassWithUnsetField(1)}, id="dataclass-unset-field"),
         ],
     )
     async def test_context_conversion_refuses_non_json_values(self, invalid: object) -> None:
