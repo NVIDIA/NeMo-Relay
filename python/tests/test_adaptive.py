@@ -3,6 +3,7 @@
 
 """Tests for the adaptive plugin component API."""
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -249,6 +250,45 @@ class TestAdaptivePluginConfiguration:
         finally:
             runtime.deregister()
             await runtime.shutdown()
+
+    async def test_adaptive_runtime_register_retries_after_cancellation(self) -> None:
+        attempts: asyncio.Queue[None] = asyncio.Queue()
+        released = asyncio.Event()
+
+        async def hold_connection(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            attempts.put_nowait(None)
+            await released.wait()
+            writer.close()
+            await writer.wait_closed()
+
+        server = await asyncio.start_server(hold_connection, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        runtime = adaptive_module.AdaptiveRuntime(
+            AdaptiveConfig(
+                agent_id="test-adaptive-cancelled-register",
+                state=StateConfig(backend=BackendSpec.redis(f"redis://127.0.0.1:{port}")),
+            ).to_dict()
+        )
+        try:
+            async with asyncio.timeout(5):
+                first = asyncio.ensure_future(runtime.register())
+                await attempts.get()
+                first.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await first
+
+                second = asyncio.ensure_future(runtime.register())
+                reached = asyncio.ensure_future(attempts.get())
+                done, _ = await asyncio.wait({second, reached}, return_when=asyncio.FIRST_COMPLETED)
+                assert reached in done
+                second.cancel()
+                await asyncio.wait({second})
+
+                await runtime.shutdown()
+        finally:
+            released.set()
+            server.close()
+            await server.wait_closed()
 
     async def test_configure_report_and_clear(self) -> None:
         activation = await plugin.initialize(

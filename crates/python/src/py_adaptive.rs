@@ -53,35 +53,23 @@ impl PyAdaptiveRuntime {
     fn register<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let inner = self.inner.clone();
         crate::py_api::safe_future_into_py(py, async move {
-            let state = {
-                let mut guard = inner.lock().await;
-                guard.take().ok_or_else(|| {
-                    pyo3::exceptions::PyRuntimeError::new_err("adaptive runtime already shut down")
-                })?
-            };
-
-            let (result, next_state) = match state {
-                PyAdaptiveRuntimeState::Pending { config, report } => {
-                    match AdaptiveRuntime::new(config.clone()).await {
-                        Ok(mut runtime) => {
-                            let result = runtime.register().await.map_err(to_py_err);
-                            (result, Some(PyAdaptiveRuntimeState::Ready(runtime)))
-                        }
-                        Err(err) => (
-                            Err(to_py_err(err)),
-                            Some(PyAdaptiveRuntimeState::Pending { config, report }),
-                        ),
-                    }
-                }
-                PyAdaptiveRuntimeState::Ready(mut runtime) => {
-                    let result = runtime.register().await.map_err(to_py_err);
-                    (result, Some(PyAdaptiveRuntimeState::Ready(runtime)))
-                }
-            };
-
             let mut guard = inner.lock().await;
-            *guard = next_state;
-            result
+            let state = guard.as_mut().ok_or_else(|| {
+                pyo3::exceptions::PyRuntimeError::new_err("adaptive runtime already shut down")
+            })?;
+            match state {
+                PyAdaptiveRuntimeState::Pending { config, .. } => {
+                    let mut runtime = AdaptiveRuntime::new(config.clone())
+                        .await
+                        .map_err(to_py_err)?;
+                    let result = runtime.register().await.map_err(to_py_err);
+                    *state = PyAdaptiveRuntimeState::Ready(runtime);
+                    result
+                }
+                PyAdaptiveRuntimeState::Ready(runtime) => {
+                    runtime.register().await.map_err(to_py_err)
+                }
+            }
         })
     }
 
