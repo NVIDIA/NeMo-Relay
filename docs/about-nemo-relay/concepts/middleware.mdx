@@ -296,6 +296,19 @@ whether execution may proceed.
 
 Use them when the runtime should block work based on policy, budget, or context.
 
+In managed execution, conditional-execution guardrails run before request
+intercepts. A guardrail therefore checks the request as the caller sent it, not
+the request that the tool or provider finally receives. If a request intercept
+rewrites the arguments or the model request, the guardrail's approval does not
+cover the rewritten values. Priority orders registrations within one family, so
+a guardrail priority cannot move it after the request intercepts.
+
+When a policy must check the final request, such as blocked shell commands or
+destinations, put the check in an execution intercept, which receives the
+request after request intercepts run and can raise an error to stop the call
+before the real callback. Refer to [Managed Execution
+Order](#managed-execution-order).
+
 ### Sanitize Request
 
 Sanitize-request guardrails rewrite the payload recorded on emitted start events.
@@ -580,3 +593,5 @@ Use these practices when applying the concept in application or integration code
   configuration-driven.
 - Treat execution intercepts as the preferred wrapper point for framework
   integrations.
+- Put policy checks that must see the final, rewritten request in an execution
+  intercept. Conditional-execution guardrails run before request intercepts.
