@@ -657,7 +657,7 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim_end(),
             format!(
-                "Stopped gateway process {} at {address}.",
+                "Gateway process {} stopped listening at {address}.",
                 gateway.child_mut().id()
             ),
             "force={force}"
@@ -744,7 +744,7 @@ fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
     let default_pid = default.child_mut().id();
     assert_eq!(
         stop(&["gateway", "stop"]),
-        format!("Stopped gateway process {default_pid} at {default_address}.")
+        format!("Gateway process {default_pid} stopped listening at {default_address}.")
     );
     let _ = default.wait();
     assert!(TcpStream::connect(default_address).is_err());
@@ -756,7 +756,7 @@ fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
     );
     assert_eq!(
         stop(&["--bind", &persistent_address.to_string(), "gateway", "stop"]),
-        format!("Stopped gateway process {persistent_pid} at {persistent_address}.")
+        format!("Gateway process {persistent_pid} stopped listening at {persistent_address}.")
     );
     let _ = persistent.wait();
     assert!(TcpStream::connect(persistent_address).is_err());

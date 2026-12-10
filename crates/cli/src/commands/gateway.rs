@@ -88,7 +88,7 @@ pub(super) struct GatewayProcess {
 
 #[derive(Debug)]
 enum StopOutcome {
-    Stopped(GatewayProcess),
+    StoppedListening(GatewayProcess),
     NotListening {
         bind: SocketAddr,
         persistent: Option<GatewayProcess>,
@@ -98,8 +98,11 @@ enum StopOutcome {
 impl fmt::Display for StopOutcome {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Stopped(GatewayProcess { bind, pid }) => {
-                write!(formatter, "Stopped gateway process {pid} at {bind}.")
+            Self::StoppedListening(GatewayProcess { bind, pid }) => {
+                write!(
+                    formatter,
+                    "Gateway process {pid} stopped listening at {bind}."
+                )
             }
             Self::NotListening {
                 bind,
@@ -167,7 +170,7 @@ fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
     })?;
 
     wait_for_listener_exit(bind, target.pid)?;
-    Ok(StopOutcome::Stopped(GatewayProcess {
+    Ok(StopOutcome::StoppedListening(GatewayProcess {
         bind,
         pid: target.pid,
     }))
