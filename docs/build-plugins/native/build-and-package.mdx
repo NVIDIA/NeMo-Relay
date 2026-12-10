@@ -111,28 +111,32 @@ sha256 = "sha256:<dependency-sha256>"
 signature = "lib/helper.so.sig"
 ```
 
-System libraries use the operating system's search rules. Libraries and their
-captured dependencies stay loaded until Relay exits.
+Keep runtime search paths inside the package. Relay rejects absolute library
+imports outside the package unless they point to a standard system library
+directory. System libraries use the operating system's search rules. Libraries
+and their captured dependencies stay loaded until Relay exits.
 
 ## Validate and Activate
 
 Use the following procedure to validate the package, activate it, and remove it safely:
 
-The local exception below verifies the digest without authenticating the publisher.
+The local example is unsigned. Relay checks it against the digest you save.
 For shared or production packages, follow
 [Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
 and retain the default signature requirement.
 
-1. Create a temporary Relay configuration. The example artifact is unsigned.
-   This override allows only the example plugin and keeps SHA-256 verification active.
+1. From the repository root, create a temporary Relay configuration. Save
+   the digest from your local manifest in `plugins.toml`.
 
    ```bash
    relay_tmp="$(mktemp -d)"
    relay_config="$relay_tmp/config.toml"
    : > "$relay_config"
-   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   pin="$(awk -F '"' '/^sha256 = "sha256:/ {print $2; exit}' examples/rust-native-plugin/relay-plugin.local.toml)"
+   cat > "$relay_tmp/plugins.toml" <<TOML
    [plugins.policy.overrides."examples.rust_native_policy"]
    attestation = "integrity_only"
+   artifact_sha256 = "$pin"
    TOML
    ```
 

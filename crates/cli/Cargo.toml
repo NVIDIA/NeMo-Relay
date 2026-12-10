@@ -100,6 +100,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 
 [dev-dependencies]
 # First-party crates.
+nemo-relay-plugin-host = { workspace = true, features = ["__skip-implicit-config"] }
 
 # Third-party dependencies.
 opentelemetry = { workspace = true, features = ["trace"] }
