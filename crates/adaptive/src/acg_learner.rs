@@ -11,6 +11,7 @@ use std::sync::{Arc, RwLock};
 use crate::acg::ir_builder::build_prompt_ir;
 use crate::acg::prompt_ir::PromptIR;
 use crate::acg::stability::{StabilityThresholds, analyze_stability};
+use crate::acg_diagnostics::{AcgDiagnostics, Failure, Operation};
 
 use crate::acg_profile::{acg_state_key, derive_acg_learning_key};
 use crate::error::{AdaptiveError, Result};
@@ -25,6 +26,7 @@ use crate::types::records::{CallKind, RunRecord};
 /// builds prompt IR observations, persists a bounded observation window, and
 /// updates the hot cache with the latest stability results.
 pub struct AcgLearner {
+    diagnostics: AcgDiagnostics,
     agent_id: String,
     observation_window: usize,
     thresholds: StabilityThresholds,
@@ -47,10 +49,15 @@ impl AcgLearner {
         thresholds: StabilityThresholds,
     ) -> Self {
         Self {
+            diagnostics: AcgDiagnostics::default(),
             agent_id: agent_id.into(),
             observation_window,
             thresholds,
         }
+    }
+    pub(crate) fn with_diagnostics(mut self, diagnostics: AcgDiagnostics) -> Self {
+        self.diagnostics = diagnostics;
+        self
     }
 }
 
@@ -68,9 +75,15 @@ impl Learner for AcgLearner {
                 .filter(|call| call.kind == CallKind::Llm)
                 .filter_map(|call| call.annotated_request.as_ref())
                 .filter_map(|request| {
-                    build_prompt_ir(request).ok().map(|prompt_ir| {
-                        (derive_acg_learning_key(&self.agent_id, request), prompt_ir)
-                    })
+                    build_prompt_ir(request)
+                        .inspect_err(|_| {
+                            self.diagnostics
+                                .record(Operation::Learn, Failure::BuildPromptIr)
+                        })
+                        .ok()
+                        .map(|prompt_ir| {
+                            (derive_acg_learning_key(&self.agent_id, request), prompt_ir)
+                        })
                 })
                 .fold(HashMap::new(), |mut grouped, (key, prompt_ir)| {
                     grouped.entry(key).or_default().push(prompt_ir);
@@ -81,6 +94,10 @@ impl Learner for AcgLearner {
                 return Ok(());
             }
 
+            let storage_failed = |_: &AdaptiveError| {
+                self.diagnostics
+                    .record(Operation::Learn, Failure::PersistLearningState)
+            };
             let mut profile_stability = HashMap::new();
             let mut profile_counts = HashMap::new();
             let mut best_profile_seed: Option<(
@@ -89,7 +106,10 @@ impl Learner for AcgLearner {
             )> = None;
 
             for (learning_key, new_observations) in grouped_observations.drain() {
-                let existing = backend.load_observations(&learning_key).await?;
+                let existing = backend
+                    .load_observations(&learning_key)
+                    .await
+                    .inspect_err(storage_failed)?;
                 let mut window: VecDeque<PromptIR> =
                     existing.unwrap_or_default().into_iter().collect();
 
@@ -103,7 +123,8 @@ impl Learner for AcgLearner {
                 let observations_vec: Vec<PromptIR> = window.into_iter().collect();
                 backend
                     .store_observations(&learning_key, &observations_vec)
-                    .await?;
+                    .await
+                    .inspect_err(storage_failed)?;
 
                 let mut stability_result = analyze_stability(&observations_vec, &self.thresholds);
                 stability_result.stable_prefix_fingerprint =
@@ -114,7 +135,8 @@ impl Learner for AcgLearner {
                     );
                 backend
                     .store_stability(&learning_key, &stability_result)
-                    .await?;
+                    .await
+                    .inspect_err(storage_failed)?;
 
                 profile_counts.insert(learning_key.clone(), stability_result.total_observations);
                 profile_stability.insert(learning_key, stability_result.clone());
@@ -141,13 +163,17 @@ impl Learner for AcgLearner {
                 // fails the reuse gate instead of inheriting another profile's scaffold.
                 backend
                     .store_observations(&acg_state_key(&self.agent_id), aggregate_observations)
-                    .await?;
+                    .await
+                    .inspect_err(storage_failed)?;
                 backend
                     .store_stability(&acg_state_key(&self.agent_id), aggregate_stability)
-                    .await?;
+                    .await
+                    .inspect_err(storage_failed)?;
             }
 
             let mut guard = hot_cache.write().map_err(|error| {
+                self.diagnostics
+                    .record(Operation::Learn, Failure::HotCachePoisoned);
                 AdaptiveError::Internal(format!("hot cache lock poisoned: {error}"))
             })?;
             guard.acg_profiles.extend(profile_stability);

@@ -209,6 +209,32 @@ Cache diagnostics omit the minimum token count for unknown model IDs.
 For details, refer to
 [Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
 
+## Inspect operational failures
+
+Enable [Relay diagnostics](/operate-and-troubleshoot/diagnostics) at startup
+to inspect failures under the component key `adaptive.acg`. ACG uses the
+diagnostics context selected by the host. A configured governor registers its
+component at runtime construction. A runtime without a configured governor
+registers it on the first call to build cache request facts, even when the call
+succeeds. If capacity is exhausted, later calls that need a missing registration
+can retry once per second per runtime. Already registered codes continue to
+record failures. Failures missed during admission are not replayed.
+
+The diagnostics snapshot includes
+failure counts and bounded evidence for these operations.
+
+| Code | Operation |
+| --- | --- |
+| `acg.request_facts_failed` | Collect cache request facts from the prompt and runtime state. |
+| `acg.rewrite_failed` | Read cache state, decode a request, or build and apply cache hints. |
+| `acg.seed_failed` | Restore persisted state during activation. |
+| `acg.learning_failed` | Build a learning sample, persist observations, or update learned state. |
+
+A poisoned lock produces the failure class `invalid_state`. The detail names
+the failed operation. When a rewrite fails, the intercept forwards the original
+request. Cache warm-up, unknown models, and prefixes below the cache minimum
+are expected outcomes. Use ACG cache telemetry to inspect hits and misses.
+
 ## Expected Output
 
 When ACG is active, instrumented LLM calls still return the same application

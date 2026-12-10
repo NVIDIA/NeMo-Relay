@@ -35,6 +35,7 @@ use nemo_relay_runtime::json::Json;
 use nemo_relay_types::codec::request::AnnotatedLlmRequest;
 use uuid::Uuid;
 
+use crate::acg_diagnostics::{AcgDiagnostics, Failure, Operation};
 use crate::acg_profile::{acg_state_key, derive_acg_learning_key, derive_acg_profile_key};
 use crate::error::{AdaptiveError, Result};
 use crate::storage::traits::StorageBackendDyn;
@@ -46,17 +47,22 @@ struct SemanticRequestView {
 }
 
 pub(crate) async fn load_persisted_acg_state(
+    diagnostics: &AcgDiagnostics,
     agent_id: &str,
     backend: &dyn StorageBackendDyn,
     hot_cache: &Arc<RwLock<HotCache>>,
 ) -> Result<()> {
     let state_key = acg_state_key(agent_id);
-    let stability = backend.load_stability(&state_key).await?;
+    let stability = backend
+        .load_stability(&state_key)
+        .await
+        .inspect_err(|_| diagnostics.record(Operation::Seed, Failure::LoadSeed))?;
     let observation_count = match stability.as_ref() {
         Some(result) => result.total_observations,
         None => backend
             .load_observations(&state_key)
-            .await?
+            .await
+            .inspect_err(|_| diagnostics.record(Operation::Seed, Failure::LoadSeed))?
             .map(|observations| observations.len() as u32)
             .unwrap_or(0),
     };
@@ -67,6 +73,7 @@ pub(crate) async fn load_persisted_acg_state(
 
     let mut guard = hot_cache
         .write()
+        .inspect_err(|_| diagnostics.record(Operation::Seed, Failure::HotCachePoisoned))
         .map_err(|error| AdaptiveError::Internal(format!("hot cache lock poisoned: {error}")))?;
     guard.acg_stability = stability;
     guard.acg_observation_count = observation_count;
@@ -99,10 +106,14 @@ fn decode_request_for_surface(
         })
 }
 
-fn build_semantic_request_view(request: &LlmRequest) -> Result<SemanticRequestView> {
+fn build_semantic_request_view(
+    diagnostics: &AcgDiagnostics,
+    request: &LlmRequest,
+) -> Result<SemanticRequestView> {
     let request_surface = resolve_request_surface_from_request(request)
         .map_err(|error| AdaptiveError::Internal(error.to_string()))?;
-    let annotated_request = decode_request_for_surface(request_surface, request)?;
+    let annotated_request = decode_request_for_surface(request_surface, request)
+        .inspect_err(|_| diagnostics.record(Operation::Rewrite, Failure::DecodeRequest))?;
 
     Ok(SemanticRequestView {
         request_surface,
@@ -405,6 +416,7 @@ fn translate_request_error(
 }
 
 fn translate_request(
+    diagnostics: &AcgDiagnostics,
     request: &LlmRequest,
     agent_id: &str,
     provider: &str,
@@ -412,7 +424,7 @@ fn translate_request(
     hot_cache: &Arc<RwLock<HotCache>>,
 ) -> Option<LlmRequest> {
     // Response codecs stay on the observability path after provider execution.
-    let semantic_request_view = match build_semantic_request_view(request) {
+    let semantic_request_view = match build_semantic_request_view(diagnostics, request) {
         Ok(view) => view,
         Err(error) => {
             acg_debug::emit(
@@ -427,6 +439,7 @@ fn translate_request(
         }
     };
     translate_semantic_request(
+        diagnostics,
         request,
         &semantic_request_view,
         agent_id,
@@ -437,6 +450,7 @@ fn translate_request(
 }
 
 fn translate_semantic_request(
+    diagnostics: &AcgDiagnostics,
     request: &LlmRequest,
     semantic_request_view: &SemanticRequestView,
     agent_id: &str,
@@ -460,7 +474,11 @@ fn translate_semantic_request(
     }
     let learning_key = derive_acg_learning_key(agent_id, &semantic_request_view.annotated_request);
     let profile_key = derive_acg_profile_key(agent_id, &semantic_request_view.annotated_request);
-    let Some((stability, observation_count)) = hot_cache.read().ok().and_then(|guard| {
+    let stability_and_count = {
+        let guard = hot_cache
+            .read()
+            .inspect_err(|_| diagnostics.record(Operation::Rewrite, Failure::HotCachePoisoned))
+            .ok()?;
         let profile_stability = guard.acg_profiles.get(&learning_key).cloned();
         let profile_observation_count = guard
             .acg_profile_observation_counts
@@ -479,7 +497,8 @@ fn translate_semantic_request(
                     .clone()
                     .map(|stability| (stability, guard.acg_observation_count))
             })
-    }) else {
+    };
+    let Some((stability, observation_count)) = stability_and_count else {
         acg_debug::emit(
             "translate_request_skipped",
             json!({
@@ -511,6 +530,7 @@ fn translate_semantic_request(
         match crate::acg::ir_builder::build_prompt_ir(&semantic_request_view.annotated_request) {
             Ok(prompt_ir) => prompt_ir,
             Err(error) => {
+                diagnostics.record(Operation::Rewrite, Failure::BuildPromptIr);
                 return translate_request_error(
                     agent_id,
                     provider,
@@ -561,6 +581,7 @@ fn translate_semantic_request(
     } = match build_hint_translation(provider, &input) {
         Ok(translation) => translation,
         Err(error) => {
+            diagnostics.record(Operation::Rewrite, Failure::TranslateHints);
             return translate_request_error(
                 agent_id,
                 provider,
@@ -605,6 +626,7 @@ fn translate_semantic_request(
     ) {
         Ok(translated) => translated,
         Err(error) => {
+            diagnostics.record(Operation::Rewrite, Failure::ApplyHints);
             return translate_request_error(
                 agent_id,
                 provider,
@@ -639,13 +661,19 @@ pub(crate) fn rewrite_request_with_hot_cache(
 ) -> Result<LlmRequest> {
     let plugin = build_provider_plugin(provider)?;
 
-    Ok(
-        translate_request(request, agent_id, provider, plugin.as_ref(), &hot_cache)
-            .unwrap_or_else(|| request.clone()),
+    Ok(translate_request(
+        &AcgDiagnostics::default(),
+        request,
+        agent_id,
+        provider,
+        plugin.as_ref(),
+        &hot_cache,
     )
+    .unwrap_or_else(|| request.clone()))
 }
 
 pub(crate) fn create_acg_llm_request_intercept(
+    diagnostics: AcgDiagnostics,
     hot_cache: Arc<RwLock<HotCache>>,
     agent_id: String,
     provider: String,
@@ -656,10 +684,12 @@ pub(crate) fn create_acg_llm_request_intercept(
         let agent_id = agent_id.clone();
         let provider = provider.clone();
         let plugin = plugin.clone();
+        let diagnostics = diagnostics.clone();
         Box::pin(async move {
             let (request, annotated) = match annotated {
                 Some(annotated) => {
                     let translated = translate_annotated_request(
+                        &diagnostics,
                         &request,
                         &annotated,
                         &agent_id,
@@ -670,8 +700,15 @@ pub(crate) fn create_acg_llm_request_intercept(
                     (request, Some(translated.unwrap_or(annotated)))
                 }
                 None => (
-                    translate_request(&request, &agent_id, &provider, plugin.as_ref(), &hot_cache)
-                        .unwrap_or(request),
+                    translate_request(
+                        &diagnostics,
+                        &request,
+                        &agent_id,
+                        &provider,
+                        plugin.as_ref(),
+                        &hot_cache,
+                    )
+                    .unwrap_or(request),
                     None,
                 ),
             };
@@ -681,6 +718,7 @@ pub(crate) fn create_acg_llm_request_intercept(
 }
 
 fn translate_annotated_request(
+    diagnostics: &AcgDiagnostics,
     request: &LlmRequest,
     annotated: &AnnotatedLlmRequest,
     agent_id: &str,
@@ -690,14 +728,21 @@ fn translate_annotated_request(
 ) -> Option<AnnotatedLlmRequest> {
     let request_surface = resolve_request_surface_from_request(request).ok()?;
     let codec = request_codec(request_surface.provider_surface());
-    let baseline = codec.decode(request).ok()?;
+    let baseline = codec
+        .decode(request)
+        .inspect_err(|_| diagnostics.record(Operation::Rewrite, Failure::DecodeRequest))
+        .ok()?;
     let (effective_request, effective_annotation) = if &baseline == annotated {
         (Cow::Borrowed(request), baseline)
     } else {
         let effective_request = codec
             .encode_with_baseline(annotated, request, &baseline)
+            .inspect_err(|_| diagnostics.record(Operation::Rewrite, Failure::EncodeAnnotations))
             .ok()?;
-        let effective_annotation = codec.decode(&effective_request).ok()?;
+        let effective_annotation = codec
+            .decode(&effective_request)
+            .inspect_err(|_| diagnostics.record(Operation::Rewrite, Failure::DecodeAnnotations))
+            .ok()?;
         // Keep edits that a custom codec can represent but the built-in codec cannot.
         if &effective_annotation != annotated {
             acg_debug::emit(
@@ -713,6 +758,7 @@ fn translate_annotated_request(
         annotated_request: effective_annotation,
     };
     let translated = translate_semantic_request(
+        diagnostics,
         &effective_request,
         &view,
         agent_id,
@@ -723,10 +769,14 @@ fn translate_annotated_request(
     if translated.content == effective_request.content {
         return None;
     }
-    codec.decode(&translated).ok()
+    codec
+        .decode(&translated)
+        .inspect_err(|_| diagnostics.record(Operation::Rewrite, Failure::DecodeRewrite))
+        .ok()
 }
 
 pub(crate) fn create_acg_llm_execution_intercept(
+    diagnostics: AcgDiagnostics,
     hot_cache: Arc<RwLock<HotCache>>,
     agent_id: String,
     provider: String,
@@ -738,11 +788,18 @@ pub(crate) fn create_acg_llm_execution_intercept(
             let agent_id = agent_id.clone();
             let provider = provider.clone();
             let plugin = plugin.clone();
+            let diagnostics = diagnostics.clone();
             Box::pin(async move {
                 // Planner/runtime request surface mismatches pass through unchanged.
-                let translated =
-                    translate_request(&request, &agent_id, &provider, plugin.as_ref(), &cache)
-                        .unwrap_or(request);
+                let translated = translate_request(
+                    &diagnostics,
+                    &request,
+                    &agent_id,
+                    &provider,
+                    plugin.as_ref(),
+                    &cache,
+                )
+                .unwrap_or(request);
                 next(translated).await
             })
                 as Pin<Box<dyn Future<Output = nemo_relay_runtime::error::Result<Json>> + Send>>
@@ -751,6 +808,7 @@ pub(crate) fn create_acg_llm_execution_intercept(
 }
 
 pub(crate) fn create_acg_llm_stream_execution_intercept(
+    diagnostics: AcgDiagnostics,
     hot_cache: Arc<RwLock<HotCache>>,
     agent_id: String,
     provider: String,
@@ -762,10 +820,17 @@ pub(crate) fn create_acg_llm_stream_execution_intercept(
             let agent_id = agent_id.clone();
             let provider = provider.clone();
             let plugin = plugin.clone();
+            let diagnostics = diagnostics.clone();
             Box::pin(async move {
-                let translated =
-                    translate_request(&request, &agent_id, &provider, plugin.as_ref(), &cache)
-                        .unwrap_or(request);
+                let translated = translate_request(
+                    &diagnostics,
+                    &request,
+                    &agent_id,
+                    &provider,
+                    plugin.as_ref(),
+                    &cache,
+                )
+                .unwrap_or(request);
                 next(translated).await
             })
         },

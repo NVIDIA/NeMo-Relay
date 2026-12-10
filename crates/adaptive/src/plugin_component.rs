@@ -86,7 +86,10 @@ impl Plugin for AdaptivePlugin {
         let plugin_config = plugin_config.clone();
         Box::pin(async move {
             let config = parse_adaptive_config(&plugin_config)?;
-            let mut runtime = AdaptiveRuntime::new(config)
+            let diagnostics = ctx
+                .diagnostics_context()
+                .and_then(|context| context.downcast_ref::<nemo_relay_diagnostics::Diagnostics>());
+            let mut runtime = AdaptiveRuntime::new_with_diagnostics(config, diagnostics)
                 .await
                 .map_err(adaptive_to_plugin_error)?;
             runtime.register().await.map_err(adaptive_to_plugin_error)?;
