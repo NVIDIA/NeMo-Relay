@@ -80,6 +80,26 @@ class TestSubscribers:
         finally:
             subscribers.deregister("py_flush_sub")
 
+    def test_raising_subscriber_reports_to_stderr(self, capfd: pytest.CaptureFixture[str]) -> None:
+        events: list[ScopeEvent | MarkEvent] = []
+
+        def raises(_event: ScopeEvent | MarkEvent) -> None:
+            raise RuntimeError("subscriber boom")
+
+        subscribers.register("py_raising_sub", raises)
+        subscribers.register("py_raising_sub_peer", events.append)
+        try:
+            capfd.readouterr()
+            scope.event("py_raising_mark")
+            subscribers.flush()
+        finally:
+            subscribers.deregister("py_raising_sub")
+            subscribers.deregister("py_raising_sub_peer")
+
+        reported = capfd.readouterr().err
+        assert "nemo_relay: Python event subscriber callable failed: RuntimeError: subscriber boom" in reported
+        assert any(isinstance(event, MarkEvent) and event.name == "py_raising_mark" for event in events)
+
     def test_subscriber_receives_event_objects(self) -> None:
         events = []
         subscribers.register("py_evt_sub", events.append)

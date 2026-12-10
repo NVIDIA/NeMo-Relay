@@ -624,8 +624,19 @@ impl Plugin for PyPlugin {
     fn validate(&self, plugin_config: &Map<String, Json>) -> Vec<ConfigDiagnostic> {
         try_attach(|py| {
             let plugin = self.plugin.bind(py);
-            let Ok(method) = plugin.getattr("validate") else {
-                return vec![];
+            let method = match plugin.getattr_opt("validate") {
+                Ok(Some(method)) => method,
+                Ok(None) => return vec![],
+                Err(err) => {
+                    return vec![plugin_callback_diag(
+                        &self.plugin_kind,
+                        "plugin.validate_failed",
+                        format!(
+                            "plugin '{}' validate lookup failed: {err}",
+                            self.plugin_kind
+                        ),
+                    )];
+                }
             };
 
             let plugin_config_py = match plugin_config_to_py(py, &self.plugin_kind, plugin_config) {

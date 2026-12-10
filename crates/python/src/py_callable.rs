@@ -2076,8 +2076,8 @@ pub fn wrap_py_event_subscriber(py_fn: Py<PyAny>) -> EventSubscriberFn {
                     },),
                 ),
             };
-            if let Err(e) = result {
-                eprintln!("Event subscriber error: {e}");
+            if let Err(error) = result {
+                eprintln!("nemo_relay: Python event subscriber callable failed: {error}");
             }
         });
     })

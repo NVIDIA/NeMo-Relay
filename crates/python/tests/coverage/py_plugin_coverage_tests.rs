@@ -58,6 +58,7 @@ impl Drop for ErrorFixturePluginRegistrations {
     fn drop(&mut self) {
         for kind in [
             "demo.raising_validate",
+            "demo.failing_validate_lookup",
             "demo.invalid_diagnostics",
             "demo.failing_register",
             "demo.forced_failures",
@@ -187,6 +188,11 @@ class RaisingValidatePlugin:
     def validate(self, plugin_config):
         raise RuntimeError("validate boom")
 
+class FailingValidateLookupPlugin:
+    @property
+    def validate(self):
+        raise RuntimeError("validate lookup boom")
+
 class InvalidDiagnosticsPlugin:
     def validate(self, plugin_config):
         return [{"level": "warning", "code": 1, "message": "bad"}]
@@ -218,6 +224,10 @@ async def close_activation(activation):
 
         for (kind, class_name) in [
             ("demo.raising_validate", "RaisingValidatePlugin"),
+            (
+                "demo.failing_validate_lookup",
+                "FailingValidateLookupPlugin",
+            ),
             ("demo.invalid_diagnostics", "InvalidDiagnosticsPlugin"),
             ("demo.failing_register", "GoodPlugin"),
             ("demo.forced_failures", "GoodPlugin"),
@@ -252,10 +262,14 @@ async def close_activation(activation):
                 .any(|diagnostic| diagnostic["code"] == "plugin.validate_failed")
         };
 
-        for kind in ["demo.raising_validate", "demo.invalid_diagnostics"] {
+        for kind in [
+            "demo.raising_validate",
+            "demo.failing_validate_lookup",
+            "demo.invalid_diagnostics",
+        ] {
             let config = config_for(kind);
-            let report = validate_py(py, config.bind(py), None).unwrap();
-            assert!(has_validate_failure(&report));
+            let report = validate_py(py, config.bind(py), None).expect(kind);
+            assert!(has_validate_failure(&report), "{kind}");
         }
 
         let forced_config = config_for("demo.forced_failures");
