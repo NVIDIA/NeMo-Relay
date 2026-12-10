@@ -5,19 +5,20 @@
 
 import asyncio
 import contextvars
+from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, TypeVar
 
-import nemo_relay
+from nemo_relay._context import ensure_scope_stack
+from nemo_relay._native import capture_thread_scope_stack, restore_thread_scope_stack
 
-# Since this is created on import, this module is intentionally not imported in __init__.py
-_RUN_SYNC_EXECUTOR = ThreadPoolExecutor()
+_T = TypeVar("_T")
 
 
 # ---------------------------------------------------------------------------
 # Sync-to-async bridge
 # ---------------------------------------------------------------------------
-def run_sync(coro: Any) -> Any:
+def run_sync(coro: Coroutine[Any, Any, _T]) -> _T:
     """Run *coro* synchronously, handling the case where an event loop is
     already running.
 
@@ -31,14 +32,20 @@ def run_sync(coro: Any) -> Any:
         # No loop running -- we can just use asyncio.run.
         return asyncio.run(coro)
 
-    # Loop already running -- offload to a worker thread so we don't block.
+    # Loop already running -- offload to a worker thread.
     # Propagate contextvars and scope stack to the worker thread.
-    ctx = contextvars.copy_context()
+    ensure_scope_stack()
+    context = contextvars.copy_context()
+    binding = capture_thread_scope_stack()
 
-    scope_stack = nemo_relay.get_scope_stack()
+    def _run_with_scope_stack() -> _T:
+        restore_thread_scope_stack(binding)
+        return context.run(lambda: asyncio.run(coro))
 
-    def _run_with_scope_stack() -> Any:
-        nemo_relay.set_thread_scope_stack(scope_stack)
-        return asyncio.run(coro)
-
-    return _RUN_SYNC_EXECUTOR.submit(ctx.run, _run_with_scope_stack).result()
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        try:
+            future = executor.submit(_run_with_scope_stack)
+        except RuntimeError:
+            coro.close()
+            raise
+        return future.result()
