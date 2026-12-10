@@ -147,8 +147,8 @@ fn command_scope_and_gateway_mode_conversions_cover_every_variant() {
 fn gateway_stop_uses_the_daemon_bind_and_parses_force() {
     let default = Cli::try_parse_from(["nemo-relay", "gateway", "stop"]).unwrap();
     assert_eq!(
-        gateway::stop_bind(&default.server),
-        "127.0.0.1:4040".parse().unwrap()
+        gateway::stop_endpoint(&default.server).unwrap(),
+        gateway::StopEndpoint::Default("127.0.0.1:4040".parse().unwrap())
     );
 
     let explicit = Cli::try_parse_from([
@@ -161,8 +161,8 @@ fn gateway_stop_uses_the_daemon_bind_and_parses_force() {
     ])
     .unwrap();
     assert_eq!(
-        gateway::stop_bind(&explicit.server),
-        "127.0.0.1:47632".parse().unwrap()
+        gateway::stop_endpoint(&explicit.server).unwrap(),
+        gateway::StopEndpoint::Explicit("127.0.0.1:47632".parse().unwrap())
     );
 
     let zero = gateway::validate_stop_bind("127.0.0.1:0".parse().unwrap()).unwrap_err();
@@ -252,6 +252,51 @@ fn gateway_stop_refuses_foreign_or_ambiguous_listener_owners() {
         ambiguous.to_string().contains("multiple processes listen"),
         "{ambiguous}"
     );
+}
+
+#[test]
+fn gateway_stop_finds_only_a_relay_process_at_the_persistent_endpoint() {
+    let bind = "127.0.0.1:47632".parse().unwrap();
+
+    let persistent = gateway::select_persistent_gateway(
+        bind,
+        [
+            test_listener("127.0.0.1:4040", 30, "nemo-relay", Protocol::TCP),
+            test_listener("127.0.0.1:47632", 31, "nemo-relay", Protocol::TCP),
+        ],
+    );
+    assert_eq!(persistent, Some(gateway::GatewayProcess { bind, pid: 31 }));
+
+    let foreign = gateway::select_persistent_gateway(
+        bind,
+        [test_listener(
+            "127.0.0.1:47632",
+            32,
+            "postgres",
+            Protocol::TCP,
+        )],
+    );
+    assert_eq!(foreign, None);
+
+    let ambiguous = gateway::select_persistent_gateway(
+        bind,
+        [
+            test_listener("127.0.0.1:47632", 34, "nemo-relay", Protocol::TCP),
+            test_listener("127.0.0.1:47632", 35, "nemo-relay", Protocol::TCP),
+        ],
+    );
+    assert_eq!(ambiguous, None);
+
+    let absent = gateway::select_persistent_gateway(
+        bind,
+        [test_listener(
+            "127.0.0.1:4040",
+            33,
+            "nemo-relay",
+            Protocol::TCP,
+        )],
+    );
+    assert_eq!(absent, None);
 }
 
 #[cfg(unix)]

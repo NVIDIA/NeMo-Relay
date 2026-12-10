@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::fmt;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::ExitCode;
@@ -51,30 +52,105 @@ pub(crate) async fn execute(
 ) -> Result<ExitCode, CliError> {
     match command.command {
         GatewaySubcommand::Start => super::serve_gateway(server, bootstrap_shutdown_token).await,
-        GatewaySubcommand::Stop { force } => stop(stop_bind(server), force),
+        GatewaySubcommand::Stop { force } => {
+            let outcome = stop(stop_endpoint(server)?, force)?;
+            println!("{outcome}");
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const RELAY_PROCESS_NAMES: &[&str] = &["nemo-relay", "nemo-relay-pinned"];
+#[cfg(feature = "__test-cli-port-override")]
+const TEST_DEFAULT_STOP_BIND_ENV: &str = "NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND";
 
-pub(super) fn stop_bind(server: &ServerArgs) -> SocketAddr {
-    server
-        .bind
-        .unwrap_or_else(|| crate::configuration::GatewayConfig::default().bind)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum StopEndpoint {
+    Explicit(SocketAddr),
+    Default(SocketAddr),
 }
 
-fn stop(bind: SocketAddr, force: bool) -> Result<ExitCode, CliError> {
+impl StopEndpoint {
+    fn bind(self) -> SocketAddr {
+        match self {
+            Self::Explicit(bind) | Self::Default(bind) => bind,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct GatewayProcess {
+    pub(super) bind: SocketAddr,
+    pub(super) pid: u32,
+}
+
+#[derive(Debug)]
+enum StopOutcome {
+    Stopped(GatewayProcess),
+    NotListening {
+        bind: SocketAddr,
+        persistent: Option<GatewayProcess>,
+    },
+}
+
+impl fmt::Display for StopOutcome {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Stopped(GatewayProcess { bind, pid }) => {
+                write!(formatter, "Stopped gateway process {pid} at {bind}.")
+            }
+            Self::NotListening {
+                bind,
+                persistent: None,
+            } => write!(
+                formatter,
+                "No gateway is listening at {bind}. No process was stopped."
+            ),
+            Self::NotListening {
+                bind,
+                persistent:
+                    Some(GatewayProcess {
+                        bind: persistent,
+                        pid,
+                    }),
+            } => write!(
+                formatter,
+                "No gateway is listening at {bind}. No process was stopped.\n\
+                 Relay process {pid} is listening at the persistent shared gateway endpoint \
+                 {persistent}. Run `nemo-relay --bind {persistent} gateway stop` to stop it."
+            ),
+        }
+    }
+}
+
+pub(super) fn stop_endpoint(server: &ServerArgs) -> Result<StopEndpoint, CliError> {
+    match server.bind {
+        Some(bind) => Ok(StopEndpoint::Explicit(bind)),
+        None => default_stop_bind().map(StopEndpoint::Default),
+    }
+}
+
+fn default_stop_bind() -> Result<SocketAddr, CliError> {
+    #[cfg(feature = "__test-cli-port-override")]
+    if let Some(bind) = crate::mcp::test_bind_override(TEST_DEFAULT_STOP_BIND_ENV)? {
+        return Ok(bind);
+    }
+    Ok(crate::configuration::GatewayConfig::default().bind)
+}
+
+fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
+    let bind = endpoint.bind();
     validate_stop_bind(bind)?;
     let Some(target) = resolve_relay_listener(bind)? else {
-        return Ok(ExitCode::SUCCESS);
+        return not_listening(endpoint);
     };
 
     // Resolve again immediately before signaling. This avoids acting on a PID that stopped owning
     // the endpoint between discovery and action.
     let Some(current) = resolve_relay_listener(bind)? else {
-        return Ok(ExitCode::SUCCESS);
+        return not_listening(endpoint);
     };
     if current.pid != target.pid {
         return Err(CliError::Launch(format!(
@@ -91,7 +167,37 @@ fn stop(bind: SocketAddr, force: bool) -> Result<ExitCode, CliError> {
     })?;
 
     wait_for_listener_exit(bind, target.pid)?;
-    Ok(ExitCode::SUCCESS)
+    Ok(StopOutcome::Stopped(GatewayProcess {
+        bind,
+        pid: target.pid,
+    }))
+}
+
+fn not_listening(endpoint: StopEndpoint) -> Result<StopOutcome, CliError> {
+    let persistent = match endpoint {
+        StopEndpoint::Explicit(_) => None,
+        StopEndpoint::Default(_) => {
+            let bind = crate::mcp::persistent_gateway_bind()?;
+            select_persistent_gateway(bind, all_listeners(bind)?)
+        }
+    };
+    Ok(StopOutcome::NotListening {
+        bind: endpoint.bind(),
+        persistent,
+    })
+}
+
+pub(super) fn select_persistent_gateway(
+    bind: SocketAddr,
+    listeners: impl IntoIterator<Item = Listener>,
+) -> Option<GatewayProcess> {
+    match listener_owner(bind, listeners) {
+        ListenerOwner::Relay(process) => Some(GatewayProcess {
+            bind,
+            pid: process.pid,
+        }),
+        ListenerOwner::Absent | ListenerOwner::Foreign(_) | ListenerOwner::Ambiguous { .. } => None,
+    }
 }
 
 pub(super) fn validate_stop_bind(bind: SocketAddr) -> Result<(), CliError> {
@@ -109,37 +215,63 @@ pub(super) fn validate_stop_bind(bind: SocketAddr) -> Result<(), CliError> {
 }
 
 fn resolve_relay_listener(bind: SocketAddr) -> Result<Option<Process>, CliError> {
-    let listeners = listeners::get_all().map_err(|error| {
+    select_relay_listener(bind, all_listeners(bind)?)
+}
+
+fn all_listeners(bind: SocketAddr) -> Result<impl IntoIterator<Item = Listener>, CliError> {
+    listeners::get_all().map_err(|error| {
         CliError::Launch(format!(
             "failed to resolve the gateway process listening at {bind}: {error}"
         ))
-    })?;
-    select_relay_listener(bind, listeners)
+    })
 }
 
 pub(super) fn select_relay_listener(
     bind: SocketAddr,
     listeners: impl IntoIterator<Item = Listener>,
 ) -> Result<Option<Process>, CliError> {
+    match listener_owner(bind, listeners) {
+        ListenerOwner::Absent => Ok(None),
+        ListenerOwner::Relay(process) => Ok(Some(process)),
+        ListenerOwner::Foreign(process) => Err(CliError::Launch(format!(
+            "refusing to stop non-Relay process '{}' at {bind}",
+            process.name
+        ))),
+        ListenerOwner::Ambiguous { first, other } => Err(CliError::Launch(format!(
+            "multiple processes listen at gateway address {bind}: PIDs {first} and {other}"
+        ))),
+    }
+}
+
+#[derive(Debug)]
+enum ListenerOwner {
+    Absent,
+    Relay(Process),
+    Foreign(Process),
+    Ambiguous { first: u32, other: u32 },
+}
+
+fn listener_owner(
+    bind: SocketAddr,
+    listeners: impl IntoIterator<Item = Listener>,
+) -> ListenerOwner {
     let mut matches = listeners
         .into_iter()
         .filter(|listener| listener.socket == bind && listener.protocol == Protocol::TCP);
     let Some(first) = matches.next() else {
-        return Ok(None);
+        return ListenerOwner::Absent;
     };
     if let Some(other) = matches.find(|listener| listener.process.pid != first.process.pid) {
-        return Err(CliError::Launch(format!(
-            "multiple processes listen at gateway address {bind}: PIDs {} and {}",
-            first.process.pid, other.process.pid
-        )));
+        return ListenerOwner::Ambiguous {
+            first: first.process.pid,
+            other: other.process.pid,
+        };
     }
-    if !is_relay_process(&first.process) {
-        return Err(CliError::Launch(format!(
-            "refusing to stop non-Relay process '{}' at {bind}",
-            first.process.name
-        )));
+    if is_relay_process(&first.process) {
+        ListenerOwner::Relay(first.process)
+    } else {
+        ListenerOwner::Foreign(first.process)
     }
-    Ok(Some(first.process))
 }
 
 fn is_relay_process(process: &Process) -> bool {

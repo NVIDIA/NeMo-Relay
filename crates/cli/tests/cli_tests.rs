@@ -625,7 +625,7 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
         let address = probe.local_addr().unwrap();
         drop(probe);
 
-        let gateway = ChildGuard::new(
+        let mut gateway = ChildGuard::new(
             Command::new(gateway_bin())
                 .args(["--bind", &address.to_string(), "gateway", "start"])
                 .env("HOME", temp.path())
@@ -654,10 +654,112 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim_end(),
+            format!(
+                "Stopped gateway process {} at {address}.",
+                gateway.child_mut().id()
+            ),
+            "force={force}"
+        );
 
         let _ = gateway.wait();
         assert!(TcpStream::connect(address).is_err());
     }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
+    let temp = tempfile::tempdir().unwrap();
+    let (default_address, persistent_address) = {
+        let default = TcpListener::bind("127.0.0.1:0").unwrap();
+        let persistent = TcpListener::bind("127.0.0.1:0").unwrap();
+        (
+            default.local_addr().unwrap(),
+            persistent.local_addr().unwrap(),
+        )
+    };
+    let relay = |arguments: &[&str]| {
+        let mut command = Command::new(gateway_bin());
+        command
+            .args(arguments)
+            .env_remove("NEMO_RELAY_GATEWAY_BIND")
+            .env(
+                "NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND",
+                default_address.to_string(),
+            )
+            .env(
+                "NEMO_RELAY_TEST_GATEWAY_BIND",
+                persistent_address.to_string(),
+            )
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("TMPDIR", temp.path())
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+        command
+    };
+    let start = |address: SocketAddr| {
+        let gateway = ChildGuard::new(
+            relay(&["--bind", &address.to_string(), "gateway", "start"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        wait_for_port_open(address);
+        gateway
+    };
+    let stop = |arguments: &[&str]| {
+        let output = relay(arguments).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned()
+    };
+
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!("No gateway is listening at {default_address}. No process was stopped.")
+    );
+
+    let mut persistent = start(persistent_address);
+    let persistent_pid = persistent.child_mut().id();
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!(
+            "No gateway is listening at {default_address}. No process was stopped.\n\
+             Relay process {persistent_pid} is listening at the persistent shared gateway \
+             endpoint {persistent_address}. Run `nemo-relay --bind {persistent_address} gateway \
+             stop` to stop it."
+        )
+    );
+    assert!(TcpStream::connect(persistent_address).is_ok());
+
+    let mut default = start(default_address);
+    let default_pid = default.child_mut().id();
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!("Stopped gateway process {default_pid} at {default_address}.")
+    );
+    let _ = default.wait();
+    assert!(TcpStream::connect(default_address).is_err());
+    assert!(TcpStream::connect(persistent_address).is_ok());
+
+    assert_eq!(
+        stop(&["--bind", &default_address.to_string(), "gateway", "stop"]),
+        format!("No gateway is listening at {default_address}. No process was stopped.")
+    );
+    assert_eq!(
+        stop(&["--bind", &persistent_address.to_string(), "gateway", "stop"]),
+        format!("Stopped gateway process {persistent_pid} at {persistent_address}.")
+    );
+    let _ = persistent.wait();
+    assert!(TcpStream::connect(persistent_address).is_err());
 }
 
 #[test]
