@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::collections::HashSet;
+use std::error::Error;
 use std::fmt;
 use std::io::Write;
 use std::net::SocketAddr;
@@ -155,17 +157,20 @@ fn default_stop_bind() -> Result<SocketAddr, CliError> {
     Ok(crate::configuration::GatewayConfig::default().bind)
 }
 
-fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
-    let bind = endpoint.bind();
-    validate_stop_bind(bind)?;
-    let Some(target) = resolve_relay_listener(bind)? else {
-        return not_listening(endpoint);
+type LookupResult = Result<HashSet<Listener>, Box<dyn Error>>;
+
+pub(super) fn confirm_relay_listener(
+    bind: SocketAddr,
+    mut lookup: impl FnMut() -> LookupResult,
+) -> Result<Option<Process>, CliError> {
+    let Some(target) = resolve_relay_listener(bind, &mut lookup)? else {
+        return Ok(None);
     };
 
     // Resolve again immediately before signaling. This avoids acting on a PID that stopped owning
     // the endpoint between discovery and action.
-    let Some(current) = resolve_relay_listener(bind)? else {
-        return not_listening(endpoint);
+    let Some(current) = resolve_relay_listener(bind, &mut lookup)? else {
+        return Ok(None);
     };
     if current.pid != target.pid {
         return Err(CliError::Launch(format!(
@@ -173,6 +178,15 @@ fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
             target.pid, current.pid
         )));
     }
+    Ok(Some(target))
+}
+
+fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
+    let bind = endpoint.bind();
+    validate_stop_bind(bind)?;
+    let Some(target) = confirm_relay_listener(bind, listeners::get_all)? else {
+        return not_listening(endpoint);
+    };
 
     signal_process(target.pid, force).map_err(|error| {
         CliError::Launch(format!(
@@ -193,7 +207,7 @@ fn not_listening(endpoint: StopEndpoint) -> Result<StopOutcome, CliError> {
         StopEndpoint::Explicit(_) => None,
         StopEndpoint::Default(_) => {
             let bind = crate::mcp::persistent_gateway_bind()?;
-            select_persistent_gateway(bind, all_listeners(bind)?)
+            select_persistent_gateway(bind, all_listeners(bind, listeners::get_all)?)
         }
     };
     Ok(StopOutcome::NotListening {
@@ -229,12 +243,18 @@ pub(super) fn validate_stop_bind(bind: SocketAddr) -> Result<(), CliError> {
     Ok(())
 }
 
-fn resolve_relay_listener(bind: SocketAddr) -> Result<Option<Process>, CliError> {
-    select_relay_listener(bind, all_listeners(bind)?)
+fn resolve_relay_listener(
+    bind: SocketAddr,
+    lookup: impl FnOnce() -> LookupResult,
+) -> Result<Option<Process>, CliError> {
+    select_relay_listener(bind, all_listeners(bind, lookup)?)
 }
 
-fn all_listeners(bind: SocketAddr) -> Result<impl IntoIterator<Item = Listener>, CliError> {
-    listeners::get_all().map_err(|error| {
+fn all_listeners(
+    bind: SocketAddr,
+    lookup: impl FnOnce() -> LookupResult,
+) -> Result<HashSet<Listener>, CliError> {
+    lookup().map_err(|error| {
         CliError::Launch(format!(
             "failed to resolve the gateway process listening at {bind}: {error}"
         ))
@@ -307,7 +327,7 @@ fn is_relay_process_name(path: &Path) -> bool {
 fn wait_for_listener_exit(bind: SocketAddr, pid: u32) -> Result<(), CliError> {
     let deadline = Instant::now() + STOP_TIMEOUT;
     loop {
-        match resolve_relay_listener(bind)? {
+        match resolve_relay_listener(bind, listeners::get_all)? {
             None => return Ok(()),
             Some(process) if process.pid != pid => {
                 return Err(CliError::Launch(format!(
