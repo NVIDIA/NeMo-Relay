@@ -3310,7 +3310,7 @@ pub fn shutdown_indexed_opentelemetry_providers(
     errors
 }
 
-/// Runs remote ATIF uploads off the subscriber dispatcher thread, in submission order.
+/// Runs remote ATIF uploads in submission order on a separate worker.
 #[derive(Default)]
 struct AtifDeliveryQueue {
     sender: Mutex<Option<std::sync::mpsc::Sender<AtifDeliveryJob>>>,
@@ -4111,10 +4111,9 @@ pub fn atif_scope_subscriber(
 
 /// Writes local copies inline and hands remote uploads to the delivery queue.
 ///
-/// Subscriber callbacks run on the process-wide dispatcher thread, so waiting on a
-/// receiver here would stall every session behind it. The retained publication
-/// keeps `flush_subscribers` waiting for the upload; a hook's delivery receipt
-/// does not.
+/// Remote uploads run separately so this callback can keep processing events.
+/// The retained publication makes `flush_subscribers` wait for the upload.
+/// A hook's delivery receipt can complete while the upload runs.
 fn finish_atif_write(
     manager: &Arc<Mutex<AtifDispatcher>>,
     storage: &AtifStorageList,

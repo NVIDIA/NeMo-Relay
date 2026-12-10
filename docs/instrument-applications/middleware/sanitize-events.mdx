@@ -76,17 +76,16 @@ enqueue additional callback work; Relay queues it for later publication.
 
 ## Async Delivery and Ordering
 
-Event sanitizer callbacks may be asynchronous: use an `async def` callback in
-Python, return a Promise in Node.js, or return a future in Rust. Scope and mark
-emission remains synchronous. Relay snapshots the event, sanitizers, and
-subscribers and queues them on one serial publication dispatcher; that
-dispatcher awaits sanitizers before delivering the event to subscribers and
-exporters.
+Event sanitizer callbacks can run asynchronously. Use an `async def` callback
+in Python, return a `Promise` in Node.js, or return a future in Rust. Scope and
+mark calls still run synchronously. Relay captures the event and its
+sanitizers and subscribers when it queues the event. The dispatcher waits for
+the sanitizers to finish before handing the event to subscribers and exporters.
 
-This preserves FIFO start/end/mark delivery without making `push_scope`,
-`pop_scope`, or `event` awaitable. A scope-local sanitizer removed after an
-event is emitted still applies to its queued snapshot. An asynchronous
-sanitizer rejection fails closed and clears the governed observability fields.
+Each native subscriber receives start, end, and mark events in dispatch order.
+If you remove a scope-local sanitizer after emitting an event, that sanitizer
+still runs for that event. If a sanitizer fails, Relay clears the fields
+that sanitizer controls.
 
 When Python code emits events from an `asyncio` task, await
 `nemo_relay.subscribers.flush_async()` to drain queued publication without

@@ -92,3 +92,108 @@ fn register_deregister_flush_and_shutdown_work_with_runtime_events() {
     assert_eq!(lines[1]["name"], "atof_mark");
     assert_eq!(lines[2]["scope_category"], "end");
 }
+
+#[test]
+fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
+    use nemo_relay_runtime::api::subscriber::{deregister_subscriber, register_subscriber};
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::{Duration, Instant};
+
+    let _guard = crate::observability_test_support::test_mutex()
+        .lock()
+        .unwrap();
+    reset_global();
+
+    let dir = tempfile::tempdir().unwrap();
+    let exporter = crate::exporter::atof(
+        AtofExporterConfig::new()
+            .with_output_directory(dir.path().canonicalize().unwrap())
+            .with_filename("events.jsonl"),
+    )
+    .unwrap();
+    exporter.register("load-atof").unwrap();
+    let path = exporter.path().unwrap();
+
+    let (slow_started_tx, slow_started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let release_rx = Mutex::new(release_rx);
+    let slow_events = Arc::new(Mutex::new(Vec::new()));
+    let slow = slow_events.clone();
+    register_subscriber(
+        "load-slow",
+        Arc::new(move |event| {
+            if event.name() == "load-0" {
+                let _ = slow_started_tx.send(());
+                // A closed sender also releases the callback if the test fails.
+                let _ = release_rx
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(10));
+            }
+            slow.lock().unwrap().push(event.name().to_owned());
+        }),
+    )
+    .unwrap();
+    let (fast_tx, fast_rx) = mpsc::channel();
+    register_subscriber(
+        "load-fast",
+        Arc::new(move |event| {
+            let _ = fast_tx.send(event.name().to_owned());
+        }),
+    )
+    .unwrap();
+
+    let expected: Vec<_> = (0..1024).map(|index| format!("load-{index}")).collect();
+    for name in &expected {
+        nemo_relay_runtime::api::scope::event(EmitMarkEventParams::builder().name(name).build())
+            .unwrap();
+    }
+
+    // The burst exceeds the slow subscriber's queue. The fast callback and
+    // exporter should both see a prefix while the first slow callback is blocked.
+    slow_started_rx
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap();
+    let first_fast: Vec<_> = (0..16)
+        .map(|_| fast_rx.recv_timeout(Duration::from_secs(2)).unwrap())
+        .collect();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let prefix = loop {
+        let contents = fs::read_to_string(path).unwrap();
+        let prefix: Vec<String> = contents
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'))
+            .take(16)
+            .map(|line| {
+                serde_json::from_str::<serde_json::Value>(line).unwrap()["name"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        if prefix.len() == 16 || Instant::now() >= deadline {
+            break prefix;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert!(slow_events.lock().unwrap().is_empty());
+    release_tx.send(()).unwrap();
+
+    assert!(deregister_subscriber("load-slow").unwrap());
+    assert!(deregister_subscriber("load-fast").unwrap());
+    assert!(exporter.deregister("load-atof").unwrap());
+    exporter.force_flush().unwrap();
+    exporter.shutdown().unwrap();
+
+    assert_eq!(first_fast, expected[..16]);
+    assert_eq!(prefix, expected[..16]);
+    assert_eq!(*slow_events.lock().unwrap(), expected);
+    assert!(fast_rx.try_iter().eq(expected[16..].iter().cloned()));
+    let lines = read_jsonl(path);
+    assert!(
+        lines
+            .iter()
+            .map(|line| line["name"].as_str().unwrap())
+            .eq(expected.iter().map(String::as_str))
+    );
+}

@@ -310,6 +310,53 @@ fn pending_publication_flush_excludes_its_own_lineage() {
 }
 
 #[test]
+fn queued_flush_waits_for_callbacks_from_pending_publications() {
+    use std::time::Duration;
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let pending = register_pending_publication().unwrap();
+    let (subscriber, started, release) = gated_subscriber();
+    let (finish_tx, finish_rx) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        futures::executor::block_on(with_pending_publication(Some(pending), async move {
+            assert!(enqueue_dispatch_message(mark_delivery(
+                "terminal-event",
+                subscriber
+            )));
+            let _ = finish_rx.recv();
+        }));
+    });
+
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    let sender = dispatcher_sender().unwrap();
+    let (full_tx, full_rx) = mpsc::channel();
+    let (queued_tx, queued_rx) = mpsc::channel();
+    for (done, include_pending) in [(full_tx, true), (queued_tx, false)] {
+        sender
+            .send(DispatcherMessage::Flush {
+                done,
+                include_pending,
+            })
+            .unwrap();
+    }
+
+    assert!(matches!(
+        queued_rx.recv_timeout(Duration::from_millis(50)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    release.send(()).unwrap();
+    queued_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(matches!(full_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+    finish_tx.send(()).unwrap();
+    worker.join().unwrap();
+    full_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+}
+
+#[test]
 fn flush_does_not_wait_for_later_delivery() {
     let _lock = crate::shared_runtime::runtime_owner_test_mutex()
         .lock()
@@ -496,19 +543,17 @@ fn pending_flushes_do_not_acknowledge_out_of_order() {
     let second_permit = PublicationPermit::new(Arc::clone(&second_lineage));
     let (first_tx, first_rx) = mpsc::channel();
     let (second_tx, second_rx) = mpsc::channel();
-    let mut state = DispatcherLoopState {
-        active_lineages: Vec::new(),
-        pending_flushes: vec![
-            PendingFlush {
-                done: first_tx,
-                lineages: vec![first_lineage],
-            },
-            PendingFlush {
-                done: second_tx,
-                lineages: vec![second_lineage],
-            },
-        ],
-    };
+    let mut state = DispatcherLoopState::default();
+    state.pending_flushes.lock().unwrap().full = vec![
+        PendingFlush {
+            done: first_tx,
+            lineages: vec![first_lineage],
+        },
+        PendingFlush {
+            done: second_tx,
+            lineages: vec![second_lineage],
+        },
+    ];
 
     drop(second_permit);
     state.complete_ready_flushes();
@@ -748,6 +793,7 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
             }));
         })
     };
+    let (later_done_tx, later_done_rx) = mpsc::channel();
     let later_subscriber: EventSubscriberFn = {
         let delivered = Arc::clone(&delivered);
         Arc::new(move |event| {
@@ -755,6 +801,7 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .push(event.name().to_string());
+            later_done_tx.send(()).unwrap();
         })
     };
 
@@ -787,6 +834,9 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
             completion: None,
         })
         .unwrap();
+    later_done_rx
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .expect("unrelated delivery should finish while the outer subscriber is blocked");
     release_outer_tx
         .send(())
         .expect("outer subscriber release receiver was dropped");
