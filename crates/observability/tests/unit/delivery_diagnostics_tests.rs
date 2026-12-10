@@ -159,9 +159,7 @@ impl SpanExporter for RejectingOtelExporter {
 
 impl LogExporter for RejectingOtelExporter {
     async fn export(&self, _: LogBatch<'_>) -> OTelSdkResult {
-        Err(OTelSdkError::InternalFailure(
-            "private collector error".into(),
-        ))
+        Err(OTelSdkError::AlreadyShutdown)
     }
 }
 
@@ -239,7 +237,7 @@ fn canonical_otel_counts_one_failure_at_each_signal_export_boundary() {
     assert_eq!(page.events.len(), 3);
     for (key, expected_class) in [
         (KEY, "timeout"),
-        ("observability.otel.logs.delivery", "execution_failed"),
+        ("observability.otel.logs.delivery", "invalid_state"),
         ("observability.otel.metrics.delivery", "execution_failed"),
     ] {
         let event = page
@@ -254,4 +252,18 @@ fn canonical_otel_counts_one_failure_at_each_signal_export_boundary() {
     let json = serde_json::to_string(&page).unwrap();
     assert!(!json.contains("private-file-path-or-url"));
     assert!(!json.contains("private collector error"));
+}
+
+#[test]
+fn exporter_io_classes_preserve_actionable_native_error_kinds() {
+    use std::io::{Error, ErrorKind};
+
+    for (native, expected) in [
+        (ErrorKind::PermissionDenied, FailureClass::PermissionDenied),
+        (ErrorKind::TimedOut, FailureClass::Timeout),
+        (ErrorKind::StorageFull, FailureClass::ResourceExhausted),
+        (ErrorKind::BrokenPipe, FailureClass::Io),
+    ] {
+        assert_eq!(io_class(&Error::from(native)), expected);
+    }
 }

@@ -1915,3 +1915,166 @@ fn test_signal_endpoint() -> OpenTelemetrySignalEndpointConfig {
         timeout_millis: default_timeout_millis(),
     }
 }
+
+#[test]
+fn atif_unavailable_storage_workers_preserve_typed_cause_for_delivery() {
+    let service = crate::delivery_diagnostics::test_context();
+    let mut dispatcher = AtifDispatcher::new(
+        AtifSectionConfig::default(),
+        crate::test_support::detached_host(),
+    );
+    dispatcher.delivery = DeliveryDiagnostics::with_context(
+        Some(&service),
+        "observability.atif.delivery",
+        &[Operation::Upload],
+    );
+
+    let (mut results, mut workers) = (Vec::new(), Vec::new());
+    for index in 0..2 {
+        let (sender, receiver) = std::sync::mpsc::channel::<AtifUploadRequest>();
+        if index == 0 {
+            drop(receiver);
+        } else {
+            workers.push(std::thread::spawn(move || drop(receiver.recv().unwrap())));
+        }
+        let storage = AtifRemoteStorage {
+            sender,
+            key_prefix: "private-key/".into(),
+            index,
+            resource_kind: "http",
+            access_state: AtomicU8::new(0),
+        };
+        let result = storage.put("private-file.json", "private-session", b"private-payload");
+        assert_eq!(
+            result.as_ref().unwrap_err().to_string(),
+            if index == 0 {
+                "ATIF storage thread is not running"
+            } else {
+                "ATIF storage thread dropped the upload reply"
+            }
+        );
+        results.push((SinkLabel::Remote(index), result));
+    }
+    for worker in workers {
+        worker.join().unwrap();
+    }
+    dispatcher.complete_scope_write(Uuid::now_v7(), results);
+    let page = service
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(page.events.len(), 2);
+    assert!(
+        page.events
+            .iter()
+            .all(|event| event.code() == "exporter_delivery.upload_failed"
+                && event.classification.failure_class() == Some("unavailable")
+                && event.count.get() == 1)
+    );
+    assert!(!serde_json::to_string(&page).unwrap().contains("private-"));
+}
+
+#[test]
+fn atif_s3_rejections_keep_service_classification_without_object_identity() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint_url = format!("http://{}", listener.local_addr().unwrap());
+    let responses = [
+        ("403 Forbidden", "permission_denied"),
+        ("401 Unauthorized", "authentication"),
+        ("404 Not Found", "execution_failed"),
+    ];
+    let server = std::thread::spawn(move || {
+        for (response, _) in responses {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut request_line = String::new();
+            reader.read_line(&mut request_line).unwrap();
+            assert!(request_line.starts_with("PUT /private-bucket/private-key/"));
+            loop {
+                let mut line = String::new();
+                assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            write!(
+                stream,
+                "HTTP/1.1 {response}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+            .unwrap();
+        }
+    });
+
+    const SECRET_ENV: &str = "NEMO_RELAY_TEST_ATIF_PRIVATE_S3_SECRET";
+    // SAFETY: This variable is specific to this fixture and its storage worker.
+    unsafe { std::env::set_var(SECRET_ENV, "synthetic-credential") };
+    let storage = AtifRemoteStorage::build_s3(
+        0,
+        &S3StorageConfig {
+            bucket: "private-bucket".into(),
+            key_prefix: Some("private-key".into()),
+            access_key_id: Some("synthetic-access-key".into()),
+            secret_access_key_var: Some(SECRET_ENV.into()),
+            session_token_var: None,
+            region: Some("us-east-1".into()),
+            endpoint_url: Some(endpoint_url),
+            allow_http: Some(true),
+        },
+    )
+    .unwrap();
+    // SAFETY: The storage worker has already resolved its credentials.
+    unsafe { std::env::remove_var(SECRET_ENV) };
+
+    let service = crate::delivery_diagnostics::test_context();
+    let mut dispatcher = AtifDispatcher::new(
+        AtifSectionConfig::default(),
+        crate::test_support::detached_host(),
+    );
+    dispatcher.delivery = DeliveryDiagnostics::with_context(
+        Some(&service),
+        "observability.atif.delivery",
+        &[Operation::Upload],
+    );
+    for _ in responses {
+        dispatcher.complete_scope_write(
+            Uuid::now_v7(),
+            vec![(
+                SinkLabel::Remote(0),
+                storage.put("private-output", "private-session", b"private-data"),
+            )],
+        );
+    }
+    server.join().unwrap();
+    let snapshot = service
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), responses.len());
+    for (_, class) in responses {
+        assert_eq!(
+            snapshot
+                .events
+                .iter()
+                .filter(|event| {
+                    event.code() == "exporter_delivery.upload_failed"
+                        && event.classification.failure_class() == Some(class)
+                        && event.count.get() == 1
+                })
+                .count(),
+            1
+        );
+    }
+    assert!(
+        !serde_json::to_string(&snapshot)
+            .unwrap()
+            .contains("private-")
+    );
+}
