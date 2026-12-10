@@ -2337,11 +2337,6 @@ pub(crate) struct PyLlmCodecWrapper {
     pub py_codec: Py<PyAny>,
 }
 
-// SAFETY: The Py<PyAny> handle is GIL-independent (ref-counted via Python's
-// allocator). All access goes through `Python::attach` which acquires the GIL.
-unsafe impl Send for PyLlmCodecWrapper {}
-unsafe impl Sync for PyLlmCodecWrapper {}
-
 impl LlmRequestRedaction for PyLlmCodecWrapper {
     fn covers_normalized_input(&self, _original: &LlmRequest) -> bool {
         // The wrapper exposes this capability only for codecs that opt in.
@@ -2431,11 +2426,6 @@ impl LlmCodec for PyLlmCodecWrapper {
 pub(crate) struct PyLlmResponseCodecWrapper {
     pub py_codec: Py<PyAny>,
 }
-
-// SAFETY: The Py<PyAny> handle is GIL-independent (ref-counted via Python's
-// allocator). All access goes through `Python::attach` which acquires the GIL.
-unsafe impl Send for PyLlmResponseCodecWrapper {}
-unsafe impl Sync for PyLlmResponseCodecWrapper {}
 
 impl LlmResponseCodec for PyLlmResponseCodecWrapper {
     fn decode_response(&self, response: &Json) -> FlowResult<AnnotatedLLMResponse> {
