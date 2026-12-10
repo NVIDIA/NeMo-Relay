@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+import os
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Generator
 from concurrent.futures import Future
+from contextlib import suppress
 from contextvars import Context, ContextVar
-from threading import Thread
-from typing import Any, TypeVar
+from threading import Lock, Thread
+from typing import Any, Final, TypeVar
 
 _T = TypeVar("_T")
 
@@ -44,27 +46,98 @@ async def _await_result(result: Awaitable[Any], state: _CallbackState, owner: bo
         _ACTIVE.reset(token)
 
 
-async def await_result(result: Awaitable[_T]) -> _T:
-    """Await an arbitrary awaitable without changing sanitizer context."""
-    return await result
+class _CallbackOwner:
+    __slots__ = ("active", "loop", "tasks")
+
+    def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
+        self.active = True
+        self.loop = loop
+        self.tasks: set[asyncio.Task[object]] = set()
+
+
+_OWNER: Final[ContextVar[_CallbackOwner | None]] = ContextVar("nemo_relay_detached_callback", default=None)
+
+
+def loop_serves(loop: asyncio.AbstractEventLoop, context: Context) -> bool:
+    owner = context.get(_OWNER)
+    return owner is None or owner.active or owner.loop is not loop
+
+
+def _owned_task(
+    loop: asyncio.AbstractEventLoop,
+    coro: Generator[Any, None, _T] | Coroutine[Any, Any, _T],
+    **kwargs: Any,
+) -> asyncio.Task[_T]:
+    task = asyncio.Task(coro, loop=loop, **kwargs)
+    owner = _OWNER.get()
+    if owner is not None and owner.active and owner.loop is loop:
+        owner.tasks.add(task)
+        task.add_done_callback(owner.tasks.discard)
+    return task
+
+
+async def _own(awaitable: Awaitable[_T]) -> _T:
+    owner = _CallbackOwner(asyncio.get_running_loop())
+    _OWNER.set(owner)
+    try:
+        return await awaitable
+    finally:
+        try:
+            while owner.tasks:
+                for task in owner.tasks:
+                    task.cancel()
+                await asyncio.wait(owner.tasks)
+        finally:
+            owner.active = False
+
+
+class _CallbackLoop:
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._pending: set[object] = set()
+
+    def submit(self, awaitable: Awaitable[_T], context: Context | None) -> Future[_T]:
+        with self._lock:
+            loop = self._loop
+            if loop is None:
+                loop = Context().run(asyncio.new_event_loop)
+                loop.set_task_factory(_owned_task)
+                try:
+                    Context().run(
+                        Thread(target=self._serve, args=(loop,), name="nemo-relay-callback", daemon=True).start
+                    )
+                except RuntimeError:
+                    loop.close()
+                    raise
+                self._loop = loop
+        scheduling = Context() if context is None else context.copy()
+        scheduling.run(_OWNER.set, None)
+        future = scheduling.run(lambda: asyncio.run_coroutine_threadsafe(_own(awaitable), loop))
+        self._pending.add(future)
+        future.add_done_callback(self._pending.discard)
+        return future
+
+    def _serve(self, loop: asyncio.AbstractEventLoop) -> None:
+        while True:
+            with suppress(KeyboardInterrupt, SystemExit):
+                loop.run_forever()
+
+
+_callback_loop = _CallbackLoop()
+
+
+def _after_fork_child() -> None:
+    global _callback_loop
+    _callback_loop = _CallbackLoop()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_after_fork_child)
 
 
 def run_detached(awaitable: Awaitable[_T], context: Context | None) -> Future[_T]:
-    future: Future[_T] = Future()
-
-    def complete() -> _T:
-        return asyncio.run(await_result(awaitable))
-
-    def run() -> None:
-        try:
-            result = complete() if context is None else context.run(complete)
-        except BaseException as error:
-            future.set_exception(error)
-        else:
-            future.set_result(result)
-
-    Thread(target=run, name="nemo-relay-callback", daemon=True).start()
-    return future
+    return _callback_loop.submit(awaitable, context)
 
 
 async def drive_stream_future(driver: Any) -> Any:

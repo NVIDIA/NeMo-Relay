@@ -439,7 +439,14 @@ fn running_task_locals(locals: TaskLocals) -> Option<TaskLocals> {
             .call_method0("is_closed")
             .and_then(|value| value.extract::<bool>())
             .unwrap_or(true);
-        running && !closed
+        running
+            && !closed
+            && py
+                .import("nemo_relay._event_sanitizer_context")
+                .and_then(|module| module.getattr("loop_serves"))
+                .and_then(|loop_serves| loop_serves.call1((event_loop, locals.context(py))))
+                .and_then(|serves| serves.extract::<bool>())
+                .unwrap_or(false)
     });
     (live == Some(true)).then_some(locals)
 }
