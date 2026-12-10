@@ -6691,7 +6691,7 @@ async fn codex_stop_snapshots_atif_without_session_end() {
     );
     assert_eq!(
         steps[1]["observation"]["results"][0]["content"],
-        json!(null)
+        json!(r#"{"content":"hello"}"#)
     );
     assert_eq!(
         steps[1]["observation"]["results"][0]["extra"]["tool_result"],
