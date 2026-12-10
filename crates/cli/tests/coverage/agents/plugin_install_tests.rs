@@ -7429,3 +7429,38 @@ fn uninstall_reports_a_failed_removal_when_host_registration_cannot_be_verified(
     assert!(!state.host_marketplace_removed);
     assert!(layout.marketplace_root.exists());
 }
+
+#[test]
+fn uninstall_retry_succeeds_after_gateway_refresh_fails() {
+    let dir = tempdir().unwrap();
+    let runner = MockRunner::default()
+        .with_executable("nemo-relay", "/bin/nemo-relay")
+        .with_executable("claude", "/bin/claude");
+    let failing_setup = MockSetupRunner {
+        failing_call: Some("refresh gateway".into()),
+        ..MockSetupRunner::default()
+    };
+    write_installed_state(CodingAgent::ClaudeCode, dir.path());
+    let layout = PluginLayout::new(CodingAgent::ClaudeCode, dir.path());
+
+    let error = uninstall_host(
+        CodingAgent::ClaudeCode,
+        &options(dir.path()),
+        &runner,
+        &failing_setup,
+    )
+    .unwrap_err();
+    assert!(error.contains("refresh gateway failed"), "{error}");
+
+    uninstall_host(
+        CodingAgent::ClaudeCode,
+        &options(dir.path()),
+        &runner,
+        &MockSetupRunner::default(),
+    )
+    .unwrap();
+
+    assert!(!layout.marketplace_root.exists());
+    assert!(!layout.state_path.exists());
+    assert!(!layout.generation_lock.exists());
+}
