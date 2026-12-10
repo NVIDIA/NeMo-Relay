@@ -18,8 +18,8 @@ use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
 use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyUnicodeEncodeError, PyValueError};
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{
-    PyBool, PyByteArray, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyMapping, PySequence,
-    PySet, PyString, PyTuple, PyType,
+    PyBool, PyByteArray, PyBytes, PyDateTime, PyDict, PyFloat, PyFrozenSet, PyInt, PyMapping,
+    PySequence, PySet, PyString, PyTuple, PyType,
 };
 use pyo3::{intern, prelude::*};
 use serde::de::DeserializeOwned;
@@ -490,19 +490,22 @@ pub fn opt_py_to_timestamp(value: Option<&Bound<'_, PyAny>>) -> PyResult<Option<
     };
 
     let py = timestamp.py();
-    let datetime_type = py.import("datetime")?.getattr("datetime")?;
-    if !timestamp.is_instance(&datetime_type)? {
+    if !timestamp.is_instance(&py.get_type::<PyDateTime>())? {
         return Err(pyo3::exceptions::PyTypeError::new_err(
             "timestamp must be a datetime.datetime object",
         ));
     }
-    if timestamp.getattr("tzinfo")?.is_none() || timestamp.call_method0("utcoffset")?.is_none() {
+    if timestamp.getattr(intern!(py, "tzinfo"))?.is_none()
+        || timestamp.call_method0(intern!(py, "utcoffset"))?.is_none()
+    {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "timestamp datetime must be timezone-aware",
         ));
     }
 
-    let iso_timestamp: String = timestamp.call_method0("isoformat")?.extract()?;
+    let iso_timestamp: String = timestamp
+        .call_method0(intern!(py, "isoformat"))?
+        .extract()?;
     DateTime::parse_from_rfc3339(&iso_timestamp)
         .map(|timestamp| Some(timestamp.with_timezone(&Utc)))
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("invalid timestamp: {e}")))

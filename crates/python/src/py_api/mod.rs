@@ -50,6 +50,7 @@ use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyBaseException;
+use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::pyclass::{PyTraverseError, PyVisit};
 use pyo3::types::PySet;
@@ -183,7 +184,7 @@ fn log(
 }
 
 fn python_event_loop_running(py: Python<'_>) -> PyResult<bool> {
-    match py.import("asyncio")?.call_method0("get_running_loop") {
+    match pyo3_async_runtimes::get_running_loop(py) {
         Ok(_) => Ok(true),
         Err(error) if error.is_instance_of::<pyo3::exceptions::PyRuntimeError>(py) => Ok(false),
         Err(error) => Err(error),
@@ -198,7 +199,9 @@ struct SafeFutureCanceller {
 #[pymethods]
 impl SafeFutureCanceller {
     fn __call__(&mut self, future: &Bound<'_, PyAny>) -> PyResult<()> {
-        if future.call_method0("cancelled")?.is_truthy()?
+        if future
+            .call_method0(intern!(future.py(), "cancelled"))?
+            .is_truthy()?
             && let Some(sender) = self.sender.take()
         {
             let _ = sender.send(());
@@ -217,12 +220,12 @@ struct SafeFutureCompleter {
 impl SafeFutureCompleter {
     fn __call__(&self, py: Python<'_>) -> PyResult<()> {
         let future = self.future.bind(py);
-        if future.call_method0("cancelled")?.is_truthy()? {
+        if future.call_method0(intern!(py, "cancelled"))?.is_truthy()? {
             return Ok(());
         }
         match &self.result {
-            Ok(value) => future.call_method1("set_result", (value,))?,
-            Err(error) => future.call_method1("set_exception", (error,))?,
+            Ok(value) => future.call_method1(intern!(py, "set_result"), (value,))?,
+            Err(error) => future.call_method1(intern!(py, "set_exception"), (error,))?,
         };
         Ok(())
     }
@@ -257,11 +260,14 @@ where
     ensure_native_delivery()?;
     let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
     let event_loop = locals.event_loop(py).unbind();
-    let python_future = event_loop.bind(py).call_method0("create_future")?.unbind();
+    let python_future = event_loop
+        .bind(py)
+        .call_method0(intern!(py, "create_future"))?
+        .unbind();
     let (cancel_sender, mut cancel_receiver) = tokio::sync::oneshot::channel();
     python_future.call_method1(
         py,
-        "add_done_callback",
+        intern!(py, "add_done_callback"),
         (SafeFutureCanceller {
             sender: Some(cancel_sender),
         },),
@@ -289,14 +295,14 @@ where
         try_attach(|py| {
             let loop_is_closed = event_loop
                 .bind(py)
-                .call_method0("is_closed")
+                .call_method0(intern!(py, "is_closed"))
                 .and_then(|closed| closed.is_truthy())
                 .unwrap_or(true);
             if loop_is_closed {
                 return;
             }
             let _ = event_loop.bind(py).call_method1(
-                "call_soon_threadsafe",
+                intern!(py, "call_soon_threadsafe"),
                 (SafeFutureCompleter {
                     future: completion_future,
                     result: result

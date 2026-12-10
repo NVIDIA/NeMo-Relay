@@ -602,7 +602,7 @@ fn continuation_scope_lookup_supports_native_only_embeddings() {
         assert!(
             python_invocation_scope_stack_from_module(
                 py,
-                "__nemo_relay_missing_wrapper_for_test__",
+                &PyString::new(py, "__nemo_relay_missing_wrapper_for_test__"),
             )
             .unwrap()
             .is_none()

@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 
 use pyo3::IntoPyObjectExt;
+use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::pyclass::{PyTraverseError, PyVisit};
 
@@ -69,9 +70,7 @@ fn caller_has_stack_headroom() -> bool {
 }
 
 pub(crate) fn on_event_loop(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> bool {
-    py.import("asyncio")
-        .and_then(|asyncio| asyncio.call_method0("get_running_loop"))
-        .is_ok_and(|running| running.is(event_loop))
+    pyo3_async_runtimes::get_running_loop(py).is_ok_and(|running| running.is(event_loop))
 }
 
 #[pyclass(module = "nemo_relay._native", frozen)]
@@ -85,8 +84,8 @@ impl FutureWake {
     fn __call__(&self, py: Python<'_>) -> PyResult<()> {
         self.queued.store(false, Ordering::Release);
         let waiter = self.waiter.bind(py);
-        if !waiter.call_method0("done")?.is_truthy()? {
-            waiter.call_method1("set_result", (py.None(),))?;
+        if !waiter.call_method0(intern!(py, "done"))?.is_truthy()? {
+            waiter.call_method1(intern!(py, "set_result"), (py.None(),))?;
         }
         Ok(())
     }
@@ -119,11 +118,14 @@ impl Wake for EventLoopWake {
                 self.callback.get().__call__(py).is_ok()
             } else {
                 !event_loop
-                    .call_method0("is_closed")
+                    .call_method0(intern!(py, "is_closed"))
                     .and_then(|closed| closed.is_truthy())
                     .unwrap_or(true)
                     && event_loop
-                        .call_method1("call_soon_threadsafe", (self.callback.bind(py),))
+                        .call_method1(
+                            intern!(py, "call_soon_threadsafe"),
+                            (self.callback.bind(py),),
+                        )
                         .is_ok()
             }
         });
@@ -152,7 +154,7 @@ impl EventLoopFuture {
         let waiter = self
             .event_loop
             .bind(py)
-            .call_method0("create_future")?
+            .call_method0(intern!(py, "create_future"))?
             .unbind();
         let queued = Arc::new(AtomicBool::new(false));
         let waker = Waker::from(Arc::new(EventLoopWake {
@@ -207,7 +209,7 @@ impl EventLoopFuture {
 
     fn cancel(&mut self, py: Python<'_>) {
         if let Some(fallback) = self.fallback.take() {
-            let _ = fallback.bind(py).call_method0("cancel");
+            let _ = fallback.bind(py).call_method0(intern!(py, "cancel"));
         }
         self.future
             .get_mut()
@@ -259,8 +261,8 @@ where
         local_polling: None,
         fallback: None,
     };
-    py.import("nemo_relay._event_sanitizer_context")?
-        .getattr("drive_stream_future")?
+    py.import(intern!(py, "nemo_relay._event_sanitizer_context"))?
+        .getattr(intern!(py, "drive_stream_future"))?
         .call1((driver,))
 }
 
@@ -273,7 +275,10 @@ struct TaskComplete {
 impl TaskComplete {
     fn __call__(&mut self, task: &Bound<'_, PyAny>) {
         if let Some(sender) = self.sender.take() {
-            let _ = sender.send(task.call_method0("result").map(Bound::unbind));
+            let _ = sender.send(
+                task.call_method0(intern!(task.py(), "result"))
+                    .map(Bound::unbind),
+            );
         }
     }
 }
@@ -282,7 +287,7 @@ impl TaskComplete {
 pub(crate) fn task_result(task: &Bound<'_, PyAny>) -> PyResult<PythonFuture> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     task.call_method1(
-        "add_done_callback",
+        intern!(task.py(), "add_done_callback"),
         (TaskComplete {
             sender: Some(sender),
         },),
