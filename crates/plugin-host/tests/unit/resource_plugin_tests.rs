@@ -206,3 +206,70 @@ fn cli_launch_guards_select_the_owned_tree_and_restore_the_application_target() 
     );
     test_close_plugin_host().unwrap();
 }
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn healthy_resource_polling_uses_the_explicit_host_diagnostics_context() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+
+    let _lock = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    test_close_plugin_host().unwrap();
+    *global_context().write().unwrap() = NemoRelayContextState::new();
+    set_thread_scope_stack(create_scope_stack());
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (observed, received) = mpsc::channel();
+    register_subscriber(
+        "resource-diagnostics-host-fixture",
+        Arc::new(move |event| {
+            if event.name()
+                == nemo_relay_runtime::api::resource_metrics::RESOURCE_METRICS_EVENT_NAME
+            {
+                let _ = observed.send(());
+            }
+        }),
+    )
+    .unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut activation = runtime
+        .block_on(
+            nemo_relay_plugin_host::dynamic::initialize_with_diagnostics(
+                resource_metrics_host_config(true, true, 250),
+                None,
+                &context,
+            ),
+        )
+        .unwrap();
+    received.recv_timeout(Duration::from_secs(2)).unwrap();
+    let read = || {
+        context
+            .snapshot(&DiagnosticQuery {
+                component_key: Some("resource_metrics.polling".into()),
+                ..Default::default()
+            })
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+    };
+    let active = read();
+    assert_eq!(active.components.len(), 1);
+    assert!(active.components[0].closed_at.is_none());
+    assert!(active.events.is_empty());
+    activation.close().unwrap();
+    deregister_subscriber("resource-diagnostics-host-fixture").unwrap();
+    flush_subscribers().unwrap();
+    let closed = read();
+    assert!(closed.components[0].closed_at.is_some());
+    assert!(closed.events.is_empty());
+}
