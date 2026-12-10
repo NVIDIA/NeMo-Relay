@@ -905,15 +905,37 @@ struct EnvScope {
 
 impl EnvScope {
     fn hermetic(temp: &tempfile::TempDir) -> Self {
+        Self::hermetic_with_policy(temp, Some(&temp.path().join("system")))
+    }
+
+    fn hermetic_unsigned(temp: &tempfile::TempDir) -> Self {
+        let system = temp.path().join("system");
+        std::fs::create_dir_all(&system).unwrap();
+        std::fs::write(
+            system.join("plugins.toml"),
+            "[plugins.policy.defaults]\nattestation = \"signature_if_present\"\n",
+        )
+        .unwrap();
+        Self::hermetic_with_policy(temp, Some(&system))
+    }
+
+    fn hermetic_with_policy(temp: &tempfile::TempDir, system: Option<&Path>) -> Self {
         let xdg = temp.path().join("xdg");
         std::fs::create_dir_all(&xdg).unwrap();
-        Self::set(&[
+        let mut variables = vec![
             ("HOME", Some(temp.path().as_os_str())),
             ("XDG_CONFIG_HOME", Some(xdg.as_os_str())),
             ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
             ("NEMO_RELAY_PYTHON", None),
             (ACTIVATION_SNAPSHOT_DIR_ENV, None),
-        ])
+        ];
+        if let Some(system) = system {
+            variables.push((
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                Some(system.as_os_str()),
+            ));
+        }
+        Self::set(&variables)
     }
 
     fn set(values: &[(&'static str, Option<&std::ffi::OsStr>)]) -> Self {
@@ -3008,7 +3030,7 @@ port = "not-an-integer"
 /// Exercises provisioning, linked-environment inspection and activation, removal, and re-addition.
 fn add_provisions_persists_and_removes_managed_python_environment() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3264,7 +3286,7 @@ fn add_rolls_back_python_environment_when_installation_fails() {
 #[test]
 fn enable_rejects_missing_managed_python_environment() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3320,7 +3342,7 @@ fn enable_rejects_missing_managed_python_environment() {
 #[test]
 fn enable_rejects_python_environment_outside_managed_location() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3729,7 +3751,7 @@ fn remove_can_retry_after_guarded_environment_cleanup_failure() {
 #[test]
 fn active_dynamic_plugin_components_user_enabled_native_records_only() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("native");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3774,7 +3796,7 @@ fn active_dynamic_plugin_components_user_enabled_native_records_only() {
 #[test]
 fn active_dynamic_plugin_components_accept_enabled_worker_records() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("worker");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3815,7 +3837,7 @@ fn active_dynamic_plugin_components_accept_enabled_worker_records() {
 #[test]
 fn active_dynamic_plugin_components_accept_worker_records_without_manifest_ref() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("worker");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -4363,7 +4385,7 @@ fn validate_renders_summary_for_path_and_id_targets() {
 #[test]
 fn enable_disable_and_remove_persist_lifecycle_state() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -4628,7 +4650,7 @@ fn hydrate_bootstraps_registry_records_from_existing_dynamic_plugin_refs() {
 #[test]
 fn manually_configured_python_worker_cannot_enable_without_lifecycle_add() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     let config_dir = temp.path().join("xdg").join("nemo-relay");
@@ -4763,7 +4785,7 @@ fn hydrate_applies_host_policy_status_to_discovered_dynamic_plugins() {
 #[test]
 fn missing_scoped_removal_does_not_persist_unrelated_policy_results() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugin");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -5155,7 +5177,7 @@ fn enable_refuses_dynamic_plugins_blocked_by_host_policy_and_persists_status() {
 #[test]
 fn disable_succeeds_when_registered_plugin_manifest_is_unreadable() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -6278,7 +6300,7 @@ fn python_environment_snapshot_preserves_launchers_and_lib_alias_without_copying
 #[test]
 fn gateway_skips_optional_plugins_with_failed_integrity_or_attestation() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let server = GatewayOverrides::default();
     for (plugin_id, native) in [("acme.trust-native", true), ("acme.trust-worker", false)] {
@@ -6388,7 +6410,7 @@ fn streamed_integrity_hashes_preserve_existing_digest_formats_and_snapshot_bytes
 #[test]
 fn incompatible_workers_cannot_activate_after_validation_refresh() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let id = "acme.incompatible-worker";
     let plugin_dir = temp.path().join("plugin");

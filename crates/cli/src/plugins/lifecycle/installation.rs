@@ -430,7 +430,7 @@ fn install_from_source(
         }
         if let Err(err) = enable(PluginsEnableRequest { id: id.clone() }, server) {
             return Err(error(format!(
-                "Installed and registered '{id}' disabled; activation failed: {err}. Configure plugin trust, then run `nemo-relay plugins enable {id}`"
+                "Installed and registered '{id}' disabled; activation failed: {err}. Fix the error, then run `nemo-relay plugins enable {id}`"
             )));
         }
     }

@@ -2527,13 +2527,9 @@ fn mutate_enabled_state(
             server.config.as_ref(),
             server.plugin_config_path.as_ref(),
         )?;
+        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
         let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
         let entry = find_registered_entry(&scopes, Some(&resolved), command, &plugin_id)?;
-        if installation::receipt_for(&entry).is_some() {
-            crate::plugins::policy::apply_secure_runtime_defaults(
-                &mut resolved.dynamic_plugin_policy,
-            );
-        }
         if entry.record.is_tombstoned() {
             return Err(plugin_refused(
                 command,
@@ -2595,6 +2591,37 @@ fn mutate_enabled_state(
                 message,
             ));
         }
+        let host_config = resolved
+            .dynamic_plugins
+            .iter()
+            .find(|plugin| plugin.plugin_id == plugin_id)
+            .ok_or_else(|| {
+                plugin_refused_with_code(
+                    command,
+                    Some(plugin_id.clone()),
+                    "host_config_missing",
+                    format!(
+                        "dynamic plugin '{plugin_id}' has no resolved host config. Restore its `[[plugins.dynamic]]` entry in {} and retry",
+                        entry.plugins_toml_path.display()
+                    ),
+                )
+            })?;
+        nemo_relay_plugin_host::dynamic::validate_dynamic_plugin_config_schema(
+            &manifest,
+            &manifest_ref,
+            &Value::Object(host_config.config.clone()),
+        )
+        .map_err(|error| {
+            plugin_refused_with_code(
+                command,
+                Some(plugin_id.clone()),
+                "config_schema_failed",
+                format!(
+                    "dynamic plugin '{plugin_id}' failed the configuration check: {error}. Check its configuration in {} and retry",
+                    host_config.source.display()
+                ),
+            )
+        })?;
         (scopes, Some(resolved))
     } else {
         let mut scopes = load_scoped_registries(explicit_plugin_config.as_ref())?;
