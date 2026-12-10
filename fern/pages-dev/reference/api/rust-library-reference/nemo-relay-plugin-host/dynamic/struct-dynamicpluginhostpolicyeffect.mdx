@@ -16,11 +16,12 @@ pub struct DynamicPluginHostPolicyEffect {
     pub native_diagnostics_read_context: Option<bool>,
     pub startup: Option<DynamicPluginStartupClass>,
     pub attestation: Option<DynamicPluginAttestationMode>,
+    pub artifact_sha256: Option<String>,
     pub trusted_public_keys: Option<Vec<String>>,
 }
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [DynamicPluginStartupClass](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginstartupclass), [DynamicPluginAttestationMode](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginattestationmode), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [DynamicPluginStartupClass](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginstartupclass), [DynamicPluginAttestationMode](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginattestationmode), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
 
 A partial policy effect that may overlay another effect.
 
@@ -41,6 +42,10 @@ Whether failure blocks startup.
 ### `attestation: Option<DynamicPluginAttestationMode>`
 
 Required artifact attestation mode.
+
+### `artifact_sha256: Option<String>`
+
+Host-approved digest of the artifact.
 
 ### `trusted_public_keys: Option<Vec<String>>`
 
