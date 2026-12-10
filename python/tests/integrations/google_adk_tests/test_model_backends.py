@@ -3227,3 +3227,54 @@ async def test_apigee_chat_stream_records_the_completion_id_and_cost(
     assert response.id == "chatcmpl-a"
     assert response.usage == {"prompt_tokens": 50, "completion_tokens": 7, "total_tokens": 57, "cost": _usd(0.0042)}
     assert_balanced(subscribed_events)
+
+
+def _claude_stream_reply() -> httpx.Response:
+    return _message_stream(["Sunny ", "streamed."], message_id="msg_s", usage={"output_tokens": 7})
+
+
+def _chat_stream_reply() -> httpx.Response:
+    return _completion_stream(["Sunny ", "streamed."], completion_id="chatcmpl-s", usage=_STREAM_USAGE)
+
+
+def _responses_stream_reply() -> httpx.Response:
+    usage: nemo_relay.JsonObject = {
+        "input_tokens": 50,
+        "output_tokens": 7,
+        "total_tokens": 57,
+        "input_tokens_details": {"cached_tokens": 0},
+        "output_tokens_details": {"reasoning_tokens": 0},
+    }
+    return _responses_stream(["Sunny ", "streamed."], finish="response.completed", usage=usage)
+
+
+@pytest.mark.parametrize(
+    ("build", "reply"),
+    [
+        pytest.param(_anthropic_model, _claude_stream_reply, id="anthropic"),
+        pytest.param(_openai_chat_model, _chat_stream_reply, id="openai_chat"),
+        pytest.param(_openai_responses_model, _responses_stream_reply, id="responses"),
+        pytest.param(_apigee_chat_model, _chat_stream_reply, id="apigee_chat"),
+    ],
+)
+async def test_closing_an_attempt_closes_the_provider_stream_adk_leaves_open(
+    build: Callable[[_Canned], BaseLlm], reply: Callable[[], httpx.Response]
+) -> None:
+    from google.adk.models.llm_request import LlmRequest
+    from google.genai import types
+
+    from nemo_relay.integrations.google_adk._backends import Attempt, backend_of
+    from nemo_relay.integrations.google_adk._models import _attempted
+
+    streamed = httpx.Response(200, headers=_SSE, stream=httpx.ByteStream(reply().content))
+    model = build(_Canned([streamed]))
+    backend = await backend_of(model, model.model)
+    attempt = Attempt(tool_choice=None, headers={}, provider=backend.provider)
+    request = LlmRequest(model=model.model, contents=[types.UserContent("Hi.")])
+    responses = _attempted(model.generate_content_async(request, stream=True), attempt)
+    await anext(responses)
+    assert not streamed.is_closed
+
+    await responses.aclose()
+
+    assert streamed.is_closed
