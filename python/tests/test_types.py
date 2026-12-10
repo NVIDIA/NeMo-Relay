@@ -6,9 +6,11 @@
 import gc
 import http.server
 import json
+import sys
 import threading
 import weakref
 from collections.abc import Callable, Generator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol, TypedDict, cast
@@ -18,6 +20,7 @@ import pytest
 
 import nemo_relay
 from nemo_relay import (
+    AnnotatedLLMRequest,
     AtifExporter,
     AtofExporter,
     AtofExporterConfig,
@@ -54,6 +57,7 @@ from nemo_relay import (
     subscribers,
     tools,
 )
+from nemo_relay.codecs import OpenAIChatCodec
 
 
 class _OtelCollectorHandler(http.server.BaseHTTPRequestHandler):
@@ -1481,6 +1485,74 @@ class TestOpenTelemetryTypes:
         bad.transport = "invalid"
         with pytest.raises(ValueError, match="transport must be"):
             OpenTelemetrySubscriber(bad)
+
+    async def test_grpc_subscriber_released_in_codec_callback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        unraisable: list[str] = []
+        monkeypatch.setattr(sys, "unraisablehook", lambda args: unraisable.append(str(args.exc_value)))
+        config = OpenTelemetryConfig("full", "http://127.0.0.1:4317")
+        config.transport = "grpc"
+        held = [OpenTelemetrySubscriber(config)]
+
+        class ReleasingCodec:
+            def __init__(self) -> None:
+                self.inner = OpenAIChatCodec()
+
+            def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
+                held.clear()
+                return self.inner.decode(request)
+
+            def encode(self, annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest:
+                return self.inner.encode(annotated, original)
+
+        response: JsonObject = {"id": "chatcmpl-python", "model": "test-model", "choices": []}
+
+        await llm.execute(
+            "py_otel_grpc_release",
+            LLMRequest({}, {"messages": [], "model": "test-model"}),
+            lambda _request: response,
+            codec=ReleasingCodec(),
+        )
+
+        assert held == []
+        assert unraisable == []
+
+    def test_grpc_subscriber_exports_spans(self) -> None:
+        grpc = pytest.importorskip("grpc")
+        requests: list[bytes] = []
+
+        def export(request: bytes, _context: object) -> bytes:
+            requests.append(request)
+            return b""
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            server = grpc.server(executor)
+            server.add_generic_rpc_handlers(
+                (
+                    grpc.method_handlers_generic_handler(
+                        "opentelemetry.proto.collector.trace.v1.TraceService",
+                        {"Export": grpc.unary_unary_rpc_method_handler(export)},
+                    ),
+                )
+            )
+            port = server.add_insecure_port("127.0.0.1:0")
+            server.start()
+            config = OpenTelemetryConfig("full", f"http://127.0.0.1:{port}")
+            config.transport = "grpc"
+            config.service_name = "py-agent-grpc"
+            subscriber = OpenTelemetrySubscriber(config)
+            subscriber_name = f"py_otel_grpc_{uuid4().hex}"
+            subscriber.register(subscriber_name)
+            try:
+                with scope.scope("py_otel_grpc_scope", ScopeType.Agent):
+                    pass
+                subscriber.force_flush()
+            finally:
+                subscribers.deregister(subscriber_name)
+                subscriber.shutdown()
+                server.stop(None)
+
+        assert any(b"py-agent-grpc" in request for request in requests)
+        assert any(b"py_otel_grpc_scope" in request for request in requests)
 
     def test_subscriber_rejects_missing_or_invalid_required_fields(self) -> None:
         with pytest.raises(TypeError):

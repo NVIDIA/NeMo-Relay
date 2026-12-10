@@ -5,7 +5,6 @@ use pyo3::prelude::*;
 use pyo3::pyclass::{PyTraverseError, PyVisit};
 use pyo3::types::{PyDict, PyList};
 use std::path::PathBuf;
-use tokio::runtime::{Handle, Runtime};
 
 use super::content::python_value;
 use super::{
@@ -1052,7 +1051,6 @@ impl PyOpenTelemetryConfig {
 #[pyclass(name = "OpenTelemetrySubscriber", module = "nemo_relay._native")]
 pub struct PyOpenTelemetrySubscriber {
     inner: nemo_relay_observability::otel::OpenTelemetrySubscriber,
-    owned_runtime: Option<Runtime>,
 }
 
 #[pymethods]
@@ -1063,10 +1061,7 @@ impl PyOpenTelemetrySubscriber {
             let rust_config = file_sink.to_rust_config(config.py())?;
             let inner = nemo_relay_plugin_host::exporter::opentelemetry_file(rust_config)
                 .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
-            return Ok(Self {
-                inner,
-                owned_runtime: None,
-            });
+            return Ok(Self { inner });
         }
         let config = config
             .extract::<PyRef<'_, PyOpenTelemetryConfig>>()
@@ -1076,78 +1071,44 @@ impl PyOpenTelemetrySubscriber {
                 )
             })?;
         let rust_config = config.to_rust_config(config.py())?;
-        let needs_owned_runtime = config.transport == "grpc" && Handle::try_current().is_err();
-        if needs_owned_runtime {
-            let runtime = tokio::runtime::Builder::new_multi_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
-            let _guard = runtime.enter();
-            let inner = nemo_relay_plugin_host::exporter::opentelemetry(rust_config)
-                .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
-            Ok(Self {
-                inner,
-                owned_runtime: Some(runtime),
-            })
-        } else {
-            let inner = nemo_relay_plugin_host::exporter::opentelemetry(rust_config)
-                .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
-            Ok(Self {
-                inner,
-                owned_runtime: None,
-            })
-        }
+        let inner = nemo_relay_plugin_host::exporter::opentelemetry(rust_config)
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+        Ok(Self { inner })
     }
 
     /// Register this subscriber globally with the given name.
     pub(crate) fn register(&self, name: String) -> PyResult<()> {
-        self.with_runtime_context(|| {
-            self.inner
-                .register(&name)
-                .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
-        })
+        self.inner
+            .register(&name)
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
     }
 
     /// Deregister a subscriber by name. Returns ``True`` if found.
     pub(crate) fn deregister(&self, name: String) -> PyResult<bool> {
-        self.with_runtime_context(|| {
-            self.inner
-                .deregister(&name)
-                .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
-        })
+        self.inner
+            .deregister(&name)
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
     }
 
     /// Force a flush of finished spans through the exporter.
     ///
     /// A successful flush updates ``runtime_diagnostics()`` with queue drops observed so far.
     pub(crate) fn force_flush(&self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| {
-            self.with_runtime_context(|| {
-                self.inner
-                    .force_flush()
-                    .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
-            })
-        })
+        py.detach(|| self.inner.force_flush())
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
     }
 
     /// Shut down the underlying tracer provider.
     pub(crate) fn shutdown(&self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| {
-            self.with_runtime_context(|| {
-                self.inner
-                    .shutdown()
-                    .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
-            })
-        })
+        py.detach(|| self.inner.shutdown())
+            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
     }
 
     /// Return a bounded snapshot of exporter and event-processing diagnostics.
-    pub(crate) fn runtime_diagnostics(&self) -> PyResult<PyExporterRuntimeDiagnostics> {
-        self.with_runtime_context(|| {
-            Ok(PyExporterRuntimeDiagnostics {
-                inner: self.inner.runtime_diagnostics(),
-            })
-        })
+    pub(crate) fn runtime_diagnostics(&self) -> PyExporterRuntimeDiagnostics {
+        PyExporterRuntimeDiagnostics {
+            inner: self.inner.runtime_diagnostics(),
+        }
     }
 
     pub(crate) fn __repr__(&self) -> String {
@@ -1600,16 +1561,5 @@ impl PyOpenTelemetryMetricSubscriber {
 
     fn __repr__(&self) -> &'static str {
         "<OpenTelemetryMetricSubscriber>"
-    }
-}
-
-impl PyOpenTelemetrySubscriber {
-    fn with_runtime_context<T>(&self, f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
-        if let Some(runtime) = &self.owned_runtime {
-            let _guard = runtime.enter();
-            f()
-        } else {
-            f()
-        }
     }
 }
