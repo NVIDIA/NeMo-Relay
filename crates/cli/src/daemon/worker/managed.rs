@@ -144,7 +144,8 @@ impl ManagedRuntime {
         }
         let sessions = SessionManager::new(config.clone());
         sessions.start_idle_sweeper();
-        let gateway = crate::server::AppState::with_sessions(config.clone(), sessions.clone());
+        let mut gateway = crate::server::AppState::with_sessions(config.clone(), sessions.clone());
+        gateway.set_worker_health(activation.as_ref());
         Ok(Self {
             config,
             sessions,
@@ -192,6 +193,7 @@ impl ManagedRuntime {
         route: HookRoute,
         request: Request<Body>,
     ) -> Result<Value, CliError> {
+        self.gateway.require_ready_workers()?;
         let (mut parts, body) = request.into_parts();
         let operational = OperationalContext::take_from_headers(&mut parts.headers);
         strip_worker_headers(&mut parts.headers);
@@ -322,6 +324,7 @@ impl ManagedRuntime {
         let Some(surface) = provider_surface(request.uri().path()) else {
             return dispatch_unmanaged(upstream, request, route, &self.config).await;
         };
+        self.gateway.require_ready_workers()?;
         let operational = OperationalContext::take_from_headers(request.headers_mut());
         if middleware.managed_execution_required {
             strip_worker_headers(request.headers_mut());

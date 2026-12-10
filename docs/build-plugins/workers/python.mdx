@@ -388,15 +388,28 @@ In the gateway terminal, look for `Dynamic plugins activated`. If you enabled
 only the example plugin, expect a `plugin_count` of 1. Fix any load errors for
 `examples.python_grpc_worker`.
 
-Run the command for your shell in a second terminal. Expect HTTP 200.
+In a second terminal, check that the gateway process is running. Use
+`/readyz` to check that all required plugin workers are ready. Both checks
+return HTTP 200 after startup.
 
 ```bash
-curl --fail --silent --show-error --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:4040/healthz
+curl --fail http://127.0.0.1:4040/healthz
+curl --fail http://127.0.0.1:4040/readyz
 ```
 
 ```powershell
-(Invoke-WebRequest -Uri http://127.0.0.1:4040/healthz).StatusCode
+Invoke-RestMethod -Uri http://127.0.0.1:4040/healthz
+Invoke-RestMethod -Uri http://127.0.0.1:4040/readyz
 ```
+
+If a worker exits, Relay tries to restart it. Relay waits longer between
+attempts, up to five seconds. The new worker must pass startup checks and
+provide the same registrations before it can handle requests.
+
+While a required worker is down, `/readyz` returns HTTP 503 with a status of
+`degraded`. The gateway returns HTTP 503 for managed model requests and agent
+hooks during this time. If the gateway process is still running, `/healthz`
+continues to return HTTP 200.
 
 ### Run the Worker Tests
 

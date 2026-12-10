@@ -435,10 +435,10 @@ fn register_fixture_tool_hooks(
             }
         },
     );
-    ctx.register_tool_request_intercept("fixture_rewrite_args", 0, false, move |_name, args| {
+    ctx.register_tool_request_intercept("fixture_rewrite_args", 0, false, move |name, args| {
         let runtime = runtime.clone();
         async move {
-            if exit_in_tool_request {
+            if exit_in_tool_request && name == "terminate-worker" {
                 std::process::exit(44);
             }
             if tool_request_error {

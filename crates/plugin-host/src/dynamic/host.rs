@@ -33,7 +33,7 @@ use super::{
 };
 
 use super::worker::prepare_worker_plugins_with_trust;
-use super::{WorkerPluginActivation, WorkerPluginLoadSpec};
+use super::{RequiredWorkerHealth, WorkerPluginActivation, WorkerPluginLoadSpec};
 
 /// Embedded startup configuration. Service settings are not plugin component
 /// configuration and never enter plugin fingerprints or legacy reports.
@@ -416,6 +416,18 @@ impl PluginHostActivation {
     /// Failed teardown leaves the handle active so [`Self::close`] can retry.
     pub fn is_active(&self) -> bool {
         self.active
+    }
+
+    /// Tracks the readiness of worker components selected by plugin ID.
+    pub fn required_worker_health(
+        &self,
+        is_required: impl Fn(&str) -> bool,
+    ) -> RequiredWorkerHealth {
+        self.worker
+            .as_ref()
+            .map_or_else(RequiredWorkerHealth::default, |worker| {
+                worker.required_worker_health(is_required)
+            })
     }
 
     /// Returns the host report, including runtime and teardown diagnostics

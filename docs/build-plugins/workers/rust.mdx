@@ -162,6 +162,31 @@ and retain the default signature requirement.
    nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
    ```
 
+## Check Worker Readiness
+
+In a second terminal, use `/healthz` to check that the gateway is running.
+Use `/readyz` to check that all required plugin workers are ready. Both checks
+return HTTP 200 after startup.
+
+```bash
+curl --fail http://127.0.0.1:4040/healthz
+curl --fail http://127.0.0.1:4040/readyz
+```
+
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:4040/healthz
+Invoke-RestMethod -Uri http://127.0.0.1:4040/readyz
+```
+
+If a worker exits, Relay tries to restart it. Relay waits longer between
+attempts, up to five seconds. The new worker must pass startup checks and
+provide the same registrations before it can handle requests.
+
+While a required worker is down, `/readyz` returns HTTP 503 with a status of
+`degraded`. The gateway returns HTTP 503 for managed model requests and agent
+hooks during this time. If the gateway process is still running, `/healthz`
+continues to return HTTP 200.
+
 ## Build the Worker Implementation
 
 The example uses the current public worker crate and creates both a library for focused

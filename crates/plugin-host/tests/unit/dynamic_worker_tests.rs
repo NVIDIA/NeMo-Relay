@@ -532,10 +532,16 @@ fn worker_gate_cleanup_recovers_a_poisoned_ownership_lock() {
         .expect("gate ownership lock")
         .insert(
             "gate-handle".into(),
-            WorkerOwnedGate {
-                local_name: "owned-gate".into(),
+            Arc::new(WorkerGateRegistration {
+                spec: WorkerGateSpec {
+                    name: "owned-gate".into(),
+                    kinds: BTreeSet::new(),
+                    registration_name: String::new(),
+                    reason: String::new(),
+                    callback: false,
+                },
                 qualified_name: "missing-global-gate".into(),
-            },
+            }),
         );
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _guard = state
@@ -4218,7 +4224,9 @@ async fn host_runtime_service_reports_poisoned_internal_locks() {
 #[test]
 fn owned_worker_runtime_drop_is_idempotent_when_runtime_already_taken() {
     enable_operational_logs();
-    drop(OwnedWorkerRuntime { runtime: None });
+    let runtime = OwnedWorkerRuntime::new(RuntimeBuilder::new_current_thread().build().unwrap());
+    runtime.stop();
+    drop(runtime);
 }
 
 #[tokio::test]
@@ -4969,28 +4977,33 @@ async fn fake_worker_instance(
         WorkerPluginInstance {
             source: None,
             component_workers: Mutex::new(Vec::new()),
-            callback_timeouts: Default::default(),
-            plugin_kind: "fixture_worker".into(),
-            allows_multiple_components: false,
-            config: serde_json::Map::new(),
-            validation_diagnostics: Vec::new(),
-            relay_compat: ">=1.0.0,<2.0".into(),
-            registrations: tokio::sync::OnceCell::new_with(Some(registrations)),
-            runtime: OwnedWorkerRuntime::new(
-                RuntimeBuilder::new_multi_thread()
-                    .enable_all()
-                    .build()
-                    .expect("worker runtime should build"),
-            ),
-            client,
-            host_state: Arc::new(WorkerHostRuntimeState::new(
-                ACTIVATION_ID.into(),
-                AUTH_TOKEN.into(),
-            )),
-            shutdown: Mutex::new(None),
-            process: Mutex::new(None),
-            activation_dir,
-            teardown_started: AtomicBool::new(false),
+            dispatch: Arc::new(WorkerDispatch::default()),
+            supervisor: Mutex::new(None),
+            closing: AtomicBool::new(false),
+            initial: Arc::new(WorkerProcess {
+                callback_timeouts: Default::default(),
+                plugin_kind: "fixture_worker".into(),
+                allows_multiple_components: false,
+                config: serde_json::Map::new(),
+                validation_diagnostics: Vec::new(),
+                relay_compat: ">=1.0.0,<2.0".into(),
+                registrations: tokio::sync::OnceCell::new_with(Some(registrations)),
+                runtime: OwnedWorkerRuntime::new(
+                    RuntimeBuilder::new_multi_thread()
+                        .enable_all()
+                        .build()
+                        .expect("worker runtime should build"),
+                ),
+                client,
+                host_state: Arc::new(WorkerHostRuntimeState::new(
+                    ACTIVATION_ID.into(),
+                    AUTH_TOKEN.into(),
+                )),
+                shutdown: Mutex::new(None),
+                process: Mutex::new(None),
+                activation_dir,
+                teardown_started: AtomicBool::new(false),
+            }),
         },
         shutdown_tx,
     )

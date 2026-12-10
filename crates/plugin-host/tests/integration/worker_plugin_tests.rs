@@ -659,62 +659,130 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
     )
     .expect("mark should emit");
     flush_subscribers().expect("terminated worker must not block delivery");
-    let events = events.lock().unwrap();
-    let delivered = find_event(
-        &events,
-        "external-plugin-event-metadata-injection-worker-process-exit",
-        None,
-    );
-    assert_eq!(delivered.metadata().unwrap(), &json!({"existing": true}));
-    drop(events);
+    {
+        let events = events.lock().unwrap();
+        let delivered = find_event(
+            &events,
+            "external-plugin-event-metadata-injection-worker-process-exit",
+            None,
+        );
+        assert_eq!(delivered.metadata().unwrap(), &json!({"existing": true}));
+    }
 
     deregister_subscriber(subscriber_name).expect("test subscriber should deregister");
-    activation
-        .close()
-        .expect_err("terminated worker should report shutdown failure");
+    let health = activation.required_worker_health(|_| true);
+    wait_for_worker_recovery(|| health.is_ready()).await;
+    activation.close().expect("recovered host should close");
 }
 
 #[tokio::test]
-async fn plugin_host_clear_surfaces_worker_shutdown_failure_and_releases_safe_owner() {
+async fn python_worker_recovers_after_exit_and_keeps_policy() {
+    let Some(environment_ref) = std::env::var_os("NEMO_RELAY_PYTHON_PLUGIN_TEST_ENVIRONMENT")
+    else {
+        eprintln!("skipping managed Python worker crash test; test environment is unset");
+        return;
+    };
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
-    let fixture = build_fixture_worker();
-    let (_manifest_dir, manifest_ref) = write_manifest(fixture.binary_path());
-    let (mut activation, _) = crate::PluginHostActivation::initialize_with_verified_specs(
-        PluginConfig::default(),
-        [VerifiedDynamicPluginSpec {
-            plugin_id: "fixture_worker".into(),
-            kind: DynamicPluginKind::Worker,
-            manifest_ref: manifest_ref.to_string_lossy().into_owned(),
-            environment_ref: None,
-            config: Map::from_iter([("exit_in_tool_request".into(), json!(true))]),
-        }],
+    let (dir, manifest_ref) = write_worker_manifest(
+        "examples.python_grpc_worker",
+        &supported_relay_requirement(),
+        "python",
+        "recovery_worker:main",
+    );
+    std::fs::write(
+        dir.path().join("recovery_worker.py"),
+        r#"
+import asyncio
+import os
+from pathlib import Path
+
+from nemo_relay_plugin import WorkerPlugin, serve_plugin
+
+root = Path(__file__).parent
+
+class PolicyWorker(WorkerPlugin):
+    plugin_id = "examples.python_grpc_worker"
+
+    async def register(self, ctx, config):
+        if (root / "crashed").exists():
+            if not (root / "first_restart").exists():
+                (root / "first_restart").touch()
+                ctx.register_tool_conditional_execution_guardrail("wrong-policy", lambda name, args: None)
+                return
+            (root / "restarting").touch()
+            while not (root / "release").exists():
+                await asyncio.sleep(0.02)
+
+        def check_tool(name, args):
+            if name == "terminate-worker":
+                (root / "crashed").touch()
+                os._exit(44)
+            return "test policy denied the tool"
+
+        ctx.register_tool_conditional_execution_guardrail("tool-policy", check_tool)
+
+async def main():
+    await serve_plugin(PolicyWorker())
+"#,
     )
-    .await
-    .expect("worker plugin host should activate");
-
-    tool_request_intercepts("terminate-worker", json!({ "input": true }))
-        .await
-        .expect_err("fixture worker should terminate during callback");
-    let error = activation
-        .close()
-        .expect_err("worker shutdown failure should be surfaced")
-        .to_string();
-    assert!(error.contains("fixture_worker"), "{error}");
-    assert!(error.contains("shutdown"), "{error}");
-
+    .unwrap();
     let (mut activation, _) = crate::PluginHostActivation::initialize_with_verified_specs(
         PluginConfig::default(),
         [VerifiedDynamicPluginSpec {
-            plugin_id: "fixture_worker".into(),
+            plugin_id: "examples.python_grpc_worker".into(),
             kind: DynamicPluginKind::Worker,
             manifest_ref: manifest_ref.to_string_lossy().into_owned(),
-            environment_ref: None,
+            environment_ref: Some(
+                PathBuf::from(environment_ref)
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
             config: Map::new(),
         }],
     )
     .await
-    .expect("a stopped worker process should permit owner release");
-    activation.close().expect("recovered host should close");
+    .expect("Python policy worker should activate");
+    let health = activation.required_worker_health(|_| true);
+
+    async fn call_tool(name: &str) -> FlowResult<ToolExecutionResult> {
+        tool_call_execute(
+            ToolCallExecuteParams::builder()
+                .name(name.to_string())
+                .args(json!({}))
+                .func(Arc::new(|_| {
+                    panic!("worker policy must prevent tool execution")
+                }))
+                .build(),
+        )
+        .await
+    }
+
+    assert!(health.is_ready());
+    assert!(call_tool("terminate-worker").await.is_err());
+    wait_for_worker_recovery(|| dir.path().join("restarting").is_file()).await;
+    assert!(!health.is_ready());
+    assert!(call_tool("protected-tool").await.is_err());
+
+    std::fs::write(dir.path().join("release"), "").unwrap();
+    wait_for_worker_recovery(|| health.is_ready()).await;
+    let error = call_tool("protected-tool").await.unwrap_err();
+    assert!(
+        error.to_string().contains("test policy denied the tool"),
+        "{error}"
+    );
+    activation
+        .close()
+        .expect("recovered Python worker should close");
+}
+
+async fn wait_for_worker_recovery(mut ready: impl FnMut() -> bool) {
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        while !ready() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("worker recovery step did not complete");
 }
 
 #[tokio::test]

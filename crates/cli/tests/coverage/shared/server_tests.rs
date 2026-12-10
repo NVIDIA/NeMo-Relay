@@ -884,6 +884,134 @@ async fn healthz_returns_ok() {
 }
 
 #[tokio::test]
+async fn readiness_reports_worker_crash_until_replacement_registers() {
+    use nemo_relay_runtime::api::tool::tool_request_intercepts;
+
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    let fixture = std::env::var_os("NEMO_RELAY_TEST_WORKER_PLUGIN")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/test-plugin-fixtures/debug")
+                .join(format!(
+                    "nemo-relay-worker-plugin-fixture{}",
+                    std::env::consts::EXE_SUFFIX
+                ))
+        });
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("relay-plugin.toml");
+    std::fs::write(
+        &manifest,
+        format!(
+            r#"
+manifest_version = 1
+[plugin]
+id = "fixture_worker"
+kind = "worker"
+[compat]
+relay = ">=1.0.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_worker"]
+[load]
+runtime = "rust"
+entrypoint = {}
+"#,
+            json!(fixture)
+        ),
+    )
+    .unwrap();
+    let release = directory.path().join("release");
+    let entered = directory.path().join("entered.json");
+    std::fs::write(&release, "").unwrap();
+
+    let activation = activate_server_plugins(
+        None,
+        vec![ActiveDynamicPluginComponent {
+            plugin_id: "fixture_worker".into(),
+            kind: DynamicPluginKind::Worker,
+            startup_class: DynamicPluginStartupClass::Required,
+            lifecycle_generation: 1,
+            manifest_ref: Some(manifest.to_string_lossy().into_owned()),
+            environment_ref: None,
+            config: Map::from_iter([
+                ("exit_in_tool_request".into(), json!(true)),
+                ("register_gate_directory".into(), json!(directory.path())),
+            ]),
+            activation_snapshot: None,
+        }],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let mut state = AppState::new(test_config());
+    state.set_worker_health(Some(&activation));
+    let app = router_with_state(state);
+    let probe = |path: &'static str| {
+        app.clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+    };
+    assert_eq!(probe("/readyz").await.unwrap().status(), StatusCode::OK);
+    std::fs::remove_file(&release).unwrap();
+    std::fs::remove_file(&entered).unwrap();
+
+    tool_request_intercepts("terminate-worker", json!({}))
+        .await
+        .expect_err("fixture worker should exit during callback");
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while !entered.is_file() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("replacement should start and reach registration");
+    assert_eq!(probe("/healthz").await.unwrap().status(), StatusCode::OK);
+    let degraded = probe("/readyz").await.unwrap();
+    assert_eq!(degraded.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = degraded.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["status"],
+        "degraded"
+    );
+    assert!(
+        tool_request_intercepts("protected-tool", json!({}))
+            .await
+            .is_err()
+    );
+
+    for path in ["/v1/chat/completions", "/hooks/pi"] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post(path)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{path}");
+    }
+
+    std::fs::write(&release, "").unwrap();
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while probe("/readyz").await.unwrap().status() != StatusCode::OK {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("replacement should become ready");
+    let rewritten = tool_request_intercepts("protected-tool", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(rewritten["worker_plugin"], true);
+    activation.clear().expect("recovered host should close");
+}
+
+#[tokio::test]
 async fn healthz_accepts_a_different_persistent_gateway_fingerprint() {
     let challenge_key = BootstrapChallengeKey::from_bytes(b"test challenge key");
     let mut state = AppState::new_with_bootstrap(
@@ -2993,6 +3121,7 @@ fn dynamic_component_without_manifest(
     ActiveDynamicPluginComponent {
         plugin_id: plugin_id.into(),
         kind,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 1,
         manifest_ref: None,
         environment_ref: None,
@@ -3721,6 +3850,7 @@ async fn serve_listener_preflights_dynamic_load_before_static_activation() {
         vec![ActiveDynamicPluginComponent {
             plugin_id: "cli.missing-native".into(),
             kind: DynamicPluginKind::RustDynamic,
+            startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
             lifecycle_generation: 0,
             manifest_ref: Some(manifest_ref.to_string_lossy().into_owned()),
             environment_ref: None,

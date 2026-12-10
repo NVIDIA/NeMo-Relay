@@ -343,6 +343,7 @@ pub(crate) async fn passthrough(
     let request_path = request.uri().path().to_string();
     let (authorization, provider_path) =
         state.authorize_provider_request(request.headers_mut(), &request_path)?;
+    state.require_ready_workers()?;
     let mut prepared = match prepare_gateway_request(
         &state.config,
         request,

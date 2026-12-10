@@ -103,6 +103,8 @@ impl McpFailureReason {
 pub(crate) enum CliError {
     #[error("guardrail rejected: {0}")]
     GuardrailRejected(String),
+    #[error("required plugin worker is unavailable")]
+    RequiredWorkerUnavailable,
     #[error("invalid hook payload: {0}")]
     InvalidPayload(String),
     #[error("payload too large: {0}")]
@@ -186,6 +188,7 @@ impl CliError {
     pub(crate) fn log_kind(&self) -> &'static str {
         match self {
             Self::GuardrailRejected(_) => "guardrail_rejected",
+            Self::RequiredWorkerUnavailable => "required_worker_unavailable",
             Self::InvalidPayload(_) => "invalid_payload",
             Self::PayloadTooLarge(_) => "payload_too_large",
             Self::Unauthorized(_) => "unauthorized",
@@ -274,6 +277,7 @@ fn response_status(error: &CliError) -> StatusCode {
         | CliError::RouteCredentialRejected(_)
         | CliError::SignInRequired(_) => StatusCode::UNAUTHORIZED,
         CliError::InvalidPayload(_) => StatusCode::BAD_REQUEST,
+        CliError::RequiredWorkerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         CliError::HookHttpFailure { status, .. } => *status,
         CliError::SignIn(crate::oidc::SignInError::DiscoveryFailed { .. }) => {
             StatusCode::BAD_GATEWAY
