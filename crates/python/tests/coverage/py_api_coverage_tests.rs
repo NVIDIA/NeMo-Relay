@@ -268,10 +268,15 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         assert!(module.getattr("create_scope_stack").is_ok());
         assert!(module.getattr("llm_call_end").is_ok());
 
+        assert!(active_scope_stack().is_none());
         let stack = create_scope_stack();
         set_thread_scope_stack(&stack, None);
         sync_thread_scope_stack(&stack, None);
         assert!(py_scope_stack_active());
+        assert!(Arc::ptr_eq(
+            &active_scope_stack().unwrap().inner,
+            &stack.inner
+        ));
 
         let thread_binding = capture_thread_scope_stack();
         assert_eq!(thread_binding.__repr__(), "<_ThreadScopeStackBinding>");

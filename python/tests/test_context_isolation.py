@@ -7,6 +7,7 @@ import asyncio
 import contextvars
 import json
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -989,6 +990,50 @@ def test_propagate_scope_to_thread_uses_native_active_stack_without_contextvar()
 
     assert result["active"] is True
     assert result["repr"] == "<ScopeStack>"
+
+
+@pytest.mark.parametrize(
+    "read_context",
+    [
+        pytest.param(nemo_relay.get_scope_stack, id="get-scope-stack"),
+        pytest.param(nemo_relay.propagate_scope_to_thread, id="propagate-scope-to-thread"),
+        pytest.param(nemo_relay.capture_propagation_context, id="capture-propagation-context"),
+        pytest.param(nemo_relay.capture_rootless_propagation_context, id="capture-rootless-propagation-context"),
+        pytest.param(nemo_relay.capture_traceparent, id="capture-traceparent"),
+        pytest.param(nemo_relay.fork_asyncio_context, id="fork-asyncio-context"),
+    ],
+)
+def test_context_readers_keep_a_thread_bound_stack(read_context: Callable[[], object]) -> None:
+    stack = nemo_relay.create_scope_stack()
+
+    def inspect_worker() -> None:
+        nemo_relay.set_thread_scope_stack(stack)
+        with nemo_relay.scope.scope("bound-parent", nemo_relay.ScopeType.Agent):
+            bound = _fork_scope_stack_entries()
+            read_context()
+            assert _fork_scope_stack_entries() == bound
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(inspect_worker).result(timeout=5)
+
+
+def test_propagate_scope_to_thread_shares_a_thread_bound_stack() -> None:
+    stack = nemo_relay.create_scope_stack()
+
+    def inspect_second_worker(propagated: nemo_relay.ScopeStack) -> list[tuple[str, nemo_relay.ScopeType]]:
+        nemo_relay.set_thread_scope_stack(propagated)
+        return _fork_scope_stack_entries()
+
+    def inspect_worker() -> None:
+        nemo_relay.set_thread_scope_stack(stack)
+        with nemo_relay.scope.scope("bound-parent", nemo_relay.ScopeType.Agent):
+            propagated = nemo_relay.propagate_scope_to_thread()
+            with ThreadPoolExecutor(max_workers=1) as second:
+                shared = second.submit(inspect_second_worker, propagated).result(timeout=5)
+            assert shared == _fork_scope_stack_entries()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(inspect_worker).result(timeout=5)
 
 
 def test_scope_stack_snapshot_absence_and_contextvar_only_root() -> None:

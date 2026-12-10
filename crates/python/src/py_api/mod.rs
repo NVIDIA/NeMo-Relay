@@ -721,6 +721,16 @@ pub fn py_scope_stack_active() -> bool {
     scope_stack_is_active()
 }
 
+#[pyfunction]
+fn active_scope_stack() -> Option<PyScopeStack> {
+    scope_stack_is_active().then(|| PyScopeStack {
+        inner: current_scope_stack_handle(),
+        publication_buffer: capture_nested_publication_buffer(),
+        execution_context: None,
+        is_explicit_fork: false,
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Scope / handle operations
 // ---------------------------------------------------------------------------
@@ -2590,6 +2600,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(restore_thread_scope_stack, m)?)?;
     m.add_function(wrap_pyfunction!(sync_thread_scope_stack, m)?)?;
     m.add_function(wrap_pyfunction!(py_scope_stack_active, m)?)?;
+    m.add_function(wrap_pyfunction!(active_scope_stack, m)?)?;
 
     // Scope/handle ops
     m.add_function(wrap_pyfunction!(get_handle, m)?)?;

@@ -2045,6 +2045,7 @@ def scope_stack_active() -> bool:
     """Return whether native thread-local storage has an explicitly active stack."""
     ...
 
+def active_scope_stack() -> ScopeStack | None: ...
 def get_handle() -> ScopeHandle:
     """Return the current top-of-stack scope handle.
 

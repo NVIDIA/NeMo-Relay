@@ -150,6 +150,7 @@ from nemo_relay._native import (
     ToolHandle,
     _shutdown_default_logging,
 )
+from nemo_relay._native import active_scope_stack as _active_scope_stack
 from nemo_relay._native import (
     capture_propagation_context as _capture_propagation_context,
 )
@@ -402,11 +403,11 @@ def current_scope_stack_snapshot() -> ScopeStackSnapshot | None:
 def get_scope_stack() -> ScopeStack:
     """Return the current task's active scope stack.
 
-    If the current async context does not yet own a scope stack, this function
-    creates one and synchronizes it into the Rust thread-local storage used by
-    the native runtime. Most callers do not need to invoke this directly
-    because higher-level helpers such as ``nemo_relay.scope.push()`` do it
-    automatically.
+    If neither the current async context nor the native runtime has an active
+    scope stack, this function creates one and synchronizes it into the Rust
+    thread-local storage used by the native runtime. Most callers do not need
+    to invoke this directly because higher-level helpers such as
+    ``nemo_relay.scope.push()`` do it automatically.
 
     Returns:
         ScopeStack: The scope stack associated with the current Python context.
@@ -416,15 +417,16 @@ def get_scope_stack() -> ScopeStack:
             creation or synchronization.
 
     Behavior:
-        The function first checks the Python ``ContextVar``. If no stack is
-        present, it creates one with the native runtime, stores it in the
-        current context, and synchronizes that stack into native thread-local
-        storage before returning.
+        The function first checks the Python ``ContextVar``, then the stack
+        explicitly active in the native runtime. If neither is present, it
+        creates one with the native runtime, stores it in the current context,
+        and synchronizes that stack into native thread-local storage before
+        returning.
 
     Notes:
-        Calling this function synchronizes the Python ``ContextVar`` state into
-        the native thread-local slot so subsequent native runtime calls observe
-        the same scope hierarchy.
+        When the Python ``ContextVar`` holds a stack, this function
+        synchronizes it into the native thread-local slot so subsequent
+        native runtime calls observe the same scope hierarchy.
 
     Example::
 
@@ -435,6 +437,9 @@ def get_scope_stack() -> ScopeStack:
     """
     stack = _scope_stack_var.get(None)
     if stack is None:
+        stack = _active_scope_stack()
+        if stack is not None:
+            return stack
         stack = _create_scope_stack()
         _scope_stack_var.set(stack)
     # Keep the Rust thread-local in sync so that native calls (which read
@@ -491,8 +496,6 @@ def propagate_scope_to_thread() -> ScopeStack:
     Raises:
         RuntimeError: If the current context does not yet have an active scope
             stack to propagate.
-        Exception: Propagates any exception raised while synchronizing an
-            already-active native stack into the Python context.
 
     Behavior:
         This function does not clone the scope hierarchy. It shares the current
@@ -520,19 +523,15 @@ def propagate_scope_to_thread() -> ScopeStack:
             with ThreadPoolExecutor() as pool:
                 pool.submit(worker).result()
     """
-    if not scope_stack_active():
+    stack = _scope_stack_var.get(None)
+    if stack is None:
+        stack = _active_scope_stack()
+    if stack is None:
         raise RuntimeError(
             "no active scope stack in current context; call nemo_relay.get_scope_stack() "
             "or nemo_relay.scope.push() first"
         )
-    # Return the ContextVar value directly if available, to avoid
-    # calling get_scope_stack() which would sync to the Rust thread-local.
-    stack = _scope_stack_var.get(None)
-    if stack is not None:
-        return stack
-    # Rust-side explicit flag is set. Return via get_scope_stack() which
-    # will create a ContextVar entry and sync.
-    return get_scope_stack()
+    return stack
 
 
 def create_scope_stack() -> ScopeStack:

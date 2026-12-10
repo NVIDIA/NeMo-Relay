@@ -451,9 +451,9 @@ def get_scope_stack() -> ScopeStack:
         Resolve the ``ScopeStack`` associated with the current Python context.
 
     Description:
-        If the current context has no stack, the runtime creates one and then
-        synchronizes it into native thread-local storage so later native calls
-        observe the same hierarchy.
+        If neither the current context nor the native runtime has an active
+        stack, the runtime creates one and then synchronizes it into native
+        thread-local storage so later native calls observe the same hierarchy.
 
     Returns:
         The active ``ScopeStack`` for the current context.
