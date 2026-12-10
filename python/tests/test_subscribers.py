@@ -307,6 +307,35 @@ class TestSubscribers:
         )
         assert completed.returncode == 0, completed.stderr
 
+    def test_async_flush_bridge_thread_starts_with_empty_context(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import contextvars
+
+            from nemo_relay import subscribers
+
+            request_id = contextvars.ContextVar("request_id", default="unset")
+            observed = []
+            subscribers._native_flush = lambda: observed.append(request_id.get())
+
+            async def run():
+                request_id.set("caller")
+                await subscribers.flush_async()
+
+            asyncio.run(run())
+            assert observed == ["unset"], observed
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-X", "thread_inherit_context=1", "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert completed.returncode == 0, completed.stderr
+
     def test_cancelled_async_flush_does_not_block_process_exit(self) -> None:
         script = textwrap.dedent(
             """

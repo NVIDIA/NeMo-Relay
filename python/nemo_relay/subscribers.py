@@ -26,6 +26,7 @@ import asyncio
 import os
 import threading
 from collections.abc import Callable
+from contextvars import Context
 from typing import TYPE_CHECKING
 
 from nemo_relay._event_sanitizer_context import callback_active as _publication_callback_active
@@ -83,7 +84,7 @@ class _FlushBridge:
                     name="nemo-relay-flush",
                     daemon=True,
                 )
-                thread.start()
+                Context().run(thread.start)
                 self._thread = thread
             token = self._next_token
             self._next_token += 1
