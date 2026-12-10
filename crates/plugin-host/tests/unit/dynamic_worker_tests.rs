@@ -632,23 +632,6 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
         );
     }
 
-    #[cfg(windows)]
-    {
-        let snapshot = temp.path().join("snapshot");
-        let manifest = snapshot.join("runtime/relay-plugin.toml");
-        let environment = snapshot.join("e");
-        let other_environment = temp.path().join("other-snapshot/e");
-        assert_eq!(
-            resolve_python_executable(plugin_id, environment.to_str(), Some(&manifest)).unwrap(),
-            environment.join("Scripts/python.exe")
-        );
-        assert!(resolve_python_executable(plugin_id, environment.to_str(), None).is_err());
-        assert!(
-            resolve_python_executable(plugin_id, other_environment.to_str(), Some(&manifest))
-                .is_err()
-        );
-    }
-
     let outside = std::env::temp_dir().join("unmanaged-python-environment");
     let error = resolve_python_executable(plugin_id, outside.to_str(), None)
         .expect_err("an arbitrary environment path should be rejected");
@@ -671,6 +654,59 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
             resolve_python_executable(plugin_id, managed.to_str(), None).unwrap(),
             python
         );
+    }
+}
+
+#[test]
+fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("snapshot");
+    let manifest = snapshot.join("runtime").join("relay-plugin.toml");
+    let environment = snapshot.join("e");
+    let other_environment = temp.path().join("other-snapshot").join("e");
+    std::fs::create_dir_all(&environment).unwrap();
+    std::fs::create_dir_all(&other_environment).unwrap();
+    let limits = WorkerCallbackMessageLimits::default();
+
+    for (environment, allow_verified_snapshots, expect_missing_interpreter) in [
+        (&environment, true, cfg!(windows)),
+        (&environment, false, false),
+        (&other_environment, true, false),
+    ] {
+        let error = spawn_worker_process(WorkerProcessLaunch {
+            forward_env: &[],
+            runtime: WorkerRuntime::Python,
+            manifest_path: &manifest,
+            environment_ref: Some(environment.to_str().unwrap()),
+            allow_verified_snapshots,
+            plugin_id: "acme.python",
+            entrypoint: "acme_worker:create_plugin",
+            activation_id: "activation",
+            auth_token: "token",
+            host_endpoint: "http://127.0.0.1:1",
+            worker_endpoint: "http://127.0.0.1:2",
+            worker_endpoint_file: None,
+            max_message_bytes: &limits,
+        })
+        .expect_err("the snapshot has no Python interpreter");
+
+        if expect_missing_interpreter {
+            let interpreter = environment.join("Scripts").join("python.exe");
+            let expected = format!(
+                "configured Python worker environment interpreter '{}' does not exist",
+                interpreter.display()
+            );
+            assert!(
+                matches!(&error, PluginError::RegistrationFailed(message) if message == &expected),
+                "{error}"
+            );
+        } else {
+            assert!(
+                matches!(&error, PluginError::InvalidConfig(message)
+                    if message.contains("is not the lifecycle-managed path")),
+                "{error}"
+            );
+        }
     }
 }
 
