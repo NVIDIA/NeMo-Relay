@@ -286,17 +286,37 @@ where
     };
     for spec in specs {
         let load_trust = trust.get(&spec.plugin_id);
-        let manifest = match load_trust {
-            Some(trust) => match trust.manifest_for_load(&spec.manifest_ref, skipped)? {
-                Some(manifest) => Some(manifest),
-                None => continue,
-            },
-            None => None,
+        let (manifest, command) = match load_trust {
+            Some(trust) => {
+                let Some((manifest, artifact)) =
+                    trust.artifact_for_load(&spec.manifest_ref, skipped)?
+                else {
+                    continue;
+                };
+                let command = match (&manifest.load, artifact) {
+                    (DynamicPluginManifestLoad::Worker(load), Some(bytes)) => match load.runtime {
+                        Some(WorkerRuntime::Rust | WorkerRuntime::Command) => {
+                            Some(Arc::new(StagedWorkerCommand::new(
+                                load.entrypoint.as_deref().expect("validated entrypoint"),
+                                bytes,
+                                &spec.manifest_ref,
+                                &manifest,
+                                &trust.policy,
+                            )?))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                (Some(manifest), command)
+            }
+            None => (None, None),
         };
         let instance = load_one_worker_plugin(
             &spec,
             defer_registration,
             manifest,
+            command,
             load_trust.cloned(),
             verifiers.get(&spec.plugin_id).cloned(),
             diagnostics,
@@ -407,7 +427,96 @@ struct WorkerSource {
     trust: Option<DynamicPluginLoadTrust>,
     snapshot_verifier: Option<crate::WorkerSnapshotVerifier>,
     manifest: DynamicPluginManifest,
+    command: Option<Arc<StagedWorkerCommand>>,
     diagnostics: nemo_relay_diagnostics::Diagnostics,
+}
+
+struct StagedWorkerCommand {
+    _directory: tempfile::TempDir,
+    executable: PathBuf,
+}
+
+pub(super) fn capture_verified_worker_command(
+    path: &Path,
+    bytes: Vec<u8>,
+    manifest_ref: &str,
+    manifest: &DynamicPluginManifest,
+    policy: &super::EvaluatedDynamicPluginHostPolicy,
+) -> crate::Result<super::native_library::NativeLibraryArtifact> {
+    use object::FileKind;
+    if matches!(
+        FileKind::parse(bytes.as_slice()),
+        Ok(FileKind::Elf32
+            | FileKind::Elf64
+            | FileKind::MachO32
+            | FileKind::MachO64
+            | FileKind::MachOFat32
+            | FileKind::MachOFat64
+            | FileKind::Pe32
+            | FileKind::Pe64)
+    ) {
+        let root = Path::new(manifest_ref)
+            .parent()
+            .unwrap_or_else(|| Path::new("."));
+        let artifact = super::native_dependencies::capture_worker(path, root, bytes)
+            .map_err(PluginError::InvalidConfig)?;
+        super::native::verify_dependency_closure(&artifact, manifest, manifest_ref, Some(policy))?;
+        Ok(artifact)
+    } else {
+        if manifest
+            .integrity
+            .as_ref()
+            .is_some_and(|integrity| !integrity.dependencies.is_empty())
+        {
+            return Err(PluginError::InvalidConfig(
+                "worker integrity.dependencies requires a compiled executable".into(),
+            ));
+        }
+        let name = path.file_name().ok_or_else(|| {
+            PluginError::InvalidConfig("verified worker entrypoint has no file name".into())
+        })?;
+        let file = PathBuf::from(name);
+        super::native_library::NativeLibraryArtifact::new(file.clone(), [(file, bytes)])
+            .map_err(PluginError::InvalidConfig)
+    }
+}
+
+impl StagedWorkerCommand {
+    fn new(
+        entrypoint: &str,
+        bytes: Vec<u8>,
+        manifest_ref: &str,
+        manifest: &DynamicPluginManifest,
+        policy: &super::EvaluatedDynamicPluginHostPolicy,
+    ) -> crate::Result<Self> {
+        let path = super::resolve_dynamic_plugin_artifact_path(manifest_ref, entrypoint);
+        Self::stage(capture_verified_worker_command(
+            &path,
+            bytes,
+            manifest_ref,
+            manifest,
+            policy,
+        )?)
+    }
+
+    fn stage(artifact: super::native_library::NativeLibraryArtifact) -> crate::Result<Self> {
+        let (executable, directory) = artifact.stage().map_err(PluginError::InvalidConfig)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o500)).map_err(
+                |error| {
+                    PluginError::InvalidConfig(format!(
+                        "could not set permissions on verified worker executable: {error}"
+                    ))
+                },
+            )?;
+        }
+        Ok(Self {
+            _directory: directory,
+            executable,
+        })
+    }
 }
 
 struct WorkerPluginInstance {
@@ -508,6 +617,7 @@ impl WorkerPluginInstance {
             &spec,
             true,
             Some(source.manifest.clone()),
+            source.command.clone(),
             source.trust.clone(),
             source.snapshot_verifier.clone(),
             &source.diagnostics,
@@ -893,6 +1003,7 @@ fn load_one_worker_plugin(
     spec: &WorkerPluginLoadSpec,
     defer_registration: bool,
     verified_manifest: Option<DynamicPluginManifest>,
+    verified_command: Option<Arc<StagedWorkerCommand>>,
     trust: Option<DynamicPluginLoadTrust>,
     snapshot_verifier: Option<crate::WorkerSnapshotVerifier>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
@@ -919,6 +1030,7 @@ fn load_one_worker_plugin(
             ..spec.clone()
         },
         manifest,
+        command: verified_command,
         trust,
         snapshot_verifier,
         diagnostics: diagnostics.clone(),
@@ -1104,6 +1216,10 @@ fn launch_worker_process(
             environment_ref: spec.environment_ref.as_deref(),
             plugin_id: &spec.plugin_id,
             entrypoint: &entrypoint,
+            verified_command: source
+                .command
+                .as_ref()
+                .map(|command| command.executable.as_path()),
             forward_env: match &manifest.load {
                 DynamicPluginManifestLoad::Worker(load) => &load.forward_env,
                 _ => unreachable!("validated worker manifest"),
@@ -1619,6 +1735,7 @@ struct WorkerProcessLaunch<'a> {
     environment_ref: Option<&'a str>,
     plugin_id: &'a str,
     entrypoint: &'a str,
+    verified_command: Option<&'a Path>,
     activation_id: &'a str,
     auth_token: &'a str,
     host_endpoint: &'a str,
@@ -1651,7 +1768,12 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
             (command, spec.entrypoint.to_string())
         }
         WorkerRuntime::Rust | WorkerRuntime::Command => {
-            let entrypoint = resolve_manifest_relative_path(spec.manifest_path, spec.entrypoint);
+            let entrypoint = spec
+                .verified_command
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| {
+                    resolve_manifest_relative_path(spec.manifest_path, spec.entrypoint)
+                });
             let command_display = entrypoint.display().to_string();
             (Command::new(entrypoint), command_display)
         }

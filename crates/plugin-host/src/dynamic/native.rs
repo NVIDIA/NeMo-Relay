@@ -299,8 +299,51 @@ fn load_one_native_plugin(
     ))
 }
 
+/// Verify executable dependencies in a CLI-owned activation snapshot before handoff.
+#[doc(hidden)]
+pub fn verify_snapshot_dependencies(
+    manifest: &DynamicPluginManifest,
+    manifest_ref: &str,
+    policy: &super::EvaluatedDynamicPluginHostPolicy,
+) -> crate::Result<()> {
+    let (entrypoint, worker) = match &manifest.load {
+        DynamicPluginManifestLoad::RustDynamic(load) => (load.library.as_deref(), false),
+        DynamicPluginManifestLoad::Worker(load)
+            if matches!(
+                load.runtime,
+                Some(super::WorkerRuntime::Rust | super::WorkerRuntime::Command)
+            ) =>
+        {
+            (load.entrypoint.as_deref(), true)
+        }
+        _ => return Ok(()),
+    };
+    let entrypoint = entrypoint.ok_or_else(|| {
+        PluginError::InvalidConfig("plugin executable or library path is required".into())
+    })?;
+    let path = super::resolve_dynamic_plugin_artifact_path(manifest_ref, entrypoint);
+    let bytes = super::read_bounded_regular_file(&path, "plugin executable or library")
+        .map_err(PluginError::InvalidConfig)?;
+    if worker {
+        return super::worker::capture_verified_worker_command(
+            &path,
+            bytes,
+            manifest_ref,
+            manifest,
+            policy,
+        )
+        .map(drop);
+    }
+    let root = Path::new(manifest_ref)
+        .parent()
+        .unwrap_or_else(|| Path::new("."));
+    let artifact = super::native_dependencies::capture(&path, root, bytes)
+        .map_err(PluginError::InvalidConfig)?;
+    verify_dependency_closure(&artifact, manifest, manifest_ref, Some(policy))
+}
+
 /// Verify the captured bytes, rather than reopening mutable dependency paths.
-fn verify_dependency_closure(
+pub(super) fn verify_dependency_closure(
     artifact: &super::native_library::NativeLibraryArtifact,
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,
@@ -309,11 +352,12 @@ fn verify_dependency_closure(
     let dependency_policy = policy.map(|policy| {
         let mut policy = policy.clone();
         // Signing the main library must not leave its executable imports unsigned.
-        if policy.attestation_mode != super::DynamicPluginAttestationMode::IntegrityOnly
-            && manifest
-                .integrity
-                .as_ref()
-                .is_some_and(|integrity| integrity.signature.is_some())
+        if policy.artifact_sha256.is_some()
+            || (policy.attestation_mode != super::DynamicPluginAttestationMode::IntegrityOnly
+                && manifest
+                    .integrity
+                    .as_ref()
+                    .is_some_and(|integrity| integrity.signature.is_some()))
         {
             policy.attestation_mode = super::DynamicPluginAttestationMode::SignatureRequired;
         }

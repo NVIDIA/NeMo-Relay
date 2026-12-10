@@ -13,6 +13,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use {
+    nemo_relay_plugin_host::dynamic::DynamicPluginAttestationMode,
     nemo_relay_plugin_host::dynamic::DynamicPluginCheckState,
     nemo_relay_plugin_host::dynamic::DynamicPluginCompatibility,
     nemo_relay_plugin_host::dynamic::DynamicPluginFailure,
@@ -24,6 +25,7 @@ use {
     nemo_relay_plugin_host::dynamic::DynamicPluginRecord,
     nemo_relay_plugin_host::dynamic::DynamicPluginValidationStatus,
     nemo_relay_plugin_host::dynamic::WorkerRuntime,
+    nemo_relay_plugin_host::dynamic::verify_dynamic_plugin_integrity,
 };
 
 #[cfg(test)]
@@ -31,8 +33,8 @@ use crate::configuration::resolve_plugins_config;
 use crate::configuration::{
     ResolvedConfig, ResolvedDynamicPluginConfig, diagnostic_plugin_config_paths,
     explicit_plugin_config_path, load_bounded_dynamic_plugin_manifest_bytes,
-    resolve_dynamic_plugin_policy_from_paths, resolve_plugin_config_from_paths,
-    resolve_plugins_config_with_path,
+    resolve_dynamic_plugin_policy_from_paths, resolve_dynamic_plugin_policy_with_replacement,
+    resolve_plugin_config_from_paths, resolve_plugins_config_with_path,
 };
 use crate::error::{CliError, PluginLifecycleFailureKind};
 use crate::filesystem::bounded::{
@@ -44,8 +46,9 @@ use crate::plugins::policy::{
 use crate::server::GatewayOverrides;
 
 use super::config_io::{
-    append_dynamic_plugin_reference, dynamic_manifest_refs, remove_dynamic_plugin_reference,
-    target_scope,
+    append_dynamic_plugin_reference, dynamic_manifest_refs, lock_plugin_toml, plugin_toml_contents,
+    plugin_toml_with_approval, remove_dynamic_plugin_reference_with_revision,
+    restore_plugin_toml_if_current, target_scope,
 };
 use super::schema::PluginConfigSchema;
 use super::{
@@ -122,15 +125,21 @@ pub(crate) fn add(command: PluginsAddRequest, server: &GatewayOverrides) -> Resu
     add_with_environment_runner(command, server, &ProcessPythonEnvironmentCommandRunner)
 }
 
+pub(super) enum InstallApproval<'a> {
+    Manual(&'a str),
+    Signed(&'a str),
+}
+
 pub(super) fn add_verified_install(
     command: PluginsAddRequest,
     server: &GatewayOverrides,
+    approval: InstallApproval<'_>,
 ) -> Result<(), CliError> {
     add_with_environment_runner_mode(
         command,
         server,
         &ProcessPythonEnvironmentCommandRunner,
-        true,
+        Some(approval),
     )
 }
 
@@ -139,28 +148,38 @@ fn add_with_environment_runner(
     server: &GatewayOverrides,
     environment_runner: &impl PythonEnvironmentCommandRunner,
 ) -> Result<(), CliError> {
-    add_with_environment_runner_mode(command, server, environment_runner, false)
+    add_with_environment_runner_mode(command, server, environment_runner, None)
 }
 
 fn add_with_environment_runner_mode(
     command: PluginsAddRequest,
     server: &GatewayOverrides,
     environment_runner: &impl PythonEnvironmentCommandRunner,
-    allow_blocked_activation: bool,
+    approval: Option<InstallApproval<'_>>,
 ) -> Result<(), CliError> {
     const COMMAND: &str = "plugins add";
 
     let explicit_plugin_config = lifecycle_plugin_config_path(server);
-    let mut resolved = resolve_plugins_config_with_path(
+    if explicit_plugin_config.is_some() && scope_flags_selected(&command.scope) {
+        return Err(CliError::Config(
+            "--config cannot be combined with --user or --global for `plugins add`; the same applies to --plugin-config-path"
+                .into(),
+        ));
+    }
+
+    let (plugins_toml_path, state_path, scope) = scoped_paths_for_add(
+        target_scope(&command.scope)?,
+        explicit_plugin_config.as_ref(),
+    )?;
+    let _lock = lock_plugin_toml(&plugins_toml_path)?;
+    let original_plugins_toml = plugin_toml_contents(&plugins_toml_path)?;
+    let resolved = resolve_plugins_config_with_path(
         server.config.as_ref(),
         server.plugin_config_path.as_ref(),
     )?;
-    if allow_blocked_activation {
-        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
-    }
-    let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
     let (manifest, manifest_ref) = load_manifest_for_action("add", &command.path)?;
     let plugin_id = manifest.plugin.id.trim().to_owned();
+    let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
     load_config_schema_for_manifest(&manifest, &manifest_ref)?;
     let revived = match find_record_by_id(&scopes, &plugin_id)? {
         Some(existing) if !existing.record.is_tombstoned() => {
@@ -173,21 +192,69 @@ fn add_with_environment_runner_mode(
         None => false,
     };
 
-    if explicit_plugin_config.is_some() && scope_flags_selected(&command.scope) {
-        return Err(CliError::Config(
-            "--config cannot be combined with --user or --global for `plugins add`; the same applies to --plugin-config-path"
-                .into(),
-        ));
-    }
-
-    let (plugins_toml_path, state_path, scope) = scoped_paths_for_add(
-        target_scope(&command.scope)?,
-        explicit_plugin_config.as_ref(),
-    )?;
     let scope_index = ensure_scope(&mut scopes, scope, plugins_toml_path.clone(), state_path);
-    let policy = evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
+    let approval = if let Some(approval) = approval {
+        let (digest, mode) = match approval {
+            InstallApproval::Signed(digest) => {
+                let policy =
+                    evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
+                if let Some(expected) = &policy.artifact_sha256
+                    && !expected.eq_ignore_ascii_case(digest)
+                {
+                    return Err(CliError::Config(format!(
+                        "dynamic plugin '{plugin_id}' does not match artifact_sha256 in host policy: expected {expected}, got {digest}"
+                    )));
+                }
+                (digest, DynamicPluginAttestationMode::SignatureRequired)
+            }
+            InstallApproval::Manual(digest) => {
+                let mut configured = resolved.dynamic_plugin_policy.clone();
+                configured
+                    .defaults
+                    .attestation
+                    .get_or_insert(DynamicPluginAttestationMode::SignatureIfPresent);
+                let configured = evaluate_dynamic_plugin_host_policy(&configured, &manifest);
+                let mode = if configured.attestation_mode
+                    == DynamicPluginAttestationMode::SignatureRequired
+                    && !configured.unpinned_id_exception
+                {
+                    DynamicPluginAttestationMode::SignatureRequired
+                } else {
+                    DynamicPluginAttestationMode::SignatureIfPresent
+                };
+                (digest, mode)
+            }
+        };
+        Some((plugin_id.as_str(), digest, mode))
+    } else {
+        None
+    };
+    let policy = if let Some((_, digest, mode)) = approval {
+        let proposed = plugin_toml_with_approval(
+            &plugins_toml_path,
+            original_plugins_toml.as_deref(),
+            approval,
+        )?;
+        let mut configured = resolve_dynamic_plugin_policy_with_replacement(
+            diagnostic_plugin_config_paths(
+                server.config.as_ref(),
+                server.plugin_config_path.as_ref(),
+            ),
+            Some((&plugins_toml_path, &proposed)),
+        )?;
+        crate::plugins::policy::apply_secure_runtime_defaults(&mut configured);
+        let policy = evaluate_dynamic_plugin_host_policy(&configured, &manifest);
+        if policy.artifact_sha256.as_deref() != Some(digest) || policy.attestation_mode != mode {
+            return Err(CliError::Config(format!(
+                "effective host policy would override the artifact approval for '{plugin_id}'"
+            )));
+        }
+        policy
+    } else {
+        evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest)
+    };
     let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
-    if !policy.policy_satisfied && !allow_blocked_activation {
+    if !policy.policy_satisfied {
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id.clone()),
@@ -200,29 +267,7 @@ fn add_with_environment_runner_mode(
                 }),
         ));
     }
-    let integrity = if allow_blocked_activation {
-        let neutral_policy = evaluate_dynamic_plugin_host_policy(
-            &crate::plugins::policy::DynamicPluginHostPolicy::default(),
-            &manifest,
-        );
-        evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &neutral_policy)
-    } else {
-        trust.clone()
-    };
-    if integrity.integrity != DynamicPluginCheckState::Valid {
-        return Err(plugin_refused_with_code(
-            COMMAND,
-            Some(plugin_id.clone()),
-            "integrity_failed",
-            integrity
-                .failure()
-                .map(|failure| failure.display(&plugin_id).to_string())
-                .unwrap_or_else(|| {
-                    format!("dynamic plugin '{plugin_id}' failed integrity verification")
-                }),
-        ));
-    }
-    if let Some(failure) = trust.failure().filter(|_| !allow_blocked_activation) {
+    if let Some(failure) = trust.failure() {
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id.clone()),
@@ -230,32 +275,17 @@ fn add_with_environment_runner_mode(
             failure.display(&plugin_id).to_string(),
         ));
     }
-    // Creating a Python environment runs package build hooks. A managed install
-    // may register other blocked bundles disabled, but must not run Python code
-    // until the configured host policy trusts this bundle.
-    if allow_blocked_activation
+    // A managed install authenticates the archive before reaching package setup.
+    if approval.is_none()
         && environment::is_python_worker(&manifest)
-        && (!policy.policy_satisfied || !trust.is_satisfied())
+        && (policy.artifact_sha256.is_some()
+            || policy.attestation_mode == DynamicPluginAttestationMode::SignatureRequired)
     {
-        let reason = policy
-            .failure()
-            .map(|failure| failure.display(&plugin_id).to_string())
-            .or_else(|| {
-                trust
-                    .failure()
-                    .map(|failure| failure.display(&plugin_id).to_string())
-            })
-            .unwrap_or_else(|| format!("dynamic plugin '{plugin_id}' is blocked by host policy"));
-        let code = if policy.policy_satisfied {
-            trust_refusal_code(&trust)
-        } else {
-            "policy_blocked"
-        };
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id),
-            code,
-            format!("{reason}; Python environment installation was not started"),
+            "attestation_failed",
+            "a source module pin or signature cannot approve Python package setup; install a verified release or approve a reviewed archive with --approve-sha256",
         ));
     }
     let environment_ref = provision_python_environment(
@@ -272,7 +302,7 @@ fn add_with_environment_runner_mode(
             message,
         )
     })?;
-    if allow_blocked_activation
+    if approval.is_some()
         && scope == RegistryScope::Global
         && let Some(environment) = environment_ref.as_deref()
         && let Err(message) = make_global_environment_readable(environment)
@@ -292,17 +322,13 @@ fn add_with_environment_runner_mode(
     let environment_ref_string = environment_ref
         .as_ref()
         .map(|environment| environment.display().to_string());
-    let mut recorded_trust = trust.clone();
-    if allow_blocked_activation && !policy.policy_satisfied {
-        recorded_trust.integrity = integrity.integrity;
-    }
     let record = match validated_record_from_manifest(
         manifest,
         manifest_ref.clone(),
         environment_ref_string,
         &scopes[scope_index].state_path,
         &policy,
-        &recorded_trust,
+        &trust,
     ) {
         Ok(record) => record,
         Err(error) => {
@@ -314,7 +340,6 @@ fn add_with_environment_runner_mode(
             return Err(error);
         }
     };
-    let original_plugins_toml = std::fs::read(&plugins_toml_path).ok();
 
     if let Err(error) = scopes[scope_index]
         .registry
@@ -328,16 +353,28 @@ fn add_with_environment_runner_mode(
         );
         return Err(error);
     }
-    if let Err(error) = append_dynamic_plugin_reference(&plugins_toml_path, &manifest_ref) {
-        cleanup_provisioned_environment(
-            &scopes[scope_index].state_path,
-            &plugin_id,
-            environment_ref.as_deref(),
-        );
-        return Err(error);
-    }
+    let published = match append_dynamic_plugin_reference(
+        &plugins_toml_path,
+        &manifest_ref,
+        approval,
+        original_plugins_toml.as_deref(),
+    ) {
+        Ok(published) => published,
+        Err(error) => {
+            cleanup_provisioned_environment(
+                &scopes[scope_index].state_path,
+                &plugin_id,
+                environment_ref.as_deref(),
+            );
+            return Err(error);
+        }
+    };
     if let Err(error) = scopes[scope_index].save() {
-        let _ = restore_plugins_toml(&plugins_toml_path, original_plugins_toml.as_deref());
+        let _ = restore_plugin_toml_if_current(
+            &plugins_toml_path,
+            original_plugins_toml.as_deref(),
+            &published,
+        );
         cleanup_provisioned_environment(
             &scopes[scope_index].state_path,
             &plugin_id,
@@ -727,20 +764,28 @@ pub(crate) fn remove_scoped(
         }
     };
     let entry = find_registered_entry(&scopes, resolved.as_ref(), "plugins remove", &command.id)?;
-    let original_plugins_toml = std::fs::read(&entry.plugins_toml_path).ok();
+    let _lock = lock_plugin_toml(&entry.plugins_toml_path)?;
+    let original_plugins_toml = plugin_toml_contents(&entry.plugins_toml_path)?;
     let environment_ref = entry.record.source.environment_ref.clone();
 
     scopes[entry.scope_index]
         .registry
         .remove(&command.id)
         .map_err(|error| CliError::Config(error.to_string()))?;
-    remove_dynamic_plugin_reference(
+    let published = remove_dynamic_plugin_reference_with_revision(
         &entry.plugins_toml_path,
         &command.id,
         entry.record.source.manifest_ref.as_deref(),
+        original_plugins_toml.as_deref(),
     )?;
     if let Err(error) = scopes[entry.scope_index].save() {
-        let _ = restore_plugins_toml(&entry.plugins_toml_path, original_plugins_toml.as_deref());
+        if let Some(published) = published {
+            let _ = restore_plugin_toml_if_current(
+                &entry.plugins_toml_path,
+                original_plugins_toml.as_deref(),
+                &published,
+            );
+        }
         return Err(error);
     }
 
@@ -1067,6 +1112,15 @@ impl DynamicPluginActivationSnapshot {
             return Err(CliError::Config(
                 failure.display(expected_plugin_id).to_string(),
             ));
+        }
+        if policy.artifact_sha256.is_some() || trust.authenticity == DynamicPluginCheckState::Valid
+        {
+            nemo_relay_plugin_host::dynamic::verify_snapshot_dependencies(
+                &manifest,
+                activation_manifest.to_string_lossy().as_ref(),
+                &policy,
+            )
+            .map_err(|error| CliError::Config(error.to_string()))?;
         }
 
         let closure_digest = snapshot_tree_digest(&root, true)?;
@@ -3021,15 +3075,6 @@ fn ensure_scope(
 
 fn scope_flags_selected(scope: &crate::plugins::ConfigurationScope) -> bool {
     !matches!(scope, crate::plugins::ConfigurationScope::Default)
-}
-
-fn restore_plugins_toml(path: &std::path::Path, original: Option<&[u8]>) -> Result<(), CliError> {
-    match original {
-        Some(bytes) => std::fs::write(path, bytes)?,
-        None if path.exists() => std::fs::remove_file(path)?,
-        None => {}
-    }
-    Ok(())
 }
 
 fn optional_trust_failure(record: &nemo_relay_plugin_host::dynamic::DynamicPluginRecord) -> bool {

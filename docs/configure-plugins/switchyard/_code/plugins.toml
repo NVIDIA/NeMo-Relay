@@ -22,10 +22,6 @@ id = "switchyard/quickstart"
 type = "passthrough"
 target = "default"
 
-[plugins.policy.overrides."nvidia.switchyard"]
-attestation = "signature_required"
-trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
-
 [[components]]
 kind = "observability"
 enabled = true

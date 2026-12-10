@@ -376,7 +376,10 @@ fn restart(
     stop: &watch::Receiver<bool>,
     previous: &WorkerProcess,
 ) -> Result<Arc<WorkerProcess>, RestartError> {
-    if let Some(trust) = &source.trust {
+    // A staged command already owns the verified executable and its dependencies.
+    if source.command.is_none()
+        && let Some(trust) = &source.trust
+    {
         let manifest = trust
             .manifest_for_load(&source.spec.manifest_ref, &mut Vec::new())
             .map_err(RestartError::Retry)?;

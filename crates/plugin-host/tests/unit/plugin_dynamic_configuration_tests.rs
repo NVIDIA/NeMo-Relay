@@ -429,6 +429,7 @@ entrypoint = "system-worker"
             file: PluginFile {
                 plugins: PluginFilePlugins {
                     dynamic: vec![FileDynamicPlugin {
+                        managed: false,
                         manifest: user_manifest.display().to_string(),
                         config: json!({"source": "user", "timeout": 5})
                             .as_object()
@@ -445,6 +446,7 @@ entrypoint = "system-worker"
             file: PluginFile {
                 plugins: PluginFilePlugins {
                     dynamic: vec![FileDynamicPlugin {
+                        managed: false,
                         manifest: system_manifest.display().to_string(),
                         config: json!({"source": "system", "items": ["system"]})
                             .as_object()
@@ -979,6 +981,104 @@ manifest = "relay-plugin.toml"
     }
 }
 
+#[test]
+fn managed_declaration_requires_enabled_lifecycle_state() {
+    use sha2::{Digest, Sha256};
+
+    let temp = tempfile::tempdir().unwrap();
+    let artifact = b"fixture worker bytes";
+    let digest = format!(
+        "sha256:{}",
+        Sha256::digest(artifact)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
+    fs::write(temp.path().join("artifact.bin"), artifact).unwrap();
+    let manifest = temp.path().join("relay-plugin.toml");
+    write_trust_failure_manifest(&manifest, &digest, "worker", "missing_signature");
+    let manifest_ref = fs::canonicalize(&manifest)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let config = temp.path().join("plugins.toml");
+    fs::write(
+        &config,
+        format!(
+            "[[plugins.dynamic]]\nmanifest = \"relay-plugin.toml\"\nmanaged = true\n[plugins.policy.overrides.\"fixture.trust\"]\nattestation = \"signature_if_present\"\nartifact_sha256 = {digest:?}\n"
+        ),
+    )
+    .unwrap();
+    let resolve =
+        || resolve_plugin_host_config(PluginConfig::default(), Some(&config), None).unwrap();
+    assert!(resolve().dynamic_plugins.is_empty());
+
+    let state_path = temp.path().join(DYNAMIC_PLUGIN_STATE_FILENAME);
+    let mut disabled = lifecycle_record("fixture.trust", &manifest_ref);
+    disabled.spec.enabled = false;
+    write_state(&state_path, &[disabled.clone()], None);
+    assert!(resolve().dynamic_plugins.is_empty());
+
+    disabled.spec.enabled = true;
+    write_state(&state_path, &[disabled], None);
+    assert_eq!(resolve().dynamic_plugins.len(), 1);
+}
+
+#[test]
+fn embedding_host_enforces_artifact_approval_for_overrides_and_id_rules() {
+    use sha2::{Digest, Sha256};
+
+    let temp = tempfile::tempdir().unwrap();
+    let artifact = b"approved fixture that must never execute";
+    let digest = format!(
+        "sha256:{}",
+        Sha256::digest(artifact)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
+    fs::write(temp.path().join("artifact.bin"), artifact).unwrap();
+    let manifest = temp.path().join("relay-plugin.toml");
+    let config = temp.path().join("plugins.toml");
+    for kind in ["rust_dynamic", "worker"] {
+        write_trust_failure_manifest(&manifest, &digest, kind, "missing_signature");
+        for (rule, attestation) in [
+            (
+                "[plugins.policy.overrides.\"fixture.trust\"]",
+                "integrity_only",
+            ),
+            (
+                "[[plugins.policy.rules]]\nmatch_plugin_id = \"fixture.trust\"",
+                "signature_if_present",
+            ),
+        ] {
+            let declaration = "[[plugins.dynamic]]\nmanifest = \"relay-plugin.toml\"\n";
+            let policy = format!("{declaration}{rule}\nattestation = {attestation:?}\n");
+            for (pin, failure) in [
+                (
+                    String::new(),
+                    Some("requires a verified signature or an approved artifact_sha256"),
+                ),
+                (format!("artifact_sha256 = {digest:?}\n"), None),
+                (
+                    format!("artifact_sha256 = \"sha256:{}\"\n", "0".repeat(64)),
+                    Some("does not match artifact_sha256"),
+                ),
+            ] {
+                fs::write(&config, format!("{policy}{pin}")).unwrap();
+                let report = validate(PluginConfig::default(), Some(config.clone())).unwrap();
+                let plugin = &report.dynamic_plugins[0];
+                assert_eq!(plugin.selected, failure.is_none());
+                if let Some(message) = failure {
+                    let fault = plugin.failure.as_ref().unwrap();
+                    assert_eq!(fault.code, "attestation_failed");
+                    assert!(fault.message.contains(message), "{}", fault.message);
+                }
+            }
+        }
+    }
+}
+
 fn write_trust_failure_manifest(manifest_path: &Path, digest: &str, kind: &str, failure: &str) {
     let compatibility = if kind == "rust_dynamic" {
         "native_api = \"v1.0\""
@@ -1145,6 +1245,7 @@ fn configuration_observations_preserve_validation_reports_and_isolate_projection
         });
         let mut policy = DynamicPluginHostPolicy::default();
         policy.defaults.allowed = Some(scenario != "policy");
+        policy.defaults.attestation = Some(crate::DynamicPluginAttestationMode::SignatureIfPresent);
         let policy = evaluate_dynamic_plugin_host_policy(&policy, &manifest);
         let baseline =
             validate_declaration(&manifest, manifest_ref.clone(), true, &Map::new(), &policy);
