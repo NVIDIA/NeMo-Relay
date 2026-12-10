@@ -719,7 +719,7 @@ fn file_backed_http_post_headers_reload_for_each_event() {
         "Bearer second"
     );
     let (close_tx, close_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    tx.send(EndpointMessage::Close(close_tx.into())).unwrap();
     close_rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
@@ -908,7 +908,7 @@ fn endpoint_worker_helpers_acknowledge_flush_and_close_error_paths() {
     drop(body);
     assert!(!send_ndjson_event(0, &body_tx, "{}".into(), &diagnostics));
     let (flush_tx, flush_rx) = std::sync::mpsc::channel();
-    send_ndjson_flush(0, &body_tx, flush_tx, &diagnostics);
+    send_ndjson_flush(0, &body_tx, flush_tx.into(), &diagnostics);
     flush_rx
         .recv_timeout(std::time::Duration::from_secs(1))
         .unwrap();
@@ -925,9 +925,9 @@ fn endpoint_worker_helpers_acknowledge_flush_and_close_error_paths() {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     tx.send(EndpointMessage::Event("{}".into())).unwrap();
     let (flush_tx, flush_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Flush(flush_tx)).unwrap();
+    tx.send(EndpointMessage::Flush(flush_tx.into())).unwrap();
     let (close_tx, close_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    tx.send(EndpointMessage::Close(close_tx.into())).unwrap();
     drop(tx);
 
     tokio::runtime::Runtime::new()
@@ -1076,12 +1076,12 @@ fn http_endpoint_worker_acknowledges_flush_close_and_logs_http_errors() {
     tx.send(EndpointMessage::Event("{\"kind\":\"mark\"}".into()))
         .unwrap();
     let (flush_tx, flush_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Flush(flush_tx)).unwrap();
+    tx.send(EndpointMessage::Flush(flush_tx.into())).unwrap();
     flush_rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
     let (close_tx, close_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    tx.send(EndpointMessage::Close(close_tx.into())).unwrap();
     close_rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
@@ -1124,7 +1124,7 @@ fn http_endpoint_worker_reports_request_transport_failure() {
     tx.send(EndpointMessage::Event("{\"kind\":\"mark\"}".into()))
         .unwrap();
     let (close_tx, close_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    tx.send(EndpointMessage::Close(close_tx.into())).unwrap();
     close_rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
@@ -1168,12 +1168,12 @@ fn ndjson_endpoint_worker_streams_events_flushes_and_closes() {
     tx.send(EndpointMessage::Event("{\"kind\":\"mark\"}".into()))
         .unwrap();
     let (flush_tx, flush_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Flush(flush_tx)).unwrap();
+    tx.send(EndpointMessage::Flush(flush_tx.into())).unwrap();
     flush_rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
     let (close_tx, close_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    tx.send(EndpointMessage::Close(close_tx.into())).unwrap();
     close_rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
@@ -1252,7 +1252,7 @@ fn ndjson_rejection_while_open_records_queued_events_before_close() {
     tx.send(EndpointMessage::Event("{\"kind\":\"second\"}".into()))
         .unwrap();
     let (flush_tx, flush_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Flush(flush_tx)).unwrap();
+    tx.send(EndpointMessage::Flush(flush_tx.into())).unwrap();
     flush_rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
@@ -1261,7 +1261,7 @@ fn ndjson_rejection_while_open_records_queued_events_before_close() {
         "ATOF ndjson stream to http://127.0.0.1:0 ended its upload before a flush was acknowledged"
     );
     let (close_tx, close_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    tx.send(EndpointMessage::Close(close_tx.into())).unwrap();
     close_rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .unwrap();
@@ -1363,8 +1363,20 @@ fn endpoint_validation_helpers_cover_header_retry_and_collision_edges() {
 
     let (diagnostics, recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Websocket);
     let mut retry = WebSocketRetryState::default();
-    retry.record_failure(7, &diagnostics, "could not connect: refused");
-    retry.record_failure(7, &diagnostics, "could not connect: refused");
+    retry.record_failure(
+        7,
+        &diagnostics,
+        "could not connect: refused",
+        Operation::Connect,
+        FailureClass::Unavailable,
+    );
+    retry.record_failure(
+        7,
+        &diagnostics,
+        "could not connect: refused",
+        Operation::Connect,
+        FailureClass::Unavailable,
+    );
     assert_eq!(retry.attempts, 2);
     assert_eq!(
         diagnostic_count(&recorder, "atof.stream_connection_failed"),
@@ -1408,7 +1420,7 @@ fn ndjson_upload_close_timeout_acknowledges_close() {
             0,
             request,
             std::time::Duration::from_millis(1),
-            done_tx,
+            done_tx.into(),
             &diagnostics,
             2,
             &std::sync::atomic::AtomicU64::new(0),
@@ -1454,7 +1466,7 @@ fn ndjson_upload_completion_reports_success_http_upload_and_task_failures() {
                 2,
                 request,
                 std::time::Duration::from_secs(5),
-                done_tx,
+                done_tx.into(),
                 &diagnostics,
                 queued,
                 &std::sync::atomic::AtomicU64::new(written),
@@ -1487,7 +1499,7 @@ fn ndjson_upload_completion_reports_success_http_upload_and_task_failures() {
             3,
             upload_error,
             std::time::Duration::from_secs(5),
-            done_tx,
+            done_tx.into(),
             &diagnostics,
             2,
             &std::sync::atomic::AtomicU64::new(2),
@@ -1510,7 +1522,7 @@ fn ndjson_upload_completion_reports_success_http_upload_and_task_failures() {
             4,
             task_error,
             std::time::Duration::from_secs(5),
-            done_tx,
+            done_tx.into(),
             &diagnostics,
             1,
             &std::sync::atomic::AtomicU64::new(1),
@@ -1601,9 +1613,21 @@ fn rejected_http_post_events_record_delivery_failures() {
                 .unwrap();
         }
     });
-    let exporter = AtofExporter::new(AtofExporterConfig::new().with_stream_sink(
-        AtofStreamSinkConfig::new(url, AtofEndpointTransport::HttpPost).with_timeout_millis(5_000),
-    ))
+    let service = crate::delivery_diagnostics::test_context();
+    let delivery = DeliveryDiagnostics::with_context(
+        Some(&service),
+        "observability.atof.delivery",
+        &[Operation::Export, Operation::DropEvents],
+    );
+    let exporter = AtofExporter::new_with_plaintext_policy(
+        AtofExporterConfig::new().with_stream_sink(
+            AtofStreamSinkConfig::new(url, AtofEndpointTransport::HttpPost)
+                .with_timeout_millis(5_000),
+        ),
+        &PlaintextPolicy::LoopbackOnly,
+        None,
+        delivery,
+    )
     .map(|exporter| exporter.with_host(crate::test_support::detached_host()))
     .unwrap();
     let subscriber = exporter.subscriber();
@@ -1619,6 +1643,29 @@ fn rejected_http_post_events_record_delivery_failures() {
         format!("ATOF http_post stream to {origin} returned status 503 Service Unavailable")
     );
     assert_eq!(diagnostics.entries().len(), 1);
+    let snapshot = service
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), 4);
+    for code in [
+        "exporter_delivery.export_failed",
+        "exporter_delivery.events_dropped",
+    ] {
+        assert_eq!(
+            snapshot
+                .events
+                .iter()
+                .filter(|event| {
+                    event.code() == code
+                        && event.classification.failure_class() == Some("unavailable")
+                })
+                .count(),
+            2
+        );
+    }
+    assert!(!serde_json::to_string(&snapshot).unwrap().contains(&origin));
     exporter.shutdown().unwrap();
     server.join().unwrap();
 }
@@ -1647,7 +1694,7 @@ fn websocket_close_without_a_handshake_drops_pending_events() {
     tx.send(EndpointMessage::Event("{\"kind\":\"second\"}".into()))
         .unwrap();
     let (close_tx, _close_rx) = std::sync::mpsc::channel();
-    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    tx.send(EndpointMessage::Close(close_tx.into())).unwrap();
     worker.join().unwrap();
 
     let snapshot = recorder.snapshot();
@@ -1662,4 +1709,84 @@ fn websocket_close_without_a_handshake_drops_pending_events() {
         4
     );
     server.stop();
+}
+
+#[test]
+fn canonical_atof_control_failure_records_once_across_worker_and_caller() {
+    let service = crate::delivery_diagnostics::test_context();
+    let (diagnostics, _) = test_endpoint_diagnostics(AtofEndpointTransport::Ndjson);
+    diagnostics
+        .recorder
+        .bind_delivery(DeliveryDiagnostics::with_context(
+            Some(&service),
+            "observability.atof.delivery",
+            &[Operation::Close],
+        ));
+    let reported = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for failure in [Unacknowledged::Timeout, Unacknowledged::WorkerStopped] {
+            let diagnostics = &diagnostics;
+            let reported = &reported;
+            scope.spawn(move || {
+                record_control_failure(diagnostics, Some(reported), Operation::Close, failure);
+            });
+        }
+    });
+    let snapshot = service
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].code(), "exporter_delivery.close_failed");
+}
+
+#[test]
+fn canonical_atof_file_failure_is_counted_at_write_and_survives_teardown() {
+    let directory = tempfile::tempdir().unwrap();
+    let service = crate::delivery_diagnostics::test_context();
+    let delivery = DeliveryDiagnostics::with_context(
+        Some(&service),
+        "observability.atof.delivery",
+        &[Operation::Write],
+    );
+    let exporter = AtofExporter::new_with_plaintext_policy(
+        AtofExporterConfig::new()
+            .with_output_directory(directory.path())
+            .with_filename("private-atof-output"),
+        &PlaintextPolicy::LoopbackOnly,
+        None,
+        delivery,
+    )
+    .unwrap()
+    .with_host(crate::test_support::detached_host());
+    let read_only = File::open(exporter.path().unwrap()).unwrap();
+    exporter.state.lock().unwrap().writer = Some(read_only);
+    let subscriber = exporter.subscriber();
+    subscriber(&make_mark_event("private-event-payload"));
+    subscriber(&make_mark_event("second event"));
+    assert!(matches!(
+        exporter.shutdown(),
+        Err(AtofExporterError::StoredFailure { .. })
+    ));
+    drop(subscriber);
+    drop(exporter);
+    let snapshot = service
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(
+        snapshot.events[0].code(),
+        "exporter_delivery.file_write_failed"
+    );
+    assert_eq!(
+        snapshot.events[0].classification.failure_class(),
+        Some("io")
+    );
+    assert!(snapshot.components[0].closed_at.is_some());
+    let json = serde_json::to_string(&snapshot).unwrap();
+    assert!(!json.contains("private-atof-output"));
+    assert!(!json.contains("private-event-payload"));
 }

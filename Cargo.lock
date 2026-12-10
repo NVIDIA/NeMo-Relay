@@ -2287,6 +2287,7 @@ dependencies = [
  "http",
  "log",
  "nemo-relay-codecs",
+ "nemo-relay-diagnostics",
  "nemo-relay-logging",
  "nemo-relay-model-pricing",
  "nemo-relay-plugin",

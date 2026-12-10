@@ -779,18 +779,39 @@ fn failed_atif_http_upload_writes_its_recovery_copy_from_the_queue() {
     let _guard = PLUGIN_TEST_LOCK.lock().unwrap();
     reset_runtime();
     let recovery_directory = tempfile::tempdir().expect("create recovery directory");
-    let mut server = start_http_server(1, vec![("/fail", 500)]);
+    let mut server = start_http_server(1, vec![("/private-failure", 503)]);
     // SAFETY: this uniquely named env var is only touched by this module under the test lock.
     unsafe {
         std::env::set_var("NEMO_RELAY_ATIF_HTTP_TEST_TOKEN", "Bearer test-token");
     }
-    let mut config = build_http_observability_config(&[format!("{}/fail", server.base_url)]);
+    let mut config =
+        build_http_observability_config(&[format!("{}/private-failure", server.base_url)]);
     config.components[0].config["atif"]
         .as_object_mut()
         .expect("ATIF config should be an object")
         .insert("output_directory".into(), json!(recovery_directory.path()));
-    futures::executor::block_on(test_initialize_plugin_host_exact(config))
-        .expect("observability plugin should initialize with HTTP storage");
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+    use nemo_relay_observability::{
+        header_file::PlaintextPolicy, plugin::register_atif_dispatcher,
+    };
+    use nemo_relay_plugin_host::{HostPluginRegistrationContext, rollback_registrations};
+
+    let diagnostics = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut context = HostPluginRegistrationContext::with_diagnostics(&diagnostics);
+    register_atif_dispatcher(
+        serde_json::from_value(config.components[0].config["atif"].clone()).unwrap(),
+        &PlaintextPolicy::LoopbackOnly,
+        &mut context,
+        &crate::observability_runtime::runtime_host(),
+    )
+    .expect("observability plugin should initialize with HTTP storage");
 
     let trajectory = push_scope(
         PushScopeParams::builder()
@@ -812,8 +833,33 @@ fn failed_atif_http_upload_writes_its_recovery_copy_from_the_queue() {
         .count();
     assert_eq!(files, 1, "a failed upload should leave one recovery copy");
     server.stop();
-    let _ = test_close_plugin_host();
-    let _ = test_close_plugin_host();
+    let query = DiagnosticQuery {
+        component_key: Some("observability.atif.delivery".into()),
+        ..Default::default()
+    };
+    let snapshot = || diagnostics.snapshot(&query).unwrap().to_snapshot().unwrap();
+    let page = snapshot();
+    assert_eq!(page.events.len(), 1);
+    assert_eq!(page.events[0].code(), "exporter_delivery.upload_failed");
+    assert_eq!(
+        page.events[0].classification.failure_class(),
+        Some("unavailable")
+    );
+    assert_eq!(page.events[0].count.get(), 1);
+    let json = serde_json::to_string(&page).unwrap();
+    for secret in [
+        "private-failure",
+        "Bearer test-token",
+        "127.0.0.1",
+        &trajectory.uuid.to_string(),
+    ] {
+        assert!(!json.contains(secret));
+    }
+    let mut registrations = context.into_registrations();
+    rollback_registrations(&mut registrations);
+    let page = snapshot();
+    assert_eq!(page.events.len(), 1);
+    assert!(page.components[0].closed_at.is_some());
     // SAFETY: cleanup of test-only env var.
     unsafe {
         std::env::remove_var("NEMO_RELAY_ATIF_HTTP_TEST_TOKEN");
