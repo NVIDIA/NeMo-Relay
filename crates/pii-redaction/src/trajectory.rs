@@ -27,6 +27,8 @@ use nemo_relay_types::codec::response::{
     AnnotatedLlmResponse, ApiSpecificResponse, CostEstimate, FinishReason, ResponseToolCall, Usage,
 };
 
+use crate::publication_diagnostics::{Direction, Omission, PublicationDiagnostics};
+
 const PROVIDER_ATTRIBUTE: &str = "gen_ai.provider.name";
 const KNOWN_MARK_SUBTYPES: &[&str] = &["llm.chunk", "nemo_relay.llm.optimization", "skill.load"];
 
@@ -48,6 +50,7 @@ impl CustomMarkPayloadPolicy {
 
 #[derive(Clone)]
 pub(super) struct TrajectorySanitizer {
+    pub(super) publication_diagnostics: PublicationDiagnostics,
     pub(super) approval:
         nemo_relay_runtime::api::runtime::subscriber_dispatcher::ProjectionApproval,
     replacement: Arc<String>,
@@ -68,6 +71,7 @@ impl TrajectorySanitizer {
         metric_string_attribute_allowlist: BTreeMap<String, Vec<String>>,
     ) -> Self {
         Self {
+            publication_diagnostics: PublicationDiagnostics::default(),
             approval: Default::default(),
             replacement: Arc::new(replacement),
             custom_mark_payload_policy: policy,
@@ -271,6 +275,12 @@ impl TrajectorySanitizer {
                         let surface = annotated_surface.or(detected_surface)?;
                         (detected_surface == Some(surface)).then_some(())?;
                         crate::trajectory_projection::render_request(surface, &sanitized)
+                            .inspect_err(|_| {
+                                self.publication_diagnostics
+                                    .record(Direction::Request, Omission::EventRendering);
+                            })
+                            .ok()
+                            .flatten()
                     })
                     .and_then(|rendered| serde_json::to_value(rendered).ok())
                     .unwrap_or_else(empty_object);
@@ -291,6 +301,12 @@ impl TrajectorySanitizer {
                             .or_else(|| detect_response_surface(payload))?;
                         (detect_response_surface(payload) == Some(surface)).then_some(())?;
                         crate::trajectory_projection::render_response(surface, &sanitized)
+                            .inspect_err(|_| {
+                                self.publication_diagnostics
+                                    .record(Direction::Response, Omission::EventRendering);
+                            })
+                            .ok()
+                            .flatten()
                     })
                     .unwrap_or_else(empty_object);
                 Some(ProjectedLlmEvent {
