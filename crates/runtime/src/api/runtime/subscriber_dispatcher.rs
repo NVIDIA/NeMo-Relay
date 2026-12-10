@@ -215,12 +215,13 @@ impl SubscriberDelivery {
 mod native {
     use std::cell::{Cell, RefCell};
     use std::panic::{AssertUnwindSafe, catch_unwind};
-    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
     use std::sync::mpsc::{self, Receiver, Sender};
     use std::sync::{Arc, Weak};
+    use std::sync::{Mutex, OnceLock};
 
     use super::*;
+    use crate::api::runtime::event_dispatch_diagnostics::{DispatchDiagnostics, Failure};
     #[cfg(test)]
     use crate::api::runtime::scope_stack::current_scope_stack;
     use crate::api::runtime::scope_stack::{
@@ -229,6 +230,7 @@ mod native {
         with_thread_active_event_trace_context,
     };
     use crate::error::FlowError;
+    use nemo_relay_diagnostics::Diagnostics;
 
     pub(super) enum DeliveryCompletion {
         Acknowledge(tokio::sync::oneshot::Sender<()>),
@@ -244,6 +246,7 @@ mod native {
             subscribers: Vec<EventSubscriberFn>,
             scope_stack: ScopeStackHandle,
             publication_context: Option<PublicationContext>,
+            diagnostics: Option<Arc<DispatchDiagnostics>>,
             lineage: Option<PublicationPermit>,
             completion: Option<DeliveryCompletion>,
         },
@@ -379,6 +382,9 @@ mod native {
     }
 
     struct ProcessState {
+        pid: u32,
+        diagnostics: Mutex<Option<Arc<DispatchDiagnostics>>>,
+        default_diagnostics: OnceLock<Arc<DispatchDiagnostics>>,
         dispatcher: Mutex<DispatcherState>,
         sanitizer_runtime: Mutex<SanitizerRuntimeState>,
         background_publications: Mutex<BackgroundPublicationState>,
@@ -390,6 +396,9 @@ mod native {
     impl ProcessState {
         fn new() -> Self {
             Self {
+                pid: std::process::id(),
+                diagnostics: Mutex::new(None),
+                default_diagnostics: OnceLock::new(),
                 dispatcher: Mutex::new(None),
                 sanitizer_runtime: Mutex::new(None),
                 background_publications: Mutex::new(None),
@@ -462,6 +471,68 @@ mod native {
             }
         }
         unsafe { &*state }
+    }
+
+    fn diagnostics_process_state() -> Option<&'static ProcessState> {
+        // A forked child inherits process diagnostics and possibly locked mutexes.
+        // The existing dispatcher fork reset permits event delivery after fork.
+        // Diagnostics contexts require exec before they can be selected again.
+        let state = process_state();
+        (PROCESS_GENERATION.load(Ordering::Acquire) == 0 && state.pid == std::process::id())
+            .then_some(state)
+    }
+
+    fn capture_diagnostics() -> Option<Arc<DispatchDiagnostics>> {
+        let state = diagnostics_process_state()?;
+        let attached = state.diagnostics.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(diagnostics) = attached.as_ref() {
+            return diagnostics.enabled().then(|| Arc::clone(diagnostics));
+        }
+        drop(attached);
+        let context = Diagnostics::selected_process_default()?;
+        let diagnostics = state
+            .default_diagnostics
+            .get_or_init(|| Arc::new(DispatchDiagnostics::new(context)));
+        diagnostics.enabled().then(|| Arc::clone(diagnostics))
+    }
+
+    /// Owns the dispatch diagnostics selection of an active plugin host.
+    #[doc(hidden)]
+    pub struct DispatchDiagnosticsLease {
+        diagnostics: Arc<DispatchDiagnostics>,
+    }
+
+    impl Drop for DispatchDiagnosticsLease {
+        fn drop(&mut self) {
+            let Some(state) = diagnostics_process_state() else {
+                return;
+            };
+            let mut attached = state.diagnostics.lock().unwrap_or_else(|e| e.into_inner());
+            if attached
+                .as_ref()
+                .is_some_and(|current| Arc::ptr_eq(current, &self.diagnostics))
+            {
+                attached.take();
+            }
+            drop(attached);
+            self.diagnostics.close();
+        }
+    }
+
+    /// Select dispatch diagnostics for the lifetime of the process's plugin host.
+    ///
+    /// Delivery captures this selection before it is queued. A disabled host
+    /// selection also takes precedence over the standalone process default.
+    #[doc(hidden)]
+    pub fn attach_dispatch_diagnostics(context: &Diagnostics) -> Option<DispatchDiagnosticsLease> {
+        let state = diagnostics_process_state()?;
+        let diagnostics = Arc::new(DispatchDiagnostics::new(context));
+        let mut attached = state.diagnostics.lock().unwrap_or_else(|e| e.into_inner());
+        if attached.is_some() {
+            return None;
+        }
+        *attached = Some(Arc::clone(&diagnostics));
+        Some(DispatchDiagnosticsLease { diagnostics })
     }
 
     impl DispatchGuard {
@@ -722,6 +793,7 @@ mod native {
             subscribers: subscribers.to_vec(),
             scope_stack,
             publication_context: current_publication_context(),
+            diagnostics: capture_diagnostics(),
             lineage: None,
             completion: None,
         };
@@ -762,6 +834,7 @@ mod native {
             subscribers: subscribers.to_vec(),
             scope_stack,
             publication_context: current_publication_context(),
+            diagnostics: capture_diagnostics(),
             lineage: None,
             completion: None,
         };
@@ -806,6 +879,7 @@ mod native {
             subscribers: subscribers.to_vec(),
             scope_stack,
             publication_context: current_publication_context(),
+            diagnostics: capture_diagnostics(),
             lineage: None,
             completion: Some(DeliveryCompletion::Acknowledge(completion_tx)),
         };
@@ -852,6 +926,7 @@ mod native {
             subscribers: subscribers.to_vec(),
             scope_stack,
             publication_context: current_publication_context(),
+            diagnostics: capture_diagnostics(),
             lineage: None,
             completion: observer.map(DeliveryCompletion::Observe),
         };
@@ -891,6 +966,7 @@ mod native {
             subscribers: subscribers.to_vec(),
             scope_stack,
             publication_context: current_publication_context(),
+            diagnostics: capture_diagnostics(),
             lineage: None,
             completion: observer.map(DeliveryCompletion::Observe),
         };
@@ -1108,18 +1184,51 @@ mod native {
     }
 
     pub(super) fn dispatcher_sender() -> std::result::Result<Sender<DispatcherMessage>, String> {
-        let mut dispatcher = process_state()
-            .dispatcher
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        dispatcher.get_or_insert_with(start_dispatcher).clone()
+        dispatcher_sender_with_diagnostics(process_state(), capture_diagnostics().as_deref())
     }
 
-    fn send_dispatch_message(mut message: DispatcherMessage) -> bool {
+    fn dispatcher_sender_with_diagnostics(
+        state: &ProcessState,
+        diagnostics: Option<&DispatchDiagnostics>,
+    ) -> std::result::Result<Sender<DispatcherMessage>, String> {
+        let sender = state
+            .dispatcher
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get_or_insert_with(start_dispatcher)
+            .clone();
+        if sender.is_err()
+            && let Some(diagnostics) = diagnostics
+        {
+            diagnostics.record(Failure::Start);
+        }
+        sender
+    }
+
+    fn send_dispatch_message(message: DispatcherMessage) -> bool {
+        submit_dispatch_message(process_state(), message)
+    }
+
+    fn submit_dispatch_message(state: &ProcessState, mut message: DispatcherMessage) -> bool {
         attach_publication_lineage(&mut message, None);
-        match dispatcher_sender() {
-            Ok(sender) if sender.send(message).is_ok() => true,
-            Ok(_) => {
+        let (event, diagnostics) = match &message {
+            DispatcherMessage::Deliver { diagnostics, .. } => (true, diagnostics.clone()),
+            _ => (false, capture_diagnostics()),
+        };
+        let sender = dispatcher_sender_with_diagnostics(state, diagnostics.as_deref());
+        let send = sender.map(|sender| sender.send(message).is_ok());
+        if let Some(diagnostics) = &diagnostics
+            && event
+        {
+            match &send {
+                Ok(true) => {}
+                Ok(false) => diagnostics.record(Failure::EnqueueDisconnected),
+                Err(_) => diagnostics.record(Failure::EnqueueDispatcherUnavailable),
+            }
+        }
+        match send {
+            Ok(true) => true,
+            Ok(false) => {
                 log::warn!(
                     target: "nemo_relay.runtime",
                     event = "subscriber_event_dropped",
@@ -1128,11 +1237,7 @@ mod native {
                 );
                 false
             }
-            Err(error)
-                if !process_state()
-                    .dispatcher_failure_logged
-                    .swap(true, Ordering::AcqRel) =>
-            {
+            Err(error) if !state.dispatcher_failure_logged.swap(true, Ordering::AcqRel) => {
                 log::error!(
                     target: "nemo_relay.runtime",
                     event = "subscriber_dispatcher_failed";
@@ -1277,6 +1382,7 @@ mod native {
                 subscribers,
                 scope_stack,
                 publication_context,
+                diagnostics,
                 lineage: permit,
                 completion,
             } => {
@@ -1288,8 +1394,11 @@ mod native {
                             injectors,
                             sanitizers,
                             subscribers,
-                            scope_stack,
-                            publication_context,
+                            DeliveryContext {
+                                scope_stack,
+                                publication_context,
+                                diagnostics: diagnostics.as_deref(),
+                            },
                         )
                     });
                 let acknowledge = match completion {
@@ -1328,29 +1437,38 @@ mod native {
         state.complete_ready_flushes();
     }
 
+    struct DeliveryContext<'a> {
+        scope_stack: ScopeStackHandle,
+        publication_context: Option<PublicationContext>,
+        diagnostics: Option<&'a DispatchDiagnostics>,
+    }
+
     fn deliver_event(
         event: Box<Event>,
         transform: Option<EventTransformFn>,
         injectors: Vec<EventMetadataInjector>,
         sanitizers: Vec<Guardrail<EventSanitizeFn>>,
         subscribers: Vec<EventSubscriberFn>,
-        scope_stack: ScopeStackHandle,
-        publication_context: Option<PublicationContext>,
+        context: DeliveryContext<'_>,
     ) -> (Option<Event>, Vec<DispatcherMessage>) {
         let previous_scope_stack = capture_thread_scope_stack();
-        set_thread_scope_stack(scope_stack);
+        set_thread_scope_stack(context.scope_stack);
         let _dispatch_guard = DispatchGuard::enter();
-        let (event, nested_publications) = sanitize_event_snapshot(
+        let (event, nested_publications) = sanitize_event_snapshot_with_diagnostics(
             *event,
             transform,
             injectors,
             sanitizers,
-            publication_context,
+            context.publication_context,
+            context.diagnostics,
         );
         if let Some(event) = event.as_ref() {
             let deliver = || {
                 for subscriber in subscribers {
                     if catch_unwind(AssertUnwindSafe(|| subscriber(event))).is_err() {
+                        if let Some(diagnostics) = context.diagnostics {
+                            diagnostics.record(Failure::SubscriberPanic);
+                        }
                         log::error!(
                             target: "nemo_relay.runtime",
                             event = "subscriber_callback_panicked";
@@ -1445,18 +1563,37 @@ mod native {
         }
     }
 
-    /// Apply a transform, metadata injectors, and sanitizers on the dispatcher
-    /// thread. A transform failure drops the event because it may be responsible
-    /// for inserting the sanitized payload. Injector failures preserve the
-    /// original Event. A sanitizer failure clears mutable observability fields.
-    /// Stages share a lazy runtime whose shutdown cancels detached async work
-    /// before subscriber delivery or the next event.
+    #[cfg(test)]
     pub(super) fn sanitize_event_snapshot(
         event: Event,
         transform: Option<EventTransformFn>,
         injectors: Vec<EventMetadataInjector>,
         sanitizers: Vec<Guardrail<EventSanitizeFn>>,
         publication_context: Option<PublicationContext>,
+    ) -> (Option<Event>, Vec<DispatcherMessage>) {
+        sanitize_event_snapshot_with_diagnostics(
+            event,
+            transform,
+            injectors,
+            sanitizers,
+            publication_context,
+            None,
+        )
+    }
+
+    /// Apply a transform, metadata injectors, and sanitizers on the dispatcher
+    /// thread. A transform failure drops the event because it may be responsible
+    /// for inserting the sanitized payload. Injector failures preserve the
+    /// original Event. A sanitizer failure clears mutable observability fields.
+    /// Stages share a lazy runtime whose shutdown cancels detached async work
+    /// before subscriber delivery or the next event.
+    pub(super) fn sanitize_event_snapshot_with_diagnostics(
+        event: Event,
+        transform: Option<EventTransformFn>,
+        injectors: Vec<EventMetadataInjector>,
+        sanitizers: Vec<Guardrail<EventSanitizeFn>>,
+        publication_context: Option<PublicationContext>,
+        diagnostics: Option<&DispatchDiagnostics>,
     ) -> (Option<Event>, Vec<DispatcherMessage>) {
         let state = process_state();
         let mut middleware_runtime = EventMiddlewareRuntime::default();
@@ -1480,6 +1617,9 @@ mod native {
                                 "Event sanitizer runtime failed: {error}"
                             );
                         }
+                        if let Some(diagnostics) = diagnostics {
+                            diagnostics.record(Failure::TransformRuntimeUnavailable);
+                        }
                         log::error!(
                             target: "nemo_relay.runtime",
                             event = "event_transform_runtime_unavailable";
@@ -1500,6 +1640,9 @@ mod native {
                 match transformed {
                     Ok(event) => (event, nested_publications),
                     Err(_) => {
+                        if let Some(diagnostics) = diagnostics {
+                            diagnostics.record(Failure::TransformPanic);
+                        }
                         log::error!(
                             target: "nemo_relay.runtime",
                             event = "event_transform_panicked";
@@ -1622,6 +1765,14 @@ mod native {
             .sanitizer_runtime_failure_logged
             .store(false, Ordering::Release);
     }
+
+    #[cfg(test)]
+    mod diagnostics_tests {
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/unit/event_dispatch_submission_tests.rs"
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -1629,7 +1780,7 @@ mod native {
 mod tests;
 
 #[doc(hidden)]
-pub use native::PublicationBuffer;
+pub use native::{DispatchDiagnosticsLease, PublicationBuffer, attach_dispatch_diagnostics};
 
 /// Capture the active nested-publication buffer for a foreign callback thread.
 #[doc(hidden)]

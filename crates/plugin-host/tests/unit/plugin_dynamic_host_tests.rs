@@ -34,6 +34,7 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
             "fixture.poisoned",
         )),
         worker: None,
+        dispatch_diagnostics: None,
         claim: Some(claim),
     };
 
@@ -440,4 +441,75 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
         );
         activation.close().unwrap();
     }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn static_host_selects_and_closes_dispatch_diagnostics() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, DiagnosticsSettings};
+    use nemo_relay_runtime::api::scope::{EmitMarkEventParams, event};
+    use nemo_relay_runtime::api::subscriber::{
+        deregister_subscriber, flush_subscribers, register_subscriber,
+    };
+    use std::sync::Arc;
+
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut activation = runtime
+        .block_on(initialize_with_diagnostics(
+            PluginConfig::default(),
+            None,
+            &context,
+        ))
+        .unwrap();
+    register_subscriber(
+        "dispatch-diagnostics-host-fixture",
+        Arc::new(|event| {
+            if event.name() == "dispatch-host-diagnostic" {
+                panic!("test panic in dispatch subscriber");
+            }
+        }),
+    )
+    .unwrap();
+    let emit = || {
+        event(
+            EmitMarkEventParams::builder()
+                .name("dispatch-host-diagnostic")
+                .build(),
+        )
+        .unwrap();
+        flush_subscribers().unwrap();
+    };
+    let snapshot = || {
+        context
+            .snapshot(&DiagnosticQuery {
+                component_key: Some("runtime.event_dispatch".into()),
+                ..Default::default()
+            })
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+    };
+    emit();
+    assert_eq!(snapshot().events.len(), 1);
+    assert!(snapshot().components[0].closed_at.is_none());
+    activation.close().unwrap();
+    emit();
+    deregister_subscriber("dispatch-diagnostics-host-fixture").unwrap();
+    let closed = snapshot();
+    assert_eq!(closed.events.len(), 1);
+    assert!(closed.components[0].closed_at.is_some());
 }
