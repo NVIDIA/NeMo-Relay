@@ -203,7 +203,7 @@ pub(crate) fn invoke_python_plugin_register(
     }
 }
 
-#[pyclass(name = "PluginContext", module = "nemo_relay._native")]
+#[pyclass(name = "PluginContext", module = "nemo_relay._native", frozen)]
 pub struct PyPluginContext {
     registrations: Arc<Mutex<Vec<PluginRegistration>>>,
     namespace_prefix: String,
@@ -729,7 +729,7 @@ impl Plugin for PyPlugin {
 /// The public Python wrapper retains this object until ``close()`` or context
 /// manager exit. Dropping it without an explicit close still clears callbacks
 /// before unloading plugin code.
-#[pyclass(name = "_PluginHostActivation", module = "nemo_relay._native")]
+#[pyclass(name = "_PluginHostActivation", module = "nemo_relay._native", frozen)]
 struct PyPluginHostActivation {
     close_state: Arc<PluginHostCloseState>,
 }

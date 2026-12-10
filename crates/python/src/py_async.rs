@@ -9,7 +9,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 
 use pyo3::IntoPyObjectExt;
@@ -266,15 +266,20 @@ where
         .call1((driver,))
 }
 
-#[pyclass(module = "nemo_relay._native")]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct TaskComplete {
-    sender: Option<tokio::sync::oneshot::Sender<PyResult<Py<PyAny>>>>,
+    sender: Mutex<Option<tokio::sync::oneshot::Sender<PyResult<Py<PyAny>>>>>,
 }
 
 #[pymethods]
 impl TaskComplete {
-    fn __call__(&mut self, task: &Bound<'_, PyAny>) {
-        if let Some(sender) = self.sender.take() {
+    fn __call__(&self, task: &Bound<'_, PyAny>) {
+        let sender = self
+            .sender
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(sender) = sender {
             let _ = sender.send(
                 task.call_method0(intern!(task.py(), "result"))
                     .map(Bound::unbind),
@@ -289,7 +294,7 @@ pub(crate) fn task_result(task: &Bound<'_, PyAny>) -> PyResult<PythonFuture> {
     task.call_method1(
         intern!(task.py(), "add_done_callback"),
         (TaskComplete {
-            sender: Some(sender),
+            sender: Mutex::new(Some(sender)),
         },),
     )?;
     Ok(Box::pin(async move {

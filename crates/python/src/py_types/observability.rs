@@ -5,8 +5,10 @@ use pyo3::prelude::*;
 use pyo3::pyclass::{PyTraverseError, PyVisit};
 use pyo3::types::{PyDict, PyList};
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use super::content::python_value;
+use super::settable::Settable;
 use super::{
     Bound, Duration, HashMap, PyAny, PyLogSeverity, PyRef, PyResult, Python, json_to_py,
     py_string_map, py_to_json, to_python_json_string, to_python_json_value,
@@ -54,14 +56,14 @@ fn metadata_promotion_prefixes(py: Python<'_>, prefixes: &Py<PyList>) -> PyResul
 // ---------------------------------------------------------------------------
 
 /// Paths to PEM certificate and private key files for one OTLP endpoint.
-#[pyclass(name = "OpenTelemetryTlsConfig", module = "nemo_relay._native")]
+#[pyclass(name = "OpenTelemetryTlsConfig", module = "nemo_relay._native", frozen)]
 pub struct PyOpenTelemetryTlsConfig {
-    #[pyo3(get, set)]
-    pub(crate) certificate: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) client_certificate: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) private_key: Option<String>,
+    #[pyo3(get)]
+    pub(crate) certificate: Settable<Option<String>>,
+    #[pyo3(get)]
+    pub(crate) client_certificate: Settable<Option<String>>,
+    #[pyo3(get)]
+    pub(crate) private_key: Settable<Option<String>>,
 }
 
 #[pymethods]
@@ -74,19 +76,34 @@ impl PyOpenTelemetryTlsConfig {
         private_key: Option<String>,
     ) -> Self {
         Self {
-            certificate,
-            client_certificate,
-            private_key,
+            certificate: Settable::new(certificate),
+            client_certificate: Settable::new(client_certificate),
+            private_key: Settable::new(private_key),
         }
+    }
+
+    #[setter]
+    fn set_certificate(&self, certificate: Option<String>) {
+        self.certificate.set(certificate);
+    }
+
+    #[setter]
+    fn set_client_certificate(&self, client_certificate: Option<String>) {
+        self.client_certificate.set(client_certificate);
+    }
+
+    #[setter]
+    fn set_private_key(&self, private_key: Option<String>) {
+        self.private_key.set(private_key);
     }
 }
 
 impl PyOpenTelemetryTlsConfig {
-    fn to_rust(&self) -> nemo_relay_observability::OpenTelemetryTlsConfig {
+    fn to_rust(&self, py: Python<'_>) -> nemo_relay_observability::OpenTelemetryTlsConfig {
         nemo_relay_observability::OpenTelemetryTlsConfig {
-            certificate: self.certificate.clone(),
-            client_certificate: self.client_certificate.clone(),
-            private_key: self.private_key.clone(),
+            certificate: self.certificate.get(py),
+            client_certificate: self.client_certificate.get(py),
+            private_key: self.private_key.get(py),
         }
     }
 }
@@ -168,7 +185,7 @@ impl PyExporterRuntimeDiagnostics {
 /// trajectory = exporter.export()
 /// exporter.deregister("atif")
 /// ```
-#[pyclass(name = "AtifExporter", module = "nemo_relay._native")]
+#[pyclass(name = "AtifExporter", module = "nemo_relay._native", frozen)]
 pub struct PyAtifExporter {
     inner: nemo_relay_observability::atif::AtifExporter,
 }
@@ -277,6 +294,7 @@ impl PyAtifExporter {
 #[pyclass(
     name = "AtofExporterMode",
     module = "nemo_relay._native",
+    frozen,
     eq,
     eq_int,
     from_py_object
@@ -309,22 +327,22 @@ impl From<nemo_relay_observability::atof::AtofExporterMode> for PyAtofExporterMo
 ///
 /// Configures a remote endpoint URL, transport (`http_post`, `websocket`, or
 /// `ndjson`), optional string headers, and a positive timeout in milliseconds.
-#[pyclass(name = "AtofStreamSinkConfig", module = "nemo_relay._native")]
+#[pyclass(name = "AtofStreamSinkConfig", module = "nemo_relay._native", frozen)]
 pub struct PyAtofEndpointConfig {
-    #[pyo3(get, set)]
-    pub(crate) url: String,
-    #[pyo3(get, set)]
-    pub(crate) transport: String,
     #[pyo3(get)]
-    pub(crate) headers: Py<PyDict>,
+    pub(crate) url: Settable<String>,
     #[pyo3(get)]
-    pub(crate) header_env: Py<PyDict>,
-    #[pyo3(get, set)]
-    pub(crate) timeout_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) field_name_policy: String,
-    #[pyo3(get, set)]
-    pub(crate) allow_insecure: bool,
+    pub(crate) transport: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) headers: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) header_env: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) timeout_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) field_name_policy: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) allow_insecure: Settable<bool>,
 }
 
 impl PyAtofEndpointConfig {
@@ -333,18 +351,18 @@ impl PyAtofEndpointConfig {
         py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::atof::AtofEndpointConfig> {
         let Some(transport) =
-            nemo_relay_observability::atof::AtofEndpointTransport::parse(&self.transport)
+            nemo_relay_observability::atof::AtofEndpointTransport::parse(&self.transport.get(py))
         else {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "endpoint transport must be 'http_post', 'websocket', or 'ndjson'",
             ));
         };
         let mut config =
-            nemo_relay_observability::atof::AtofEndpointConfig::new(self.url.clone(), transport)
-                .with_timeout_millis(self.timeout_millis);
+            nemo_relay_observability::atof::AtofEndpointConfig::new(self.url.get(py), transport)
+                .with_timeout_millis(self.timeout_millis.get(py));
         let Some(field_name_policy) =
             nemo_relay_observability::atof::AtofEndpointFieldNamePolicy::parse(
-                &self.field_name_policy,
+                &self.field_name_policy.get(py),
             )
         else {
             return Err(pyo3::exceptions::PyValueError::new_err(
@@ -353,11 +371,11 @@ impl PyAtofEndpointConfig {
         };
         config = config
             .with_field_name_policy(field_name_policy)
-            .with_allow_insecure(self.allow_insecure);
-        for (key, value) in py_string_map(self.headers.bind(py), "headers")? {
+            .with_allow_insecure(self.allow_insecure.get(py));
+        for (key, value) in py_string_map(self.headers.get(py).bind(py), "headers")? {
             config = config.with_header(key, value);
         }
-        for (key, variable) in py_string_map(self.header_env.bind(py), "header_env")? {
+        for (key, variable) in py_string_map(self.header_env.get(py).bind(py), "header_env")? {
             config = config.with_header_env(key, variable);
         }
         Ok(config)
@@ -388,66 +406,92 @@ impl PyAtofEndpointConfig {
             _ => PyDict::new(py).unbind(),
         };
         Ok(Self {
-            url,
-            transport: transport.to_string(),
-            headers,
-            header_env,
-            timeout_millis,
-            field_name_policy: field_name_policy.to_string(),
-            allow_insecure,
+            url: Settable::new(url),
+            transport: Settable::new(transport.to_string()),
+            headers: Settable::new(headers),
+            header_env: Settable::new(header_env),
+            timeout_millis: Settable::new(timeout_millis),
+            field_name_policy: Settable::new(field_name_policy.to_string()),
+            allow_insecure: Settable::new(allow_insecure),
         })
     }
 
     #[setter]
-    fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.headers = string_dict(headers, "headers")?;
+    fn set_url(&self, url: String) {
+        self.url.set(url);
+    }
+
+    #[setter]
+    fn set_transport(&self, transport: String) {
+        self.transport.set(transport);
+    }
+
+    #[setter]
+    fn set_headers(&self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.headers.set(string_dict(headers, "headers")?);
         Ok(())
     }
 
     #[setter]
-    fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.header_env = string_dict(header_env, "header_env")?;
+    fn set_header_env(&self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.header_env.set(string_dict(header_env, "header_env")?);
         Ok(())
     }
 
-    pub(crate) fn __repr__(&self) -> String {
+    #[setter]
+    fn set_timeout_millis(&self, timeout_millis: u64) {
+        self.timeout_millis.set(timeout_millis);
+    }
+
+    #[setter]
+    fn set_field_name_policy(&self, field_name_policy: String) {
+        self.field_name_policy.set(field_name_policy);
+    }
+
+    #[setter]
+    fn set_allow_insecure(&self, allow_insecure: bool) {
+        self.allow_insecure.set(allow_insecure);
+    }
+
+    pub(crate) fn __repr__(&self, py: Python<'_>) -> String {
         format!(
             "<AtofStreamSinkConfig transport={:?} url={:?}>",
-            self.transport, self.url
+            self.transport.get(py),
+            self.url.get(py)
         )
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        visit.call(&self.headers)?;
-        visit.call(&self.header_env)
+        self.headers.traverse(&visit)?;
+        self.header_env.traverse(&visit)
     }
 }
 
 /// One tagged ATOF sink configuration for the manual exporter API.
-#[pyclass(name = "AtofExporterConfig", module = "nemo_relay._native")]
+#[pyclass(name = "AtofExporterConfig", module = "nemo_relay._native", frozen)]
 pub struct PyAtofExporterConfig {
-    #[pyo3(get, set)]
-    pub(crate) sink_type: String,
-    #[pyo3(get, set)]
-    pub(crate) output_directory: String,
-    #[pyo3(get, set)]
-    pub(crate) mode: PyAtofExporterMode,
-    #[pyo3(get, set)]
-    pub(crate) filename: String,
-    #[pyo3(get, set)]
-    pub(crate) url: String,
-    #[pyo3(get, set)]
-    pub(crate) transport: String,
     #[pyo3(get)]
-    pub(crate) headers: Py<PyDict>,
+    pub(crate) sink_type: Settable<String>,
     #[pyo3(get)]
-    pub(crate) header_env: Py<PyDict>,
-    #[pyo3(get, set)]
-    pub(crate) timeout_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) field_name_policy: String,
-    #[pyo3(get, set)]
-    pub(crate) allow_insecure: bool,
+    pub(crate) output_directory: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) mode: Settable<PyAtofExporterMode>,
+    #[pyo3(get)]
+    pub(crate) filename: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) url: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) transport: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) headers: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) header_env: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) timeout_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) field_name_policy: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) allow_insecure: Settable<bool>,
 }
 
 impl PyAtofExporterConfig {
@@ -455,25 +499,26 @@ impl PyAtofExporterConfig {
         &self,
         py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::atof::AtofExporterConfig> {
-        match self.sink_type.as_str() {
+        match self.sink_type.get(py).as_str() {
             "file" => Ok(nemo_relay_observability::atof::AtofExporterConfig::new()
-                .with_output_directory(PathBuf::from(self.output_directory.clone()))
-                .with_mode(self.mode.clone().into())
-                .with_filename(self.filename.clone())),
+                .with_output_directory(PathBuf::from(self.output_directory.get(py)))
+                .with_mode(self.mode.get(py).into())
+                .with_filename(self.filename.get(py))),
             "stream" => {
-                if self.url.trim().is_empty() {
+                let url = self.url.get(py);
+                if url.trim().is_empty() {
                     return Err(pyo3::exceptions::PyValueError::new_err(
                         "stream sink requires url",
                     ));
                 }
                 PyAtofEndpointConfig {
-                    url: self.url.clone(),
-                    transport: self.transport.clone(),
-                    headers: self.headers.clone_ref(py),
-                    header_env: self.header_env.clone_ref(py),
-                    timeout_millis: self.timeout_millis,
-                    field_name_policy: self.field_name_policy.clone(),
-                    allow_insecure: self.allow_insecure,
+                    url: Settable::new(url),
+                    transport: Settable::new(self.transport.get(py)),
+                    headers: Settable::new(self.headers.get(py)),
+                    header_env: Settable::new(self.header_env.get(py)),
+                    timeout_millis: Settable::new(self.timeout_millis.get(py)),
+                    field_name_policy: Settable::new(self.field_name_policy.get(py)),
+                    allow_insecure: Settable::new(self.allow_insecure.get(py)),
                 }
                 .to_rust_config(py)
                 .map(|sink| {
@@ -493,39 +538,87 @@ impl PyAtofExporterConfig {
     pub(crate) fn new(py: Python<'_>) -> Self {
         let config = nemo_relay_observability::atof::AtofFileSinkConfig::new();
         Self {
-            sink_type: "file".to_string(),
-            output_directory: config.output_directory.to_string_lossy().into_owned(),
-            mode: config.mode.into(),
-            filename: config.filename,
-            url: String::new(),
-            transport: "http_post".to_string(),
-            headers: PyDict::new(py).unbind(),
-            header_env: PyDict::new(py).unbind(),
-            timeout_millis: 3000,
-            field_name_policy: "preserve".to_string(),
-            allow_insecure: false,
+            sink_type: Settable::new("file".to_string()),
+            output_directory: Settable::new(config.output_directory.to_string_lossy().into_owned()),
+            mode: Settable::new(config.mode.into()),
+            filename: Settable::new(config.filename),
+            url: Settable::new(String::new()),
+            transport: Settable::new("http_post".to_string()),
+            headers: Settable::new(PyDict::new(py).unbind()),
+            header_env: Settable::new(PyDict::new(py).unbind()),
+            timeout_millis: Settable::new(3000),
+            field_name_policy: Settable::new("preserve".to_string()),
+            allow_insecure: Settable::new(false),
         }
     }
 
     #[setter]
-    fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.headers = string_dict(headers, "headers")?;
+    fn set_sink_type(&self, sink_type: String) {
+        self.sink_type.set(sink_type);
+    }
+
+    #[setter]
+    fn set_output_directory(&self, output_directory: String) {
+        self.output_directory.set(output_directory);
+    }
+
+    #[setter]
+    fn set_mode(&self, mode: PyAtofExporterMode) {
+        self.mode.set(mode);
+    }
+
+    #[setter]
+    fn set_filename(&self, filename: String) {
+        self.filename.set(filename);
+    }
+
+    #[setter]
+    fn set_url(&self, url: String) {
+        self.url.set(url);
+    }
+
+    #[setter]
+    fn set_transport(&self, transport: String) {
+        self.transport.set(transport);
+    }
+
+    #[setter]
+    fn set_headers(&self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.headers.set(string_dict(headers, "headers")?);
         Ok(())
     }
 
     #[setter]
-    fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.header_env = string_dict(header_env, "header_env")?;
+    fn set_header_env(&self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.header_env.set(string_dict(header_env, "header_env")?);
         Ok(())
     }
 
-    pub(crate) fn __repr__(&self) -> String {
-        format!("<AtofExporterConfig sink_type={:?}>", self.sink_type)
+    #[setter]
+    fn set_timeout_millis(&self, timeout_millis: u64) {
+        self.timeout_millis.set(timeout_millis);
+    }
+
+    #[setter]
+    fn set_field_name_policy(&self, field_name_policy: String) {
+        self.field_name_policy.set(field_name_policy);
+    }
+
+    #[setter]
+    fn set_allow_insecure(&self, allow_insecure: bool) {
+        self.allow_insecure.set(allow_insecure);
+    }
+
+    pub(crate) fn __repr__(&self, py: Python<'_>) -> String {
+        format!(
+            "<AtofExporterConfig sink_type={:?}>",
+            self.sink_type.get(py)
+        )
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        visit.call(&self.headers)?;
-        visit.call(&self.header_env)
+        self.headers.traverse(&visit)?;
+        self.header_env.traverse(&visit)
     }
 }
 
@@ -533,7 +626,7 @@ impl PyAtofExporterConfig {
 ///
 /// Register the exporter under a subscriber name, run instrumented application
 /// code, then deregister and shut down the exporter to flush output.
-#[pyclass(name = "AtofExporter", module = "nemo_relay._native")]
+#[pyclass(name = "AtofExporter", module = "nemo_relay._native", frozen)]
 pub struct PyAtofExporter {
     inner: nemo_relay_observability::atof::AtofExporter,
 }
@@ -611,46 +704,46 @@ impl PyAtofExporter {
 /// config = OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
 /// config.service_name = "demo-agent"
 /// ```
-#[pyclass(name = "OpenTelemetryConfig", module = "nemo_relay._native")]
+#[pyclass(name = "OpenTelemetryConfig", module = "nemo_relay._native", frozen)]
 pub struct PyOpenTelemetryConfig {
-    #[pyo3(get, set, name = "type")]
-    pub(crate) otel_type: String,
-    #[pyo3(get, set)]
-    pub(crate) transport: String,
-    #[pyo3(get, set)]
-    pub(crate) endpoint: String,
-    #[pyo3(get, set)]
-    pub(crate) tls: Option<Py<PyOpenTelemetryTlsConfig>>,
-    #[pyo3(get, set)]
-    pub(crate) service_name: String,
-    #[pyo3(get, set)]
-    pub(crate) service_namespace: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) service_version: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) instrumentation_scope: String,
-    #[pyo3(get, set)]
-    pub(crate) timeout_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) completed_span_context_ttl_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) mark_projection: String,
+    #[pyo3(get, name = "type")]
+    pub(crate) otel_type: Settable<String>,
     #[pyo3(get)]
-    pub(crate) mark_exclude_names: Py<PyList>,
+    pub(crate) transport: Settable<String>,
     #[pyo3(get)]
-    pub(crate) headers: Py<PyDict>,
+    pub(crate) endpoint: Settable<String>,
     #[pyo3(get)]
-    pub(crate) header_env: Py<PyDict>,
-    #[pyo3(get, set)]
-    pub(crate) allow_insecure: bool,
+    pub(crate) tls: Settable<Option<Py<PyOpenTelemetryTlsConfig>>>,
     #[pyo3(get)]
-    pub(crate) resource_attributes: Py<PyDict>,
+    pub(crate) service_name: Settable<String>,
     #[pyo3(get)]
-    pub(crate) attribute_mappings: Py<PyAny>,
+    pub(crate) service_namespace: Settable<Option<String>>,
     #[pyo3(get)]
-    pub(crate) promote_metadata_prefixes: Py<PyList>,
+    pub(crate) service_version: Settable<Option<String>>,
     #[pyo3(get)]
-    pub(crate) promote_resource_metadata_prefixes: Py<PyList>,
+    pub(crate) instrumentation_scope: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) timeout_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) completed_span_context_ttl_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) mark_projection: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) mark_exclude_names: Settable<Py<PyList>>,
+    #[pyo3(get)]
+    pub(crate) headers: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) header_env: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) allow_insecure: Settable<bool>,
+    #[pyo3(get)]
+    pub(crate) resource_attributes: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) attribute_mappings: Settable<Py<PyAny>>,
+    #[pyo3(get)]
+    pub(crate) promote_metadata_prefixes: Settable<Py<PyList>>,
+    #[pyo3(get)]
+    pub(crate) promote_resource_metadata_prefixes: Settable<Py<PyList>>,
 }
 
 /// Configuration for an OpenTelemetry subscriber writing OTLP to a local file.
@@ -659,39 +752,43 @@ pub struct PyOpenTelemetryConfig {
 /// ```python
 /// config = OpenTelemetryFileSinkConfig("full", "/tmp/relay-traces")
 /// ```
-#[pyclass(name = "OpenTelemetryFileSinkConfig", module = "nemo_relay._native")]
+#[pyclass(
+    name = "OpenTelemetryFileSinkConfig",
+    module = "nemo_relay._native",
+    frozen
+)]
 pub(crate) struct PyOtlpFileSink {
-    #[pyo3(get, set, name = "type")]
-    pub(crate) otel_type: String,
-    #[pyo3(get, set)]
-    pub(crate) service_name: String,
-    #[pyo3(get, set)]
-    pub(crate) service_namespace: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) service_version: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) instrumentation_scope: String,
-    #[pyo3(get, set)]
-    pub(crate) output_directory: String,
-    #[pyo3(get, set)]
-    pub(crate) filename: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) format: String,
-    #[pyo3(get, set)]
-    pub(crate) mode: String,
-    #[pyo3(get, set)]
-    pub(crate) completed_span_context_ttl_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) mark_projection: String,
+    #[pyo3(get, name = "type")]
+    pub(crate) otel_type: Settable<String>,
     #[pyo3(get)]
-    pub(crate) mark_exclude_names: Py<PyList>,
+    pub(crate) service_name: Settable<String>,
     #[pyo3(get)]
-    pub(crate) promote_metadata_prefixes: Py<PyList>,
+    pub(crate) service_namespace: Settable<Option<String>>,
     #[pyo3(get)]
-    pub(crate) promote_resource_metadata_prefixes: Py<PyList>,
-    pub(crate) resource_attributes: HashMap<String, String>,
+    pub(crate) service_version: Settable<Option<String>>,
     #[pyo3(get)]
-    pub(crate) attribute_mappings: Py<PyAny>,
+    pub(crate) instrumentation_scope: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) output_directory: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) filename: Settable<Option<String>>,
+    #[pyo3(get)]
+    pub(crate) format: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) mode: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) completed_span_context_ttl_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) mark_projection: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) mark_exclude_names: Settable<Py<PyList>>,
+    #[pyo3(get)]
+    pub(crate) promote_metadata_prefixes: Settable<Py<PyList>>,
+    #[pyo3(get)]
+    pub(crate) promote_resource_metadata_prefixes: Settable<Py<PyList>>,
+    pub(crate) resource_attributes: Mutex<HashMap<String, String>>,
+    #[pyo3(get)]
+    pub(crate) attribute_mappings: Settable<Py<PyAny>>,
 }
 
 #[pymethods]
@@ -707,78 +804,139 @@ impl PyOtlpFileSink {
         mode: &str,
     ) -> PyResult<Self> {
         Ok(Self {
-            otel_type,
-            service_name: "unknown_service".to_string(),
-            service_namespace: None,
-            service_version: None,
-            instrumentation_scope: "opentelemetry".to_string(),
-            output_directory,
-            filename,
-            format: format.to_string(),
-            mode: mode.to_string(),
-            completed_span_context_ttl_millis: 60_000,
-            mark_projection: "inherit".to_string(),
-            mark_exclude_names: string_list(
+            otel_type: Settable::new(otel_type),
+            service_name: Settable::new("unknown_service".to_string()),
+            service_namespace: Settable::new(None),
+            service_version: Settable::new(None),
+            instrumentation_scope: Settable::new("opentelemetry".to_string()),
+            output_directory: Settable::new(output_directory),
+            filename: Settable::new(filename),
+            format: Settable::new(format.to_string()),
+            mode: Settable::new(mode.to_string()),
+            completed_span_context_ttl_millis: Settable::new(60_000),
+            mark_projection: Settable::new("inherit".to_string()),
+            mark_exclude_names: Settable::new(string_list(
                 py,
                 nemo_relay_observability::default_mark_exclude_names(),
-            )?,
-            promote_metadata_prefixes: PyList::empty(py).unbind(),
-            promote_resource_metadata_prefixes: PyList::empty(py).unbind(),
-            resource_attributes: HashMap::new(),
-            attribute_mappings: PyList::empty(py).into_any().unbind(),
+            )?),
+            promote_metadata_prefixes: Settable::new(PyList::empty(py).unbind()),
+            promote_resource_metadata_prefixes: Settable::new(PyList::empty(py).unbind()),
+            resource_attributes: Mutex::default(),
+            attribute_mappings: Settable::new(PyList::empty(py).into_any().unbind()),
         })
     }
 
     /// Add an OpenTelemetry resource attribute.
-    pub(crate) fn set_resource_attribute(&mut self, key: String, value: String) {
-        self.resource_attributes.insert(key, value);
+    pub(crate) fn set_resource_attribute(&self, key: String, value: String) {
+        self.resource_attributes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, value);
     }
 
     #[setter]
-    fn set_mark_exclude_names(&mut self, py: Python<'_>, names: Vec<String>) -> PyResult<()> {
-        self.mark_exclude_names = string_list(py, names)?;
+    #[pyo3(name = "type")]
+    fn set_otel_type(&self, otel_type: String) {
+        self.otel_type.set(otel_type);
+    }
+
+    #[setter]
+    fn set_service_name(&self, service_name: String) {
+        self.service_name.set(service_name);
+    }
+
+    #[setter]
+    fn set_service_namespace(&self, service_namespace: Option<String>) {
+        self.service_namespace.set(service_namespace);
+    }
+
+    #[setter]
+    fn set_service_version(&self, service_version: Option<String>) {
+        self.service_version.set(service_version);
+    }
+
+    #[setter]
+    fn set_instrumentation_scope(&self, instrumentation_scope: String) {
+        self.instrumentation_scope.set(instrumentation_scope);
+    }
+
+    #[setter]
+    fn set_output_directory(&self, output_directory: String) {
+        self.output_directory.set(output_directory);
+    }
+
+    #[setter]
+    fn set_filename(&self, filename: Option<String>) {
+        self.filename.set(filename);
+    }
+
+    #[setter]
+    fn set_format(&self, format: String) {
+        self.format.set(format);
+    }
+
+    #[setter]
+    fn set_mode(&self, mode: String) {
+        self.mode.set(mode);
+    }
+
+    #[setter]
+    fn set_completed_span_context_ttl_millis(&self, completed_span_context_ttl_millis: u64) {
+        self.completed_span_context_ttl_millis
+            .set(completed_span_context_ttl_millis);
+    }
+
+    #[setter]
+    fn set_mark_projection(&self, mark_projection: String) {
+        self.mark_projection.set(mark_projection);
+    }
+
+    #[setter]
+    fn set_mark_exclude_names(&self, py: Python<'_>, names: Vec<String>) -> PyResult<()> {
+        self.mark_exclude_names.set(string_list(py, names)?);
         Ok(())
     }
 
     #[setter]
-    fn set_promote_metadata_prefixes(
-        &mut self,
-        py: Python<'_>,
-        prefixes: Vec<String>,
-    ) -> PyResult<()> {
-        self.promote_metadata_prefixes = string_list(py, prefixes)?;
+    fn set_promote_metadata_prefixes(&self, py: Python<'_>, prefixes: Vec<String>) -> PyResult<()> {
+        self.promote_metadata_prefixes
+            .set(string_list(py, prefixes)?);
         Ok(())
     }
 
     #[setter]
     fn set_promote_resource_metadata_prefixes(
-        &mut self,
+        &self,
         py: Python<'_>,
         prefixes: Vec<String>,
     ) -> PyResult<()> {
-        self.promote_resource_metadata_prefixes = string_list(py, prefixes)?;
+        self.promote_resource_metadata_prefixes
+            .set(string_list(py, prefixes)?);
         Ok(())
     }
 
     #[setter]
-    pub(crate) fn set_attribute_mappings(&mut self, mappings: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.attribute_mappings =
-            python_value(mappings.py(), &parse_attribute_mappings(mappings)?)?;
+    pub(crate) fn set_attribute_mappings(&self, mappings: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.attribute_mappings.set(python_value(
+            mappings.py(),
+            &parse_attribute_mappings(mappings)?,
+        )?);
         Ok(())
     }
 
-    pub(crate) fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self, py: Python<'_>) -> String {
         format!(
             "<OpenTelemetryFileSinkConfig output_directory={:?} format={:?}>",
-            self.output_directory, self.format
+            self.output_directory.get(py),
+            self.format.get(py)
         )
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        visit.call(&self.mark_exclude_names)?;
-        visit.call(&self.promote_metadata_prefixes)?;
-        visit.call(&self.promote_resource_metadata_prefixes)?;
-        visit.call(&self.attribute_mappings)
+        self.mark_exclude_names.traverse(&visit)?;
+        self.promote_metadata_prefixes.traverse(&visit)?;
+        self.promote_resource_metadata_prefixes.traverse(&visit)?;
+        self.attribute_mappings.traverse(&visit)
     }
 }
 
@@ -787,43 +945,56 @@ impl PyOtlpFileSink {
         &self,
         py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::otel::OpenTelemetryFileSinkConfig> {
-        let otel_type = parse_py_otel_type(&self.otel_type)?;
+        let otel_type = parse_py_otel_type(&self.otel_type.get(py))?;
         let mut config = nemo_relay_observability::otel::OpenTelemetryFileSinkConfig::new(
             otel_type,
-            self.to_settings()?,
+            self.to_settings(py)?,
         )
-        .with_instrumentation_scope(self.instrumentation_scope.clone());
-        if self.service_name != "unknown_service" {
-            config = config.with_service_name(self.service_name.clone());
+        .with_instrumentation_scope(self.instrumentation_scope.get(py));
+        let service_name = self.service_name.get(py);
+        if service_name != "unknown_service" {
+            config = config.with_service_name(service_name);
         }
-        if let Some(namespace) = &self.service_namespace {
-            config = config.with_service_namespace(namespace.clone());
+        if let Some(namespace) = self.service_namespace.get(py) {
+            config = config.with_service_namespace(namespace);
         }
-        if let Some(version) = &self.service_version {
-            config = config.with_service_version(version.clone());
+        if let Some(version) = self.service_version.get(py) {
+            config = config.with_service_version(version);
         }
-        for (key, value) in &self.resource_attributes {
+        for (key, value) in self
+            .resource_attributes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+        {
             config = config.with_resource_attribute(key.clone(), value.clone());
         }
-        if self.completed_span_context_ttl_millis == 0 {
+        let completed_span_context_ttl_millis = self.completed_span_context_ttl_millis.get(py);
+        if completed_span_context_ttl_millis == 0 {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "completed_span_context_ttl_millis must be greater than 0",
             ));
         }
         let mark_projection =
-            serde_json::from_value(serde_json::Value::String(self.mark_projection.clone()))
+            serde_json::from_value(serde_json::Value::String(self.mark_projection.get(py)))
                 .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-        let attribute_mappings = parse_attribute_mappings(self.attribute_mappings.bind(py))?;
+        let attribute_mappings =
+            parse_attribute_mappings(self.attribute_mappings.get(py).bind(py))?;
         let promote_metadata_prefixes =
-            metadata_promotion_prefixes(py, &self.promote_metadata_prefixes)?;
+            metadata_promotion_prefixes(py, &self.promote_metadata_prefixes.get(py))?;
         let promote_resource_metadata_prefixes =
-            metadata_promotion_prefixes(py, &self.promote_resource_metadata_prefixes)?;
+            metadata_promotion_prefixes(py, &self.promote_resource_metadata_prefixes.get(py))?;
         Ok(config
             .with_completed_span_context_ttl(std::time::Duration::from_millis(
-                self.completed_span_context_ttl_millis,
+                completed_span_context_ttl_millis,
             ))
             .with_mark_projection(mark_projection)
-            .with_mark_exclude_names(self.mark_exclude_names.bind(py).extract::<Vec<String>>()?)
+            .with_mark_exclude_names(
+                self.mark_exclude_names
+                    .get(py)
+                    .bind(py)
+                    .extract::<Vec<String>>()?,
+            )
             .with_attribute_mappings(attribute_mappings)
             .with_promote_metadata_prefixes(promote_metadata_prefixes)
             .with_promote_resource_metadata_prefixes(promote_resource_metadata_prefixes))
@@ -842,12 +1013,15 @@ fn parse_py_otel_type(value: &str) -> PyResult<nemo_relay_observability::OpenTel
 }
 
 impl PyOtlpFileSink {
-    fn to_settings(&self) -> PyResult<nemo_relay_observability::otel::OtlpFileSinkSettings> {
+    fn to_settings(
+        &self,
+        py: Python<'_>,
+    ) -> PyResult<nemo_relay_observability::otel::OtlpFileSinkSettings> {
         nemo_relay_observability::otel::OtlpFileSinkSettings::from_parts(
-            &self.output_directory,
-            self.filename.as_deref(),
-            Some(self.format.as_str()),
-            Some(self.mode.as_str()),
+            &self.output_directory.get(py),
+            self.filename.get(py).as_deref(),
+            Some(self.format.get(py).as_str()),
+            Some(self.mode.get(py).as_str()),
         )
         .map_err(pyo3::exceptions::PyValueError::new_err)
     }
@@ -858,7 +1032,7 @@ impl PyOpenTelemetryConfig {
         &self,
         py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::otel::OpenTelemetryConfig> {
-        let otel_type = match self.otel_type.as_str() {
+        let otel_type = match self.otel_type.get(py).as_str() {
             "full" => nemo_relay_observability::OpenTelemetryType::Full,
             "gen_ai" => nemo_relay_observability::OpenTelemetryType::GenAi,
             "openinference" => nemo_relay_observability::OpenTelemetryType::OpenInference,
@@ -868,52 +1042,59 @@ impl PyOpenTelemetryConfig {
                 )));
             }
         };
-        validate_otel_signal_endpoint(&self.endpoint)?;
-        let transport = parse_otel_signal_transport(&self.transport)?;
-        let mut config = nemo_relay_observability::otel::OpenTelemetryConfig::new(
-            otel_type,
-            self.endpoint.clone(),
-        )
-        .with_transport(transport)
-        .with_timeout(Duration::from_millis(self.timeout_millis));
+        let endpoint = self.endpoint.get(py);
+        validate_otel_signal_endpoint(&endpoint)?;
+        let transport = parse_otel_signal_transport(&self.transport.get(py))?;
+        let mut config =
+            nemo_relay_observability::otel::OpenTelemetryConfig::new(otel_type, endpoint)
+                .with_transport(transport)
+                .with_timeout(Duration::from_millis(self.timeout_millis.get(py)));
         config = config
-            .with_service_name(self.service_name.clone())
-            .with_instrumentation_scope(self.instrumentation_scope.clone())
+            .with_service_name(self.service_name.get(py))
+            .with_instrumentation_scope(self.instrumentation_scope.get(py))
             .with_completed_span_context_ttl(Duration::from_millis(
-                self.completed_span_context_ttl_millis,
+                self.completed_span_context_ttl_millis.get(py),
             ));
 
-        if let Some(namespace) = &self.service_namespace {
-            config = config.with_service_namespace(namespace.clone());
+        if let Some(namespace) = self.service_namespace.get(py) {
+            config = config.with_service_namespace(namespace);
         }
-        if let Some(version) = &self.service_version {
-            config = config.with_service_version(version.clone());
+        if let Some(version) = self.service_version.get(py) {
+            config = config.with_service_version(version);
         }
-        for (key, value) in py_string_map(self.headers.bind(py), "headers")? {
+        for (key, value) in py_string_map(self.headers.get(py).bind(py), "headers")? {
             config = config.with_header(key, value);
         }
-        for (key, variable) in py_string_map(self.header_env.bind(py), "header_env")? {
+        for (key, variable) in py_string_map(self.header_env.get(py).bind(py), "header_env")? {
             config = config.with_header_env(key, variable);
         }
-        if let Some(tls) = &self.tls {
-            config = config.with_tls(tls.try_borrow(py)?.to_rust());
+        if let Some(tls) = self.tls.get(py) {
+            config = config.with_tls(tls.get().to_rust(py));
         }
-        config = config.with_allow_insecure(self.allow_insecure);
-        for (key, value) in py_string_map(self.resource_attributes.bind(py), "resource_attributes")?
-        {
+        config = config.with_allow_insecure(self.allow_insecure.get(py));
+        for (key, value) in py_string_map(
+            self.resource_attributes.get(py).bind(py),
+            "resource_attributes",
+        )? {
             config = config.with_resource_attribute(key, value);
         }
         let mark_projection =
-            serde_json::from_value(serde_json::Value::String(self.mark_projection.clone()))
+            serde_json::from_value(serde_json::Value::String(self.mark_projection.get(py)))
                 .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
-        let attribute_mappings = parse_attribute_mappings(self.attribute_mappings.bind(py))?;
+        let attribute_mappings =
+            parse_attribute_mappings(self.attribute_mappings.get(py).bind(py))?;
         let promote_metadata_prefixes =
-            metadata_promotion_prefixes(py, &self.promote_metadata_prefixes)?;
+            metadata_promotion_prefixes(py, &self.promote_metadata_prefixes.get(py))?;
         let promote_resource_metadata_prefixes =
-            metadata_promotion_prefixes(py, &self.promote_resource_metadata_prefixes)?;
+            metadata_promotion_prefixes(py, &self.promote_resource_metadata_prefixes.get(py))?;
         Ok(config
             .with_mark_projection(mark_projection)
-            .with_mark_exclude_names(self.mark_exclude_names.bind(py).extract::<Vec<String>>()?)
+            .with_mark_exclude_names(
+                self.mark_exclude_names
+                    .get(py)
+                    .bind(py)
+                    .extract::<Vec<String>>()?,
+            )
             .with_attribute_mappings(attribute_mappings)
             .with_promote_metadata_prefixes(promote_metadata_prefixes)
             .with_promote_resource_metadata_prefixes(promote_resource_metadata_prefixes))
@@ -925,87 +1106,150 @@ impl PyOpenTelemetryConfig {
     #[new]
     pub(crate) fn new(py: Python<'_>, otel_type: String, endpoint: String) -> PyResult<Self> {
         Ok(Self {
-            otel_type,
-            transport: "http_binary".to_string(),
-            endpoint,
-            tls: None,
-            service_name: "unknown_service".to_string(),
-            service_namespace: None,
-            service_version: None,
-            instrumentation_scope: "opentelemetry".to_string(),
-            timeout_millis: 3_000,
-            completed_span_context_ttl_millis: 60_000,
-            mark_projection: "inherit".to_string(),
-            mark_exclude_names: string_list(
+            otel_type: Settable::new(otel_type),
+            transport: Settable::new("http_binary".to_string()),
+            endpoint: Settable::new(endpoint),
+            tls: Settable::new(None),
+            service_name: Settable::new("unknown_service".to_string()),
+            service_namespace: Settable::new(None),
+            service_version: Settable::new(None),
+            instrumentation_scope: Settable::new("opentelemetry".to_string()),
+            timeout_millis: Settable::new(3_000),
+            completed_span_context_ttl_millis: Settable::new(60_000),
+            mark_projection: Settable::new("inherit".to_string()),
+            mark_exclude_names: Settable::new(string_list(
                 py,
                 nemo_relay_observability::default_mark_exclude_names(),
-            )?,
-            headers: PyDict::new(py).unbind(),
-            header_env: PyDict::new(py).unbind(),
-            allow_insecure: false,
-            resource_attributes: PyDict::new(py).unbind(),
-            attribute_mappings: PyList::empty(py).into_any().unbind(),
-            promote_metadata_prefixes: PyList::empty(py).unbind(),
-            promote_resource_metadata_prefixes: PyList::empty(py).unbind(),
+            )?),
+            headers: Settable::new(PyDict::new(py).unbind()),
+            header_env: Settable::new(PyDict::new(py).unbind()),
+            allow_insecure: Settable::new(false),
+            resource_attributes: Settable::new(PyDict::new(py).unbind()),
+            attribute_mappings: Settable::new(PyList::empty(py).into_any().unbind()),
+            promote_metadata_prefixes: Settable::new(PyList::empty(py).unbind()),
+            promote_resource_metadata_prefixes: Settable::new(PyList::empty(py).unbind()),
         })
     }
 
     #[setter]
-    pub(crate) fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.headers = string_dict(headers, "headers")?;
+    #[pyo3(name = "type")]
+    fn set_otel_type(&self, otel_type: String) {
+        self.otel_type.set(otel_type);
+    }
+
+    #[setter]
+    fn set_transport(&self, transport: String) {
+        self.transport.set(transport);
+    }
+
+    #[setter]
+    fn set_endpoint(&self, endpoint: String) {
+        self.endpoint.set(endpoint);
+    }
+
+    #[setter]
+    fn set_tls(&self, tls: Option<Py<PyOpenTelemetryTlsConfig>>) {
+        self.tls.set(tls);
+    }
+
+    #[setter]
+    fn set_service_name(&self, service_name: String) {
+        self.service_name.set(service_name);
+    }
+
+    #[setter]
+    fn set_service_namespace(&self, service_namespace: Option<String>) {
+        self.service_namespace.set(service_namespace);
+    }
+
+    #[setter]
+    fn set_service_version(&self, service_version: Option<String>) {
+        self.service_version.set(service_version);
+    }
+
+    #[setter]
+    fn set_instrumentation_scope(&self, instrumentation_scope: String) {
+        self.instrumentation_scope.set(instrumentation_scope);
+    }
+
+    #[setter]
+    fn set_timeout_millis(&self, timeout_millis: u64) {
+        self.timeout_millis.set(timeout_millis);
+    }
+
+    #[setter]
+    fn set_completed_span_context_ttl_millis(&self, completed_span_context_ttl_millis: u64) {
+        self.completed_span_context_ttl_millis
+            .set(completed_span_context_ttl_millis);
+    }
+
+    #[setter]
+    fn set_mark_projection(&self, mark_projection: String) {
+        self.mark_projection.set(mark_projection);
+    }
+
+    #[setter]
+    fn set_allow_insecure(&self, allow_insecure: bool) {
+        self.allow_insecure.set(allow_insecure);
+    }
+
+    #[setter]
+    pub(crate) fn set_headers(&self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.headers.set(string_dict(headers, "headers")?);
         Ok(())
     }
 
     #[setter]
-    pub(crate) fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.header_env = string_dict(header_env, "header_env")?;
+    pub(crate) fn set_header_env(&self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.header_env.set(string_dict(header_env, "header_env")?);
         Ok(())
     }
 
     #[setter]
     pub(crate) fn set_resource_attributes(
-        &mut self,
+        &self,
         resource_attributes: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        self.resource_attributes = string_dict(resource_attributes, "resource_attributes")?;
+        self.resource_attributes
+            .set(string_dict(resource_attributes, "resource_attributes")?);
         Ok(())
     }
 
     #[setter]
-    fn set_mark_exclude_names(&mut self, py: Python<'_>, names: Vec<String>) -> PyResult<()> {
-        self.mark_exclude_names = string_list(py, names)?;
+    fn set_mark_exclude_names(&self, py: Python<'_>, names: Vec<String>) -> PyResult<()> {
+        self.mark_exclude_names.set(string_list(py, names)?);
         Ok(())
     }
 
     #[setter]
-    fn set_promote_metadata_prefixes(
-        &mut self,
-        py: Python<'_>,
-        prefixes: Vec<String>,
-    ) -> PyResult<()> {
-        self.promote_metadata_prefixes = string_list(py, prefixes)?;
+    fn set_promote_metadata_prefixes(&self, py: Python<'_>, prefixes: Vec<String>) -> PyResult<()> {
+        self.promote_metadata_prefixes
+            .set(string_list(py, prefixes)?);
         Ok(())
     }
 
     #[setter]
     fn set_promote_resource_metadata_prefixes(
-        &mut self,
+        &self,
         py: Python<'_>,
         prefixes: Vec<String>,
     ) -> PyResult<()> {
-        self.promote_resource_metadata_prefixes = string_list(py, prefixes)?;
+        self.promote_resource_metadata_prefixes
+            .set(string_list(py, prefixes)?);
         Ok(())
     }
 
     #[setter]
-    pub(crate) fn set_attribute_mappings(&mut self, mappings: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.attribute_mappings =
-            python_value(mappings.py(), &parse_attribute_mappings(mappings)?)?;
+    pub(crate) fn set_attribute_mappings(&self, mappings: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.attribute_mappings.set(python_value(
+            mappings.py(),
+            &parse_attribute_mappings(mappings)?,
+        )?);
         Ok(())
     }
 
     pub(crate) fn set_header(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
-        self.headers.bind(py).set_item(key, value)
+        self.headers.get(py).bind(py).set_item(key, value)
     }
 
     pub(crate) fn set_header_from_env(
@@ -1014,7 +1258,7 @@ impl PyOpenTelemetryConfig {
         key: String,
         variable: String,
     ) -> PyResult<()> {
-        self.header_env.bind(py).set_item(key, variable)
+        self.header_env.get(py).bind(py).set_item(key, variable)
     }
 
     pub(crate) fn set_resource_attribute(
@@ -1023,25 +1267,29 @@ impl PyOpenTelemetryConfig {
         key: String,
         value: String,
     ) -> PyResult<()> {
-        self.resource_attributes.bind(py).set_item(key, value)
+        self.resource_attributes
+            .get(py)
+            .bind(py)
+            .set_item(key, value)
     }
 
-    pub(crate) fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self, py: Python<'_>) -> String {
         format!(
             "<OpenTelemetryConfig transport={:?} endpoint={:?}>",
-            self.transport, self.endpoint
+            self.transport.get(py),
+            self.endpoint.get(py)
         )
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        visit.call(&self.tls)?;
-        visit.call(&self.mark_exclude_names)?;
-        visit.call(&self.headers)?;
-        visit.call(&self.header_env)?;
-        visit.call(&self.resource_attributes)?;
-        visit.call(&self.attribute_mappings)?;
-        visit.call(&self.promote_metadata_prefixes)?;
-        visit.call(&self.promote_resource_metadata_prefixes)
+        self.tls.traverse(&visit)?;
+        self.mark_exclude_names.traverse(&visit)?;
+        self.headers.traverse(&visit)?;
+        self.header_env.traverse(&visit)?;
+        self.resource_attributes.traverse(&visit)?;
+        self.attribute_mappings.traverse(&visit)?;
+        self.promote_metadata_prefixes.traverse(&visit)?;
+        self.promote_resource_metadata_prefixes.traverse(&visit)
     }
 }
 
@@ -1049,7 +1297,11 @@ impl PyOpenTelemetryConfig {
 ///
 /// Construct it from an ``OpenTelemetryConfig``, register it with a subscriber
 /// name, then call ``force_flush()`` or ``shutdown()`` when appropriate.
-#[pyclass(name = "OpenTelemetrySubscriber", module = "nemo_relay._native")]
+#[pyclass(
+    name = "OpenTelemetrySubscriber",
+    module = "nemo_relay._native",
+    frozen
+)]
 pub struct PyOpenTelemetrySubscriber {
     inner: DetachedDrop<nemo_relay_observability::otel::OpenTelemetrySubscriber>,
 }
@@ -1143,42 +1395,42 @@ fn validate_otel_signal_endpoint(endpoint: &str) -> PyResult<()> {
 }
 
 /// Mutable configuration for an OTLP log subscriber.
-#[pyclass(name = "OpenTelemetryLogConfig", module = "nemo_relay._native")]
+#[pyclass(name = "OpenTelemetryLogConfig", module = "nemo_relay._native", frozen)]
 pub struct PyOpenTelemetryLogConfig {
-    #[pyo3(get, set)]
-    pub(crate) transport: String,
-    #[pyo3(get, set)]
-    pub(crate) endpoint: String,
-    #[pyo3(get, set)]
-    pub(crate) tls: Option<Py<PyOpenTelemetryTlsConfig>>,
-    #[pyo3(get, set)]
-    pub(crate) service_name: String,
-    #[pyo3(get, set)]
-    pub(crate) service_namespace: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) service_version: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) instrumentation_scope: String,
-    #[pyo3(get, set)]
-    pub(crate) timeout_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) minimum_severity: PyLogSeverity,
-    #[pyo3(get, set)]
-    pub(crate) max_queue_size: usize,
-    #[pyo3(get, set)]
-    pub(crate) max_export_batch_size: usize,
-    #[pyo3(get, set)]
-    pub(crate) scheduled_delay_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) completed_span_context_ttl_millis: u64,
     #[pyo3(get)]
-    pub(crate) headers: Py<PyDict>,
+    pub(crate) transport: Settable<String>,
     #[pyo3(get)]
-    pub(crate) header_env: Py<PyDict>,
-    #[pyo3(get, set)]
-    pub(crate) allow_insecure: bool,
+    pub(crate) endpoint: Settable<String>,
     #[pyo3(get)]
-    pub(crate) resource_attributes: Py<PyDict>,
+    pub(crate) tls: Settable<Option<Py<PyOpenTelemetryTlsConfig>>>,
+    #[pyo3(get)]
+    pub(crate) service_name: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) service_namespace: Settable<Option<String>>,
+    #[pyo3(get)]
+    pub(crate) service_version: Settable<Option<String>>,
+    #[pyo3(get)]
+    pub(crate) instrumentation_scope: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) timeout_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) minimum_severity: Settable<PyLogSeverity>,
+    #[pyo3(get)]
+    pub(crate) max_queue_size: Settable<usize>,
+    #[pyo3(get)]
+    pub(crate) max_export_batch_size: Settable<usize>,
+    #[pyo3(get)]
+    pub(crate) scheduled_delay_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) completed_span_context_ttl_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) headers: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) header_env: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) allow_insecure: Settable<bool>,
+    #[pyo3(get)]
+    pub(crate) resource_attributes: Settable<Py<PyDict>>,
 }
 
 impl PyOpenTelemetryLogConfig {
@@ -1186,38 +1438,40 @@ impl PyOpenTelemetryLogConfig {
         &self,
         py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::otel_logs::OpenTelemetryLogConfig> {
-        validate_otel_signal_endpoint(&self.endpoint)?;
-        let mut config =
-            nemo_relay_observability::otel_logs::OpenTelemetryLogConfig::new(self.endpoint.clone())
-                .with_transport(parse_otel_signal_transport(&self.transport)?)
-                .with_service_name(self.service_name.clone())
-                .with_instrumentation_scope(self.instrumentation_scope.clone())
-                .with_timeout(Duration::from_millis(self.timeout_millis))
-                .with_minimum_severity(self.minimum_severity.into())
-                .with_max_queue_size(self.max_queue_size)
-                .with_max_export_batch_size(self.max_export_batch_size)
-                .with_scheduled_delay(Duration::from_millis(self.scheduled_delay_millis))
-                .with_completed_span_context_ttl(Duration::from_millis(
-                    self.completed_span_context_ttl_millis,
-                ));
-        if let Some(namespace) = &self.service_namespace {
-            config = config.with_service_namespace(namespace.clone());
+        let endpoint = self.endpoint.get(py);
+        validate_otel_signal_endpoint(&endpoint)?;
+        let mut config = nemo_relay_observability::otel_logs::OpenTelemetryLogConfig::new(endpoint)
+            .with_transport(parse_otel_signal_transport(&self.transport.get(py))?)
+            .with_service_name(self.service_name.get(py))
+            .with_instrumentation_scope(self.instrumentation_scope.get(py))
+            .with_timeout(Duration::from_millis(self.timeout_millis.get(py)))
+            .with_minimum_severity(self.minimum_severity.get(py).into())
+            .with_max_queue_size(self.max_queue_size.get(py))
+            .with_max_export_batch_size(self.max_export_batch_size.get(py))
+            .with_scheduled_delay(Duration::from_millis(self.scheduled_delay_millis.get(py)))
+            .with_completed_span_context_ttl(Duration::from_millis(
+                self.completed_span_context_ttl_millis.get(py),
+            ));
+        if let Some(namespace) = self.service_namespace.get(py) {
+            config = config.with_service_namespace(namespace);
         }
-        if let Some(version) = &self.service_version {
-            config = config.with_service_version(version.clone());
+        if let Some(version) = self.service_version.get(py) {
+            config = config.with_service_version(version);
         }
-        for (key, value) in py_string_map(self.headers.bind(py), "headers")? {
+        for (key, value) in py_string_map(self.headers.get(py).bind(py), "headers")? {
             config = config.with_header(key, value);
         }
-        for (key, variable) in py_string_map(self.header_env.bind(py), "header_env")? {
+        for (key, variable) in py_string_map(self.header_env.get(py).bind(py), "header_env")? {
             config = config.with_header_env(key, variable);
         }
-        if let Some(tls) = &self.tls {
-            config = config.with_tls(tls.try_borrow(py)?.to_rust());
+        if let Some(tls) = self.tls.get(py) {
+            config = config.with_tls(tls.get().to_rust(py));
         }
-        config = config.with_allow_insecure(self.allow_insecure);
-        for (key, value) in py_string_map(self.resource_attributes.bind(py), "resource_attributes")?
-        {
+        config = config.with_allow_insecure(self.allow_insecure.get(py));
+        for (key, value) in py_string_map(
+            self.resource_attributes.get(py).bind(py),
+            "resource_attributes",
+        )? {
             config = config.with_resource_attribute(key, value);
         }
         Ok(config)
@@ -1229,73 +1483,153 @@ impl PyOpenTelemetryLogConfig {
     #[new]
     fn new(py: Python<'_>, endpoint: String) -> Self {
         Self {
-            transport: "http_binary".into(),
-            endpoint,
-            tls: None,
-            service_name: "unknown_service".into(),
-            service_namespace: None,
-            service_version: None,
-            instrumentation_scope: "opentelemetry".into(),
-            timeout_millis: 3_000,
-            minimum_severity: PyLogSeverity::Info,
-            max_queue_size: 2_048,
-            max_export_batch_size: 512,
-            scheduled_delay_millis: 1_000,
-            completed_span_context_ttl_millis: 60_000,
-            headers: PyDict::new(py).unbind(),
-            header_env: PyDict::new(py).unbind(),
-            allow_insecure: false,
-            resource_attributes: PyDict::new(py).unbind(),
+            transport: Settable::new("http_binary".into()),
+            endpoint: Settable::new(endpoint),
+            tls: Settable::new(None),
+            service_name: Settable::new("unknown_service".into()),
+            service_namespace: Settable::new(None),
+            service_version: Settable::new(None),
+            instrumentation_scope: Settable::new("opentelemetry".into()),
+            timeout_millis: Settable::new(3_000),
+            minimum_severity: Settable::new(PyLogSeverity::Info),
+            max_queue_size: Settable::new(2_048),
+            max_export_batch_size: Settable::new(512),
+            scheduled_delay_millis: Settable::new(1_000),
+            completed_span_context_ttl_millis: Settable::new(60_000),
+            headers: Settable::new(PyDict::new(py).unbind()),
+            header_env: Settable::new(PyDict::new(py).unbind()),
+            allow_insecure: Settable::new(false),
+            resource_attributes: Settable::new(PyDict::new(py).unbind()),
         }
     }
 
     #[setter]
-    fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.headers = string_dict(headers, "headers")?;
+    fn set_transport(&self, transport: String) {
+        self.transport.set(transport);
+    }
+
+    #[setter]
+    fn set_endpoint(&self, endpoint: String) {
+        self.endpoint.set(endpoint);
+    }
+
+    #[setter]
+    fn set_tls(&self, tls: Option<Py<PyOpenTelemetryTlsConfig>>) {
+        self.tls.set(tls);
+    }
+
+    #[setter]
+    fn set_service_name(&self, service_name: String) {
+        self.service_name.set(service_name);
+    }
+
+    #[setter]
+    fn set_service_namespace(&self, service_namespace: Option<String>) {
+        self.service_namespace.set(service_namespace);
+    }
+
+    #[setter]
+    fn set_service_version(&self, service_version: Option<String>) {
+        self.service_version.set(service_version);
+    }
+
+    #[setter]
+    fn set_instrumentation_scope(&self, instrumentation_scope: String) {
+        self.instrumentation_scope.set(instrumentation_scope);
+    }
+
+    #[setter]
+    fn set_timeout_millis(&self, timeout_millis: u64) {
+        self.timeout_millis.set(timeout_millis);
+    }
+
+    #[setter]
+    fn set_minimum_severity(&self, minimum_severity: PyLogSeverity) {
+        self.minimum_severity.set(minimum_severity);
+    }
+
+    #[setter]
+    fn set_max_queue_size(&self, max_queue_size: usize) {
+        self.max_queue_size.set(max_queue_size);
+    }
+
+    #[setter]
+    fn set_max_export_batch_size(&self, max_export_batch_size: usize) {
+        self.max_export_batch_size.set(max_export_batch_size);
+    }
+
+    #[setter]
+    fn set_scheduled_delay_millis(&self, scheduled_delay_millis: u64) {
+        self.scheduled_delay_millis.set(scheduled_delay_millis);
+    }
+
+    #[setter]
+    fn set_completed_span_context_ttl_millis(&self, completed_span_context_ttl_millis: u64) {
+        self.completed_span_context_ttl_millis
+            .set(completed_span_context_ttl_millis);
+    }
+
+    #[setter]
+    fn set_allow_insecure(&self, allow_insecure: bool) {
+        self.allow_insecure.set(allow_insecure);
+    }
+
+    #[setter]
+    fn set_headers(&self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.headers.set(string_dict(headers, "headers")?);
         Ok(())
     }
 
     #[setter]
-    fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.header_env = string_dict(header_env, "header_env")?;
+    fn set_header_env(&self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.header_env.set(string_dict(header_env, "header_env")?);
         Ok(())
     }
 
     #[setter]
-    fn set_resource_attributes(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.resource_attributes = string_dict(value, "resource_attributes")?;
+    fn set_resource_attributes(&self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.resource_attributes
+            .set(string_dict(value, "resource_attributes")?);
         Ok(())
     }
 
     fn set_header(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
-        self.headers.bind(py).set_item(key, value)
+        self.headers.get(py).bind(py).set_item(key, value)
     }
 
     fn set_header_from_env(&self, py: Python<'_>, key: String, variable: String) -> PyResult<()> {
-        self.header_env.bind(py).set_item(key, variable)
+        self.header_env.get(py).bind(py).set_item(key, variable)
     }
 
     fn set_resource_attribute(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
-        self.resource_attributes.bind(py).set_item(key, value)
+        self.resource_attributes
+            .get(py)
+            .bind(py)
+            .set_item(key, value)
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        visit.call(&self.tls)?;
-        visit.call(&self.headers)?;
-        visit.call(&self.header_env)?;
-        visit.call(&self.resource_attributes)
+        self.tls.traverse(&visit)?;
+        self.headers.traverse(&visit)?;
+        self.header_env.traverse(&visit)?;
+        self.resource_attributes.traverse(&visit)
     }
 
-    fn __repr__(&self) -> String {
+    fn __repr__(&self, py: Python<'_>) -> String {
         format!(
             "<OpenTelemetryLogConfig transport={:?} endpoint={:?}>",
-            self.transport, self.endpoint
+            self.transport.get(py),
+            self.endpoint.get(py)
         )
     }
 }
 
 /// OTLP log-backed Relay event subscriber.
-#[pyclass(name = "OpenTelemetryLogSubscriber", module = "nemo_relay._native")]
+#[pyclass(
+    name = "OpenTelemetryLogSubscriber",
+    module = "nemo_relay._native",
+    frozen
+)]
 pub struct PyOpenTelemetryLogSubscriber {
     inner: DetachedDrop<nemo_relay_observability::otel_logs::OpenTelemetryLogSubscriber>,
 }
@@ -1353,6 +1687,7 @@ impl PyOpenTelemetryLogSubscriber {
 #[pyclass(
     name = "MetricTemporality",
     module = "nemo_relay._native",
+    frozen,
     eq,
     eq_int,
     from_py_object
@@ -1375,40 +1710,44 @@ impl From<PyMetricTemporality> for nemo_relay_observability::otel_metrics::Metri
 }
 
 /// Mutable configuration for an OTLP metric subscriber.
-#[pyclass(name = "OpenTelemetryMetricConfig", module = "nemo_relay._native")]
+#[pyclass(
+    name = "OpenTelemetryMetricConfig",
+    module = "nemo_relay._native",
+    frozen
+)]
 pub struct PyOpenTelemetryMetricConfig {
-    #[pyo3(get, set)]
-    pub(crate) transport: String,
-    #[pyo3(get, set)]
-    pub(crate) endpoint: String,
-    #[pyo3(get, set)]
-    pub(crate) tls: Option<Py<PyOpenTelemetryTlsConfig>>,
-    #[pyo3(get, set)]
-    pub(crate) service_name: String,
-    #[pyo3(get, set)]
-    pub(crate) service_namespace: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) service_version: Option<String>,
-    #[pyo3(get, set)]
-    pub(crate) instrumentation_scope: String,
-    #[pyo3(get, set)]
-    pub(crate) timeout_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) export_interval_millis: u64,
-    #[pyo3(get, set)]
-    pub(crate) temporality: PyMetricTemporality,
-    #[pyo3(get, set)]
-    pub(crate) max_instruments: usize,
-    #[pyo3(get, set)]
-    pub(crate) cardinality_limit: usize,
     #[pyo3(get)]
-    pub(crate) headers: Py<PyDict>,
+    pub(crate) transport: Settable<String>,
     #[pyo3(get)]
-    pub(crate) header_env: Py<PyDict>,
-    #[pyo3(get, set)]
-    pub(crate) allow_insecure: bool,
+    pub(crate) endpoint: Settable<String>,
     #[pyo3(get)]
-    pub(crate) resource_attributes: Py<PyDict>,
+    pub(crate) tls: Settable<Option<Py<PyOpenTelemetryTlsConfig>>>,
+    #[pyo3(get)]
+    pub(crate) service_name: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) service_namespace: Settable<Option<String>>,
+    #[pyo3(get)]
+    pub(crate) service_version: Settable<Option<String>>,
+    #[pyo3(get)]
+    pub(crate) instrumentation_scope: Settable<String>,
+    #[pyo3(get)]
+    pub(crate) timeout_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) export_interval_millis: Settable<u64>,
+    #[pyo3(get)]
+    pub(crate) temporality: Settable<PyMetricTemporality>,
+    #[pyo3(get)]
+    pub(crate) max_instruments: Settable<usize>,
+    #[pyo3(get)]
+    pub(crate) cardinality_limit: Settable<usize>,
+    #[pyo3(get)]
+    pub(crate) headers: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) header_env: Settable<Py<PyDict>>,
+    #[pyo3(get)]
+    pub(crate) allow_insecure: Settable<bool>,
+    #[pyo3(get)]
+    pub(crate) resource_attributes: Settable<Py<PyDict>>,
 }
 
 impl PyOpenTelemetryMetricConfig {
@@ -1416,36 +1755,38 @@ impl PyOpenTelemetryMetricConfig {
         &self,
         py: Python<'_>,
     ) -> PyResult<nemo_relay_observability::otel_metrics::OpenTelemetryMetricConfig> {
-        validate_otel_signal_endpoint(&self.endpoint)?;
-        let mut config = nemo_relay_observability::otel_metrics::OpenTelemetryMetricConfig::new(
-            self.endpoint.clone(),
-        )
-        .with_transport(parse_otel_signal_transport(&self.transport)?)
-        .with_service_name(self.service_name.clone())
-        .with_instrumentation_scope(self.instrumentation_scope.clone())
-        .with_timeout(Duration::from_millis(self.timeout_millis))
-        .with_export_interval(Duration::from_millis(self.export_interval_millis))
-        .with_temporality(self.temporality.into())
-        .with_max_instruments(self.max_instruments)
-        .with_cardinality_limit(self.cardinality_limit);
-        if let Some(namespace) = &self.service_namespace {
-            config = config.with_service_namespace(namespace.clone());
+        let endpoint = self.endpoint.get(py);
+        validate_otel_signal_endpoint(&endpoint)?;
+        let mut config =
+            nemo_relay_observability::otel_metrics::OpenTelemetryMetricConfig::new(endpoint)
+                .with_transport(parse_otel_signal_transport(&self.transport.get(py))?)
+                .with_service_name(self.service_name.get(py))
+                .with_instrumentation_scope(self.instrumentation_scope.get(py))
+                .with_timeout(Duration::from_millis(self.timeout_millis.get(py)))
+                .with_export_interval(Duration::from_millis(self.export_interval_millis.get(py)))
+                .with_temporality(self.temporality.get(py).into())
+                .with_max_instruments(self.max_instruments.get(py))
+                .with_cardinality_limit(self.cardinality_limit.get(py));
+        if let Some(namespace) = self.service_namespace.get(py) {
+            config = config.with_service_namespace(namespace);
         }
-        if let Some(version) = &self.service_version {
-            config = config.with_service_version(version.clone());
+        if let Some(version) = self.service_version.get(py) {
+            config = config.with_service_version(version);
         }
-        for (key, value) in py_string_map(self.headers.bind(py), "headers")? {
+        for (key, value) in py_string_map(self.headers.get(py).bind(py), "headers")? {
             config = config.with_header(key, value);
         }
-        for (key, variable) in py_string_map(self.header_env.bind(py), "header_env")? {
+        for (key, variable) in py_string_map(self.header_env.get(py).bind(py), "header_env")? {
             config = config.with_header_env(key, variable);
         }
-        if let Some(tls) = &self.tls {
-            config = config.with_tls(tls.try_borrow(py)?.to_rust());
+        if let Some(tls) = self.tls.get(py) {
+            config = config.with_tls(tls.get().to_rust(py));
         }
-        config = config.with_allow_insecure(self.allow_insecure);
-        for (key, value) in py_string_map(self.resource_attributes.bind(py), "resource_attributes")?
-        {
+        config = config.with_allow_insecure(self.allow_insecure.get(py));
+        for (key, value) in py_string_map(
+            self.resource_attributes.get(py).bind(py),
+            "resource_attributes",
+        )? {
             config = config.with_resource_attribute(key, value);
         }
         Ok(config)
@@ -1457,72 +1798,146 @@ impl PyOpenTelemetryMetricConfig {
     #[new]
     fn new(py: Python<'_>, endpoint: String) -> Self {
         Self {
-            transport: "http_binary".into(),
-            endpoint,
-            tls: None,
-            service_name: "unknown_service".into(),
-            service_namespace: None,
-            service_version: None,
-            instrumentation_scope: "opentelemetry".into(),
-            timeout_millis: 3_000,
-            export_interval_millis: 60_000,
-            temporality: PyMetricTemporality::Cumulative,
-            max_instruments: 256,
-            cardinality_limit: 2_000,
-            headers: PyDict::new(py).unbind(),
-            header_env: PyDict::new(py).unbind(),
-            allow_insecure: false,
-            resource_attributes: PyDict::new(py).unbind(),
+            transport: Settable::new("http_binary".into()),
+            endpoint: Settable::new(endpoint),
+            tls: Settable::new(None),
+            service_name: Settable::new("unknown_service".into()),
+            service_namespace: Settable::new(None),
+            service_version: Settable::new(None),
+            instrumentation_scope: Settable::new("opentelemetry".into()),
+            timeout_millis: Settable::new(3_000),
+            export_interval_millis: Settable::new(60_000),
+            temporality: Settable::new(PyMetricTemporality::Cumulative),
+            max_instruments: Settable::new(256),
+            cardinality_limit: Settable::new(2_000),
+            headers: Settable::new(PyDict::new(py).unbind()),
+            header_env: Settable::new(PyDict::new(py).unbind()),
+            allow_insecure: Settable::new(false),
+            resource_attributes: Settable::new(PyDict::new(py).unbind()),
         }
     }
 
     #[setter]
-    fn set_headers(&mut self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.headers = string_dict(headers, "headers")?;
+    fn set_transport(&self, transport: String) {
+        self.transport.set(transport);
+    }
+
+    #[setter]
+    fn set_endpoint(&self, endpoint: String) {
+        self.endpoint.set(endpoint);
+    }
+
+    #[setter]
+    fn set_tls(&self, tls: Option<Py<PyOpenTelemetryTlsConfig>>) {
+        self.tls.set(tls);
+    }
+
+    #[setter]
+    fn set_service_name(&self, service_name: String) {
+        self.service_name.set(service_name);
+    }
+
+    #[setter]
+    fn set_service_namespace(&self, service_namespace: Option<String>) {
+        self.service_namespace.set(service_namespace);
+    }
+
+    #[setter]
+    fn set_service_version(&self, service_version: Option<String>) {
+        self.service_version.set(service_version);
+    }
+
+    #[setter]
+    fn set_instrumentation_scope(&self, instrumentation_scope: String) {
+        self.instrumentation_scope.set(instrumentation_scope);
+    }
+
+    #[setter]
+    fn set_timeout_millis(&self, timeout_millis: u64) {
+        self.timeout_millis.set(timeout_millis);
+    }
+
+    #[setter]
+    fn set_export_interval_millis(&self, export_interval_millis: u64) {
+        self.export_interval_millis.set(export_interval_millis);
+    }
+
+    #[setter]
+    fn set_temporality(&self, temporality: PyMetricTemporality) {
+        self.temporality.set(temporality);
+    }
+
+    #[setter]
+    fn set_max_instruments(&self, max_instruments: usize) {
+        self.max_instruments.set(max_instruments);
+    }
+
+    #[setter]
+    fn set_cardinality_limit(&self, cardinality_limit: usize) {
+        self.cardinality_limit.set(cardinality_limit);
+    }
+
+    #[setter]
+    fn set_allow_insecure(&self, allow_insecure: bool) {
+        self.allow_insecure.set(allow_insecure);
+    }
+
+    #[setter]
+    fn set_headers(&self, headers: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.headers.set(string_dict(headers, "headers")?);
         Ok(())
     }
 
     #[setter]
-    fn set_header_env(&mut self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.header_env = string_dict(header_env, "header_env")?;
+    fn set_header_env(&self, header_env: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.header_env.set(string_dict(header_env, "header_env")?);
         Ok(())
     }
 
     #[setter]
-    fn set_resource_attributes(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.resource_attributes = string_dict(value, "resource_attributes")?;
+    fn set_resource_attributes(&self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.resource_attributes
+            .set(string_dict(value, "resource_attributes")?);
         Ok(())
     }
 
     fn set_header(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
-        self.headers.bind(py).set_item(key, value)
+        self.headers.get(py).bind(py).set_item(key, value)
     }
 
     fn set_header_from_env(&self, py: Python<'_>, key: String, variable: String) -> PyResult<()> {
-        self.header_env.bind(py).set_item(key, variable)
+        self.header_env.get(py).bind(py).set_item(key, variable)
     }
 
     fn set_resource_attribute(&self, py: Python<'_>, key: String, value: String) -> PyResult<()> {
-        self.resource_attributes.bind(py).set_item(key, value)
+        self.resource_attributes
+            .get(py)
+            .bind(py)
+            .set_item(key, value)
     }
 
     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-        visit.call(&self.tls)?;
-        visit.call(&self.headers)?;
-        visit.call(&self.header_env)?;
-        visit.call(&self.resource_attributes)
+        self.tls.traverse(&visit)?;
+        self.headers.traverse(&visit)?;
+        self.header_env.traverse(&visit)?;
+        self.resource_attributes.traverse(&visit)
     }
 
-    fn __repr__(&self) -> String {
+    fn __repr__(&self, py: Python<'_>) -> String {
         format!(
             "<OpenTelemetryMetricConfig transport={:?} endpoint={:?}>",
-            self.transport, self.endpoint
+            self.transport.get(py),
+            self.endpoint.get(py)
         )
     }
 }
 
 /// OTLP metric-backed Relay event subscriber.
-#[pyclass(name = "OpenTelemetryMetricSubscriber", module = "nemo_relay._native")]
+#[pyclass(
+    name = "OpenTelemetryMetricSubscriber",
+    module = "nemo_relay._native",
+    frozen
+)]
 pub struct PyOpenTelemetryMetricSubscriber {
     inner: DetachedDrop<nemo_relay_observability::otel_metrics::OpenTelemetryMetricSubscriber>,
 }

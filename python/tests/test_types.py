@@ -11,11 +11,12 @@ import sys
 import textwrap
 import threading
 import weakref
+from collections import UserList
 from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Protocol, TypedDict, cast
+from typing import Final, Protocol, TypedDict, cast
 from uuid import uuid4
 
 import pytest
@@ -223,6 +224,27 @@ def _metric_config_holding(held: _Held) -> object:
     config.header_env["held"] = held
     config.resource_attributes["held"] = held
     return config
+
+
+_CONVERSION_WAIT_SECONDS: Final = 10.0
+
+
+class _ConvertedList(UserList[Json]):
+    def __init__(self, items: list[Json], during_conversion: Callable[[], None]) -> None:
+        super().__init__(items)
+        self._during_conversion = during_conversion
+
+    def __len__(self) -> int:
+        self._during_conversion()
+        return super().__len__()
+
+
+def _annotated_request() -> object:
+    return AnnotatedLLMRequest(messages=[{"role": "user", "content": "before"}])
+
+
+def _trace_config() -> object:
+    return OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
 
 
 class TestScopeType:
@@ -1862,6 +1884,65 @@ class TestConfigReferenceCycles:
         gc.collect()
 
         assert reference() is None
+
+
+@pytest.mark.parametrize(
+    ("make", "attribute", "before", "items"),
+    [
+        pytest.param(
+            _annotated_request,
+            "messages",
+            [{"role": "user", "content": "before"}],
+            [{"role": "user", "content": "after"}],
+            id="request-messages",
+        ),
+        pytest.param(_annotated_request, "metadata", None, ["after"], id="request-metadata"),
+        pytest.param(
+            _trace_config,
+            "attribute_mappings",
+            [],
+            [{"key": "nemo_relay.model_name", "alias": "model.alias"}],
+            id="config-attribute-mappings",
+        ),
+    ],
+)
+class TestReadsDuringSetterConversion:
+    def test_assigned_value_reads_the_object_during_conversion(
+        self, make: Callable[[], object], attribute: str, before: Json, items: list[Json]
+    ) -> None:
+        target = make()
+        seen: list[object] = []
+        value = _ConvertedList(items, lambda: seen.append(getattr(target, attribute)))
+
+        setattr(target, attribute, value)
+
+        assert seen[:1] == [before]
+        assert getattr(target, attribute) == items
+
+    def test_another_thread_reads_the_object_during_conversion(
+        self, make: Callable[[], object], attribute: str, before: Json, items: list[Json]
+    ) -> None:
+        target = make()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def wait_for_release() -> None:
+            entered.set()
+            release.wait(_CONVERSION_WAIT_SECONDS)
+
+        value = _ConvertedList(items, wait_for_release)
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            writer = executor.submit(setattr, target, attribute, value)
+            try:
+                assert entered.wait(_CONVERSION_WAIT_SECONDS)
+                during = getattr(target, attribute)
+            finally:
+                release.set()
+            writer.result(_CONVERSION_WAIT_SECONDS)
+
+        assert during == before
+        assert getattr(target, attribute) == items
 
 
 class TestNativeClassModules:

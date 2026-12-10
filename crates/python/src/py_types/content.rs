@@ -3,7 +3,7 @@
 
 //! Python snapshots share selected Rust content; Python values are copied on access.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use nemo_relay_types::codec::content::{
     ContentCursor, ContentEntry, ContentField, ContentKind, ContentRoot, ContentSelection,
@@ -84,7 +84,7 @@ impl PyMessageView {
     fn parts(&self) -> PyContentIterator {
         PyContentIterator {
             source: Arc::clone(&self.source),
-            cursor: ContentCursor::default(),
+            cursor: Mutex::default(),
         }
     }
 
@@ -92,7 +92,7 @@ impl PyMessageView {
     fn text_parts(&self) -> PyTextIterator {
         PyTextIterator {
             source: Arc::clone(&self.source),
-            cursor: ContentCursor::default(),
+            cursor: Mutex::default(),
         }
     }
 
@@ -106,10 +106,10 @@ impl PyMessageView {
 }
 
 /// Single-pass iterator materializing one Python text string at a time.
-#[pyclass(name = "_TextIterator", module = "nemo_relay._native")]
+#[pyclass(name = "_TextIterator", module = "nemo_relay._native", frozen)]
 pub struct PyTextIterator {
     source: Arc<RetainedContent>,
-    cursor: ContentCursor,
+    cursor: Mutex<ContentCursor>,
 }
 
 #[pymethods]
@@ -118,16 +118,19 @@ impl PyTextIterator {
         slf
     }
 
-    fn __next__(&mut self) -> Option<&str> {
-        self.cursor.next_text(self.source.view())
+    fn __next__(&self) -> Option<&str> {
+        self.cursor
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .next_text(self.source.view())
     }
 }
 
 /// Iterator whose entries share the snapshot rather than copying payloads.
-#[pyclass(name = "ContentIterator", module = "nemo_relay._native")]
+#[pyclass(name = "ContentIterator", module = "nemo_relay._native", frozen)]
 pub struct PyContentIterator {
     source: Arc<RetainedContent>,
-    cursor: ContentCursor,
+    cursor: Mutex<ContentCursor>,
 }
 
 #[pymethods]
@@ -136,12 +139,13 @@ impl PyContentIterator {
         slf
     }
 
-    fn __next__(&mut self) -> Option<PyContentEntry> {
-        let cursor = self.cursor;
-        self.cursor.next_part(self.source.view())?;
+    fn __next__(&self) -> Option<PyContentEntry> {
+        let mut cursor = self.cursor.lock().unwrap_or_else(PoisonError::into_inner);
+        let current = *cursor;
+        cursor.next_part(self.source.view())?;
         Some(PyContentEntry {
             source: Arc::clone(&self.source),
-            cursor,
+            cursor: current,
         })
     }
 }

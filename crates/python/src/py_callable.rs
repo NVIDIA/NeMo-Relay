@@ -23,7 +23,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
 use nemo_relay_runtime::api::runtime::subscriber_dispatcher::{
@@ -172,19 +172,24 @@ struct ScheduledTask {
     result: PyValueFuture,
 }
 
-#[pyclass(module = "nemo_relay._native")]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct SchedulePythonAwaitable {
-    awaitable: Option<Py<PyAny>>,
-    sender: Option<tokio::sync::oneshot::Sender<PyResult<ScheduledTask>>>,
+    awaitable: Mutex<Option<Py<PyAny>>>,
+    sender: Mutex<Option<tokio::sync::oneshot::Sender<PyResult<ScheduledTask>>>>,
     scheduled: Arc<Mutex<ScheduledAwaitable>>,
 }
 
 #[pymethods]
 impl SchedulePythonAwaitable {
-    fn __call__(&mut self, py: Python<'_>) {
+    fn __call__(&self, py: Python<'_>) {
         static ENSURE_FUTURE: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 
-        let result = match self.awaitable.take() {
+        let awaitable = self
+            .awaitable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let result = match awaitable {
             Some(awaitable) => {
                 let result = ENSURE_FUTURE
                     .import(py, "asyncio", "ensure_future")
@@ -214,7 +219,12 @@ impl SchedulePythonAwaitable {
         let result = result.and_then(|task| {
             crate::py_async::task_result(task.bind(py)).map(|result| ScheduledTask { task, result })
         });
-        if let Some(sender) = self.sender.take() {
+        let sender = self
+            .sender
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(sender) = sender {
             let _ = sender.send(result);
         }
     }
@@ -222,7 +232,12 @@ impl SchedulePythonAwaitable {
 
 impl Drop for SchedulePythonAwaitable {
     fn drop(&mut self) {
-        let Some(awaitable) = self.awaitable.take() else {
+        let awaitable = self
+            .awaitable
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some(awaitable) = awaitable else {
             return;
         };
         try_attach(|py| {
@@ -254,8 +269,8 @@ fn schedule_python_awaitable(
     let callback = Py::new(
         py,
         SchedulePythonAwaitable {
-            awaitable: Some(awaitable),
-            sender: Some(sender),
+            awaitable: Mutex::new(Some(awaitable)),
+            sender: Mutex::new(Some(sender)),
             scheduled: scheduled.clone(),
         },
     )?;
@@ -1304,7 +1319,7 @@ fn isolated_python_continuation_context(
 /// The Python intercept calls `await next(args)` to invoke the next layer
 /// in the middleware chain (or the original default function).  The wrapper
 /// is reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass(module = "nemo_relay._native")]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct PyToolNextFn {
     inner: ToolExecutionNextFn,
     context: MiddlewareContinuationContext,
@@ -1332,7 +1347,7 @@ impl PyToolNextFn {
 
 /// Python-callable wrapper for the Rust `LlmExecutionNextFn`.
 /// Reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass(module = "nemo_relay._native")]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct PyLlmNextFn {
     inner: LlmExecutionNextFn,
     context: MiddlewareContinuationContext,
@@ -1355,7 +1370,7 @@ impl PyLlmNextFn {
 
 /// Python-callable wrapper for the Rust `LlmStreamExecutionNextFn`.
 /// Reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass(module = "nemo_relay._native")]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct PyLlmStreamNextFn {
     inner: LlmStreamExecutionNextFn,
     context: MiddlewareContinuationContext,
@@ -1783,7 +1798,7 @@ pub fn wrap_py_llm_request_intercept_fn(py_fn: Py<PyAny>) -> LlmRequestIntercept
                     let py_req = PyLLMRequest { inner: request };
                     let py_ann: Py<PyAny> = match annotated {
                         Some(ann) => {
-                            let wrapper = PyAnnotatedLLMRequest { inner: ann };
+                            let wrapper = PyAnnotatedLLMRequest::from(ann);
                             wrapper
                                 .into_pyobject(py)
                                 .map_err(|e| {
@@ -2399,8 +2414,8 @@ impl LlmCodec for PyLlmCodecWrapper {
                 .call_method1(py, intern!(py, "decode"), (py_req,))
                 .map_err(|e| FlowError::Internal(format!("Codec decode() failed: {e}")))?;
             result
-                .extract::<PyAnnotatedLLMRequest>(py)
-                .map(|r| r.inner)
+                .extract::<PyRef<'_, PyAnnotatedLLMRequest>>(py)
+                .map(|request| request.snapshot())
                 .map_err(|e| {
                     FlowError::Internal(format!(
                         "Codec decode() returned unexpected type (expected AnnotatedLLMRequest): {e}"
@@ -2415,9 +2430,7 @@ impl LlmCodec for PyLlmCodecWrapper {
         original: &LlmRequest,
     ) -> FlowResult<LlmRequest> {
         attach(|py| {
-            let py_ann = PyAnnotatedLLMRequest {
-                inner: annotated.clone(),
-            };
+            let py_ann = PyAnnotatedLLMRequest::from(annotated.clone());
             let py_orig = PyLLMRequest {
                 inner: original.clone(),
             };

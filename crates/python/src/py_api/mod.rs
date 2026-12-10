@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 use std::future::Future;
 use std::panic::resume_unwind;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use nemo_relay_plugin_host::resource_metrics as core_resource_metrics_api;
 use nemo_relay_runtime::api::event::DataSchema;
@@ -191,19 +191,26 @@ fn python_event_loop_running(py: Python<'_>) -> PyResult<bool> {
     }
 }
 
-#[pyclass(module = "nemo_relay._native")]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct SafeFutureCanceller {
-    sender: Option<tokio::sync::oneshot::Sender<()>>,
+    sender: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
 #[pymethods]
 impl SafeFutureCanceller {
-    fn __call__(&mut self, future: &Bound<'_, PyAny>) -> PyResult<()> {
-        if future
+    fn __call__(&self, future: &Bound<'_, PyAny>) -> PyResult<()> {
+        if !future
             .call_method0(intern!(future.py(), "cancelled"))?
             .is_truthy()?
-            && let Some(sender) = self.sender.take()
         {
+            return Ok(());
+        }
+        let sender = self
+            .sender
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(sender) = sender {
             let _ = sender.send(());
         }
         Ok(())
@@ -269,7 +276,7 @@ where
         py,
         intern!(py, "add_done_callback"),
         (SafeFutureCanceller {
-            sender: Some(cancel_sender),
+            sender: Mutex::new(Some(cancel_sender)),
         },),
     )?;
     let completion_future = python_future.clone_ref(py);

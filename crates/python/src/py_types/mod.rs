@@ -122,6 +122,7 @@ mod content;
 mod core;
 mod events;
 mod observability;
+mod settable;
 
 pub use codecs::*;
 pub use core::*;

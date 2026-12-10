@@ -11,6 +11,7 @@ use super::{
 #[pyclass(
     name = "ScopeEvent",
     module = "nemo_relay._native",
+    frozen,
     skip_from_py_object
 )]
 #[derive(Clone)]
@@ -98,9 +99,7 @@ impl PyScopeEvent {
             .category_profile
             .as_ref()
             .and_then(|profile| profile.annotated_request.as_ref())
-            .map(|request| PyAnnotatedLLMRequest {
-                inner: (**request).clone(),
-            })
+            .map(|request| PyAnnotatedLLMRequest::from((**request).clone()))
     }
 
     #[getter]
@@ -132,7 +131,12 @@ impl PyScopeEvent {
     }
 }
 
-#[pyclass(name = "MarkEvent", module = "nemo_relay._native", skip_from_py_object)]
+#[pyclass(
+    name = "MarkEvent",
+    module = "nemo_relay._native",
+    frozen,
+    skip_from_py_object
+)]
 #[derive(Clone)]
 pub struct PyMarkEvent {
     pub inner: MarkEvent,

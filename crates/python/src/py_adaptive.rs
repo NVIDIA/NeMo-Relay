@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::convert::{json_to_py, opt_py_to_json, py_to_json};
 use crate::py_types::{PyAnnotatedLLMRequest, PyScopeHandle};
 
-#[pyclass(name = "AdaptiveRuntime", module = "nemo_relay._native")]
+#[pyclass(name = "AdaptiveRuntime", module = "nemo_relay._native", frozen)]
 pub struct PyAdaptiveRuntime {
     inner: Arc<tokio::sync::Mutex<Option<PyAdaptiveRuntimeState>>>,
     sync_calls: Mutex<()>,
@@ -279,8 +279,8 @@ fn parse_cache_telemetry_timestamp(timestamp: Option<&str>) -> PyResult<DateTime
 }
 
 fn parse_annotated_request(value: &Bound<'_, PyAny>) -> PyResult<AnnotatedLLMRequest> {
-    if let Ok(value) = value.extract::<PyAnnotatedLLMRequest>() {
-        return Ok(value.inner);
+    if let Ok(value) = value.cast::<PyAnnotatedLLMRequest>() {
+        return Ok(value.get().snapshot());
     }
 
     let annotated_request = py_to_json(value)?;

@@ -35,7 +35,7 @@ fn native_numbers(value: &mut Json, field: &str) {
 }
 
 /// Authority to inspect the runtime's restricted diagnostic evidence.
-#[pyclass(name = "DiagnosticsReader", module = "nemo_relay._native")]
+#[pyclass(name = "DiagnosticsReader", module = "nemo_relay._native", frozen)]
 pub struct PyDiagnosticsReader {
     inner: EmbeddedDiagnosticsReader,
 }

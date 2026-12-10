@@ -12,10 +12,9 @@ use crate::py_attach::attach;
 
 use super::codecs::{PyLlmSanitizeRequestCodec, PyLlmSanitizeResponseCodec};
 use super::{
-    AnnotatedLLMRequest, Bound, CoreScopeType, FlowResult, LlmAttributes, LlmCodecIdentity,
-    LlmHandle, LlmRequest, PyAnnotatedLLMRequest, PyAny, PyErr, PyRef, PyResult, Python,
-    ScopeAttributes, ScopeHandle, ScopeStackHandle, ToolAttributes, ToolHandle, json_to_py,
-    opt_json_to_py, py_to_json,
+    Bound, CoreScopeType, FlowResult, LlmAttributes, LlmCodecIdentity, LlmHandle, LlmRequest,
+    PyAnnotatedLLMRequest, PyAny, PyErr, PyRef, PyResult, Python, ScopeAttributes, ScopeHandle,
+    ScopeStackHandle, ToolAttributes, ToolHandle, json_to_py, opt_json_to_py, py_to_json,
 };
 use nemo_relay_runtime::api::event::{
     CategoryProfile, DataSchema, EventCategory, LogSeverity, MetricKind, MetricMeasurement,
@@ -173,7 +172,7 @@ impl PyLlmExecutionContext {
 /// End lifecycle event when exhausted. When stopping early, await
 /// ``stream.aclose()`` to wait for producer cleanup and emit an interrupted
 /// End event.
-#[pyclass(name = "LlmStream", module = "nemo_relay._native")]
+#[pyclass(name = "LlmStream", module = "nemo_relay._native", frozen)]
 pub struct PyLlmStream {
     pub receiver:
         Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<FlowResult<serde_json::Value>>>>,
@@ -335,6 +334,7 @@ impl PyThreadScopeStackBinding {
 #[pyclass(
     name = "PropagationContext",
     module = "nemo_relay._native",
+    frozen,
     skip_from_py_object
 )]
 #[derive(Clone)]
@@ -439,6 +439,7 @@ impl PyPropagationContext {
 #[pyclass(
     name = "ScopeAttributes",
     module = "nemo_relay._native",
+    frozen,
     from_py_object
 )]
 #[derive(Clone)]
@@ -551,7 +552,12 @@ impl PyToolInterruption {
 /// Properties:
 ///     is_remote (bool): Whether REMOTE is set.
 ///     value (int): Raw bitflag value.
-#[pyclass(name = "ToolAttributes", module = "nemo_relay._native", from_py_object)]
+#[pyclass(
+    name = "ToolAttributes",
+    module = "nemo_relay._native",
+    frozen,
+    from_py_object
+)]
 #[derive(Clone)]
 pub struct PyToolAttributes {
     pub inner: ToolAttributes,
@@ -611,7 +617,12 @@ impl PyToolAttributes {
 ///     is_stateful (bool): Whether STATEFUL is set.
 ///     is_streaming (bool): Whether STREAMING is set.
 ///     value (int): Raw bitflag value.
-#[pyclass(name = "LLMAttributes", module = "nemo_relay._native", from_py_object)]
+#[pyclass(
+    name = "LLMAttributes",
+    module = "nemo_relay._native",
+    frozen,
+    from_py_object
+)]
 #[derive(Clone)]
 pub struct PyLLMAttributes {
     pub inner: LlmAttributes,
@@ -676,6 +687,7 @@ impl PyLLMAttributes {
 #[pyclass(
     name = "ScopeType",
     module = "nemo_relay._native",
+    frozen,
     eq,
     eq_int,
     from_py_object
@@ -782,7 +794,12 @@ impl PyScopeStackSnapshot {
 ///     parent_uuid (str | None): Parent scope UUID.
 ///     data (Any | None): Application-specific data.
 ///     metadata (Any | None): Metadata (e.g., tracing info).
-#[pyclass(name = "ScopeHandle", module = "nemo_relay._native", from_py_object)]
+#[pyclass(
+    name = "ScopeHandle",
+    module = "nemo_relay._native",
+    frozen,
+    from_py_object
+)]
 #[derive(Clone)]
 pub struct PyScopeHandle {
     pub inner: ScopeHandle,
@@ -854,7 +871,12 @@ impl From<ScopeHandle> for PyScopeHandle {
 ///     parent_uuid (str | None): Parent scope UUID.
 ///     data (Any | None): Application-specific data.
 ///     metadata (Any | None): Metadata.
-#[pyclass(name = "ToolHandle", module = "nemo_relay._native", from_py_object)]
+#[pyclass(
+    name = "ToolHandle",
+    module = "nemo_relay._native",
+    frozen,
+    from_py_object
+)]
 #[derive(Clone)]
 pub struct PyToolHandle {
     pub inner: ToolHandle,
@@ -921,7 +943,12 @@ impl From<ToolHandle> for PyToolHandle {
 ///     parent_uuid (str | None): Parent scope UUID.
 ///     data (Any | None): Application-specific data.
 ///     metadata (Any | None): Metadata.
-#[pyclass(name = "LLMHandle", module = "nemo_relay._native", from_py_object)]
+#[pyclass(
+    name = "LLMHandle",
+    module = "nemo_relay._native",
+    frozen,
+    from_py_object
+)]
 #[derive(Clone)]
 pub struct PyLLMHandle {
     pub inner: LlmHandle,
@@ -984,7 +1011,12 @@ impl From<LlmHandle> for PyLLMHandle {
 /// Properties:
 ///     headers (dict): Metadata key-value pairs.
 ///     content (Any): The request payload.
-#[pyclass(name = "LLMRequest", module = "nemo_relay._native", from_py_object)]
+#[pyclass(
+    name = "LLMRequest",
+    module = "nemo_relay._native",
+    frozen,
+    from_py_object
+)]
 #[derive(Clone)]
 pub struct PyLLMRequest {
     pub inner: LlmRequest,
@@ -1036,6 +1068,7 @@ impl PyLLMRequest {
 #[pyclass(
     name = "LogSeverity",
     module = "nemo_relay._native",
+    frozen,
     eq,
     eq_int,
     from_py_object
@@ -1077,6 +1110,7 @@ impl From<LogSeverity> for PyLogSeverity {
 #[pyclass(
     name = "MetricKind",
     module = "nemo_relay._native",
+    frozen,
     eq,
     eq_int,
     from_py_object
@@ -1115,6 +1149,7 @@ impl From<MetricKind> for PyMetricKind {
 #[pyclass(
     name = "MetricValueType",
     module = "nemo_relay._native",
+    frozen,
     eq,
     eq_int,
     from_py_object
@@ -1150,6 +1185,7 @@ impl From<MetricValueType> for PyMetricValueType {
 #[pyclass(
     name = "MetricMeasurement",
     module = "nemo_relay._native",
+    frozen,
     from_py_object
 )]
 #[derive(Clone)]
@@ -1246,6 +1282,7 @@ fn parse_data_schema(value: &Bound<'_, PyAny>) -> PyResult<DataSchema> {
 #[pyclass(
     name = "PendingMarkSpec",
     module = "nemo_relay._native",
+    frozen,
     from_py_object
 )]
 #[derive(Clone)]
@@ -1350,6 +1387,7 @@ impl PyPendingMarkSpec {
 #[pyclass(
     name = "LLMRequestInterceptOutcome",
     module = "nemo_relay._native",
+    frozen,
     from_py_object
 )]
 #[derive(Clone)]
@@ -1363,7 +1401,7 @@ impl PyLLMRequestInterceptOutcome {
     #[pyo3(signature = (request, annotated_request=None, pending_marks=Vec::new(), optimization_contributions=None))]
     fn new(
         request: PyLLMRequest,
-        annotated_request: Option<PyAnnotatedLLMRequest>,
+        annotated_request: Option<PyRef<'_, PyAnnotatedLLMRequest>>,
         pending_marks: Vec<PyPendingMarkSpec>,
         optimization_contributions: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
@@ -1381,7 +1419,7 @@ impl PyLLMRequestInterceptOutcome {
         Ok(Self {
             inner: LlmRequestInterceptOutcome {
                 request: request.inner,
-                annotated_request: annotated_request.map(|value| value.inner),
+                annotated_request: annotated_request.map(|value| value.snapshot()),
                 pending_marks: pending_marks.into_iter().map(|value| value.inner).collect(),
                 optimization_contributions,
             },
@@ -1400,7 +1438,7 @@ impl PyLLMRequestInterceptOutcome {
         self.inner
             .annotated_request
             .clone()
-            .map(|inner: AnnotatedLLMRequest| PyAnnotatedLLMRequest { inner })
+            .map(PyAnnotatedLLMRequest::from)
     }
 
     #[getter]
@@ -1557,6 +1595,7 @@ impl PyToolExecutionContext {
 #[pyclass(
     name = "ToolExecutionInterceptOutcome",
     module = "nemo_relay._native",
+    frozen,
     from_py_object
 )]
 #[derive(Clone)]
