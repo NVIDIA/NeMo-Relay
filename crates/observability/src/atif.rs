@@ -1964,6 +1964,83 @@ pub(crate) fn is_hermes_metrics_bookkeeping_event(event: &EventView<'_>) -> bool
     )
 }
 
+#[derive(Default)]
+struct LlmScopeFacts<'a> {
+    uuids: HashSet<Uuid>,
+    starts: Vec<&'a EventView<'a>>,
+    with_end: HashSet<Uuid>,
+    with_real_end: HashSet<Uuid>,
+    with_request: HashSet<Uuid>,
+    with_projected_user_turn: HashSet<Uuid>,
+}
+
+/// Collect what each `llm` scope in the projection says about its request and response.
+fn collect_llm_scope_facts<'a>(
+    scoped_events: &[&'a EventView<'a>],
+    bookkeeping: &HashSet<Uuid>,
+) -> LlmScopeFacts<'a> {
+    let mut facts = LlmScopeFacts::default();
+    for event in scoped_events {
+        if bookkeeping.contains(&event.uuid())
+            || event.category().map(|category| category.as_str()) != Some("llm")
+        {
+            continue;
+        }
+        facts.uuids.insert(event.uuid());
+        match event.scope_category() {
+            Some(nemo_relay_types::api::event::ScopeCategory::Start) => facts.starts.push(event),
+            Some(nemo_relay_types::api::event::ScopeCategory::End) => {
+                facts.with_end.insert(event.uuid());
+                let real_end = event_tool_calls(event).is_some()
+                    || event
+                        .data()
+                        .is_some_and(|output| llm_output_carries_response(event, output));
+                if real_end {
+                    facts.with_real_end.insert(event.uuid());
+                }
+            }
+            None => {}
+        }
+    }
+
+    for idx in 0..facts.starts.len() {
+        let start = facts.starts[idx];
+        if !llm_request_carries_turn(start) {
+            continue;
+        }
+        facts.with_request.insert(start.uuid());
+        if llm_start_emits_user_turn(start, facts.with_end.contains(&start.uuid())) {
+            facts.with_projected_user_turn.insert(start.uuid());
+        }
+    }
+    facts
+}
+
+/// Walk each `llm` scope's ancestors to find the scopes that enclose another `llm` scope.
+fn llm_container_scopes(
+    facts: &LlmScopeFacts<'_>,
+    parents: &HashMap<Uuid, Option<Uuid>>,
+) -> (HashSet<Uuid>, HashSet<Uuid>) {
+    let mut containers: HashSet<Uuid> = HashSet::new();
+    let mut with_inner_request: HashSet<Uuid> = HashSet::new();
+    for uuid in &facts.uuids {
+        let mut cursor = parents.get(uuid).copied().flatten();
+        for _ in 0..MAX_SCOPE_ANCESTRY_DEPTH {
+            let Some(parent) = cursor else {
+                break;
+            };
+            if facts.uuids.contains(&parent) {
+                containers.insert(parent);
+                if facts.with_projected_user_turn.contains(uuid) {
+                    with_inner_request.insert(parent);
+                }
+            }
+            cursor = parents.get(&parent).copied().flatten();
+        }
+    }
+    (containers, with_inner_request)
+}
+
 /// Collect scope UUIDs that are bookkeeping-only and must be skipped for both start and end.
 ///
 /// Two kinds of bookkeeping scopes are recognized:
@@ -1979,7 +2056,6 @@ pub(crate) fn bookkeeping_scope_uuids(
     all_events: &[&EventView<'_>],
     scoped_events: &[&EventView<'_>],
 ) -> HashSet<Uuid> {
-    let mut bookkeeping = HashSet::new();
     let mut parents: HashMap<Uuid, Option<Uuid>> = HashMap::new();
     for event in all_events {
         parents
@@ -1987,79 +2063,21 @@ pub(crate) fn bookkeeping_scope_uuids(
             .or_insert_with(|| event.parent_uuid());
     }
 
-    let mut llm_uuids: HashSet<Uuid> = HashSet::new();
-    let mut llm_starts: HashMap<Uuid, &EventView<'_>> = HashMap::new();
-    let mut llm_with_end: HashSet<Uuid> = HashSet::new();
-    let mut llm_with_real_end: HashSet<Uuid> = HashSet::new();
-
-    for event in scoped_events {
-        if is_hermes_metrics_bookkeeping_event(event) {
-            bookkeeping.insert(event.uuid());
-            continue;
-        }
-        if event.category().map(|category| category.as_str()) != Some("llm") {
-            continue;
-        }
-        llm_uuids.insert(event.uuid());
-        if is_start_event(event) {
-            llm_starts.entry(event.uuid()).or_insert(event);
-        }
-        if event.scope_category() == Some(nemo_relay_types::api::event::ScopeCategory::End) {
-            llm_with_end.insert(event.uuid());
-            if event_tool_calls(event).is_some()
-                || event
-                    .data()
-                    .is_some_and(|output| llm_output_carries_response(event, output))
-            {
-                llm_with_real_end.insert(event.uuid());
-            }
-        }
-    }
-
-    let mut llm_with_request: HashSet<Uuid> = HashSet::new();
-    let mut llm_with_projected_user_turn: HashSet<Uuid> = HashSet::new();
-    for (uuid, start_event) in &llm_starts {
-        if bookkeeping.contains(uuid) {
-            continue;
-        }
-        if llm_request_carries_turn(start_event) {
-            llm_with_request.insert(*uuid);
-            let has_paired_end = llm_with_end.contains(uuid);
-            if llm_start_emits_user_turn(start_event, has_paired_end) {
-                llm_with_projected_user_turn.insert(*uuid);
-            }
-        }
-    }
-
-    let mut containers: HashSet<Uuid> = HashSet::new();
-    let mut containers_with_inner_request: HashSet<Uuid> = HashSet::new();
-    for uuid in &llm_uuids {
-        if bookkeeping.contains(uuid) {
-            continue;
-        }
-        let mut cursor = parents.get(uuid).copied().flatten();
-        for _ in 0..MAX_SCOPE_ANCESTRY_DEPTH {
-            let Some(parent) = cursor else {
-                break;
-            };
-            if llm_uuids.contains(&parent) && !bookkeeping.contains(&parent) {
-                containers.insert(parent);
-                if llm_with_projected_user_turn.contains(uuid) {
-                    containers_with_inner_request.insert(parent);
-                }
-            }
-            cursor = parents.get(&parent).copied().flatten();
-        }
-    }
-
+    let mut bookkeeping: HashSet<Uuid> = scoped_events
+        .iter()
+        .filter(|event| is_hermes_metrics_bookkeeping_event(event))
+        .map(|event| event.uuid())
+        .collect();
+    let facts = collect_llm_scope_facts(scoped_events, &bookkeeping);
+    let (containers, with_inner_request) = llm_container_scopes(&facts, &parents);
     for container_uuid in containers {
-        if llm_with_real_end.contains(&container_uuid) {
+        if facts.with_real_end.contains(&container_uuid) {
             continue;
         }
-        let container_has_request = llm_with_request.contains(&container_uuid);
-        let container_has_end = llm_with_end.contains(&container_uuid);
-        let inner_has_request = containers_with_inner_request.contains(&container_uuid);
-        if !container_has_request || (container_has_end && inner_has_request) {
+        let holds_only_request = !facts.with_request.contains(&container_uuid);
+        let deduped_by_inner = facts.with_end.contains(&container_uuid)
+            && with_inner_request.contains(&container_uuid);
+        if holds_only_request || deduped_by_inner {
             bookkeeping.insert(container_uuid);
         }
     }
