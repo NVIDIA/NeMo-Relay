@@ -1825,7 +1825,10 @@ impl<E: SpanExporter> SpanExporter for CountingSpanExporter<E> {
                 self.diagnostics.record_export_success();
                 Ok(())
             }
-            Err(_) => {
+            Err(error) => {
+                self.diagnostics
+                    .runtime_diagnostics
+                    .record_export_failure(&error, "OpenTelemetry trace batch export failed");
                 self.diagnostics.record_export_failure();
                 // The SDK's shutdown drains its final batch and forwards the
                 // export result. Mark this known delivery failure here as well
@@ -3313,6 +3316,10 @@ impl Inner {
 }
 
 impl OpenTelemetrySubscriber {
+    pub(crate) fn bind_delivery(&self, delivery: crate::delivery_diagnostics::DeliveryDiagnostics) {
+        self.inner.runtime_diagnostics.bind_delivery(delivery);
+    }
+
     pub fn with_host(self, host: Arc<dyn crate::host::ObservabilityHost>) -> Self {
         self.inner.runtime_diagnostics.bind_host(host.clone());
         self.inner.host.bind(host);

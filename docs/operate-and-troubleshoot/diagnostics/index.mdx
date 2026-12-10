@@ -511,8 +511,26 @@ The canonical catalogue does not emit a component-reenabled notice.
 CLI and daemon transport classifiers, native-status, dynamic trust/policy, and
 worker classifiers are integrated at their respective owning operations. Binding
 conversion does not classify or count an operation a second time. The integrated native/worker producers retain their owning boundaries.
-OTel failures, export successes, and context-expiration observations are not
-integrated into the canonical store.
+Hosted observability exporters record delivery failures into the selected
+diagnostics context. The component keys are `observability.atof.delivery`,
+`observability.atif.delivery`, and `observability.otel.<signal>.delivery`,
+where the signal is `traces`, `logs`, or `metrics`. Automatic and explicit
+OpenTelemetry destinations share a component for each signal in the same
+activation. The `exporter_delivery` codes identify the failed operation.
+They count one failed operation per attempt. ATOF `events_dropped` counts
+permanently discarded events, and OpenTelemetry `items_rejected` counts
+rejected items in decoded successful OTLP/HTTP responses. Those item counts
+have different units from attempt counts.
+
+Collection follows the host's diagnostics setting. If admission is full, a
+later failure that needs a missing registration can retry after one second
+per component. Established registrations continue recording. The core
+snapshot uses fixed, operation-specific evidence and classes drawn from
+typed causes. It omits destination addresses, paths, credentials, payloads,
+and trajectory identifiers. Existing exporter diagnostics and legacy reports
+remain available. Export successes, OpenTelemetry processor queue losses and
+context expirations, and manually constructed standalone exporters are
+outside this core delivery coverage.
 
 Rust readers access canonical JSON and can explicitly convert it into owned
 snapshots. Consuming a page never pins retained history. Detailed memory

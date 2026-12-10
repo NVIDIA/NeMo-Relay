@@ -23,6 +23,10 @@
 //! cross-crate callers but are implementation details of the built-in plugin.
 
 use crate::OpenTelemetryTlsConfig;
+use crate::delivery_diagnostics::{
+    DeliveryDiagnostics, Operation, http_class, io_class, request_class,
+};
+use nemo_relay_diagnostics::FailureClass;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -1454,26 +1458,42 @@ pub fn register_observability(
         return Ok(());
     }
     let automatic_signals = automatic_otlp_signals();
+    let delivery = OtelDeliveryRecorders::default();
     match config.opentelemetry {
         Some(otel) if otel.enabled => {
             let automatic_active = match automatic_signals {
-                Some(signals) => register_automatic_opentelemetry(
+                Some(signals) => register_automatic_opentelemetry_with_delivery(
                     signals,
                     configured_hosts,
                     &plaintext,
                     ctx,
                     host,
+                    &delivery,
                 )?,
                 None => false,
             };
             if !opentelemetry_section_is_empty(&otel) || automatic_signals.is_none() {
-                register_opentelemetry(otel, &plaintext, ctx, automatic_active, host)?;
+                register_opentelemetry_with_delivery(
+                    otel,
+                    &plaintext,
+                    ctx,
+                    automatic_active,
+                    host,
+                    &delivery,
+                )?;
             }
         }
         Some(_) => {}
         None => {
             if let Some(signals) = automatic_signals {
-                register_automatic_opentelemetry(signals, configured_hosts, &plaintext, ctx, host)?;
+                register_automatic_opentelemetry_with_delivery(
+                    signals,
+                    configured_hosts,
+                    &plaintext,
+                    ctx,
+                    host,
+                    &delivery,
+                )?;
             }
         }
     }
@@ -1518,6 +1538,11 @@ pub fn register_atof_exporter(
     ctx: &mut dyn PluginRegistrationContext,
     host: &Arc<dyn crate::host::ObservabilityHost>,
 ) -> PluginResult<()> {
+    let delivery = if section.sinks.is_empty() {
+        DeliveryDiagnostics::default()
+    } else {
+        DeliveryDiagnostics::atof(ctx)
+    };
     let exporters = section
         .sinks
         .into_iter()
@@ -1528,12 +1553,17 @@ pub fn register_atof_exporter(
             };
             let diagnostic_field = matches!(config.sink, CoreAtofSinkConfig::Stream(_))
                 .then(|| format!("atof.sinks[{index}].url"));
-            AtofExporter::new_with_plaintext_policy(config, plaintext, diagnostic_field)
-                .map(|exporter| exporter.with_host(Arc::clone(host)))
-                .map(Arc::new)
-                .map_err(|error| {
-                    PluginError::RegistrationFailed(format!("ATOF sinks[{index}]: {error}"))
-                })
+            AtofExporter::new_with_plaintext_policy(
+                config,
+                plaintext,
+                diagnostic_field,
+                delivery.clone(),
+            )
+            .map(|exporter| exporter.with_host(Arc::clone(host)))
+            .map(Arc::new)
+            .map_err(|error| {
+                PluginError::RegistrationFailed(format!("ATOF sinks[{index}]: {error}"))
+            })
         })
         .collect::<PluginResult<Vec<_>>>()?;
     let subscribers = exporters
@@ -1633,7 +1663,9 @@ pub fn register_atif_dispatcher(
     }
     let storage: AtifStorageList = Arc::new(storage_vec);
 
-    let manager = Arc::new(Mutex::new(AtifDispatcher::new(section, Arc::clone(host))));
+    let mut manager = AtifDispatcher::new(section, Arc::clone(host));
+    manager.delivery = DeliveryDiagnostics::atif(ctx);
+    let manager = Arc::new(Mutex::new(manager));
     let dispatcher = atif_dispatcher_subscriber(
         Arc::clone(&manager),
         ctx.qualify_name("atif-"),
@@ -1738,6 +1770,11 @@ pub fn write_atif_shutdown_export(
     export: &PendingAtifExport,
 ) -> PluginResult<()> {
     let write = prepare_atif_shutdown_file(export, Arc::clone(manager))
+        .inspect_err(|_| {
+            if let Ok(guard) = manager.lock() {
+                guard.record_preparation_failure();
+            }
+        })
         .map_err(observability_registration_error)?;
     let targets = manager
         .lock()
@@ -1858,6 +1895,24 @@ pub fn register_opentelemetry(
     automatic_active: bool,
     host: &Arc<dyn crate::host::ObservabilityHost>,
 ) -> PluginResult<()> {
+    register_opentelemetry_with_delivery(
+        section,
+        plaintext,
+        ctx,
+        automatic_active,
+        host,
+        &OtelDeliveryRecorders::default(),
+    )
+}
+
+fn register_opentelemetry_with_delivery(
+    section: OpenTelemetrySectionConfig,
+    plaintext: &PlaintextPolicy,
+    ctx: &mut dyn PluginRegistrationContext,
+    automatic_active: bool,
+    host: &Arc<dyn crate::host::ObservabilityHost>,
+    delivery: &OtelDeliveryRecorders,
+) -> PluginResult<()> {
     let OpenTelemetrySectionConfig {
         endpoints,
         file_sinks,
@@ -1928,14 +1983,23 @@ pub fn register_opentelemetry(
             skipped_endpoints,
         ));
     }
-    register_opentelemetry_resources(
+    register_opentelemetry_resources_with_delivery(
         "opentelemetry",
         trace_subscribers,
         log_subscribers,
         metric_subscribers,
         ctx,
         host,
+        delivery,
     )
+}
+
+// Automatic and explicit destinations share these handles for one activation.
+#[derive(Default)]
+struct OtelDeliveryRecorders {
+    traces: std::sync::OnceLock<DeliveryDiagnostics>,
+    logs: std::sync::OnceLock<DeliveryDiagnostics>,
+    metrics: std::sync::OnceLock<DeliveryDiagnostics>,
 }
 
 #[doc(hidden)]
@@ -1947,19 +2011,63 @@ pub fn register_opentelemetry_resources(
     ctx: &mut dyn PluginRegistrationContext,
     host: &Arc<dyn crate::host::ObservabilityHost>,
 ) -> PluginResult<()> {
+    register_opentelemetry_resources_with_delivery(
+        subscriber_name,
+        trace_subscribers,
+        log_subscribers,
+        metric_subscribers,
+        ctx,
+        host,
+        &OtelDeliveryRecorders::default(),
+    )
+}
+
+fn register_opentelemetry_resources_with_delivery(
+    subscriber_name: &'static str,
+    trace_subscribers: Vec<IndexedOpenTelemetryResource<Arc<OpenTelemetrySubscriber>>>,
+    log_subscribers: Vec<IndexedOpenTelemetryResource<Arc<OpenTelemetryLogSubscriber>>>,
+    metric_subscribers: Vec<IndexedOpenTelemetryResource<Arc<OpenTelemetryMetricSubscriber>>>,
+    ctx: &mut dyn PluginRegistrationContext,
+    host: &Arc<dyn crate::host::ObservabilityHost>,
+    delivery: &OtelDeliveryRecorders,
+) -> PluginResult<()> {
     let host = Arc::clone(host);
     for subscriber in &trace_subscribers {
         if let Some(value) = subscriber.value.as_active() {
+            value.bind_delivery(
+                delivery
+                    .traces
+                    .get_or_init(|| {
+                        DeliveryDiagnostics::otel(ctx, "observability.otel.traces.delivery")
+                    })
+                    .clone(),
+            );
             value.as_ref().clone().with_host(Arc::clone(&host));
         }
     }
     for subscriber in &log_subscribers {
         if let Some(value) = subscriber.value.as_active() {
+            value.bind_delivery(
+                delivery
+                    .logs
+                    .get_or_init(|| {
+                        DeliveryDiagnostics::otel(ctx, "observability.otel.logs.delivery")
+                    })
+                    .clone(),
+            );
             value.as_ref().clone().with_host(Arc::clone(&host));
         }
     }
     for subscriber in &metric_subscribers {
         if let Some(value) = subscriber.value.as_active() {
+            value.bind_delivery(
+                delivery
+                    .metrics
+                    .get_or_init(|| {
+                        DeliveryDiagnostics::otel(ctx, "observability.otel.metrics.delivery")
+                    })
+                    .clone(),
+            );
             value.as_ref().clone().with_host(Arc::clone(&host));
         }
     }
@@ -2144,6 +2252,24 @@ pub fn register_automatic_opentelemetry(
     ctx: &mut dyn PluginRegistrationContext,
     host: &Arc<dyn crate::host::ObservabilityHost>,
 ) -> PluginResult<bool> {
+    register_automatic_opentelemetry_with_delivery(
+        signals,
+        configured_hosts,
+        configured_plaintext,
+        ctx,
+        host,
+        &OtelDeliveryRecorders::default(),
+    )
+}
+
+fn register_automatic_opentelemetry_with_delivery(
+    signals: AutomaticOtlpSignals,
+    configured_hosts: &[String],
+    configured_plaintext: &PlaintextPolicy,
+    ctx: &mut dyn PluginRegistrationContext,
+    host: &Arc<dyn crate::host::ObservabilityHost>,
+    delivery: &OtelDeliveryRecorders,
+) -> PluginResult<bool> {
     let plaintext = automatic_plaintext_policy(configured_hosts, configured_plaintext, ctx);
     let trace_subscribers = automatic_subscriber(
         signals.traces && environment_signal_enabled("OTEL_TRACES_EXPORTER"),
@@ -2177,13 +2303,14 @@ pub fn register_automatic_opentelemetry(
     if trace_subscribers.is_empty() && log_subscribers.is_empty() && metric_subscribers.is_empty() {
         return Ok(false);
     }
-    register_opentelemetry_resources(
+    register_opentelemetry_resources_with_delivery(
         "opentelemetry.automatic",
         trace_subscribers,
         log_subscribers,
         metric_subscribers,
         ctx,
         host,
+        delivery,
     )?;
     Ok(true)
 }
@@ -3386,6 +3513,7 @@ impl AtifDeliveryQueue {
 
 #[doc(hidden)]
 pub struct AtifDispatcher {
+    delivery: DeliveryDiagnostics,
     pub host: Arc<dyn crate::host::ObservabilityHost>,
     pub config: AtifSectionConfig,
     pub agents: HashMap<Uuid, ManagedAtifExporter>,
@@ -3515,6 +3643,7 @@ impl AtifDispatcher {
     pub fn new(config: AtifSectionConfig, host: Arc<dyn crate::host::ObservabilityHost>) -> Self {
         Self {
             host,
+            delivery: DeliveryDiagnostics::default(),
             config,
             agents: HashMap::new(),
             scope_owners: HashMap::new(),
@@ -3558,6 +3687,12 @@ impl AtifDispatcher {
             match self.prepare_destination(&trajectory_id, event.metadata()) {
                 Ok(destination) => destination,
                 Err(error) => {
+                    self.delivery.record(
+                        Operation::RenderDestination,
+                        FailureClass::ExecutionFailed,
+                        "Could not render the ATIF destination",
+                        1,
+                    );
                     self.record_runtime_failure(
                         "atif.destination_render_failed",
                         Some("filename_template".into()),
@@ -3668,6 +3803,7 @@ impl AtifDispatcher {
         let write = match prepare_atif_file(agent_uuid, agent) {
             Ok(write) => write,
             Err(err) => {
+                self.record_preparation_failure();
                 self.fatal_error = Some(err.to_string());
                 return None;
             }
@@ -3699,6 +3835,24 @@ impl AtifDispatcher {
                     "ATIF storage access validated"
                 );
             } else if let Err(err) = result {
+                let (operation, detail) = match &label {
+                    SinkLabel::Local if is_remote_fallback => (
+                        Operation::WriteFallback,
+                        "Could not write the ATIF local recovery file",
+                    ),
+                    SinkLabel::Local => (Operation::Write, "Could not write the local ATIF file"),
+                    SinkLabel::Remote(_) => {
+                        (Operation::Upload, "Could not upload ATIF to remote storage")
+                    }
+                };
+                let class = match label {
+                    SinkLabel::Local => io_class(&err),
+                    SinkLabel::Remote(_) => err
+                        .get_ref()
+                        .and_then(|source| source.downcast_ref::<AtifUploadError>())
+                        .map_or(FailureClass::ExecutionFailed, |source| source.class),
+                };
+                self.delivery.record(operation, class, detail, 1);
                 let (field, message) = match &label {
                     SinkLabel::Local => ("output_directory".to_string(), err.to_string()),
                     SinkLabel::Remote(index) => (format!("storage[{index}]"), err.to_string()),
@@ -3854,6 +4008,15 @@ impl AtifDispatcher {
                 .map(SinkLabel::Remote)
                 .collect()
         }
+    }
+
+    fn record_preparation_failure(&self) {
+        self.delivery.record(
+            Operation::Serialize,
+            FailureClass::ExecutionFailed,
+            "Could not prepare the ATIF trajectory for delivery",
+            1,
+        );
     }
 
     pub fn record_runtime_failure(
@@ -6984,6 +7147,20 @@ pub fn default_output_directory() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+struct AtifUploadError {
+    class: FailureClass,
+    message: String,
+}
+
+fn atif_upload_error(class: FailureClass, message: impl Into<String>) -> std::io::Error {
+    std::io::Error::other(AtifUploadError {
+        class,
+        message: message.into(),
+    })
+}
+
 /// Remote storage handle for ATIF trajectory uploads.
 ///
 /// The handle owns a dedicated OS thread that runs a single-threaded tokio
@@ -7234,10 +7411,19 @@ impl AtifRemoteStorage {
                             .await
                             .map(|_| ())
                             .map_err(|err| {
-                                std::io::Error::other(format!(
-                                    "S3 upload to '{}' failed: {err}",
-                                    request.key
-                                ))
+                                let class = match &err {
+                                    object_store::Error::PermissionDenied { .. } => {
+                                        FailureClass::PermissionDenied
+                                    }
+                                    object_store::Error::Unauthenticated { .. } => {
+                                        FailureClass::Authentication
+                                    }
+                                    _ => FailureClass::ExecutionFailed,
+                                };
+                                atif_upload_error(
+                                    class,
+                                    format!("S3 upload to '{}' failed: {err}", request.key),
+                                )
                             })
                     });
                     let _ = request.reply.send(result);
@@ -7273,11 +7459,17 @@ impl AtifRemoteStorage {
                 payload: payload.to_vec(),
                 reply: reply_tx,
             })
-            .map_err(|_| std::io::Error::other("ATIF storage thread is not running"))?;
+            .map_err(|_| {
+                atif_upload_error(
+                    FailureClass::Unavailable,
+                    "ATIF storage thread is not running",
+                )
+            })?;
         let (result, failure_reason) = match reply_rx.recv() {
             Ok(result) => (result, "upload_failed"),
             Err(_) => (
-                Err(std::io::Error::other(
+                Err(atif_upload_error(
+                    FailureClass::Unavailable,
                     "ATIF storage thread dropped the upload reply",
                 )),
                 "reply_channel_closed",
@@ -7425,20 +7617,23 @@ pub async fn post_atif_http(
         .send()
         .await
         .map_err(|err| {
-            std::io::Error::other(format!(
-                "HTTP ATIF upload to '{}' failed: {err}",
-                config.endpoint
-            ))
+            atif_upload_error(
+                request_class(&err),
+                format!("HTTP ATIF upload to '{}' failed: {err}", config.endpoint),
+            )
         })?;
     if response.status().is_success() {
         Ok(())
     } else {
-        Err(std::io::Error::other(format!(
-            "HTTP ATIF upload to '{}' for '{}' failed with status {}",
-            config.endpoint,
-            filename,
-            response.status()
-        )))
+        Err(atif_upload_error(
+            http_class(response.status()),
+            format!(
+                "HTTP ATIF upload to '{}' for '{}' failed with status {}",
+                config.endpoint,
+                filename,
+                response.status()
+            ),
+        ))
     }
 }
 
