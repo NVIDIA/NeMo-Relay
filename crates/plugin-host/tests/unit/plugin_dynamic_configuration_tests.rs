@@ -429,6 +429,7 @@ entrypoint = "system-worker"
             file: PluginFile {
                 plugins: PluginFilePlugins {
                     dynamic: vec![FileDynamicPlugin {
+                        managed: false,
                         manifest: user_manifest.display().to_string(),
                         config: json!({"source": "user", "timeout": 5})
                             .as_object()
@@ -445,6 +446,7 @@ entrypoint = "system-worker"
             file: PluginFile {
                 plugins: PluginFilePlugins {
                     dynamic: vec![FileDynamicPlugin {
+                        managed: false,
                         manifest: system_manifest.display().to_string(),
                         config: json!({"source": "system", "items": ["system"]})
                             .as_object()
@@ -977,6 +979,49 @@ manifest = "relay-plugin.toml"
             }
         }
     }
+}
+
+#[test]
+fn managed_declaration_requires_enabled_lifecycle_state() {
+    use sha2::{Digest, Sha256};
+
+    let temp = tempfile::tempdir().unwrap();
+    let artifact = b"fixture worker bytes";
+    let digest = format!(
+        "sha256:{}",
+        Sha256::digest(artifact)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
+    fs::write(temp.path().join("artifact.bin"), artifact).unwrap();
+    let manifest = temp.path().join("relay-plugin.toml");
+    write_trust_failure_manifest(&manifest, &digest, "worker", "missing_signature");
+    let manifest_ref = fs::canonicalize(&manifest)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let config = temp.path().join("plugins.toml");
+    fs::write(
+        &config,
+        format!(
+            "[[plugins.dynamic]]\nmanifest = \"relay-plugin.toml\"\nmanaged = true\n[plugins.policy.overrides.\"fixture.trust\"]\nattestation = \"signature_if_present\"\nartifact_sha256 = {digest:?}\n"
+        ),
+    )
+    .unwrap();
+    let resolve =
+        || resolve_plugin_host_config(PluginConfig::default(), Some(&config), None).unwrap();
+    assert!(resolve().dynamic_plugins.is_empty());
+
+    let state_path = temp.path().join(DYNAMIC_PLUGIN_STATE_FILENAME);
+    let mut disabled = lifecycle_record("fixture.trust", &manifest_ref);
+    disabled.spec.enabled = false;
+    write_state(&state_path, &[disabled.clone()], None);
+    assert!(resolve().dynamic_plugins.is_empty());
+
+    disabled.spec.enabled = true;
+    write_state(&state_path, &[disabled], None);
+    assert_eq!(resolve().dynamic_plugins.len(), 1);
 }
 
 #[test]

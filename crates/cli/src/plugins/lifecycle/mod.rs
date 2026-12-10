@@ -46,8 +46,9 @@ use crate::plugins::policy::{
 use crate::server::GatewayOverrides;
 
 use super::config_io::{
-    append_dynamic_plugin_reference, dynamic_manifest_refs, plugin_toml_with_approval,
-    remove_dynamic_plugin_reference, target_scope,
+    append_dynamic_plugin_reference, dynamic_manifest_refs, lock_plugin_toml, plugin_toml_contents,
+    plugin_toml_with_approval, remove_dynamic_plugin_reference_with_revision,
+    restore_plugin_toml_if_current, target_scope,
 };
 use super::schema::PluginConfigSchema;
 use super::{
@@ -159,6 +160,19 @@ fn add_with_environment_runner_mode(
     const COMMAND: &str = "plugins add";
 
     let explicit_plugin_config = lifecycle_plugin_config_path(server);
+    if explicit_plugin_config.is_some() && scope_flags_selected(&command.scope) {
+        return Err(CliError::Config(
+            "--config cannot be combined with --user or --global for `plugins add`; the same applies to --plugin-config-path"
+                .into(),
+        ));
+    }
+
+    let (plugins_toml_path, state_path, scope) = scoped_paths_for_add(
+        target_scope(&command.scope)?,
+        explicit_plugin_config.as_ref(),
+    )?;
+    let _lock = lock_plugin_toml(&plugins_toml_path)?;
+    let original_plugins_toml = plugin_toml_contents(&plugins_toml_path)?;
     let resolved = resolve_plugins_config_with_path(
         server.config.as_ref(),
         server.plugin_config_path.as_ref(),
@@ -178,17 +192,6 @@ fn add_with_environment_runner_mode(
         None => false,
     };
 
-    if explicit_plugin_config.is_some() && scope_flags_selected(&command.scope) {
-        return Err(CliError::Config(
-            "--config cannot be combined with --user or --global for `plugins add`; the same applies to --plugin-config-path"
-                .into(),
-        ));
-    }
-
-    let (plugins_toml_path, state_path, scope) = scoped_paths_for_add(
-        target_scope(&command.scope)?,
-        explicit_plugin_config.as_ref(),
-    )?;
     let scope_index = ensure_scope(&mut scopes, scope, plugins_toml_path.clone(), state_path);
     let approval = if let Some(approval) = approval {
         let (digest, mode) = match approval {
@@ -227,7 +230,11 @@ fn add_with_environment_runner_mode(
         None
     };
     let policy = if let Some((_, digest, mode)) = approval {
-        let proposed = plugin_toml_with_approval(&plugins_toml_path, approval)?;
+        let proposed = plugin_toml_with_approval(
+            &plugins_toml_path,
+            original_plugins_toml.as_deref(),
+            approval,
+        )?;
         let mut configured = resolve_dynamic_plugin_policy_with_replacement(
             diagnostic_plugin_config_paths(
                 server.config.as_ref(),
@@ -333,7 +340,6 @@ fn add_with_environment_runner_mode(
             return Err(error);
         }
     };
-    let original_plugins_toml = std::fs::read(&plugins_toml_path).ok();
 
     if let Err(error) = scopes[scope_index]
         .registry
@@ -347,17 +353,28 @@ fn add_with_environment_runner_mode(
         );
         return Err(error);
     }
-    if let Err(error) = append_dynamic_plugin_reference(&plugins_toml_path, &manifest_ref, approval)
-    {
-        cleanup_provisioned_environment(
-            &scopes[scope_index].state_path,
-            &plugin_id,
-            environment_ref.as_deref(),
-        );
-        return Err(error);
-    }
+    let published = match append_dynamic_plugin_reference(
+        &plugins_toml_path,
+        &manifest_ref,
+        approval,
+        original_plugins_toml.as_deref(),
+    ) {
+        Ok(published) => published,
+        Err(error) => {
+            cleanup_provisioned_environment(
+                &scopes[scope_index].state_path,
+                &plugin_id,
+                environment_ref.as_deref(),
+            );
+            return Err(error);
+        }
+    };
     if let Err(error) = scopes[scope_index].save() {
-        let _ = restore_plugins_toml(&plugins_toml_path, original_plugins_toml.as_deref());
+        let _ = restore_plugin_toml_if_current(
+            &plugins_toml_path,
+            original_plugins_toml.as_deref(),
+            &published,
+        );
         cleanup_provisioned_environment(
             &scopes[scope_index].state_path,
             &plugin_id,
@@ -747,20 +764,28 @@ pub(crate) fn remove_scoped(
         }
     };
     let entry = find_registered_entry(&scopes, resolved.as_ref(), "plugins remove", &command.id)?;
-    let original_plugins_toml = std::fs::read(&entry.plugins_toml_path).ok();
+    let _lock = lock_plugin_toml(&entry.plugins_toml_path)?;
+    let original_plugins_toml = plugin_toml_contents(&entry.plugins_toml_path)?;
     let environment_ref = entry.record.source.environment_ref.clone();
 
     scopes[entry.scope_index]
         .registry
         .remove(&command.id)
         .map_err(|error| CliError::Config(error.to_string()))?;
-    remove_dynamic_plugin_reference(
+    let published = remove_dynamic_plugin_reference_with_revision(
         &entry.plugins_toml_path,
         &command.id,
         entry.record.source.manifest_ref.as_deref(),
+        original_plugins_toml.as_deref(),
     )?;
     if let Err(error) = scopes[entry.scope_index].save() {
-        let _ = restore_plugins_toml(&entry.plugins_toml_path, original_plugins_toml.as_deref());
+        if let Some(published) = published {
+            let _ = restore_plugin_toml_if_current(
+                &entry.plugins_toml_path,
+                original_plugins_toml.as_deref(),
+                &published,
+            );
+        }
         return Err(error);
     }
 
@@ -3045,15 +3070,6 @@ fn ensure_scope(
 
 fn scope_flags_selected(scope: &crate::plugins::ConfigurationScope) -> bool {
     !matches!(scope, crate::plugins::ConfigurationScope::Default)
-}
-
-fn restore_plugins_toml(path: &std::path::Path, original: Option<&[u8]>) -> Result<(), CliError> {
-    match original {
-        Some(bytes) => std::fs::write(path, bytes)?,
-        None if path.exists() => std::fs::remove_file(path)?,
-        None => {}
-    }
-    Ok(())
 }
 
 fn optional_trust_failure(record: &nemo_relay_plugin_host::dynamic::DynamicPluginRecord) -> bool {

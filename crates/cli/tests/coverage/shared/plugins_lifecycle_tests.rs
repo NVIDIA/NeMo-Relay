@@ -9,6 +9,7 @@ use std::{
 
 use super::*;
 use crate::error::PluginLifecycleFailureKind;
+use crate::plugins::config_io::remove_dynamic_plugin_reference;
 use crate::plugins::{
     ConfigurationScope, PluginsAddRequest, PluginsDisableRequest, PluginsEnableRequest,
     PluginsInspectRequest, PluginsListRequest, PluginsRemoveRequest, PluginsValidateRequest,
@@ -5704,23 +5705,55 @@ fn remove_reports_malformed_dynamic_plugin_containers() {
 }
 
 #[test]
+fn plugin_config_writes_and_rollback_preserve_a_newer_policy() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("plugins.toml");
+    let original = "[plugins.policy.defaults]\nattestation = \"signature_if_present\"\n";
+    let newer = "[plugins.policy.defaults]\nattestation = \"signature_required\"\n";
+    std::fs::write(&config, original).unwrap();
+    let _lock = lock_plugin_toml(&config).unwrap();
+    assert!(lock_plugin_toml(&config).is_err());
+
+    std::fs::write(&config, newer).unwrap();
+    assert!(
+        append_dynamic_plugin_reference(&config, "relay-plugin.toml", None, Some(original))
+            .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), newer);
+
+    let published =
+        append_dynamic_plugin_reference(&config, "relay-plugin.toml", None, Some(newer)).unwrap();
+    std::fs::write(&config, original).unwrap();
+    assert!(restore_plugin_toml_if_current(&config, Some(newer), &published).is_err());
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
+}
+
+#[test]
 fn append_reports_malformed_dynamic_plugin_containers() {
     let temp = tempfile::tempdir().unwrap();
     let _env = EnvScope::hermetic(&temp);
     let plugins_toml = temp.path().join("plugins.toml");
 
     std::fs::write(&plugins_toml, "plugins = \"oops\"\n").unwrap();
-    let error =
-        append_dynamic_plugin_reference(&plugins_toml, "/tmp/plugin/relay-plugin.toml", None)
-            .unwrap_err()
-            .to_string();
+    let error = append_dynamic_plugin_reference(
+        &plugins_toml,
+        "/tmp/plugin/relay-plugin.toml",
+        None,
+        plugin_toml_contents(&plugins_toml).unwrap().as_deref(),
+    )
+    .unwrap_err()
+    .to_string();
     assert!(error.contains("[plugins] must be a table"));
 
     std::fs::write(&plugins_toml, "[plugins]\ndynamic = \"oops\"\n").unwrap();
-    let error =
-        append_dynamic_plugin_reference(&plugins_toml, "/tmp/plugin/relay-plugin.toml", None)
-            .unwrap_err()
-            .to_string();
+    let error = append_dynamic_plugin_reference(
+        &plugins_toml,
+        "/tmp/plugin/relay-plugin.toml",
+        None,
+        plugin_toml_contents(&plugins_toml).unwrap().as_deref(),
+    )
+    .unwrap_err()
+    .to_string();
     assert!(error.contains("plugins.dynamic must be an array of tables"));
 }
 
@@ -6130,11 +6163,13 @@ fn lifecycle_helpers_cover_environment_manifest_scope_and_restore_paths() {
     assert!(!scope_flags_selected(&ConfigurationScope::Default));
     assert!(scope_flags_selected(&ConfigurationScope::User));
 
-    restore_plugins_toml(&plugins_path, Some(b"[plugins]\n")).unwrap();
-    assert_eq!(std::fs::read(&plugins_path).unwrap(), b"[plugins]\n");
-    restore_plugins_toml(&plugins_path, None).unwrap();
+    std::fs::write(&plugins_path, "[plugins]\n").unwrap();
+    let _lock = lock_plugin_toml(&plugins_path).unwrap();
+    restore_plugin_toml_if_current(&plugins_path, Some(""), "[plugins]\n").unwrap();
+    assert_eq!(std::fs::read(&plugins_path).unwrap(), b"");
+    restore_plugin_toml_if_current(&plugins_path, None, "").unwrap();
     assert!(!plugins_path.exists());
-    restore_plugins_toml(&plugins_path, None).unwrap();
+    assert!(restore_plugin_toml_if_current(&plugins_path, None, "").is_err());
 }
 
 #[test]

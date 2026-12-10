@@ -17,6 +17,7 @@ use {
 
 use crate::configuration::{global_plugin_config_path, user_plugin_config_path};
 use crate::error::CliError;
+use crate::filesystem::{LockAttempt, try_lock_exclusive};
 use crate::plugins::ConfigurationScope;
 use crate::server::register_and_validate_plugin_components;
 
@@ -35,6 +36,7 @@ pub(crate) enum TargetScope {
 pub(crate) struct PluginConfigDocument {
     path: PathBuf,
     root: toml::Value,
+    original: Option<String>,
     config: PluginConfig,
 }
 
@@ -53,11 +55,13 @@ pub(crate) struct DynamicPluginConfigEntry {
 
 impl PluginConfigDocument {
     pub(crate) fn read(path: &Path) -> Result<Self, CliError> {
-        let root = read_plugin_toml_root(path)?;
+        let original = plugin_toml_contents(path)?;
+        let root = parse_plugin_toml_root(path, original.as_deref())?;
         let config = plugin_config_from_toml(&root)?;
         Ok(Self {
             path: path.to_path_buf(),
             root,
+            original,
             config,
         })
     }
@@ -175,12 +179,13 @@ impl PluginConfigDocument {
     }
 
     pub(crate) fn write(&self) -> Result<(), CliError> {
-        let rendered = self.render()?;
-        crate::filesystem::atomic_write(&self.path, rendered.as_bytes()).map_err(CliError::Config)
+        self.write_for_scope(TargetScope::User)
     }
 
     pub(crate) fn write_for_scope(&self, scope: TargetScope) -> Result<(), CliError> {
         let rendered = self.render()?;
+        let _lock = lock_plugin_toml(&self.path)?;
+        require_plugin_toml_revision(&self.path, self.original.as_deref())?;
         match scope {
             TargetScope::Global => {
                 crate::filesystem::atomic_write_system_readable(&self.path, rendered.as_bytes())
@@ -294,6 +299,8 @@ pub(crate) fn target_scope(command: &ConfigurationScope) -> Result<TargetScope, 
 #[derive(Debug, Clone, Serialize)]
 struct DynamicPluginReferenceEntry {
     manifest: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    managed: bool,
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     config: Map<String, Value>,
 }
@@ -337,9 +344,10 @@ pub(crate) type ArtifactApproval<'a> = (
 
 pub(crate) fn plugin_toml_with_approval(
     path: &Path,
+    original: Option<&str>,
     approval: Option<ArtifactApproval<'_>>,
 ) -> Result<toml::Value, CliError> {
-    let mut root = read_plugin_toml_root(path)?;
+    let mut root = parse_plugin_toml_root(path, original)?;
     if let Some((id, digest, attestation)) = approval {
         let mut table = root.as_table_mut().expect("plugin TOML root is a table");
         for key in ["plugins", "policy", "overrides"] {
@@ -375,8 +383,10 @@ pub(crate) fn append_dynamic_plugin_reference(
     path: &Path,
     manifest_ref: &str,
     approval: Option<ArtifactApproval<'_>>,
-) -> Result<(), CliError> {
-    let mut root = plugin_toml_with_approval(path, approval)?;
+    original: Option<&str>,
+) -> Result<String, CliError> {
+    require_plugin_toml_revision(path, original)?;
+    let mut root = plugin_toml_with_approval(path, original, approval)?;
     let plugins = root
         .as_table_mut()
         .expect("root plugin TOML is always a table")
@@ -402,6 +412,7 @@ pub(crate) fn append_dynamic_plugin_reference(
     dynamic.push(
         toml::Value::try_from(DynamicPluginReferenceEntry {
             manifest: manifest_ref.to_owned(),
+            managed: approval.is_some(),
             config: Map::new(),
         })
         .map_err(|error| {
@@ -412,40 +423,63 @@ pub(crate) fn append_dynamic_plugin_reference(
         })?,
     );
 
-    write_plugin_toml_root(path, &root)?;
-    Ok(())
+    require_plugin_toml_revision(path, original)?;
+    write_plugin_toml_root(path, &root)
 }
 
+#[cfg(test)]
 pub(crate) fn remove_dynamic_plugin_reference(
     path: &Path,
     plugin_id: &str,
     target_manifest_ref: Option<&str>,
 ) -> Result<bool, CliError> {
-    remove_dynamic_plugin_reference_matching(path, Some(plugin_id), target_manifest_ref)
+    let _lock = lock_plugin_toml(path)?;
+    let original = plugin_toml_contents(path)?;
+    remove_dynamic_plugin_reference_with_revision(
+        path,
+        plugin_id,
+        target_manifest_ref,
+        original.as_deref(),
+    )
+    .map(|published| published.is_some())
+}
+
+pub(crate) fn remove_dynamic_plugin_reference_with_revision(
+    path: &Path,
+    plugin_id: &str,
+    target_manifest_ref: Option<&str>,
+    original: Option<&str>,
+) -> Result<Option<String>, CliError> {
+    remove_dynamic_plugin_reference_matching(path, Some(plugin_id), target_manifest_ref, original)
 }
 
 pub(crate) fn remove_dynamic_plugin_reference_path(
     path: &Path,
     manifest_ref: &Path,
 ) -> Result<bool, CliError> {
-    remove_dynamic_plugin_reference_matching(path, None, Some(&manifest_ref.to_string_lossy()))
+    let _lock = lock_plugin_toml(path)?;
+    let original = plugin_toml_contents(path)?;
+    remove_dynamic_plugin_reference_matching(
+        path,
+        None,
+        Some(&manifest_ref.to_string_lossy()),
+        original.as_deref(),
+    )
+    .map(|published| published.is_some())
 }
 
 fn remove_dynamic_plugin_reference_matching(
     path: &Path,
     plugin_id: Option<&str>,
     target_manifest_ref: Option<&str>,
-) -> Result<bool, CliError> {
-    if !path.exists() {
-        return Ok(false);
-    }
-
-    let mut root = read_plugin_toml_root(path)?;
+    original: Option<&str>,
+) -> Result<Option<String>, CliError> {
+    let mut root = parse_plugin_toml_root(path, original)?;
     let Some(root_table) = root.as_table_mut() else {
-        return Ok(false);
+        return Ok(None);
     };
     let Some(plugins_value) = root_table.get_mut("plugins") else {
-        return Ok(false);
+        return Ok(None);
     };
     let plugins = plugins_value.as_table_mut().ok_or_else(|| {
         CliError::Config(format!(
@@ -454,7 +488,7 @@ fn remove_dynamic_plugin_reference_matching(
         ))
     })?;
     let Some(dynamic_value) = plugins.get_mut("dynamic") else {
-        return Ok(false);
+        return Ok(None);
     };
     let dynamic_entries = dynamic_value.as_array_mut().ok_or_else(|| {
         CliError::Config(format!(
@@ -499,9 +533,10 @@ fn remove_dynamic_plugin_reference_matching(
         root_table.remove("plugins");
     }
     if removed {
-        write_plugin_toml_root(path, &root)?;
+        require_plugin_toml_revision(path, original)?;
+        return write_plugin_toml_root(path, &root).map(Some);
     }
-    Ok(removed)
+    Ok(None)
 }
 
 pub(crate) fn dynamic_manifest_refs(path: &Path) -> Result<Vec<PathBuf>, CliError> {
@@ -537,22 +572,77 @@ pub(crate) fn dynamic_manifest_refs(path: &Path) -> Result<Vec<PathBuf>, CliErro
 }
 
 fn read_plugin_toml_root(path: &Path) -> Result<toml::Value, CliError> {
-    if path.exists() {
-        let raw = std::fs::read_to_string(path)?;
-        raw.parse::<toml::Table>()
+    parse_plugin_toml_root(path, plugin_toml_contents(path)?.as_deref())
+}
+
+fn parse_plugin_toml_root(path: &Path, raw: Option<&str>) -> Result<toml::Value, CliError> {
+    match raw {
+        Some(raw) => raw
+            .parse::<toml::Table>()
             .map(toml::Value::Table)
             .map_err(|error| {
                 CliError::Config(format!(
                     "invalid plugin TOML in {}: {error}",
                     path.display()
                 ))
-            })
-    } else {
-        Ok(toml::Value::Table(toml::map::Map::new()))
+            }),
+        None => Ok(toml::Value::Table(toml::Table::new())),
     }
 }
 
-fn write_plugin_toml_root(path: &Path, root: &toml::Value) -> Result<(), CliError> {
+pub(crate) fn plugin_toml_contents(path: &Path) -> Result<Option<String>, CliError> {
+    match std::fs::read_to_string(path) {
+        Ok(contents) => Ok(Some(contents)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(crate) fn lock_plugin_toml(path: &Path) -> Result<std::fs::File, CliError> {
+    let physical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let lock_path = physical.with_extension("toml.lock");
+    if let Some(parent) = lock_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let lock = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)?;
+    match try_lock_exclusive(&lock)? {
+        LockAttempt::Acquired => Ok(lock),
+        LockAttempt::Contended => Err(CliError::Config(format!(
+            "another Relay command is updating {}; retry after it finishes",
+            path.display()
+        ))),
+    }
+}
+
+fn require_plugin_toml_revision(path: &Path, expected: Option<&str>) -> Result<(), CliError> {
+    if plugin_toml_contents(path)?.as_deref() != expected {
+        return Err(CliError::Config(format!(
+            "plugin configuration {} changed during the operation; retry with the latest configuration",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn restore_plugin_toml_if_current(
+    path: &Path,
+    original: Option<&str>,
+    published: &str,
+) -> Result<(), CliError> {
+    require_plugin_toml_revision(path, Some(published))?;
+    match original {
+        Some(contents) => std::fs::write(path, contents)?,
+        None => std::fs::remove_file(path)?,
+    }
+    Ok(())
+}
+
+fn write_plugin_toml_root(path: &Path, root: &toml::Value) -> Result<String, CliError> {
     let rendered = toml::to_string_pretty(root)
         .map_err(|error| CliError::Config(format!("could not render plugin TOML: {error}")))?;
     let global_file = path == global_plugin_config_path();
@@ -571,12 +661,12 @@ fn write_plugin_toml_root(path: &Path, root: &toml::Value) -> Result<(), CliErro
         file.write_all(rendered.as_bytes())?;
         file.sync_all()?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644))?;
-        return Ok(());
+        return Ok(rendered);
     }
     #[cfg(not(unix))]
     let _ = global_file;
-    std::fs::write(path, rendered)?;
-    Ok(())
+    std::fs::write(path, &rendered)?;
+    Ok(rendered)
 }
 
 fn dynamic_plugin_entries<'a>(

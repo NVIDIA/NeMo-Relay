@@ -2359,6 +2359,8 @@ struct PluginTomlPluginsSection {
 #[serde(deny_unknown_fields)]
 struct FileDynamicPluginConfig {
     manifest: String,
+    #[serde(default, rename = "managed")]
+    _managed: bool,
     #[serde(default)]
     config: Option<Map<String, Value>>,
 }

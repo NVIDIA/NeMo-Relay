@@ -52,7 +52,8 @@ artifact digest in `plugins.toml`. For Python workers, Relay also verifies
 the archive signature before package setup. If your policy allows unsigned
 artifacts, follow [Approve an Unsigned Artifact](#approve-an-unsigned-artifact).
 Use `--no-enable` to install the plugin and leave it disabled while you
-configure it. Enabled plugins load when the gateway starts.
+configure it. The gateway loads a managed install only after its lifecycle
+record marks it enabled.
 
 To install a local bundle, use `file:<archive>` and approve its archive
 digest. The installer refuses to replace an existing plugin. It accepts
