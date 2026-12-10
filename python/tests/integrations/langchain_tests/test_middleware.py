@@ -164,7 +164,7 @@ def recording_middleware_fixture() -> RecordingMiddleware:
                     "model_settings": {"temperature": 0.25},
                 },
             )
-            return await func(intercepted)
+            return await super()._llm_execute(model_name, intercepted, codec, response_codec, func)
 
     return _RecordingMiddleware()
 

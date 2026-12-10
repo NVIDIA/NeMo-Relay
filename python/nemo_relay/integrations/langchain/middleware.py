@@ -107,7 +107,7 @@ class NemoRelayMiddleware(AgentMiddleware):
         (object_codec, llm_request, model_name, model_codec) = self._prepare_model_call(request)
         produced: list[ModelResponse[Any]] = []
 
-        async def _call(req: nemo_relay.LLMRequest) -> Any:
+        def _call(req: nemo_relay.LLMRequest) -> Any:
             response = handler(payload_to_model_request(request, req))
             produced.append(response)
             return model_response_to_json(response, object_codec, len(produced) - 1)

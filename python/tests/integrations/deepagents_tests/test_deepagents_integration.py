@@ -302,7 +302,7 @@ def test_model_call_routes_through_langchain_execution_middleware(
                     "model_settings": {"temperature": 0.25},
                 },
             )
-            return await func(intercepted)
+            return await super()._llm_execute(model_name, intercepted, codec, response_codec, func)
 
     middleware = _RecordingMiddleware()
     request = ModelRequest(
