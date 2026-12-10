@@ -7817,7 +7817,7 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## css-what - 8.0.0
+## css-what - 8.1.0
 **Repository URL**: https://github.com/fb55/css-what
 **License Type(s)**: BSD-2-Clause
 ### License: https://spdx.org/licenses/BSD-2-Clause.html
