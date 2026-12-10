@@ -612,12 +612,22 @@ pub(crate) fn anthropic_messages_content_message(output: &Json, content: &Json) 
     }
 }
 
+/// ATIF observation `content` must be a string or a content-part array.
+///
+/// Structured tool output, such as Claude Code's hook `tool_response`
+/// (`{"stdout": ...}`), is written as compact JSON text so that readers of the
+/// standard field still see the tool's output. The raw value stays in
+/// `extra.tool_result`. A projected `nemo.relay.tool_result@1` with null
+/// content, and a null result, still produce no content.
 pub(crate) fn observation_content_value(value: &Json) -> Option<Json> {
     let value = nemo_relay_types::codec::tool::projected_tool_result(value)
         .map_or(value, |(content, _)| content);
     match value {
+        Json::Null => None,
         Json::String(_) => Some(value.clone()),
-        _ => canonicalize_atif_content_parts(value),
+        _ => {
+            canonicalize_atif_content_parts(value).or_else(|| Some(Json::String(value.to_string())))
+        }
     }
 }
 
