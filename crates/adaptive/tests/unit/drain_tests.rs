@@ -4,6 +4,7 @@
 //! Unit tests for drain in the NeMo Relay adaptive crate.
 
 use super::*;
+use crate::config::{AdaptiveConfig, TelemetryComponentConfig};
 use crate::storage::memory::InMemoryBackend;
 use crate::storage::traits::{StorageBackend, StorageBackendDyn};
 use crate::trie::accumulator::AccumulatorState;
@@ -12,6 +13,7 @@ use crate::types::cache::HotCache;
 use crate::types::metadata::MetadataEnvelope;
 use crate::types::plan::{ExecutionPlan, ParallelGroup};
 use crate::types::records::RunRecord;
+use nemo_relay_diagnostics::{DiagnosticSnapshot, Diagnostics, DiagnosticsSettings};
 use nemo_relay_runtime::api::event::{
     BaseEvent, Event, EventCategory, MarkEvent, ScopeCategory, ScopeEvent,
 };
@@ -159,14 +161,26 @@ fn make_test_plan(agent_id: &str) -> ExecutionPlan {
     }
 }
 
-struct StoreFailBackend;
+#[derive(Default)]
+struct StoreFailBackend {
+    writes: AtomicUsize,
+    reads: AtomicUsize,
+}
 
 impl StorageBackendDyn for StoreFailBackend {
     fn store_run_dyn<'a>(
         &'a self,
         _record: &'a RunRecord,
     ) -> Pin<Box<dyn Future<Output = crate::error::Result<()>> + Send + 'a>> {
-        Box::pin(async { Err(crate::error::AdaptiveError::Storage("store failed".into())) })
+        Box::pin(async {
+            if self.writes.fetch_add(1, Ordering::SeqCst) == 0 {
+                Err(crate::error::AdaptiveError::Storage(
+                    "backend-secret".into(),
+                ))
+            } else {
+                Ok(())
+            }
+        })
     }
 
     fn load_plan_dyn<'a>(
@@ -174,7 +188,10 @@ impl StorageBackendDyn for StoreFailBackend {
         _agent_id: &'a str,
     ) -> Pin<Box<dyn Future<Output = crate::error::Result<Option<ExecutionPlan>>> + Send + 'a>>
     {
-        Box::pin(async { Ok(None) })
+        Box::pin(async {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            Ok(None)
+        })
     }
 
     fn list_runs_dyn<'a>(
@@ -279,7 +296,7 @@ impl StorageBackendDyn for LoadPlanFailBackend {
     }
 }
 
-struct FailingLearner;
+struct FailingLearner(Arc<AtomicUsize>);
 
 impl Learner for FailingLearner {
     fn process_run<'a>(
@@ -289,6 +306,7 @@ impl Learner for FailingLearner {
         _hot_cache: &'a Arc<RwLock<HotCache>>,
     ) -> Pin<Box<dyn Future<Output = crate::error::Result<()>> + Send + 'a>> {
         Box::pin(async {
+            self.0.fetch_add(1, Ordering::SeqCst);
             Err(crate::error::AdaptiveError::Internal(
                 "learner failed".to_string(),
             ))
@@ -712,9 +730,35 @@ async fn test_drain_task_updates_hot_cache() {
     assert_eq!(cached_plan.parallel_groups.len(), 1);
 }
 
+fn test_drain_diagnostics() -> (Diagnostics, RuntimeDiagnostics) {
+    let source = Diagnostics::default().source().clone();
+    let context = Diagnostics::from_settings(
+        source,
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let config = AdaptiveConfig {
+        telemetry: Some(TelemetryComponentConfig::default()),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, true);
+    (context, diagnostics)
+}
+
+fn diagnostic_snapshot(context: &Diagnostics) -> DiagnosticSnapshot {
+    context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap()
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn test_drain_task_continues_when_store_run_fails() {
-    let backend: Arc<dyn StorageBackendDyn + Send + Sync> = Arc::new(StoreFailBackend);
+    let backend = Arc::new(StoreFailBackend::default());
     let hot_cache = Arc::new(RwLock::new(HotCache {
         plan: None,
         trie: None,
@@ -725,19 +769,25 @@ async fn test_drain_task_continues_when_store_run_fails() {
         acg_observation_count: 0,
     }));
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-
-    let handle = tokio::spawn(drain_task(
+    let (context, diagnostics) = test_drain_diagnostics();
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let pending = Arc::new(AtomicUsize::new(4));
+    let handle = tokio::spawn(drain_task_with_counter(
         rx,
-        backend,
+        backend.clone(),
         hot_cache.clone(),
-        "agent-drain".to_string(),
-        vec![],
+        pending.clone(),
+        "agent-secret".to_string(),
+        vec![Box::new(FailingLearner(attempts.clone()))],
+        diagnostics,
     ));
 
-    let start = make_agent_start();
-    let end = make_agent_end(start.uuid());
-    tx.send(start).unwrap();
-    tx.send(end).unwrap();
+    for _ in 0..2 {
+        let start = make_agent_start();
+        let end = make_agent_end(start.uuid());
+        tx.send(start).unwrap();
+        tx.send(end).unwrap();
+    }
     drop(tx);
 
     tokio::time::timeout(Duration::from_secs(2), handle)
@@ -745,6 +795,36 @@ async fn test_drain_task_continues_when_store_run_fails() {
         .expect("drain task should exit")
         .unwrap();
     assert!(hot_cache.read().unwrap().plan.is_none());
+    assert_eq!(pending.load(Ordering::SeqCst), 0);
+    assert_eq!(backend.writes.load(Ordering::SeqCst), 2);
+    assert_eq!(backend.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(attempts.load(Ordering::SeqCst), 1);
+
+    let snapshot = diagnostic_snapshot(&context);
+    let [event] = &snapshot.events[..] else {
+        panic!("expected one run persistence failure");
+    };
+    assert_eq!(event.code(), "adaptive.run_persist_failed");
+    assert_eq!(
+        event.classification.failure_class(),
+        Some("execution_failed")
+    );
+    assert_eq!(
+        event.detail.as_ref().unwrap().message,
+        "Could not persist completed run. Learning was skipped for this run."
+    );
+    let serialized = serde_json::to_string(&snapshot).unwrap();
+    assert!(!serialized.contains("backend-secret"));
+    assert!(!serialized.contains("agent-secret"));
+    assert!(
+        snapshot
+            .components
+            .iter()
+            .find(|row| row.identity.key == "adaptive.runtime")
+            .unwrap()
+            .closed_at
+            .is_some()
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -754,7 +834,7 @@ async fn test_drain_task_continues_when_learner_and_plan_refresh_fail() {
     });
     let backend: Arc<dyn StorageBackendDyn + Send + Sync> = backend_impl.clone();
     let hot_cache = Arc::new(RwLock::new(HotCache {
-        plan: None,
+        plan: Some(make_test_plan("previous-plan")),
         trie: None,
         agent_hints_default: None,
         acg_profiles: std::collections::HashMap::new(),
@@ -764,13 +844,16 @@ async fn test_drain_task_continues_when_learner_and_plan_refresh_fail() {
     }));
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
 
-    let learners: Vec<Box<dyn Learner>> = vec![Box::new(FailingLearner)];
-    let handle = tokio::spawn(drain_task(
+    let (context, diagnostics) = test_drain_diagnostics();
+    let learners: Vec<Box<dyn Learner>> = vec![Box::new(FailingLearner(Arc::default()))];
+    let handle = tokio::spawn(drain_task_with_counter(
         rx,
         backend,
         hot_cache.clone(),
+        Arc::new(AtomicUsize::new(2)),
         "agent-drain".to_string(),
         learners,
+        diagnostics,
     ));
 
     let start = make_agent_start();
@@ -793,7 +876,88 @@ async fn test_drain_task_continues_when_learner_and_plan_refresh_fail() {
             .len(),
         1
     );
-    assert!(hot_cache.read().unwrap().plan.is_none());
+    assert_eq!(
+        hot_cache.read().unwrap().plan.as_ref().unwrap().agent_id,
+        "previous-plan"
+    );
+    let snapshot = diagnostic_snapshot(&context);
+    let [event] = &snapshot.events[..] else {
+        panic!("expected one plan refresh failure");
+    };
+    assert_eq!(event.code(), "adaptive.plan_refresh_failed");
+    assert_eq!(
+        event.classification.failure_class(),
+        Some("execution_failed")
+    );
+    assert_eq!(
+        event.detail.as_ref().unwrap().message,
+        "Could not load the persisted execution plan to refresh the cache"
+    );
+}
+
+#[tokio::test]
+async fn poisoned_latency_cache_reports_learning_and_refresh_at_their_owners() {
+    use crate::learner::latency::LatencySensitivityLearner;
+    use crate::trie::builder::SensitivityConfig;
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let config = AdaptiveConfig {
+        telemetry: Some(TelemetryComponentConfig {
+            learners: vec!["latency_sensitivity".into()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, true);
+    let hot_cache = Arc::new(RwLock::new(HotCache {
+        plan: None,
+        trie: None,
+        agent_hints_default: None,
+        acg_profiles: std::collections::HashMap::new(),
+        acg_profile_observation_counts: std::collections::HashMap::new(),
+        acg_stability: None,
+        acg_observation_count: 0,
+    }));
+    assert!(
+        std::panic::catch_unwind(|| {
+            let _guard = hot_cache.write().unwrap();
+            panic!("poison latency cache");
+        })
+        .is_err()
+    );
+    let learner = LatencySensitivityLearner::new("agent", SensitivityConfig::default())
+        .with_diagnostics(diagnostics.clone());
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let start = make_agent_start();
+    let end = make_agent_end(start.uuid());
+    tx.send(start).unwrap();
+    tx.send(end).unwrap();
+    drop(tx);
+    drain_task_with_counter(
+        rx,
+        Arc::new(InMemoryBackend::new()),
+        hot_cache,
+        Arc::new(AtomicUsize::new(2)),
+        "agent".to_string(),
+        vec![Box::new(learner)],
+        diagnostics,
+    )
+    .await;
+    let snapshot = diagnostic_snapshot(&context);
+    let [learning, refresh] = &snapshot.events[..] else {
+        panic!("expected a learner failure and an independent plan refresh failure");
+    };
+    assert_eq!(learning.code(), "adaptive.latency_learning_failed");
+    assert_eq!(refresh.code(), "adaptive.plan_refresh_failed");
+    for event in &snapshot.events {
+        assert_eq!(event.classification.failure_class(), Some("invalid_state"));
+    }
 }
 
 // -----------------------------------------------------------------------
