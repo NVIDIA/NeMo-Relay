@@ -8018,10 +8018,11 @@ fn test_bookkeeping_container_scope_keeps_one_call_per_tool() {
         .input(json!({"path": "notes.md"}))
         .tool_call_id("call_read")
         .build();
-    // The producer's per-call tool metrics scope: no id, no arguments.
+    // The producer's per-call tool metrics scope: no id, no arguments, Hermes metrics metadata.
     let mut bookkeeping_start = event_builder(bookkeeping_tool_uuid, EventType::Start)
         .name("hermes.tool_call")
         .scope_type(ScopeType::Tool)
+        .metadata(json!({"hermes.metrics.schema_version": "hermes.metrics.event.v4"}))
         .input(json!({}))
         .build();
     let mut container_end = event_builder(container_uuid, EventType::End)
@@ -8051,6 +8052,7 @@ fn test_bookkeeping_container_scope_keeps_one_call_per_tool() {
     let mut bookkeeping_end = event_builder(bookkeeping_tool_uuid, EventType::End)
         .name("hermes.tool_call")
         .scope_type(ScopeType::Tool)
+        .metadata(json!({"hermes.metrics.schema_version": "hermes.metrics.event.v4"}))
         .output(json!({
             "approval_outcome": "auto",
             "error_class": "none",
@@ -8376,4 +8378,459 @@ fn test_bookkeeping_tool_call_stays_on_the_step_that_started_it() {
         })
         .unwrap_or_default();
     assert_eq!(observed, vec![synthesized.as_str()]);
+}
+
+#[test]
+fn test_hermes_sibling_metrics_scopes_are_skipped() {
+    let exporter = AtifExporter::new("session-hermes-sibling".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let task_uuid = Uuid::now_v7();
+    let metrics_model_uuid = Uuid::now_v7();
+    let logical_llm_uuid = Uuid::now_v7();
+    let provider_uuid = Uuid::now_v7();
+    let terminal_uuid = Uuid::now_v7();
+    let metrics_tool_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+    let hermes_metrics_meta = json!({
+        "hermes.metrics.schema_version": "hermes.metrics.event.v4",
+        "hermes.runtime_instance": "rt-test"
+    });
+
+    // Hermes opens `hermes.model_call` under the task/session handle, while the real
+    // provider span sits under `hermes.logical_llm_call` as a sibling.
+    let mut task_start = event_builder(task_uuid, EventType::Start)
+        .name("hermes.task_run")
+        .scope_type(ScopeType::Function)
+        .metadata(hermes_metrics_meta.clone())
+        .build();
+    let mut metrics_model_start = event_builder(metrics_model_uuid, EventType::Start)
+        .name("hermes.model_call")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(task_uuid)
+        .metadata(hermes_metrics_meta.clone())
+        .input(json!({}))
+        .build();
+    let mut logical_llm_start = event_builder(logical_llm_uuid, EventType::Start)
+        .name("hermes.logical_llm_call")
+        .scope_type(ScopeType::Function)
+        .parent_uuid(task_uuid)
+        .build();
+    let mut provider_start = event_builder(provider_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(logical_llm_uuid)
+        .input(json!({
+            "model": "custom",
+            "messages": [{"role": "user", "content": "Run date with the terminal"}]
+        }))
+        .build();
+    let mut provider_end = event_builder(provider_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(logical_llm_uuid)
+        .output(json!({
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "call_terminal",
+                        "type": "function",
+                        "function": {"name": "terminal", "arguments": "{\"command\":\"date\"}"}
+                    }]
+                }
+            }]
+        }))
+        .build();
+    let mut logical_llm_end = event_builder(logical_llm_uuid, EventType::End)
+        .name("hermes.logical_llm_call")
+        .scope_type(ScopeType::Function)
+        .parent_uuid(task_uuid)
+        .build();
+    let mut metrics_model_end = event_builder(metrics_model_uuid, EventType::End)
+        .name("hermes.model_call")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(task_uuid)
+        .metadata(hermes_metrics_meta.clone())
+        .output(json!({
+            "call_role": "primary",
+            "error_class": "none",
+            "outcome": "success",
+            "ttft_bucket": "lt_1s"
+        }))
+        .build();
+    let mut terminal_start = event_builder(terminal_uuid, EventType::Start)
+        .name("terminal")
+        .scope_type(ScopeType::Tool)
+        .parent_uuid(task_uuid)
+        .input(json!({"command": "date"}))
+        .tool_call_id("call_terminal")
+        .build();
+    let mut metrics_tool_start = event_builder(metrics_tool_uuid, EventType::Start)
+        .name("hermes.tool_call")
+        .scope_type(ScopeType::Tool)
+        .parent_uuid(task_uuid)
+        .metadata(hermes_metrics_meta.clone())
+        .input(json!({}))
+        .build();
+    let mut terminal_end = event_builder(terminal_uuid, EventType::End)
+        .name("terminal")
+        .scope_type(ScopeType::Tool)
+        .parent_uuid(task_uuid)
+        .tool_call_id("call_terminal")
+        .output(json!({"output": "Thu Dec 10 08:00:00 +07 2026", "exit_code": 0}))
+        .build();
+    let mut metrics_tool_end = event_builder(metrics_tool_uuid, EventType::End)
+        .name("hermes.tool_call")
+        .scope_type(ScopeType::Tool)
+        .parent_uuid(task_uuid)
+        .metadata(hermes_metrics_meta)
+        .output(json!({
+            "approval_outcome": "auto",
+            "error_class": "none",
+            "outcome": "success",
+            "tool_category": "shell",
+            "tool_name": "terminal"
+        }))
+        .build();
+    let mut task_end = event_builder(task_uuid, EventType::End)
+        .name("hermes.task_run")
+        .scope_type(ScopeType::Function)
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut task_start,
+            &mut metrics_model_start,
+            &mut logical_llm_start,
+            &mut provider_start,
+            &mut provider_end,
+            &mut logical_llm_end,
+            &mut metrics_model_end,
+            &mut terminal_start,
+            &mut metrics_tool_start,
+            &mut terminal_end,
+            &mut metrics_tool_end,
+            &mut task_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([
+            task_start,
+            metrics_model_start,
+            logical_llm_start,
+            provider_start,
+            provider_end,
+            logical_llm_end,
+            metrics_model_end,
+            terminal_start,
+            metrics_tool_start,
+            terminal_end,
+            metrics_tool_end,
+            task_end,
+        ]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    assert_eq!(
+        trajectory.steps.len(),
+        2,
+        "sibling hermes.model_call must not emit an extra user or agent step"
+    );
+    assert_eq!(trajectory.steps[0].source, "user");
+    assert_eq!(
+        trajectory.steps[0].message,
+        json!("Run date with the terminal")
+    );
+    let agent = &trajectory.steps[1];
+    assert_eq!(agent.source, "agent");
+    let declared: Vec<&str> = agent
+        .tool_calls
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|tool_call| tool_call.tool_call_id.as_str())
+        .collect();
+    assert_eq!(declared, vec!["call_terminal"]);
+    let observed: Vec<&str> = agent
+        .observation
+        .as_ref()
+        .unwrap()
+        .results
+        .iter()
+        .filter_map(|result| result.source_call_id.as_deref())
+        .collect();
+    assert_eq!(observed, vec!["call_terminal"]);
+    let invoked: Vec<&str> = agent
+        .extra
+        .as_ref()
+        .and_then(|extra| extra.get("tool_invocations"))
+        .and_then(Json::as_array)
+        .unwrap()
+        .iter()
+        .filter_map(|invocation| invocation.get("invocation_id").and_then(Json::as_str))
+        .collect();
+    assert_eq!(invoked, vec!["call_terminal"]);
+}
+
+#[test]
+fn test_argument_free_tool_preserves_plain_json_result() {
+    let exporter = AtifExporter::new("session-plain-json-tool".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let llm_uuid = Uuid::now_v7();
+    let tool_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+    let synthesized = tool_uuid.to_string();
+
+    let mut llm_end = event_builder(llm_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "checking inventory"}}]
+        }))
+        .build();
+    let mut tool_start = event_builder(tool_uuid, EventType::Start)
+        .name("inventory.count")
+        .scope_type(ScopeType::Tool)
+        .input(json!({}))
+        .build();
+    let plain_result = json!({"total_count": 6});
+    let mut tool_end = event_builder(tool_uuid, EventType::End)
+        .name("inventory.count")
+        .scope_type(ScopeType::Tool)
+        .output(plain_result.clone())
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [&mut llm_end, &mut tool_start, &mut tool_end],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([llm_end, tool_start, tool_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let agent = trajectory
+        .steps
+        .iter()
+        .find(|step| step.source == "agent")
+        .unwrap();
+    let tool_calls = agent.tool_calls.as_deref().unwrap_or_default();
+    assert_eq!(tool_calls.len(), 1);
+    assert_eq!(tool_calls[0].tool_call_id, synthesized);
+    assert_eq!(tool_calls[0].function_name, "inventory.count");
+
+    let result = &agent.observation.as_ref().unwrap().results[0];
+    assert_eq!(result.source_call_id.as_deref(), Some(synthesized.as_str()));
+    assert_eq!(
+        result.extra.as_ref().and_then(|e| e.get("tool_result")),
+        Some(&plain_result)
+    );
+}
+
+#[test]
+fn test_outer_llm_with_real_response_keeps_both_prompts() {
+    let exporter = AtifExporter::new("session-nested-real-llm".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let outer_uuid = Uuid::now_v7();
+    let inner_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+
+    let mut outer_start = event_builder(outer_uuid, EventType::Start)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .input(json!({
+            "messages": [{"role": "user", "content": "Outer prompt"}]
+        }))
+        .build();
+    let mut inner_start = event_builder(inner_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .input(json!({
+            "messages": [{"role": "user", "content": "Inner prompt"}]
+        }))
+        .build();
+    let mut inner_end = event_builder(inner_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Inner reply"}}]
+        }))
+        .build();
+    let mut outer_end = event_builder(outer_uuid, EventType::End)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Outer reply"}}]
+        }))
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut outer_start,
+            &mut inner_start,
+            &mut inner_end,
+            &mut outer_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state
+            .events
+            .extend([outer_start, inner_start, inner_end, outer_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let user_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(
+        user_messages,
+        vec![&json!("Outer prompt"), &json!("Inner prompt")],
+        "an outer LLM scope with a real response must keep its own prompt"
+    );
+    let agent_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "agent")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(
+        agent_messages,
+        vec![&json!("Inner reply"), &json!("Outer reply")]
+    );
+}
+
+#[test]
+fn test_argument_free_delegation_tool_attaches_child_agent_before_return() {
+    let root_uuid = Uuid::now_v7();
+    let llm_uuid = Uuid::now_v7();
+    let tool_uuid = Uuid::now_v7();
+    let child_uuid = Uuid::now_v7();
+    let child_mark_uuid = Uuid::now_v7();
+    let exporter = AtifExporter::new(root_uuid.to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let base = base_timestamp();
+    let synthesized = tool_uuid.to_string();
+
+    let mut root_start = event_builder(root_uuid, EventType::Start)
+        .name("root-agent")
+        .scope_type(ScopeType::Agent)
+        .build();
+    let mut llm_start = event_builder(llm_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .parent_uuid(root_uuid)
+        .scope_type(ScopeType::Llm)
+        .input(json!({
+            "messages": [{"role": "user", "content": "Delegate this task"}]
+        }))
+        .build();
+    let mut llm_end = event_builder(llm_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .parent_uuid(root_uuid)
+        .scope_type(ScopeType::Llm)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Delegating now"}}]
+        }))
+        .build();
+    let mut tool_start = event_builder(tool_uuid, EventType::Start)
+        .name("delegate_work")
+        .parent_uuid(root_uuid)
+        .scope_type(ScopeType::Tool)
+        .input(json!({}))
+        .build();
+    let mut child_start = event_builder(child_uuid, EventType::Start)
+        .name("worker-agent")
+        .parent_uuid(tool_uuid)
+        .scope_type(ScopeType::Agent)
+        .metadata(json!({
+            "nemo_relay_scope_role": "subagent",
+            "session_id": "child-session"
+        }))
+        .build();
+    let mut child_mark = event_builder(child_mark_uuid, EventType::Mark)
+        .name("child.work")
+        .parent_uuid(child_uuid)
+        .output(json!({"step": "done"}))
+        .build();
+    let mut child_end = event_builder(child_uuid, EventType::End)
+        .name("worker-agent")
+        .parent_uuid(tool_uuid)
+        .scope_type(ScopeType::Agent)
+        .build();
+    let mut tool_end = event_builder(tool_uuid, EventType::End)
+        .name("delegate_work")
+        .parent_uuid(root_uuid)
+        .scope_type(ScopeType::Tool)
+        .output(json!("worker done"))
+        .build();
+    let mut root_end = event_builder(root_uuid, EventType::End)
+        .name("root-agent")
+        .scope_type(ScopeType::Agent)
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut root_start,
+            &mut llm_start,
+            &mut llm_end,
+            &mut tool_start,
+            &mut child_start,
+            &mut child_mark,
+            &mut child_end,
+            &mut tool_end,
+            &mut root_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([
+            root_start,
+            llm_start,
+            llm_end,
+            tool_start,
+            child_start,
+            child_mark,
+            child_end,
+            tool_end,
+            root_end,
+        ]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    assert_eq!(
+        trajectory.steps.len(),
+        2,
+        "child agent must attach to the active delegating tool call rather than creating a separate dispatch step"
+    );
+    let agent = &trajectory.steps[1];
+    assert_eq!(agent.source, "agent");
+    let tool_calls = agent.tool_calls.as_deref().unwrap_or_default();
+    assert_eq!(tool_calls.len(), 1);
+    assert_eq!(tool_calls[0].tool_call_id, synthesized);
+    assert_eq!(tool_calls[0].function_name, "delegate_work");
+
+    let results = &agent.observation.as_ref().unwrap().results;
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].source_call_id.as_deref(), Some(synthesized.as_str()));
+    assert_eq!(results[0].content, Some(json!("worker done")));
+    let refs = results[0].subagent_trajectory_ref.as_ref().unwrap();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].trajectory_id, Some(child_uuid.to_string()));
+    assert_eq!(refs[0].session_id, Some("child-session".to_string()));
 }

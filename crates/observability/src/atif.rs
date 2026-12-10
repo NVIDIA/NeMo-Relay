@@ -1841,12 +1841,9 @@ pub struct EventLookupMaps {
     pub tool_call_ids: std::collections::HashMap<Uuid, String>,
     pub suppressed_llm_events: HashSet<Uuid>,
     pub supplemental_llm_metrics: HashMap<Uuid, AtifMetrics>,
-    /// `llm` scopes that wrap another `llm` scope: a producer's per-call bookkeeping
-    /// scope, not a turn of its own.
-    pub llm_container_uuids: HashSet<Uuid>,
-    /// Subset of [`Self::llm_container_uuids`] whose inner span carries the request,
-    /// so the container must not open the user turn a second time.
-    pub llm_wrappers_with_inner_request: HashSet<Uuid>,
+    /// Bookkeeping-only `llm` and `tool` scopes (Hermes shared-metrics scopes and
+    /// response-less wrapping `llm` containers) skipped uniformly for both start and end.
+    pub bookkeeping_scope_uuids: HashSet<Uuid>,
 }
 
 impl EventLookupMaps {
@@ -1875,6 +1872,7 @@ impl EventLookupMaps {
         llm_dedupe_events: &[&EventView<'_>],
         tool_correlation_events: &[&EventView<'_>],
     ) -> Self {
+        let bookkeeping_scope_uuids = bookkeeping_scope_uuids(events, tool_correlation_events);
         let mut name_map = std::collections::HashMap::new();
         let mut start_ts_map = std::collections::HashMap::new();
         let mut llm_end_uuids = HashSet::new();
@@ -1883,31 +1881,42 @@ impl EventLookupMaps {
             if is_start_event(event) {
                 name_map.insert(event.uuid(), event.name().to_string());
                 start_ts_map.insert(event.uuid(), *event.timestamp());
-                if event.category().map(|category| category.as_str()) == Some("llm")
+                if !bookkeeping_scope_uuids.contains(&event.uuid())
+                    && event.category().map(|category| category.as_str()) == Some("llm")
                     && let Some(model_name) = model_name_for_llm_event(event)
                 {
                     llm_start_model_names.insert(event.uuid(), model_name);
                 }
             }
-            if event.scope_category() == Some(nemo_relay_types::api::event::ScopeCategory::End)
+            if !bookkeeping_scope_uuids.contains(&event.uuid())
+                && event.scope_category()
+                    == Some(nemo_relay_types::api::event::ScopeCategory::End)
                 && event.category().map(|category| category.as_str()) == Some("llm")
                 && event.data().is_some()
             {
                 llm_end_uuids.insert(event.uuid());
             }
         }
-        let (llm_container_uuids, llm_wrappers_with_inner_request) = llm_container_scopes(events);
-        let llm_dedupe = build_llm_dedupe(llm_dedupe_events);
+        let filtered_llm_dedupe_events = llm_dedupe_events
+            .iter()
+            .copied()
+            .filter(|event| !bookkeeping_scope_uuids.contains(&event.uuid()))
+            .collect::<Vec<_>>();
+        let filtered_tool_correlation_events = tool_correlation_events
+            .iter()
+            .copied()
+            .filter(|event| !bookkeeping_scope_uuids.contains(&event.uuid()))
+            .collect::<Vec<_>>();
+        let llm_dedupe = build_llm_dedupe(&filtered_llm_dedupe_events);
         Self {
             name_map,
             start_ts_map,
             llm_end_uuids,
             llm_start_model_names,
-            tool_call_ids: build_tool_call_correlations(tool_correlation_events),
+            tool_call_ids: build_tool_call_correlations(&filtered_tool_correlation_events),
             suppressed_llm_events: llm_dedupe.suppressed_events,
             supplemental_llm_metrics: llm_dedupe.supplemental_metrics,
-            llm_container_uuids,
-            llm_wrappers_with_inner_request,
+            bookkeeping_scope_uuids,
         }
     }
 
@@ -1916,60 +1925,143 @@ impl EventLookupMaps {
         event.category().map(|category| category.as_str()) == Some("llm")
             && self.suppressed_llm_events.contains(&event.uuid())
     }
+
+    #[doc(hidden)]
+    pub fn should_suppress_bookkeeping_event(&self, event: &EventView<'_>) -> bool {
+        self.bookkeeping_scope_uuids.contains(&event.uuid())
+    }
 }
 
 /// Upper bound on the ancestry walk. A producer can report a parent cycle; the exporter
 /// must not hang on it.
 const MAX_SCOPE_ANCESTRY_DEPTH: usize = 256;
 
-/// Collect the `llm` scopes that wrap another `llm` scope.
+const HERMES_METRICS_SCHEMA_VERSION_KEY: &str = "hermes.metrics.schema_version";
+const HERMES_METRICS_LLM_SCOPE: &str = "hermes.model_call";
+const HERMES_METRICS_TOOL_SCOPE: &str = "hermes.tool_call";
+
+/// Whether an event belongs to a Hermes shared-metrics bookkeeping scope.
 ///
-/// A producer may open a per-call bookkeeping scope around the real provider span. Such a
-/// scope answers no model turn of its own, so the projection must not turn it into a step,
-/// and must not let it close the turn its inner span belongs to. The second set holds the
-/// containers whose inner span carries the request, so the inner span keeps the user step.
-pub(crate) fn llm_container_scopes(events: &[&EventView<'_>]) -> (HashSet<Uuid>, HashSet<Uuid>) {
+/// Hermes opens `hermes.model_call` (`llm`) and `hermes.tool_call` (`tool`) scopes under
+/// the task or session handle alongside the real provider and tool spans, tagged with
+/// `hermes.metrics.schema_version` in metadata.
+pub(crate) fn is_hermes_metrics_bookkeeping_event(event: &EventView<'_>) -> bool {
+    let Some(metadata) = event.metadata().and_then(Json::as_object) else {
+        return false;
+    };
+    let has_schema_version = metadata
+        .get(HERMES_METRICS_SCHEMA_VERSION_KEY)
+        .and_then(Json::as_str)
+        .is_some_and(|version| !version.is_empty());
+    if !has_schema_version {
+        return false;
+    }
+    matches!(
+        (
+            event.category().map(|category| category.as_str()),
+            event.name(),
+        ),
+        (Some("llm"), HERMES_METRICS_LLM_SCOPE) | (Some("tool"), HERMES_METRICS_TOOL_SCOPE)
+    )
+}
+
+/// Collect scope UUIDs that are bookkeeping-only and must be skipped for both start and end.
+///
+/// Two kinds of bookkeeping scopes are recognized:
+/// 1. Explicit Hermes shared-metrics scopes (`hermes.model_call` / `hermes.tool_call` carrying
+///    `hermes.metrics.schema_version` metadata), whether nested or sibling to the real spans.
+/// 2. Generic wrapping `llm` container scopes owned by the same agent that enclose another
+///    `llm` scope, carry no tool calls and no recognized model response at end, and do not
+///    hold the only user request.
+///
+/// Using the same set for both start and end guarantees that a real outer `llm` scope with
+/// its own prompt and response keeps both its request and response.
+pub(crate) fn bookkeeping_scope_uuids(
+    all_events: &[&EventView<'_>],
+    scoped_events: &[&EventView<'_>],
+) -> HashSet<Uuid> {
+    let mut bookkeeping = HashSet::new();
     let mut parents: HashMap<Uuid, Option<Uuid>> = HashMap::new();
-    let mut llm_events: HashSet<Uuid> = HashSet::new();
-    let mut llm_events_with_request: HashSet<Uuid> = HashSet::new();
-    for event in events {
+    for event in all_events {
         parents
             .entry(event.uuid())
             .or_insert_with(|| event.parent_uuid());
+    }
+
+    let mut llm_uuids: HashSet<Uuid> = HashSet::new();
+    let mut llm_with_request: HashSet<Uuid> = HashSet::new();
+    let mut llm_with_end: HashSet<Uuid> = HashSet::new();
+    let mut llm_with_real_end: HashSet<Uuid> = HashSet::new();
+
+    for event in scoped_events {
+        if is_hermes_metrics_bookkeeping_event(event) {
+            bookkeeping.insert(event.uuid());
+            continue;
+        }
         if event.category().map(|category| category.as_str()) != Some("llm") {
             continue;
         }
-        llm_events.insert(event.uuid());
+        llm_uuids.insert(event.uuid());
         if is_start_event(event) && llm_request_carries_turn(event) {
-            llm_events_with_request.insert(event.uuid());
+            llm_with_request.insert(event.uuid());
+        }
+        if event.scope_category() == Some(nemo_relay_types::api::event::ScopeCategory::End) {
+            llm_with_end.insert(event.uuid());
+            if event_tool_calls(event).is_some()
+                || event
+                    .data()
+                    .is_some_and(|output| llm_output_carries_response(event, output))
+            {
+                llm_with_real_end.insert(event.uuid());
+            }
         }
     }
 
-    let mut containers = HashSet::new();
-    let mut containers_with_inner_request = HashSet::new();
-    for uuid in &llm_events {
+    let mut containers: HashSet<Uuid> = HashSet::new();
+    let mut containers_with_inner_request: HashSet<Uuid> = HashSet::new();
+    for uuid in &llm_uuids {
+        if bookkeeping.contains(uuid) {
+            continue;
+        }
         let mut cursor = parents.get(uuid).copied().flatten();
         for _ in 0..MAX_SCOPE_ANCESTRY_DEPTH {
             let Some(parent) = cursor else {
                 break;
             };
-            if llm_events.contains(&parent) {
+            if llm_uuids.contains(&parent) && !bookkeeping.contains(&parent) {
                 containers.insert(parent);
-                if llm_events_with_request.contains(uuid) {
+                if llm_with_request.contains(uuid) {
                     containers_with_inner_request.insert(parent);
                 }
             }
             cursor = parents.get(&parent).copied().flatten();
         }
     }
-    (containers, containers_with_inner_request)
+
+    for container_uuid in containers {
+        if llm_with_real_end.contains(&container_uuid) {
+            continue;
+        }
+        let container_has_request = llm_with_request.contains(&container_uuid);
+        let container_has_end = llm_with_end.contains(&container_uuid);
+        let inner_has_request = containers_with_inner_request.contains(&container_uuid);
+        if !container_has_request || (container_has_end && inner_has_request) {
+            bookkeeping.insert(container_uuid);
+        }
+    }
+
+    bookkeeping
 }
 
 /// Whether an `llm` start carries the request that opens a turn.
 ///
-/// Mirrors the request families `request_turn_state_from_raw` understands: Chat Completions
-/// `messages`, Responses `input`, Gemini `contents`, OCI `chatRequest`, and a bare `prompt`.
+/// Recognizes annotated requests as well as the raw request families
+/// `request_turn_state_from_raw` understands: Chat Completions `messages`, Responses `input`,
+/// Gemini `contents`, OCI `chatRequest`, and a bare `prompt`.
 pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
+    if event.annotated_request().is_some() {
+        return true;
+    }
     event.data().is_some_and(|input| {
         let content = unwrap_llm_request(input);
         ["messages", "input", "contents", "chatRequest", "prompt"]
@@ -2684,37 +2776,6 @@ pub struct StepConversionState {
     pub pending_llm_requests: HashMap<Uuid, Json>,
     pub pending_reasoning_efforts: HashMap<Uuid, Json>,
     pub current_agent: PendingAgentStep,
-    /// `tool` scopes with no call id and no arguments: bookkeeping unless a result arrives.
-    /// The value is the step that was active when the scope started, so a call settled by a
-    /// later result is declared on the step that declared the tool rather than on whatever
-    /// step is current when the result arrives.
-    pub suspect_tool_scopes: HashMap<Uuid, Option<usize>>,
-}
-
-/// A `tool` scope with no call id and no arguments carries the producer's per-call
-/// metrics rather than an invocation. Only the end event can settle it: a scope whose
-/// result actually arrives still declares a call.
-pub(crate) fn is_bookkeeping_tool_scope(event: &EventView<'_>, lookups: &EventLookupMaps) -> bool {
-    event.tool_call_id().is_none()
-        && !lookups.tool_call_ids.contains_key(&event.uuid())
-        && event.data().is_none_or(|data| {
-            data.is_null() || data.as_object().is_some_and(|object| object.is_empty())
-        })
-}
-
-/// Whether a `tool` end payload proves a real invocation rather than bookkeeping.
-///
-/// A renderable result, a result annotation, or a valid `nemo.relay.tool_result@1` wrapper all
-/// qualify; the wrapper's `content` may be null while `result` and `is_error` still carry the
-/// outcome, and the projection keeps that raw result under the observation's extra.
-pub(crate) fn tool_end_carries_result(event: &EventView<'_>) -> bool {
-    if super::tool_result_annotation(event).is_some() {
-        return true;
-    }
-    event.data().is_some_and(|output| {
-        nemo_relay_types::codec::tool::projected_tool_result(output).is_some()
-            || observation_content_value(output).is_some()
-    })
 }
 
 #[doc(hidden)]
@@ -2726,7 +2787,9 @@ pub struct DeferredToolObservation {
 impl StepConversionState {
     #[doc(hidden)]
     pub fn handle_event(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
-        if lookups.should_suppress_llm_event(event) {
+        if lookups.should_suppress_llm_event(event)
+            || lookups.should_suppress_bookkeeping_event(event)
+        {
             return;
         }
         match (
@@ -3007,13 +3070,6 @@ impl StepConversionState {
             return;
         };
         let content = unwrap_llm_request(input);
-        // The provider span inside a container scope already opens this turn.
-        if lookups
-            .llm_wrappers_with_inner_request
-            .contains(&event.uuid())
-        {
-            return;
-        }
         if let Some(reasoning_effort) = extract_reasoning_effort(&content) {
             self.pending_reasoning_efforts
                 .insert(event.uuid(), reasoning_effort);
@@ -3056,23 +3112,10 @@ impl StepConversionState {
             return;
         };
 
-        let tool_calls = event_tool_calls(event);
-
-        // A bookkeeping container answers no turn of its own. Bail out before
-        // `finalize_agent_extra` closes the turn: it takes `step_idx`, and the tool scopes
-        // that follow belong to the provider span's step.
-        if tool_calls.is_none()
-            && lookups.llm_container_uuids.contains(&event.uuid())
-            && !llm_output_carries_response(event, output)
-        {
-            self.pending_llm_requests.remove(&event.uuid());
-            self.pending_reasoning_efforts.remove(&event.uuid());
-            return;
-        }
-
         self.finalize_agent_extra();
         let llm_request = self.pending_llm_requests.remove(&event.uuid());
         let reasoning_effort = self.pending_reasoning_efforts.remove(&event.uuid());
+        let tool_calls = event_tool_calls(event);
         let tool_call_order = refresh_tool_call_lookup(&mut self.last_tool_call_map, &tool_calls);
         let reasoning_content = extract_reasoning_content(output);
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
@@ -3136,10 +3179,6 @@ impl StepConversionState {
     #[doc(hidden)]
     pub fn handle_tool_start(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
         let Some(source_call_id) = self.source_call_id_for_tool_start(event, lookups) else {
-            if is_bookkeeping_tool_scope(event, lookups) {
-                self.suspect_tool_scopes
-                    .insert(event.uuid(), self.current_agent.step_idx);
-            }
             return;
         };
         self.tool_scope_call_ids
@@ -3165,11 +3204,7 @@ impl StepConversionState {
             .or_else(|| self.tool_scope_call_ids.get(&event.uuid()).cloned())
             .or_else(|| lookups.tool_call_ids.get(&event.uuid()).cloned())
             .or_else(|| self.current_step_tool_call_id_by_name(event.name()))
-            .or_else(|| {
-                (!is_bookkeeping_tool_scope(event, lookups))
-                    .then(|| self.synthetic_tool_call_id_for_start(event))
-                    .flatten()
-            })
+            .or_else(|| self.synthetic_tool_call_id_for_start(event))
     }
 
     #[doc(hidden)]
@@ -3206,15 +3241,9 @@ impl StepConversionState {
 
     #[doc(hidden)]
     pub fn current_step_has_duplicate_tool_name(&self, name: &str) -> bool {
-        self.current_agent
-            .step_idx
-            .is_some_and(|step_idx| self.step_has_duplicate_tool_name(step_idx, name))
-    }
-
-    /// Whether `step_idx` already holds more than one call with `name`, which makes a name-based
-    /// match ambiguous.
-    #[doc(hidden)]
-    pub fn step_has_duplicate_tool_name(&self, step_idx: usize, name: &str) -> bool {
+        let Some(step_idx) = self.current_agent.step_idx else {
+            return false;
+        };
         self.current_step_tool_call_ids_by_name(step_idx, name)
             .len()
             > 1
@@ -3264,42 +3293,6 @@ impl StepConversionState {
         true
     }
 
-    /// Declare a call whose start event carried neither a call id nor arguments.
-    ///
-    /// The call belongs to `step_idx` — the step that was active when the scope started — so a
-    /// tool whose result arrives after another model turn is not moved to the newer step.
-    fn declare_late_tool_call(
-        &mut self,
-        event: &EventView<'_>,
-        tool_call_id: &str,
-        step_idx: usize,
-    ) -> bool {
-        let Some(step) = self.steps.get_mut(step_idx) else {
-            return false;
-        };
-        let tool_calls = step.tool_calls.get_or_insert_with(Vec::new);
-        let declared = tool_calls
-            .iter()
-            .any(|tool_call| tool_call.tool_call_id == tool_call_id);
-        if !declared {
-            tool_calls.push(AtifToolCall {
-                tool_call_id: tool_call_id.to_string(),
-                function_name: event.name().to_string(),
-                arguments: serde_json::json!({}),
-                extra: Some(event_extra(event)),
-            });
-        }
-        if self.current_agent.step_idx == Some(step_idx) {
-            self.current_agent
-                .push_tool_call_id(tool_call_id.to_string());
-        }
-        if !declared && !event.name().is_empty() {
-            self.last_tool_call_map
-                .insert(event.name().to_string(), tool_call_id.to_string());
-        }
-        true
-    }
-
     #[doc(hidden)]
     pub fn resolve_source_call_id(
         &self,
@@ -3334,24 +3327,6 @@ impl StepConversionState {
 
     #[doc(hidden)]
     pub fn handle_tool_end(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
-        if let Some(start_step) = self.suspect_tool_scopes.remove(&event.uuid()) {
-            if !tool_end_carries_result(event) {
-                return;
-            }
-            // A real invocation whose start carried no arguments: declare the call on the
-            // step that was active when the tool started, as the start path would have -- under
-            // the same rules the start path applied. A detached scope, or an ambiguous
-            // duplicate tool name, stays unattributed rather than guessed.
-            if let Some(step_idx) = start_step
-                && !self.step_has_duplicate_tool_name(step_idx, event.name())
-            {
-                let synthesized = event.uuid().to_string();
-                self.tool_scope_call_ids
-                    .insert(event.uuid(), synthesized.clone());
-                self.declare_late_tool_call(event, &synthesized, step_idx);
-            }
-        }
-
         let source_call_id = self.resolve_source_call_id(event, lookups);
         let output = event.data();
         if output.is_some() || super::tool_result_annotation(event).is_some() {
@@ -3524,7 +3499,6 @@ impl StepConversionState {
         self.flush_observations();
         self.flush_deferred_observations_as_standalone();
         self.finalize_agent_extra();
-        self.suspect_tool_scopes.clear();
         remove_projected_tool_call_duplicates(&mut self.steps);
         renumber_steps(&mut self.steps);
         self.steps
