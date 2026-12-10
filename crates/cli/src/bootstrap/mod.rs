@@ -464,6 +464,34 @@ fn recovery_failure_kind(error: &GatewayRecoveryError) -> &'static str {
     }
 }
 
+/// Longest startup error, in characters, that a spawned gateway reports to its launcher.
+const STARTUP_ERROR_LIMIT: usize = 2048;
+
+/// File where a gateway launched with `--ready-file` reports why it failed to start.
+pub(crate) fn startup_error_path(ready_file: &Path) -> PathBuf {
+    let mut name = ready_file.as_os_str().to_owned();
+    name.push(".error");
+    PathBuf::from(name)
+}
+
+/// Best effort: record a startup failure next to the ready file, so the launcher can report the
+/// cause instead of only the exit status. The spawned gateway's stderr is not captured.
+pub(crate) fn write_startup_error(ready_file: &Path, error: &str) {
+    let message: String = error.trim().chars().take(STARTUP_ERROR_LIMIT).collect();
+    if !message.is_empty() {
+        let _ = fs::write(startup_error_path(ready_file), message);
+    }
+}
+
+/// Read and remove the startup error a spawned gateway reported, if any.
+fn take_startup_error(ready_file: &Path) -> Option<String> {
+    let path = startup_error_path(ready_file);
+    let text = fs::read_to_string(&path).ok();
+    let _ = fs::remove_file(&path);
+    let message: String = text?.trim().chars().take(STARTUP_ERROR_LIMIT).collect();
+    (!message.is_empty()).then_some(message)
+}
+
 fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, String> {
     log::info!(
         target: "nemo_relay.bootstrap",
@@ -478,6 +506,7 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
         uuid::Uuid::now_v7()
     ));
     let _ = fs::remove_file(&ready_path);
+    let _ = fs::remove_file(startup_error_path(&ready_path));
     let shutdown_token = uuid::Uuid::now_v7().to_string();
     let mut command = Command::new(relay);
     command
@@ -538,8 +567,11 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
         match child.try_wait() {
             Ok(Some(status)) => {
                 let _ = fs::remove_file(&ready_path);
+                let cause = take_startup_error(&ready_path)
+                    .map(|error| format!("; gateway error: {error}"))
+                    .unwrap_or_default();
                 return Err(format!(
-                    "nemo-relay gateway exited before becoming ready at http://{}: {status}",
+                    "nemo-relay gateway exited before becoming ready at http://{}: {status}{cause}",
                     spec.bind
                 ));
             }

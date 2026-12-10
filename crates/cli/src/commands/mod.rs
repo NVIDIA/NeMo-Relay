@@ -212,7 +212,7 @@ async fn dispatch(
             )
             .await
         }
-        None => run_default(&cli.server, bootstrap_shutdown_token).await,
+        None => run_default_reporting_startup_error(&cli.server, bootstrap_shutdown_token).await,
     };
     match &result {
         Ok(code) if *code == ExitCode::SUCCESS => log::info!(
@@ -493,6 +493,19 @@ fn generate_completions_to(
     writer: &mut dyn std::io::Write,
 ) -> Result<(), error::CliError> {
     completions::generate_to(shell, writer)
+}
+
+/// Run the gateway and, when it was launched with `--ready-file`, report a startup failure to
+/// the launcher so `nemo-relay mcp` can show the cause instead of only the exit status.
+async fn run_default_reporting_startup_error(
+    server: &ServerArgs,
+    bootstrap_shutdown_token: Option<String>,
+) -> Result<ExitCode, error::CliError> {
+    let result = run_default(server, bootstrap_shutdown_token).await;
+    if let (Err(error), Some(ready_file)) = (&result, server.ready_file.as_deref()) {
+        crate::bootstrap::write_startup_error(ready_file, &error.to_string());
+    }
+    result
 }
 
 async fn run_default(
