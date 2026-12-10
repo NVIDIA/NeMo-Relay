@@ -111,8 +111,10 @@ sha256 = "sha256:<dependency-sha256>"
 signature = "lib/helper.so.sig"
 ```
 
-System libraries use the operating system's search rules. Libraries and their
-captured dependencies stay loaded until Relay exits.
+Keep runtime search paths inside the package. Relay rejects absolute library
+imports outside the package unless they point to a standard system library
+directory. System libraries use the operating system's search rules. Libraries
+and their captured dependencies stay loaded until Relay exits.
 
 ## Validate and Activate
 

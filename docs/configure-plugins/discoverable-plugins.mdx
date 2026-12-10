@@ -138,7 +138,8 @@ that you installed with `--no-enable`.
 ### Approve an Unsigned Artifact
 
 1. Run the installer with `--print-sha256` to check the release and print its
-   digest. This command leaves the plugin unregistered.
+   digest. Relay uses a temporary directory for this check. You can preview
+   with `--global` without write access to the system configuration.
 
    ```bash
    nemo-relay plugins install 'github:OWNER/REPO@TAG' --user --print-sha256

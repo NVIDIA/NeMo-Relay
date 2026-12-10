@@ -396,18 +396,28 @@ fn install_from_source_with_approval(
             "plugins install uses --user or --global; --config and --plugin-config-path are not supported",
         ));
     }
-    let config_path = config_path(scope)?;
-    if scope == ConfigurationScope::Global {
-        ensure_global_config_directory(&config_path)?;
-    }
-    let managed = managed_root(&config_path)?;
-    fs::create_dir_all(&managed)?;
-    let staging = managed.join(format!(".staging-{}", uuid::Uuid::now_v7()));
-    fs::create_dir(&staging)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&staging, fs::Permissions::from_mode(0o700))?;
+    let managed = if print_sha256 {
+        None
+    } else {
+        let config_path = config_path(scope)?;
+        if scope == ConfigurationScope::Global {
+            ensure_global_config_directory(&config_path)?;
+        }
+        let managed = managed_root(&config_path)?;
+        fs::create_dir_all(&managed)?;
+        Some(managed)
+    };
+    let staging_name = format!(".staging-{}", uuid::Uuid::now_v7());
+    let staging = match &managed {
+        Some(root) => root.join(staging_name),
+        None => std::env::temp_dir().join(staging_name),
+    };
+    // On Windows a published bundle retains its staging ACL. Let installs
+    // inherit the target directory's permissions, but keep previews private.
+    if cfg!(windows) && managed.is_some() {
+        fs::create_dir(&staging)?;
+    } else {
+        crate::filesystem::create_private_dir(&staging)?;
     }
     let mut guard = Cleanup(Some(staging.clone()));
     let download = staging.join("download");
@@ -444,10 +454,10 @@ fn install_from_source_with_approval(
     } else {
         (artifact_sha256.as_str(), "artifact")
     };
-    if print_sha256 {
+    let Some(managed) = managed else {
         println!("{expected_approval}");
         return Ok(());
-    }
+    };
     let approval_required = || {
         error(format!(
             "dynamic plugin '{id}' needs a verified release or explicit approval. Run with --print-sha256, review the {approval_kind}, then retry with --approve-sha256."

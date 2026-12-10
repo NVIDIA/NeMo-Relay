@@ -750,6 +750,7 @@ entrypoint = "worker.sh"
         release_override: None,
     };
     let server = GatewayOverrides::default();
+    assert_digest_preview_leaves_scopes_untouched(tag, &runner, &server);
     assert_unsigned_install_requires_approval(tag, &runner, &server);
     install_with_approval(
         format!("github:NVIDIA/NeMo-Relay-Plugins@{tag}"),
@@ -980,6 +981,25 @@ fn assert_installer_saves_approved_artifact(
             .as_deref(),
         Some(digest.as_str())
     );
+}
+
+fn assert_digest_preview_leaves_scopes_untouched(
+    tag: &str,
+    runner: &FakeGh,
+    server: &GatewayOverrides,
+) {
+    let source = format!("github:NVIDIA/NeMo-Relay-Plugins@{tag}");
+    for scope in [ConfigurationScope::User, ConfigurationScope::Global] {
+        let config = config_path(scope).unwrap();
+        let directory = config.parent().unwrap();
+        assert!(!directory.exists());
+        install_with_approval(source.clone(), scope, false, None, true, server, runner).unwrap();
+        assert!(
+            !directory.exists(),
+            "digest preview created {}",
+            directory.display()
+        );
+    }
 }
 
 fn assert_unsigned_install_requires_approval(

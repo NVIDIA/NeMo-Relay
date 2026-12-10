@@ -259,7 +259,9 @@ fn expand(
     {
         format!("{origin}{tail}")
     } else if path.starts_with('@') {
-        return Ok(None);
+        return Err(format!(
+            "native loader path '{path}' has no package-relative base"
+        ));
     } else {
         path.to_owned()
     };
@@ -269,7 +271,7 @@ fn expand(
     let expanded = expanded.replace('/', "\\");
     Ok(Some(PathBuf::from(expanded)))
 }
-/// Expand loader search paths and reject working-directory paths or absolute paths within the package.
+/// Expand loader search paths that can be reproduced in the staged package.
 fn runtime_search_paths(
     paths: &[String],
     root: &Path,
@@ -290,6 +292,16 @@ fn runtime_search_paths(
                     "native runtime search path '{path}' depends on the working directory; use loader-relative paths"
                 ));
             }
+            if !expanded.starts_with(root)
+                || !normalized(&expanded).is_some_and(|path| path.starts_with(root))
+                || expanded
+                    .canonicalize()
+                    .is_ok_and(|path| !path.starts_with(root))
+            {
+                return Err(format!(
+                    "native runtime search path '{path}' escapes its package"
+                ));
+            }
             result.push(
                 expanded
                     .to_str()
@@ -299,6 +311,33 @@ fn runtime_search_paths(
         }
     }
     Ok(result)
+}
+
+/// Absolute imports may name libraries in the operating system's own directories.
+fn system_import(path: &Path, is_macho: bool, is_elf: bool) -> bool {
+    let roots: &[&str] = if is_macho {
+        &["/usr/lib", "/System/Library"]
+    } else if is_elf {
+        &[
+            "/lib",
+            "/lib32",
+            "/lib64",
+            "/usr/lib",
+            "/usr/lib32",
+            "/usr/lib64",
+        ]
+    } else {
+        return false;
+    };
+    let in_system_dir = |path: &Path| roots.iter().any(|root| path.starts_with(root));
+    if !in_system_dir(path) || path.components().any(|part| part == Component::ParentDir) {
+        return false;
+    }
+    match path.canonicalize() {
+        Ok(physical) => in_system_dir(&physical),
+        // The macOS shared cache can supply system libraries with no file on disk.
+        Err(error) => is_macho && error.kind() == std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Resolve package-local imports while preserving Unix loader traversal through symlinks.
@@ -311,21 +350,33 @@ fn resolve(
     tokens: Option<&ElfTokens>,
     is_macho: bool,
 ) -> Result<Option<PathBuf>, String> {
+    if Path::new(name).is_absolute() {
+        if system_import(Path::new(name), is_macho, target.is_some()) {
+            return Ok(None);
+        }
+        return Err(format!("native dependency '{name}' escapes its package"));
+    }
     let mut candidates = Vec::new();
-    if let Some(suffix) = name.strip_prefix("@rpath/") {
+    if is_macho && let Some(suffix) = name.strip_prefix("@rpath/") {
         candidates.extend(
             search
                 .iter()
                 .map(|directory| Path::new(directory).join(suffix)),
         );
-    } else if name.starts_with("@loader_path/")
-        || name.starts_with("$ORIGIN/")
-        || name.starts_with("${ORIGIN}/")
-        || Path::new(name).is_absolute()
+    } else if (is_macho && name.starts_with("@loader_path/"))
+        || (target.is_some() && (name.starts_with("$ORIGIN/") || name.starts_with("${ORIGIN}/")))
     {
         candidates.extend(expand(name, origin, target, tokens)?);
     } else {
-        if (is_macho && !name.starts_with('@')) || (target.is_some() && name.contains('/')) {
+        if is_macho && name.starts_with('@') {
+            return Err(format!(
+                "native loader path '{name}' has no package-relative base"
+            ));
+        }
+        if is_macho
+            || (target.is_some() && name.contains('/'))
+            || (cfg!(windows) && name.contains(['/', '\\', ':']))
+        {
             return Err(format!(
                 "native dependency '{name}' depends on the working directory; use loader-relative imports"
             ));
@@ -340,6 +391,14 @@ fn resolve(
         }
     }
     for candidate in candidates {
+        if !candidate.starts_with(root)
+            || !normalized(&candidate).is_some_and(|path| path.starts_with(root))
+        {
+            return Err(format!(
+                "native dependency '{}' escapes its package",
+                candidate.display()
+            ));
+        }
         let candidate = if !is_macho && (target.is_none() || cfg!(windows)) {
             let Some(candidate) = normalized(&candidate) else {
                 continue;
@@ -355,9 +414,6 @@ fn resolve(
             .canonicalize()
             .map_err(|error| error.to_string())?;
         if !physical.starts_with(root) {
-            if !candidate.starts_with(root) {
-                continue;
-            }
             return Err(format!(
                 "native dependency '{}' escapes its package",
                 candidate.display()
@@ -371,11 +427,7 @@ fn resolve(
         if is_macho && !macho::compatible_file(&physical)? {
             continue;
         }
-        return Ok(Some(if candidate.starts_with(root) {
-            candidate
-        } else {
-            physical
-        }));
+        return Ok(Some(candidate));
     }
     Ok(None)
 }
