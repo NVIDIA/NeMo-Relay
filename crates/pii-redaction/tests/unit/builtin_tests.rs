@@ -454,6 +454,9 @@ fn phone_detector_preserves_dates_and_redacts_adjacent_numbers() {
 
     for (input, expected) in [
         ("2026-12-10", "2026-12-10"),
+        ("2024-02-29", "2024-02-29"),
+        ("2026-12-10T11:17z", "2026-12-10T11:17z"),
+        ("2026-12-10T11:17:60,250Z", "2026-12-10T11:17:60,250Z"),
         ("2026-12-10T11:17:00Z", "2026-12-10T11:17:00Z"),
         ("2026-12-10 11:17:00", "2026-12-10 11:17:00"),
         (
@@ -472,6 +475,9 @@ fn phone_detector_preserves_dates_and_redacts_adjacent_numbers() {
         ("+2026-12-10", "[REDACTED]"),
         ("2026-12-10-1234", "[REDACTED]"),
         ("2026-13-10", "[REDACTED]"),
+        ("2026-02-29", "[REDACTED]"),
+        ("2026-12-10T25:17:00Z", "[REDACTED]T25:17:00Z"),
+        ("2026-12-10T11:17:00+25:00", "[REDACTED]T11:17:00+25:00"),
     ] {
         assert_eq!(
             backend.sanitize_json_preorder_dfs(Json::from(input)),

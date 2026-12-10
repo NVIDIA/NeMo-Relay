@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use chrono::{FixedOffset, NaiveDate, NaiveTime};
 use regex::{Match, Regex};
 
 use nemo_relay_plugin_host::PluginError;
@@ -140,36 +141,57 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
     },
 ];
 
-// Recognize ISO-style dates and timestamps with a T or space separator.
-static PHONE_DATE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
+// Locate ISO-style candidates before checking their calendar and time values.
+static PHONE_DATE_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?x)
-        \b [0-9]{4} -
+        \b (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})
         (?:
-            (?:0[13578]|1[02]) - (?:0[1-9]|[12][0-9]|3[01])
-          | (?:0[469]|11)      - (?:0[1-9]|[12][0-9]|30)
-          | 02               - (?:0[1-9]|[12][0-9])
-        )
-        (?:
-            [Tt\x20] (?:[01][0-9]|2[0-3]) : [0-5][0-9]
-            (?: : (?:[0-5][0-9]|60) (?:[.,][0-9]+)? )?
-            (?: [Zz] | [+-] (?:[01][0-9]|2[0-3]) :? [0-5][0-9] )?
+            [Tt\x20] (?<time>[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?)
+            (?<offset>[Zz]|[+-][0-9]{2}:?[0-9]{2})?
         )?
         \b",
     )
-    .expect("ISO-style date pattern must compile")
+    .expect("ISO-style date candidate pattern must compile")
 });
 
 pub(super) fn phone_date_spans(text: &str) -> impl Iterator<Item = Match<'_>> {
-    PHONE_DATE_PATTERN.find_iter(text).filter(|span| {
-        let bytes = text.as_bytes();
-        let before = &bytes[..span.start()];
-        let after = &bytes[span.end()..];
-        // A leading plus or an attached numeric group can be part of a phone
-        // number. Keep those candidates eligible for phone matching.
-        !matches!(before, [.., b'+'] | [.., b'0'..=b'9', b'-'])
-            && !matches!(after, [b'-', b'0'..=b'9', ..])
-    })
+    PHONE_DATE_CANDIDATE
+        .captures_iter(text)
+        .filter_map(|candidate| {
+            let span = candidate.get(0)?;
+            let bytes = text.as_bytes();
+            let before = &bytes[..span.start()];
+            let after = &bytes[span.end()..];
+            // A leading plus or an attached numeric group can be part of a phone
+            // number. Keep those candidates eligible for phone matching.
+            if matches!(before, [.., b'+'] | [.., b'0'..=b'9', b'-'])
+                || matches!(after, [b'-', b'0'..=b'9', ..])
+            {
+                return None;
+            }
+
+            NaiveDate::parse_from_str(&candidate["date"], "%Y-%m-%d").ok()?;
+            if let Some(time) = candidate.name("time") {
+                let time = time.as_str();
+                // The candidate pattern already bounds the fraction to decimal digits.
+                let clock = time.split_once(['.', ',']).map_or(time, |(clock, _)| clock);
+                let format = if clock.len() == 5 {
+                    "%H:%M"
+                } else {
+                    "%H:%M:%S"
+                };
+                NaiveTime::parse_from_str(clock, format).ok()?;
+            }
+            if let Some(offset) = candidate.name("offset") {
+                let offset = offset.as_str();
+                if !offset.eq_ignore_ascii_case("Z") {
+                    offset.parse::<FixedOffset>().ok()?;
+                }
+            }
+
+            Some(span)
+        })
 }
 
 impl BuiltinDetector {
