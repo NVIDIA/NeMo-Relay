@@ -417,11 +417,11 @@ fn detectors_ignore_embedded_api_key_prefixes_and_redact_hex_aws_secrets() {
     )
     .unwrap();
     let api_key_result = api_key_backend.sanitize_json_preorder_dfs(serde_json::json!({
-        "value": "task-management risk-assessment network-topology sk-abcdef123456"
+        "value": "task-management risk-assessment network-topology sk-abcdef123456 key=nvapi-test_AB-42"
     }));
     assert_eq!(
         api_key_result["value"],
-        "task-management risk-assessment network-topology [REDACTED]"
+        "task-management risk-assessment network-topology [REDACTED] key=[REDACTED]"
     );
 
     let aws_backend = CompiledBuiltinBackend::new(
