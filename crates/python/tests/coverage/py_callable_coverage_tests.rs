@@ -1193,3 +1193,115 @@ class UnprintableError(Exception):
         }
     });
 }
+
+const PENDING_EXCEPTION_HELPERS: &str = r#"
+class Loop:
+    def __init__(self):
+        self.callbacks = []
+
+    def is_closed(self):
+        return False
+
+    def call_soon_threadsafe(self, callback, *, context=None):
+        self.callbacks.append(callback)
+
+class Awaitable:
+    closed = False
+
+    def close(self):
+        self.closed = True
+
+class Task:
+    _asyncio_future_blocking = False
+
+    def add_done_callback(self, callback):
+        self.done_callback = callback
+
+    def cancel(self):
+        return True
+
+def throw(error):
+    raise error
+
+def drop_while_raising(owners, error):
+    (owners.pop(), throw(error))
+
+def caught_while_dropping(owners, error):
+    try:
+        drop_while_raising(owners, error)
+    except BaseException as caught:
+        return caught
+"#;
+
+#[pyclass]
+struct HeldFuture {
+    _future: Mutex<PyValueFuture>,
+}
+
+fn assert_unscheduled_awaitable_drop_keeps(py: Python<'_>, error: PyErr) {
+    let module = load_module(py, PENDING_EXCEPTION_HELPERS);
+    let event_loop = module.getattr("Loop").unwrap().call0().unwrap();
+    let awaitable = module.getattr("Awaitable").unwrap().call0().unwrap();
+    let locals = TaskLocals::new(event_loop.clone());
+    let _scheduled = schedule_python_awaitable(py, awaitable.clone().unbind(), &locals).unwrap();
+
+    let caught = module
+        .getattr("caught_while_dropping")
+        .unwrap()
+        .call1((event_loop.getattr("callbacks").unwrap(), error.value(py)))
+        .unwrap();
+
+    assert!(awaitable.getattr("closed").unwrap().is_truthy().unwrap());
+    assert!(caught.is(error.value(py)));
+}
+
+#[test]
+fn unscheduled_awaitable_drop_keeps_pending_exception() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        assert_unscheduled_awaitable_drop_keeps(
+            py,
+            pyo3::exceptions::PyValueError::new_err("pending"),
+        );
+    });
+}
+
+#[test]
+fn unscheduled_awaitable_drop_keeps_pending_panic_exception() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        assert_unscheduled_awaitable_drop_keeps(
+            py,
+            pyo3::panic::PanicException::new_err("pending"),
+        );
+    });
+}
+
+#[test]
+fn scheduled_task_cancel_on_drop_keeps_pending_exception() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let module = load_module(py, PENDING_EXCEPTION_HELPERS);
+        let event_loop = module.getattr("Loop").unwrap().call0().unwrap();
+        let callbacks = event_loop.getattr("callbacks").unwrap();
+        let task = module.getattr("Task").unwrap().call0().unwrap();
+        let locals = TaskLocals::new(event_loop.clone());
+        let future = cancellable_future_with_locals(py, task.clone().unbind(), &locals).unwrap();
+        callbacks.call_method0("pop").unwrap().call0().unwrap();
+        let held = HeldFuture {
+            _future: Mutex::new(future),
+        };
+        let owners = PyList::new(py, [Py::new(py, held).unwrap()]).unwrap();
+        let error = pyo3::exceptions::PyValueError::new_err("pending");
+
+        let caught = module
+            .getattr("caught_while_dropping")
+            .unwrap()
+            .call1((owners, error.value(py)))
+            .unwrap();
+
+        let cancel = task.getattr("cancel").unwrap();
+        assert!(callbacks.get_item(0).unwrap().eq(cancel).unwrap());
+        assert!(caught.is(error.value(py)));
+    });
+}

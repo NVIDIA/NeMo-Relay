@@ -3,6 +3,7 @@
 
 #[cfg(unix)]
 use std::cell::Cell;
+use std::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 
@@ -248,6 +249,36 @@ impl Drop for Entry {
     }
 }
 
+struct PendingException<'py> {
+    parts: [*mut pyo3::ffi::PyObject; 3],
+    _py: PhantomData<Python<'py>>,
+}
+
+impl<'py> PendingException<'py> {
+    fn take(py: Python<'py>) -> Option<Self> {
+        PyErr::occurred(py).then(|| {
+            let mut parts = [std::ptr::null_mut(); 3];
+            let [kind, value, traceback] = &mut parts;
+            // SAFETY: The GIL is held while PyErr_Fetch transfers references into
+            // these slots and clears the error indicator.
+            unsafe { pyo3::ffi::PyErr_Fetch(kind, value, traceback) };
+            Self {
+                parts,
+                _py: PhantomData,
+            }
+        })
+    }
+}
+
+impl Drop for PendingException<'_> {
+    fn drop(&mut self) {
+        let [kind, value, traceback] = self.parts;
+        // SAFETY: The GIL is still held while PyErr_Restore takes back the
+        // references from take and replaces any error raised since.
+        unsafe { pyo3::ffi::PyErr_Restore(kind, value, traceback) };
+    }
+}
+
 pub(crate) fn try_attach<F, R>(f: F) -> Option<R>
 where
     F: for<'py> FnOnce(Python<'py>) -> R,
@@ -259,7 +290,10 @@ where
     } else {
         Some(Entry::admit()?)
     };
-    Some(Python::attach(f))
+    Some(Python::attach(|py| {
+        let _pending = PendingException::take(py);
+        f(py)
+    }))
 }
 
 pub(crate) fn attach<F, T, E>(f: F) -> Result<T, E>
