@@ -347,6 +347,78 @@ def bind_scope_and_translate(api_module, runtime, request):
 }
 
 #[test]
+fn adaptive_runtime_wait_for_idle_releases_interpreter_and_holds_sync_callers() {
+    let _python = crate::test_support::init_python_test();
+    let drain = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let config: AdaptiveConfig = serde_json::from_value(json!({
+        "version": 1,
+        "state": {
+            "backend": {
+                "kind": "in_memory",
+                "config": {}
+            }
+        },
+        "telemetry": {}
+    }))
+    .unwrap();
+    let runtime = drain.block_on(async {
+        let mut runtime = AdaptiveRuntime::new(config).await.unwrap();
+        runtime.register().await.unwrap();
+        runtime
+    });
+    let adaptive = Arc::new(PyAdaptiveRuntime {
+        inner: Arc::new(tokio::sync::Mutex::new(Some(
+            PyAdaptiveRuntimeState::Ready(runtime),
+        ))),
+        sync_calls: Mutex::new(()),
+    });
+
+    nemo_relay_runtime::api::scope::event(
+        nemo_relay_runtime::api::scope::EmitMarkEventParams::builder()
+            .name("adaptive-runtime-cov-pending")
+            .build(),
+    )
+    .unwrap();
+    nemo_relay_runtime::api::subscriber::flush_subscribers().unwrap();
+
+    let (waiting_tx, waiting_rx) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn({
+        let adaptive = adaptive.clone();
+        move || {
+            Python::attach(|py| {
+                waiting_tx.send(()).unwrap();
+                adaptive.wait_for_idle(py)
+            })
+        }
+    });
+    waiting_rx.recv().unwrap();
+
+    let (reporting_tx, reporting_rx) = std::sync::mpsc::channel();
+    let reporter = std::thread::spawn({
+        let adaptive = adaptive.clone();
+        move || {
+            Python::attach(|py| {
+                reporting_tx.send(()).unwrap();
+                adaptive.report(py).map(drop)
+            })
+        }
+    });
+    reporting_rx.recv().unwrap();
+    Python::attach(|_| ());
+    assert!(!waiter.is_finished());
+
+    drain
+        .block_on(drain.spawn_blocking(move || waiter.join()))
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    reporter.join().unwrap().unwrap();
+}
+
+#[test]
 fn adaptive_runtime_locking_and_helper_errors_are_covered() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
@@ -373,6 +445,7 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
                     report: report.clone(),
                 },
             ))),
+            sync_calls: std::sync::Mutex::new(()),
         };
 
         let guard = locked_runtime.inner.try_lock().unwrap();
@@ -393,9 +466,12 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
             }),
         )
         .unwrap();
-        assert_py_error_contains(locked_runtime.deregister(), "locked by an async operation");
         assert_py_error_contains(
-            locked_runtime.wait_for_idle(),
+            locked_runtime.deregister(py),
+            "locked by an async operation",
+        );
+        assert_py_error_contains(
+            locked_runtime.wait_for_idle(py),
             "locked by an async operation",
         );
         assert_py_error_contains(locked_runtime.report(py), "locked by an async operation");
@@ -406,7 +482,7 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
                 .build(),
         };
         assert_py_error_contains(
-            locked_runtime.bind_scope(&scope_handle),
+            locked_runtime.bind_scope(py, &scope_handle),
             "locked by an async operation",
         );
         assert_py_error_contains(
@@ -424,16 +500,20 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
 
         let empty_runtime = PyAdaptiveRuntime {
             inner: std::sync::Arc::new(tokio::sync::Mutex::new(None)),
+            sync_calls: std::sync::Mutex::new(()),
         };
-        assert_py_error_contains(empty_runtime.deregister(), "already shut down");
-        assert_py_error_contains(empty_runtime.wait_for_idle(), "already shut down");
+        assert_py_error_contains(empty_runtime.deregister(py), "already shut down");
+        assert_py_error_contains(empty_runtime.wait_for_idle(py), "already shut down");
         let scope_handle = crate::py_types::PyScopeHandle {
             inner: ScopeHandle::builder()
                 .name("adaptive-runtime-cov-empty")
                 .scope_type(CoreScopeType::Agent)
                 .build(),
         };
-        assert_py_error_contains(empty_runtime.bind_scope(&scope_handle), "already shut down");
+        assert_py_error_contains(
+            empty_runtime.bind_scope(py, &scope_handle),
+            "already shut down",
+        );
 
         fn assert_adaptive_config_and_telemetry_parsing(parsed_config: &AdaptiveConfig) {
             let valid_report =
@@ -691,6 +771,7 @@ async def shutdown_runtime(runtime):
                     report: AdaptiveRuntime::validate_config(&valid_config),
                 },
             ))),
+            sync_calls: std::sync::Mutex::new(()),
         };
         with_event_loop(py, |event_loop| {
             let err = event_loop

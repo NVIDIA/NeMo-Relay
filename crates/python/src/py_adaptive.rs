@@ -4,7 +4,7 @@
 //! Python-facing adaptive helpers and runtime wrappers that remain outside the
 //! generic plugin system.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, Utc};
 use nemo_relay_adaptive::acg::{
@@ -15,6 +15,7 @@ use nemo_relay_adaptive::{AdaptiveConfig, AdaptiveRuntime};
 use nemo_relay_types::codec::request::AnnotatedLlmRequest as AnnotatedLLMRequest;
 use nemo_relay_types::codec::response::Usage;
 use pyo3::prelude::*;
+use pyo3::sync::MutexExt;
 use uuid::Uuid;
 
 use crate::convert::{json_to_py, opt_py_to_json, py_to_json};
@@ -23,6 +24,7 @@ use crate::py_types::{PyAnnotatedLLMRequest, PyScopeHandle};
 #[pyclass(name = "AdaptiveRuntime")]
 pub struct PyAdaptiveRuntime {
     inner: Arc<tokio::sync::Mutex<Option<PyAdaptiveRuntimeState>>>,
+    sync_calls: Mutex<()>,
 }
 
 enum PyAdaptiveRuntimeState {
@@ -31,6 +33,14 @@ enum PyAdaptiveRuntimeState {
         report: nemo_relay_plugin_host::ConfigReport,
     },
     Ready(AdaptiveRuntime),
+}
+
+impl PyAdaptiveRuntime {
+    fn sync_turn(&self, py: Python<'_>) -> MutexGuard<'_, ()> {
+        self.sync_calls
+            .lock_py_attached(py)
+            .unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 #[pymethods]
@@ -46,6 +56,7 @@ impl PyAdaptiveRuntime {
             inner: Arc::new(tokio::sync::Mutex::new(Some(
                 PyAdaptiveRuntimeState::Pending { config, report },
             ))),
+            sync_calls: Mutex::new(()),
         })
     }
 
@@ -74,7 +85,8 @@ impl PyAdaptiveRuntime {
     }
 
     #[pyo3(signature = () -> "None", text_signature = "() -> None")]
-    fn deregister(&self) -> PyResult<()> {
+    fn deregister(&self, py: Python<'_>) -> PyResult<()> {
+        let _turn = self.sync_turn(py);
         let mut guard = self.inner.try_lock().map_err(|_| {
             pyo3::exceptions::PyRuntimeError::new_err(
                 "adaptive runtime is locked by an async operation; try again after await completes",
@@ -109,40 +121,46 @@ impl PyAdaptiveRuntime {
     }
 
     #[pyo3(signature = () -> "None", text_signature = "() -> None")]
-    fn wait_for_idle(&self) -> PyResult<()> {
+    fn wait_for_idle(&self, py: Python<'_>) -> PyResult<()> {
+        let _turn = self.sync_turn(py);
         let guard = self.inner.try_lock().map_err(|_| {
             pyo3::exceptions::PyRuntimeError::new_err(
                 "adaptive runtime is locked by an async operation; try again after await completes",
             )
         })?;
-        let state = guard.as_ref().ok_or_else(|| {
-            pyo3::exceptions::PyRuntimeError::new_err("adaptive runtime already shut down")
-        })?;
-        match state {
-            PyAdaptiveRuntimeState::Pending { .. } => Ok(()),
-            PyAdaptiveRuntimeState::Ready(runtime) => {
-                runtime.wait_for_idle();
-                Ok(())
+        py.detach(move || {
+            let state = guard.as_ref().ok_or_else(|| {
+                pyo3::exceptions::PyRuntimeError::new_err("adaptive runtime already shut down")
+            })?;
+            match state {
+                PyAdaptiveRuntimeState::Pending { .. } => Ok(()),
+                PyAdaptiveRuntimeState::Ready(runtime) => {
+                    runtime.wait_for_idle();
+                    Ok(())
+                }
             }
-        }
+        })
     }
 
     #[pyo3(signature = () -> "object", text_signature = "() -> object")]
     fn report(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        let guard = self.inner.try_lock().map_err(|_| {
-            pyo3::exceptions::PyRuntimeError::new_err(
-                "adaptive runtime is locked by an async operation; try again after await completes",
-            )
-        })?;
-        let state = guard.as_ref().ok_or_else(|| {
-            pyo3::exceptions::PyRuntimeError::new_err("adaptive runtime already shut down")
-        })?;
-        let report = match state {
-            PyAdaptiveRuntimeState::Pending { report, .. } => report,
-            PyAdaptiveRuntimeState::Ready(runtime) => runtime.report(),
+        let report = {
+            let _turn = self.sync_turn(py);
+            let guard = self.inner.try_lock().map_err(|_| {
+                pyo3::exceptions::PyRuntimeError::new_err(
+                    "adaptive runtime is locked by an async operation; try again after await completes",
+                )
+            })?;
+            let state = guard.as_ref().ok_or_else(|| {
+                pyo3::exceptions::PyRuntimeError::new_err("adaptive runtime already shut down")
+            })?;
+            let report = match state {
+                PyAdaptiveRuntimeState::Pending { report, .. } => report,
+                PyAdaptiveRuntimeState::Ready(runtime) => runtime.report(),
+            };
+            serde_json::to_value(report)
+                .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?
         };
-        let report = serde_json::to_value(report)
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
         json_to_py(py, &report)
     }
 
@@ -169,24 +187,28 @@ impl PyAdaptiveRuntime {
         let _request_id = parse_cache_telemetry_request_id(request_id)?;
         let _timestamp = parse_cache_telemetry_timestamp(timestamp)?;
         let annotated_request = parse_annotated_request(annotated_request)?;
-        let guard = self.inner.try_lock().map_err(|_| {
-            pyo3::exceptions::PyRuntimeError::new_err(
-                "adaptive runtime is locked by an async operation; try again after await completes",
-            )
-        })?;
-        let state = guard.as_ref().ok_or_else(|| {
-            pyo3::exceptions::PyRuntimeError::new_err("adaptive runtime already shut down")
-        })?;
-        let Some(facts) = (match state {
-            PyAdaptiveRuntimeState::Pending { .. } => {
-                return Err(pyo3::exceptions::PyRuntimeError::new_err(
-                    "adaptive runtime must be registered before building cache request facts",
-                ));
+        let facts = {
+            let _turn = self.sync_turn(py);
+            let guard = self.inner.try_lock().map_err(|_| {
+                pyo3::exceptions::PyRuntimeError::new_err(
+                    "adaptive runtime is locked by an async operation; try again after await completes",
+                )
+            })?;
+            let state = guard.as_ref().ok_or_else(|| {
+                pyo3::exceptions::PyRuntimeError::new_err("adaptive runtime already shut down")
+            })?;
+            match state {
+                PyAdaptiveRuntimeState::Pending { .. } => {
+                    return Err(pyo3::exceptions::PyRuntimeError::new_err(
+                        "adaptive runtime must be registered before building cache request facts",
+                    ));
+                }
+                PyAdaptiveRuntimeState::Ready(runtime) => {
+                    runtime.build_cache_request_facts(agent_id, provider, &annotated_request)
+                }
             }
-            PyAdaptiveRuntimeState::Ready(runtime) => {
-                runtime.build_cache_request_facts(agent_id, provider, &annotated_request)
-            }
-        }) else {
+        };
+        let Some(facts) = facts else {
             return Ok(py.None());
         };
 
@@ -196,7 +218,8 @@ impl PyAdaptiveRuntime {
     }
 
     #[pyo3(signature = (scope_handle), text_signature = "($self, scope_handle: ScopeHandle) -> None")]
-    fn bind_scope(&self, scope_handle: &PyScopeHandle) -> PyResult<()> {
+    fn bind_scope(&self, py: Python<'_>, scope_handle: &PyScopeHandle) -> PyResult<()> {
+        let _turn = self.sync_turn(py);
         let mut guard = self.inner.try_lock().map_err(|_| {
             pyo3::exceptions::PyRuntimeError::new_err(
                 "adaptive runtime is locked by an async operation; try again after await completes",
