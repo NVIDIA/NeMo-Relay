@@ -34,6 +34,7 @@ use super::component::{
     validate_metric_string_attribute_allowlist,
 };
 use super::detectors::BuiltinDetector;
+use super::publication_diagnostics::{Direction, Omission, PublicationDiagnostics};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
 #[derive(Clone)]
@@ -43,6 +44,7 @@ pub(super) struct CompiledBuiltinBackend {
     legacy_surface: Option<ProviderSurface>,
     trajectory: Option<TrajectorySanitizer>,
     match_diagnostics: Option<(ComponentRecorder, ExtensionHandle)>,
+    publication_diagnostics: PublicationDiagnostics,
 }
 
 /// Object removals delete a key; the same edit in an array preserves a null slot.
@@ -547,6 +549,7 @@ impl CompiledBuiltinBackend {
             legacy_surface: surface,
             trajectory,
             match_diagnostics: None,
+            publication_diagnostics: PublicationDiagnostics::default(),
         })
     }
 
@@ -556,6 +559,17 @@ impl CompiledBuiltinBackend {
         code: ExtensionHandle,
     ) -> Self {
         self.match_diagnostics = Some((recorder, code));
+        self
+    }
+
+    pub(super) fn with_publication_diagnostics(
+        mut self,
+        diagnostics: PublicationDiagnostics,
+    ) -> Self {
+        if let Some(trajectory) = &mut self.trajectory {
+            trajectory.publication_diagnostics = diagnostics.clone();
+        }
+        self.publication_diagnostics = diagnostics;
         self
     }
 
@@ -900,20 +914,22 @@ impl CompiledBuiltinBackend {
         codec: &dyn LlmCodec,
         mut request: LlmRequest,
         selection: RequestSelection<'_>,
-    ) -> Option<LlmRequest> {
-        let capability = codec.redaction()?;
+    ) -> Result<LlmRequest, Omission> {
+        let capability = codec.redaction().ok_or(Omission::MissingCapability)?;
         let targeted_document = |request: &LlmRequest| {
             normalized_request_document(codec, request, |key| self.selects_document_key(key))
         };
         let (baseline, sanitized, original, require_complete_output) = match selection {
             RequestSelection::Builtin => {
-                let annotation = codec.decode(&request).ok()?;
-                let baseline = serde_json::to_value(&annotation).ok()?;
+                let annotation = codec.decode(&request).map_err(Omission::decode)?;
+                let baseline =
+                    serde_json::to_value(&annotation).map_err(|_| Omission::Normalize)?;
                 let sanitized = if matches!(
                     codec.codec_identity(),
                     LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiChat)
                 ) {
-                    self.sanitize_chat_request(annotation)?
+                    self.sanitize_chat_request(annotation)
+                        .ok_or(Omission::Normalize)?
                 } else {
                     self.sanitize_wrapped_request(baseline.clone(), codec.codec_identity())
                 };
@@ -927,7 +943,7 @@ impl CompiledBuiltinBackend {
             }
             RequestSelection::Targeted { provider } => {
                 if !capability.covers_normalized_input(&request) {
-                    return None;
+                    return Err(Omission::Coverage);
                 }
                 let baseline = targeted_document(&request)?;
                 let edited = self.sanitize_json_preorder_dfs(baseline.clone());
@@ -935,7 +951,8 @@ impl CompiledBuiltinBackend {
                     let original = request.content.clone();
                     request.content = wire.sanitize_json_preorder_dfs(request.content);
                     let decoded = targeted_document(&request)?;
-                    let merged = merge_annotation_edits(&baseline, &edited, &decoded)?;
+                    let merged = merge_annotation_edits(&baseline, &edited, &decoded)
+                        .ok_or(Omission::Conflict)?;
                     (decoded, merged, Some(original), false)
                 } else {
                     (baseline, edited, None, false)
@@ -951,11 +968,13 @@ impl CompiledBuiltinBackend {
                     require_complete_output,
                 },
             )
-            .ok()??;
+            .map_err(|_| Omission::Edit)?
+            .ok_or(Omission::Coverage)?;
         if let Some(before) = original {
-            verify_provider_edits(&before, &request.content, &projected.content)?;
+            verify_provider_edits(&before, &request.content, &projected.content)
+                .ok_or(Omission::Conflict)?;
         }
-        Some(projected)
+        Ok(projected)
     }
 
     fn sanitize_wrapped_request(&self, annotated: Json, identity: LlmCodecIdentity) -> Json {
@@ -1126,16 +1145,17 @@ impl CompiledBuiltinBackend {
         payload: Json,
         provider: Option<&Self>,
         explicit: bool,
-    ) -> Option<Json> {
-        let capability = codec.redaction()?;
+    ) -> Result<Json, Omission> {
+        let capability = codec.redaction().ok_or(Omission::MissingCapability)?;
         if explicit && !capability.covers_normalized_output(&payload) {
-            return None;
+            return Err(Omission::Coverage);
         }
         let decode = |payload: &Json| {
             if explicit {
                 normalized_response_document(codec, payload, |key| self.selects_document_key(key))
             } else {
-                serde_json::to_value(codec.decode_response(payload).ok()?).ok()
+                serde_json::to_value(codec.decode_response(payload).map_err(Omission::decode)?)
+                    .map_err(|_| Omission::Normalize)
             }
         };
         let baseline = decode(&payload)?;
@@ -1145,9 +1165,13 @@ impl CompiledBuiltinBackend {
             // Legacy selectors predate the derived field. Regenerate it after
             // editing the original documents, including their provider aliases.
             let mut document = baseline.clone();
-            let derived = document.as_object_mut()?.remove("reasoning_parts");
-            let mut sanitized =
-                self.sanitize_response_annotation(codec.codec_identity(), document)?;
+            let derived = document
+                .as_object_mut()
+                .ok_or(Omission::Normalize)?
+                .remove("reasoning_parts");
+            let mut sanitized = self
+                .sanitize_response_annotation(codec.codec_identity(), document)
+                .ok_or(Omission::Normalize)?;
             if let (Some(value), Some(object)) = (derived, sanitized.as_object_mut()) {
                 object.insert("reasoning_parts".into(), value);
             }
@@ -1164,7 +1188,8 @@ impl CompiledBuiltinBackend {
             (baseline, sanitized)
         } else {
             let decoded = decode(&wire)?;
-            let merged = merge_annotation_edits(&baseline, &sanitized, &decoded)?;
+            let merged = merge_annotation_edits(&baseline, &sanitized, &decoded)
+                .ok_or(Omission::Conflict)?;
             (decoded, merged)
         };
         let projected = capability
@@ -1178,11 +1203,12 @@ impl CompiledBuiltinBackend {
                         .may_select_single_projected_response(),
                 },
             )
-            .ok()??;
+            .map_err(|_| Omission::Edit)?
+            .ok_or(Omission::Coverage)?;
         if let Some(before) = original.filter(|_| changed) {
-            verify_provider_edits(&before, &wire, &projected)?;
+            verify_provider_edits(&before, &wire, &projected).ok_or(Omission::Conflict)?;
         }
-        Some(projected)
+        Ok(projected)
     }
 }
 
@@ -1190,8 +1216,8 @@ pub(super) fn normalized_request_document(
     codec: &dyn LlmCodec,
     request: &LlmRequest,
     selected: impl Fn(&String) -> bool,
-) -> Option<Json> {
-    let mut annotation = codec.decode(request).ok()?;
+) -> Result<Json, Omission> {
+    let mut annotation = codec.decode(request).map_err(Omission::decode)?;
     let extras = std::mem::take(&mut annotation.extra);
     normalized_document(annotation, extras, selected)
 }
@@ -1200,8 +1226,8 @@ pub(super) fn normalized_response_document(
     codec: &dyn LlmResponseCodec,
     payload: &Json,
     selected: impl Fn(&String) -> bool,
-) -> Option<Json> {
-    let mut annotation = codec.decode_response(payload).ok()?;
+) -> Result<Json, Omission> {
+    let mut annotation = codec.decode_response(payload).map_err(Omission::decode)?;
     let extras = std::mem::take(&mut annotation.extra);
     normalized_document(annotation, extras, selected)
 }
@@ -1210,16 +1236,16 @@ fn normalized_document(
     annotation: impl Serialize,
     extras: Map<String, Json>,
     selected: impl Fn(&String) -> bool,
-) -> Option<Json> {
-    let mut document = serde_json::to_value(annotation).ok()?;
-    let object = document.as_object_mut()?;
+) -> Result<Json, Omission> {
+    let mut document = serde_json::to_value(annotation).map_err(|_| Omission::Normalize)?;
+    let object = document.as_object_mut().ok_or(Omission::Normalize)?;
     for (key, value) in extras {
         if object.contains_key(&key) && selected(&key) {
-            return None;
+            return Err(Omission::Conflict);
         }
         object.insert(key, value);
     }
-    Some(document)
+    Ok(document)
 }
 
 /// Validate keys before `Json` deserialization can overwrite duplicate members.
@@ -1486,19 +1512,25 @@ pub(super) fn llm_sanitize_request_callback(
                 None
             };
             let Some(codec) = resolved.as_deref().or(fallback.as_deref()) else {
+                backend
+                    .publication_diagnostics
+                    .record(Direction::Request, Omission::MissingCodec);
                 log_llm_payload_omitted("request", context.codec(), "no usable request codec");
                 return Ok(None);
             };
             let sanitized =
                 backend.sanitize_request_with_codec(codec, request, RequestSelection::Builtin);
-            if sanitized.is_none() {
+            if let Err(reason) = sanitized {
+                backend
+                    .publication_diagnostics
+                    .record(Direction::Request, reason);
                 log_llm_payload_omitted(
                     "request",
                     context.codec(),
                     "codec decode, sanitize, or encode failure",
                 );
             }
-            Ok(sanitized)
+            Ok(sanitized.ok())
         }
     })
 }
@@ -1522,18 +1554,38 @@ pub(super) fn trajectory_llm_request_projection_callback(
                 } else {
                     None
                 };
-                let codec = resolved.as_deref().or(fallback.as_deref())?;
-                let annotated = codec.decode(&request).ok()?;
-                let policy = backend.trajectory.as_ref()?;
-                let sanitized = policy.sanitize_annotated_request(annotated)?;
-                let mut projected = codec.redaction()?.project_request(&sanitized).ok()??;
+                let Some(codec) = resolved.as_deref().or(fallback.as_deref()) else {
+                    return Ok(None);
+                };
+                let annotated = codec.decode(&request).map_err(Omission::decode)?;
+                let Some(policy) = backend.trajectory.as_ref() else {
+                    return Ok(None);
+                };
+                let sanitized = policy
+                    .sanitize_annotated_request(annotated)
+                    .ok_or(Omission::Normalize)?;
+                let Some(redaction) = codec.redaction() else {
+                    return Ok(None);
+                };
+                let Some(mut projected) = redaction
+                    .project_request(&sanitized)
+                    .map_err(|_| Omission::TrajectoryProjection)?
+                else {
+                    return Ok(None);
+                };
                 projected.headers.clear();
                 policy.approval.record(
                     || serde_json::json!({"headers":projected.headers,"content":projected.content}),
                 );
-                Some(projected)
+                Ok(Some(projected))
             })();
-            Ok(projected)
+            Ok(projected
+                .inspect_err(|reason| {
+                    backend
+                        .publication_diagnostics
+                        .record(Direction::Request, *reason);
+                })
+                .unwrap_or(None))
         })
     })
 }
@@ -1543,8 +1595,8 @@ pub(super) fn trajectory_llm_request_projection_callback(
 // when a custom codec edits Chat-shaped choices under its own identity.
 fn sanitize_response_logprobs(
     payload: Json,
-    sanitize: impl FnOnce(Json) -> Option<Json>,
-) -> Option<Json> {
+    sanitize: impl FnOnce(Json) -> Result<Json, Omission>,
+) -> Result<Json, Omission> {
     fn message_fields(choice: &Json) -> [Option<&Json>; 2] {
         ["content", "refusal"]
             .map(|field| choice.get("message")?.get(field).filter(|v| !v.is_null()))
@@ -1570,7 +1622,7 @@ fn sanitize_response_logprobs(
             choice.remove("logprobs");
         }
     }
-    Some(sanitized)
+    Ok(sanitized)
 }
 
 pub(super) fn llm_sanitize_response_callback(
@@ -1582,12 +1634,16 @@ pub(super) fn llm_sanitize_response_callback(
         async move {
             if backend.target_path_matcher.is_empty() {
                 return Ok(sanitize_response_logprobs(payload, |p| {
-                    Some(backend.sanitize_json_preorder_dfs(p))
-                }));
+                    Ok(backend.sanitize_json_preorder_dfs(p))
+                })
+                .ok());
             }
             if matches!(context.codec(), LlmCodecIdentity::None)
                 && !backend.uses_compatible_legacy_response_codec(&payload)
             {
+                backend
+                    .publication_diagnostics
+                    .record(Direction::Response, Omission::MissingCodec);
                 log_llm_payload_omitted(
                     "response",
                     context.codec(),
@@ -1604,20 +1660,26 @@ pub(super) fn llm_sanitize_response_callback(
                 None
             };
             let Some(codec) = resolved.as_deref().or(fallback.as_deref()) else {
+                backend
+                    .publication_diagnostics
+                    .record(Direction::Response, Omission::MissingCodec);
                 log_llm_payload_omitted("response", context.codec(), "no usable response codec");
                 return Ok(None);
             };
             let sanitized = sanitize_response_logprobs(payload, |p| {
                 backend.sanitize_response_with_codec(codec, p, Some(&backend), false)
             });
-            if sanitized.is_none() {
+            if let Err(reason) = sanitized {
+                backend
+                    .publication_diagnostics
+                    .record(Direction::Response, reason);
                 log_llm_payload_omitted(
                     "response",
                     context.codec(),
                     "codec decode, sanitize, or encode failure",
                 );
             }
-            Ok(sanitized)
+            Ok(sanitized.ok())
         }
     })
 }
@@ -1710,28 +1772,38 @@ pub(super) fn targeted_response(
         let original_tokens = token_evidence(&payload);
         let result = (|| {
             let Some(rule) = &normalized else {
-                return Some(provider.as_ref()?.sanitize_json_preorder_dfs(payload));
+                return Ok(provider
+                    .as_ref()
+                    .ok_or(Omission::Normalize)?
+                    .sanitize_json_preorder_dfs(payload));
             };
-            let codec = context.resolve_codec().or_else(|| {
-                if matches!(context.codec(), LlmCodecIdentity::None)
-                    && !rule.uses_compatible_legacy_response_codec(&payload)
-                {
-                    return None;
-                }
-                rule.selected_surface(context.codec())
-                    .map(build_response_codec)
-            })?;
+            let codec = context
+                .resolve_codec()
+                .or_else(|| {
+                    if matches!(context.codec(), LlmCodecIdentity::None)
+                        && !rule.uses_compatible_legacy_response_codec(&payload)
+                    {
+                        return None;
+                    }
+                    rule.selected_surface(context.codec())
+                        .map(build_response_codec)
+                })
+                .ok_or(Omission::MissingCodec)?;
             rule.sanitize_response_with_codec(codec.as_ref(), payload, provider.as_ref(), true)
         })()
         .map(|edited| remove_stale_tokens(edited, &original_tokens));
-        if result.is_none() {
+        if let Err(reason) = result {
+            if let Some(rule) = &normalized {
+                rule.publication_diagnostics
+                    .record(Direction::Response, reason);
+            }
             log_llm_payload_omitted(
                 "response",
                 context.codec(),
                 "cannot establish document target coverage",
             );
         }
-        async move { Ok(result) }
+        async move { Ok(result.ok()) }
     }))
 }
 
@@ -1746,19 +1818,23 @@ pub(super) fn targeted_request(
         let result = (|| {
             let Some(rule) = &normalized else {
                 request.content = provider
-                    .as_ref()?
+                    .as_ref()
+                    .ok_or(Omission::Normalize)?
                     .sanitize_json_preorder_dfs(request.content);
-                return Some(request);
+                return Ok(request);
             };
-            let codec = context.resolve_codec().or_else(|| {
-                let surface = rule.selected_surface(context.codec())?;
-                if matches!(context.codec(), LlmCodecIdentity::None)
-                    && !surface.matches_detected_request(&request.content)
-                {
-                    return None;
-                }
-                Some(build_request_codec(surface))
-            })?;
+            let codec = context
+                .resolve_codec()
+                .or_else(|| {
+                    let surface = rule.selected_surface(context.codec())?;
+                    if matches!(context.codec(), LlmCodecIdentity::None)
+                        && !surface.matches_detected_request(&request.content)
+                    {
+                        return None;
+                    }
+                    Some(build_request_codec(surface))
+                })
+                .ok_or(Omission::MissingCodec)?;
             rule.sanitize_request_with_codec(
                 codec.as_ref(),
                 request,
@@ -1767,14 +1843,18 @@ pub(super) fn targeted_request(
                 },
             )
         })();
-        if result.is_none() {
+        if let Err(reason) = result {
+            if let Some(rule) = &normalized {
+                rule.publication_diagnostics
+                    .record(Direction::Request, reason);
+            }
             log_llm_payload_omitted(
                 "request",
                 context.codec(),
                 "cannot establish document target coverage",
             );
         }
-        async move { Ok(result) }
+        async move { Ok(result.ok()) }
     }))
 }
 
@@ -1797,15 +1877,35 @@ pub(super) fn trajectory_llm_response_projection_callback(
                 } else {
                     None
                 };
-                let codec = resolved.as_deref().or(fallback.as_deref())?;
-                let annotated = codec.decode_response(&payload).ok()?;
-                let policy = backend.trajectory.as_ref()?;
-                let sanitized = policy.sanitize_annotated_response(annotated)?;
-                let projected = codec.redaction()?.project_response(&sanitized).ok()??;
+                let Some(codec) = resolved.as_deref().or(fallback.as_deref()) else {
+                    return Ok(None);
+                };
+                let annotated = codec.decode_response(&payload).map_err(Omission::decode)?;
+                let Some(policy) = backend.trajectory.as_ref() else {
+                    return Ok(None);
+                };
+                let sanitized = policy
+                    .sanitize_annotated_response(annotated)
+                    .ok_or(Omission::Normalize)?;
+                let Some(redaction) = codec.redaction() else {
+                    return Ok(None);
+                };
+                let Some(projected) = redaction
+                    .project_response(&sanitized)
+                    .map_err(|_| Omission::TrajectoryProjection)?
+                else {
+                    return Ok(None);
+                };
                 policy.approval.record(|| projected.clone());
-                Some(projected)
+                Ok(Some(projected))
             })();
-            Ok(projected)
+            Ok(projected
+                .inspect_err(|reason| {
+                    backend
+                        .publication_diagnostics
+                        .record(Direction::Response, *reason);
+                })
+                .unwrap_or(None))
         })
     })
 }

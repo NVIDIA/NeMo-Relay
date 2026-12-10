@@ -60,6 +60,7 @@ fn oci_enveloped_requests_render_from_sanitized_annotations() {
         let sanitized = sanitizer.sanitize_annotated_request(annotated).unwrap();
 
         let rendered = render_request(ProviderSurface::OCIGenAI, &sanitized)
+            .unwrap()
             .unwrap_or_else(|| panic!("{api_format} enveloped request projection failed"));
         let serialized = serde_json::to_string(&rendered).unwrap();
         assert!(!serialized.contains("SECRET"), "{api_format}: {serialized}");
@@ -98,7 +99,9 @@ fn dedicated_oci_projection_keeps_only_endpoint_routing_fields() {
         BTreeMap::new(),
     );
     let sanitized = sanitizer.sanitize_annotated_request(annotated).unwrap();
-    let rendered = render_request(ProviderSurface::OCIGenAI, &sanitized).unwrap();
+    let rendered = render_request(ProviderSurface::OCIGenAI, &sanitized)
+        .unwrap()
+        .unwrap();
     assert_eq!(
         rendered.content["servingMode"],
         json!({

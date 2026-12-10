@@ -183,6 +183,29 @@ both LLM end and turn end wherever the projection includes it. The thinking
 text can still appear in those exports. Add `/**/thinking` to this policy to
 cover that provider field.
 
+## Inspect Publication Omissions
+
+Enable [Relay diagnostics](/operate-and-troubleshoot/diagnostics) at startup to
+inspect built-in LLM redaction failures under `pii_redaction.publication`. The
+diagnostics reader reports `pii_redaction.llm_request_omitted` or
+`pii_redaction.llm_response_omitted` when the redaction policy cannot safely
+publish the recording copy. For example, a configured normalized selector can
+omit a response when the codec cannot cover every relevant output. The event
+reports the failed stage and a class such as `unsupported`, `invalid_input`,
+or `execution_failed`. The application still receives its original result.
+
+The existing `pii_redaction.selector_evaluated` diagnostic counts a selector's
+evaluation. Several selectors may run before a later codec edit fails, so the
+evaluation and omission events can both appear for the same operation.
+
+Expected redaction decisions, such as removing a selected field or omitting a
+trajectory body when a codec offers no optional clean projection, produce no
+operational failure. Actual decode and projection errors carry fixed diagnostic
+descriptions without payloads or raw codec error text. A capacity rejection can
+delay admission until a later omission. The recorder retries at most once per
+second, and the core reader reports admission loss. Missed observations do not
+replay.
+
 ## Action Semantics
 
 ### How each action changes a selected value
