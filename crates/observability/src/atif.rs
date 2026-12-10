@@ -1872,18 +1872,7 @@ impl EventLookupMaps {
         llm_dedupe_events: &[&EventView<'_>],
         tool_correlation_events: &[&EventView<'_>],
     ) -> Self {
-        let metrics_scopes = hermes_metrics_scope_uuids(tool_correlation_events);
-        let filtered_llm_dedupe_events = llm_dedupe_events
-            .iter()
-            .copied()
-            .filter(|event| !metrics_scopes.contains(&event.uuid()))
-            .collect::<Vec<_>>();
-        let llm_dedupe = build_llm_dedupe(&filtered_llm_dedupe_events);
-        let bookkeeping_scope_uuids = bookkeeping_scope_uuids(
-            events,
-            tool_correlation_events,
-            &llm_dedupe.suppressed_events,
-        );
+        let bookkeeping_scope_uuids = bookkeeping_scope_uuids(events, tool_correlation_events);
         let mut name_map = std::collections::HashMap::new();
         let mut start_ts_map = std::collections::HashMap::new();
         let mut llm_end_uuids = HashSet::new();
@@ -1912,6 +1901,14 @@ impl EventLookupMaps {
             .copied()
             .filter(|event| !bookkeeping_scope_uuids.contains(&event.uuid()))
             .collect::<Vec<_>>();
+        // Classified scopes never reach dedupe, so a bookkeeping wrapper cannot win against
+        // the real span it encloses.
+        let filtered_llm_dedupe_events = llm_dedupe_events
+            .iter()
+            .copied()
+            .filter(|event| !bookkeeping_scope_uuids.contains(&event.uuid()))
+            .collect::<Vec<_>>();
+        let llm_dedupe = build_llm_dedupe(&filtered_llm_dedupe_events);
         Self {
             name_map,
             start_ts_map,
@@ -1973,21 +1970,14 @@ pub(crate) fn is_hermes_metrics_bookkeeping_event(event: &EventView<'_>) -> bool
 struct LlmScopeFacts<'a> {
     uuids: HashSet<Uuid>,
     starts: Vec<&'a EventView<'a>>,
-    with_end: HashSet<Uuid>,
     with_real_end: HashSet<Uuid>,
     with_request: HashSet<Uuid>,
-    with_projected_user_turn: HashSet<Uuid>,
 }
 
 /// Collect what each `llm` scope in the projection says about its request and response.
-///
-/// `suppressed` holds the LLM spans the dedupe pass drops. A span that never reaches the
-/// projection cannot carry the user turn that replaces an outer prompt, so it is excluded
-/// from the replacement evidence.
 fn collect_llm_scope_facts<'a>(
     scoped_events: &[&'a EventView<'a>],
     bookkeeping: &HashSet<Uuid>,
-    suppressed: &HashSet<Uuid>,
 ) -> LlmScopeFacts<'a> {
     let mut facts = LlmScopeFacts::default();
     for event in scoped_events {
@@ -2000,7 +1990,6 @@ fn collect_llm_scope_facts<'a>(
         match event.scope_category() {
             Some(nemo_relay_types::api::event::ScopeCategory::Start) => facts.starts.push(event),
             Some(nemo_relay_types::api::event::ScopeCategory::End) => {
-                facts.with_end.insert(event.uuid());
                 let real_end = event_tool_calls(event).is_some()
                     || event
                         .data()
@@ -2015,15 +2004,8 @@ fn collect_llm_scope_facts<'a>(
 
     for idx in 0..facts.starts.len() {
         let start = facts.starts[idx];
-        if !llm_request_carries_turn(start) {
-            continue;
-        }
-        facts.with_request.insert(start.uuid());
-        if suppressed.contains(&start.uuid()) {
-            continue;
-        }
-        if llm_start_emits_user_turn(start, facts.with_end.contains(&start.uuid())) {
-            facts.with_projected_user_turn.insert(start.uuid());
+        if llm_request_carries_turn(start) {
+            facts.with_request.insert(start.uuid());
         }
     }
     facts
@@ -2033,9 +2015,8 @@ fn collect_llm_scope_facts<'a>(
 fn llm_container_scopes(
     facts: &LlmScopeFacts<'_>,
     parents: &HashMap<Uuid, Option<Uuid>>,
-) -> (HashSet<Uuid>, HashSet<Uuid>) {
+) -> HashSet<Uuid> {
     let mut containers: HashSet<Uuid> = HashSet::new();
-    let mut with_inner_request: HashSet<Uuid> = HashSet::new();
     for uuid in &facts.uuids {
         let mut cursor = parents.get(uuid).copied().flatten();
         for _ in 0..MAX_SCOPE_ANCESTRY_DEPTH {
@@ -2044,14 +2025,11 @@ fn llm_container_scopes(
             };
             if facts.uuids.contains(&parent) {
                 containers.insert(parent);
-                if facts.with_projected_user_turn.contains(uuid) {
-                    with_inner_request.insert(parent);
-                }
             }
             cursor = parents.get(&parent).copied().flatten();
         }
     }
-    (containers, with_inner_request)
+    containers
 }
 
 /// Scope UUIDs of the Hermes shared-metrics bookkeeping scopes in `events`.
@@ -2069,17 +2047,16 @@ pub(crate) fn hermes_metrics_scope_uuids(events: &[&EventView<'_>]) -> HashSet<U
 /// 1. Explicit Hermes shared-metrics scopes (`hermes.model_call` / `hermes.tool_call` carrying
 ///    `hermes.metrics.schema_version` metadata), whether nested or sibling to the real spans.
 /// 2. Generic wrapping `llm` container scopes owned by the same agent that enclose another
-///    `llm` scope, carry no tool calls and no recognized model response at end, and do not
-///    hold the only user request.
+///    `llm` scope, carry no tool calls and no recognized model response at end, and carry no
+///    user request of their own.
 ///
 /// Using the same set for both start and end guarantees that a real outer `llm` scope with
-/// its own prompt and response keeps both its request and response. `suppressed` is the
-/// dedupe result, so a span that never reaches the projection is not counted as the turn
-/// that replaces an outer prompt.
+/// its own prompt and response keeps both its request and response. The rule never consults
+/// the dedupe result, and dedupe runs on the events left after this classification, so a
+/// classified scope can neither lose the only user turn nor suppress a real span.
 pub(crate) fn bookkeeping_scope_uuids(
     all_events: &[&EventView<'_>],
     scoped_events: &[&EventView<'_>],
-    suppressed: &HashSet<Uuid>,
 ) -> HashSet<Uuid> {
     let mut parents: HashMap<Uuid, Option<Uuid>> = HashMap::new();
     for event in all_events {
@@ -2089,16 +2066,12 @@ pub(crate) fn bookkeeping_scope_uuids(
     }
 
     let mut bookkeeping = hermes_metrics_scope_uuids(scoped_events);
-    let facts = collect_llm_scope_facts(scoped_events, &bookkeeping, suppressed);
-    let (containers, with_inner_request) = llm_container_scopes(&facts, &parents);
-    for container_uuid in containers {
+    let facts = collect_llm_scope_facts(scoped_events, &bookkeeping);
+    for container_uuid in llm_container_scopes(&facts, &parents) {
         if facts.with_real_end.contains(&container_uuid) {
             continue;
         }
-        let holds_only_request = !facts.with_request.contains(&container_uuid);
-        let deduped_by_inner = facts.with_end.contains(&container_uuid)
-            && with_inner_request.contains(&container_uuid);
-        if holds_only_request || deduped_by_inner {
+        if !facts.with_request.contains(&container_uuid) {
             bookkeeping.insert(container_uuid);
         }
     }
@@ -2126,16 +2099,6 @@ pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
     ["messages", "input", "contents", "chatRequest", "prompt"]
         .iter()
         .any(|field| content.get(*field).is_some())
-}
-
-/// Whether an `llm` start will actually project a user step (rather than being skipped as a
-/// paired tool-result continuation).
-pub(crate) fn llm_start_emits_user_turn(event: &EventView<'_>, has_paired_end: bool) -> bool {
-    let Some(input) = event.data() else {
-        return false;
-    };
-    let content = unwrap_llm_request(input);
-    llm_start_user_step_message(event, &content, has_paired_end).is_some()
 }
 
 /// Whether the end payload carries a response the ATIF message projection recognises.
