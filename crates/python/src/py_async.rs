@@ -21,52 +21,11 @@ use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 
 type PythonFuture = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>;
 
-/// Query stack bounds once per OS thread, including Linux's pthread attribute
-/// lookup, rather than paying for that lookup on every consumer chunk.
-fn caller_stack_base() -> Option<usize> {
-    #[cfg(target_os = "macos")]
-    {
-        // SAFETY: pthread_self identifies the current live thread, and these
-        // functions return its stack's upper address and allocation size.
-        unsafe {
-            let thread = libc::pthread_self();
-            let top = libc::pthread_get_stackaddr_np(thread) as usize;
-            let size = libc::pthread_get_stacksize_np(thread);
-            Some(top.saturating_sub(size))
-        }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        // SAFETY: the attribute storage is initialized by pthread_getattr_np
-        // before it is read, and destroyed after querying the current stack.
-        unsafe {
-            let mut attr = std::mem::MaybeUninit::<libc::pthread_attr_t>::uninit();
-            if libc::pthread_getattr_np(libc::pthread_self(), attr.as_mut_ptr()) != 0 {
-                return None;
-            }
-            let mut attr = attr.assume_init();
-            let mut base = std::ptr::null_mut();
-            let mut size = 0;
-            let result = libc::pthread_attr_getstack(&attr, &mut base, &mut size);
-            libc::pthread_attr_destroy(&mut attr);
-            (result == 0).then_some(base as usize)
-        }
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        // Keep the established Tokio path where native stack bounds are unknown.
-        None
-    }
-}
+const REQUIRED_HEADROOM: usize = 512 * 1024;
 
 /// Small Python-created thread stacks cannot safely poll the native pipeline.
 fn caller_has_stack_headroom() -> bool {
-    thread_local! {
-        static STACK_BASE: std::cell::OnceCell<Option<usize>> = const { std::cell::OnceCell::new() };
-    }
-    let base = STACK_BASE.with(|base| *base.get_or_init(caller_stack_base));
-    let marker = 0_u8;
-    base.is_some_and(|base| (&marker as *const u8 as usize).saturating_sub(base) >= 512 * 1024)
+    stacker::remaining_stack().is_some_and(|remaining| remaining >= REQUIRED_HEADROOM)
 }
 
 pub(crate) fn on_event_loop(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> bool {

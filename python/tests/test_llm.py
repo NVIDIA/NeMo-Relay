@@ -1800,7 +1800,6 @@ class TestLLMStreaming:
         assert end.data == {"chunks": chunks}
         assert end.metadata["otel.status_code"] == ("ERROR" if close_early else "OK")
 
-    @pytest.mark.skipif(sys.platform not in {"darwin", "linux"}, reason="local polling requires native stack bounds")
     @pytest.mark.parametrize("layers", [0, 2])
     async def test_stream_chunks_stay_on_event_loop_and_isolate_collector_mutations(self, layers: int) -> None:
         loop = asyncio.get_running_loop()

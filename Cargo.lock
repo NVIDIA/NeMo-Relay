@@ -2464,6 +2464,7 @@ dependencies = [
  "pythonize",
  "serde",
  "serde_json",
+ "stacker",
  "tempfile",
  "tokio",
  "tokio-stream",

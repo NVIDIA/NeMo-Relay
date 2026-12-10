@@ -25,6 +25,21 @@ impl WakeBurst {
     }
 }
 
+fn stack_headroom_on_thread(stack_size: usize) -> bool {
+    std::thread::Builder::new()
+        .stack_size(stack_size)
+        .spawn(caller_has_stack_headroom)
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
+#[test]
+fn stack_headroom_follows_thread_stack_size() {
+    assert!(stack_headroom_on_thread(4 * REQUIRED_HEADROOM));
+    assert!(!stack_headroom_on_thread(REQUIRED_HEADROOM / 2));
+}
+
 #[test]
 fn stream_driver_coalesces_wake_bursts_without_losing_later_wakes() {
     let _python = crate::test_support::init_python_test();
