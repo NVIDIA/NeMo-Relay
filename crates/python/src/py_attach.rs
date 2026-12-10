@@ -4,6 +4,8 @@
 #[cfg(unix)]
 use std::cell::Cell;
 use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
+use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 
@@ -302,6 +304,30 @@ where
     E: From<InterpreterShutdown>,
 {
     try_attach(f).unwrap_or_else(|| Err(InterpreterShutdown.into()))
+}
+
+pub(crate) struct DetachedDrop<T: Send>(ManuallyDrop<T>);
+
+impl<T: Send> DetachedDrop<T> {
+    pub(crate) fn new(value: T) -> Self {
+        Self(ManuallyDrop::new(value))
+    }
+}
+
+impl<T: Send> Deref for DetachedDrop<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Send> Drop for DetachedDrop<T> {
+    fn drop(&mut self) {
+        // SAFETY: `drop` runs at most once and does not use `self.0` after taking the value.
+        let value = unsafe { ManuallyDrop::take(&mut self.0) };
+        try_attach(|py| py.detach(|| drop(value)));
+    }
 }
 
 pub(crate) fn ensure_native_delivery() -> Result<(), InterpreterShutdown> {

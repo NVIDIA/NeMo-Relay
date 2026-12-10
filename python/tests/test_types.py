@@ -6,7 +6,9 @@
 import gc
 import http.server
 import json
+import subprocess
 import sys
+import textwrap
 import threading
 import weakref
 from collections.abc import Callable, Generator
@@ -827,6 +829,47 @@ class TestOpenTelemetryTypes:
         finally:
             subscriber.deregister(subscriber_name)
             subscriber.shutdown()
+
+    @pytest.mark.parametrize("signal", ["traces", "logs", "metrics"])
+    def test_signal_subscriber_release_delivers_queued_event(self, signal: str) -> None:
+        script = textwrap.dedent(
+            """
+            import sys
+
+            from nemo_relay import (
+                OpenTelemetryConfig,
+                OpenTelemetryLogConfig,
+                OpenTelemetryLogSubscriber,
+                OpenTelemetryMetricConfig,
+                OpenTelemetryMetricSubscriber,
+                OpenTelemetrySubscriber,
+                scope,
+                subscribers,
+            )
+
+            delivered = []
+            subscribers.register("release-sink", lambda event: delivered.append(event.name))
+            signal = sys.argv[1]
+            if signal == "traces":
+                subscriber = OpenTelemetrySubscriber(OpenTelemetryConfig("full", "http://127.0.0.1:4318"))
+            elif signal == "logs":
+                subscriber = OpenTelemetryLogSubscriber(OpenTelemetryLogConfig("http://127.0.0.1:4318"))
+            else:
+                subscriber = OpenTelemetryMetricSubscriber(OpenTelemetryMetricConfig("http://127.0.0.1:4318"))
+            scope.event("queued")
+            del subscriber
+            subscribers.flush()
+            assert delivered == ["queued"], delivered
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script, signal],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
 
     def test_signal_config_defaults_and_lifecycle(self, monkeypatch: pytest.MonkeyPatch) -> None:
         variable = f"NEMO_RELAY_PY_SIGNAL_HEADER_{uuid4().hex}"

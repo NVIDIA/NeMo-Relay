@@ -16,6 +16,7 @@ use super::{
     FORCE_ATIF_EXPORT_JSON_SERIALIZATION_ERROR, FORCE_ATIF_EXPORT_VALUE_SERIALIZATION_ERROR,
 };
 use crate::convert::depythonize;
+use crate::py_attach::DetachedDrop;
 
 fn string_dict(value: &Bound<'_, PyAny>, field_name: &str) -> PyResult<Py<PyDict>> {
     let dict = PyDict::new(value.py());
@@ -1050,7 +1051,7 @@ impl PyOpenTelemetryConfig {
 /// name, then call ``force_flush()`` or ``shutdown()`` when appropriate.
 #[pyclass(name = "OpenTelemetrySubscriber", module = "nemo_relay._native")]
 pub struct PyOpenTelemetrySubscriber {
-    inner: nemo_relay_observability::otel::OpenTelemetrySubscriber,
+    inner: DetachedDrop<nemo_relay_observability::otel::OpenTelemetrySubscriber>,
 }
 
 #[pymethods]
@@ -1061,7 +1062,9 @@ impl PyOpenTelemetrySubscriber {
             let rust_config = file_sink.to_rust_config(config.py())?;
             let inner = nemo_relay_plugin_host::exporter::opentelemetry_file(rust_config)
                 .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
-            return Ok(Self { inner });
+            return Ok(Self {
+                inner: DetachedDrop::new(inner),
+            });
         }
         let config = config
             .extract::<PyRef<'_, PyOpenTelemetryConfig>>()
@@ -1073,7 +1076,9 @@ impl PyOpenTelemetrySubscriber {
         let rust_config = config.to_rust_config(config.py())?;
         let inner = nemo_relay_plugin_host::exporter::opentelemetry(rust_config)
             .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: DetachedDrop::new(inner),
+        })
     }
 
     /// Register this subscriber globally with the given name.
@@ -1292,7 +1297,7 @@ impl PyOpenTelemetryLogConfig {
 /// OTLP log-backed Relay event subscriber.
 #[pyclass(name = "OpenTelemetryLogSubscriber", module = "nemo_relay._native")]
 pub struct PyOpenTelemetryLogSubscriber {
-    inner: nemo_relay_observability::otel_logs::OpenTelemetryLogSubscriber,
+    inner: DetachedDrop<nemo_relay_observability::otel_logs::OpenTelemetryLogSubscriber>,
 }
 
 #[pymethods]
@@ -1302,7 +1307,9 @@ impl PyOpenTelemetryLogSubscriber {
         let rust_config = config.to_rust_config(config.py())?;
         let inner = nemo_relay_plugin_host::exporter::opentelemetry_logs(rust_config)
             .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: DetachedDrop::new(inner),
+        })
     }
 
     fn register(&self, name: String) -> PyResult<()> {
@@ -1517,7 +1524,7 @@ impl PyOpenTelemetryMetricConfig {
 /// OTLP metric-backed Relay event subscriber.
 #[pyclass(name = "OpenTelemetryMetricSubscriber", module = "nemo_relay._native")]
 pub struct PyOpenTelemetryMetricSubscriber {
-    inner: nemo_relay_observability::otel_metrics::OpenTelemetryMetricSubscriber,
+    inner: DetachedDrop<nemo_relay_observability::otel_metrics::OpenTelemetryMetricSubscriber>,
 }
 
 #[pymethods]
@@ -1527,7 +1534,9 @@ impl PyOpenTelemetryMetricSubscriber {
         let rust_config = config.to_rust_config(config.py())?;
         let inner = nemo_relay_plugin_host::exporter::opentelemetry_metrics(rust_config)
             .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))?;
-        Ok(Self { inner })
+        Ok(Self {
+            inner: DetachedDrop::new(inner),
+        })
     }
 
     fn register(&self, name: String) -> PyResult<()> {
