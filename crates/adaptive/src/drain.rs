@@ -14,6 +14,7 @@ use nemo_relay_runtime::api::scope::ScopeType;
 use uuid::Uuid;
 
 use crate::learner::traits::Learner;
+use crate::runtime_diagnostics::{Operation, RuntimeDiagnostics};
 use crate::storage::traits::StorageBackendDyn;
 use crate::subscriber::{event_to_call_record, is_run_boundary};
 use crate::types::cache::HotCache;
@@ -178,8 +179,15 @@ fn apply_llm_end_metadata(call: &mut CallRecord, event: &Event) {
 async fn store_run(
     backend: &Arc<dyn StorageBackendDyn + Send + Sync>,
     completed_run: &RunRecord,
+    diagnostics: &RuntimeDiagnostics,
 ) -> bool {
-    if backend.store_run_dyn(completed_run).await.is_err() {
+    if let Err(error) = backend.store_run_dyn(completed_run).await {
+        diagnostics.storage_failure(
+            Operation::RunPersist,
+            &error,
+            "Could not persist completed run. Learning was skipped for this run.",
+            "Could not encode completed run. Learning was skipped for this run.",
+        );
         log::warn!(
             target: "nemo_relay.runtime",
             event = "adaptive_run_storage_failed";
@@ -215,18 +223,32 @@ async fn refresh_hot_cache_plan(
     backend: &Arc<dyn StorageBackendDyn + Send + Sync>,
     hot_cache: &Arc<RwLock<HotCache>>,
     agent_id: &str,
+    diagnostics: &RuntimeDiagnostics,
 ) {
     match backend.load_plan_dyn(agent_id).await {
-        Ok(plan) => {
-            if let Ok(mut guard) = hot_cache.write() {
-                guard.plan = plan;
+        Ok(plan) => match hot_cache.write() {
+            Ok(mut guard) => guard.plan = plan,
+            Err(error) => {
+                drop(error);
+                diagnostics.poisoned_cache(
+                    Operation::PlanRefresh,
+                    "Could not refresh the cached execution plan because the hot-cache lock is poisoned",
+                );
             }
+        },
+        Err(error) => {
+            diagnostics.storage_failure(
+                Operation::PlanRefresh,
+                &error,
+                "Could not load the persisted execution plan to refresh the cache",
+                "Could not decode the persisted execution plan to refresh the cache",
+            );
+            log::warn!(
+                target: "nemo_relay.runtime",
+                event = "adaptive_plan_refresh_failed";
+                "Adaptive runtime could not refresh the cached plan"
+            );
         }
-        Err(_) => log::warn!(
-            target: "nemo_relay.runtime",
-            event = "adaptive_plan_refresh_failed";
-            "Adaptive runtime could not refresh the cached plan"
-        ),
     }
 }
 
@@ -253,6 +275,7 @@ pub(crate) async fn drain_task(
         Arc::new(AtomicUsize::new(0)),
         agent_id,
         learners,
+        RuntimeDiagnostics::default(),
     )
     .await;
 }
@@ -264,18 +287,19 @@ pub(crate) async fn drain_task_with_counter(
     pending_events: Arc<AtomicUsize>,
     agent_id: String,
     learners: Vec<Box<dyn Learner>>,
+    diagnostics: RuntimeDiagnostics,
 ) {
     let mut accumulator = RunAccumulator::new(agent_id.clone());
 
     while let Some(event) = rx.recv().await {
         if let Some(completed_run) = accumulator.process_event(&event) {
-            if !store_run(&backend, &completed_run).await {
+            if !store_run(&backend, &completed_run, &diagnostics).await {
                 pending_events.fetch_sub(1, Ordering::SeqCst);
                 continue;
             }
 
             run_learners(&learners, &completed_run, &backend, &hot_cache).await;
-            refresh_hot_cache_plan(&backend, &hot_cache, &agent_id).await;
+            refresh_hot_cache_plan(&backend, &hot_cache, &agent_id, &diagnostics).await;
         }
         pending_events.fetch_sub(1, Ordering::SeqCst);
     }

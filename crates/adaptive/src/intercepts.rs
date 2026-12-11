@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::acg::MIN_ACG_OBSERVATIONS;
 use crate::context_helpers::resolve_shared_parent_scope_identity;
+use crate::runtime_diagnostics::{Operation, RuntimeDiagnostics};
 use crate::types::cache::HotCache;
 
 /// Header key used to propagate serialized adaptive agent hints.
@@ -110,12 +111,17 @@ enum WarmFirstRole {
 
 #[cfg(test)]
 pub(crate) fn create_tool_execution_intercept(hot_cache: Arc<RwLock<HotCache>>) -> ToolExecutionFn {
-    create_tool_execution_intercept_with_mode(hot_cache, "observe_only".to_string())
+    create_tool_execution_intercept_with_mode(
+        hot_cache,
+        "observe_only".to_string(),
+        RuntimeDiagnostics::default(),
+    )
 }
 
 pub(crate) fn create_tool_execution_intercept_with_mode(
     hot_cache: Arc<RwLock<HotCache>>,
     mode: String,
+    diagnostics: RuntimeDiagnostics,
 ) -> ToolExecutionFn {
     let cohort_registry: Arc<Mutex<HashMap<CohortKey, Arc<CohortGate>>>> =
         Arc::new(Mutex::new(HashMap::new()));
@@ -124,10 +130,13 @@ pub(crate) fn create_tool_execution_intercept_with_mode(
         let cache = hot_cache.clone();
         let registry = cohort_registry.clone();
         let mode = mode.clone();
+        let diagnostics = diagnostics.clone();
         let name = context.tool_name().to_string();
         let args = context.into_args();
         Box::pin(async move {
-            let Some(cohort_key) = resolve_warm_first_cohort_key(&name, &mode, &cache) else {
+            let Some(cohort_key) =
+                resolve_warm_first_cohort_key(&name, &mode, &cache, &diagnostics)
+            else {
                 return next(args).await.map(Into::into);
             };
 
@@ -164,13 +173,24 @@ fn resolve_warm_first_cohort_key(
     tool_name: &str,
     mode: &str,
     hot_cache: &Arc<RwLock<HotCache>>,
+    diagnostics: &RuntimeDiagnostics,
 ) -> Option<CohortKey> {
     if mode != "schedule" {
         return None;
     }
 
     let scope_identity = resolve_shared_parent_scope_identity()?;
-    let guard = hot_cache.read().ok()?;
+    let guard = match hot_cache.read() {
+        Ok(guard) => guard,
+        Err(error) => {
+            drop(error);
+            diagnostics.poisoned_cache(
+                Operation::ToolSchedule,
+                "Could not read the tool scheduling plan because the hot-cache lock is poisoned",
+            );
+            return None;
+        }
+    };
     let plan = guard.plan.as_ref()?;
     let hint = plan
         .metadata_template

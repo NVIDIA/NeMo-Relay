@@ -263,6 +263,29 @@ Common validation failures include:
 Close the activation during shutdown or test cleanup. Closing the activation
 deregisters the adaptive subscribers and intercepts owned by the plugin runtime.
 
+## Inspect Operational Failures
+
+Enable [Relay diagnostics](/operate-and-troubleshoot/diagnostics) at startup to
+inspect shared adaptive failures under the component key `adaptive.runtime`.
+The diagnostics reader shows a code for the failed operation, a failure class,
+and bounded detail. For example, `adaptive.run_persist_failed` means that Relay
+could not store a completed run and skipped learning for that run. The original
+application result remains available.
+
+| Code | Failed operation |
+| --- | --- |
+| `adaptive.run_persist_failed` | Persist a completed run before learning. |
+| `adaptive.plan_seed_failed` | Load or publish the initial execution plan. |
+| `adaptive.plan_refresh_failed` | Load or publish the execution plan after a completed run. |
+| `adaptive.hints_lookup_failed` | Read the cache for adaptive hints. |
+| `adaptive.tool_schedule_failed` | Read the plan for tool scheduling in schedule mode. |
+| `adaptive.tool_learning_failed` | Load, store, or publish a learned tool parallelism plan. |
+| `adaptive.latency_learning_failed` | Load or store latency training state or publish learned hints. |
+
+An empty cache and an ineligible tool group are ordinary outcomes. For
+cache-governor-specific failures, refer to
+[ACG operational failures](/configure-plugins/adaptive/acg#inspect-operational-failures).
+
 ## Rollout Guidance
 
 Start by enabling state and telemetry in a development environment. Run
