@@ -9023,6 +9023,251 @@ fn test_outer_string_prompt_survives_when_inner_has_no_request() {
 }
 
 #[test]
+fn test_outer_content_part_array_prompt_survives_when_inner_has_no_request() {
+    let exporter = AtifExporter::new("session-parts-prompt".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let outer_uuid = Uuid::now_v7();
+    let inner_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+
+    let mut outer_start = event_builder(outer_uuid, EventType::Start)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .input(json!([{"type": "text", "text": "Only prompt"}]))
+        .build();
+    let mut inner_end = event_builder(inner_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Reply"}}]
+        }))
+        .build();
+    let mut outer_end = event_builder(outer_uuid, EventType::End)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .output(json!({}))
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [&mut outer_start, &mut inner_end, &mut outer_end],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([outer_start, inner_end, outer_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let user_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(user_messages, vec![&json!("Only prompt")]);
+}
+
+#[test]
+fn test_flat_export_child_agent_llm_does_not_suppress_parent_outer_llm() {
+    let parent_agent_uuid = Uuid::now_v7();
+    let child_agent_uuid = Uuid::now_v7();
+    let outer_llm_uuid = Uuid::now_v7();
+    let inner_llm_uuid = Uuid::now_v7();
+    let unowned_tool_uuid = Uuid::now_v7();
+    let exporter = AtifExporter::new(parent_agent_uuid.to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let base = base_timestamp();
+
+    let mut parent_agent_start = event_builder(parent_agent_uuid, EventType::Start)
+        .name("parent-agent")
+        .scope_type(ScopeType::Agent)
+        .build();
+    // Outer LLM owned by parent agent with no recognized request and empty end.
+    let mut outer_llm_start = event_builder(outer_llm_uuid, EventType::Start)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(parent_agent_uuid)
+        .input(json!({"custom_prompt": "Parent custom input"}))
+        .build();
+    let mut child_agent_start = event_builder(child_agent_uuid, EventType::Start)
+        .name("child-agent")
+        .scope_type(ScopeType::Agent)
+        .parent_uuid(outer_llm_uuid)
+        .build();
+    let mut inner_llm_start = event_builder(inner_llm_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(child_agent_uuid)
+        .input(json!({"messages": [{"role": "user", "content": "Child prompt"}]}))
+        .build();
+    let mut inner_llm_end = event_builder(inner_llm_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(child_agent_uuid)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Child reply"}}]
+        }))
+        .build();
+    let mut child_agent_end = event_builder(child_agent_uuid, EventType::End)
+        .name("child-agent")
+        .scope_type(ScopeType::Agent)
+        .parent_uuid(outer_llm_uuid)
+        .build();
+    let mut outer_llm_end = event_builder(outer_llm_uuid, EventType::End)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(parent_agent_uuid)
+        .output(json!({}))
+        .build();
+    let mut parent_agent_end = event_builder(parent_agent_uuid, EventType::End)
+        .name("parent-agent")
+        .scope_type(ScopeType::Agent)
+        .build();
+    // An unowned step forces events_to_trajectory into the flat export fallback.
+    let mut unowned_tool_start = event_builder(unowned_tool_uuid, EventType::Start)
+        .name("stray_tool")
+        .scope_type(ScopeType::Tool)
+        .input(json!({"arg": "value"}))
+        .build();
+    let mut unowned_tool_end = event_builder(unowned_tool_uuid, EventType::End)
+        .name("stray_tool")
+        .scope_type(ScopeType::Tool)
+        .output(json!("ok"))
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut parent_agent_start,
+            &mut outer_llm_start,
+            &mut child_agent_start,
+            &mut inner_llm_start,
+            &mut inner_llm_end,
+            &mut child_agent_end,
+            &mut outer_llm_end,
+            &mut parent_agent_end,
+            &mut unowned_tool_start,
+            &mut unowned_tool_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state.events.extend([
+            parent_agent_start,
+            outer_llm_start,
+            child_agent_start,
+            inner_llm_start,
+            inner_llm_end,
+            child_agent_end,
+            outer_llm_end,
+            parent_agent_end,
+            unowned_tool_start,
+            unowned_tool_end,
+        ]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    assert!(
+        trajectory.subagent_trajectories.is_none(),
+        "unowned step should force flat export fallback"
+    );
+    let user_messages: Vec<&Json> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
+        .collect();
+    assert_eq!(
+        user_messages.len(),
+        2,
+        "child-agent LLM must not suppress parent-agent outer LLM in flat export"
+    );
+    assert!(
+        user_messages[0]
+            .as_str()
+            .is_some_and(|text| text.contains("Parent custom input")),
+        "parent outer LLM prompt should survive flat export: {user_messages:?}"
+    );
+    assert_eq!(user_messages[1], &json!("Child prompt"));
+}
+
+#[test]
+fn test_untagged_outer_llm_with_raw_json_response_is_preserved() {
+    let exporter = AtifExporter::new("session-raw-json-outer".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let outer_uuid = Uuid::now_v7();
+    let inner_uuid = Uuid::now_v7();
+    let base = base_timestamp();
+    let raw_response = json!({"verdict": "approved", "score": 0.95});
+
+    let mut outer_start = event_builder(outer_uuid, EventType::Start)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .input(json!({}))
+        .build();
+    let mut inner_start = event_builder(inner_uuid, EventType::Start)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .input(json!({"messages": [{"role": "user", "content": "Evaluate"}]}))
+        .build();
+    let mut inner_end = event_builder(inner_uuid, EventType::End)
+        .name("openai.chat_completions")
+        .scope_type(ScopeType::Llm)
+        .parent_uuid(outer_uuid)
+        .output(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Inner reply"}}]
+        }))
+        .build();
+    let mut outer_end = event_builder(outer_uuid, EventType::End)
+        .name("outer.llm")
+        .scope_type(ScopeType::Llm)
+        .output(raw_response.clone())
+        .build();
+
+    set_sequential_event_timestamps(
+        &mut [
+            &mut outer_start,
+            &mut inner_start,
+            &mut inner_end,
+            &mut outer_end,
+        ],
+        base,
+        chrono::Duration::milliseconds(1),
+    );
+    {
+        let mut state = exporter.state.lock().unwrap();
+        state
+            .events
+            .extend([outer_start, inner_start, inner_end, outer_end]);
+    }
+
+    let trajectory = exporter.export().unwrap();
+    let agent_steps: Vec<&AtifStep> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step.source == "agent")
+        .collect();
+    assert_eq!(
+        agent_steps.len(),
+        2,
+        "untagged outer wrapper with application-defined JSON output must not be dropped"
+    );
+    assert_eq!(agent_steps[0].message, json!("Inner reply"));
+    assert_eq!(
+        agent_steps[1]
+            .extra
+            .as_ref()
+            .and_then(|extra| extra.get("llm_response")),
+        Some(&raw_response),
+        "raw application-defined JSON response must remain in extra.llm_response"
+    );
+}
+
+#[test]
 fn test_deduplicated_inner_span_does_not_suppress_outer_prompt() {
     let exporter = AtifExporter::new("session-dedupe-inner".to_string(), make_agent_info())
         .with_host(crate::test_support::detached_host());

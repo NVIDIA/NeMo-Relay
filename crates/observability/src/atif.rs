@@ -1972,12 +1972,14 @@ struct LlmScopeFacts<'a> {
     starts: Vec<&'a EventView<'a>>,
     with_real_end: HashSet<Uuid>,
     with_request: HashSet<Uuid>,
+    owners: HashMap<Uuid, Option<Uuid>>,
 }
 
 /// Collect what each `llm` scope in the projection says about its request and response.
 fn collect_llm_scope_facts<'a>(
     scoped_events: &[&'a EventView<'a>],
     bookkeeping: &HashSet<Uuid>,
+    agent_tree: &AgentScopeTree,
 ) -> LlmScopeFacts<'a> {
     let mut facts = LlmScopeFacts::default();
     for event in scoped_events {
@@ -1987,18 +1989,24 @@ fn collect_llm_scope_facts<'a>(
             continue;
         }
         facts.uuids.insert(event.uuid());
+        let owner = agent_tree.owner_agent(event);
+        facts
+            .owners
+            .entry(event.uuid())
+            .and_modify(|existing| {
+                if existing.is_none() {
+                    *existing = owner;
+                }
+            })
+            .or_insert(owner);
         match event.scope_category() {
             Some(nemo_relay_types::api::event::ScopeCategory::Start) => facts.starts.push(event),
-            Some(nemo_relay_types::api::event::ScopeCategory::End) => {
-                let real_end = event_tool_calls(event).is_some()
-                    || event
-                        .data()
-                        .is_some_and(|output| llm_output_carries_response(event, output));
-                if real_end {
-                    facts.with_real_end.insert(event.uuid());
-                }
+            Some(nemo_relay_types::api::event::ScopeCategory::End)
+                if !llm_end_is_bookkeeping(event) =>
+            {
+                facts.with_real_end.insert(event.uuid());
             }
-            None => {}
+            Some(nemo_relay_types::api::event::ScopeCategory::End) | None => {}
         }
     }
 
@@ -2011,19 +2019,23 @@ fn collect_llm_scope_facts<'a>(
     facts
 }
 
-/// Walk each `llm` scope's ancestors to find the scopes that enclose another `llm` scope.
+/// Walk each `llm` scope's ancestors to find the scopes that enclose another `llm` scope
+/// owned by the same agent (or both unowned).
 fn llm_container_scopes(
     facts: &LlmScopeFacts<'_>,
     parents: &HashMap<Uuid, Option<Uuid>>,
 ) -> HashSet<Uuid> {
     let mut containers: HashSet<Uuid> = HashSet::new();
     for uuid in &facts.uuids {
+        let owner = facts.owners.get(uuid).copied().flatten();
         let mut cursor = parents.get(uuid).copied().flatten();
         for _ in 0..MAX_SCOPE_ANCESTRY_DEPTH {
             let Some(parent) = cursor else {
                 break;
             };
-            if facts.uuids.contains(&parent) {
+            if facts.uuids.contains(&parent)
+                && facts.owners.get(&parent).copied().flatten() == owner
+            {
                 containers.insert(parent);
             }
             cursor = parents.get(&parent).copied().flatten();
@@ -2047,13 +2059,14 @@ pub(crate) fn hermes_metrics_scope_uuids(events: &[&EventView<'_>]) -> HashSet<U
 /// 1. Explicit Hermes shared-metrics scopes (`hermes.model_call` / `hermes.tool_call` carrying
 ///    `hermes.metrics.schema_version` metadata), whether nested or sibling to the real spans.
 /// 2. Generic wrapping `llm` container scopes owned by the same agent that enclose another
-///    `llm` scope, carry no tool calls and no recognized model response at end, and carry no
+///    `llm` scope, have only an empty/absent or Hermes-metrics end payload, and carry no
 ///    user request of their own.
 ///
 /// Using the same set for both start and end guarantees that a real outer `llm` scope with
-/// its own prompt and response keeps both its request and response. The rule never consults
-/// the dedupe result, and dedupe runs on the events left after this classification, so a
-/// classified scope can neither lose the only user turn nor suppress a real span.
+/// its own prompt or response (including raw application-defined JSON) keeps its steps. The
+/// rule never consults the dedupe result, and dedupe runs on the events left after this
+/// classification, so a classified scope can neither lose the only user turn nor suppress a
+/// real span.
 pub(crate) fn bookkeeping_scope_uuids(
     all_events: &[&EventView<'_>],
     scoped_events: &[&EventView<'_>],
@@ -2065,8 +2078,9 @@ pub(crate) fn bookkeeping_scope_uuids(
             .or_insert_with(|| event.parent_uuid());
     }
 
+    let agent_tree = AgentScopeTree::from_events(all_events);
     let mut bookkeeping = hermes_metrics_scope_uuids(scoped_events);
-    let facts = collect_llm_scope_facts(scoped_events, &bookkeeping);
+    let facts = collect_llm_scope_facts(scoped_events, &bookkeeping, &agent_tree);
     for container_uuid in llm_container_scopes(&facts, &parents) {
         if facts.with_real_end.contains(&container_uuid) {
             continue;
@@ -2082,9 +2096,9 @@ pub(crate) fn bookkeeping_scope_uuids(
 /// Whether an `llm` start carries the request that opens a turn.
 ///
 /// Requires start `data` (since `handle_llm_start` skips events with no data), and recognizes
-/// annotated requests, non-empty string prompts, and the raw request families
-/// `request_turn_state_from_raw` understands: Chat Completions `messages`, Responses `input`,
-/// Gemini `contents`, OCI `chatRequest`, and a bare `prompt`.
+/// annotated requests, non-empty string prompts, non-empty supported content-part arrays, and
+/// the raw request families `request_turn_state_from_raw` understands: Chat Completions
+/// `messages`, Responses `input`, Gemini `contents`, OCI `chatRequest`, and a bare `prompt`.
 pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
     let Some(input) = event.data() else {
         return false;
@@ -2096,9 +2110,41 @@ pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
     if content.as_str().is_some_and(|text| !text.is_empty()) {
         return true;
     }
+    if content.as_array().is_some_and(|parts| {
+        parts
+            .iter()
+            .any(|part| canonicalize_atif_content_part(part).is_some())
+    }) {
+        return true;
+    }
     ["messages", "input", "contents", "chatRequest", "prompt"]
         .iter()
         .any(|field| content.get(*field).is_some())
+}
+
+/// Whether an `llm` end event carries affirmative evidence of being bookkeeping-only
+/// (absent/empty payload, or a Hermes metrics container with no response or tool calls).
+///
+/// Any other non-empty payload — including application-defined JSON objects that the host
+/// cannot normalize — is treated as a real response so untagged wrappers keep the raw
+/// response fallback.
+fn llm_end_is_bookkeeping(event: &EventView<'_>) -> bool {
+    if event_tool_calls(event).is_some() {
+        return false;
+    }
+    let Some(output) = event.data() else {
+        return true;
+    };
+    if llm_output_carries_response(event, output) {
+        return false;
+    }
+    match output {
+        Json::Null => true,
+        Json::String(text) => text.is_empty(),
+        Json::Object(map) => map.is_empty() || event.name() == HERMES_METRICS_LLM_SCOPE,
+        Json::Array(items) => items.is_empty(),
+        Json::Bool(_) | Json::Number(_) => false,
+    }
 }
 
 /// Whether the end payload carries a response the ATIF message projection recognises.
@@ -2112,8 +2158,8 @@ pub(crate) fn llm_output_carries_response(event: &EventView<'_>, output: &Json) 
     if let Some(object) = output.as_object() {
         return extract_object_llm_response_message(output, object).is_some();
     }
-    if output.is_array() {
-        return canonicalize_atif_content_parts(output).is_some();
+    if let Some(parts) = output.as_array() {
+        return !parts.is_empty() && canonicalize_atif_content_parts(output).is_some();
     }
     output.as_str().is_some_and(|text| !text.is_empty())
 }
