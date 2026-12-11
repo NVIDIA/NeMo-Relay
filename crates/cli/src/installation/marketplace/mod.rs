@@ -1343,14 +1343,16 @@ fn force_uninstall_host_locked(
                 false
             }
         };
-    if let Err(error) = run_host_plugin_removal(host, options, runner) {
-        errors.push(format!("failed to unregister the host plugin: {error}"));
-    }
-    if let Err(error) = run_host_marketplace_removal(host, options, runner) {
-        errors.push(format!(
-            "failed to unregister the host marketplace: {error}"
-        ));
-    }
+    let plugin_removal_error = run_host_plugin_removal(host, options, runner).err();
+    let marketplace_removal_error = run_host_marketplace_removal(host, options, runner).err();
+    record_unreconciled_host_removal_errors(
+        host,
+        options,
+        runner,
+        plugin_removal_error,
+        marketplace_removal_error,
+        &mut errors,
+    );
     if let Err(error) = remove_path(&layout.marketplace_root, options) {
         errors.push(error);
     }
@@ -1442,27 +1444,14 @@ fn force_uninstall_dangling_marketplace_locked(
     } else {
         run_host_marketplace_removal(host, options, runner).err()
     };
-    let (host_plugin_removed, host_marketplace_removed, verification_error) =
-        reconcile_host_removal_results(
-            host,
-            options,
-            runner,
-            plugin_removal_error.as_deref(),
-            marketplace_removal_error.as_deref(),
-        );
-    if let Some(error) = verification_error {
-        errors.push(format!(
-            "could not verify host registration cleanup after removal failed: {error}"
-        ));
-    }
-    if !host_plugin_removed && let Some(error) = plugin_removal_error {
-        errors.push(format!("failed to unregister the host plugin: {error}"));
-    }
-    if !host_marketplace_removed && let Some(error) = marketplace_removal_error {
-        errors.push(format!(
-            "failed to unregister the host marketplace: {error}"
-        ));
-    }
+    let (host_plugin_removed, host_marketplace_removed) = record_unreconciled_host_removal_errors(
+        host,
+        options,
+        runner,
+        plugin_removal_error,
+        marketplace_removal_error,
+        &mut errors,
+    );
     if let Err(error) = remove_path(&layout.marketplace_root, options) {
         errors.push(error);
     }
@@ -1530,6 +1519,38 @@ fn force_uninstall_dangling_marketplace_locked(
             errors.join("; ")
         ))
     }
+}
+
+fn record_unreconciled_host_removal_errors(
+    host: impl MarketplaceHost,
+    options: &PluginInstallOptions,
+    runner: &dyn CommandRunner,
+    plugin_removal_error: Option<String>,
+    marketplace_removal_error: Option<String>,
+    errors: &mut Vec<String>,
+) -> (bool, bool) {
+    let (host_plugin_removed, host_marketplace_removed, verification_error) =
+        reconcile_host_removal_results(
+            host,
+            options,
+            runner,
+            plugin_removal_error.as_deref(),
+            marketplace_removal_error.as_deref(),
+        );
+    if let Some(error) = verification_error {
+        errors.push(format!(
+            "could not verify host registration cleanup after removal failed: {error}"
+        ));
+    }
+    if !host_plugin_removed && let Some(error) = plugin_removal_error {
+        errors.push(format!("failed to unregister the host plugin: {error}"));
+    }
+    if !host_marketplace_removed && let Some(error) = marketplace_removal_error {
+        errors.push(format!(
+            "failed to unregister the host marketplace: {error}"
+        ));
+    }
+    (host_plugin_removed, host_marketplace_removed)
 }
 
 fn reconcile_host_removal_results(
@@ -3520,17 +3541,41 @@ fn run_host_unregistration(
 ) -> Result<(), String> {
     if !state.host_plugin_removed {
         require_host_cli(host, options, runner)?;
-        run_host_plugin_removal(host, options, runner)?;
+        if let Err(error) = run_host_plugin_removal(host, options, runner) {
+            let (host_plugin_removed, _, verification_error) =
+                reconcile_host_removal_results(host, options, runner, Some(&error), None);
+            if !host_plugin_removed {
+                return Err(unreconciled_host_removal_error(error, verification_error));
+            }
+        }
         state.host_plugin_removed = true;
         write_state_for_host(host, state, install_dir, options)?;
     }
     if !state.host_marketplace_removed {
         require_host_cli(host, options, runner)?;
-        run_host_marketplace_removal(host, options, runner)?;
+        if let Err(error) = run_host_marketplace_removal(host, options, runner) {
+            let (_, host_marketplace_removed, verification_error) =
+                reconcile_host_removal_results(host, options, runner, None, Some(&error));
+            if !host_marketplace_removed {
+                return Err(unreconciled_host_removal_error(error, verification_error));
+            }
+        }
         state.host_marketplace_removed = true;
         write_state_for_host(host, state, install_dir, options)?;
     }
     Ok(())
+}
+
+fn unreconciled_host_removal_error(
+    removal_error: String,
+    verification_error: Option<String>,
+) -> String {
+    match verification_error {
+        Some(verification_error) => format!(
+            "{removal_error}; additionally could not verify host registration cleanup after removal failed: {verification_error}"
+        ),
+        None => removal_error,
+    }
 }
 
 #[cfg(test)]
