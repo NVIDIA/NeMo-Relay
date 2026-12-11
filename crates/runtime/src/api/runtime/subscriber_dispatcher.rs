@@ -237,6 +237,8 @@ mod native {
     use std::sync::{Arc, Weak};
     use std::time::Duration;
 
+    use futures_util::future::Either;
+
     use super::*;
     #[cfg(test)]
     use crate::api::runtime::scope_stack::current_scope_stack;
@@ -1152,13 +1154,13 @@ mod native {
         });
     }
 
-    pub(super) async fn with_task_nested_publication_buffer<F: Future>(
+    pub(super) fn with_task_nested_publication_buffer<F: Future>(
         buffer: Option<PublicationBuffer>,
         future: F,
-    ) -> F::Output {
+    ) -> impl Future<Output = F::Output> {
         match buffer {
-            Some(buffer) => ASYNC_PUBLICATION_BUFFER.scope(buffer, future).await,
-            None => future.await,
+            Some(buffer) => Either::Left(ASYNC_PUBLICATION_BUFFER.scope(buffer, future)),
+            None => Either::Right(future),
         }
     }
 
@@ -2049,11 +2051,11 @@ pub fn with_nested_publication_buffer<T>(
 /// Route publications from a foreign async callback task into the dispatcher
 /// invocation that scheduled the callback.
 #[doc(hidden)]
-pub async fn with_task_nested_publication_buffer<F: Future>(
+pub fn with_task_nested_publication_buffer<F: Future>(
     buffer: Option<PublicationBuffer>,
     future: F,
-) -> F::Output {
-    native::with_task_nested_publication_buffer(buffer, future).await
+) -> impl Future<Output = F::Output> {
+    native::with_task_nested_publication_buffer(buffer, future)
 }
 
 /// Synchronize a foreign runtime's current callback publication buffer into

@@ -4,6 +4,7 @@
 //! Managed, bounded LLM optimization accounting.
 
 use std::collections::BTreeSet;
+use std::future::Future;
 use std::sync::{Arc, Condvar, Mutex};
 
 use chrono::{DateTime, Utc};
@@ -464,13 +465,11 @@ pub fn record_llm_optimization_contribution(contribution: LlmOptimizationContrib
 }
 
 /// Install an optimization recorder for the duration of an asynchronous operation.
-pub async fn scope_llm_optimization_recorder<F: std::future::Future>(
+pub fn scope_llm_optimization_recorder<F: Future>(
     recorder: LlmOptimizationRecorder,
     future: F,
-) -> F::Output {
-    CURRENT_LLM_OPTIMIZATION_RECORDER
-        .scope(recorder, future)
-        .await
+) -> impl Future<Output = F::Output> {
+    CURRENT_LLM_OPTIMIZATION_RECORDER.scope(recorder, future)
 }
 
 struct ContributionAnalysis {
