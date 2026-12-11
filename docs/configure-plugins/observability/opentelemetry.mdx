@@ -1524,8 +1524,13 @@ For managed LLM, tool, and stream failures, NeMo Relay maps structured
 A conditional-execution rejection happens before Relay starts the managed tool
 span. Although `GuardrailRejected` maps to `guardrail_rejected` when recorded on
 a failure span, this path emits no managed tool start or end event to carry that
-attribute. Instead, inspect the `guardrail` scope start/end events and the
-following mark's `data.rejected` and `data.rejection_reason` fields. See
+attribute. In Relay events, a subscriber sees the `guardrail` scope start/end
+events and the following mark's `data.rejected` and `data.rejection_reason`.
+In [trace exports](#trace-projections), the scope becomes a span; `full` and
+`openinference` export the mark with `nemo_relay.mark.data.rejected` and
+`nemo_relay.mark.data.rejection_reason`, while `gen_ai` omits marks. When the
+log exporter's severity threshold admits it, the mark is also sent as an OTLP
+log record. See
 [Rejection Path](/about-nemo-relay/concepts/middleware#rejection-path).
 </Note>
 
