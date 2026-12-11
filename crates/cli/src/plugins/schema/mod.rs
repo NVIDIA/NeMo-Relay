@@ -331,16 +331,12 @@ fn parse_draft(
         ));
     };
     let Some(dialect) = schema_object.get("$schema") else {
-        return Err(schema_error(
-            plugin_id,
-            path,
-            "schema document must declare '$schema' as Draft 7 or Draft 2020-12",
-        ));
+        return Ok(ConfigSchemaDraft::Draft202012);
     };
     let Some(dialect) = dialect.as_str() else {
         return Err(schema_error(plugin_id, path, "'$schema' must be a string"));
     };
-    match dialect.trim_end_matches('#') {
+    match dialect.strip_suffix('#').unwrap_or(dialect) {
         DRAFT_7_URI | DRAFT_7_HTTPS_URI => Ok(ConfigSchemaDraft::Draft7),
         DRAFT_2020_12_URI | DRAFT_2020_12_HTTP_URI => Ok(ConfigSchemaDraft::Draft202012),
         _ => Err(schema_error(

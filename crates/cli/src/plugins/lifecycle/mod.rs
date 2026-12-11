@@ -25,6 +25,8 @@ use {
     nemo_relay_plugin_host::dynamic::DynamicPluginRecord,
     nemo_relay_plugin_host::dynamic::DynamicPluginValidationStatus,
     nemo_relay_plugin_host::dynamic::WorkerRuntime,
+    nemo_relay_plugin_host::dynamic::validate_dynamic_plugin_config_schema,
+    nemo_relay_plugin_host::dynamic::validate_dynamic_plugin_config_schema_definition,
     nemo_relay_plugin_host::dynamic::verify_dynamic_plugin_integrity,
 };
 
@@ -50,7 +52,6 @@ use super::config_io::{
     plugin_toml_with_approval, remove_dynamic_plugin_reference_with_revision,
     restore_plugin_toml_if_current, target_scope,
 };
-use super::schema::PluginConfigSchema;
 use super::{
     PluginsAddRequest, PluginsDisableRequest, PluginsEnableRequest, PluginsInspectRequest,
     PluginsListRequest, PluginsRemoveRequest, PluginsValidateRequest,
@@ -180,7 +181,7 @@ fn add_with_environment_runner_mode(
     let (manifest, manifest_ref) = load_manifest_for_action("add", &command.path)?;
     let plugin_id = manifest.plugin.id.trim().to_owned();
     let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
-    load_config_schema_for_manifest(&manifest, &manifest_ref)?;
+    validate_manifest_schema(&manifest, &manifest_ref)?;
     let revived = match find_record_by_id(&scopes, &plugin_id)? {
         Some(existing) if !existing.record.is_tombstoned() => {
             return Err(CliError::Config(format!(
@@ -477,7 +478,7 @@ pub(crate) fn validate(
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &path)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
-            load_config_schema_for_manifest(&manifest, &manifest_ref)?;
+            validate_manifest_schema(&manifest, &manifest_ref)?;
             let policy =
                 evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
             let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
@@ -506,31 +507,25 @@ pub(crate) fn validate(
             crate::plugins::policy::apply_secure_runtime_defaults(
                 &mut resolved.dynamic_plugin_policy,
             );
-            let host_config_by_id = host_config_by_id(&resolved);
             let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
             let entry =
                 find_registered_entry(&scopes, Some(&resolved), "plugins validate", &plugin_id)?;
+            let host_config = require_host_config(&resolved, &entry, "plugins validate")?;
             let manifest_ref = manifest_ref_from_record(&entry.record)?;
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &manifest_ref)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
-            load_config_schema_for_manifest(&manifest, &manifest_ref)
-                .and_then(|schema| {
-                    let Some(schema) = schema else {
-                        return Ok(());
-                    };
-                    let config = host_config_by_id
-                        .get(&plugin_id)
-                        .map(|host_config| Value::Object(host_config.config.clone()))
-                        .unwrap_or_else(|| Value::Object(Map::new()));
-                    schema.validate(&config)
-                })
-                .map_err(
-                    |error| match validation_compatibility_error(&manifest, Some(&entry)) {
-                        Some(reason) => CliError::Config(format!("{reason}; {error}")),
-                        None => error,
-                    },
-                )?;
+            validate_dynamic_plugin_config_schema(
+                &manifest,
+                &manifest_ref,
+                &Value::Object(host_config.config.clone()),
+            )
+            .map_err(|error| {
+                match validation_compatibility_error(&manifest, Some(&entry)) {
+                    Some(reason) => CliError::Config(format!("{reason}; {error}")),
+                    None => CliError::Config(error.to_string()),
+                }
+            })?;
             preflight::validate_python_snapshot_paths(
                 &manifest,
                 entry.record.source.environment_ref.as_deref(),
@@ -557,7 +552,7 @@ pub(crate) fn validate(
                     manifest: &manifest,
                     manifest_ref: &manifest_ref,
                     entry: Some(&refreshed),
-                    host_config: host_config_by_id.get(&plugin_id),
+                    host_config: Some(host_config),
                     policy: &policy,
                     trust: &trust,
                 },
@@ -2570,24 +2565,10 @@ fn mutate_enabled_state(
             server.config.as_ref(),
             server.plugin_config_path.as_ref(),
         )?;
+        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
         let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
         let entry = find_registered_entry(&scopes, Some(&resolved), command, &plugin_id)?;
-        if installation::receipt_for(&entry).is_some() {
-            crate::plugins::policy::apply_secure_runtime_defaults(
-                &mut resolved.dynamic_plugin_policy,
-            );
-        }
-        if entry.record.is_tombstoned() {
-            return Err(plugin_refused(
-                command,
-                Some(plugin_id.clone()),
-                format!(
-                    "dynamic plugin '{}' is tombstoned and cannot be {}d",
-                    plugin_id,
-                    if enabled { "enable" } else { "disable" }
-                ),
-            ));
-        }
+        let host_config = require_host_config(&resolved, &entry, command)?;
         let manifest_ref = manifest_ref_from_record(&entry.record)?;
         let (manifest, manifest_ref) = load_manifest_for_action(command, &manifest_ref)?;
         let policy =
@@ -2638,6 +2619,22 @@ fn mutate_enabled_state(
                 message,
             ));
         }
+        validate_dynamic_plugin_config_schema(
+            &manifest,
+            &manifest_ref,
+            &Value::Object(host_config.config.clone()),
+        )
+        .map_err(|error| {
+            plugin_refused_with_code(
+                command,
+                Some(plugin_id.clone()),
+                "config_schema_failed",
+                format!(
+                    "dynamic plugin '{plugin_id}' failed the configuration check: {error}. Check its configuration in {} and retry",
+                    host_config.source.display()
+                ),
+            )
+        })?;
         (scopes, Some(resolved))
     } else {
         let mut scopes = load_scoped_registries(explicit_plugin_config.as_ref())?;
@@ -3009,21 +3006,44 @@ fn load_manifest_for_action(
     result.map_err(|error| CliError::Config(format!("dynamic plugin {action} failed: {error}")))
 }
 
-fn load_config_schema_for_manifest(
+fn validate_manifest_schema(
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,
-) -> Result<Option<PluginConfigSchema>, CliError> {
-    let schema_path = manifest
-        .resolve_config_schema_path(manifest_ref)
-        .map_err(|error| {
-            CliError::Config(format!(
-                "dynamic plugin '{}' config schema path could not be resolved from '{}': {error}",
-                manifest.plugin.id, manifest_ref
-            ))
-        })?;
-    schema_path
-        .map(|path| PluginConfigSchema::load(manifest.plugin.id.trim(), path))
-        .transpose()
+) -> Result<(), CliError> {
+    validate_dynamic_plugin_config_schema_definition(manifest, manifest_ref)
+        .map_err(|error| CliError::Config(error.to_string()))
+}
+
+fn require_host_config<'a>(
+    resolved: &'a ResolvedConfig,
+    entry: &ScopedDynamicPluginRecord,
+    command: &'static str,
+) -> Result<&'a ResolvedDynamicPluginConfig, CliError> {
+    let plugin_id = &entry.record.metadata.id;
+    if entry.record.is_tombstoned() {
+        return Err(plugin_refused(
+            command,
+            Some(plugin_id.clone()),
+            format!(
+                "dynamic plugin '{plugin_id}' is tombstoned. Register it again with `nemo-relay plugins add <path>`"
+            ),
+        ));
+    }
+    resolved
+        .dynamic_plugins
+        .iter()
+        .find(|plugin| &plugin.plugin_id == plugin_id)
+        .ok_or_else(|| {
+            plugin_refused_with_code(
+                command,
+                Some(plugin_id.clone()),
+                "host_config_missing",
+                format!(
+                    "dynamic plugin '{plugin_id}' has no resolved host config. Restore its `[[plugins.dynamic]]` entry in {} and retry",
+                    entry.plugins_toml_path.display()
+                ),
+            )
+        })
 }
 
 fn manifest_ref_from_record(record: &DynamicPluginRecord) -> Result<String, CliError> {

@@ -6,6 +6,142 @@ use std::ffi::OsString;
 use std::sync::MutexGuard;
 
 #[test]
+fn signed_release_needs_valid_config_before_enable() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+
+    let temp = tempfile::tempdir().unwrap();
+    let _env = UserConfigEnv::set(&temp.path().join("config"));
+    let key = Ed25519KeyPair::from_seed_unchecked(&[47; 32]).unwrap();
+    let sign = |bytes: &[u8]| format!("ed25519:{}", STANDARD.encode(key.sign(bytes)));
+    let config = config_path(ConfigurationScope::User).unwrap();
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let initial_config = format!(
+        "[plugins.policy.defaults]\nattestation = \"signature_required\"\ntrusted_public_keys = [\"ed25519:{}\"]\n",
+        STANDARD.encode(key.public_key())
+    );
+    fs::write(&config, &initial_config).unwrap();
+
+    let bundle = temp.path().join("bundle");
+    fs::create_dir(&bundle).unwrap();
+    let artifact = b"#!/bin/sh\nexit 0\n";
+    let (filename, runtime, entrypoint) = ("worker.sh", "command", "worker.sh");
+    fs::write(
+        bundle.join("config.schema.json"),
+        r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["endpoint"],"properties":{"endpoint":{"type":"string"}}}"#,
+    )
+    .unwrap();
+    let artifact_path = bundle.join(filename);
+    fs::write(&artifact_path, artifact).unwrap();
+    let pin = format!("sha256:{}", sha256_file(&artifact_path).unwrap());
+    fs::write(bundle.join("worker.sig"), sign(artifact)).unwrap();
+    fs::write(
+        bundle.join("relay-plugin.toml"),
+        format!(
+            r#"
+manifest_version = 1
+[plugin]
+id = "tests.release_config"
+kind = "worker"
+[compat]
+relay = ">=1.0.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_worker", "config_schema"]
+[source]
+manifest_root = "."
+artifact = "{filename}"
+[integrity]
+sha256 = "{pin}"
+signature = "worker.sig"
+[load]
+runtime = "{runtime}"
+entrypoint = "{entrypoint}"
+[config_schema]
+path = "config.schema.json"
+"#
+        ),
+    )
+    .unwrap();
+
+    let tag = "sample-0.1.0";
+    let platform = platform().unwrap();
+    let asset = format!("{tag}-{platform}.tar.gz");
+    let archive = temp.path().join(&asset);
+    let encoder = flate2::write::GzEncoder::new(
+        File::create(&archive).unwrap(),
+        flate2::Compression::default(),
+    );
+    let mut builder = tar::Builder::new(encoder);
+    builder.append_dir_all("sample", &bundle).unwrap();
+    builder.into_inner().unwrap().finish().unwrap();
+    let digest = sha256_file(&archive).unwrap();
+    fs::write(
+        temp.path().join(format!("{asset}.sha256")),
+        format!("{digest}  {asset}\n"),
+    )
+    .unwrap();
+    let metadata = serde_json::json!({
+        "name": "sample", "version": "0.1.0", "platform": platform, "sha256": digest, "verified": true,
+    });
+    fs::write(
+        temp.path().join(format!("{asset}.json")),
+        serde_json::to_vec(&metadata).unwrap(),
+    )
+    .unwrap();
+    let runner = FakeGh {
+        assets: temp.path().into(),
+        tag: tag.into(),
+        asset,
+        release_override: None,
+    };
+    let server = GatewayOverrides::default();
+    let error = install_with_runner(
+        format!("github:example/plugins@{tag}"),
+        ConfigurationScope::User,
+        false,
+        &server,
+        &runner,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        error.contains("Installed and registered 'tests.release_config' disabled"),
+        "{error}"
+    );
+    assert!(
+        error.contains("\"endpoint\" is a required property"),
+        "{error}"
+    );
+
+    let record = || {
+        find_record_by_id(
+            &load_scoped_registries(None).unwrap(),
+            "tests.release_config",
+        )
+        .unwrap()
+        .unwrap()
+    };
+    assert!(!record().record.spec.enabled);
+    let declaration = fs::read_to_string(&config).unwrap();
+    fs::write(
+        &config,
+        format!("{declaration}\n[plugins.dynamic.config]\nendpoint = 'https://example.com'\n"),
+    )
+    .unwrap();
+    enable(
+        PluginsEnableRequest {
+            id: "tests.release_config".into(),
+        },
+        &server,
+    )
+    .unwrap();
+    assert!(record().record.spec.enabled);
+}
+
+#[test]
 fn source_parser_requires_an_exact_safe_tag() {
     let parsed = GithubSource::parse("github:NVIDIA/NeMo-Relay-Plugins@sample-0.1.0").unwrap();
     assert_eq!(parsed.repo, "NVIDIA/NeMo-Relay-Plugins");

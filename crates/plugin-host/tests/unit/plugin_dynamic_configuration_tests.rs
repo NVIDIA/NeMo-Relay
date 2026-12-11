@@ -894,6 +894,80 @@ fn manifest_paths_and_validation_reports_preserve_fail_closed_selection() {
 }
 
 #[test]
+fn root_schema_references_keep_valid_plugins_selected() {
+    use crate::dynamic::{DynamicPluginManifestIntegrity, DynamicPluginManifestSource};
+    use sha2::{Digest, Sha256};
+
+    let temp = tempfile::tempdir().unwrap();
+    let artifact = b"root schema reference fixture";
+    let digest = Sha256::digest(artifact)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    fs::write(temp.path().join("artifact.bin"), artifact).unwrap();
+    let schemas = [
+        br##"{
+            "$ref": "#/$defs/alias",
+            "$defs": {
+                "alias": {"$ref": "#settings"},
+                "settings": {
+                    "$anchor": "settings",
+                    "type": "object",
+                    "$ref": "#/$defs/port"
+                },
+                "port": {
+                    "required": ["port"],
+                    "properties": {"port": {"type": "integer"}}
+                }
+            }
+        }"##
+        .as_slice(),
+        br##"{
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "$ref": "#/definitions/settings",
+            "definitions": {
+                "settings": {
+                    "required": ["port"],
+                    "properties": {"port": {"type": "integer"}}
+                }
+            }
+        }"##,
+    ];
+    let mut manifest = worker_manifest("fixture.root-reference", Some("settings.schema.json"));
+    manifest.source = Some(DynamicPluginManifestSource {
+        artifact: Some("artifact.bin".into()),
+        ..Default::default()
+    });
+    manifest.integrity = Some(DynamicPluginManifestIntegrity {
+        sha256: Some(format!("sha256:{digest}")),
+        ..Default::default()
+    });
+    let mut policy = DynamicPluginHostPolicy::default();
+    policy.defaults.attestation = Some(DynamicPluginAttestationMode::IntegrityOnly);
+    let policy = evaluate_dynamic_plugin_host_policy(&policy, &manifest);
+    let manifest_ref = temp.path().join("relay-plugin.toml").display().to_string();
+    for schema in schemas {
+        fs::write(temp.path().join("settings.schema.json"), schema).unwrap();
+        let report = validate_declaration(
+            &manifest,
+            manifest_ref.clone(),
+            true,
+            &Map::from_iter([("port".into(), json!(8080))]),
+            &policy,
+        );
+        assert!(report.selected, "{:?}", report.failure);
+        assert!(report.failure.is_none());
+        let invalid =
+            validate_declaration(&manifest, manifest_ref.clone(), true, &Map::new(), &policy);
+        assert!(!invalid.selected);
+        let failure = invalid.failure.unwrap();
+        assert_eq!(failure.code, "config_schema_failed");
+        assert!(failure.message.contains("required property"), "{failure:?}");
+    }
+}
+
+#[test]
 fn trust_failures_disqualify_both_runtime_kinds_under_each_startup_class() {
     use sha2::{Digest, Sha256};
     let temp = tempfile::tempdir().unwrap();

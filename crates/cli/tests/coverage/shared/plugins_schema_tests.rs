@@ -76,11 +76,11 @@ fn loads_supported_drafts_and_requires_object_root() {
 }
 
 #[test]
-fn requires_supported_explicit_dialect() {
+fn rejects_invalid_explicit_dialects() {
     for schema in [
-        json!({"type": "object"}),
         json!({"$schema": 7, "type": "object"}),
         json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "type": "object"}),
+        json!({"$schema": "http://json-schema.org/draft-07/schema##", "type": "object"}),
     ] {
         let (_directory, path) = write_schema(&schema);
         let error = PluginConfigSchema::load("acme.bad", path).expect_err("reject dialect");

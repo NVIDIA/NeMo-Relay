@@ -263,8 +263,9 @@ The operator lifecycle is explicit:
    resolved manifest without changing desired state.
 3. `nemo-relay plugins validate <plugin-id>` checks compatibility, schema,
    policy, and trust evidence.
-4. `nemo-relay plugins enable <plugin-id>` changes desired state; the plugin
-   loads during the next host startup.
+4. `nemo-relay plugins enable <plugin-id>` checks trust and configuration
+   before saving the enabled state. The host checks enabled plugins again at
+   startup.
 5. `nemo-relay plugins disable <plugin-id>` keeps the registration but prevents
    it from loading on the next startup.
 6. `nemo-relay plugins remove <plugin-id>` deletes the registration and any
