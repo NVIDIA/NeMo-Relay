@@ -4,9 +4,9 @@
 //! Non-interactive dynamic-plugin JSON Schema validation.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use jsonschema::{Draft, ReferencingError, Registry, uri};
+use jsonschema::{Draft, ReferencingError, Registry, Retrieve, Uri, uri};
 use serde_json::Value as Json;
 
 use super::{DynamicPluginManifest, read_regular_file_with_limit};
@@ -27,16 +27,26 @@ const DRAFT_2020_12_URIS: [&str; 4] = [
     "http://json-schema.org/draft/2020-12/schema#",
 ];
 
+struct InlineSchemaRetriever;
+
+impl Retrieve for InlineSchemaRetriever {
+    fn retrieve(
+        &self,
+        uri: &Uri<String>,
+    ) -> std::result::Result<Json, Box<dyn std::error::Error + Send + Sync>> {
+        Err(format!("external schema retrieval is disabled for '{uri}'").into())
+    }
+}
+
 /// Validates dynamic component configuration against its manifest-declared local schema.
 pub fn validate_dynamic_plugin_config_schema(
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,
     config: &Json,
 ) -> Result<()> {
-    let Some(path) = manifest.resolve_config_schema_path(manifest_ref)? else {
+    let Some((path, schema)) = compile_manifest_schema(manifest, manifest_ref)? else {
         return Ok(());
     };
-    let schema = load_schema(manifest.plugin.id.trim(), &path)?;
     schema.validate(config).map_err(|error| {
         PluginError::InvalidConfig(format!(
             "dynamic plugin '{}' configuration at JSON pointer '{}' does not satisfy {}: {}",
@@ -48,13 +58,36 @@ pub fn validate_dynamic_plugin_config_schema(
     })
 }
 
+/// Checks a manifest-declared schema before host configuration is available.
+pub fn validate_dynamic_plugin_config_schema_definition(
+    manifest: &DynamicPluginManifest,
+    manifest_ref: &str,
+) -> Result<()> {
+    compile_manifest_schema(manifest, manifest_ref).map(|_| ())
+}
+
+fn compile_manifest_schema(
+    manifest: &DynamicPluginManifest,
+    manifest_ref: &str,
+) -> Result<Option<(PathBuf, jsonschema::Validator)>> {
+    manifest
+        .resolve_config_schema_path(manifest_ref)?
+        .map(|path| load_schema(manifest.plugin.id.trim(), &path).map(|schema| (path, schema)))
+        .transpose()
+}
+
 fn load_schema(plugin_id: &str, path: &Path) -> Result<jsonschema::Validator> {
     let bytes = read_regular_file_with_limit(
         path,
         "dynamic plugin config schema",
         MAX_CONFIG_SCHEMA_BYTES as u64,
     )
-    .map_err(PluginError::InvalidConfig)?;
+    .map_err(|error| {
+        PluginError::InvalidConfig(format!(
+            "dynamic plugin '{plugin_id}' failed to read schema {}: {error}",
+            path.display()
+        ))
+    })?;
     let schema: Json = serde_json::from_slice(&bytes).map_err(|error| {
         PluginError::InvalidConfig(format!(
             "dynamic plugin '{plugin_id}' config schema {} is not valid JSON: {error}",
@@ -93,6 +126,7 @@ fn load_schema(plugin_id: &str, path: &Path) -> Result<jsonschema::Validator> {
     }
     jsonschema::options()
         .with_draft(draft)
+        .with_retriever(InlineSchemaRetriever)
         .build(&schema)
         .map_err(|error| {
             PluginError::InvalidConfig(format!(
@@ -106,7 +140,7 @@ fn schema_has_object_root(
     schema: &Json,
     draft: Draft,
 ) -> std::result::Result<bool, ReferencingError> {
-    if schema.get("type").and_then(Json::as_str) == Some("object") {
+    if schema_declares_object_type(schema, draft) {
         return Ok(true);
     }
     if schema.get("$ref").and_then(Json::as_str).is_none() {
@@ -123,12 +157,22 @@ fn schema_has_object_root(
     let mut current = schema;
     let mut seen = HashSet::new();
     while let Some(reference) = current.get("$ref").and_then(Json::as_str) {
-        (current, resolver, _) = resolver.lookup(reference)?.into_inner();
+        let resolved_draft;
+        (current, resolver, resolved_draft) = resolver.lookup(reference)?.into_inner();
         if !seen.insert(std::ptr::from_ref(current)) {
             return Ok(false);
         }
+        if schema_declares_object_type(current, resolved_draft) {
+            return Ok(true);
+        }
     }
-    Ok(current.get("type").and_then(Json::as_str) == Some("object"))
+    Ok(false)
+}
+
+fn schema_declares_object_type(schema: &Json, draft: Draft) -> bool {
+    // Draft 7 ignores other keywords in a schema that contains `$ref`.
+    schema.get("type").and_then(Json::as_str) == Some("object")
+        && (draft == Draft::Draft202012 || schema.get("$ref").is_none())
 }
 
 fn reject_nonlocal_references(plugin_id: &str, path: &Path, value: &Json) -> Result<()> {

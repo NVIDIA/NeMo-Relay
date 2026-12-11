@@ -236,6 +236,17 @@ plugin declares a schema, Relay checks its settings against that schema. Relay
 saves the enabled state after these checks pass. If a check fails, follow the
 error message and run `nemo-relay plugins enable <plugin-id>` again.
 
+To check a registered plugin's settings, run
+`nemo-relay plugins validate <plugin-id>`. To check a manifest and its schema
+before you register the plugin, run `nemo-relay plugins validate <manifest-path>`.
+
+Before you roll back Relay, check that your enabled plugins support the older
+release. Some older releases require `"type": "object"` at the top level of
+the schema. If the older release rejects a required plugin's schema, the
+gateway can fail to start. If a plugin uses a root `$ref` to declare its object
+type, install a compatible plugin release or disable the plugin before you
+roll back.
+
 After enabling a native plugin with an unsupported API, Relay warns that it
 cannot load. `plugins validate` reports unsupported native APIs and worker
 protocols for both registered IDs and manifest paths and exits with status 1.

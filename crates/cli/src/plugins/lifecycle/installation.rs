@@ -437,7 +437,7 @@ fn install_from_source_with_approval(
     validate_bundle_paths(&manifest, &bundle)?;
     let id = manifest.plugin.id.trim().to_owned();
     check_relay_version(&manifest)?;
-    load_config_schema_for_manifest(
+    validate_manifest_schema(
         &manifest,
         manifest_path
             .to_str()

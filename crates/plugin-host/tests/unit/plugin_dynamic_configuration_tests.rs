@@ -914,6 +914,9 @@ fn root_schema_references_keep_valid_plugins_selected() {
                 "settings": {
                     "$anchor": "settings",
                     "type": "object",
+                    "$ref": "#/$defs/port"
+                },
+                "port": {
                     "required": ["port"],
                     "properties": {"port": {"type": "integer"}}
                 }

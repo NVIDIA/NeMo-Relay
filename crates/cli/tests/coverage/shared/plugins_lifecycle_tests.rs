@@ -2988,7 +2988,7 @@ fn validate_path_rejects_invalid_declared_config_schema() {
     .to_string();
 
     assert!(error.contains("acme.schema-invalid"), "{error}");
-    assert!(error.contains("schema is invalid"), "{error}");
+    assert!(error.contains("must have object root type"), "{error}");
 }
 
 #[test]

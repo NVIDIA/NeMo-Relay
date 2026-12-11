@@ -2853,6 +2853,14 @@ fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
         state["records"][0].clone()
     };
     let generation = record()["metadata"]["generation"].clone();
+    std::fs::write(&plugin_config, policy).unwrap();
+    let before = record();
+    let output = run(&["plugins", "validate", plugin_id, "--json"]);
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["error"]["code"], "host_config_missing");
+    assert_eq!(record(), before);
+
     for (config, expected) in [
         (declaration.clone(), "requires integrity.signature"),
         (policy.to_owned(), "Restore its `[[plugins.dynamic]]` entry"),
@@ -2890,22 +2898,33 @@ fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(record()["spec"]["enabled"], true);
 
+    check_plugin_without_schema_dialect(run, &plugin_dir, plugin_id);
+    assert_eq!(record()["spec"]["enabled"], true);
+}
+
+fn check_plugin_without_schema_dialect(
+    run: impl Fn(&[&str]) -> std::process::Output,
+    plugin_dir: &Path,
+    plugin_id: &str,
+) {
     let output = run(&["plugins", "disable", plugin_id]);
     assert!(output.status.success(), "{output:?}");
     std::fs::write(
-        schema_path,
+        plugin_dir.join("config.schema.json"),
         r#"{
             "type": "object",
+            "required": ["port"],
             "properties": {"port": {"type": "integer"}},
             "x-nemo-relay-order": 42
         }"#,
     )
     .unwrap();
+    let output = run(&["plugins", "validate", plugin_dir.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
     let output = run(&["plugins", "validate", plugin_id]);
     assert!(output.status.success(), "{output:?}");
     let output = run(&["plugins", "enable", plugin_id]);
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(record()["spec"]["enabled"], true);
 }
 
 #[test]
@@ -4200,7 +4219,7 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
 }
 
 #[test]
-fn cli_plugins_enable_tombstoned_plugin_returns_refused_exit_code() {
+fn cli_plugins_validate_and_enable_refuse_tombstoned_plugins() {
     let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
@@ -4236,19 +4255,21 @@ fn cli_plugins_enable_tombstoned_plugin_returns_refused_exit_code() {
         String::from_utf8_lossy(&remove.stderr)
     );
 
-    let enable = Command::new(gateway_bin())
-        .current_dir(&cwd)
-        .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
-        .env("HOME", temp.path())
-        .args(["plugins", "enable", "acme.tombstone-enable"])
-        .output()
-        .unwrap();
-    assert_eq!(enable.status.code(), Some(3));
-    assert!(
-        String::from_utf8_lossy(&enable.stderr).contains("tombstoned"),
-        "stderr was:\n{}",
-        String::from_utf8_lossy(&enable.stderr)
-    );
+    for command in ["validate", "enable"] {
+        let output = Command::new(gateway_bin())
+            .current_dir(&cwd)
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .args(["plugins", command, "acme.tombstone-enable"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(3), "{command}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("tombstoned") && stderr.contains("plugins add"),
+            "{stderr}"
+        );
+    }
 }
 
 #[test]
