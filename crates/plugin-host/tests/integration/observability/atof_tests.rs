@@ -95,6 +95,7 @@ fn register_deregister_flush_and_shutdown_work_with_runtime_events() {
 
 #[test]
 fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
+    use nemo_relay_runtime::api::runtime::subscriber_dispatcher::flush_subscribers_with_started_signal;
     use nemo_relay_runtime::api::subscriber::{deregister_subscriber, register_subscriber};
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::{Duration, Instant};
@@ -178,7 +179,25 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
     assert_eq!(fast_events, expected);
     assert_eq!(prefix, expected);
     assert!(slow_events.lock().unwrap().is_empty());
+
+    let (flush_started, flush_queued) = mpsc::channel();
+    let (flush_done, flushed) = mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        let _ = flush_done.send(flush_subscribers_with_started_signal(flush_started));
+    });
+    flush_queued.recv_timeout(Duration::from_secs(2)).unwrap();
+    let before_release = flushed.recv_timeout(Duration::from_millis(50));
     release_tx.send(()).unwrap();
+    assert!(matches!(
+        before_release,
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    flushed
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap()
+        .unwrap();
+    waiter.join().unwrap();
+    assert_eq!(*slow_events.lock().unwrap(), expected);
 
     assert!(deregister_subscriber("load-slow").unwrap());
     assert!(deregister_subscriber("load-fast").unwrap());
@@ -186,7 +205,6 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
     exporter.force_flush().unwrap();
     exporter.shutdown().unwrap();
 
-    assert_eq!(*slow_events.lock().unwrap(), expected);
     assert!(fast_rx.try_iter().next().is_none());
     let lines = read_jsonl(path);
     assert!(
