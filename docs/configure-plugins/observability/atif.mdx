@@ -466,6 +466,11 @@ back to raw text. Responses with media or opaque provider parts retain the
 existing raw display projection. The provider response remains in
 `extra.llm_response`, and tool calls and usage are projected separately.
 
+When an OpenAI Responses continuation supplies a result for a tool call on the
+active agent step, ATIF can use that result for the observation. Relay matches
+the provider call ID and prefers a result already captured by a tool hook.
+Codex Bash hooks with distinct execution IDs keep their own observations.
+
 When a successful tool result carries an opaque annotation, the corresponding
 ATIF observation result stores it at `extra.tool_result_annotation`. ATIF
 preserves the JSON value without interpreting application-defined keys.

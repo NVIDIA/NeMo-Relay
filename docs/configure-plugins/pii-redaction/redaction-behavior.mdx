@@ -265,6 +265,11 @@ When `detector` is set and you do not specify `unmasked_prefix` or
 - `gcp_api_key`: Preserves the `AIza`-style prefix and the last four characters
 - `azure_storage_account_key`: Preserves the last four characters
 
+To hide an entire matched API key, set both `unmasked_prefix` and
+`unmasked_suffix` to `0` with `action = "mask"`, or use `action = "redact"`
+for a fixed replacement. See the
+[API-key examples](/configure-plugins/pii-redaction/configuration#worked-examples).
+
 ## Detector Matching
 
 Built-in detectors are deterministic regex-backed matchers. Refer to
@@ -280,18 +285,23 @@ built-in backend sanitizes every matching string leaf in the selected payload
 boundary. The `remove` action requires at least one selector.
 
 <Warning>
-`phone` uses a broad regex; it does not validate phone numbers. It can also match
-dates such as `2026-11-30`, order numbers such as `12345678`, spaced invoice
-numbers, and numeric portions of UUIDs. When applied to LLM requests without
-target selectors, it also matches recorded headers. This can redact date-valued
-headers such as `anthropic-version` and partially redact correlation IDs such as
-`x-nemo-relay-request-id`.
+`phone` can preserve ISO-style timestamps with a clock time, such as
+`2026-11-30T09:30:00Z`. A date without a time remains eligible for redaction
+because its digits could also be a phone number. Numeric groups that could
+belong to a phone number remain eligible even when they overlap a timestamp.
+Use a colon in numeric time zone offsets and a semicolon between timestamps
+and phone numbers. A period or comma can introduce fractional seconds, and
+Relay redacts fractional digits when they form part of a phone match.
+
+The detector uses a broad regex and can still match other date formats, order
+numbers, spaced invoice numbers, and numeric portions of UUIDs. When applied to
+LLM requests without target selectors, it also scans recorded headers and can
+partially redact correlation IDs such as `x-nemo-relay-request-id`.
 
 Use `target_paths` or `target_path_globs` to restrict matching to string fields
-that should contain phone numbers. Selectors control where matching runs;
-dates and IDs within those fields can still match. If your application accepts
-specific phone formats, use `pattern` instead of `detector` to match those
-formats. Include every phone format your application needs to redact.
+that should contain phone numbers. If your application accepts specific phone
+formats, use `pattern` to match those formats. Include every phone format
+your application needs to redact.
 </Warning>
 
 ## Path Semantics

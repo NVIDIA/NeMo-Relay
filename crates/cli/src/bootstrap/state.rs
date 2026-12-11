@@ -356,7 +356,7 @@ fn stop_owned_gateway_locked(path: &Path, owner: &OwnerRecord, url: &str) -> Res
     loop {
         match probe(url, owner.bootstrap_fingerprint.as_deref()) {
             RelayHealth::Unavailable => break,
-            RelayHealth::Compatible if Instant::now() < deadline => {
+            RelayHealth::Compatible | RelayHealth::Foreign if Instant::now() < deadline => {
                 thread::sleep(Duration::from_millis(50));
             }
             RelayHealth::Compatible => {

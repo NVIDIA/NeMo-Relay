@@ -652,7 +652,7 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
         let address = probe.local_addr().unwrap();
         drop(probe);
 
-        let gateway = ChildGuard::new(
+        let mut gateway = ChildGuard::new(
             Command::new(gateway_bin())
                 .args(["--bind", &address.to_string(), "gateway", "start"])
                 .env("HOME", temp.path())
@@ -681,10 +681,204 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim_end(),
+            format!(
+                "Gateway process {} stopped listening at {address}.",
+                gateway.child_mut().id()
+            ),
+            "force={force}"
+        );
 
         let _ = gateway.wait();
         assert!(TcpStream::connect(address).is_err());
     }
+}
+
+#[test]
+fn cli_gateway_stop_succeeds_when_its_output_streams_are_closed() {
+    for stderr_closed in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = probe.local_addr().unwrap();
+        drop(probe);
+        let relay = |subcommand: &str| {
+            let mut command = Command::new(gateway_bin());
+            command
+                .args(["--bind", &address.to_string(), "gateway", subcommand])
+                .env("HOME", temp.path())
+                .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                .env("TMPDIR", temp.path())
+                .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+            command
+        };
+
+        let gateway = ChildGuard::new(
+            relay("start")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        wait_for_port_open(address);
+
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let mut stop = relay("stop");
+        stop.stdout(writer.try_clone().unwrap());
+        if stderr_closed {
+            stop.stderr(writer);
+        }
+        let output = stop.output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "stderr_closed={stderr_closed}: {stderr}"
+        );
+        if !stderr_closed {
+            assert!(
+                stderr.contains("failed to write the gateway stop result to stdout"),
+                "{stderr}"
+            );
+        }
+
+        let _ = gateway.wait();
+        assert!(TcpStream::connect(address).is_err());
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
+    let temp = tempfile::tempdir().unwrap();
+    let (default_address, persistent_address) = {
+        let default = TcpListener::bind("127.0.0.1:0").unwrap();
+        let persistent = TcpListener::bind("127.0.0.1:0").unwrap();
+        (
+            default.local_addr().unwrap(),
+            persistent.local_addr().unwrap(),
+        )
+    };
+    let relay = |arguments: &[&str]| {
+        let mut command = Command::new(gateway_bin());
+        command
+            .args(arguments)
+            .env_remove("NEMO_RELAY_GATEWAY_BIND")
+            .env(
+                "NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND",
+                default_address.to_string(),
+            )
+            .env(
+                "NEMO_RELAY_TEST_GATEWAY_BIND",
+                persistent_address.to_string(),
+            )
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("TMPDIR", temp.path())
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+        command
+    };
+    let start = |address: SocketAddr| {
+        let gateway = ChildGuard::new(
+            relay(&["--bind", &address.to_string(), "gateway", "start"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        wait_for_port_open(address);
+        gateway
+    };
+    let stop = |arguments: &[&str]| {
+        let output = relay(arguments).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned()
+    };
+
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!("No gateway is listening at {default_address}. No process was stopped.")
+    );
+
+    let mut persistent = start(persistent_address);
+    let persistent_pid = persistent.child_mut().id();
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!(
+            "No gateway is listening at {default_address}. No process was stopped.\n\
+             Relay process {persistent_pid} is listening at the persistent shared gateway \
+             endpoint {persistent_address}. Run `nemo-relay --bind {persistent_address} gateway \
+             stop` to stop the gateway listening at that endpoint."
+        )
+    );
+    assert!(TcpStream::connect(persistent_address).is_ok());
+
+    let mut default = start(default_address);
+    let default_pid = default.child_mut().id();
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!("Gateway process {default_pid} stopped listening at {default_address}.")
+    );
+    let _ = default.wait();
+    assert!(TcpStream::connect(default_address).is_err());
+    assert!(TcpStream::connect(persistent_address).is_ok());
+
+    assert_eq!(
+        stop(&["--bind", &default_address.to_string(), "gateway", "stop"]),
+        format!("No gateway is listening at {default_address}. No process was stopped.")
+    );
+    assert_eq!(
+        stop(&["--bind", &persistent_address.to_string(), "gateway", "stop"]),
+        format!("Gateway process {persistent_pid} stopped listening at {persistent_address}.")
+    );
+    let _ = persistent.wait();
+    assert!(TcpStream::connect(persistent_address).is_err());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_rejects_an_invalid_default_endpoint_only_without_an_explicit_bind() {
+    let temp = tempfile::tempdir().unwrap();
+    let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = foreign.local_addr().unwrap();
+
+    for value in ["invalid", "0.0.0.0:4040", "127.0.0.1:0"] {
+        let stop = |arguments: &[&str]| {
+            let output = Command::new(gateway_bin())
+                .args(arguments)
+                .env_remove("NEMO_RELAY_GATEWAY_BIND")
+                .env("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND", value)
+                .env("HOME", temp.path())
+                .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                .env("TMPDIR", temp.path())
+                .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+                .output()
+                .unwrap();
+            assert!(!output.status.success(), "override={value}");
+            String::from_utf8_lossy(&output.stderr).into_owned()
+        };
+
+        let rejected = stop(&["gateway", "stop"]);
+        assert!(
+            rejected.contains("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND"),
+            "override={value}: {rejected}"
+        );
+
+        let explicit = stop(&["--bind", &address.to_string(), "gateway", "stop"]);
+        assert!(
+            explicit.contains("refusing to stop non-Relay process")
+                && explicit.contains(&address.to_string()),
+            "override={value}: {explicit}"
+        );
+    }
+
+    assert_eq!(foreign.local_addr().unwrap(), address);
 }
 
 #[test]
@@ -1098,6 +1292,10 @@ fn start_mcp_client_with_generation_and_logging(
             .env("NEMO_RELAY_MCP_GENERATION_FILE", generation)
             .env("NEMO_RELAY_MCP_GENERATION", token.trim());
     }
+    initialize_mcp_client(command)
+}
+
+fn initialize_mcp_client(mut command: Command) -> (Child, ChildStdin) {
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -4611,6 +4809,171 @@ fn cli_install_dry_run_plans_local_codex_marketplace() {
         stdout.contains("configure Codex provider and trust plugin-owned hooks"),
         "stdout was:\n{stdout}"
     );
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+struct ClaudePluginHost {
+    home: tempfile::TempDir,
+    gateway: SocketAddr,
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+impl ClaudePluginHost {
+    fn new() -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let host_bin = home.path().join("host-bin");
+        std::fs::create_dir(&host_bin).unwrap();
+        let source =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/claude_plugin_host.rs");
+        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+        let compiled = Command::new(rustc)
+            .arg(source)
+            .args(["--edition", "2024", "-o"])
+            .arg(host_bin.join(format!("claude{}", std::env::consts::EXE_SUFFIX)))
+            .output()
+            .unwrap();
+        assert!(
+            compiled.status.success(),
+            "{}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+        let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let gateway = probe.local_addr().unwrap();
+        drop(probe);
+        Self { home, gateway }
+    }
+
+    fn install_dir(&self) -> PathBuf {
+        self.home.path().join("install")
+    }
+
+    fn install(&self) {
+        let installed = self.relay(&["install", "claude-code", "--skip-doctor"]);
+        assert!(
+            installed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&installed.stderr)
+        );
+    }
+
+    fn uninstall(&self) -> Output {
+        self.relay(&["uninstall", "claude-code"])
+    }
+
+    fn registrations(&self) -> Vec<PathBuf> {
+        find_runtime_files_matching(&self.home.path().join("host-bin"), "", ".registered")
+    }
+
+    fn isolate<'a>(&self, command: &'a mut Command) -> &'a mut Command {
+        let home = self.home.path();
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::env::join_paths(
+            [
+                home.join("host-bin"),
+                Path::new(gateway_bin()).parent().unwrap().to_path_buf(),
+            ]
+            .into_iter()
+            .chain(std::env::split_paths(&inherited)),
+        )
+        .unwrap();
+        command
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .env("XDG_RUNTIME_DIR", home.join("runtime"))
+            .env("TMPDIR", home)
+            .env("PATH", path)
+            .env("NEMO_RELAY_TEST_GATEWAY_BIND", self.gateway.to_string())
+            .env_remove("CLAUDE_CONFIG_DIR")
+    }
+
+    fn relay(&self, args: &[&str]) -> Output {
+        let mut command = Command::new(gateway_bin());
+        command
+            .args(args)
+            .arg("--install-dir")
+            .arg(self.install_dir());
+        self.isolate(&mut command).output().unwrap()
+    }
+
+    fn start_session(&self) -> (Child, ChildStdin) {
+        let manifest = std::fs::read(
+            self.install_dir()
+                .join("claude-code-marketplace/plugins/nemo-relay-plugin/.mcp.json"),
+        )
+        .unwrap();
+        let manifest: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
+        let server = &manifest["mcpServers"]["nemo-relay"];
+        let mut command = Command::new(server["command"].as_str().unwrap());
+        for argument in server["args"].as_array().unwrap() {
+            command.arg(argument.as_str().unwrap());
+        }
+        for (name, value) in server["env"].as_object().unwrap() {
+            command.env(name, value.as_str().unwrap());
+        }
+        self.isolate(&mut command)
+            .env("NEMO_RELAY_PLUGIN_IDLE_TIMEOUT_SECS", "30");
+        initialize_mcp_client(command)
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_uninstall_succeeds_while_a_recent_claude_session_gateway_is_running() {
+    let host = ClaudePluginHost::new();
+
+    for round in 1..=5 {
+        host.install();
+        let (session, session_stdin) = host.start_session();
+        let session = ChildGuard::new(session);
+        let owner = wait_for_owned_sidecar(host.home.path(), None);
+        assert_eq!(owner["url"], format!("http://{}", host.gateway));
+        drop(session_stdin);
+        assert!(session.wait().success());
+
+        let uninstalled = host.uninstall();
+
+        assert!(
+            uninstalled.status.success(),
+            "round {round}: {}",
+            String::from_utf8_lossy(&uninstalled.stderr)
+        );
+        assert!(
+            TcpStream::connect_timeout(&host.gateway, Duration::from_millis(100)).is_err(),
+            "round {round}: the gateway still accepts connections"
+        );
+        assert!(
+            find_runtime_files_matching(host.home.path(), "sidecar-", ".owner.json").is_empty(),
+            "round {round}: the gateway ownership record remains"
+        );
+        assert_eq!(host.registrations(), Vec::<PathBuf>::new());
+        assert!(!host.install_dir().join("claude-code.json").exists());
+        assert!(!host.install_dir().join("claude-code-marketplace").exists());
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_uninstall_can_repeat_and_then_reinstall_the_claude_plugin() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let uninstalled = host.uninstall();
+    assert!(
+        uninstalled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&uninstalled.stderr)
+    );
+
+    let repeated = host.uninstall();
+
+    assert!(
+        repeated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&repeated.stderr)
+    );
+    assert_eq!(host.registrations(), Vec::<PathBuf>::new());
+    host.install();
+    assert_eq!(host.registrations().len(), 2);
+    assert!(host.install_dir().join("claude-code.json").exists());
 }
 
 #[test]

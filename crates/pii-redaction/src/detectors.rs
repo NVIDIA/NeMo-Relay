@@ -1,6 +1,13 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::iter::Peekable;
+use std::ops::Range;
+use std::sync::LazyLock;
+
+use chrono::{FixedOffset, NaiveDate, NaiveTime};
+use regex::{Match, Matches, Regex};
+
 use nemo_relay_plugin_host::PluginError;
 
 use super::builtin::mask_text;
@@ -135,6 +142,125 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         regex_pattern: r"\b[A-Za-z0-9+/]{86}==",
     },
 ];
+
+// Locate ISO-style candidates before checking their calendar and time values.
+static PHONE_TIMESTAMP_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?x)
+        \b (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})
+        [Tt\x20] (?<time>[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,](?<fraction>[0-9]+))?)?)
+        (?<offset>[Zz]|[+-][0-9]{2}:?[0-9]{2})?
+        \b",
+    )
+    .expect("ISO-style timestamp candidate pattern must compile")
+});
+
+pub(super) fn phone_timestamp_spans<'a>(
+    text: &'a str,
+    phone_regex: &'a Regex,
+) -> impl Iterator<Item = Range<usize>> + 'a {
+    let mut phone_matches = phone_regex.find_iter(text).peekable();
+    let mut last_preserved_end = 0;
+
+    PHONE_TIMESTAMP_CANDIDATE
+        .captures_iter(text)
+        .filter_map(move |candidate| {
+            let span = candidate.get(0)?;
+            let date = candidate.name("date")?;
+            let time = candidate.name("time")?.as_str();
+            let bytes = text.as_bytes();
+            let before = &bytes[..span.start()];
+            let after = &bytes[span.end()..];
+            // Attached signs and numeric groups are evidence of a phone.
+            if matches!(before, [.., b'+'] | [.., b'0'..=b'9', b'-']) {
+                return None;
+            }
+            NaiveDate::parse_from_str(date.as_str(), "%Y-%m-%d").ok()?;
+            let clock = time.split_once(['.', ',']).map_or(time, |(clock, _)| clock);
+            let format = if clock.len() == 5 {
+                "%H:%M"
+            } else {
+                "%H:%M:%S"
+            };
+            NaiveTime::parse_from_str(clock, format).ok()?;
+
+            if let Some(matched) = phone_match_ending_after(&mut phone_matches, date.start())
+                .filter(|matched| matched.start() < date.end())
+            {
+                let start = matched.start().max(last_preserved_end);
+                if let Some(prefix) = text.get(start..date.start())
+                    && is_phone_fragment(prefix, phone_regex)
+                {
+                    return None;
+                }
+            }
+
+            let mut end = span.end();
+            if let Some(offset) = candidate.name("offset") {
+                let zone = offset.as_str();
+                if !zone.eq_ignore_ascii_case("Z") {
+                    zone.parse::<FixedOffset>().ok()?;
+                    if zone.len() == 5 && continues_phone_run(&text[end..]) {
+                        // A compact offset followed by a numeric group can be
+                        // the beginning of a phone. Keep it searchable.
+                        let offset_and_tail = &text[offset.start()..];
+                        let phone_start = usize::from(zone.starts_with('-'));
+                        let phone = phone_regex.find(offset_and_tail)?;
+                        if phone.start() != phone_start {
+                            return None;
+                        }
+                        end = offset.start();
+                    }
+                }
+            }
+            if let Some(fraction) = candidate.name("fraction")
+                && phone_match_ending_after(&mut phone_matches, fraction.start())
+                    .is_some_and(|matched| matched.start() < fraction.end())
+            {
+                // A decimal separator can also precede a phone number.
+                end = fraction.start();
+            }
+            if end == span.end() && matches!(after, [b'-', b'0'..=b'9', ..]) {
+                return None;
+            }
+            if let Some(matched) = phone_match_ending_after(&mut phone_matches, end)
+                .filter(|matched| matched.start() < end)
+                && is_phone_fragment(&text[end..matched.end()], phone_regex)
+            {
+                // A short local number can match only with digits that belong
+                // to the timestamp. Keep the original run searchable.
+                return None;
+            }
+
+            last_preserved_end = end;
+            Some(span.start()..end)
+        })
+}
+
+fn phone_match_ending_after<'a>(
+    matches: &mut Peekable<Matches<'_, 'a>>,
+    boundary: usize,
+) -> Option<Match<'a>> {
+    while matches
+        .peek()
+        .is_some_and(|matched| matched.end() <= boundary)
+    {
+        matches.next();
+    }
+    matches.peek().copied()
+}
+
+fn is_phone_fragment(text: &str, phone_regex: &Regex) -> bool {
+    // Separators alone can make a short group satisfy the regex's length
+    // rule. Require at least seven digits before splitting the run.
+    let digits = text.bytes().filter(u8::is_ascii_digit).take(7).count();
+    digits > 0 && (digits < 7 || !phone_regex.is_match(text))
+}
+
+fn continues_phone_run(text: &str) -> bool {
+    text.trim_start_matches(|ch: char| ch.is_whitespace() || matches!(ch, '(' | ')' | '-'))
+        .starts_with(|ch: char| ch.is_ascii_digit())
+}
 
 impl BuiltinDetector {
     pub(super) fn parse(value: &str) -> Result<Self, PluginError> {
