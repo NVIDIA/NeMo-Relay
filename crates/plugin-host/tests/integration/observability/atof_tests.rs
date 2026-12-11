@@ -149,14 +149,12 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
             .unwrap();
     }
 
-    // The first callback is running and another 256 events fit in its queue.
-    // The dispatcher offers one more event to the fast subscriber and exporter
-    // before waiting for room in the slow subscriber's queue.
-    let before_release = 258;
+    // The entire burst must reach the fast subscriber and ATOF while the slow
+    // subscriber is still handling the first event.
     slow_started_rx
         .recv_timeout(Duration::from_secs(2))
         .unwrap();
-    let first_fast: Vec<_> = (0..before_release)
+    let fast_events: Vec<_> = (0..expected.len())
         .map(|_| fast_rx.recv_timeout(Duration::from_secs(2)).unwrap())
         .collect();
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -172,16 +170,13 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
                     .to_owned()
             })
             .collect();
-        if prefix.len() >= before_release || Instant::now() >= deadline {
+        if prefix.len() >= expected.len() || Instant::now() >= deadline {
             break prefix;
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    assert!(matches!(
-        fast_rx.recv_timeout(Duration::from_millis(100)),
-        Err(mpsc::RecvTimeoutError::Timeout)
-    ));
-    assert_eq!(read_jsonl(path).len(), before_release);
+    assert_eq!(fast_events, expected);
+    assert_eq!(prefix, expected);
     assert!(slow_events.lock().unwrap().is_empty());
     release_tx.send(()).unwrap();
 
@@ -191,14 +186,8 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
     exporter.force_flush().unwrap();
     exporter.shutdown().unwrap();
 
-    assert_eq!(first_fast, expected[..before_release]);
-    assert_eq!(prefix, expected[..before_release]);
     assert_eq!(*slow_events.lock().unwrap(), expected);
-    assert!(
-        fast_rx
-            .try_iter()
-            .eq(expected[before_release..].iter().cloned())
-    );
+    assert!(fast_rx.try_iter().next().is_none());
     let lines = read_jsonl(path);
     assert!(
         lines

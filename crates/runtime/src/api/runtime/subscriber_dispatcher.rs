@@ -233,7 +233,7 @@ mod native {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
-    use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
     use std::sync::{Arc, Weak};
     use std::time::Duration;
 
@@ -1298,33 +1298,82 @@ mod native {
     type FlushQueue = Arc<Mutex<PendingFlushes>>;
     type WeakSubscriber = Weak<dyn Fn(&Event) + Send + Sync>;
 
-    const SUBSCRIBER_QUEUE_CAPACITY: usize = 256;
-
     struct SubscriberWorker {
-        callback: WeakSubscriber,
-        sender: SyncSender<SubscriberWork>,
+        _callback: WeakSubscriber,
+        sender: Arc<Mutex<Option<Sender<SubscriberWork>>>>,
     }
 
     impl SubscriberWorker {
-        fn start(callback: &EventSubscriberFn) -> std::io::Result<Self> {
-            let callback = Arc::downgrade(callback);
-            let lifetime = callback.clone();
-            let (sender, receiver) =
-                mpsc::sync_channel::<SubscriberWork>(SUBSCRIBER_QUEUE_CAPACITY);
-            std::thread::Builder::new()
+        fn start(
+            work: SubscriberWork,
+        ) -> std::result::Result<Self, (std::io::Error, SubscriberWork)> {
+            let callback = Arc::downgrade(work.callback.as_ref().expect("subscriber callback"));
+            let (sender, receiver) = mpsc::channel::<SubscriberWork>();
+            let sender = Arc::new(Mutex::new(Some(sender)));
+            let worker_sender = Arc::clone(&sender);
+            let thread = std::thread::Builder::new()
                 .name("nemo-relay-subscriber".into())
                 .spawn(move || {
+                    // Wait for the initial delivery before the idle timer starts.
+                    let Ok(first) = receiver.recv() else { return };
+                    first.run();
                     loop {
-                        match receiver.recv_timeout(Duration::from_secs(1)) {
-                            Ok(work) => work.run(),
-                            // After the last strong reference is gone no caller can enqueue
-                            // more work. Queued work itself keeps a strong reference.
-                            Err(RecvTimeoutError::Timeout) if lifetime.strong_count() > 0 => {}
-                            Err(_) => break,
-                        }
+                        let work = match receiver.recv_timeout(Duration::from_secs(1)) {
+                            Ok(work) => work,
+                            Err(RecvTimeoutError::Timeout) => {
+                                // Check for work under the same lock used to enqueue.
+                                // A send either reaches this worker or starts a new one.
+                                let mut sender = worker_sender
+                                    .lock()
+                                    .unwrap_or_else(|error| error.into_inner());
+                                match receiver.try_recv() {
+                                    Ok(work) => work,
+                                    Err(_) => {
+                                        sender.take();
+                                        break;
+                                    }
+                                }
+                            }
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        };
+                        work.run();
                     }
-                })?;
-            Ok(Self { callback, sender })
+                });
+            if let Err(error) = thread {
+                return Err((error, work));
+            }
+            let worker = Self {
+                _callback: callback,
+                sender,
+            };
+            worker.send(work).map_err(|work| {
+                (
+                    std::io::Error::new(
+                        std::io::ErrorKind::BrokenPipe,
+                        "subscriber worker stopped",
+                    ),
+                    work,
+                )
+            })?;
+            Ok(worker)
+        }
+
+        fn send(&self, work: SubscriberWork) -> std::result::Result<(), SubscriberWork> {
+            let sender = self
+                .sender
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            match sender.as_ref() {
+                Some(sender) => sender.send(work).map_err(|error| error.0),
+                None => Err(work),
+            }
+        }
+
+        fn is_active(&self) -> bool {
+            self.sender
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_some()
         }
     }
 
@@ -1381,7 +1430,7 @@ mod native {
         fn drop(&mut self) {
             drop(self.receipt.take());
             drop(self.permit.take());
-            // A later publication barrier or a full queue can block the dispatcher.
+            // A later publication barrier can block the dispatcher.
             // Finish earlier flushes here without waiting for it to receive a message.
             complete_ready_flushes(&self.flushes);
         }
@@ -1485,29 +1534,24 @@ mod native {
             }
         }
 
-        fn defer_or_complete_flush(&mut self, done: Sender<()>, include_pending: bool) {
+        pub(super) fn defer_or_complete_flush(&mut self, done: Sender<()>, include_pending: bool) {
             let lineages = self
                 .active_lineages
                 .iter()
                 .filter_map(Weak::upgrade)
                 .filter(|lineage| lineage.has_work(include_pending))
                 .collect::<Vec<_>>();
-            if lineages.is_empty() {
-                let _ = done.send(());
+            let mut flushes = self
+                .pending_flushes
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let queue = if include_pending {
+                &mut flushes.full
             } else {
-                let mut flushes = self
-                    .pending_flushes
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                let queue = if include_pending {
-                    &mut flushes.full
-                } else {
-                    &mut flushes.queued_only
-                };
-                queue.push(PendingFlush { done, lineages });
-                drop(flushes);
-                complete_ready_flushes(&self.pending_flushes);
-            }
+                &mut flushes.queued_only
+            };
+            queue.push(PendingFlush { done, lineages });
+            acknowledge_ready_flushes(queue, include_pending);
         }
 
         pub(super) fn complete_ready_flushes(&mut self) {
@@ -1521,47 +1565,33 @@ mod native {
             subscribers: Vec<EventSubscriberFn>,
             delivery: Arc<SubscriberEvent>,
         ) {
-            let mut backpressure = Vec::new();
+            let mut fallback = Vec::new();
             for callback in subscribers {
                 let key = Arc::as_ptr(&callback).cast::<()>() as usize;
-                let worker = match self.workers.entry(key) {
-                    std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                    std::collections::hash_map::Entry::Vacant(entry) => {
-                        match SubscriberWorker::start(&callback) {
-                            Ok(worker) => entry.insert(worker),
-                            Err(error) => {
-                                log::error!(
-                                    target: "nemo_relay.runtime",
-                                    event = "subscriber_worker_start_failed";
-                                    "Subscriber worker failed to start: {error}"
-                                );
-                                backpressure.push((None, SubscriberWork::new(callback, &delivery)));
-                                continue;
-                            }
-                        }
+                let mut work = SubscriberWork::new(callback, &delivery);
+                if let Some(worker) = self.workers.get(&key) {
+                    match worker.send(work) {
+                        Ok(()) => continue,
+                        Err(unsent) => work = unsent,
                     }
-                };
-                let work = SubscriberWork::new(callback, &delivery);
-                match worker.sender.try_send(work) {
-                    Ok(()) => {}
-                    Err(TrySendError::Full(work)) => {
-                        backpressure.push((Some(worker.sender.clone()), work));
+                    self.workers.remove(&key);
+                }
+                match SubscriberWorker::start(work) {
+                    Ok(worker) => {
+                        self.workers.insert(key, worker);
                     }
-                    Err(TrySendError::Disconnected(work)) => {
-                        self.workers.remove(&key);
-                        backpressure.push((None, work));
+                    Err((error, work)) => {
+                        log::error!(
+                            target: "nemo_relay.runtime",
+                            event = "subscriber_worker_start_failed";
+                            "Subscriber worker failed to start: {error}"
+                        );
+                        fallback.push(work);
                     }
                 }
             }
-            // Give every ready subscriber this event before waiting for capacity.
-            for (sender, work) in backpressure {
-                if let Some(sender) = sender {
-                    if let Err(error) = sender.send(work) {
-                        error.0.run();
-                    }
-                } else {
-                    work.run();
-                }
+            for work in fallback {
+                work.run();
             }
         }
     }
@@ -1593,9 +1623,7 @@ mod native {
         while let Ok(message) = rx.recv() {
             handle_message(message, &mut state, None, None);
             state.complete_ready_flushes();
-            state
-                .workers
-                .retain(|_, worker| worker.callback.strong_count() > 0);
+            state.workers.retain(|_, worker| worker.is_active());
         }
     }
 

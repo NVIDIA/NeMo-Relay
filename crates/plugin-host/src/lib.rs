@@ -2341,6 +2341,15 @@ pub fn user_config_dir() -> Option<PathBuf> {
 }
 
 pub(crate) fn clear_plugin_configuration_for_host(owner_id: u64) -> PluginHostClearOutcome {
+    if nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback() {
+        return PluginHostClearOutcome {
+            result: Err(PluginError::Conflict(
+                "close the plugin host outside the subscriber callback".into(),
+            )),
+            callbacks_cleared: false,
+            report: None,
+        };
+    }
     if let Err(error) = verify_plugin_host_owner(owner_id) {
         return PluginHostClearOutcome {
             result: Err(error),

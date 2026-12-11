@@ -154,11 +154,10 @@ Relay gives each native callback its own queue. Each callback receives events in
 the order Relay dispatches them. Callbacks for different subscribers can run at
 the same time.
 
-A slow subscriber can fall behind while other subscribers keep receiving events.
-If its queue fills, Relay offers the current event to the other subscribers
-before waiting for space. That wait delays dispatch of later events. Relay
-keeps queued events during this wait. If a Rust callback panics, Relay logs
-the error and continues delivery.
+Relay keeps delivering events to other subscribers when a subscriber falls
+behind. Relay keeps the delayed events in memory until that subscriber can
+process them. A stalled subscriber can cause memory use to grow. If a Rust
+callback panics, Relay logs the error and continues delivery.
 
 Callbacks in a shared host runtime still share that runtime's limits. For
 example, JavaScript callbacks on the same Node.js event loop share one thread.

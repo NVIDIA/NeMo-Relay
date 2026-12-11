@@ -85,6 +85,46 @@ fn subscriber_snapshot_cleanup_allows_reentrant_flush() {
 }
 
 #[test]
+fn idle_worker_exits_while_callback_is_retained() {
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    thread_local! {
+        static WORKER_LIFETIME: RefCell<Option<mpsc::Sender<()>>> = const { RefCell::new(None) };
+    }
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let (lifetime, retired) = mpsc::channel();
+    let lifetime = Mutex::new(Some(lifetime));
+    let (thread, delivered) = mpsc::channel();
+    let callback: EventSubscriberFn = Arc::new(move |_| {
+        if let Some(lifetime) = lifetime.lock().unwrap().take() {
+            WORKER_LIFETIME.set(Some(lifetime));
+        }
+        thread.send(std::thread::current().id()).unwrap();
+    });
+
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "first",
+        Arc::clone(&callback)
+    )));
+    let first = delivered.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        retired.recv_timeout(Duration::from_secs(5)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "after-idle",
+        callback
+    )));
+    let restarted = delivered.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_ne!(first, restarted);
+    flush_subscribers().unwrap();
+}
+
+#[test]
 fn panicking_callback_payload_cleanup_keeps_queued_deliveries() {
     use std::time::Duration;
 
@@ -134,6 +174,13 @@ fn panicking_callback_payload_cleanup_keeps_queued_deliveries() {
     let first = publish("panic");
     started.recv_timeout(Duration::from_secs(2)).unwrap();
     let second = publish("later");
+    let (marker_tx, marker_rx) = mpsc::channel();
+    let marker: EventSubscriberFn = Arc::new(move |_| marker_tx.send(()).unwrap());
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "dispatcher-marker",
+        marker
+    )));
+    marker_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     release.send(()).unwrap();
     seen.recv_timeout(Duration::from_secs(2)).unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -748,6 +795,34 @@ fn pending_flushes_do_not_acknowledge_out_of_order() {
     second_rx
         .recv()
         .expect("second flush should complete afterward");
+}
+
+#[test]
+fn flush_without_active_work_acknowledges_earlier_flush_first() {
+    let lineage = Arc::new(PublicationLineage::default());
+    let permit = PublicationPermit::new(Arc::clone(&lineage));
+    let (first_tx, first_rx) = mpsc::channel();
+    let (second_tx, second_rx) = mpsc::channel();
+    let mut state = DispatcherLoopState::default();
+    state
+        .pending_flushes
+        .lock()
+        .unwrap()
+        .full
+        .push(PendingFlush {
+            done: first_tx,
+            lineages: vec![lineage],
+        });
+
+    // The worker released its permit but has not checked the flush queue yet.
+    drop(permit);
+    state.defer_or_complete_flush(second_tx, true);
+    first_rx
+        .try_recv()
+        .expect("earlier flush must be acknowledged");
+    second_rx
+        .try_recv()
+        .expect("new flush must also be acknowledged");
 }
 
 #[test]
