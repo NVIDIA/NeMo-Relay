@@ -35,7 +35,7 @@ use nemo_relay_runtime::api::runtime::{
     capture_traceparent as capture_traceparent_handle,
     create_scope_stack as create_scope_stack_handle,
     create_scope_stack_from_propagation as create_scope_stack_from_propagation_handle,
-    current_scope_stack as current_scope_stack_handle,
+    current_scope_stack as current_scope_stack_handle, propagate_scope_to_thread,
     restore_thread_scope_stack as restore_thread_scope_stack_handle,
     scope_stack_active as scope_stack_is_active, set_thread_scope_stack as bind_thread_scope_stack,
     sync_thread_scope_stack as sync_bound_thread_scope_stack, task_scope_top,
@@ -732,10 +732,9 @@ pub fn py_scope_stack_active() -> bool {
 
 #[pyfunction]
 fn active_scope_stack(py: Python<'_>) -> PyResult<Option<Py<PyScopeStack>>> {
-    if !scope_stack_is_active() {
+    let Ok(inner) = propagate_scope_to_thread() else {
         return Ok(None);
-    }
-    let inner = current_scope_stack_handle();
+    };
     let bound = BOUND_SCOPE_STACK.with(|bound| {
         bound
             .borrow()
