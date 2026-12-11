@@ -5475,13 +5475,14 @@ fn cli_gateway_start_serves_and_warns_when_its_startup_failure_record_cannot_be_
     );
     wait_for_port_open(bind);
     let health = relay_health(bind);
+    // Forced shutdown (the Windows default) cannot flush buffered file logs.
+    let warning = wait_for_jsonl_event(&log_path, "startup_failure_clear_failed");
     let stop = bound_relay_command(home, bind)
-        .args(["gateway", "stop"])
+        .args(["gateway", "stop", "--force"])
         .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
         .output()
         .unwrap();
     gateway.wait();
-    let warning = read_jsonl_event(&log_path, "startup_failure_clear_failed");
 
     assert_eq!(health["service"], "nemo-relay");
     assert!(stop.status.success(), "{stop:?}");
