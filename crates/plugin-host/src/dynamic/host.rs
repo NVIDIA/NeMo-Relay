@@ -121,6 +121,7 @@ async fn activate_resolved(
         resolved.load_trust,
         resolved.native_artifacts,
         diagnostic_context.clone(),
+        false,
     )
     .await?;
     for skipped in activation.report.dynamic_plugins.drain(..) {
@@ -187,6 +188,7 @@ impl PluginHostActivation {
             HashMap::new(),
             Vec::new(),
             Diagnostics::process_default().clone(),
+            false,
         )
         .await?;
         activation.report = PluginHostReport {
@@ -220,6 +222,7 @@ impl PluginHostActivation {
             HashMap::new(),
             Vec::new(),
             Diagnostics::process_default().clone(),
+            true,
         )
         .await?;
         activation.report = PluginHostReport {
@@ -238,6 +241,7 @@ impl PluginHostActivation {
         load_trust: HashMap<String, DynamicPluginLoadTrust>,
         native_artifacts: Vec<super::native::PreparedNativePlugin>,
         diagnostic_context: Diagnostics,
+        allow_verified_worker_snapshots: bool,
     ) -> Result<(Self, ConfigReport)> {
         run_owned_plugin_mutation("dynamic plugin activation", move || async move {
             Self::activate_inner(
@@ -247,6 +251,7 @@ impl PluginHostActivation {
                 load_trust,
                 native_artifacts,
                 diagnostic_context,
+                allow_verified_worker_snapshots,
             )
             .await
         })
@@ -260,6 +265,7 @@ impl PluginHostActivation {
         load_trust: HashMap<String, DynamicPluginLoadTrust>,
         native_artifacts: Vec<super::native::PreparedNativePlugin>,
         diagnostic_context: Diagnostics,
+        allow_verified_worker_snapshots: bool,
     ) -> Result<(Self, ConfigReport)> {
         let dynamic_plugin_count = dynamic_plugins.len();
         log::info!(
@@ -317,6 +323,7 @@ impl PluginHostActivation {
                         &load_trust,
                         &mut skipped,
                         &diagnostic_context,
+                        allow_verified_worker_snapshots,
                     )
                     .map_err(|error| plugin_error_context("worker plugin load failed", error))
                 })
