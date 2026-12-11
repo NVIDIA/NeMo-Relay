@@ -2118,13 +2118,13 @@ class AdaptiveRuntime:
     def __new__(cls, config: object) -> Self:
         """Create a runtime from an adaptive config object or mapping."""
         ...
-    async def register(self) -> None:
+    def register(self) -> Awaitable[None]:
         """Validate and register configured adaptive components."""
         ...
     def deregister(self) -> None:
         """Deregister adaptive components owned by this runtime."""
         ...
-    async def shutdown(self) -> None:
+    def shutdown(self) -> Awaitable[None]:
         """Deregister components and release owned native resources."""
         ...
     def wait_for_idle(self) -> None:
