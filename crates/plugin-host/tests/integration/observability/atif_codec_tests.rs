@@ -656,6 +656,15 @@ fn atif_recovers_custom_call_output_from_responses_continuation() {
                 .name("openai.responses")
                 .scope_type(ScopeType::Llm)
                 .output(json!({"status": "completed", "output": [
+                    {"type": "custom_tool_call", "call_id": "old-call", "name": "exec", "input": "text(1)"}
+                ]}))
+                .build(),
+        );
+        subscriber(
+            &event_builder(Uuid::now_v7(), EventType::End)
+                .name("openai.responses")
+                .scope_type(ScopeType::Llm)
+                .output(json!({"status": "completed", "output": [
                     {"type": "custom_tool_call", "call_id": "wrapper-call", "name": "exec", "input": "text(await tools.exec_command({cmd: 'pwd'}))"},
                     {"type": "custom_tool_call", "call_id": "direct-call", "name": "exec", "input": "text(42)"}
                 ]}))
@@ -699,8 +708,14 @@ fn atif_recovers_custom_call_output_from_responses_continuation() {
         );
 
         let trajectory = exporter.export().unwrap();
-        assert_eq!(trajectory.steps.len(), 2);
-        let execution = &trajectory.steps[0];
+        assert_eq!(trajectory.steps.len(), 3);
+        let previous = &trajectory.steps[0];
+        let previous_calls = previous.tool_calls.as_ref().unwrap();
+        assert_eq!(previous_calls.len(), 1);
+        assert_eq!(previous_calls[0].tool_call_id, "old-call");
+        assert!(previous.observation.is_none());
+
+        let execution = &trajectory.steps[1];
         let calls = execution.tool_calls.as_ref().unwrap();
         assert_eq!(
             calls
