@@ -827,6 +827,9 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
         .expect("valid event")
     };
 
+    let (grandchild_started, grandchild_seen) = mpsc::channel();
+    let (release_grandchild, grandchild_released) = mpsc::channel::<()>();
+    let grandchild_released = Mutex::new(grandchild_released);
     let grandchild_subscriber: EventSubscriberFn = {
         let delivered = Arc::clone(&delivered);
         Arc::new(move |event| {
@@ -834,6 +837,12 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .push(event.name().to_string());
+            grandchild_started.send(()).unwrap();
+            grandchild_released
+                .lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap();
         })
     };
     let (child_started_tx, child_started_rx) = mpsc::channel();
@@ -981,6 +990,11 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
         .unwrap();
     assert_flush_pending();
     release_child_tx.send(()).unwrap();
+    grandchild_seen
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+    assert_flush_pending();
+    release_grandchild.send(()).unwrap();
     flush_rx
         .recv_timeout(std::time::Duration::from_secs(2))
         .unwrap();

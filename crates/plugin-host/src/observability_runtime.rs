@@ -101,6 +101,16 @@ impl nemo_relay_observability::host::ObservabilityHost for RuntimeObservabilityH
     ) -> nemo_relay_types::error::Result<bool> {
         nemo_relay_runtime::api::subscriber::scope_deregister_subscriber(scope, name)
     }
+    fn nearest_active_scope(&self, matches: &dyn Fn(uuid::Uuid) -> bool) -> Option<uuid::Uuid> {
+        nemo_relay_runtime::api::runtime::current_scope_stack()
+            .read()
+            .ok()?
+            .scopes()
+            .iter()
+            .rev()
+            .map(|scope| scope.uuid)
+            .find(|uuid| matches(*uuid))
+    }
     fn is_trajectory_parent(&self, parent: uuid::Uuid) -> bool {
         nemo_relay_runtime::api::runtime::current_scope_stack()
             .read()

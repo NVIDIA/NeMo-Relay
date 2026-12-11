@@ -3323,6 +3323,22 @@ fn atif_completed_top_level_agent_is_evicted_after_write() {
         assert!(dispatcher.agents.contains_key(&agent.uuid));
     }
 
+    let explicit_root_mark = Event::Mark(MarkEvent::new(
+        BaseEvent::builder()
+            .parent_uuid(root_uuid)
+            .name("explicit-root-mark")
+            .build(),
+        None,
+        None,
+    ));
+    assert!(
+        manager
+            .lock()
+            .unwrap()
+            .observe_global(&explicit_root_mark)
+            .is_none()
+    );
+
     let end_event = Event::Scope(ScopeEvent::new(
         BaseEvent::builder()
             .uuid(agent.uuid)
@@ -3350,6 +3366,10 @@ fn atif_completed_top_level_agent_is_evicted_after_write() {
     assert!(dispatcher.fatal_error.is_none());
     assert!(dispatcher.runtime_failures.is_empty());
     assert!(!dispatcher.agents.contains_key(&agent.uuid));
+    let value: Json = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let observed = value["extra"]["observed_events"].as_array().unwrap();
+    assert_eq!(observed[1]["name"], "explicit-root-mark");
+    assert_eq!(observed[1]["parent_uuid"], root_uuid.to_string());
     assert!(path.exists());
     drop(dispatcher);
     pop(&agent);

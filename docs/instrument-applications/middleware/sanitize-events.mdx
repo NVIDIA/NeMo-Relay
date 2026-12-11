@@ -95,11 +95,11 @@ blocking the event loop that runs async sanitizers. The synchronous
 
 ## Publication Semantics
 
-Scope and mark emission APIs remain synchronous. They snapshot the event,
-visible sanitizer chain, and subscribers, then enqueue that snapshot for
-sanitization and publication on a serial background dispatcher. Subscribers
-and exporters therefore receive the sanitized event after the emission call
-returns.
+Scope and mark calls run synchronously. They capture the event, sanitizers,
+and subscribers, then queue the snapshot. Relay sanitizes one event at a time.
+Each subscriber receives sanitized events in dispatch order. Different
+subscribers can run at the same time. A subscriber can start before the
+emission call returns. The call can return while subscribers are still working.
 
 Event sanitizers run only for events captured for delivery to a direct
 subscriber or an exporter-backed subscriber. With neither visible at emission,

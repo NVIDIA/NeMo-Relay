@@ -833,7 +833,6 @@ impl ManagedToolCompletion {
 
 impl Drop for ManagedToolCompletion {
     fn drop(&mut self) {
-        let pending_publication = self.pending_publication.take();
         let Some(handle) = self.handle.take() else {
             return;
         };
@@ -842,13 +841,14 @@ impl Drop for ManagedToolCompletion {
             "ERROR",
             Some("tool execution cancelled".into()),
         );
-        let _ = emit_tool_end_without_output(
-            &handle,
-            metadata,
-            &self.subscribers,
-            self.scope_stack.clone(),
-        );
-        drop(pending_publication);
+        let _ = PendingPublication::sync_scope(self.pending_publication.as_ref(), || {
+            emit_tool_end_without_output(
+                &handle,
+                metadata,
+                &self.subscribers,
+                self.scope_stack.clone(),
+            )
+        });
     }
 }
 
@@ -1038,12 +1038,14 @@ pub async fn tool_call_execute_with_interruption(
         Ok(context) => context,
         Err(error) => {
             let end_metadata = metadata_with_otel_error(metadata, &error);
-            let _ = emit_tool_end_without_output(
-                &handle,
-                end_metadata,
-                &lifecycle_subscribers,
-                lifecycle_scope_stack,
-            );
+            let _ = PendingPublication::sync_scope(completion.pending_publication.as_ref(), || {
+                emit_tool_end_without_output(
+                    &handle,
+                    end_metadata,
+                    &lifecycle_subscribers,
+                    lifecycle_scope_stack,
+                )
+            });
             completion.disarm();
             return Err(error);
         }
@@ -1086,15 +1088,18 @@ pub async fn tool_call_execute_with_interruption(
             let pending_marks = std::mem::take(&mut outcome.pending_marks);
             let execution_result = outcome.into_execution_result();
             let end_metadata = metadata_with_otel_status(metadata, "OK", None);
-            tool_call_end_with_pending_marks(
-                ToolCallEndParams::builder()
-                    .handle(&handle)
-                    .execution_result(execution_result.clone())
-                    .data_opt(data)
-                    .metadata_opt(end_metadata)
-                    .build(),
-                pending_marks,
-                Some(&lifecycle_subscribers),
+            PendingPublication::scope(
+                completion.pending_publication.as_ref(),
+                tool_call_end_with_pending_marks(
+                    ToolCallEndParams::builder()
+                        .handle(&handle)
+                        .execution_result(execution_result.clone())
+                        .data_opt(data)
+                        .metadata_opt(end_metadata)
+                        .build(),
+                    pending_marks,
+                    Some(&lifecycle_subscribers),
+                ),
             )
             .await?;
             completion.disarm();
@@ -1109,12 +1114,14 @@ pub async fn tool_call_execute_with_interruption(
             } else {
                 metadata_with_otel_error(metadata, &error)
             };
-            let _ = emit_tool_end_without_output(
-                &handle,
-                end_metadata,
-                &lifecycle_subscribers,
-                lifecycle_scope_stack,
-            );
+            let _ = PendingPublication::sync_scope(completion.pending_publication.as_ref(), || {
+                emit_tool_end_without_output(
+                    &handle,
+                    end_metadata,
+                    &lifecycle_subscribers,
+                    lifecycle_scope_stack,
+                )
+            });
             completion.disarm();
             Err(error)
         }

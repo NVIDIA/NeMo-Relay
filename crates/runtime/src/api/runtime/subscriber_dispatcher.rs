@@ -450,6 +450,27 @@ mod native {
         permit: Option<PublicationPermit>,
     }
 
+    impl PendingPublication {
+        /// Bind terminal events to the pending work that a flush already tracks.
+        pub(crate) fn sync_scope<T>(pending: Option<&Self>, publish: impl FnOnce() -> T) -> T {
+            match pending.and_then(|pending| pending.permit.as_ref()) {
+                Some(permit) => TASK_PUBLICATION_LINEAGE.sync_scope(permit.lineage(), publish),
+                None => publish(),
+            }
+        }
+
+        pub(crate) async fn scope<F: Future>(pending: Option<&Self>, publish: F) -> F::Output {
+            match pending.and_then(|pending| pending.permit.as_ref()) {
+                Some(permit) => {
+                    TASK_PUBLICATION_LINEAGE
+                        .scope(permit.lineage(), publish)
+                        .await
+                }
+                None => publish.await,
+            }
+        }
+    }
+
     impl Drop for PendingPublication {
         fn drop(&mut self) {
             let Some(permit) = self.permit.take() else {
@@ -959,13 +980,7 @@ mod native {
         pending: Option<PendingPublication>,
         future: F,
     ) -> F::Output {
-        let Some(pending) = pending else {
-            return future.await;
-        };
-        let output = match pending.permit.as_ref().map(PublicationPermit::lineage) {
-            Some(lineage) => TASK_PUBLICATION_LINEAGE.scope(lineage, future).await,
-            None => future.await,
-        };
+        let output = PendingPublication::scope(pending.as_ref(), future).await;
         drop(pending);
         output
     }
@@ -1348,9 +1363,11 @@ mod native {
             let previous_scope_stack = capture_thread_scope_stack();
             set_thread_scope_stack(scope_stack);
             let event = &delivery.event;
-            let callback = self.callback.as_ref().expect("subscriber callback");
+            let callback = self.callback.take().expect("subscriber callback");
             let invoke = || {
-                if let Err(payload) = catch_unwind(AssertUnwindSafe(|| callback(event))) {
+                let result = catch_unwind(AssertUnwindSafe(|| callback(event)));
+                self.attempted = true;
+                if let Err(payload) = result {
                     // Panic payloads can run user code when dropped.
                     if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
                         std::mem::forget(payload);
@@ -1361,6 +1378,7 @@ mod native {
                         "Event subscriber callback panicked"
                     );
                 }
+                drop(callback);
             };
             with_publication_lineage(
                 delivery
@@ -1380,7 +1398,6 @@ mod native {
                     }
                 },
             );
-            self.attempted = true;
             restore_thread_scope_stack(previous_scope_stack);
         }
     }
@@ -2032,8 +2049,8 @@ pub(crate) use native::{
 /// subscriber flush can complete.
 ///
 /// Unlike an async publication barrier, this does not block unrelated
-/// dispatcher delivery. Dropping the returned handle releases pending flushes
-/// after previously queued terminal publications have been delivered.
+/// dispatcher delivery. Bind terminal publications to this handle before
+/// releasing it so pending flushes also wait for their callbacks.
 pub(crate) fn register_pending_publication() -> Option<native::PendingPublication> {
     native::register_pending_publication()
 }

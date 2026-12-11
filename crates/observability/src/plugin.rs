@@ -3547,11 +3547,25 @@ impl AtifDispatcher {
         &mut self,
         event: &Event,
     ) -> Option<(PendingAtifWrite, Vec<SinkLabel>)> {
-        let owner = self.scope_owners.get(&event.uuid()).copied().or_else(|| {
-            event
-                .parent_uuid()
-                .and_then(|uuid| self.scope_owners.get(&uuid).copied())
-        })?;
+        let owner = self
+            .scope_owners
+            .get(&event.uuid())
+            .copied()
+            .or_else(|| {
+                event
+                    .parent_uuid()
+                    .and_then(|uuid| self.scope_owners.get(&uuid).copied())
+            })
+            .or_else(|| {
+                // An explicit mark parent can be outside the emitting trajectory.
+                // Use the captured stack to record that mark without changing its parent.
+                if matches!(event, Event::Mark(_)) {
+                    self.host
+                        .nearest_active_scope(&|uuid| self.agents.contains_key(&uuid))
+                } else {
+                    None
+                }
+            })?;
 
         if event.scope_category() == Some(ScopeCategory::Start) {
             self.scope_owners.insert(event.uuid(), owner);
