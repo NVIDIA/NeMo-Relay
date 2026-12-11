@@ -9,6 +9,8 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use strum::Display;
 
+use crate::bootstrap::startup_failure::StartupFailure;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Display)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
@@ -155,6 +157,11 @@ pub(crate) enum CliError {
     RequiredPluginStartup(Vec<RequiredPluginStartupFailure>),
     #[error("launcher error: {0}")]
     Launch(String),
+    #[error("Relay gateway startup failed: {failure}; {remediation}")]
+    GatewayStartup {
+        failure: StartupFailure,
+        remediation: &'static str,
+    },
     /// The daemon is at a capacity limit and suggested how long to wait before retrying.
     #[error("launcher error: {message}")]
     ControlBusy {
@@ -218,7 +225,7 @@ impl CliError {
             Self::Io(_) => "io",
             Self::Install(_) => "install",
             Self::Config(_) | Self::RequiredPluginStartup(_) => "configuration",
-            Self::Launch(_) | Self::ControlBusy { .. } => "launch",
+            Self::Launch(_) | Self::GatewayStartup { .. } | Self::ControlBusy { .. } => "launch",
             Self::McpFailure { source, .. } => source.log_kind(),
             Self::HookDelivery { source } => source.log_kind(),
             Self::PluginLifecycle { .. } => "plugin_lifecycle",

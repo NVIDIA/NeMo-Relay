@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::io::{BufRead, Read, Write};
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
@@ -9,6 +10,8 @@ use reqwest::header::CONTENT_TYPE;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::Value;
 
+use crate::agents::CodingAgent;
+use crate::bootstrap::startup_failure::{StartupState, wait_for_startup};
 use crate::error::CliError;
 use crate::installation::generation::{ActiveGenerationGuard, InstallGeneration};
 use crate::operational::{self, OperationalContext};
@@ -162,7 +165,16 @@ pub(crate) async fn hook_forward(mut command: HookForwardRequest) -> Result<(), 
         .await
         {
             Ok(response) => response,
-            Err(error) => return handle_hook_error(error, fail_closed, &operational),
+            Err(error) => {
+                return handle_delivery_error(
+                    error,
+                    command.agent,
+                    event.as_deref(),
+                    gateway.bind(),
+                    fail_closed,
+                    &operational,
+                );
+            }
         };
         return match handle_verified_hook_forward_response_with_context(
             response,
@@ -256,6 +268,35 @@ fn handle_hook_error(
     }
 }
 
+fn handle_delivery_error(
+    error: CliError,
+    agent: CodingAgent,
+    event: Option<&str>,
+    gateway: SocketAddr,
+    fail_closed: bool,
+    operational: &OperationalContext,
+) -> Result<(), CliError> {
+    if !fail_closed
+        && matches!(error, CliError::GatewayStartup { .. })
+        && let Some(block) =
+            agent.gateway_startup_block(event, gateway, &error.to_string(), |name| {
+                std::env::var(name).ok()
+            })
+    {
+        operational::hook_failed(operational, "hook_forward", error.log_kind(), true);
+        log::error!(
+            target: "nemo_relay.hook",
+            event = "hook_delivery_failed",
+            mode = "prompt_blocked",
+            error_kind = error.log_kind();
+            "Hook delivery failed"
+        );
+        println!("{block}");
+        return Ok(());
+    }
+    handle_hook_error(error, fail_closed, operational)
+}
+
 // Reads the native hook payload from stdin and normalizes empty payloads to JSON object syntax.
 // This keeps hook commands observable even for agents or events that invoke hooks without input.
 fn read_hook_payload(limit: usize, operational: &OperationalContext) -> Result<String, CliError> {
@@ -343,6 +384,7 @@ async fn send_verified_hook_forward_request_with_context(
     let gateway = gateway.clone();
     let gateway_url = gateway_url.to_string();
     let path = command.agent.hook_path().to_string();
+    let remediation = command.agent.gateway_startup_remediation();
     tokio::task::spawn_blocking(move || {
         if let Some(deadline) = deadline {
             let send = || {
@@ -360,27 +402,24 @@ async fn send_verified_hook_forward_request_with_context(
                 return Ok(first);
             }
             let wait_until = deadline.min(Instant::now() + crate::bootstrap::BOOTSTRAP_START_TIMEOUT);
+            let startup = wait_for_startup(gateway.bind(), wait_until).map_err(CliError::Launch)?;
             // An unlocked endpoint may have finished starting during the first preflight.
-            let result = if crate::bootstrap::state::wait_for_active_startup(gateway.bind(), wait_until)
-                .map_err(CliError::Launch)? {
-                send()
-            } else {
+            let result = if startup == StartupState::Pending {
                 first
+            } else {
+                send()
             };
             return match result {
-                Err(error) if error.readiness_failed() => Err(CliError::Launch(
-                    match crate::bootstrap::startup_failure::recorded(gateway.bind())
-                        .map_err(CliError::Launch)?
-                    {
-                        Some(failure) => format!(
-                            "Relay gateway startup failed: {failure}; {}",
-                            crate::bootstrap::startup_failure::REMEDIATION
-                        ),
-                        None => format!(
-                            "no compatible Relay gateway became ready at {gateway_url}; ensure the host started `nemo-relay mcp`: {error}"
-                        ),
+                Err(error) if error.readiness_failed() => Err(match startup {
+                    StartupState::Failed(failure) => CliError::GatewayStartup {
+                        failure,
+                        remediation,
                     },
-                )),
+                    StartupState::Unreadable(message) => CliError::Launch(message),
+                    StartupState::Pending | StartupState::Idle => CliError::Launch(format!(
+                        "no compatible Relay gateway became ready at {gateway_url}; ensure the host started `nemo-relay mcp`: {error}"
+                    )),
+                }),
                 result => Ok(result),
             };
         }

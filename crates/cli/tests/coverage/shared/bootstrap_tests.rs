@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::*;
+use crate::configuration::BootstrapChallengeKey;
+use crate::gateway::client::listener_fingerprint;
 use crate::test_support::{EnvScope, accept_bounded, header, read_headers};
 use std::ffi::OsStr;
 use std::io::Write;
@@ -62,6 +64,29 @@ fn persistent_gateway_requires_a_loopback_endpoint() {
     assert!(non_loopback.contains("loopback"), "{non_loopback}");
 }
 
+fn answer_health_probe(listener: &TcpListener, key: &BootstrapChallengeKey, instance_id: &str) {
+    let mut stream = accept_bounded(listener);
+    let request = read_headers(&mut stream);
+    let nonce = header(&request, "x-nemo-relay-bootstrap-nonce");
+    let proof = key.proof(
+        &listener_fingerprint("fingerprint", listener.local_addr().unwrap(), instance_id),
+        &nonce,
+    );
+    let body = format!(
+        "{{\"status\":\"ok\",\"service\":\"nemo-relay\",\"version\":\"{}\",\"bootstrap_protocol\":{},\"instance_id\":\"{instance_id}\"}}",
+        "compatible-other-version", BOOTSTRAP_PROTOCOL_VERSION
+    );
+    stream
+        .write_all(
+            format!(
+                "HTTP/1.1 200 OK\r\nX-NeMo-Relay-Bootstrap-Proof: {proof}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+}
+
 #[test]
 fn compatible_gateway_is_reused_without_starting_another_process() {
     crate::test_support::enable_operational_logs();
@@ -72,35 +97,11 @@ fn compatible_gateway_is_reused_without_starting_another_process() {
         ("HOME", Some(temp.path().as_os_str())),
         ("USERPROFILE", None),
     ]);
-    let key = crate::configuration::BootstrapChallengeKey::load().unwrap();
+    let key = BootstrapChallengeKey::load().unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    let server = std::thread::spawn(move || {
-        let mut stream = accept_bounded(&listener);
-        let request = read_headers(&mut stream);
-        let nonce = header(&request, "x-nemo-relay-bootstrap-nonce");
-        let proof = key.proof(
-            &crate::gateway::client::listener_fingerprint(
-                "fingerprint",
-                listener.local_addr().unwrap(),
-                "existing-instance",
-            ),
-            &nonce,
-        );
-        let body = format!(
-            "{{\"status\":\"ok\",\"service\":\"nemo-relay\",\"version\":\"{}\",\"bootstrap_protocol\":{},\"instance_id\":\"existing-instance\"}}",
-            "compatible-other-version", BOOTSTRAP_PROTOCOL_VERSION
-        );
-        stream
-            .write_all(
-                format!(
-                    "HTTP/1.1 200 OK\r\nX-NeMo-Relay-Bootstrap-Proof: {proof}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .as_bytes(),
-            )
-            .unwrap();
-    });
+    let server =
+        std::thread::spawn(move || answer_health_probe(&listener, &key, "existing-instance"));
 
     let endpoint = GatewaySpec::new(address)
         .with_fingerprint("fingerprint")
@@ -409,6 +410,105 @@ fn unparsable_gateway_report_is_named_in_the_launcher_error() {
         startup_failure::recorded(address).unwrap(),
         Some(StartupFailure::gateway(&error))
     );
+}
+
+fn write_ready_file(path: &Path, address: SocketAddr, instance_id: &str) {
+    std::fs::write(
+        path,
+        serde_json::json!({
+            "service": "nemo-relay",
+            "version": env!("CARGO_PKG_VERSION"),
+            "bootstrap_protocol": BOOTSTRAP_PROTOCOL_VERSION,
+            "address": address,
+            "instance_id": instance_id,
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn failed_reaper_hand_off_fails_the_start_of_a_ready_gateway() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config");
+    let _environment = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let key = BootstrapChallengeKey::load().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let ready = temp.path().join("gateway.ready.json");
+    write_ready_file(&ready, address, "ready-instance");
+    let server = std::thread::spawn(move || answer_health_probe(&listener, &key, "ready-instance"));
+
+    let error = wait_until_ready(
+        &GatewaySpec::new(address).with_fingerprint("fingerprint"),
+        &ready,
+        Instant::now() + BOOTSTRAP_START_TIMEOUT,
+        (),
+        |()| Ok(None),
+        |()| Err("failed to start gateway reaper thread: thread limit".into()),
+    )
+    .unwrap_err();
+
+    server.join().unwrap();
+    assert_eq!(
+        error.message,
+        "failed to start gateway reaper thread: thread limit"
+    );
+    assert_eq!(error.failure, StartupFailure::gateway(&error.message));
+    assert!(!ready.exists());
+}
+
+#[test]
+fn uninspectable_gateway_process_fails_the_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let ready = temp.path().join("gateway.ready.json");
+    write_ready_file(&ready, "127.0.0.1:47642".parse().unwrap(), "other-instance");
+
+    let error = wait_until_ready(
+        &GatewaySpec::new("127.0.0.1:47641".parse().unwrap()),
+        &ready,
+        Instant::now() + BOOTSTRAP_START_TIMEOUT,
+        (),
+        |()| Err(std::io::Error::other("no such process")),
+        |()| Ok(()),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "failed to inspect nemo-relay gateway process: no such process"
+    );
+    assert_eq!(error.failure, StartupFailure::gateway(&error.message));
+    assert!(!ready.exists());
+}
+
+#[test]
+fn gateway_that_is_not_ready_by_the_deadline_fails_the_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let ready = temp.path().join("gateway.ready.json");
+    let address: SocketAddr = "127.0.0.1:47641".parse().unwrap();
+    write_ready_file(&ready, address, "late-instance");
+
+    let error = wait_until_ready(
+        &GatewaySpec::new(address),
+        &ready,
+        Instant::now(),
+        (),
+        |()| Ok(None),
+        |()| Ok(()),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        error.message,
+        format!("nemo-relay gateway did not become ready at http://{address}")
+    );
+    assert_eq!(error.failure, StartupFailure::gateway(&error.message));
+    assert!(!ready.exists());
 }
 
 #[test]

@@ -36,6 +36,7 @@ pub(crate) trait MarketplaceHost: Copy {
     fn executable(self) -> &'static str;
     fn validate_version_output(self, output: &str) -> Result<(), String>;
     fn version_requirement(self) -> String;
+    fn gateway_startup_remediation(self) -> &'static str;
     fn marketplace_manifest_relative(self) -> &'static [&'static str];
     fn plugin_manifest_relative(self) -> &'static [&'static str];
     fn marketplace_manifest(self, marketplace: &str, plugin: &str) -> Value;

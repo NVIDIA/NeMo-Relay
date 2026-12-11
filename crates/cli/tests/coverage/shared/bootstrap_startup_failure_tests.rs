@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::time::Duration;
+
 use super::*;
+use crate::bootstrap::state::{create_private_dir, mark_starting};
 use crate::error::RequiredPluginStartupFailure;
 use crate::test_support::EnvScope;
 
@@ -171,6 +174,60 @@ fn record_belongs_to_one_endpoint_until_cleared() {
     assert_eq!(recorded(other).unwrap(), None);
     clear(&state, bind).unwrap();
     assert_eq!(recorded(bind).unwrap(), None);
+}
+
+#[test]
+fn startup_state_is_the_outcome_of_the_last_finished_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config");
+    let _environment = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let state = state_dir().unwrap();
+    let bind: SocketAddr = "127.0.0.1:47632".parse().unwrap();
+    let failure = StartupFailure::from_error(&required_plugins());
+    let later = || Instant::now() + Duration::from_secs(30);
+
+    assert_eq!(wait_for_startup(bind, later()).unwrap(), StartupState::Idle);
+    assert_eq!(
+        wait_for_startup(bind, Instant::now()).unwrap(),
+        StartupState::Pending
+    );
+
+    create_private_dir(&state).unwrap();
+    let starting = mark_starting(&state, bind).unwrap();
+    record(&state, bind, &failure).unwrap();
+
+    assert_eq!(
+        wait_for_startup(bind, Instant::now() + Duration::from_millis(100)).unwrap(),
+        StartupState::Pending
+    );
+
+    drop(starting);
+
+    assert_eq!(
+        wait_for_startup(bind, later()).unwrap(),
+        StartupState::Failed(failure)
+    );
+
+    fs::write(record_path(&state, bind), "{").unwrap();
+
+    let unreadable = wait_for_startup(bind, later()).unwrap();
+
+    assert!(
+        matches!(
+            &unreadable,
+            StartupState::Unreadable(error)
+                if error.contains("failed to parse gateway startup failure")
+        ),
+        "{unreadable:?}"
+    );
+
+    clear(&state, bind).unwrap();
+
+    assert_eq!(wait_for_startup(bind, later()).unwrap(), StartupState::Idle);
 }
 
 #[test]

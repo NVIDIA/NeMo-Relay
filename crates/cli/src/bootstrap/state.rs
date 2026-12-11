@@ -157,13 +157,18 @@ pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<fs::File, 
     lock_exclusive_for(&startup_path(state, bind), BOOTSTRAP_LOCK_TIMEOUT)
 }
 
-/// Return immediately when no launcher holds the lock. False means the wait budget expired.
-pub(crate) fn wait_for_active_startup(bind: SocketAddr, deadline: Instant) -> Result<bool, String> {
-    let path = startup_path(&state_dir()?, bind);
+/// Run `read` when no launcher holds the lock. `None` means the wait budget expired.
+pub(super) fn wait_for_active_startup<T>(
+    state: &Path,
+    bind: SocketAddr,
+    deadline: Instant,
+    read: impl FnOnce() -> T,
+) -> Result<Option<T>, String> {
+    let path = startup_path(state, bind);
     let file = match fs::File::open(&path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Instant::now() < deadline);
+            return Ok((Instant::now() < deadline).then(read));
         }
         Err(error) => return Err(format!("failed to open {}: {error}", path.display())),
     };
@@ -171,13 +176,13 @@ pub(crate) fn wait_for_active_startup(bind: SocketAddr, deadline: Instant) -> Re
         match try_lock_shared(&file)
             .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
         {
-            LockAttempt::Acquired => return Ok(true),
+            LockAttempt::Acquired => return Ok(Some(read())),
             LockAttempt::Contended => {
                 thread::sleep(remaining.min(Duration::from_millis(50)));
             }
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 pub(crate) fn lock_endpoint(state: &Path, url: &str) -> Result<fs::File, String> {

@@ -7019,8 +7019,9 @@ fn lazy_sidecar_readiness_fails_only_while_an_unverified_listener_occupies_the_p
         plugin_setup: Some(setup),
     };
 
+    let remediation = CodingAgent::Codex.gateway_startup_remediation();
     let mut occupied = readiness.clone();
-    append_sidecar_health(&mut occupied, DoctorProbeMode::Live);
+    append_sidecar_health(&mut occupied, remediation, DoctorProbeMode::Live);
     assert!(!occupied.ok());
     let report = host_readiness_json(&occupied);
     assert_eq!(report["ok"], false);
@@ -7032,7 +7033,7 @@ fn lazy_sidecar_readiness_fails_only_while_an_unverified_listener_occupies_the_p
     assert_eq!(report["checks"]["sidecar_health"], "port_conflict");
 
     drop(listener);
-    append_sidecar_health(&mut readiness, DoctorProbeMode::Live);
+    append_sidecar_health(&mut readiness, remediation, DoctorProbeMode::Live);
     assert!(readiness.ok());
     let report = host_readiness_json(&readiness);
     assert_eq!(report["checks"]["sidecar_health"], "not_running_mcp_start");
@@ -7092,9 +7093,10 @@ fn sidecar_readiness_fails_while_the_last_gateway_start_is_recorded_as_failed() 
         }],
     });
     std::fs::write(&record, failure.to_string()).unwrap();
+    let remediation = CodingAgent::ClaudeCode.gateway_startup_remediation();
 
     let mut failed = readiness.clone();
-    append_sidecar_health(&mut failed, DoctorProbeMode::Live);
+    append_sidecar_health(&mut failed, remediation, DoctorProbeMode::Live);
 
     assert!(!failed.ok());
     assert_eq!(
@@ -7104,7 +7106,7 @@ fn sidecar_readiness_fails_while_the_last_gateway_start_is_recorded_as_failed() 
     let report = host_readiness_json(&failed);
     assert_eq!(
         report["remediation"],
-        "fix the reported cause, then restart the coding agent"
+        "fix the reported cause, then reconnect the nemo-relay MCP server from /mcp in Claude Code"
     );
     assert_eq!(report["checks"]["ok"], false);
     assert_eq!(report["checks"]["sidecar_health"], "startup_failed");
@@ -7112,7 +7114,7 @@ fn sidecar_readiness_fails_while_the_last_gateway_start_is_recorded_as_failed() 
     assert_eq!(report["checks"]["checks"]["sidecar_running"], false);
 
     let mut offline = readiness.clone();
-    append_sidecar_health(&mut offline, DoctorProbeMode::Offline);
+    append_sidecar_health(&mut offline, remediation, DoctorProbeMode::Offline);
 
     assert!(offline.ok());
     let report = host_readiness_json(&offline);
@@ -7121,7 +7123,7 @@ fn sidecar_readiness_fails_while_the_last_gateway_start_is_recorded_as_failed() 
 
     std::fs::write(&record, "{").unwrap();
     let mut unreadable = readiness.clone();
-    append_sidecar_health(&mut unreadable, DoctorProbeMode::Live);
+    append_sidecar_health(&mut unreadable, remediation, DoctorProbeMode::Live);
 
     assert!(!unreadable.ok());
     assert!(
@@ -7140,7 +7142,7 @@ fn sidecar_readiness_fails_while_the_last_gateway_start_is_recorded_as_failed() 
 
     std::fs::remove_file(&record).unwrap();
     let mut idle = readiness;
-    append_sidecar_health(&mut idle, DoctorProbeMode::Live);
+    append_sidecar_health(&mut idle, remediation, DoctorProbeMode::Live);
 
     assert!(idle.ok());
     let report = host_readiness_json(&idle);

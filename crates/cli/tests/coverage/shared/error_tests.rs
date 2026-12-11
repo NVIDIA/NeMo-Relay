@@ -58,6 +58,17 @@ fn log_kinds_cover_every_operational_error_class() {
         (CliError::RequiredPluginStartup(Vec::new()), "configuration"),
         (CliError::Launch("launch".into()), "launch"),
         (
+            CliError::GatewayStartup {
+                failure: serde_json::from_value(json!({
+                    "kind": "gateway",
+                    "message": "plugin rejected",
+                }))
+                .unwrap(),
+                remediation: "restart the coding agent",
+            },
+            "launch",
+        ),
+        (
             CliError::Launch("launch".into())
                 .with_mcp_failure_reason(McpFailureReason::GatewayRecoveryFailed),
             "launch",

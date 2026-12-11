@@ -326,7 +326,11 @@ pub(crate) fn collect_marketplace_readiness(
 ) -> HostPluginReadiness {
     let setup_runner = HostPluginSetupRunner::new(host);
     let mut readiness = collect_host_plugin_readiness(host, options, runner, &setup_runner);
-    append_sidecar_health(&mut readiness, probe_mode);
+    append_sidecar_health(
+        &mut readiness,
+        host.gateway_startup_remediation(),
+        probe_mode,
+    );
     readiness
 }
 
@@ -2233,7 +2237,11 @@ fn append_plugin_setup_checks(readiness: &mut HostPluginReadiness, report: &Valu
     }
 }
 
-fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: DoctorProbeMode) {
+fn append_sidecar_health(
+    readiness: &mut HostPluginReadiness,
+    startup_remediation: &'static str,
+    probe_mode: DoctorProbeMode,
+) {
     let Some(bind) = readiness.plugin.as_deref().and_then(installed_mcp_bind) else {
         return; // The generated MCP manifest has its own readiness check.
     };
@@ -2249,14 +2257,11 @@ fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: Doctor
                 Ok(Some(failure)) => {
                     let details = format!("gateway startup failed: {failure}");
                     recorded_failure = Some(failure);
-                    (
-                        "startup_failed",
-                        Err((details, startup_failure::REMEDIATION)),
-                    )
+                    ("startup_failed", Err((details, startup_remediation)))
                 }
                 Err(error) => (
                     "startup_failure_unreadable",
-                    Err((error, startup_failure::REMEDIATION)),
+                    Err((error, startup_remediation)),
                 ),
             },
             RelayHealth::Foreign => (

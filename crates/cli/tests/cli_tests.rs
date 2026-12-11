@@ -2267,7 +2267,22 @@ fn run_persistent_hook_event(
     event: &str,
     policy: Option<&str>,
 ) -> Output {
-    let mut child = Command::new(gateway_bin())
+    run_hook_event(
+        &mut persistent_hook_command(temp, address, generation, generation_token, agent, policy),
+        event,
+    )
+}
+
+fn persistent_hook_command(
+    temp: &std::path::Path,
+    address: SocketAddr,
+    generation: &std::path::Path,
+    generation_token: &str,
+    agent: &str,
+    policy: Option<&str>,
+) -> Command {
+    let mut command = Command::new(gateway_bin());
+    command
         .args([
             "hook-forward",
             agent,
@@ -2286,9 +2301,12 @@ fn run_persistent_hook_event(
         .env("NEMO_RELAY_PLUGIN_IDLE_TIMEOUT_SECS", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+        .stderr(Stdio::piped());
+    command
+}
+
+fn run_hook_event(command: &mut Command, event: &str) -> Output {
+    let mut child = command.spawn().unwrap();
     child
         .stdin
         .take()
@@ -5177,39 +5195,102 @@ fn failed_mcp_launch_reason(home: &Path, bind: SocketAddr, plugin_id: &str) -> S
     reason.to_owned()
 }
 
+fn startup_remediation(agent: &str) -> &'static str {
+    match agent {
+        "claude" => {
+            "fix the reported cause, then reconnect the nemo-relay MCP server from /mcp in Claude Code"
+        }
+        _ => "fix the reported cause, then restart the coding agent",
+    }
+}
+
+fn run_hook_with_model_route(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    agent: &str,
+    event: &str,
+    policy: Option<&str>,
+    routed: bool,
+) -> Output {
+    let mut command = persistent_hook_command(
+        home,
+        bind,
+        generation,
+        ACTIVE_GENERATION_TOKEN,
+        agent,
+        policy,
+    );
+    if routed {
+        command.env("ANTHROPIC_BASE_URL", format!("http://{bind}"));
+    } else {
+        command.env_remove("ANTHROPIC_BASE_URL");
+    }
+    run_hook_event(&mut command, event)
+}
+
 fn assert_hooks_report_the_startup_failure(
     home: &Path,
     bind: SocketAddr,
     generation: &Path,
     reason: &str,
 ) {
-    let hook_failure = format!(
-        "nemo-relay hook forward failed: launcher error: Relay gateway startup failed: {reason}; fix the reported cause, then restart the coding agent"
-    );
-    for (agent, event, policy, exit_code) in [
-        ("claude", "SessionStart", None, 0),
-        ("claude", "PreToolUse", None, 2),
-        ("claude", "PreToolUse", Some("--fail-open"), 0),
-        ("codex", "SessionStart", Some("--fail-closed"), 2),
+    for (agent, event, policy, routed, exit_code) in [
+        ("claude", "SessionStart", None, true, 0),
+        ("claude", "PreToolUse", None, true, 2),
+        ("claude", "PreToolUse", Some("--fail-open"), true, 0),
+        ("claude", "UserPromptSubmit", None, false, 0),
+        ("claude", "UserPromptSubmit", Some("--fail-closed"), true, 2),
+        ("codex", "SessionStart", Some("--fail-closed"), true, 2),
+        ("codex", "UserPromptSubmit", None, true, 0),
     ] {
-        let hook = run_persistent_hook_event(
+        let hook = run_hook_with_model_route(home, bind, generation, agent, event, policy, routed);
+        let case = format!("{agent} {event} {policy:?} routed={routed}");
+        assert_eq!(hook.status.code(), Some(exit_code), "{case}: {hook:?}");
+        assert!(hook.stdout.is_empty(), "{case}: {hook:?}");
+        let stderr = String::from_utf8_lossy(&hook.stderr);
+        assert!(
+            stderr.contains(&format!(
+                "nemo-relay hook forward failed: Relay gateway startup failed: {reason}; {}",
+                startup_remediation(agent)
+            )),
+            "{case}: {stderr}"
+        );
+    }
+}
+
+fn assert_claude_blocks_prompts_routed_to_the_failed_gateway(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    reason: &str,
+) {
+    for policy in [None, Some("--fail-open")] {
+        let hook = run_hook_with_model_route(
             home,
             bind,
             generation,
-            ACTIVE_GENERATION_TOKEN,
-            agent,
-            event,
+            "claude",
+            "UserPromptSubmit",
             policy,
+            true,
         );
+        assert_eq!(hook.status.code(), Some(0), "{policy:?}: {hook:?}");
         assert_eq!(
-            hook.status.code(),
-            Some(exit_code),
-            "{agent} {event} {policy:?}: {hook:?}"
+            serde_json::from_slice::<serde_json::Value>(&hook.stdout).ok(),
+            Some(serde_json::json!({
+                "decision": "block",
+                "reason": format!(
+                    "Relay gateway startup failed: {reason}; {}",
+                    startup_remediation("claude")
+                ),
+            })),
+            "{policy:?}: {hook:?}"
         );
         let stderr = String::from_utf8_lossy(&hook.stderr);
         assert!(
-            stderr.contains(&hook_failure),
-            "{agent} {event} {policy:?}: {stderr}"
+            !stderr.contains("nemo-relay hook forward failed"),
+            "{policy:?}: {stderr}"
         );
     }
 }
@@ -5289,6 +5370,7 @@ fn cli_required_plugin_startup_failure_reaches_the_launcher_hooks_and_doctor() {
 
     let reason = failed_mcp_launch_reason(home, bind, plugin_id);
     assert_hooks_report_the_startup_failure(home, bind, &generation, &reason);
+    assert_claude_blocks_prompts_routed_to_the_failed_gateway(home, bind, &generation, &reason);
     assert_doctor_reports_the_startup_failure(home, plugin_id, &reason);
     assert_hook_reports_an_unreadable_startup_failure(home, bind, &generation);
 

@@ -6,15 +6,14 @@ use std::fs;
 use std::io::ErrorKind;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::state::{lock_name, state_dir};
+use super::state::{lock_name, state_dir, wait_for_active_startup};
 use crate::error::CliError;
 use crate::filesystem::atomic_write_private;
 use crate::plugins::single_line_text;
-
-pub(crate) const REMEDIATION: &str = "fix the reported cause, then restart the coding agent";
 
 const MAX_LINE_WIDTH: usize = 2048;
 
@@ -144,6 +143,29 @@ pub(super) fn clear(state: &Path, bind: SocketAddr) -> Result<(), String> {
 
 pub(crate) fn recorded(bind: SocketAddr) -> Result<Option<StartupFailure>, String> {
     read(&record_path(&state_dir()?, bind))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum StartupState {
+    Pending,
+    Idle,
+    Failed(StartupFailure),
+    Unreadable(String),
+}
+
+pub(crate) fn wait_for_startup(
+    bind: SocketAddr,
+    deadline: Instant,
+) -> Result<StartupState, String> {
+    let state = state_dir()?;
+    let path = record_path(&state, bind);
+    let record = wait_for_active_startup(&state, bind, deadline, || read(&path))?;
+    Ok(match record {
+        None => StartupState::Pending,
+        Some(Ok(None)) => StartupState::Idle,
+        Some(Ok(Some(failure))) => StartupState::Failed(failure),
+        Some(Err(error)) => StartupState::Unreadable(error),
+    })
 }
 
 fn write(path: &Path, failure: &StartupFailure) -> Result<(), String> {
