@@ -24,6 +24,7 @@ const fallbackClientId = clientState[CLIENT_ID] ??= randomUUID();
  *   the gateway runs in `start_tool`, and `error.reason` is the guardrail's own
  *   words. pi passes that string to the model verbatim as an error tool result,
  *   so it must be forwarded unchanged.
+ * - A typed 503 for a required worker blocks the call while the worker recovers.
  * - Anything else is a transport or gateway fault, and is resolved by the
  *   configured failure policy rather than being reported as a policy decision.
  *
@@ -38,7 +39,7 @@ const fallbackClientId = clientState[CLIENT_ID] ??= randomUUID();
 export type HookOutcome =
   /** Allowed. `body` carries a rewritten payload when a request intercept produced one. */
   | { kind: 'allow'; body?: { tool_call?: { tool_call_id?: unknown; input?: unknown } } }
-  | { kind: 'block'; reason: string }
+  | { kind: 'block'; reason: string; recovering?: true }
   /**
    * Neither a verdict nor a usable success.
    *
@@ -246,6 +247,13 @@ export async function postHook(
     const response = new Response(body, { status: envelope.status });
     if (response.ok) return await allowedOutcome(response);
     if (response.status === 403) return await forbiddenOutcome(response);
+    if (response.status === 503) {
+      const body = await safeJson(response);
+      const error = body?.error;
+      if (error?.type === 'nemo_relay_required_worker_unavailable' && typeof error.message === 'string') {
+        return { kind: 'block', reason: error.message, recovering: true };
+      }
+    }
     return { kind: 'fault', origin: 'response', detail: `gateway returned HTTP ${response.status}` };
   } catch (error) {
     const failure = error as { detail?: string; killed?: boolean; signal?: string; code?: unknown };

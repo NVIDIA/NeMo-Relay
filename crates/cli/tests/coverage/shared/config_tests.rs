@@ -3627,6 +3627,7 @@ fn persistent_fingerprint_tracks_active_dynamic_plugin_and_file_identity() {
     let active = ActiveDynamicPluginComponent {
         plugin_id: "acme.bootstrap-identity".into(),
         kind: DynamicPluginKind::Worker,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 7,
         manifest_ref: Some(manifest_path.to_string_lossy().into_owned()),
         environment_ref: Some(environment_a.to_string_lossy().into_owned()),
@@ -3781,6 +3782,7 @@ fn managed_server_rejects_config_and_artifact_changes_after_parent_resolution() 
     let active = ActiveDynamicPluginComponent {
         plugin_id: "acme.bootstrap-race".into(),
         kind: DynamicPluginKind::Worker,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 3,
         manifest_ref: Some(manifest_path.to_string_lossy().into_owned()),
         environment_ref: Some(environment.to_string_lossy().into_owned()),
@@ -5178,6 +5180,7 @@ fn dynamic_plugin_identity_allows_worker_without_manifest() {
     let component = ActiveDynamicPluginComponent {
         plugin_id: "acme.manual-worker".into(),
         kind: DynamicPluginKind::Worker,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 7,
         manifest_ref: None,
         environment_ref: None,

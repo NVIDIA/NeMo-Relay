@@ -144,7 +144,8 @@ impl ManagedRuntime {
         }
         let sessions = SessionManager::new(config.clone());
         sessions.start_idle_sweeper();
-        let gateway = crate::server::AppState::with_sessions(config.clone(), sessions.clone());
+        let mut gateway = crate::server::AppState::with_sessions(config.clone(), sessions.clone());
+        gateway.set_worker_health(activation.as_ref());
         Ok(Self {
             config,
             sessions,
@@ -215,7 +216,8 @@ impl ManagedRuntime {
         })?;
         match route {
             HookRoute::Codex => {
-                let outcome = codex::adapt(payload, &parts.headers);
+                let mut outcome = codex::adapt(payload, &parts.headers);
+                self.gateway.prepare_hook_events(&mut outcome.events)?;
                 let operational = outcome
                     .events
                     .first()
@@ -239,7 +241,8 @@ impl ManagedRuntime {
                 Ok(outcome.response)
             }
             HookRoute::Claude => {
-                let outcome = claude_code::adapt(payload, &parts.headers);
+                let mut outcome = claude_code::adapt(payload, &parts.headers);
+                self.gateway.prepare_hook_events(&mut outcome.events)?;
                 let operational = outcome
                     .events
                     .first()
@@ -263,7 +266,8 @@ impl ManagedRuntime {
                 Ok(outcome.response)
             }
             HookRoute::Pi => {
-                let outcome = pi::adapt(payload, &parts.headers);
+                let mut outcome = pi::adapt(payload, &parts.headers);
+                self.gateway.prepare_hook_events(&mut outcome.events)?;
                 let operational = outcome
                     .events
                     .first()
@@ -322,6 +326,7 @@ impl ManagedRuntime {
         let Some(surface) = provider_surface(request.uri().path()) else {
             return dispatch_unmanaged(upstream, request, route, &self.config).await;
         };
+        self.gateway.require_ready_workers()?;
         let operational = OperationalContext::take_from_headers(request.headers_mut());
         if middleware.managed_execution_required {
             strip_worker_headers(request.headers_mut());
