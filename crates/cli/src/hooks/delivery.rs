@@ -397,31 +397,31 @@ async fn send_verified_hook_forward_request_with_context(
                     MAX_HOOK_RESPONSE_BYTES,
                 )
             };
-            let first = send();
-            if !matches!(&first, Err(error) if error.readiness_failed()) {
-                return Ok(first);
+            let mut previous = None;
+            loop {
+                let error = match send() {
+                    Err(error) if error.readiness_failed() => error,
+                    result => return Ok(result),
+                };
+                let wait_until =
+                    deadline.min(Instant::now() + crate::bootstrap::BOOTSTRAP_START_TIMEOUT);
+                let startup =
+                    wait_for_startup(gateway.bind(), wait_until).map_err(CliError::Launch)?;
+                if startup == StartupState::Pending || previous.as_ref() == Some(&startup) {
+                    return Err(match startup {
+                        StartupState::Failed(failure) => CliError::GatewayStartup {
+                            failure,
+                            remediation,
+                        },
+                        StartupState::Unreadable(message) => CliError::Launch(message),
+                        StartupState::Pending | StartupState::Idle => CliError::Launch(format!(
+                            "no compatible Relay gateway became ready at {gateway_url}; ensure the host started `nemo-relay mcp`: {error}"
+                        )),
+                    });
+                }
+                // An unlocked endpoint may have finished starting during the preflight.
+                previous = Some(startup);
             }
-            let wait_until = deadline.min(Instant::now() + crate::bootstrap::BOOTSTRAP_START_TIMEOUT);
-            let startup = wait_for_startup(gateway.bind(), wait_until).map_err(CliError::Launch)?;
-            // An unlocked endpoint may have finished starting during the first preflight.
-            let result = if startup == StartupState::Pending {
-                first
-            } else {
-                send()
-            };
-            return match result {
-                Err(error) if error.readiness_failed() => Err(match startup {
-                    StartupState::Failed(failure) => CliError::GatewayStartup {
-                        failure,
-                        remediation,
-                    },
-                    StartupState::Unreadable(message) => CliError::Launch(message),
-                    StartupState::Pending | StartupState::Idle => CliError::Launch(format!(
-                        "no compatible Relay gateway became ready at {gateway_url}; ensure the host started `nemo-relay mcp`: {error}"
-                    )),
-                }),
-                result => Ok(result),
-            };
         }
         Ok(gateway.post_verified(
             &gateway_url,

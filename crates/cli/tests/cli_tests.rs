@@ -5444,6 +5444,77 @@ fn cli_gateway_start_clears_the_startup_failure_of_a_failed_mcp_launch() {
     assert!(stopped["checks"].get("sidecar_startup_failure").is_none());
 }
 
+fn write_gateway_startup_failure(record: &Path, message: &str) -> std::io::Result<()> {
+    std::fs::write(
+        record,
+        serde_json::json!({ "kind": "gateway", "message": message }).to_string(),
+    )
+}
+
+#[test]
+fn cli_hook_reports_the_startup_failure_recorded_during_its_retry() {
+    warm_gateway_binary();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let generation = write_active_generation(home);
+    let bootstrap = home.join("xdg/nemo-relay/bootstrap");
+    write_test_tls_identity(&bootstrap);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let bind = listener.local_addr().unwrap();
+    let record = bootstrap.join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    write_gateway_startup_failure(&record, "first cause").unwrap();
+    let stopped = Arc::new(AtomicBool::new(false));
+    let server_stopped = stopped.clone();
+    let server = thread::spawn(move || -> Result<Vec<String>, String> {
+        let mut requests = Vec::new();
+        loop {
+            let mut stream = match accept_bootstrap_connection(&listener, &server_stopped) {
+                Err(_) if server_stopped.load(Ordering::Relaxed) => return Ok(requests),
+                accepted => accepted?,
+            };
+            let attempt = requests.len() + 1;
+            stream
+                .set_nonblocking(false)
+                .and_then(|()| stream.set_read_timeout(Some(Duration::from_secs(2))))
+                .map_err(|error| format!("attempt {attempt} setup failed: {error}"))?;
+            requests.push(read_http_request(&mut stream));
+            if attempt == 2 {
+                write_gateway_startup_failure(&record, "second cause")
+                    .map_err(|error| format!("attempt {attempt} record write failed: {error}"))?;
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .map_err(|error| format!("attempt {attempt} response failed: {error}"))?;
+        }
+    });
+
+    let hook = run_persistent_hook_event(
+        home,
+        bind,
+        &generation,
+        ACTIVE_GENERATION_TOKEN,
+        "claude",
+        "PreToolUse",
+        None,
+    );
+    stopped.store(true, Ordering::Relaxed);
+    let requests = server.join().unwrap();
+
+    assert_eq!(hook.status.code(), Some(2), "{hook:?}");
+    let stderr = String::from_utf8_lossy(&hook.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "Relay gateway startup failed: second cause; {}",
+            startup_remediation("claude")
+        )),
+        "{stderr}"
+    );
+    assert_eq!(requests.as_ref().map(Vec::len), Ok(3), "{requests:#?}");
+}
+
 #[test]
 fn cli_easy_path_invokes_setup_when_no_config_found() {
     // When no config exists anywhere, the easy path fires setup. In a non-TTY test
