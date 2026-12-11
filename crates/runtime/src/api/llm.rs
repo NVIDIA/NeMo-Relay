@@ -1642,7 +1642,6 @@ impl ManagedLlmCompletion {
 
 impl Drop for ManagedLlmCompletion {
     fn drop(&mut self) {
-        let pending_publication = self.pending_publication.take();
         let Some(handle) = self.handle.take() else {
             return;
         };
@@ -1683,7 +1682,9 @@ impl Drop for ManagedLlmCompletion {
         handle
             .optimization_recorder
             .close_for_finalization(Some("execution_cancelled"));
-        enqueue_optimization_marks(&handle, &self.subscribers);
+        PendingPublication::sync_scope(self.pending_publication.as_ref(), || {
+            enqueue_optimization_marks(&handle, &self.subscribers);
+        });
         let event = global_context()
             .read()
             .ok()
@@ -1695,50 +1696,50 @@ impl Drop for ManagedLlmCompletion {
         let response_codec = self.response_codec.take();
         let subscribers = std::mem::take(&mut self.subscribers);
         let fallback_data = handle.data.clone();
-        dispatch_transformed_event(
-            event,
-            Box::new(move |event| {
-                Box::pin(async move {
-                    let (Some(data), Some(entries)) = (fallback_data, entries) else {
-                        return event;
-                    };
-                    let data = NemoRelayContextState::llm_sanitize_response_snapshot_chain(
-                        data,
-                        LlmSanitizeResponseContext::for_response_codec(response_codec),
-                        &entries,
-                    )
-                    .await;
-                    let annotation_omitted = data.as_ref().is_none_or(Json::is_null);
-                    let annotated_response = (!annotation_omitted)
-                        .then(|| {
-                            let pricing = crate::pricing::active_pricing_resolver();
-                            finalize_optimization_summary(
-                                &handle.optimization_recorder,
-                                None,
-                                handle.model_name.as_deref(),
-                                pricing.as_ref(),
-                            )
+        let transform: EventTransformFn = Box::new(move |event| {
+            Box::pin(async move {
+                let (Some(data), Some(entries)) = (fallback_data, entries) else {
+                    return event;
+                };
+                let data = NemoRelayContextState::llm_sanitize_response_snapshot_chain(
+                    data,
+                    LlmSanitizeResponseContext::for_response_codec(response_codec),
+                    &entries,
+                )
+                .await;
+                let annotation_omitted = data.as_ref().is_none_or(Json::is_null);
+                let annotated_response = (!annotation_omitted)
+                    .then(|| {
+                        let pricing = crate::pricing::active_pricing_resolver();
+                        finalize_optimization_summary(
+                            &handle.optimization_recorder,
+                            None,
+                            handle.model_name.as_deref(),
+                            pricing.as_ref(),
+                        )
+                    })
+                    .flatten()
+                    .map(|summary| {
+                        Arc::new(AnnotatedLlmResponse {
+                            optimization_summary: Some(summary),
+                            ..AnnotatedLlmResponse::default()
                         })
-                        .flatten()
-                        .map(|summary| {
-                            Arc::new(AnnotatedLlmResponse {
-                                optimization_summary: Some(summary),
-                                ..AnnotatedLlmResponse::default()
-                            })
-                        });
-                    global_context()
-                        .read()
-                        .map(|state| {
-                            state.end_llm_handle(&handle, data, metadata, annotated_response)
-                        })
-                        .unwrap_or(event)
-                })
-            }),
-            event_sanitizers,
-            &subscribers,
-            scope_stack,
-        );
-        drop(pending_publication);
+                    });
+                global_context()
+                    .read()
+                    .map(|state| state.end_llm_handle(&handle, data, metadata, annotated_response))
+                    .unwrap_or(event)
+            })
+        });
+        PendingPublication::sync_scope(self.pending_publication.as_ref(), || {
+            dispatch_transformed_event(
+                event,
+                transform,
+                event_sanitizers,
+                &subscribers,
+                scope_stack,
+            );
+        });
     }
 }
 
@@ -1972,16 +1973,19 @@ async fn llm_call_execute_with_cancellation(
 
     match execution {
         Ok(response) => {
-            managed_llm_call_end(
-                LlmCallEndParams::builder()
-                    .handle(&handle)
-                    .response(response.clone())
-                    .data_opt(data)
-                    .metadata_opt(metadata)
-                    .response_codec_opt(response_codec)
-                    .build(),
-                Some(&lifecycle_subscribers),
-                telemetry,
+            PendingPublication::scope(
+                completion.pending_publication.as_ref(),
+                managed_llm_call_end(
+                    LlmCallEndParams::builder()
+                        .handle(&handle)
+                        .response(response.clone())
+                        .data_opt(data)
+                        .metadata_opt(metadata)
+                        .response_codec_opt(response_codec)
+                        .build(),
+                    Some(&lifecycle_subscribers),
+                    telemetry,
+                ),
             )
             .await?;
             completion.disarm();
@@ -1989,11 +1993,14 @@ async fn llm_call_execute_with_cancellation(
         }
         Err(error) => {
             let end_metadata = metadata_with_otel_error(metadata, &error);
-            let _ = emit_llm_end_without_output(
-                &handle,
-                end_metadata,
-                response_codec,
-                Some(&lifecycle_subscribers),
+            let _ = PendingPublication::scope(
+                completion.pending_publication.as_ref(),
+                emit_llm_end_without_output(
+                    &handle,
+                    end_metadata,
+                    response_codec,
+                    Some(&lifecycle_subscribers),
+                ),
             )
             .await;
             completion.disarm();
@@ -2357,11 +2364,14 @@ async fn llm_stream_call_execute_inner(
         }
         Err(error) => {
             let end_metadata = metadata_with_otel_error(metadata, &error);
-            let _ = emit_llm_end_without_output(
-                &handle,
-                end_metadata,
-                response_codec,
-                Some(&lifecycle_subscribers),
+            let _ = PendingPublication::scope(
+                completion.pending_publication.as_ref(),
+                emit_llm_end_without_output(
+                    &handle,
+                    end_metadata,
+                    response_codec,
+                    Some(&lifecycle_subscribers),
+                ),
             )
             .await;
             completion.disarm();

@@ -29,12 +29,291 @@ use uuid::Uuid;
 fn failed_delivery_receipt_reports_the_closed_completion_channel() {
     let (sender, completion) = tokio::sync::oneshot::channel();
     drop(sender);
-    let error = futures::executor::block_on(SubscriberDelivery { completion }.wait()).unwrap_err();
+    let error = futures::executor::block_on(
+        SubscriberDelivery {
+            completions: vec![completion],
+        }
+        .wait(),
+    )
+    .unwrap_err();
     assert!(
         error
             .to_string()
             .contains("subscriber delivery completion channel closed")
     );
+}
+
+#[test]
+fn subscriber_snapshot_cleanup_allows_reentrant_flush_and_tracks_publications() {
+    use std::time::Duration;
+
+    struct FlushOnDrop(EventSubscriberFn);
+
+    impl Drop for FlushOnDrop {
+        fn drop(&mut self) {
+            flush_subscribers().unwrap();
+            assert!(enqueue_dispatch_message(mark_delivery(
+                "cleanup-mark",
+                Arc::clone(&self.0),
+            )));
+        }
+    }
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let stack = create_scope_stack();
+    let root = stack.read().unwrap().root_uuid();
+    let (initial_callback, initial_started, release_initial) = gated_subscriber();
+    let (cleanup_callback, cleanup_started, release_cleanup) = gated_subscriber();
+    let cleanup = FlushOnDrop(cleanup_callback);
+    stack
+        .write()
+        .unwrap()
+        .local_registries_mut(&root)
+        .unwrap()
+        .event_subscribers
+        .insert(
+            "cleanup".into(),
+            Arc::new(move |_| {
+                let _ = &cleanup;
+            }),
+        );
+    let mut message = mark_delivery("drop-snapshot", initial_callback);
+    if let DispatcherMessage::Deliver { scope_stack, .. } = &mut message {
+        *scope_stack = stack;
+    }
+    assert!(enqueue_dispatch_message(message));
+    initial_started
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap();
+    let (flush_started, flush_queued) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        let _ = done_tx.send(flush_subscribers_with_started_signal(flush_started));
+    });
+    flush_queued.recv_timeout(Duration::from_secs(2)).unwrap();
+    release_initial.send(()).unwrap();
+    cleanup_started
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap();
+    let pending = done_rx.recv_timeout(Duration::from_millis(50));
+    release_cleanup.send(()).unwrap();
+    assert!(matches!(pending, Err(mpsc::RecvTimeoutError::Timeout)));
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap()
+        .unwrap();
+    waiter.join().unwrap();
+}
+
+#[test]
+fn restoring_scope_binding_releases_old_stack_after_restoring_context() {
+    use crate::api::runtime::scope_stack::{
+        capture_thread_scope_stack, restore_thread_scope_stack, set_thread_scope_stack,
+    };
+
+    struct ObserveScopeOnDrop(mpsc::Sender<Uuid>);
+    impl Drop for ObserveScopeOnDrop {
+        fn drop(&mut self) {
+            let current = current_scope_stack().read().unwrap().root_uuid();
+            self.0.send(current).unwrap();
+        }
+    }
+
+    let original = capture_thread_scope_stack();
+    let original_root = original.stack().read().unwrap().root_uuid();
+    let displaced = create_scope_stack();
+    let displaced_root = displaced.read().unwrap().root_uuid();
+    let (seen_tx, seen_rx) = mpsc::channel();
+    let cleanup = ObserveScopeOnDrop(seen_tx);
+    displaced
+        .write()
+        .unwrap()
+        .local_registries_mut(&displaced_root)
+        .unwrap()
+        .event_subscribers
+        .insert(
+            "observe-scope-on-drop".into(),
+            Arc::new(move |_| {
+                let _ = &cleanup;
+            }),
+        );
+    set_thread_scope_stack(displaced);
+    restore_thread_scope_stack(original);
+    assert_eq!(seen_rx.try_recv().unwrap(), original_root);
+}
+
+#[test]
+fn panicking_scope_snapshot_cleanup_keeps_queued_deliveries() {
+    use std::time::Duration;
+
+    struct PanicOnDrop(mpsc::Sender<()>);
+    impl Drop for PanicOnDrop {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+            panic!("subscriber snapshot cleanup");
+        }
+    }
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let stack = create_scope_stack();
+    let root = stack.read().unwrap().root_uuid();
+    let (cleaned_tx, cleaned_rx) = mpsc::channel();
+    let cleanup = PanicOnDrop(cleaned_tx);
+    stack
+        .write()
+        .unwrap()
+        .local_registries_mut(&root)
+        .unwrap()
+        .event_subscribers
+        .insert(
+            "panic-on-drop".into(),
+            Arc::new(move |_| {
+                let _ = &cleanup;
+            }),
+        );
+
+    let (gate, started, release) = gated_subscriber();
+    let (later_tx, later_rx) = mpsc::channel();
+    let callback: EventSubscriberFn = Arc::new(move |event| {
+        if event.name() == "drop-snapshot" {
+            gate(event);
+        } else {
+            later_tx.send(()).unwrap();
+        }
+    });
+    let mut first = mark_delivery("drop-snapshot", Arc::clone(&callback));
+    if let DispatcherMessage::Deliver { scope_stack, .. } = &mut first {
+        *scope_stack = stack;
+    }
+    assert!(enqueue_dispatch_message(first));
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(enqueue_dispatch_message(mark_delivery("later", callback)));
+    let (marker_tx, marker_rx) = mpsc::channel();
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "dispatcher-marker",
+        Arc::new(move |_| marker_tx.send(()).unwrap()),
+    )));
+    marker_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    release.send(()).unwrap();
+    cleaned_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    later_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    flush_subscribers().unwrap();
+}
+
+#[test]
+fn idle_worker_exits_while_callback_is_retained() {
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    thread_local! {
+        static WORKER_LIFETIME: RefCell<Option<mpsc::Sender<()>>> = const { RefCell::new(None) };
+    }
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let (lifetime, retired) = mpsc::channel();
+    let lifetime = Mutex::new(Some(lifetime));
+    let (thread, delivered) = mpsc::channel();
+    let callback: EventSubscriberFn = Arc::new(move |_| {
+        if let Some(lifetime) = lifetime.lock().unwrap().take() {
+            WORKER_LIFETIME.set(Some(lifetime));
+        }
+        thread.send(std::thread::current().id()).unwrap();
+    });
+
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "first",
+        Arc::clone(&callback)
+    )));
+    let first = delivered.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        retired.recv_timeout(Duration::from_secs(5)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "after-idle",
+        callback
+    )));
+    let restarted = delivered.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_ne!(first, restarted);
+    flush_subscribers().unwrap();
+}
+
+#[test]
+fn panicking_callback_payload_cleanup_keeps_queued_deliveries() {
+    use std::time::Duration;
+
+    struct PanicOnDrop;
+
+    impl Drop for PanicOnDrop {
+        fn drop(&mut self) {
+            panic!("panic payload cleanup");
+        }
+    }
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let (first_started, started) = mpsc::channel();
+    let (release, release_rx) = mpsc::channel::<()>();
+    let release_rx = Mutex::new(release_rx);
+    let (second_seen, seen) = mpsc::channel();
+    let callback: EventSubscriberFn = Arc::new(move |event| {
+        if event.name() == "panic" {
+            first_started.send(()).unwrap();
+            release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap();
+            std::panic::panic_any(PanicOnDrop);
+        }
+        second_seen.send(()).unwrap();
+    });
+    let publish = |name| {
+        let event = Event::Mark(MarkEvent::new(
+            BaseEvent::builder().name(name).build(),
+            None,
+            None,
+        ));
+        dispatch_sanitized_event_with_delivery(
+            event,
+            None,
+            Vec::new(),
+            std::slice::from_ref(&callback),
+            current_scope_stack(),
+        )
+        .unwrap()
+    };
+
+    let first = publish("panic");
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    let second = publish("later");
+    let (marker_tx, marker_rx) = mpsc::channel();
+    let marker: EventSubscriberFn = Arc::new(move |_| marker_tx.send(()).unwrap());
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "dispatcher-marker",
+        marker
+    )));
+    marker_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    release.send(()).unwrap();
+    seen.recv_timeout(Duration::from_secs(2)).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let delivery = SubscriberDelivery::combine([Some(first), Some(second)]).unwrap();
+        tokio::time::timeout(Duration::from_secs(2), delivery.wait())
+            .await
+            .unwrap()
+            .unwrap();
+    });
 }
 
 #[test]
@@ -310,6 +589,117 @@ fn pending_publication_flush_excludes_its_own_lineage() {
 }
 
 #[test]
+fn full_flush_waits_for_pending_work_started_by_a_subscriber() {
+    use std::time::Duration;
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let (start, started, release) = gated_subscriber();
+    let (end, end_started, end_release) = gated_subscriber();
+    let (pending_tx, pending_rx) = mpsc::channel();
+    let subscriber: EventSubscriberFn = Arc::new(move |event| {
+        start(event);
+        pending_tx
+            .send(register_pending_publication().unwrap())
+            .unwrap();
+    });
+    assert!(enqueue_dispatch_message(mark_delivery("start", subscriber)));
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+
+    let sender = dispatcher_sender().unwrap();
+    let (full_tx, full_rx) = mpsc::channel();
+    let (queued_tx, queued_rx) = mpsc::channel();
+    for (done, include_pending) in [(full_tx, true), (queued_tx, false)] {
+        sender
+            .send(DispatcherMessage::Flush {
+                done,
+                include_pending,
+            })
+            .unwrap();
+    }
+    // The dispatcher receives both flushes before the callback registers the work.
+    release.send(()).unwrap();
+    let pending = pending_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    queued_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(matches!(full_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+    futures::executor::block_on(with_pending_publication(Some(pending), async move {
+        assert!(enqueue_dispatch_message(mark_delivery("end", end)));
+    }));
+    end_started.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(matches!(
+        full_rx.recv_timeout(Duration::from_millis(50)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    end_release.send(()).unwrap();
+    full_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+}
+
+#[test]
+fn queued_flush_waits_for_callbacks_from_pending_publications() {
+    use std::time::Duration;
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let pending = register_pending_publication().unwrap();
+    let (parent, started, release) = gated_subscriber();
+    let (child, child_started, child_release) = gated_subscriber();
+    let subscriber: EventSubscriberFn = Arc::new(move |event| {
+        parent(event);
+        assert!(enqueue_dispatch_message(mark_delivery(
+            "derived-event",
+            Arc::clone(&child)
+        )));
+    });
+    let (finish_tx, finish_rx) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        futures::executor::block_on(with_pending_publication(Some(pending), async move {
+            assert!(enqueue_dispatch_message(mark_delivery(
+                "terminal-event",
+                subscriber
+            )));
+            let _ = finish_rx.recv();
+        }));
+    });
+
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    let sender = dispatcher_sender().unwrap();
+    let (full_tx, full_rx) = mpsc::channel();
+    let (queued_tx, queued_rx) = mpsc::channel();
+    for (done, include_pending) in [(full_tx, true), (queued_tx, false)] {
+        sender
+            .send(DispatcherMessage::Flush {
+                done,
+                include_pending,
+            })
+            .unwrap();
+    }
+
+    assert!(matches!(
+        queued_rx.recv_timeout(Duration::from_millis(50)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    release.send(()).unwrap();
+    child_started.recv_timeout(Duration::from_secs(2)).unwrap();
+    finish_tx.send(()).unwrap();
+    worker.join().unwrap();
+
+    for flush in [&queued_rx, &full_rx] {
+        assert!(matches!(
+            flush.recv_timeout(Duration::from_millis(50)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+    }
+    child_release.send(()).unwrap();
+    queued_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    full_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+}
+
+#[test]
 fn flush_does_not_wait_for_later_delivery() {
     let _lock = crate::shared_runtime::runtime_owner_test_mutex()
         .lock()
@@ -496,19 +886,17 @@ fn pending_flushes_do_not_acknowledge_out_of_order() {
     let second_permit = PublicationPermit::new(Arc::clone(&second_lineage));
     let (first_tx, first_rx) = mpsc::channel();
     let (second_tx, second_rx) = mpsc::channel();
-    let mut state = DispatcherLoopState {
-        active_lineages: Vec::new(),
-        pending_flushes: vec![
-            PendingFlush {
-                done: first_tx,
-                lineages: vec![first_lineage],
-            },
-            PendingFlush {
-                done: second_tx,
-                lineages: vec![second_lineage],
-            },
-        ],
-    };
+    let mut state = DispatcherLoopState::default();
+    state.pending_flushes.lock().unwrap().full = vec![
+        PendingFlush {
+            done: first_tx,
+            lineages: vec![first_lineage],
+        },
+        PendingFlush {
+            done: second_tx,
+            lineages: vec![second_lineage],
+        },
+    ];
 
     drop(second_permit);
     state.complete_ready_flushes();
@@ -527,6 +915,34 @@ fn pending_flushes_do_not_acknowledge_out_of_order() {
     second_rx
         .recv()
         .expect("second flush should complete afterward");
+}
+
+#[test]
+fn flush_without_active_work_acknowledges_earlier_flush_first() {
+    let lineage = Arc::new(PublicationLineage::default());
+    let permit = PublicationPermit::new(Arc::clone(&lineage));
+    let (first_tx, first_rx) = mpsc::channel();
+    let (second_tx, second_rx) = mpsc::channel();
+    let mut state = DispatcherLoopState::default();
+    state
+        .pending_flushes
+        .lock()
+        .unwrap()
+        .full
+        .push(PendingFlush {
+            done: first_tx,
+            lineages: vec![lineage],
+        });
+
+    // The worker released its permit but has not checked the flush queue yet.
+    drop(permit);
+    state.defer_or_complete_flush(second_tx, true);
+    first_rx
+        .try_recv()
+        .expect("earlier flush must be acknowledged");
+    second_rx
+        .try_recv()
+        .expect("new flush must also be acknowledged");
 }
 
 #[test]
@@ -670,6 +1086,9 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
         .expect("valid event")
     };
 
+    let (grandchild_started, grandchild_seen) = mpsc::channel();
+    let (release_grandchild, grandchild_released) = mpsc::channel::<()>();
+    let grandchild_released = Mutex::new(grandchild_released);
     let grandchild_subscriber: EventSubscriberFn = {
         let delivered = Arc::clone(&delivered);
         Arc::new(move |event| {
@@ -677,8 +1096,17 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .push(event.name().to_string());
+            grandchild_started.send(()).unwrap();
+            grandchild_released
+                .lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap();
         })
     };
+    let (child_started_tx, child_started_rx) = mpsc::channel();
+    let (release_child_tx, release_child_rx) = mpsc::channel::<()>();
+    let release_child_rx = Mutex::new(release_child_rx);
     let child_subscriber: EventSubscriberFn = {
         let delivered = Arc::clone(&delivered);
         let grandchild_subscriber = grandchild_subscriber.clone();
@@ -687,6 +1115,12 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .push(event.name().to_string());
+            child_started_tx.send(()).unwrap();
+            release_child_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap();
             assert!(enqueue_dispatch_message(DispatcherMessage::Deliver {
                 event: Box::new(
                     serde_json::from_value(serde_json::json!({
@@ -748,6 +1182,7 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
             }));
         })
     };
+    let (later_done_tx, later_done_rx) = mpsc::channel();
     let later_subscriber: EventSubscriberFn = {
         let delivered = Arc::clone(&delivered);
         Arc::new(move |event| {
@@ -755,6 +1190,7 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .push(event.name().to_string());
+            later_done_tx.send(()).unwrap();
         })
     };
 
@@ -787,11 +1223,40 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
             completion: None,
         })
         .unwrap();
+    later_done_rx
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .expect("unrelated delivery should finish while the outer subscriber is blocked");
+    let (flush_tx, flush_rx) = mpsc::channel();
+    sender
+        .send(DispatcherMessage::Flush {
+            done: flush_tx,
+            include_pending: true,
+        })
+        .unwrap();
+    let assert_flush_pending = || {
+        assert!(matches!(
+            flush_rx.recv_timeout(std::time::Duration::from_millis(50)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+    };
+    assert_flush_pending();
     release_outer_tx
         .send(())
         .expect("outer subscriber release receiver was dropped");
 
-    flush_subscribers().unwrap();
+    child_started_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+    assert_flush_pending();
+    release_child_tx.send(()).unwrap();
+    grandchild_seen
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+    assert_flush_pending();
+    release_grandchild.send(()).unwrap();
+    flush_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
     assert_eq!(
         *delivered.lock().unwrap_or_else(|error| error.into_inner()),
         ["outer", "later", "child", "grandchild"],

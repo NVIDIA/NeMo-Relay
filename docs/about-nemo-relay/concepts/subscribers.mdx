@@ -15,9 +15,9 @@ execution.
 
 Subscribers are consumers of the NeMo Relay event stream. They receive emitted
 lifecycle events and use them for observation, forwarding, export, or analysis.
-In the native Rust, Python, Node.js, and FFI bindings, event-producing calls enqueue
-subscriber delivery on a process-wide background dispatcher and return without
-waiting for subscriber callbacks or exporter work.
+In Rust, Python, Node.js, Go, and C, event-producing calls queue events for
+background delivery. A call can return while subscribers and exporters are
+still working.
 
 ## How Subscribers Relate to Events
 
@@ -150,8 +150,17 @@ can serialize it through a binding helper when they need JSON. Exporter
 subscribers, such as the ATOF JSONL exporter, consume the same event stream and
 serialize it for their target backend.
 
-Native subscribers are invoked by one process-wide worker thread in FIFO event
-order and subscriber snapshot order.
+Relay gives each native callback its own queue. Each callback receives events in
+the order Relay dispatches them. Callbacks for different subscribers can run at
+the same time.
+
+Relay keeps delivering events to other subscribers when a subscriber falls
+behind. Relay keeps the delayed events in memory until that subscriber can
+process them. A stalled subscriber can cause memory use to grow. If a Rust
+callback panics, Relay logs the error and continues delivery.
+
+Callbacks in a shared host runtime still share that runtime's limits. For
+example, JavaScript callbacks on the same Node.js event loop share one thread.
 
 While delivering a tool scope start or end event, Relay binds subscriber callbacks
 to that tool's context. Marks emitted by those callbacks therefore reference the
@@ -180,8 +189,8 @@ observe:
 | Milestone | What It Establishes | What It Does Not Establish |
 |---|---|---|
 | Event-producing call returns | The runtime call completed. On native targets, the runtime normally queues subscriber work for background dispatch. | Subscriber callbacks ran, exporter work completed, or output is visible or durable. |
-| Subscriber flush returns | All native subscriber callbacks queued before the flush call have completed. | Exporter-owned workers drained or a remote backend accepted the data. |
-| Exporter barrier returns | The runtime drained the shared subscriber queue, and the exporter completed its documented `force_flush()`, `export()`, or equivalent operation. For a worker-backed exporter, that operation can stop after its configured timeout. | Exactly-once delivery, machine-crash durability, confirmed completion by a worker that timed out, or success beyond the exporter's documented error and timeout behavior. |
+| Subscriber flush returns | Native subscriber callbacks queued before the flush call and the events they emit have finished delivery. | Exporter-owned workers drained or a remote backend accepted the data. |
+| Exporter barrier returns | The runtime waited for subscriber delivery, and the exporter completed its documented `force_flush()`, `export()`, or equivalent operation. For a worker-backed exporter, that operation can stop after its configured timeout. | Exactly-once delivery, machine-crash durability, confirmed completion by a worker that timed out, or success beyond the exporter's documented error and timeout behavior. |
 | Plugin clear or exporter shutdown returns | NeMo Relay completed the component's documented graceful teardown steps, or reported an error. | Retention if the process terminates before teardown completes or completion by a worker that timed out during teardown. |
 | Process terminates before a barrier | You can observe only callback side effects and exporter work that completed before termination. | Retention of queued subscriber callbacks or pending exporter work. |
 

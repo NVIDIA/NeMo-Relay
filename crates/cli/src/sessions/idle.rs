@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use nemo_relay_runtime::api::runtime::TASK_SCOPE_STACK;
+use nemo_relay_runtime::api::runtime::{SubscriberDelivery, TASK_SCOPE_STACK};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::agents::shared::alignment::SessionAlignmentState;
@@ -251,7 +251,7 @@ impl IdleSessionCleanup<'_> {
                     if session.is_idle_for(now, timeout) {
                         let (_, idle_delivery) =
                             session.close_idle_scopes_for_reason(reason).await?;
-                        delivery = idle_delivery.or(delivery);
+                        delivery = SubscriberDelivery::combine([delivery, idle_delivery]);
                     }
                     Ok::<_, CliError>(delivery)
                 })
