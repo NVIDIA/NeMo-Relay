@@ -5273,6 +5273,66 @@ async fn normalized_paths_use_the_active_codec_for_stream_finalization() {
 }
 
 #[test]
+fn builtin_phone_detector_redacts_overlapping_dates_in_tool_events() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+        "mode": "builtin",
+        "input": false,
+        "output": false,
+        "tool_input": true,
+        "tool_output": true,
+        "builtin": {"action": "redact", "detector": "phone", "target_paths": ["/value", "/fraction"]}
+    }))))
+    .unwrap();
+
+    let events = capture_events("pii-redaction-phone-date-overlap");
+    let handle = tool_call(
+        ToolCallParams::builder()
+            .name("synthetic-phone-lookup")
+            .args(json!({
+                "value": "+44 (2026-12-10) 12",
+                "fraction": "2026-12-10T11:17:00.4155550134"
+            }))
+            .build(),
+    )
+    .unwrap();
+    tool_call_end(
+        ToolCallEndParams::builder()
+            .handle(&handle)
+            .execution_result(
+                json!({
+                    "value": "2026-12-10T11:17:00+1212 5550134",
+                    "fraction": "2026-12-10T11:17:00,4155550134"
+                })
+                .into(),
+            )
+            .build(),
+    )
+    .unwrap();
+
+    let events = captured_events_snapshot(&events);
+    deregister_subscriber("pii-redaction-phone-date-overlap").unwrap();
+    test_close_plugin_host().unwrap();
+    assert_eq!(
+        events[0].input(),
+        Some(&json!({
+            "value": "[REDACTED]",
+            "fraction": "2026-12-10T11:17:00.[REDACTED]"
+        })),
+    );
+    assert_eq!(
+        events[1].output(),
+        Some(&json!({
+            "value": "2026-12-10T11:17:00[REDACTED]",
+            "fraction": "2026-12-10T11:17:00,[REDACTED]"
+        })),
+    );
+}
+
+#[test]
 fn builtin_backend_sanitizes_tool_start_and_end_payloads_with_preorder_targets() {
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();

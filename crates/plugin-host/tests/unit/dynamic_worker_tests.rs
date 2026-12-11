@@ -8220,17 +8220,33 @@ async fn llm_application_context_reaches_unary_and_streaming_worker_wire() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn worker_exit_probe_leaves_group_leader_waitable_until_cleanup() {
-    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+    use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process, waitid};
     use std::os::unix::process::CommandExt;
 
     let (worker, _shutdown) = fake_worker_instance(Vec::new()).await;
     let child = std::process::Command::new("sh")
-        .args(["-c", "exit 0"])
+        .args(["-c", "kill -STOP $$; exit 0"])
         .process_group(0)
         .spawn()
         .unwrap();
     let pid = Pid::from_child(&child);
     *worker.process.lock().unwrap() = Some(child);
+    let stopped = WaitIdOptions::STOPPED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = rustix::io::retry_on_intr(|| waitid(WaitId::Pid(pid), stopped)).unwrap();
+            if status.is_some_and(|status| status.stopped()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the worker should stop within five seconds");
+    let running_while_stopped = worker.is_running().unwrap();
+    kill_process(pid, Signal::CONT).unwrap();
+    assert!(running_while_stopped, "a stopped worker has not exited");
+
     tokio::time::timeout(Duration::from_secs(5), async {
         while worker.is_running().unwrap() {
             tokio::time::sleep(Duration::from_millis(10)).await;

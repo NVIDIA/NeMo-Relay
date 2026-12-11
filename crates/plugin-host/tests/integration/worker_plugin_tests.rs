@@ -653,7 +653,9 @@ async fn rust_worker_event_metadata_injector_error_preserves_event_delivery() {
 async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delivery() {
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
     let fixture = build_fixture_worker();
-    let (_manifest_dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let (dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let entered = dir.path().join("entered.json");
+    std::fs::write(dir.path().join("release"), "").unwrap();
     let (mut activation, _) = crate::PluginHostActivation::initialize_with_verified_specs(
         PluginConfig::default(),
         [VerifiedDynamicPluginSpec {
@@ -664,6 +666,7 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
             config: Map::from_iter([
                 ("event_metadata_injector_only".into(), json!(true)),
                 ("exit_in_event_metadata_injector".into(), json!(true)),
+                ("register_gate_directory".into(), json!(dir.path())),
             ]),
         }],
     )
@@ -678,6 +681,7 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
         Arc::new(move |event| captured.lock().unwrap().push(event.clone())),
     )
     .expect("test subscriber should register");
+    std::fs::remove_file(&entered).unwrap();
     event(
         EmitMarkEventParams::builder()
             .name("external-plugin-event-metadata-injection-worker-process-exit")
@@ -698,7 +702,8 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
 
     deregister_subscriber(subscriber_name).expect("test subscriber should deregister");
     let health = activation.required_worker_health(|_| true);
-    wait_for_worker_recovery(|| health.is_ready()).await;
+    // The failing RPC can return before the original worker's exit is visible.
+    wait_for_worker_recovery(|| entered.is_file() && health.is_ready()).await;
     activation.close().expect("recovered host should close");
 }
 

@@ -165,7 +165,8 @@ impl<H: MarketplaceHost> PluginSetupRunner for HostPluginSetupRunner<H> {
     }
 
     fn refresh_gateway(&self) -> Result<(), String> {
-        crate::bootstrap::state::stop_owned_and_reset(crate::bootstrap::DEFAULT_URL)
+        let bind = crate::mcp::persistent_gateway_bind().map_err(|error| error.to_string())?;
+        crate::bootstrap::state::stop_owned_and_reset(&format!("http://{bind}"))
     }
 
     fn setup(&self, _host_arg: &str, gateway_url: &str, plugin_root: &Path) -> Result<(), String> {

@@ -185,7 +185,11 @@ impl WorkerProcess {
                         WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
                     )
                 })
-                .map(|status| status.is_none())
+                // Darwin can report a job-control stop even with EXITED set.
+                .map(|status| {
+                    !status
+                        .is_some_and(|status| status.exited() || status.killed() || status.dumped())
+                })
                 .map_err(Into::into)
             }
             #[cfg(not(unix))]

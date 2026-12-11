@@ -432,6 +432,23 @@ No selectors are needed. This detector matches supported API-key patterns;
 the email remains unchanged because this profile uses only `api_key`. Use
 separate profiles to apply both email and API-key redaction.
 
+To keep the length of each matched key while hiding every character, use these
+settings in the same profile:
+
+```toml
+[components.config.profiles.builtin]
+action = "mask"
+detector = "api_key"
+unmasked_prefix = 0
+unmasked_suffix = 0
+```
+
+With the default mask character, the example key becomes
+`******************`. When both settings are omitted, the default API-key
+mask retains the prefix and last four characters, producing
+`sk-***********5678`. Use `action = "redact"` to replace the match with a
+fixed placeholder regardless of key length.
+
 </Tab>
 <Tab title="Remove a field">
 

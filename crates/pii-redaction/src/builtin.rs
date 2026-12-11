@@ -33,7 +33,7 @@ use super::component::{
     BuiltinBackendConfig, DEFAULT_CUSTOM_MARK_PAYLOAD_POLICY,
     validate_metric_string_attribute_allowlist,
 };
-use super::detectors::BuiltinDetector;
+use super::detectors::{BuiltinDetector, phone_timestamp_spans};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
 #[derive(Clone)]
@@ -347,34 +347,52 @@ enum BuiltinAction {
 #[derive(Clone)]
 struct BuiltinMatcher {
     regex: Arc<Regex>,
+    protect_phone_timestamps: bool,
 }
 
 impl BuiltinMatcher {
     fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
-        let mut output = String::with_capacity(text.len());
-        let mut cursor = 0;
-        for matched in self.regex.find_iter(text) {
-            let matched_text = matched.as_str();
-            output.push_str(&text[cursor..matched.start()]);
-            output.push_str(&replacement(matched_text));
-            cursor = matched.end();
-        }
-        output.push_str(&text[cursor..]);
-        output
+        self.replace_unprotected(text, |segment, output| {
+            let mut cursor = 0;
+            for matched in self.regex.find_iter(segment) {
+                output.push_str(&segment[cursor..matched.start()]);
+                output.push_str(&replacement(matched.as_str()));
+                cursor = matched.end();
+            }
+            output.push_str(&segment[cursor..]);
+        })
     }
 
     fn replace_all_expanded(&self, text: &str, replacement: &str) -> String {
+        self.replace_unprotected(text, |segment, output| {
+            let mut cursor = 0;
+            for captures in self.regex.captures_iter(segment) {
+                let matched = captures
+                    .get(0)
+                    .expect("regular-expression captures always include the full match");
+                output.push_str(&segment[cursor..matched.start()]);
+                captures.expand(replacement, output);
+                cursor = matched.end();
+            }
+            output.push_str(&segment[cursor..]);
+        })
+    }
+
+    fn replace_unprotected(
+        &self,
+        text: &str,
+        mut replace_segment: impl FnMut(&str, &mut String),
+    ) -> String {
         let mut output = String::with_capacity(text.len());
         let mut cursor = 0;
-        for captures in self.regex.captures_iter(text) {
-            let matched = captures
-                .get(0)
-                .expect("regular-expression captures always include the full match");
-            output.push_str(&text[cursor..matched.start()]);
-            captures.expand(replacement, &mut output);
-            cursor = matched.end();
+        if self.protect_phone_timestamps {
+            for span in phone_timestamp_spans(text, &self.regex) {
+                replace_segment(&text[cursor..span.start], &mut output);
+                output.push_str(&text[span.clone()]);
+                cursor = span.end;
+            }
         }
-        output.push_str(&text[cursor..]);
+        replace_segment(&text[cursor..], &mut output);
         output
     }
 }
@@ -1979,6 +1997,7 @@ fn compile_builtin_matcher(
     })?;
     Ok(Some(Arc::new(BuiltinMatcher {
         regex: Arc::new(pattern),
+        protect_phone_timestamps: detector == Some(BuiltinDetector::Phone),
     })))
 }
 
