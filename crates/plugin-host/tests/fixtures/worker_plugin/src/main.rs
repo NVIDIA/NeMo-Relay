@@ -233,12 +233,28 @@ impl WorkerPlugin for FixtureWorkerPlugin {
                 for gate in ctx.restored_middleware_gates() {
                     match gate.name.as_str() {
                         "fixture_runtime_gate" => {
+                            let evaluation = config
+                                .get("register_gate_directory")
+                                .and_then(Json::as_str)
+                                .map(|directory| {
+                                    std::path::Path::new(directory).join("rebound-evaluated")
+                                });
                             runtime
                                 .register_conditional_middleware_guardrail(
                                     &gate.name,
                                     gate.kinds.clone(),
                                     &gate.registration_name,
-                                    |_, _| async { Ok(None) },
+                                    move |_, _| {
+                                        let evaluation = evaluation.clone();
+                                        async move {
+                                            if let Some(path) = evaluation {
+                                                std::fs::write(path, "").map_err(|error| {
+                                                    WorkerSdkError::Callback(error.to_string())
+                                                })?;
+                                            }
+                                            Ok(Some("replacement runtime gate".into()))
+                                        }
+                                    },
                                 )
                                 .await?;
                         }

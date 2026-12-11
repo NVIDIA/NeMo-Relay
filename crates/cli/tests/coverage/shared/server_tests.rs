@@ -931,6 +931,7 @@ entrypoint = {}
         ),
     )
     .unwrap();
+    let rebound = directory.path().join("rebound-evaluated");
     let release = directory.path().join("release");
     let entered = directory.path().join("entered.json");
     std::fs::write(&release, "").unwrap();
@@ -960,20 +961,57 @@ entrypoint = {}
     state.set_worker_health(Some(&activation));
     let sessions = state.sessions.clone();
     let app = router_with_state(state);
-    let hook = |path: &'static str, event: &'static str, authenticated: bool| {
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    let observer = "worker-recovery-hook-observer";
+    register_subscriber(
+        observer,
+        Arc::new(move |event| {
+            if matches!(
+                event.name(),
+                "Bash" | "RecoveryChildTool" | "subagent:recovery-child"
+            ) {
+                events.lock().unwrap().push(event.clone());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(observer);
+
+    let post_hook = |path: &'static str, payload: Value, authenticated: bool| {
         let mut request = Request::post(path).header(header::CONTENT_TYPE, "application/json");
         if authenticated {
             request = request.header(BOOTSTRAP_CLIENT_TOKEN_HEADER, key.client_token());
         }
-        let payload = json!({
-            "session_id": path,
-            "hook_event_name": event,
-            "tool_use_id": "pending-tool",
-            "tool_name": "Bash",
-            "tool_input": {},
-        });
         app.clone()
             .oneshot(request.body(Body::from(payload.to_string())).unwrap())
+    };
+    let hook = |path, event, authenticated| {
+        post_hook(
+            path,
+            json!({
+                "session_id": path,
+                "hook_event_name": event,
+                "tool_use_id": "pending-tool",
+                "tool_name": "Bash",
+                "tool_input": {},
+            }),
+            authenticated,
+        )
+    };
+    let child_hook = |event, authenticated| {
+        post_hook(
+            "/hooks/codex",
+            json!({
+                "session_id": "/hooks/codex",
+                "hook_event_name": event,
+                "agent_id": "recovery-child",
+                "tool_use_id": "child-tool",
+                "tool_name": "RecoveryChildTool",
+                "tool_input": {},
+            }),
+            authenticated,
+        )
     };
     let probe = |path: &'static str| {
         app.clone()
@@ -1041,9 +1079,12 @@ entrypoint = {}
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let pi_tool = hook("/hooks/pi", "tool_call", true).await.unwrap();
+    assert_eq!(pi_tool.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = pi_tool.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(
-        hook("/hooks/pi", "tool_call", true).await.unwrap().status(),
-        StatusCode::SERVICE_UNAVAILABLE
+        serde_json::from_slice::<Value>(&body).unwrap()["error"]["type"],
+        crate::error::REQUIRED_WORKER_UNAVAILABLE_TYPE
     );
 
     assert_eq!(
@@ -1053,9 +1094,20 @@ entrypoint = {}
             .status(),
         StatusCode::OK
     );
+    flush_subscribers().unwrap();
+    {
+        let events = observed.lock().unwrap();
+        let tool_events: Vec<_> = events
+            .iter()
+            .filter(|event| event.name() == "Bash")
+            .collect();
+        assert_eq!(tool_events.len(), 2);
+        assert_eq!(tool_events[0].scope_category(), Some(ScopeCategory::Start));
+        assert_eq!(tool_events[1].scope_category(), Some(ScopeCategory::End));
+        assert_eq!(tool_events[0].uuid(), tool_events[1].uuid());
+    }
     for (path, end) in [
         ("/hooks/claude-code", "SessionEnd"),
-        ("/hooks/codex", "SessionEnd"),
         ("/hooks/pi", "session_shutdown"),
     ] {
         if path == "/hooks/pi" {
@@ -1078,6 +1130,19 @@ entrypoint = {}
         assert!(!sessions.test_contains_session(path).await);
     }
 
+    assert_eq!(
+        child_hook("SubagentStart", false).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        child_hook("SubagentStart", true).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        child_hook("PreToolUse", true).await.unwrap().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+
     assert!(
         gate_targets.iter().all(|name| !target_enabled(name)),
         "the last gate decisions apply during recovery"
@@ -1090,7 +1155,46 @@ entrypoint = {}
     })
     .await
     .expect("the replacement should resolve both gates without a request");
-    assert!(gate_targets.iter().all(|name| target_enabled(name)));
+    assert!(
+        !rebound.exists(),
+        "the replacement callback has not been queried yet"
+    );
+    assert!(!target_enabled(gate_targets[0]));
+    assert!(
+        rebound.is_file(),
+        "the rebound callback must return the denial"
+    );
+    assert!(target_enabled(gate_targets[1]));
+    assert_eq!(
+        child_hook("PreToolUse", true).await.unwrap().status(),
+        StatusCode::OK
+    );
+    flush_subscribers().unwrap();
+    {
+        let events = observed.lock().unwrap();
+        let child = events
+            .iter()
+            .find(|event| {
+                event.name() == "subagent:recovery-child"
+                    && event.scope_category() == Some(ScopeCategory::Start)
+            })
+            .expect("subagent scope created during recovery");
+        let tool = events
+            .iter()
+            .find(|event| {
+                event.name() == "RecoveryChildTool"
+                    && event.scope_category() == Some(ScopeCategory::Start)
+            })
+            .expect("child tool starts after recovery");
+        assert_eq!(tool.parent_uuid(), Some(child.uuid()));
+    }
+    assert_eq!(
+        hook("/hooks/codex", "SessionEnd", true)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
     let rewritten = tool_request_intercepts("protected-tool", json!({}))
         .await
         .unwrap();

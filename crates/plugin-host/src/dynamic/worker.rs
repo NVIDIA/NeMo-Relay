@@ -838,10 +838,19 @@ impl WorkerProcess {
             }
         }
 
-        if let Err(error) =
-            block_on_handle(&self.runtime.handle(), self.host_state.drain_owned_scopes())
-        {
-            outcome.record_error(format!("worker owned scope cleanup failed: {error}"), false);
+        if let Err(error) = block_on_handle(&self.runtime.handle(), async {
+            self.host_state
+                .drain_continuations()
+                .await
+                .map_err(|error| {
+                    format!("worker downstream continuation cleanup failed: {error}")
+                })?;
+            self.host_state
+                .drain_owned_scopes()
+                .await
+                .map_err(|error| format!("worker owned scope cleanup failed: {error}"))
+        }) {
+            outcome.record_error(error, false);
         }
         self.close_host_liveness(&mut outcome);
 
@@ -1226,7 +1235,7 @@ fn launch_worker_process(
 
     let manifest_path = PathBuf::from(&spec.manifest_ref);
     let mut child = ChildGuard::new(
-        spawn_after_snapshot_verification(source.trust.snapshot_verifier.as_ref(), || {
+        spawn_after_snapshot_verification(source.trust.snapshot_verifier.as_ref(), stop, || {
             spawn_worker_process(WorkerProcessLaunch {
                 runtime,
                 manifest_path: &manifest_path,
@@ -1248,6 +1257,7 @@ fn launch_worker_process(
                 worker_endpoint: &worker_advertise,
                 worker_endpoint_file: worker_endpoint_file.as_deref(),
                 max_message_bytes: &max_message_bytes,
+                stop,
             })
         })
         .inspect_err(|_| {
@@ -1762,15 +1772,27 @@ struct WorkerProcessLaunch<'a> {
     worker_endpoint: &'a str,
     worker_endpoint_file: Option<&'a Path>,
     max_message_bytes: &'a WorkerCallbackMessageLimits,
+    stop: Option<&'a watch::Receiver<bool>>,
+}
+
+fn ensure_worker_start_allowed(stop: Option<&watch::Receiver<bool>>) -> crate::Result<()> {
+    if stop.is_some_and(|stop| *stop.borrow()) {
+        return Err(PluginError::RegistrationFailed(
+            "worker activation is closing".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn spawn_after_snapshot_verification<T>(
     verify: Option<&crate::WorkerSnapshotVerifier>,
+    stop: Option<&watch::Receiver<bool>>,
     spawn: impl FnOnce() -> crate::Result<T>,
 ) -> crate::Result<T> {
     if let Some(verify) = verify {
         verify()?;
     }
+    ensure_worker_start_allowed(stop)?;
     spawn()
 }
 
@@ -1844,6 +1866,7 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
     if let Some(path) = spec.worker_endpoint_file {
         command.env("NEMO_RELAY_WORKER_ENDPOINT_FILE", path);
     }
+    ensure_worker_start_allowed(spec.stop)?;
     command.spawn().map_err(|err| {
         PluginError::RegistrationFailed(format!(
             "failed to spawn {} worker '{}': {err}",
@@ -2878,12 +2901,13 @@ impl LlmStreamInner for WorkerForwardedLlmStream {
 }
 
 impl WorkerPluginCallback {
+    // Keep RPC failures separate from errors returned by the policy callback.
     fn invoke_conditional_middleware(
         &self,
         callback_name: &str,
         kinds: &BTreeSet<RuntimeRegistrationKind>,
         registration_name: &str,
-    ) -> FlowResult<Option<String>> {
+    ) -> FlowResult<FlowResult<Option<String>>> {
         let request = self.base_request(
             callback_name,
             RegistrationSurface::ConditionalMiddlewareGuardrail,
@@ -2900,7 +2924,9 @@ impl WorkerPluginCallback {
                 },
             )),
         )?;
-        guardrail_from_invoke_response(self.invoke_blocking(request)?)
+        Ok(guardrail_from_invoke_response(
+            self.invoke_blocking(request)?,
+        ))
     }
 
     fn invoke_subscriber(&self, registration_name: &str, event: &Event) -> FlowResult<()> {
@@ -4074,6 +4100,15 @@ impl WorkerHostRuntimeState {
         f()
     }
 
+    fn owned_gate(&self, spec: &WorkerGateSpec) -> Option<OwnedWorkerGate> {
+        self.conditional_middleware_guardrails
+            .lock()
+            .ok()?
+            .values()
+            .find(|gate| gate.registration.spec == *spec)
+            .cloned()
+    }
+
     fn gates_are_ready(&self) -> bool {
         self.conditional_middleware_guardrails
             .lock()
@@ -4296,24 +4331,27 @@ impl WorkerHostRuntimeState {
                     kinds,
                     registration_name,
                 );
-                match result {
-                    Ok(reason) => {
+                let (error, unavailable) = match result {
+                    Ok(Ok(reason)) => {
                         if let Ok(mut cached) = gate.last_decision.lock() {
                             *cached = reason.clone();
                         }
-                        reason
+                        return reason;
                     }
-                    Err(error) => {
-                        log::warn!(
-                            target: "nemo_relay.worker",
-                            event = "worker_conditional_middleware_guardrail_failed",
-                            callback = policy.name.as_str(),
-                            registration_name = registration_name;
-                            "Worker conditional middleware guardrail failed: {error}"
-                        );
-                        None
-                    }
+                    Ok(Err(error)) => (error, !current.is_running().unwrap_or(false)),
+                    Err(error) => (error, true),
+                };
+                log::warn!(
+                    target: "nemo_relay.worker",
+                    event = "worker_conditional_middleware_guardrail_failed",
+                    callback = policy.name.as_str(),
+                    registration_name = registration_name;
+                    "Worker conditional middleware guardrail failed: {error}"
+                );
+                if unavailable {
+                    return gate.last_decision.lock().ok()?.clone();
                 }
+                None
             }),
         )?;
         Ok(Arc::new(WorkerGateRegistration {
@@ -4524,15 +4562,17 @@ impl WorkerHostRuntimeState {
         Ok((context, admission))
     }
 
+    fn remember_scope_cleanup_error(&self, error: &FlowError) {
+        self.scope_cleanup_error
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get_or_insert_with(|| error.to_string());
+    }
+
     fn record_scope_cleanup(&self, lifetime: &ScopeStackLifetime, result: FlowResult<()>) {
-        let result = result.map_err(|error| error.to_string());
-        if let Err(error) = &result {
-            self.scope_cleanup_error
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .get_or_insert_with(|| error.clone());
-        }
-        lifetime.complete.send_replace(Some(result));
+        lifetime
+            .complete
+            .send_replace(Some(result.map_err(|error| error.to_string())));
     }
 
     fn revoke_scope_stack(self: &Arc<Self>, id: &str, runtime: &tokio::runtime::Handle) {
@@ -4552,6 +4592,7 @@ impl WorkerHostRuntimeState {
             let unwind = match self.prepare_scope_unwind(&stacks, &stored) {
                 Ok(unwind) => unwind,
                 Err(error) => {
+                    self.remember_scope_cleanup_error(&error);
                     self.record_scope_cleanup(&stored.lifetime, Err(error));
                     return;
                 }
@@ -4571,10 +4612,12 @@ impl WorkerHostRuntimeState {
                     state.cleanup_scope_stack(&id, stored, unwind)
                 }))
                 .unwrap_or_else(|payload| {
-                    Err(FlowError::Internal(format!(
+                    let error = FlowError::Internal(format!(
                         "worker scope cleanup panicked: {}",
                         panic_payload_message(payload.as_ref())
-                    )))
+                    ));
+                    state.remember_scope_cleanup_error(&error);
+                    Err(error)
                 });
                 state.record_scope_cleanup(&lifetime, result);
             });
@@ -4614,25 +4657,21 @@ impl WorkerHostRuntimeState {
             tokio::task::spawn_blocking(move || {
                 let _activity = unbound_activity;
                 // Failed pops leave their handles available for the next cleanup attempt.
-                std::panic::catch_unwind(AssertUnwindSafe(|| state.cleanup_unbound_scopes()))
+                std::panic::catch_unwind(AssertUnwindSafe(|| state.retry_owned_scope_pops()))
                     .unwrap_or_else(|payload| {
-                        let error = format!(
-                            "worker unbound scope cleanup panicked: {}",
+                        let error = FlowError::Internal(format!(
+                            "worker owned scope cleanup panicked: {}",
                             panic_payload_message(payload.as_ref())
-                        );
-                        state
-                            .scope_cleanup_error
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .get_or_insert_with(|| error.clone());
-                        Err(FlowError::Internal(error))
+                        ));
+                        state.remember_scope_cleanup_error(&error);
+                        Err(error)
                     })
             }),
         )
         .await
         .map_err(|_| FlowError::Internal("worker scope cleanup timed out".into()))?
         .map_err(|error| {
-            FlowError::Internal(format!("worker unbound scope cleanup failed: {error}"))
+            FlowError::Internal(format!("worker owned scope cleanup failed: {error}"))
         })??;
         if let Some(error) = self
             .scope_cleanup_error
@@ -4667,19 +4706,14 @@ impl WorkerHostRuntimeState {
         }
     }
 
-    fn cleanup_unbound_scopes(&self) -> FlowResult<()> {
-        let mut handles = Vec::new();
-        self.scope_handles
+    fn retry_owned_scope_pops(&self) -> FlowResult<()> {
+        let mut handles: Vec<_> = self
+            .scope_handles
             .lock()
             .map_err(|error| FlowError::Internal(format!("scope handle lock poisoned: {error}")))?
-            .retain(|_, handle| {
-                if handle.scope_stack_id.is_empty() {
-                    handles.push(handle.clone());
-                    false
-                } else {
-                    true
-                }
-            });
+            .drain()
+            .map(|(_, handle)| handle)
+            .collect();
         handles.sort_by_key(|handle| std::cmp::Reverse(handle.handle.uuid));
         let mut failure = None;
         for handle in handles {
@@ -4711,6 +4745,7 @@ impl WorkerHostRuntimeState {
             let unwind = match self.prepare_scope_unwind(&stacks, &stored) {
                 Ok(unwind) => unwind,
                 Err(error) => {
+                    self.remember_scope_cleanup_error(&error);
                     self.record_scope_cleanup(&stored.lifetime, Err(error));
                     return;
                 }
@@ -4775,6 +4810,7 @@ impl WorkerHostRuntimeState {
                 unwind.continuation_context,
                 unwind.publication_buffer,
             ) {
+                self.remember_scope_cleanup_error(&error);
                 failure.get_or_insert(error);
             }
         }
@@ -4859,12 +4895,19 @@ impl WorkerHostRuntimeState {
             .continuations
             .lock()
             .map_err(|err| FlowError::Internal(format!("continuation lock poisoned: {err}")))?;
+        if !self.scope_accepting.load(Ordering::Acquire) {
+            return Err(FlowError::Internal(
+                "worker activation is shutting down".into(),
+            ));
+        }
         let (lifetime, _) = watch::channel(());
         continuations.insert(
             id.clone(),
             StoredContinuation {
-                continuation,
-                lifetime,
+                live: Some(LiveContinuation {
+                    callback: continuation,
+                    lifetime,
+                }),
                 cleanup: watch::channel(ContinuationCleanupState::default()).0,
             },
         );
@@ -4877,11 +4920,36 @@ impl WorkerHostRuntimeState {
     }
 
     fn revoke_continuation(&self, id: &str) -> Option<watch::Receiver<ContinuationCleanupState>> {
+        let (live, cleanup) = {
+            let mut continuations = self.continuations.lock().ok()?;
+            let revoked = continuations.get_mut(id)?.revoke();
+            continuations.retain(|_, entry| !entry.finished());
+            revoked
+        };
+        drop(live);
+        Some(cleanup)
+    }
+
+    async fn drain_continuations(&self) -> FlowResult<()> {
+        let (live, cleanup): (Vec<_>, Vec<_>) = {
+            let mut continuations = self.continuations.lock().map_err(|error| {
+                FlowError::Internal(format!("continuation lock poisoned: {error}"))
+            })?;
+            continuations.retain(|_, entry| !entry.finished());
+            continuations
+                .values_mut()
+                .map(StoredContinuation::revoke)
+                .unzip()
+        };
+        // Dropping the senders cancels active calls. Release captured callbacks outside the lock.
+        drop(live);
+        futures_util::future::try_join_all(cleanup.into_iter().map(wait_for_continuation_cleanup))
+            .await?;
         self.continuations
             .lock()
-            .ok()?
-            .remove(id)
-            .map(|stored| stored.cleanup.subscribe())
+            .map_err(|error| FlowError::Internal(format!("continuation lock poisoned: {error}")))?
+            .clear();
+        Ok(())
     }
 
     /// Acquire work ownership under the registry lock so revocation cannot miss it.
@@ -4893,13 +4961,22 @@ impl WorkerHostRuntimeState {
             .continuations
             .lock()
             .map_err(|err| Status::internal(format!("continuation lock poisoned: {err}")))?;
+        if !self.scope_accepting.load(Ordering::Acquire) {
+            return Err(Status::failed_precondition(
+                "worker activation is shutting down",
+            ));
+        }
         let stored = continuations
             .get(id)
             .ok_or_else(|| Status::not_found("continuation not found"))?;
+        let live = stored
+            .live
+            .as_ref()
+            .ok_or_else(|| Status::not_found("continuation not found"))?;
         stored.cleanup.send_modify(|state| state.active += 1);
         Ok((
-            stored.continuation.clone(),
-            stored.lifetime.subscribe(),
+            live.callback.clone(),
+            live.lifetime.subscribe(),
             ContinuationWorkGuard(stored.cleanup.clone()),
         ))
     }
@@ -5033,13 +5110,32 @@ impl StoredInvocationContext {
     }
 }
 
-/// Keep the cancellation sender in the registry, separate from active calls.
-///
-/// Removing this entry closes all receivers, including those held by provider calls.
-struct StoredContinuation {
-    continuation: Continuation,
+struct LiveContinuation {
+    // Drop the sender before releasing the captured callback.
     lifetime: watch::Sender<()>,
+    callback: Continuation,
+}
+
+/// Keep cleanup state available after revoking the callable continuation.
+struct StoredContinuation {
+    live: Option<LiveContinuation>,
     cleanup: watch::Sender<ContinuationCleanupState>,
+}
+
+impl StoredContinuation {
+    fn revoke(
+        &mut self,
+    ) -> (
+        Option<LiveContinuation>,
+        watch::Receiver<ContinuationCleanupState>,
+    ) {
+        (self.live.take(), self.cleanup.subscribe())
+    }
+
+    fn finished(&self) -> bool {
+        let state = self.cleanup.borrow();
+        self.live.is_none() && state.active == 0 && state.error.is_none()
+    }
 }
 
 #[derive(Clone, Default)]

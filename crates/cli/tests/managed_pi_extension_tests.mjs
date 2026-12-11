@@ -285,9 +285,8 @@ test('managed Pi termination applies only to an explicit policy denial', async (
     else process.env[key] = previous;
   });
   let status = 403;
-  t.mock.method(globalThis, 'fetch', async () => Response.json({
-    error: { type: 'nemo_relay_guardrail_rejected', reason: 'fixture policy' },
-  }, { status }));
+  let error = { type: 'nemo_relay_guardrail_rejected', reason: 'fixture policy' };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error }, { status }));
   const handlers = new Map();
   const { installManagedNemoRelayPi } = await loadLifecycleTestApi();
   installManagedNemoRelayPi({ on: (name, handler) => handlers.set(name, handler) }, async () => ({
@@ -307,6 +306,8 @@ test('managed Pi termination applies only to an explicit policy denial', async (
   const fault = await gate();
   assert.equal(fault.block, true);
   assert.equal(fault.terminate, undefined);
+  error = { type: 'nemo_relay_required_worker_unavailable', message: 'worker is recovering' };
+  assert.deepEqual(await gate(), { block: true, reason: 'worker is recovering' });
 });
 
 test('managed Pi aborts queued and in-flight gates without replay or late rewrites', async (t) => {

@@ -9,6 +9,8 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use strum::Display;
 
+pub(crate) const REQUIRED_WORKER_UNAVAILABLE_TYPE: &str = "nemo_relay_required_worker_unavailable";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Display)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
@@ -253,6 +255,8 @@ impl IntoResponse for CliError {
         };
         let error_type = if guardrail_reason.is_some() {
             "nemo_relay_guardrail_rejected"
+        } else if matches!(self, Self::RequiredWorkerUnavailable) {
+            REQUIRED_WORKER_UNAVAILABLE_TYPE
         } else {
             "nemo_relay_gateway_error"
         };

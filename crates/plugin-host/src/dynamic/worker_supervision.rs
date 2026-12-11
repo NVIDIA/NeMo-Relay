@@ -86,16 +86,22 @@ impl WorkerDispatch {
         spec: &WorkerGateSpec,
     ) -> Option<(Arc<WorkerProcess>, OwnedWorkerGate)> {
         let selected = self.current.lock().ok()?;
-        let worker = selected.as_ref()?.gate_worker()?;
-        let gates = worker
-            .host_state
-            .conditional_middleware_guardrails
-            .lock()
-            .ok()?;
-        let gate = gates
-            .values()
-            .find(|gate| gate.registration.spec == *spec)?;
-        Some((worker.clone(), gate.clone()))
+        let selection = selected.as_ref()?;
+        let worker = selection.gate_worker()?;
+        // Keep published declarative gates in force through replacement registration.
+        if let Some(published) = selection.published.upgrade()
+            && !Arc::ptr_eq(&published, &worker)
+            && published
+                .host_state
+                .startup_gates
+                .get()
+                .is_some_and(|gates| gates.contains(spec))
+            && let Some(gate) = published.host_state.owned_gate(spec)
+        {
+            return Some((published, gate));
+        }
+        let gate = worker.host_state.owned_gate(spec)?;
+        Some((worker, gate))
     }
 
     pub(super) fn prepare_initial_gates(&self, worker: &Arc<WorkerProcess>) {
@@ -115,7 +121,9 @@ impl WorkerDispatch {
         previous: &WorkerProcess,
         candidate: &Arc<WorkerProcess>,
     ) -> crate::Result<()> {
-        if candidate.registrations.get() != previous.registrations.get()
+        let current_plan = previous.registrations.get().map(Vec::as_slice);
+        let replacement_plan = candidate.registrations.get().map(Vec::as_slice);
+        if !same_registration_plan(current_plan, replacement_plan)
             || candidate.host_state.startup_gates.get() != previous.host_state.startup_gates.get()
         {
             return Err(PluginError::RegistrationFailed(
@@ -145,7 +153,7 @@ impl WorkerDispatch {
         *self.current.lock().expect("worker dispatch lock") = None;
     }
 
-    fn is_ready(&self) -> bool {
+    pub(super) fn is_ready(&self) -> bool {
         let Ok(selected) = self.current.lock() else {
             return false;
         };
@@ -165,6 +173,16 @@ impl WorkerDispatch {
             .map(|worker| worker.clone_for_callback())
             .ok_or_else(|| FlowError::Internal("required plugin worker is unavailable".into()))
     }
+}
+
+fn same_registration_plan(left: Option<&[Registration]>, right: Option<&[Registration]>) -> bool {
+    fn by_surface(registrations: &[Registration]) -> Vec<&Registration> {
+        let mut ordered: Vec<_> = registrations.iter().collect();
+        ordered.sort_by_key(|registration| registration.surface);
+        ordered
+    }
+
+    left.map(by_surface) == right.map(by_surface)
 }
 
 impl WorkerProcess {
@@ -204,6 +222,7 @@ pub(super) struct WorkerSupervisor {
     wake: mpsc::Sender<()>,
     thread: Option<JoinHandle<SupervisorExit>>,
     pending_cleanup: Option<Arc<WorkerProcess>>,
+    cleanup_unverified: bool,
 }
 
 impl WorkerSupervisor {
@@ -221,7 +240,15 @@ impl WorkerSupervisor {
             .name("nemo-relay-worker-supervisor".into())
             .spawn(move || {
                 if started.recv().is_ok() {
-                    supervise(worker, target, source, stopped, wakeup)
+                    match std::panic::catch_unwind(AssertUnwindSafe(|| {
+                        supervise(worker, target.clone(), source, stopped, wakeup)
+                    })) {
+                        Ok(exit) => exit,
+                        Err(panic) => {
+                            target.clear();
+                            std::panic::resume_unwind(panic);
+                        }
+                    }
                 } else {
                     SupervisorExit {
                         outcome: DynamicPluginTeardownOutcome::success(),
@@ -246,6 +273,7 @@ impl WorkerSupervisor {
             wake,
             thread: Some(thread),
             pending_cleanup: None,
+            cleanup_unverified: false,
         })
     }
 
@@ -253,17 +281,21 @@ impl WorkerSupervisor {
         if let Some(thread) = self.thread.take() {
             self.stop.send_replace(true);
             let _ = self.wake.send(());
-            return match thread.join() {
+            match thread.join() {
                 Ok(exit) => {
                     self.pending_cleanup = exit.pending_cleanup;
-                    exit.outcome
+                    return exit.outcome;
                 }
-                Err(_) => {
-                    let mut outcome = DynamicPluginTeardownOutcome::success();
-                    outcome.record_error("worker supervisor panicked", false);
-                    outcome
-                }
-            };
+                Err(_) => self.cleanup_unverified = true,
+            }
+        }
+        if self.cleanup_unverified {
+            let mut outcome = DynamicPluginTeardownOutcome::success();
+            outcome.record_error(
+                "worker supervisor panicked before cleanup was verified",
+                false,
+            );
+            return outcome;
         }
         let Some(worker) = self.pending_cleanup.take() else {
             return DynamicPluginTeardownOutcome::success();
@@ -545,4 +577,48 @@ where
             value = future => Ok(value),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registration_plan_preserves_order_within_each_surface() {
+        let register = |surface: RegistrationSurface, name: &str| Registration {
+            local_name: name.into(),
+            surface: surface as i32,
+            priority: 5,
+            break_chain: false,
+        };
+        let first = register(RegistrationSurface::ToolRequestIntercept, "first");
+        let second = register(RegistrationSurface::ToolRequestIntercept, "second");
+        let subscriber = register(RegistrationSurface::Subscriber, "observer");
+        let previous = vec![first.clone(), subscriber.clone(), second.clone()];
+        let mut replacement = vec![subscriber, first, second];
+        assert!(same_registration_plan(Some(&previous), Some(&replacement)));
+        replacement.swap(1, 2);
+        assert!(!same_registration_plan(Some(&previous), Some(&replacement)));
+        replacement.swap(1, 2);
+        replacement[1].priority += 1;
+        assert!(!same_registration_plan(Some(&previous), Some(&replacement)));
+        replacement[1].priority -= 1;
+        replacement[1].break_chain = true;
+        assert!(!same_registration_plan(Some(&previous), Some(&replacement)));
+    }
+
+    #[test]
+    fn supervisor_join_failure_stays_unsafe_on_retry() {
+        let (stop, _stopped) = watch::channel(false);
+        let (wake, _wakeup) = mpsc::channel();
+        let mut supervisor = WorkerSupervisor {
+            stop,
+            wake,
+            thread: Some(thread::spawn(|| panic!("supervisor test panic"))),
+            pending_cleanup: None,
+            cleanup_unverified: false,
+        };
+        assert!(!supervisor.stop().safe_to_unload);
+        assert!(!supervisor.stop().safe_to_unload);
+    }
 }

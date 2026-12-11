@@ -621,11 +621,15 @@ impl AppState {
         {
             events.remove(0);
         }
-        // Terminal events release existing session state without starting protected work.
+        // Preserve lifecycle events that release state or establish child routing.
         if !events.is_empty()
-            && events
-                .iter()
-                .all(|event| event.is_terminal() || matches!(event, NormalizedEvent::TurnEnded(_)))
+            && events.iter().all(|event| {
+                event.is_terminal()
+                    || matches!(
+                        event,
+                        NormalizedEvent::TurnEnded(_) | NormalizedEvent::SubagentStarted(_)
+                    )
+            })
         {
             Ok(())
         } else {

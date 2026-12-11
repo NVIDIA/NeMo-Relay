@@ -118,6 +118,11 @@ message RegisterRequest {
 
 // A runtime callback gate inherited from the previous worker process.
 message RestoredMiddlewareGate {
+  option (buf.validate.message).cel = {
+    id: "restored_middleware_gate.callback"
+    message: "restored gates must use callbacks"
+    expression: "!has(this.registration) || this.registration.callback"
+  };
   // Activation-owned key for retiring the inherited gate.
   string handle = 1 [(buf.validate.field).string = {min_len: 1}];
   // The filter to use when registering a replacement callback.

@@ -77,6 +77,7 @@ fn launches_verified_worker_with_its_relative_companion_file() {
         worker_endpoint: "http://127.0.0.1:2",
         worker_endpoint_file: None,
         max_message_bytes: &WorkerCallbackMessageLimits::default(),
+        stop: None,
     })
     .unwrap();
     assert!(child.wait().unwrap().success());
@@ -719,6 +720,7 @@ fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
             worker_endpoint: "http://127.0.0.1:2",
             worker_endpoint_file: None,
             max_message_bytes: &limits,
+            stop: None,
         })
         .expect_err("the snapshot has no Python interpreter");
 
@@ -816,6 +818,7 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
                 default_bytes: 16 * 1024 * 1024,
                 ..Default::default()
             },
+            stop: None,
         })
         .unwrap();
         assert!(child.wait().unwrap().success());
@@ -5075,10 +5078,18 @@ fn snapshot_verification_controls_whether_spawn_is_called() {
         launches += 1;
         Ok(())
     };
-    let error = spawn_after_snapshot_verification(Some(&verifier), &mut spawn).unwrap_err();
+    let error = spawn_after_snapshot_verification(Some(&verifier), None, &mut spawn).unwrap_err();
     assert!(error.to_string().contains("changed snapshot"));
     let verifier: crate::WorkerSnapshotVerifier = Arc::new(|| Ok(()));
-    spawn_after_snapshot_verification(Some(&verifier), spawn).unwrap();
+    spawn_after_snapshot_verification(Some(&verifier), None, &mut spawn).unwrap();
+    let (close, stopped) = watch::channel(false);
+    let verifier: crate::WorkerSnapshotVerifier = Arc::new(move || {
+        close.send_replace(true);
+        Ok(())
+    });
+    let error =
+        spawn_after_snapshot_verification(Some(&verifier), Some(&stopped), spawn).unwrap_err();
+    assert!(error.to_string().contains("activation is closing"));
     assert_eq!(launches, 1);
 }
 
@@ -5106,8 +5117,41 @@ async fn superseded_worker_cannot_overwrite_a_gate_decision() {
         .host_state
         .restore_gates_from(&previous.host_state)
         .unwrap();
+    let declarative = WorkerGateSpec {
+        name: "recovery_declarative_gate".into(),
+        reason: "published declarative policy".into(),
+        callback: false,
+        ..spec.clone()
+    };
+    previous
+        .host_state
+        .register_owned_gate(declarative.clone())
+        .unwrap();
+    assert!(
+        previous
+            .host_state
+            .startup_gates
+            .set(HashSet::from([declarative.clone()]))
+            .is_ok()
+    );
     dispatch.prepare_replacement_gates(&replacement.initial);
     let discovery = RegistrationPhase::enter(&replacement.host_state.registration_in_progress);
+    let (declarative_owner, _) = replacement.host_state.with_registration_origin(|| {
+        dispatch
+            .selected_gate(&declarative)
+            .expect("published declarative gate applies during Register")
+    });
+    assert!(Arc::ptr_eq(&declarative_owner, &previous.initial));
+    replacement
+        .host_state
+        .register_owned_gate(declarative.clone())
+        .unwrap();
+    let (declarative_owner, _) = replacement.host_state.with_registration_origin(|| {
+        dispatch
+            .selected_gate(&declarative)
+            .expect("an unvalidated replacement must not shadow a declarative gate")
+    });
+    assert!(Arc::ptr_eq(&declarative_owner, &previous.initial));
     let (_, staged_gate) = replacement
         .host_state
         .with_registration_origin(|| dispatch.selected_gate(&spec).unwrap());
@@ -5133,52 +5177,107 @@ async fn superseded_worker_cannot_overwrite_a_gate_decision() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn published_worker_is_degraded_until_it_resolves_an_inherited_gate() {
+    use std::os::unix::process::CommandExt;
+
+    let (previous, _previous_server) = fake_worker_instance(Vec::new()).await;
+    let (replacement, _replacement_server) = fake_worker_instance(Vec::new()).await;
+    let child = Command::new("sh")
+        .args(["-c", "read -r line"])
+        .stdin(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    *replacement.process.lock().unwrap() = Some(child);
+    let spec = WorkerGateSpec {
+        name: "fixture_inherited_gate_readiness".into(),
+        kinds: BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+        registration_name: "fixture_inherited_gate_target".into(),
+        reason: String::new(),
+        callback: true,
+    };
+    previous
+        .host_state
+        .register_owned_gate(spec.clone())
+        .unwrap();
+    replacement
+        .host_state
+        .restore_gates_from(&previous.host_state)
+        .unwrap();
+    let dispatch = &previous.dispatch;
+    dispatch.publish(&previous.initial).unwrap();
+    dispatch
+        .publish_replacement(&previous.initial, &replacement.initial)
+        .unwrap();
+    assert!(
+        dispatch
+            .current()
+            .is_some_and(|worker| Arc::ptr_eq(&worker, &replacement.initial))
+    );
+    assert!(!dispatch.is_ready());
+    assert!(dispatch.callback().is_err());
+    replacement.host_state.register_owned_gate(spec).unwrap();
+    assert!(dispatch.is_ready());
+    assert!(dispatch.callback().is_ok());
+}
+
 #[tokio::test]
-async fn unbound_scope_cleanup_can_retry_after_a_blocking_scope_closes() {
-    let state = Arc::new(WorkerHostRuntimeState::new(
-        ACTIVATION_ID.into(),
-        AUTH_TOKEN.into(),
-    ));
-    let stack = create_scope_stack();
-    let (owned, blocking) = with_scope_stack(stack.clone(), || {
-        let push = |name| {
-            push_scope(
-                PushScopeParams::builder()
-                    .name(name)
-                    .scope_type(ScopeType::Function)
+async fn owned_scope_cleanup_can_retry_after_a_blocking_scope_closes() {
+    for bound in [false, true] {
+        let state = Arc::new(WorkerHostRuntimeState::new(
+            ACTIVATION_ID.into(),
+            AUTH_TOKEN.into(),
+        ));
+        let scope_stack_id = if bound {
+            state
+                .insert_invocation_scope_stack(create_scope_stack(), None)
+                .unwrap()
+        } else {
+            String::new()
+        };
+        let stack = create_scope_stack();
+        let (owned, blocking) = with_scope_stack(stack.clone(), || {
+            let push = |name| {
+                push_scope(
+                    PushScopeParams::builder()
+                        .name(name)
+                        .scope_type(ScopeType::Function)
+                        .build(),
+                )
+                .unwrap()
+            };
+            (push("worker-owned"), push("blocking"))
+        });
+        state.scope_handles.lock().unwrap().insert(
+            format!("scope-{}", owned.uuid),
+            StoredScopeHandle {
+                handle: owned.clone(),
+                scope_stack_id,
+                context: StoredInvocationContext {
+                    scope_stack: stack.clone(),
+                    publication_buffer: None,
+                    continuation_context: None,
+                },
+                pop_active: Arc::new(AtomicBool::new(false)),
+            },
+        );
+        state.close_scope_admission().unwrap();
+        assert!(state.drain_owned_scopes().await.is_err());
+        assert_eq!(state.scope_handles.lock().unwrap().len(), 1);
+        with_scope_stack(stack.clone(), || {
+            pop_scope(
+                PopScopeParams::builder()
+                    .handle_uuid(&blocking.uuid)
                     .build(),
             )
-            .unwrap()
-        };
-        (push("worker-owned"), push("blocking"))
-    });
-    state.scope_handles.lock().unwrap().insert(
-        format!("scope-{}", owned.uuid),
-        StoredScopeHandle {
-            handle: owned.clone(),
-            scope_stack_id: String::new(),
-            context: StoredInvocationContext {
-                scope_stack: stack.clone(),
-                publication_buffer: None,
-                continuation_context: None,
-            },
-            pop_active: Arc::new(AtomicBool::new(false)),
-        },
-    );
-    state.close_scope_admission().unwrap();
-    assert!(state.drain_owned_scopes().await.is_err());
-    assert_eq!(state.scope_handles.lock().unwrap().len(), 1);
-    with_scope_stack(stack.clone(), || {
-        pop_scope(
-            PopScopeParams::builder()
-                .handle_uuid(&blocking.uuid)
-                .build(),
-        )
-        .unwrap();
-    });
-    state.drain_owned_scopes().await.unwrap();
-    assert!(state.scope_handles.lock().unwrap().is_empty());
-    assert!(stack.read().unwrap().find(&owned.uuid).is_none());
+            .unwrap();
+        });
+        state.drain_owned_scopes().await.unwrap();
+        assert!(state.scope_handles.lock().unwrap().is_empty());
+        assert!(stack.read().unwrap().find(&owned.uuid).is_none());
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -7533,6 +7632,50 @@ async fn host_continuation_stream_closes_once_on_eof_drop_and_cancellation() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn crash_retirement_closes_active_and_revoked_provider_streams() {
+    for revoke_first in [false, true] {
+        let close_calls = Arc::new(AtomicUsize::new(0));
+        let (mut worker, _server) = fake_worker_instance(Vec::new()).await;
+        let (state, id, _stream) = block_on_handle(
+            &worker.runtime.handle(),
+            open_closeable_host_continuation_stream(CloseableHostContinuationStream {
+                ending: HostContinuationStreamEnding::Pending,
+                cleanup: HostContinuationStreamClose::Success,
+                polls: Arc::new(AtomicUsize::new(0)),
+                close_calls: close_calls.clone(),
+                closed: Arc::new(tokio::sync::Notify::new()),
+            }),
+        );
+        Arc::get_mut(&mut worker.initial).unwrap().host_state = state.clone();
+
+        // Keep cleanup active across revocation, including when the callback
+        // has already revoked the continuation before the host starts draining.
+        let (_, _, work) = state.continuation(&id).unwrap();
+        if revoke_first {
+            state.remove_continuation(&id);
+        }
+        let close = tokio::task::spawn_blocking(move || {
+            worker.initial.shutdown_checked(WorkerShutdown::Crashed)
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while state.scope_accepting.load(Ordering::Acquire) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(!close.is_finished());
+        drop(work);
+        let result = tokio::time::timeout(Duration::from_secs(5), close)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(result.safe_to_unload, "{:?}", result.errors);
+        assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+    }
+}
+
 #[tokio::test]
 async fn host_continuation_stream_errors_are_terminal_and_wait_for_cleanup() {
     for ending in [
@@ -8221,16 +8364,23 @@ async fn llm_application_context_reaches_unary_and_streaming_worker_wire() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn worker_exit_probe_leaves_group_leader_waitable_until_cleanup() {
     use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process, waitid};
-    use std::os::unix::process::CommandExt;
+    use std::{io::Write, os::unix::process::CommandExt};
 
     let (worker, _shutdown) = fake_worker_instance(Vec::new()).await;
-    let child = std::process::Command::new("sh")
-        .args(["-c", "kill -STOP $$; exit 0"])
+    let mut child = std::process::Command::new("sh")
+        .args(["-c", "read -r line; kill -STOP $$; exit 0"])
+        .stdin(Stdio::piped())
         .process_group(0)
         .spawn()
         .unwrap();
     let pid = Pid::from_child(&child);
+    let mut release = child.stdin.take().unwrap();
     *worker.process.lock().unwrap() = Some(child);
+
+    let probe = worker.initial.clone();
+    let mut live_probe = tokio::task::spawn_blocking(move || probe.is_running());
+    let running = tokio::time::timeout(Duration::from_secs(2), &mut live_probe).await;
+    writeln!(release, "stop").unwrap();
     let stopped = WaitIdOptions::STOPPED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -8243,9 +8393,29 @@ async fn worker_exit_probe_leaves_group_leader_waitable_until_cleanup() {
     })
     .await
     .expect("the worker should stop within five seconds");
-    let running_while_stopped = worker.is_running().unwrap();
+    let probe = worker.initial.clone();
+    let mut probe = tokio::task::spawn_blocking(move || probe.is_running());
+    let running_while_stopped = tokio::time::timeout(Duration::from_secs(2), &mut probe).await;
     kill_process(pid, Signal::CONT).unwrap();
-    assert!(running_while_stopped, "a stopped worker has not exited");
+    if running.is_err() {
+        let _ = live_probe.await;
+    }
+    if running_while_stopped.is_err() {
+        let _ = probe.await;
+    }
+    assert!(
+        running
+            .expect("the probe must return while the worker waits for input")
+            .unwrap()
+            .unwrap()
+    );
+    assert!(
+        running_while_stopped
+            .expect("the exit probe must not wait for worker exit")
+            .unwrap()
+            .unwrap(),
+        "a stopped worker has not exited"
+    );
 
     tokio::time::timeout(Duration::from_secs(5), async {
         while worker.is_running().unwrap() {
