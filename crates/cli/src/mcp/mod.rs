@@ -144,7 +144,7 @@ pub(crate) fn persistent_server(
 }
 
 #[cfg(feature = "__test-cli-port-override")]
-fn persistent_gateway_bind() -> Result<String, CliError> {
+pub(crate) fn persistent_gateway_bind() -> Result<String, CliError> {
     let Some(value) = std::env::var_os("NEMO_RELAY_TEST_GATEWAY_BIND") else {
         return Ok(crate::bootstrap::DEFAULT_BIND.into());
     };
