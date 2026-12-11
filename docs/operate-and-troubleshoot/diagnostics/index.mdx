@@ -457,6 +457,7 @@ integrations. It outlives individual plugin activations.
 | Logging adapter and sinks | Typed recording and optional log projection |
 | Common component activation | Registration failures and activation unwinds, recorded once at the owning operation when diagnostics are enabled and admission succeeds |
 | Adaptive Cache Governor | Records request-fact, rewrite, state-loading, and learning failures in the selected context. See [ACG operational failures](/configure-plugins/adaptive/acg#inspect-operational-failures). |
+| Resource metrics polling | Records failed polls, process discovery failures, and polling thread panics. See [Inspect polling failures](/configure-plugins/resource-metrics#inspect-polling-failures). |
 | Automatic OTel exporter initialization | Nonfatal construction failures under bounded per-signal keys, recorded once per failed attempt when diagnostics are enabled and admission succeeds; legacy activation warnings remain independent |
 | Shared host configuration | One canonical inheritance notice per contributing ambient file, preserving existing warnings/reports |
 | Native ABI and dynamic trust/policy | Records failures in policy, artifact, and schema checks. Also records native load, validation, registration, and callback failures. |

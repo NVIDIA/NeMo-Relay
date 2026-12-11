@@ -14,12 +14,14 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
+use nemo_relay_diagnostics::Diagnostics;
 use nemo_relay_types::api::resource_metrics::{
     BandwidthUnit, CpuUnit, ResourceMeasurement, ResourceMeasurementScope, ResourceMetricsSnapshot,
 };
 
 use super::network::NetworkSampler;
 use super::units::convert_snapshot;
+use crate::polling_diagnostics::{PollingDiagnostics, PollingFailure};
 use crate::{Error as FlowError, Result};
 
 #[cfg(not(windows))]
@@ -27,7 +29,7 @@ use super::collector::owned_process_tree_target;
 #[cfg(windows)]
 use super::collector::owned_process_tree_target_with_job_handle;
 use super::collector::{
-    self, CollectionTarget, GlobalCpuSampler, ProcessCpuSample, ProcessIoSample,
+    self, CollectionIssue, CollectionTarget, GlobalCpuSampler, ProcessCpuSample, ProcessIoSample,
     current_process_target,
 };
 use crate::config::{ResourceMetricsConfig, ResourceMetricsMeasurementScope};
@@ -94,6 +96,44 @@ pub(crate) struct ManagerState {
     pub(crate) polling_sampling_state: Arc<Mutex<collector::SamplingState>>,
     pub(crate) cli_launch_prepared: bool,
     pub(crate) awaiting_owned_target: bool,
+}
+
+struct Collection {
+    snapshot: ResourceMetricsSnapshot,
+    discovery_failure: Option<CollectionIssue>,
+}
+
+#[derive(Debug)]
+enum CollectionError {
+    Owner(FlowError),
+    StalePoll,
+    Inactive,
+    PendingTarget,
+    OrdinalExhausted,
+}
+
+impl CollectionError {
+    fn into_flow_error(self) -> FlowError {
+        match self {
+            Self::Owner(error) => error,
+            Self::StalePoll | Self::Inactive => FlowError::InvalidArgument(
+                "resource_metrics.collect() requires an active resource_metrics component".into(),
+            ),
+            Self::PendingTarget => FlowError::InvalidArgument(
+                "resource_metrics is waiting for the CLI-owned process tree target".into(),
+            ),
+            Self::OrdinalExhausted => FlowError::Internal("resource sample order exhausted".into()),
+        }
+    }
+
+    fn polling_failure(&self) -> Option<PollingFailure> {
+        match self {
+            Self::Owner(_) => Some(PollingFailure::Collection),
+            Self::StalePoll | Self::PendingTarget => None,
+            Self::Inactive => Some(PollingFailure::Inactive),
+            Self::OrdinalExhausted => Some(PollingFailure::OrdinalExhausted),
+        }
+    }
 }
 
 pub(crate) struct ResourceMetricsManager {
@@ -242,24 +282,32 @@ impl ResourceMetricsManager {
     }
 
     pub fn collect_blocking(&self, series: SamplingSeries) -> Result<ResourceMetricsSnapshot> {
-        ensure_process_owner()?;
+        self.collect_snapshot(series, None)
+            .map(|collection| collection.snapshot)
+            .map_err(CollectionError::into_flow_error)
+    }
+
+    fn collect_snapshot(
+        &self,
+        series: SamplingSeries,
+        polling_generation: Option<u64>,
+    ) -> std::result::Result<Collection, CollectionError> {
+        ensure_process_owner().map_err(CollectionError::Owner)?;
         if self.owner_pid != std::process::id() {
-            return Err(FlowError::InvalidArgument(
+            return Err(CollectionError::Owner(FlowError::InvalidArgument(
                 "resource_metrics manager belongs to a different process".into(),
-            ));
+            )));
         }
         let (target, config, target_generation, sampling_state, ticket) = {
             let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
-            let config = state.config.clone().ok_or_else(|| {
-                FlowError::InvalidArgument(
-                    "resource_metrics.collect() requires an active resource_metrics component"
-                        .into(),
-                )
-            })?;
+            if polling_generation
+                .is_some_and(|generation| state.active_runtime_generation != Some(generation))
+            {
+                return Err(CollectionError::StalePoll);
+            }
+            let config = state.config.clone().ok_or(CollectionError::Inactive)?;
             if state.awaiting_owned_target {
-                return Err(FlowError::InvalidArgument(
-                    "resource_metrics is waiting for the CLI-owned process tree target".into(),
-                ));
+                return Err(CollectionError::PendingTarget);
             }
             let sampling_state = match series {
                 SamplingSeries::OnDemand => Arc::clone(&state.on_demand_sampling_state),
@@ -268,7 +316,7 @@ impl ResourceMetricsManager {
             state.collection_ordinal = state
                 .collection_ordinal
                 .checked_add(1)
-                .ok_or_else(|| FlowError::Internal("resource sample order exhausted".into()))?;
+                .ok_or(CollectionError::OrdinalExhausted)?;
             let ticket = super::memory::Ticket {
                 collector: self.collector_id,
                 runtime: state
@@ -288,24 +336,28 @@ impl ResourceMetricsManager {
                 ticket,
             )
         };
-        let collected = collector::collect_with_state(
+        let (collected, discovery_failure) = collector::collect_tracking_discovery(
             &target,
             &config,
             &mut sampling_state
                 .lock()
                 .unwrap_or_else(|error| error.into_inner()),
         );
-        self.finish_collection_with_ticket(
+        let (snapshot, current) = self.finish_collection_with_ticket(
             collected,
             &config,
             target_generation,
             series,
             &target,
             ticket,
-        )
+        );
+        Ok(Collection {
+            snapshot,
+            discovery_failure: discovery_failure.filter(|_| current),
+        })
     }
 
-    pub fn finish_collection_with_ticket(
+    fn finish_collection_with_ticket(
         &self,
         mut collected: collector::CollectedSnapshot,
         config: &ResourceMetricsConfig,
@@ -313,7 +365,7 @@ impl ResourceMetricsManager {
         series: SamplingSeries,
         target: &CollectionTarget,
         ticket: super::memory::Ticket,
-    ) -> Result<ResourceMetricsSnapshot> {
+    ) -> (ResourceMetricsSnapshot, bool) {
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         if state.target_generation != target_generation
             || state.active_runtime_generation != Some(ticket.runtime)
@@ -332,7 +384,7 @@ impl ResourceMetricsManager {
             }
             convert_snapshot(&mut snapshot, &config.units);
             snapshot.timestamp = Utc::now();
-            return Ok(snapshot);
+            return (snapshot, false);
         }
         if collected.successful {
             if collected.snapshot.measurement_scope == ResourceMeasurementScope::Global
@@ -389,9 +441,10 @@ impl ResourceMetricsManager {
                 ticket,
             );
         }
-        Ok(collected.snapshot)
+        (collected.snapshot, true)
     }
 
+    #[cfg(test)]
     pub fn polling_target_pending(&self) -> bool {
         self.state
             .lock()
@@ -728,6 +781,7 @@ pub struct ResourceMetricsRuntime {
     pub(crate) runtime_generation: u64,
     pub(crate) stop: Option<Sender<()>>,
     pub(crate) polling_thread: Option<JoinHandle<()>>,
+    polling_diagnostics: Option<Arc<PollingDiagnostics>>,
 }
 
 /// Temporarily directs collection to a CLI-owned process tree.
@@ -808,6 +862,19 @@ impl ResourceMetricsRuntime {
         config: ResourceMetricsConfig,
         emit: SnapshotSink,
     ) -> Result<Self> {
+        Self::configure_current_process_with_diagnostics(
+            config,
+            emit,
+            Diagnostics::selected_process_default(),
+        )
+    }
+
+    pub(crate) fn configure_current_process_with_diagnostics(
+        config: ResourceMetricsConfig,
+        emit: SnapshotSink,
+        diagnostics: Option<&Diagnostics>,
+    ) -> Result<Self> {
+        ensure_process_owner()?;
         let mut config = config;
         let scope = match config.measurement_scope {
             ResourceMetricsMeasurementScope::RuntimeDefault
@@ -824,7 +891,12 @@ impl ResourceMetricsRuntime {
             }
             ResourceMeasurementScope::ProcessTree => ResourceMetricsMeasurementScope::ProcessTree,
         };
-        Self::configure_target(config, current_process_target(scope)?, emit)
+        Self::configure_target_with_diagnostics(
+            config,
+            current_process_target(scope)?,
+            emit,
+            diagnostics,
+        )
     }
 
     /// Activate collection for an explicit target and optionally start polling into `emit`.
@@ -833,17 +905,45 @@ impl ResourceMetricsRuntime {
         target: CollectionTarget,
         emit: SnapshotSink,
     ) -> Result<Self> {
+        Self::configure_target_with_diagnostics(
+            config,
+            target,
+            emit,
+            Diagnostics::selected_process_default(),
+        )
+    }
+
+    fn configure_target_with_diagnostics(
+        config: ResourceMetricsConfig,
+        target: CollectionTarget,
+        emit: SnapshotSink,
+        diagnostics: Option<&Diagnostics>,
+    ) -> Result<Self> {
         config.validate()?;
         let manager = global_manager()?;
         let runtime_generation = manager.activate(target, config.clone())?;
+        let polling_diagnostics = if config.polling.enabled {
+            diagnostics.and_then(PollingDiagnostics::new).map(Arc::new)
+        } else {
+            None
+        };
         let (stop, polling_thread) = if config.polling.enabled {
             let (stop, receiver) = mpsc::channel();
             let manager_for_thread = Arc::clone(&manager);
             let interval = Duration::from_millis(config.polling.interval_millis);
+            let thread_diagnostics = polling_diagnostics.clone();
             let polling_thread = match thread::Builder::new()
                 .name("nemo-relay-resource-metrics".into())
-                .spawn(move || polling_loop(manager_for_thread, receiver, interval, emit))
-            {
+                .spawn(move || {
+                    polling_loop(
+                        manager_for_thread,
+                        runtime_generation,
+                        receiver,
+                        interval,
+                        emit,
+                        thread_diagnostics,
+                    );
+                }) {
                 Ok(thread) => thread,
                 Err(error) => {
                     manager.deactivate(runtime_generation);
@@ -861,6 +961,7 @@ impl ResourceMetricsRuntime {
             runtime_generation,
             stop,
             polling_thread,
+            polling_diagnostics,
         })
     }
 }
@@ -868,6 +969,11 @@ impl ResourceMetricsRuntime {
 impl Drop for ResourceMetricsRuntime {
     fn drop(&mut self) {
         if self.manager.owner_pid != std::process::id() {
+            // The last recorder drop could lock the parent's diagnostics store
+            // when the parent polling thread had already exited before fork.
+            if let Some(diagnostics) = self.polling_diagnostics.take() {
+                std::mem::forget(diagnostics);
+            }
             return;
         }
         if let Some(stop) = self.stop.take() {
@@ -876,6 +982,9 @@ impl Drop for ResourceMetricsRuntime {
         if let Some(polling_thread) = self.polling_thread.take()
             && polling_thread.join().is_err()
         {
+            if let Some(diagnostics) = &self.polling_diagnostics {
+                diagnostics.record(PollingFailure::ThreadPanic);
+            }
             log::warn!(target: "nemo_relay.plugin", event = "resource_metrics_polling_join_failed", error_kind = "thread_panic"; "Resource metrics polling thread panicked during shutdown");
         }
         self.manager.deactivate(self.runtime_generation);
@@ -884,22 +993,52 @@ impl Drop for ResourceMetricsRuntime {
 
 fn polling_loop(
     manager: Arc<ResourceMetricsManager>,
+    runtime_generation: u64,
     stop: mpsc::Receiver<()>,
     interval: Duration,
     emit: SnapshotSink,
+    diagnostics: Option<Arc<PollingDiagnostics>>,
 ) {
     loop {
-        if !manager.polling_target_pending() {
-            match manager.collect_blocking(SamplingSeries::Polling) {
-                Ok(snapshot) => emit(&snapshot),
-                Err(error) => {
-                    log::warn!(target: "nemo_relay.plugin", event = "resource_metrics_collection_failed", error_kind = "inactive"; "Resource metrics poll was skipped: {error}")
-                }
-            }
-        }
+        finish_poll(
+            manager.collect_snapshot(SamplingSeries::Polling, Some(runtime_generation)),
+            &emit,
+            diagnostics.as_deref(),
+        );
         match stop.recv_timeout(interval) {
             Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
+fn finish_poll(
+    result: std::result::Result<Collection, CollectionError>,
+    emit: &SnapshotSink,
+    diagnostics: Option<&PollingDiagnostics>,
+) {
+    match result {
+        Ok(collection) => {
+            if let Some(diagnostics) = diagnostics
+                && let Some(issue) = collection.discovery_failure
+            {
+                diagnostics.record(PollingFailure::ProcessDiscovery(issue));
+            }
+            emit(&collection.snapshot);
+        }
+        Err(error) => {
+            if let Some(failure) = error.polling_failure() {
+                if let Some(diagnostics) = diagnostics {
+                    diagnostics.record(failure);
+                }
+                let error = error.into_flow_error();
+                log::warn!(
+                    target: "nemo_relay.plugin",
+                    event = "resource_metrics_collection_failed",
+                    error_kind = "inactive";
+                    "Resource metrics poll was skipped: {error}"
+                );
+            }
         }
     }
 }
