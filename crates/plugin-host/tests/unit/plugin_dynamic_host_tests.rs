@@ -336,6 +336,7 @@ manifest = {manifest_ref:?}
             resolved.load_trust,
             resolved.native_artifacts,
             nemo_relay_diagnostics::Diagnostics::process_default().clone(),
+            false,
         )
         .await
         .expect("activation must load the verified fixture, without reopening source paths");
@@ -420,6 +421,7 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
             HashMap::from([("fixture.skipped".into(), context)]),
             Vec::new(),
             nemo_relay_diagnostics::Diagnostics::process_default().clone(),
+            false,
         )
         .await
         .unwrap();
