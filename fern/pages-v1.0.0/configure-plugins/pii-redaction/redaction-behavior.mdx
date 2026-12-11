@@ -265,6 +265,11 @@ When `detector` is set and you do not specify `unmasked_prefix` or
 - `gcp_api_key`: Preserves the `AIza`-style prefix and the last four characters
 - `azure_storage_account_key`: Preserves the last four characters
 
+To hide an entire matched API key, set both `unmasked_prefix` and
+`unmasked_suffix` to `0` with `action = "mask"`, or use `action = "redact"`
+for a fixed replacement. See the
+[API-key examples](/configure-plugins/pii-redaction/configuration#worked-examples).
+
 ## Detector Matching
 
 Built-in detectors are deterministic regex-backed matchers. Refer to
@@ -280,18 +285,23 @@ built-in backend sanitizes every matching string leaf in the selected payload
 boundary. The `remove` action requires at least one selector.
 
 <Warning>
-`phone` uses a broad regex; it does not validate phone numbers. It can also match
-dates such as `2026-11-30`, order numbers such as `12345678`, spaced invoice
-numbers, and numeric portions of UUIDs. When applied to LLM requests without
-target selectors, it also matches recorded headers. This can redact date-valued
-headers such as `anthropic-version` and partially redact correlation IDs such as
-`x-nemo-relay-request-id`.
+`phone` can preserve ISO-style timestamps with a clock time, such as
+`2026-11-30T09:30:00Z`. A date without a time remains eligible for redaction
+because its digits could also be a phone number. Numeric groups that could
+belong to a phone number remain eligible even when they overlap a timestamp.
+Use a colon in numeric time zone offsets and a semicolon between timestamps
+and phone numbers. A period or comma can introduce fractional seconds, and
+Relay redacts fractional digits when they form part of a phone match.
+
+The detector uses a broad regex and can still match other date formats, order
+numbers, spaced invoice numbers, and numeric portions of UUIDs. When applied to
+LLM requests without target selectors, it also scans recorded headers and can
+partially redact correlation IDs such as `x-nemo-relay-request-id`.
 
 Use `target_paths` or `target_path_globs` to restrict matching to string fields
-that should contain phone numbers. Selectors control where matching runs;
-dates and IDs within those fields can still match. If your application accepts
-specific phone formats, use `pattern` instead of `detector` to match those
-formats. Include every phone format your application needs to redact.
+that should contain phone numbers. If your application accepts specific phone
+formats, use `pattern` to match those formats. Include every phone format
+your application needs to redact.
 </Warning>
 
 ## Path Semantics
@@ -450,13 +460,25 @@ including recognized scope status values and valid `nemo_relay.log.severity`
 values for marks. Unknown custom-mark payloads are emptied by default;
 `custom_mark_payload_policy = "preserve"` explicitly retains them.
 
-Scope metadata retains only recognized `otel.status_code` values (`OK`, `ERROR`,
-`UNSET`) and, for `ERROR`, Relay's fixed `error.type` classifications or `_OTHER`.
-Unrecognized error types are discarded; the `full` and `gen_ai` OpenTelemetry
-projections use `_OTHER` for errors without a classification. Free-form status
-descriptions, exception types, and other metadata remain discarded, so redaction
-preserves success/error reporting without exporting error messages or application
-exception names.
+On custom scope start events, the preset keeps `nemo_relay_scope_role` when
+its value is `turn`. The ATIF exporter uses this field to find the start of a
+Claude Code trajectory.
+
+<Warning>
+Set a fallback for each metadata field in your ATIF filename template that the
+preset can remove. If the preset removes a field and the template has no
+fallback, Relay skips the trajectory. For example,
+`{metadata.atif_prefix:-unassigned}` uses `unassigned` when the field is missing.
+Refer to
+[Metadata-Based Paths](/configure-plugins/observability/atif#metadata-based-paths)
+for the full output path.
+</Warning>
+
+The preset keeps `otel.status_code` values of `OK`, `ERROR`, and `UNSET`. For
+`ERROR`, it keeps recognized `error.type` values, including `_OTHER`. The
+`full` and `gen_ai` OpenTelemetry projections use `_OTHER` for errors without
+a recognized type. The preset removes free-form status descriptions and
+exception types.
 
 Typed LLM annotations retain message roles and content-part kinds; provider,
 model, and tool names; request tuning settings; finish reasons; token and cache

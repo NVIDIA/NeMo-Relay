@@ -139,7 +139,9 @@ def main():
         parser.error("--max-output-tokens must be between 1 and 16384")
     if args.repeat <= 0:
         parser.error("--repeat must be positive")
-    names = ["NVIDIA_BASE_URL", "EFFICIENT_MODEL", "CAPABLE_MODEL", "SWITCHYARD_MANIFEST"]
+    names = ["NVIDIA_BASE_URL", "EFFICIENT_MODEL", "CAPABLE_MODEL"]
+    if not args.prepare_only:
+        names.append("SWITCHYARD_PLUGIN_CONFIG")
     missing = [name for name in names if not os.environ.get(name)]
     if missing:
         parser.error("Set " + ", ".join(missing))
@@ -169,9 +171,19 @@ def main():
         or endpoint.fragment
     ):
         parser.error("NVIDIA_BASE_URL must be HTTPS without embedded credentials, query, or fragment")
-    if not args.prepare_only and not Path(os.environ["SWITCHYARD_MANIFEST"]).is_file():
-        parser.error("SWITCHYARD_MANIFEST must name an installed relay-plugin.toml; follow the installation section")
     source = Path(__file__).resolve().parent
+    manifest = source / "relay-plugin.toml"
+    if plugin_config := os.environ.get("SWITCHYARD_PLUGIN_CONFIG"):
+        try:
+            install_config = Path(plugin_config).resolve()
+            with install_config.open("rb") as stream:
+                installed = tomllib.load(stream)["plugins"]
+            (entry,) = installed["dynamic"]
+            manifest = (install_config.parent / entry["manifest"]).resolve()
+            if not manifest.is_file():
+                raise ValueError(f"plugin manifest does not exist at {manifest}")
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            parser.error(f"Could not load Switchyard from SWITCHYARD_PLUGIN_CONFIG: {error}")
     output = args.output.resolve()
     routes = (source / "routes.toml").read_text()
     for name in ["NVIDIA_BASE_URL", "EFFICIENT_MODEL", "CAPABLE_MODEL", "JUDGE_MODEL"]:
@@ -246,12 +258,10 @@ mode = "append"
 enabled = false
 
 [[plugins.dynamic]]
-manifest = {json.dumps(str(Path(os.environ["SWITCHYARD_MANIFEST"]).resolve()))}
+manifest = {json.dumps(str(manifest), ensure_ascii=False)}
 [plugins.dynamic.config]
 priority = 0
 switchyard_config_path = {json.dumps(str(output / "routes.toml"))}
-[plugins.policy.overrides."nvidia.switchyard"]
-attestation = "integrity_only"
 """
         tomllib.loads(plugins)
         (arm_dir / "plugins.toml").write_text(plugins)

@@ -49,6 +49,20 @@ conditional middleware gate. Registration names are local to each component.
 The host applies [priority and `break_chain`](/build-plugins/fundamentals/plugin-context)
 after merging the visible [middleware](/about-nemo-relay/concepts/middleware).
 
+After a worker restarts, Relay keeps the gates that the worker added at runtime.
+For each callback gate, Relay uses the last successful decision until the new
+worker supplies a callback or removes the gate. If there is no saved decision,
+the target registration stays enabled. A required worker stays degraded while
+any inherited callback gate still needs a decision.
+
+Handle inherited gates in your worker's `register` method. In Rust, call
+`ctx.restored_middleware_gates()`. In Python, read
+`ctx.restored_middleware_gates`. To keep a gate, call
+`register_conditional_middleware_guardrail` on the runtime with the same name,
+kinds, and target. To remove a gate, pass its handle to
+`deregister_conditional_middleware_guardrail`. This also works for gates that
+the previous worker added from a request callback.
+
 By default, Relay gives short callbacks, such as request interceptors and
 guardrails, 30 seconds to return. Set a different deadline in
 [`relay-plugin.toml`](/build-plugins/package-discoverable-plugins#callback-deadlines).

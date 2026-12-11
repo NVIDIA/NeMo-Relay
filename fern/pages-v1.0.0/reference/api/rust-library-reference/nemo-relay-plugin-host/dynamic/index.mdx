@@ -53,6 +53,7 @@ This module owns the durable control-plane record shape for dynamic plugins. Aut
 - [PluginHostActivation](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-pluginhostactivation): Owns one process-wide dynamic plugin configuration and its loaded runtimes.
 - [PluginHostConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-pluginhostconfig): Embedded startup configuration. Service settings are not plugin component configuration and never enter plugin fingerprints or legacy reports.
 - [PluginHostReport](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-pluginhostreport): Combined static and dynamic host report.
+- [RequiredWorkerHealth](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-requiredworkerhealth): A snapshot of the required worker components in a plugin host.
 - [VerifiedDynamicPluginSpec](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-verifieddynamicpluginspec): One dynamic plugin component to load and activate in an embedding host.
 - [WorkerCallbackTimeouts](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-workercallbacktimeouts): Time limits for short worker callbacks, in milliseconds, enforced by the host.
 - [WorkerMessageLimits](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-workermessagelimits): Finite worker message limits, in bytes, keyed by callback registration name.
@@ -98,7 +99,9 @@ This module owns the durable control-plane record shape for dynamic plugins. Aut
 - [stream_regular_file_with_limit](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/fn-stream-regular-file-with-limit): Streams a regular file through `consume` with a caller-provided byte budget.
 - [validate](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/fn-validate): Validates the process-wide static and dynamic plugin host.
 - [validate_dynamic_plugin_config_schema](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/fn-validate-dynamic-plugin-config-schema): Validates dynamic component configuration against its manifest-declared local schema.
+- [validate_dynamic_plugin_config_schema_definition](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/fn-validate-dynamic-plugin-config-schema-definition): Checks a manifest-declared schema before host configuration is available.
 - [validate_exact](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/fn-validate-exact): Validates only the supplied static plugin configuration.
+- [verify_dynamic_plugin_detached_signature](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/fn-verify-dynamic-plugin-detached-signature): Verifies a detached Ed25519 signature over the supplied message using host keys.
 
 ## Type Aliases
 

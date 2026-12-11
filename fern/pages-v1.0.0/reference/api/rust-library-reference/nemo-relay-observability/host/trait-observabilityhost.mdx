@@ -12,7 +12,7 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 
 ```rust
 pub trait ObservabilityHost: LlmNormalizer {
-Show 14 methods    // Required methods
+Show 15 methods    // Required methods
     fn pricing_snapshot(&self) -> Arc<dyn CostEstimator>;
     fn register_subscriber(
         &self,
@@ -54,15 +54,19 @@ Show 14 methods    // Required methods
     fn is_implicit_root(&self, root: Uuid) -> bool;
     fn record_plugin_diagnostic(&self, diagnostic: RuntimeDiagnostic);
 
-    // Provided method
+    // Provided methods
     fn prepare_delivery(
         &self,
         work: Box<dyn FnOnce() + Send>,
     ) -> Box<dyn FnOnce() + Send> { ... }
+    fn nearest_active_scope(
+        &self,
+        _matches: &dyn Fn(Uuid) -> bool,
+    ) -> Option<Uuid> { ... }
 }
 ```
 
-Referenced types: [LlmNormalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [CostEstimator](/reference/api/rust-library-reference/nemo-relay-types/codec/pricing/trait-costestimator), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [RuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-runtimediagnostic), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [LlmNormalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [CostEstimator](/reference/api/rust-library-reference/nemo-relay-types/codec/pricing/trait-costestimator), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-observability/host/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html)
 
 Runtime operations used by the built-in exporters.
 
@@ -217,8 +221,6 @@ Return whether the scope is the runtime-created implicit root.
 fn record_plugin_diagnostic(&self, diagnostic: RuntimeDiagnostic)
 ```
 
-Referenced types: [RuntimeDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-runtimediagnostic)
-
 Record an ATIF diagnostic, retaining its session correlation.
 
 ## Provided Methods
@@ -235,6 +237,16 @@ fn prepare_delivery(
 Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Retain subscriber flush accounting and scope context for deferred delivery.
+
+#### `nearest_active_scope`
+
+```rust
+fn nearest_active_scope(&self, _matches: &dyn Fn(Uuid) -> bool) -> Option<Uuid>
+```
+
+Referenced types: [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+
+Find the nearest matching scope on the event's captured stack.
 
 ## Implementors
 

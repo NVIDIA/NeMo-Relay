@@ -35,7 +35,7 @@ pub fn new<S>(stream: S) -> LlmJsonStreamwhere
     S: Stream<Item = Result<Value, FlowError>> + Send + 'static,
 ```
 
-Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmjsonstream), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmjsonstream), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 Wrap a stream whose producer has no asynchronous teardown work.
 
@@ -94,7 +94,7 @@ Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-rel
 type Item = Result<Value, FlowError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror)
 
 #### `poll_next`
 

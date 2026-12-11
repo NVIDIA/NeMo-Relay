@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Add these tables to the installed Switchyard entry; retain its manifest path.
+# Add these tables to the installed Switchyard entry. Keep its manifest path.
 [plugins.dynamic.config]
 priority = 0
 
@@ -21,9 +21,6 @@ llm_client = "nvidia"
 id = "switchyard/quickstart"
 type = "passthrough"
 target = "default"
-
-[plugins.policy.overrides."nvidia.switchyard"]
-attestation = "integrity_only"
 
 [[components]]
 kind = "observability"

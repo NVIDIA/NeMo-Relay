@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Add these tables to the installed Response Cache entry. Keep its manifest path.
+[plugins.dynamic.config]
+namespace = "plugin-verification"
+ttl_seconds = 3600
+bypass_rate = 0.0
+
+[plugins.dynamic.config.backend]
+kind = "in_memory"
+
+[plugins.dynamic.config.tools]
+enabled = true
+
+[plugins.dynamic.config.tools.overrides.lookup_product]
+cacheable = true
+ttl_seconds = 60
+
+[[components]]
+kind = "observability"
+enabled = true
+
+[components.config]
+version = 4
+enable_full_payloads = false
+
+[components.config.atof]
+enabled = true
+
+[[components.config.atof.sinks]]
+type = "file"
+output_directory = "logs"
+filename = "events.jsonl"
+mode = "overwrite"

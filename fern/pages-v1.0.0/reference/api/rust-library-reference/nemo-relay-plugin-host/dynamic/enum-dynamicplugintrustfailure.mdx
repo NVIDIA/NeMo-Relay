@@ -3,7 +3,7 @@ title: "Enum Dynamic Plugin Trust Failure"
 sidebar-title: "DynamicPluginTrustFailure"
 noindex: true
 description: "A failed artifact trust check."
-position: 55
+position: 56
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -23,6 +23,13 @@ pub enum DynamicPluginTrustFailure {
         expected: String,
         actual: String,
     },
+    ArtifactApprovalMismatch {
+        expected: String,
+        actual: String,
+    },
+    PinnedEntrypointMismatch,
+    PythonEntrypointMismatch(String),
+    MissingArtifactApproval,
     MissingSignature,
     MissingTrustedKeys,
     SignatureRead {
@@ -97,6 +104,50 @@ Manifest digest.
 ### `actual: String`
 
 Observed digest.
+
+### `ArtifactApprovalMismatch`
+
+```rust
+ArtifactApprovalMismatch
+```
+
+The artifact does not match the digest approved by the host.
+
+#### Fields
+
+### `expected: String`
+
+Host-approved digest.
+
+### `actual: String`
+
+Observed digest.
+
+### `PinnedEntrypointMismatch`
+
+```rust
+PinnedEntrypointMismatch
+```
+
+The worker would launch a different file from the approved artifact.
+
+### `PythonEntrypointMismatch(String)`
+
+```rust
+PythonEntrypointMismatch(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+
+The Python entry point cannot be tied to the approved artifact.
+
+### `MissingArtifactApproval`
+
+```rust
+MissingArtifactApproval
+```
+
+An ID-specific exception has neither an artifact pin nor a signature.
 
 ### `MissingSignature`
 

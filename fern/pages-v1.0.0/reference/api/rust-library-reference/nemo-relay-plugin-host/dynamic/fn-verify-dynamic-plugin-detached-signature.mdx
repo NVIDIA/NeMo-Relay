@@ -1,0 +1,23 @@
+---
+title: "Function verify_dynamic_plugin_detached_signature"
+sidebar-title: "verify_dynamic_plugin_detached_signature"
+noindex: true
+description: "Verifies a detached Ed25519 signature over the supplied message using host keys."
+position: 78
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
+
+```rust
+pub fn verify_dynamic_plugin_detached_signature(
+    signature_path: &Path,
+    message: &[u8],
+    trusted_keys: &[String],
+) -> Result<(), DynamicPluginTrustFailure>
+```
+
+Referenced types: [Path](https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
+
+Verifies a detached Ed25519 signature over the supplied message using host keys.

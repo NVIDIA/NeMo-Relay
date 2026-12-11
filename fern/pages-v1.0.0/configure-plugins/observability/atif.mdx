@@ -145,10 +145,22 @@ With scope metadata `{"atif_prefix":"tenant-a/session-123"}`, Relay writes
 `logs/tenant-a-session-123/trajectory-<scope-uuid>.json`. The template must
 still contain `{session_id}`.
 
-Use `:-` to provide a literal fallback when metadata can be absent, for example
-`{metadata.atif_prefix:-unassigned}`. Relay uses the fallback when the selected
-metadata field is absent or `null`. A present non-string value is rejected
-instead of being routed through the fallback.
+Use `:-` to set a fallback for a missing or `null` field.
+
+<Warning>
+Set a fallback for any filename field that PII redaction can remove. If
+redaction removes the field and the template has no fallback, Relay skips the
+trajectory. In this example, `unassigned` is the fallback. If redaction removes
+`atif_prefix`, Relay writes to `logs/unassigned/trajectory-<scope-uuid>.json`.
+</Warning>
+
+When Relay writes a local trajectory, it creates any missing directories in
+the output path. This includes directories added by a filename fallback. New
+directories allow access to the owner on Unix. On Windows, they grant access
+to the owner and the SYSTEM account.
+
+If redaction leaves a string, Relay uses that string to build the path. Relay
+rejects a present value that is neither a string nor `null`.
 
 Relay sanitizes a present string metadata value into one filename fragment
 before rendering it. ASCII letters, digits, `-`, `_`, `.`, and `~` are kept;
@@ -453,6 +465,11 @@ An annotation without eligible text produces an empty message instead of falling
 back to raw text. Responses with media or opaque provider parts retain the
 existing raw display projection. The provider response remains in
 `extra.llm_response`, and tool calls and usage are projected separately.
+
+When an OpenAI Responses continuation supplies a result for a tool call on the
+active agent step, ATIF can use that result for the observation. Relay matches
+the provider call ID and prefers a result already captured by a tool hook.
+Codex Bash hooks with distinct execution IDs keep their own observations.
 
 When a successful tool result carries an opaque annotation, the corresponding
 ATIF observation result stores it at `extra.tool_result_annotation`. ATIF

@@ -82,6 +82,15 @@ private Relay authentication and routing headers before forwarding requests.
 - `GET /v1/live` and `GET /v1/realtime` with a WebSocket upgrade (also available
   as `/live` and `/realtime`)
 
+### Recorded Request Headers
+
+For managed inference calls, the gateway records eligible request headers under
+lowercase names. A single text value is a JSON string. Multiple text values
+are an array in arrival order, including duplicates. Earlier versions recorded
+only the last ordinary header value. Repeated `anthropic-beta` lines retain
+their comma-separated protocol representation. Credential and hop-by-hop
+headers are excluded from the recording.
+
 ### Client Cancellation
 
 When a client such as Codex disconnects before Relay establishes a terminal

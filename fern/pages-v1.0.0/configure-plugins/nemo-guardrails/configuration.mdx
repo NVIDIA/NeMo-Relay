@@ -1,0 +1,73 @@
+---
+title: "NeMo Guardrails Plugin Configuration"
+sidebar-title: "Configuration"
+description: "Configure the NeMo Guardrails plugin endpoint, headers, timeout, priority, and executor."
+position: 2
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Configure the native plugin `nvidia.nemo_guardrails` under
+`[plugins.dynamic.config]` in `plugins.toml`. Relay validates the settings
+against the plugin schema before loading it. The plugin sends checks to a
+NeMo Guardrails hooks server. Configure the rails on that server. Refer to
+[NeMo Guardrails Plugin](/configure-plugins/nemo-guardrails/about) for setup.
+For a runnable check of allowed, denied, and failed calls, refer to
+[Verify Checks](/configure-plugins/nemo-guardrails/verify-checks).
+
+## Configuration Reference
+
+The plugin accepts the following settings:
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `endpoint` | String | Required | Base URL of the hooks server, using `http` or `https`, for example `http://127.0.0.1:8100`. The plugin posts to `/v1/hooks/nemo-relay`, preserving a path prefix. Do not include username or password in the URL. |
+| `headers` | Object of string values | `{}` | Headers sent with every request. Add credentials for a proxy or gateway with a header such as `authorization`. Header values are sensitive. The plugin rejects headers that its HTTP client controls, including `content-type`, `content-length`, and `host`. |
+| `timeout_millis` | Positive integer | `25000` | Time limit for one server request, in milliseconds. Keep it below the agent's hook timeout. Claude Code, Codex, and managed Pi use 30 seconds. Standalone Pi defaults to 5 seconds. |
+| `priority` | Integer | `0` | Order of this check among Relay's tool guardrails. Lower values run earlier. |
+| `executor.worker_threads` | Positive integer | `2` | Worker thread count for the plugin's shared Tokio runtime. |
+
+## Example
+
+Keep the installer's manifest path. Add these settings to that plugin entry
+to send requests through a proxy that requires a token:
+
+```toml
+[plugins.dynamic.config]
+endpoint = "https://guardrails.example.com"
+timeout_millis = 20000
+priority = 0
+
+[plugins.dynamic.config.headers]
+authorization = "Bearer replace-with-token"
+
+[plugins.dynamic.config.executor]
+worker_threads = 2
+```
+
+Replace the example token with your proxy credential. Do not store
+credentials in a system-wide configuration file readable by other local users.
+The hooks server has no authentication of its own. Use headers to authenticate
+with a proxy or gateway in front of it. Refer to
+[Plugin Configuration Files](/configure-plugins/plugin-configuration-files)
+for file locations and how Relay combines settings.
+
+## Check Outcomes
+
+Relay handles each check as follows:
+
+- **Allow:** Relay proceeds with the tool call.
+- **Deny:** Relay rejects the call and includes the service's reason, when one
+  is provided.
+- **Failed check:** An HTTP error, timeout, or connection failure returns an
+  error and blocks the call. The plugin does not retry. The standalone Pi
+  extension allows calls on errors by default. Set `NEMO_RELAY_PI_FAIL=closed`
+  to block them. Managed Pi blocks failed checks.
+
+The plugin logs failed checks at warning level. Log records include the tool
+name, HTTP status, and service error code when available. The plugin does not
+add header values or tool arguments to these messages. A server or proxy error
+can still repeat sensitive values in its error text. Set Relay's log level to
+`warn` or a more detailed level to retain these warnings. Refer to the upstream
+[configuration reference](https://github.com/NVIDIA-NeMo/Guardrails/tree/1ba083877108baaee65e062e66e144b578032a4b/crates/nemo-guardrails-relay-plugin#configuration)
+for request details and configuration errors.

@@ -9,7 +9,7 @@ navigation:
 - section: Getting Started
   slug: getting-started
   contents:
-  - page: About
+  - page: About Getting Started
     path: ../pages-v1.0.0/getting-started/about.mdx
     slug: about
   - section: Install Overview
@@ -106,15 +106,15 @@ navigation:
   - page: Overview
     path: ../pages-v1.0.0/instrument-applications/about.mdx
     slug: about
+  - page: Add Scopes and Marks
+    path: ../pages-v1.0.0/instrument-applications/adding-scopes-and-marks.mdx
+    slug: adding-scopes-and-marks
   - page: Instrument a Tool Call
     path: ../pages-v1.0.0/instrument-applications/instrument-tool-call.mdx
     slug: instrument-tool-call
   - page: Instrument an LLM Call
     path: ../pages-v1.0.0/instrument-applications/instrument-llm-call.mdx
     slug: instrument-llm-call
-  - page: Adding Scopes and Marks
-    path: ../pages-v1.0.0/instrument-applications/adding-scopes-and-marks.mdx
-    slug: adding-scopes-and-marks
   - folder: ../pages-v1.0.0/instrument-applications/middleware
     title: Middleware
     slug: middleware
@@ -170,7 +170,7 @@ navigation:
 - section: Daemon
   slug: daemon
   contents:
-  - page: About
+  - page: About Daemon
     path: ../pages-v1.0.0/daemon/about.mdx
     slug: about
   - page: Architecture and Startup
@@ -210,10 +210,10 @@ navigation:
   title: Supported Integrations
   slug: supported-integrations
   title-source: frontmatter
-- section: Use Plugins
+- section: Using Plugins
   slug: configure-plugins
   contents:
-  - page: About
+  - page: About Using Plugins
     path: ../pages-v1.0.0/configure-plugins/about.mdx
     slug: about
   - page: Configure
@@ -232,7 +232,7 @@ navigation:
     - section: Observability
       slug: observability
       contents:
-      - page: About
+      - page: About Observability
         path: ../pages-v1.0.0/configure-plugins/observability/about.mdx
         slug: about
       - page: Configuration
@@ -270,17 +270,56 @@ navigation:
     skip-slug: true
     collapsed: open-by-default
     contents:
-    - page: NeMo Switchyard
-      path: ../pages-v1.0.0/configure-plugins/switchyard.mdx
+    - page: About First-Party Plugins
+      path: ../pages-v1.0.0/configure-plugins/first-party-plugins.mdx
+      slug: first-party-plugins
+    - section: NeMo Guardrails
+      slug: nemo-guardrails
+      contents:
+      - page: About NeMo Guardrails
+        path: ../pages-v1.0.0/configure-plugins/nemo-guardrails/about.mdx
+        slug: about
+      - page: Configuration
+        path: ../pages-v1.0.0/configure-plugins/nemo-guardrails/configuration.mdx
+        slug: configuration
+      - page: Verify Checks
+        path: ../pages-v1.0.0/configure-plugins/nemo-guardrails/verify-checks.mdx
+        slug: verify-checks
+    - section: NeMo Switchyard
       slug: switchyard
+      contents:
+      - page: About NeMo Switchyard
+        path: ../pages-v1.0.0/configure-plugins/switchyard/about.mdx
+        slug: about
+      - page: Configuration
+        path: ../pages-v1.0.0/configure-plugins/switchyard/configuration.mdx
+        slug: configuration
+      - page: Verify Routing
+        path: ../pages-v1.0.0/configure-plugins/switchyard/verify-routing.mdx
+        slug: verify-routing
+    - section: Response Cache
+      slug: response-cache
+      contents:
+      - page: About Response Cache
+        path: ../pages-v1.0.0/configure-plugins/response-cache/about.mdx
+        slug: about
+      - page: Configuration
+        path: ../pages-v1.0.0/configure-plugins/response-cache/configuration.mdx
+        slug: configuration
+      - page: Verify Caching
+        path: ../pages-v1.0.0/configure-plugins/response-cache/verify-caching.mdx
+        slug: verify-caching
+      - page: Record and Replay
+        path: ../pages-v1.0.0/configure-plugins/response-cache/record-replay.mdx
+        slug: record-replay
 - folder: ../pages-v1.0.0/integrate-into-frameworks
-  title: Integrate into Frameworks
+  title: Integrating into Frameworks
   slug: integrate-into-frameworks
   title-source: frontmatter
-- section: Build Plugins
+- section: Building Plugins
   slug: build-plugins
   contents:
-  - page: About
+  - page: About Building Plugins
     path: ../pages-v1.0.0/build-plugins/about.mdx
     slug: about
   - section: Plugin Fundamentals
@@ -298,7 +337,7 @@ navigation:
   - section: Language Binding Plugins
     slug: language-binding
     contents:
-    - page: About
+    - page: About Language Binding Plugins
       path: ../pages-v1.0.0/build-plugins/language-binding/about.mdx
       slug: about
     - page: Validate Configuration
@@ -322,7 +361,7 @@ navigation:
   - section: Native Dynamic Plugins
     slug: native
     contents:
-    - page: About
+    - page: About Native Dynamic Plugins
       path: ../pages-v1.0.0/build-plugins/native/about.mdx
       slug: about
     - page: Build and Package
@@ -349,7 +388,7 @@ navigation:
   - section: gRPC Worker Plugins
     slug: workers
     contents:
-    - page: About
+    - page: About gRPC Worker Plugins
       path: ../pages-v1.0.0/build-plugins/workers/about.mdx
       slug: about
     - page: Python Worker
@@ -368,7 +407,7 @@ navigation:
       path: ../pages-v1.0.0/build-plugins/workers/grpc-v1-protocol.mdx
       slug: grpc-v1-protocol
 - folder: ../pages-v1.0.0/contribute
-  title: Contribute
+  title: Contributing
   slug: contribute
   title-source: frontmatter
 - folder: ../pages-v1.0.0/operate-and-troubleshoot

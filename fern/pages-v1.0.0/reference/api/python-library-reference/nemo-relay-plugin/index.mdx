@@ -85,6 +85,7 @@ Public data types:
     RuntimeRegistrationOwner: Structured identity of a registration owner.
     RuntimeRegistrationIdentity: Structured identity of a runtime registration.
     ConditionalMiddlewareGuardrailHandle: Opaque handle for a registered guardrail.
+    RestoredMiddlewareGate: Callback gate inherited during worker recovery.
     ScopeType: Semantic category for a Relay execution scope.
     ScopeStackEntry: Scope UUID and semantic category in a detached snapshot.
     ScopeStackSnapshot: Immutable root-to-top scope entries for an active binding.
@@ -212,6 +213,20 @@ Opaque activation-owned key for removing a worker-created gate.
 
 ```python
 def ConditionalMiddlewareGuardrailHandle(_value: str, _callback_name: str) -> None
+```
+
+Create an instance.
+
+### `RestoredMiddlewareGate`
+
+A callback gate inherited from the previous worker process.
+
+#### Methods
+
+##### `RestoredMiddlewareGate`
+
+```python
+def RestoredMiddlewareGate(name: str, kinds: frozenset[RuntimeRegistrationKind], registration_name: str, handle: ConditionalMiddlewareGuardrailHandle) -> None
 ```
 
 Create an instance.
@@ -914,6 +929,16 @@ Args:
 
 #### Attributes
 
+##### `restored_middleware_gates`
+
+```python
+restored_middleware_gates: tuple[RestoredMiddlewareGate, ...]
+```
+
+Read-only property.
+
+Return inherited gates that need a callback or removal during recovery.
+
 ##### `runtime`
 
 ```python
@@ -1365,7 +1390,7 @@ List global gateable registrations known to the Relay host.
 ##### `register_conditional_middleware_guardrail`
 
 ```python
-async def register_conditional_middleware_guardrail(name: str, kinds: set[RuntimeRegistrationKind], registration_name: str, callback: ConditionalMiddlewareCallback) -> ConditionalMiddlewareGuardrailHandle
+async def register_conditional_middleware_guardrail(name: str, kinds: Set[RuntimeRegistrationKind], registration_name: str, callback: ConditionalMiddlewareCallback) -> ConditionalMiddlewareGuardrailHandle
 ```
 
 Register a callback-based gate owned by this worker activation.

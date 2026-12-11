@@ -34,7 +34,7 @@ Referenced types: [ToolExecutionContext](/reference/api/rust-library-reference/n
 pub fn new(tool_name: impl Into<String>, args: Value) -> ToolExecutionContext
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 Construct a context for a tool name and argument payload.
 
@@ -90,7 +90,7 @@ Return the tool name associated with the execution.
 pub fn args(&self) -> &Value
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Return the JSON argument payload entering this intercept.
 
@@ -100,7 +100,7 @@ Return the JSON argument payload entering this intercept.
 pub fn into_args(self) -> Value
 ```
 
-Referenced types: [Value](https://docs.rs/serde_json/1.0.149/serde_json/value/enum.Value.html)
+Referenced types: [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Consume the context and return its JSON argument payload.
 

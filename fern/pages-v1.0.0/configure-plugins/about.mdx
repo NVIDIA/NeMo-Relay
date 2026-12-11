@@ -1,6 +1,5 @@
 ---
-title: "Use Plugins"
-sidebar-title: "About"
+title: "About Using Plugins"
 description: "Configure plugin settings, manage installed plugins, and initialize plugins through the language SDKs."
 position: 1
 ---
@@ -11,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0 */}
 Use this section to configure and run built-in and separately installed NeMo
 Relay plugins. Choose a guide based on how you use plugins:
 
-| Goal | Start here |
+| Goal | Start Here |
 | --- | --- |
 | Set plugin options in files or with `nemo-relay plugins edit` | [Configure](/configure-plugins/plugin-configuration-files) |
 | Install, inspect, enable, disable, or remove a discoverable plugin with the CLI | [Manage](/configure-plugins/discoverable-plugins) |
@@ -37,12 +36,11 @@ entries in `plugins.toml`.
 
 ## First Party Plugins
 
-First-party plugins are published separately by NVIDIA. Install and manage them
-with the Relay CLI for a user account or a system-wide deployment.
-
-- [NeMo Switchyard](/configure-plugins/switchyard) routes model requests across
-  models and providers. The guide covers installation, configuration, a routed
-  request, and removal.
+First-party plugins are published separately by NVIDIA. Use NeMo Guardrails
+for tool checks, NeMo Switchyard for model routing, and Response Cache to
+reuse model responses and eligible tool results. Refer to
+[About First-Party Plugins](/configure-plugins/first-party-plugins) to choose
+a plugin and find its setup, configuration, and verification guides.
 
 Use [Build Plugins](/build-plugins/about) only when you are authoring the
 plugin itself. It covers generic plugin components, manifests, native ABI

@@ -16,12 +16,14 @@ pub struct EvaluatedDynamicPluginHostPolicy {
     pub native_diagnostics_read_context: bool,
     pub startup_class: DynamicPluginStartupClass,
     pub attestation_mode: DynamicPluginAttestationMode,
+    pub artifact_sha256: Option<String>,
+    pub unpinned_id_exception: bool,
     pub trusted_public_keys: Vec<String>,
     pub failure: Option<DynamicPluginHostPolicyFailure>,
 }
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [DynamicPluginStartupClass](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginstartupclass), [DynamicPluginAttestationMode](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginattestationmode), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [DynamicPluginStartupClass](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginstartupclass), [DynamicPluginAttestationMode](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginattestationmode), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [DynamicPluginHostPolicyFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicpluginhostpolicyfailure)
 
 The result of applying the effective host policy to one manifest.
 
@@ -42,6 +44,14 @@ Effective startup class.
 ### `attestation_mode: DynamicPluginAttestationMode`
 
 Effective artifact-attestation mode.
+
+### `artifact_sha256: Option<String>`
+
+Effective host-approved artifact digest.
+
+### `unpinned_id_exception: bool`
+
+Whether an ID-specific exception lacks an artifact approval.
 
 ### `trusted_public_keys: Vec<String>`
 
