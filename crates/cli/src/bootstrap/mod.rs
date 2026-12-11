@@ -466,6 +466,7 @@ fn recovery_failure_kind(error: &GatewayRecoveryError) -> &'static str {
     }
 }
 
+#[derive(Debug)]
 struct GatewayStartError {
     message: String,
     failure: StartupFailure,

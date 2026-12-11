@@ -5238,8 +5238,8 @@ fn assert_doctor_reports_the_startup_failure(home: &Path, plugin_id: &str, reaso
     assert_eq!(host_plugins.len(), 2);
     for plugin in host_plugins {
         let check = sidecar_check(&plugin["checks"]);
-        assert_eq!(check["ok"], false);
-        assert_eq!(check["details"], doctor_failure.as_str());
+        assert_eq!(check["ok"], false, "{plugin}");
+        assert_eq!(check["details"], doctor_failure.as_str(), "{plugin}");
     }
     let output = run_integration_doctor(home, &[]);
     let text = String::from_utf8_lossy(&output.stdout);

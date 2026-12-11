@@ -7,23 +7,24 @@ use std::io::ErrorKind;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::state::{lock_name, state_dir};
 use crate::error::CliError;
 use crate::filesystem::atomic_write_private;
+use crate::plugins::single_line_text;
 
 pub(crate) const REMEDIATION: &str = "fix the reported cause, then restart the coding agent";
 
 const MAX_LINE_WIDTH: usize = 2048;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "String", into = "String")]
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
 pub(crate) struct SanitizedLine(String);
 
 impl SanitizedLine {
     fn new(text: &str) -> Self {
-        let line = crate::plugins::single_line_text(text)
+        let line = single_line_text(text)
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
@@ -31,15 +32,13 @@ impl SanitizedLine {
     }
 }
 
-impl From<String> for SanitizedLine {
-    fn from(text: String) -> Self {
-        Self::new(&text)
-    }
-}
-
-impl From<SanitizedLine> for String {
-    fn from(line: SanitizedLine) -> Self {
-        line.0
+impl<'de> Deserialize<'de> for SanitizedLine {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let text = String::deserialize(deserializer)?;
+        Ok(Self::new(&text))
     }
 }
 
@@ -49,13 +48,13 @@ impl fmt::Display for SanitizedLine {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct RequiredPluginFailure {
     id: SanitizedLine,
     message: SanitizedLine,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum StartupFailure {
     RequiredPlugins { plugins: Vec<RequiredPluginFailure> },
@@ -68,10 +67,8 @@ impl StartupFailure {
             message: SanitizedLine::new(message),
         }
     }
-}
 
-impl From<&CliError> for StartupFailure {
-    fn from(error: &CliError) -> Self {
+    fn from_error(error: &CliError) -> Self {
         match error {
             CliError::RequiredPluginStartup(failures) => Self::RequiredPlugins {
                 plugins: failures
@@ -108,7 +105,7 @@ pub(super) fn report_path(ready_file: &Path) -> PathBuf {
 }
 
 pub(crate) fn report(ready_file: &Path, error: &CliError) -> Result<(), String> {
-    write(&report_path(ready_file), &StartupFailure::from(error))
+    write(&report_path(ready_file), &StartupFailure::from_error(error))
 }
 
 pub(super) fn take_report(ready_file: &Path) -> Result<Option<StartupFailure>, String> {
@@ -150,7 +147,8 @@ pub(crate) fn recorded(bind: SocketAddr) -> Result<Option<StartupFailure>, Strin
 }
 
 fn write(path: &Path, failure: &StartupFailure) -> Result<(), String> {
-    let bytes = serde_json::to_vec(failure).expect("gateway startup failure serializes to JSON");
+    let bytes = serde_json::to_vec(failure)
+        .expect("gateway startup failure holds only strings, which serialize to JSON");
     atomic_write_private(path, &bytes)
 }
 

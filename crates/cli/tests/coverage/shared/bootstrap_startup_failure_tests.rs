@@ -26,12 +26,12 @@ fn sanitized_line_is_one_bounded_line() {
     let long = SanitizedLine::new(&"x".repeat(MAX_LINE_WIDTH + 100));
     assert_eq!(console::measure_text_width(&long.0), MAX_LINE_WIDTH);
     assert!(long.0.ends_with('…'));
-    assert_eq!(SanitizedLine::from(String::from(long.clone())), long);
+    assert_eq!(SanitizedLine::new(&long.0), long);
 }
 
 #[test]
 fn required_plugin_failures_keep_one_entry_per_plugin() {
-    let failure = StartupFailure::from(&required_plugins());
+    let failure = StartupFailure::from_error(&required_plugins());
 
     assert_eq!(
         serde_json::to_value(&failure).unwrap(),
@@ -54,7 +54,7 @@ fn required_plugin_failures_keep_one_entry_per_plugin() {
 
 #[test]
 fn other_startup_errors_become_one_gateway_line() {
-    let failure = StartupFailure::from(&CliError::Config(
+    let failure = StartupFailure::from_error(&CliError::Config(
         "failed to parse plugins.toml:\n  |\n1 | enabled =\n  |".into(),
     ));
 
@@ -95,7 +95,7 @@ fn report_is_private_and_taken_once() {
     }
     assert_eq!(
         take_report(&ready).unwrap(),
-        Some(StartupFailure::from(&required_plugins()))
+        Some(StartupFailure::from_error(&required_plugins()))
     );
     assert!(!report_path(&ready).exists());
     assert_eq!(take_report(&ready).unwrap(), None);
@@ -138,9 +138,9 @@ fn unparsable_reports_are_errors_and_are_removed() {
 
         assert!(
             error.contains("failed to parse gateway startup failure"),
-            "{error}"
+            "{stored}: {error}"
         );
-        assert!(!report_path(&ready).exists());
+        assert!(!report_path(&ready).exists(), "{stored}");
     }
 }
 
@@ -159,7 +159,7 @@ fn record_belongs_to_one_endpoint_until_cleared() {
     assert_eq!(recorded(bind).unwrap(), None);
     clear(&state, bind).unwrap();
 
-    let failure = StartupFailure::from(&required_plugins());
+    let failure = StartupFailure::from_error(&required_plugins());
     record(&state, bind, &failure).unwrap();
 
     assert!(

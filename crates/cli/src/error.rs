@@ -99,7 +99,7 @@ impl McpFailureReason {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub(crate) struct RequiredPluginStartupFailure {
     pub(crate) plugin_id: String,
     pub(crate) message: String,

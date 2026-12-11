@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::bootstrap::{
     FOREIGN_LISTENER_REMEDIATION, INCOMPATIBLE_GATEWAY_REMEDIATION, foreign_listener_message,
-    incompatible_relay_message,
+    incompatible_relay_message, startup_failure,
 };
 use crate::doctor::DoctorProbeMode;
 use crate::error::CliError;
@@ -2238,25 +2238,25 @@ fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: Doctor
         return; // The generated MCP manifest has its own readiness check.
     };
     let url = format!("http://{bind}");
-    let mut startup_failure = None;
+    let mut recorded_failure = None;
     let (status, result) = if probe_mode.is_offline() {
         ("not_checked_offline", Ok("skipped in offline mode".into()))
     } else {
         match inspect_listener(&url) {
             RelayHealth::Compatible => ("running", Ok("running".into())),
-            RelayHealth::Unavailable => match crate::bootstrap::startup_failure::recorded(bind) {
+            RelayHealth::Unavailable => match startup_failure::recorded(bind) {
                 Ok(None) => ("not_running_mcp_start", Ok("not_running_mcp_start".into())),
                 Ok(Some(failure)) => {
                     let details = format!("gateway startup failed: {failure}");
-                    startup_failure = Some(failure);
+                    recorded_failure = Some(failure);
                     (
                         "startup_failed",
-                        Err((details, crate::bootstrap::startup_failure::REMEDIATION)),
+                        Err((details, startup_failure::REMEDIATION)),
                     )
                 }
                 Err(error) => (
                     "startup_failure_unreadable",
-                    Err((error, crate::bootstrap::startup_failure::REMEDIATION)),
+                    Err((error, startup_failure::REMEDIATION)),
                 ),
             },
             RelayHealth::Foreign => (
@@ -2278,7 +2278,7 @@ fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: Doctor
     if let Some(setup) = &mut readiness.plugin_setup {
         setup["sidecar_health"] = json!(status);
         setup["checks"]["sidecar_running"] = json!(status == "running");
-        if let Some(failure) = startup_failure {
+        if let Some(failure) = recorded_failure {
             setup["sidecar_startup_failure"] = json!(failure);
         }
         if result.is_err() {
