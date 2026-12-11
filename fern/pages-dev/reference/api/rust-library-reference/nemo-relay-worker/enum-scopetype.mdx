@@ -3,7 +3,7 @@ title: "Enum Scope Type"
 sidebar-title: "ScopeType"
 noindex: true
 description: "Semantic category attached to a scope lifecycle span."
-position: 67
+position: 68
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -308,7 +308,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<i32> for ScopeType
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker/enum-scopetype)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker/enum-scopetype)
 
 #### `to_wire`
 
@@ -316,7 +316,7 @@ Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 fn to_wire(self) -> Result<i32, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -324,7 +324,7 @@ Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Res
 fn from_wire(value: i32) -> Result<ScopeType, ConversionError>
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker/enum-scopetype)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker/enum-scopetype), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Copy for ScopeType`
 

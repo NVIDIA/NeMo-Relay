@@ -3,7 +3,7 @@ title: "Struct Tool Execution Intercept Outcome"
 sidebar-title: "ToolExecutionInterceptOutcome"
 noindex: true
 description: "Canonical result returned by a tool execution intercept."
-position: 46
+position: 47
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -257,7 +257,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<ToolExecutionInterceptOutcome> for ToolExecutionInterceptOutcome
 ```
 
-Referenced types: [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutioninterceptoutcome)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutioninterceptoutcome), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutioninterceptoutcome)
 
 #### `to_wire`
 
@@ -265,7 +265,7 @@ Referenced types: [ToolExecutionInterceptOutcome](/reference/api/rust-library-re
 fn to_wire(self) -> Result<ToolExecutionInterceptOutcome, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutioninterceptoutcome), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -275,4 +275,4 @@ fn from_wire(
 ) -> Result<ToolExecutionInterceptOutcome, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutioninterceptoutcome)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-toolexecutioninterceptoutcome), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutioninterceptoutcome), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

@@ -3,7 +3,7 @@ title: "Struct Scope Stack Entry"
 sidebar-title: "ScopeStackEntry"
 noindex: true
 description: "Identity of one entry in the visible Relay scope stack."
-position: 43
+position: 44
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -142,7 +142,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<Box<ScopeStackEntry>> for ScopeStackEntry
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker/struct-scopestackentry)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker/struct-scopestackentry)
 
 #### `to_wire`
 
@@ -150,7 +150,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 fn to_wire(self) -> Result<Box<ScopeStackEntry>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -160,7 +160,7 @@ fn from_wire(
 ) -> Result<ScopeStackEntry, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker/struct-scopestackentry)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker/struct-scopestackentry), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<ScopeStackEntry> for ScopeStackEntry`
 
@@ -168,7 +168,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.
 impl WireValue<ScopeStackEntry> for ScopeStackEntry
 ```
 
-Referenced types: [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker/struct-scopestackentry)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker/struct-scopestackentry)
 
 #### `to_wire`
 
@@ -176,7 +176,7 @@ Referenced types: [ScopeStackEntry](/reference/api/rust-library-reference/nemo-r
 fn to_wire(self) -> Result<ScopeStackEntry, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -184,7 +184,7 @@ Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Res
 fn from_wire(value: ScopeStackEntry) -> Result<ScopeStackEntry, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker/struct-scopestackentry)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-scopestackentry), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ScopeStackEntry](/reference/api/rust-library-reference/nemo-relay-worker/struct-scopestackentry), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Eq for ScopeStackEntry`
 

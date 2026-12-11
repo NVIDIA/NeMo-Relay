@@ -3,7 +3,7 @@ title: "Enum LlmCodec Identity"
 sidebar-title: "LlmCodecIdentity"
 noindex: true
 description: "Per-call LLM codec identity supplied to sanitizer and SDK callbacks."
-position: 57
+position: 58
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -188,7 +188,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<LlmCodecReference> for LlmCodecIdentity
 ```
 
-Referenced types: [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-worker/enum-llmcodecidentity)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmCodecReference](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcodecreference), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-worker/enum-llmcodecidentity)
 
 #### `to_wire`
 
@@ -196,7 +196,7 @@ Referenced types: [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-
 fn to_wire(self) -> Result<LlmCodecReference, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmCodecReference](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcodecreference), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -206,7 +206,7 @@ fn from_wire(
 ) -> Result<LlmCodecIdentity, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-worker/enum-llmcodecidentity)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmCodecReference](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcodecreference), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-worker/enum-llmcodecidentity), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Eq for LlmCodecIdentity`
 

@@ -3,7 +3,7 @@ title: "Enum LogSeverity"
 sidebar-title: "LogSeverity"
 noindex: true
 description: "Severity attached to a mark that may be projected as an OpenTelemetry log."
-position: 60
+position: 61
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -369,7 +369,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<i32> for LogSeverity
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-worker/enum-logseverity)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-worker/enum-logseverity)
 
 #### `to_wire`
 
@@ -377,7 +377,7 @@ Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
 fn to_wire(self) -> Result<i32, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -385,7 +385,7 @@ Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Res
 fn from_wire(value: i32) -> Result<LogSeverity, ConversionError>
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-worker/enum-logseverity)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-worker/enum-logseverity), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Copy for LogSeverity`
 

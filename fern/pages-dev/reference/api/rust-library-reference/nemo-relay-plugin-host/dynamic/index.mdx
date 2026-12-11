@@ -53,6 +53,7 @@ This module owns the durable control-plane record shape for dynamic plugins. Aut
 - [PluginHostActivation](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-pluginhostactivation): Owns one process-wide dynamic plugin configuration and its loaded runtimes.
 - [PluginHostConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-pluginhostconfig): Embedded startup configuration. Service settings are not plugin component configuration and never enter plugin fingerprints or legacy reports.
 - [PluginHostReport](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-pluginhostreport): Combined static and dynamic host report.
+- [RequiredWorkerHealth](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-requiredworkerhealth): A snapshot of the required worker components in a plugin host.
 - [VerifiedDynamicPluginSpec](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-verifieddynamicpluginspec): One dynamic plugin component to load and activate in an embedding host.
 - [WorkerCallbackTimeouts](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-workercallbacktimeouts): Time limits for short worker callbacks, in milliseconds, enforced by the host.
 - [WorkerMessageLimits](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-workermessagelimits): Finite worker message limits, in bytes, keyed by callback registration name.

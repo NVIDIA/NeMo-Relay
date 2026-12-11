@@ -3,7 +3,7 @@ title: "Enum Content Selection"
 sidebar-title: "ContentSelection"
 noindex: true
 description: "Selection applied before extraction. Invalid source/selection pairs are errors."
-position: 53
+position: 54
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -185,7 +185,7 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl WireValue<LlmContentSelection> for ContentSelection
 ```
 
-Referenced types: [ContentSelection](/reference/api/rust-library-reference/nemo-relay-worker/enum-contentselection)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentSelection](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentselection), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-worker/enum-contentselection)
 
 #### `to_wire`
 
@@ -193,7 +193,7 @@ Referenced types: [ContentSelection](/reference/api/rust-library-reference/nemo-
 fn to_wire(self) -> Result<LlmContentSelection, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmContentSelection](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentselection), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -203,7 +203,7 @@ fn from_wire(
 ) -> Result<ContentSelection, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-worker/enum-contentselection)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentSelection](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentselection), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay-worker/enum-contentselection), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl Copy for ContentSelection`
 
