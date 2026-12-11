@@ -157,7 +157,7 @@ pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<fs::File, 
     lock_exclusive_for(&startup_path(state, bind), BOOTSTRAP_LOCK_TIMEOUT)
 }
 
-/// Run `read` when no launcher holds the lock. `None` means the wait budget expired.
+/// Runs `read` when no launcher holds the lock. `None` means the wait budget expired.
 pub(super) fn wait_for_active_startup<T>(
     state: &Path,
     bind: SocketAddr,
