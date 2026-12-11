@@ -3339,6 +3339,34 @@ fn atif_completed_top_level_agent_is_evicted_after_write() {
             .is_none()
     );
 
+    let custom_scope = Uuid::now_v7();
+    let custom_event = |category| {
+        Event::Scope(ScopeEvent::new(
+            BaseEvent::builder()
+                .uuid(custom_scope)
+                .parent_uuid(root_uuid)
+                .name("explicit-root-scope")
+                .build(),
+            category,
+            vec![],
+            EventCategory::custom(),
+            None,
+        ))
+    };
+    {
+        let mut dispatcher = manager.lock().unwrap();
+        assert!(
+            dispatcher
+                .observe_global(&custom_event(ScopeCategory::Start))
+                .is_none()
+        );
+        assert!(
+            dispatcher
+                .observe_global(&custom_event(ScopeCategory::End))
+                .is_none()
+        );
+    }
+
     let end_event = Event::Scope(ScopeEvent::new(
         BaseEvent::builder()
             .uuid(agent.uuid)
@@ -3354,9 +3382,10 @@ fn atif_completed_top_level_agent_is_evicted_after_write() {
     let path = dir.join(format!("nemo-relay-atif-{}.json", agent.uuid));
     assert!(!path.exists());
     let results = write_atif(&pending_write, empty_storage.as_slice(), &targets);
-    for (label, result) in &results {
-        assert!(result.is_ok(), "{label:?}: {result:?}");
-    }
+    assert!(
+        results.iter().all(|(_, result)| result.is_ok()),
+        "{results:?}"
+    );
     manager
         .lock()
         .unwrap()
@@ -3367,12 +3396,25 @@ fn atif_completed_top_level_agent_is_evicted_after_write() {
     assert!(dispatcher.runtime_failures.is_empty());
     assert!(!dispatcher.agents.contains_key(&agent.uuid));
     let value: Json = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_atif_explicitly_parented_events(&value, root_uuid, custom_scope);
+    drop(dispatcher);
+    pop(&agent);
+}
+
+fn assert_atif_explicitly_parented_events(value: &Json, root_uuid: Uuid, custom_scope: Uuid) {
     let observed = value["extra"]["observed_events"].as_array().unwrap();
     assert_eq!(observed[1]["name"], "explicit-root-mark");
     assert_eq!(observed[1]["parent_uuid"], root_uuid.to_string());
-    assert!(path.exists());
-    drop(dispatcher);
-    pop(&agent);
+    let start = &observed[2];
+    let end = &observed[3];
+    assert_eq!(start["name"], "explicit-root-scope");
+    assert_eq!(end["name"], start["name"]);
+    assert_eq!(start["uuid"], custom_scope.to_string());
+    assert_eq!(end["uuid"], start["uuid"]);
+    assert_eq!(start["parent_uuid"], root_uuid.to_string());
+    assert_eq!(end["parent_uuid"], start["parent_uuid"]);
+    assert_eq!(start["scope_category"], "start");
+    assert_eq!(end["scope_category"], "end");
 }
 
 #[test]
