@@ -57,7 +57,7 @@ pub(crate) async fn execute(
         GatewaySubcommand::Start => super::serve_gateway(server, bootstrap_shutdown_token).await,
         GatewaySubcommand::Stop { force } => {
             let outcome = stop(stop_endpoint(server)?, force)?;
-            report(&outcome);
+            report(&outcome, &mut std::io::stdout(), &mut std::io::stderr());
             Ok(ExitCode::SUCCESS)
         }
     }
@@ -90,11 +90,11 @@ pub(super) struct GatewayProcess {
 }
 
 #[derive(Debug)]
-enum StopOutcome {
+pub(super) enum StopOutcome {
     StoppedListening(GatewayProcess),
     NotListening {
         bind: SocketAddr,
-        persistent: Option<GatewayProcess>,
+        persistent: Result<Option<GatewayProcess>, CliError>,
     },
 }
 
@@ -109,7 +109,7 @@ impl fmt::Display for StopOutcome {
             }
             Self::NotListening {
                 bind,
-                persistent: None,
+                persistent: Ok(None) | Err(_),
             } => write!(
                 formatter,
                 "No gateway is listening at {bind}. No process was stopped."
@@ -117,10 +117,10 @@ impl fmt::Display for StopOutcome {
             Self::NotListening {
                 bind,
                 persistent:
-                    Some(GatewayProcess {
+                    Ok(Some(GatewayProcess {
                         bind: persistent,
                         pid,
-                    }),
+                    })),
             } => write!(
                 formatter,
                 "No gateway is listening at {bind}. No process was stopped.\n\
@@ -132,12 +132,21 @@ impl fmt::Display for StopOutcome {
     }
 }
 
-fn report(outcome: &StopOutcome) {
-    let mut stdout = std::io::stdout().lock();
+pub(super) fn report(outcome: &StopOutcome, stdout: &mut impl Write, stderr: &mut impl Write) {
     if let Err(error) = writeln!(stdout, "{outcome}").and_then(|()| stdout.flush()) {
         let _ = writeln!(
-            std::io::stderr(),
+            stderr,
             "warning: failed to write the gateway stop result to stdout: {error}"
+        );
+    }
+    if let StopOutcome::NotListening {
+        persistent: Err(error),
+        ..
+    } = outcome
+    {
+        let _ = writeln!(
+            stderr,
+            "warning: failed to check the persistent shared gateway endpoint: {error}"
         );
     }
 }
@@ -185,7 +194,7 @@ fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
     let bind = endpoint.bind();
     validate_stop_bind(bind)?;
     let Some(target) = confirm_relay_listener(bind, listeners::get_all)? else {
-        return not_listening(endpoint);
+        return Ok(not_listening(endpoint, listeners::get_all));
     };
 
     signal_process(target.pid, force).map_err(|error| {
@@ -202,18 +211,28 @@ fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
     }))
 }
 
-fn not_listening(endpoint: StopEndpoint) -> Result<StopOutcome, CliError> {
+pub(super) fn not_listening(
+    endpoint: StopEndpoint,
+    lookup: impl FnOnce() -> LookupResult,
+) -> StopOutcome {
     let persistent = match endpoint {
-        StopEndpoint::Explicit(_) => None,
-        StopEndpoint::Default(_) => {
-            let bind = crate::mcp::persistent_gateway_bind()?;
-            select_persistent_gateway(bind, all_listeners(bind, listeners::get_all)?)
-        }
+        StopEndpoint::Explicit(_) => Ok(None),
+        StopEndpoint::Default(_) => persistent_gateway(lookup),
     };
-    Ok(StopOutcome::NotListening {
+    StopOutcome::NotListening {
         bind: endpoint.bind(),
         persistent,
-    })
+    }
+}
+
+fn persistent_gateway(
+    lookup: impl FnOnce() -> LookupResult,
+) -> Result<Option<GatewayProcess>, CliError> {
+    let bind = crate::mcp::persistent_gateway_bind()?;
+    Ok(select_persistent_gateway(
+        bind,
+        all_listeners(bind, lookup)?,
+    ))
 }
 
 pub(super) fn select_persistent_gateway(

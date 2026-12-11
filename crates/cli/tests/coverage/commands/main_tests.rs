@@ -316,6 +316,28 @@ fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
 }
 
 #[test]
+fn gateway_stop_reports_an_empty_default_endpoint_when_the_persistent_lookup_fails() {
+    let bind = "127.0.0.1:4040".parse().unwrap();
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+
+    let outcome = gateway::not_listening(gateway::StopEndpoint::Default(bind), || {
+        Err("permission denied".into())
+    });
+    gateway::report(&outcome, &mut stdout, &mut stderr);
+
+    assert_eq!(
+        String::from_utf8(stdout).unwrap(),
+        "No gateway is listening at 127.0.0.1:4040. No process was stopped.\n"
+    );
+    let warning = String::from_utf8(stderr).unwrap();
+    assert!(
+        warning.starts_with("warning: failed to check the persistent shared gateway endpoint")
+            && warning.contains("permission denied"),
+        "{warning}"
+    );
+}
+
+#[test]
 fn gateway_stop_finds_only_a_relay_process_at_the_persistent_endpoint() {
     let bind = "127.0.0.1:47632".parse().unwrap();
 
