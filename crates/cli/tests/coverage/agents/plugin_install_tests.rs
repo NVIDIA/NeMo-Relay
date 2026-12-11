@@ -7082,7 +7082,7 @@ fn sidecar_readiness_fails_while_the_last_gateway_start_is_recorded_as_failed() 
     let state = crate::bootstrap::state::state_dir().unwrap();
     std::fs::create_dir_all(&state).unwrap();
     let record = state.join(format!(
-        "gateway-{}.startup-failure.json",
+        "gateway-{}.starting",
         crate::bootstrap::bootstrap_lock_name(&format!("http://{bind}"))
     ));
     let failure = json!({

@@ -5332,7 +5332,7 @@ fn assert_hook_reports_an_unreadable_startup_failure(
     bind: SocketAddr,
     generation: &Path,
 ) {
-    let records = find_runtime_files_matching(home, "gateway-", ".startup-failure.json");
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
     assert_eq!(records.len(), 1, "{records:?}");
     std::fs::write(&records[0], "{").unwrap();
     let hook = run_persistent_hook_event(
@@ -5390,7 +5390,9 @@ fn cli_required_plugin_startup_failure_reaches_the_launcher_hooks_and_doctor() {
     assert_eq!(idle["checks"]["sidecar_health"], "not_running_mcp_start");
     assert_eq!(sidecar_check(&idle["readiness_checks"])["ok"], true);
     assert!(idle["checks"].get("sidecar_startup_failure").is_none());
-    assert!(find_runtime_files_matching(home, "gateway-", ".startup-failure.json").is_empty());
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(std::fs::read_to_string(&records[0]).unwrap(), "");
 }
 
 #[test]

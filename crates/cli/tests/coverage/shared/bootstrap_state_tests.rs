@@ -249,6 +249,22 @@ fn startup_lock_serializes_competing_mcp_processes() {
     lock_endpoint_for(dir.path(), url, Duration::from_millis(25)).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn startup_lock_that_cannot_be_opened_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    fs::write(&state, "").unwrap();
+    let path = startup_path(&state, "127.0.0.1:47632".parse().unwrap());
+
+    let error = startup_record(&path).unwrap_err();
+
+    assert!(
+        error.starts_with(&format!("failed to open {}: ", path.display())),
+        "{error}"
+    );
+}
+
 #[test]
 fn managed_owner_environment_is_validated_before_writing() {
     let dir = tempfile::tempdir().unwrap();

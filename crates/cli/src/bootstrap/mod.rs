@@ -472,6 +472,15 @@ struct GatewayStartError {
     failure: StartupFailure,
 }
 
+impl GatewayStartError {
+    fn record(self, starting: state::StartupLock) -> String {
+        match startup_failure::record(starting, &self.failure) {
+            Ok(()) => self.message,
+            Err(record_error) => format!("{}; {record_error}", self.message),
+        }
+    }
+}
+
 impl From<String> for GatewayStartError {
     fn from(message: String) -> Self {
         Self {
@@ -482,14 +491,8 @@ impl From<String> for GatewayStartError {
 }
 
 fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, String> {
-    let _starting = state::mark_starting(state, spec.bind)?;
-    startup_failure::clear(state, spec.bind)?;
-    launch_gateway(spec, state).map_err(|error| {
-        match startup_failure::record(state, spec.bind, &error.failure) {
-            Ok(()) => error.message,
-            Err(record_error) => format!("{}; {record_error}", error.message),
-        }
-    })
+    let starting = state::mark_starting(state, spec.bind)?;
+    launch_gateway(spec, state).map_err(|error| error.record(starting))
 }
 
 fn launch_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, GatewayStartError> {

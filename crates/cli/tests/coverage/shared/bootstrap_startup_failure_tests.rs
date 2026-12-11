@@ -151,7 +151,7 @@ fn unparsable_reports_are_errors_and_are_removed() {
 }
 
 #[test]
-fn record_belongs_to_one_endpoint_until_cleared() {
+fn record_is_stored_in_the_startup_lock_of_one_endpoint() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("config");
     let _environment = EnvScope::set(&[
@@ -163,19 +163,25 @@ fn record_belongs_to_one_endpoint_until_cleared() {
     let bind: SocketAddr = "127.0.0.1:47632".parse().unwrap();
     let other: SocketAddr = "127.0.0.1:47633".parse().unwrap();
     assert_eq!(recorded(bind).unwrap(), None);
-    clear(&state, bind).unwrap();
 
+    create_private_dir(&state).unwrap();
     let failure = StartupFailure::from_error(&required_plugins());
-    record(&state, bind, &failure).unwrap();
+    record(mark_starting(&state, bind).unwrap(), &failure).unwrap();
 
-    assert!(
-        state
-            .join("gateway-127.0.0.1-47632.startup-failure.json")
-            .is_file()
-    );
     assert_eq!(recorded(bind).unwrap(), Some(failure));
     assert_eq!(recorded(other).unwrap(), None);
-    clear(&state, bind).unwrap();
+    let files: Vec<_> = fs::read_dir(&state)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(files, ["gateway-127.0.0.1-47632.starting"]);
+
+    let starting = mark_starting(&state, bind).unwrap();
+
+    assert_eq!(recorded(bind).unwrap(), None);
+
+    drop(starting);
+
     assert_eq!(recorded(bind).unwrap(), None);
 }
 
@@ -201,21 +207,31 @@ fn startup_state_is_the_outcome_of_the_last_finished_start() {
 
     create_private_dir(&state).unwrap();
     let starting = mark_starting(&state, bind).unwrap();
-    record(&state, bind, &failure).unwrap();
 
     assert_eq!(
         wait_for_startup(bind, Instant::now() + Duration::from_millis(100)).unwrap(),
         StartupState::Pending
     );
 
-    drop(starting);
+    record(starting, &failure).unwrap();
 
     assert_eq!(
         wait_for_startup(bind, later()).unwrap(),
         StartupState::Failed(failure)
     );
 
-    fs::write(record_path(&state, bind), "{").unwrap();
+    record(
+        mark_starting(&state, bind).unwrap(),
+        &StartupFailure::gateway("exit status: 3"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        wait_for_startup(bind, later()).unwrap(),
+        StartupState::Failed(StartupFailure::gateway("exit status: 3"))
+    );
+
+    fs::write(startup_path(&state, bind), "{").unwrap();
 
     let unreadable = wait_for_startup(bind, later()).unwrap();
 
@@ -228,27 +244,21 @@ fn startup_state_is_the_outcome_of_the_last_finished_start() {
         "{unreadable:?}"
     );
 
-    clear(&state, bind).unwrap();
+    drop(mark_starting(&state, bind).unwrap());
 
     assert_eq!(wait_for_startup(bind, later()).unwrap(), StartupState::Idle);
 }
 
 #[test]
-fn record_io_failures_name_the_record() {
+fn report_read_failures_name_the_report() {
     let temp = tempfile::tempdir().unwrap();
-    let bind: SocketAddr = "127.0.0.1:47632".parse().unwrap();
-    let path = record_path(temp.path(), bind);
-    fs::create_dir(&path).unwrap();
+    let ready = temp.path().join("gateway-1.ready.json");
+    fs::create_dir(report_path(&ready)).unwrap();
 
-    let read_error = read(&path).unwrap_err();
-    let clear_error = clear(temp.path(), bind).unwrap_err();
+    let error = take_report(&ready).unwrap_err();
 
     assert!(
-        read_error.contains("failed to read gateway startup failure"),
-        "{read_error}"
-    );
-    assert!(
-        clear_error.contains("failed to remove gateway startup failure"),
-        "{clear_error}"
+        error.contains("failed to read gateway startup failure"),
+        "{error}"
     );
 }

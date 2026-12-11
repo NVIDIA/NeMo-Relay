@@ -541,22 +541,39 @@ fn launcher_start_failures_are_recorded_until_the_next_attempt() {
         Some(StartupFailure::gateway(&error))
     );
 
-    let record = state.join(format!(
-        "gateway-{}.startup-failure.json",
-        bootstrap_lock_name(&format!("http://{address}"))
-    ));
-    crate::filesystem::fail_next_atomic_write(&record);
+    std::fs::create_dir(&missing).unwrap();
 
-    let unrecorded = start_gateway(&spec, &state).unwrap_err();
+    let unspawned = start_gateway(&spec, &state).unwrap_err();
 
-    assert_eq!(
-        unrecorded,
-        format!(
-            "{error}; failed to write {}: injected test failure",
-            record.display()
-        )
+    assert!(
+        unspawned.starts_with("failed to spawn nemo-relay gateway: "),
+        "{unspawned}"
     );
-    assert_eq!(startup_failure::recorded(address).unwrap(), None);
+    assert_eq!(
+        startup_failure::recorded(address).unwrap(),
+        Some(StartupFailure::gateway(&unspawned))
+    );
+}
+
+#[test]
+fn start_failure_that_cannot_be_recorded_names_the_startup_lock() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("gateway.starting");
+    std::fs::write(&path, "").unwrap();
+    let starting = state::StartupLock {
+        file: std::fs::File::open(&path).unwrap(),
+        path: path.clone(),
+    };
+
+    let message = GatewayStartError::from(String::from("gateway did not start")).record(starting);
+
+    assert!(
+        message.starts_with(&format!(
+            "gateway did not start; failed to write {}: ",
+            path.display()
+        )),
+        "{message}"
+    );
 }
 
 #[test]

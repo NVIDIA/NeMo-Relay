@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::state::{lock_name, state_dir, wait_for_active_startup};
+use super::state::{StartupLock, startup_path, startup_record, state_dir, wait_for_active_startup};
 use crate::error::CliError;
 use crate::filesystem::atomic_write_private;
 use crate::plugins::single_line_text;
@@ -104,7 +104,10 @@ pub(super) fn report_path(ready_file: &Path) -> PathBuf {
 }
 
 pub(crate) fn report(ready_file: &Path, error: &CliError) -> Result<(), String> {
-    write(&report_path(ready_file), &StartupFailure::from_error(error))
+    atomic_write_private(
+        &report_path(ready_file),
+        &encode(&StartupFailure::from_error(error)),
+    )
 }
 
 pub(super) fn take_report(ready_file: &Path) -> Result<Option<StartupFailure>, String> {
@@ -114,35 +117,13 @@ pub(super) fn take_report(ready_file: &Path) -> Result<Option<StartupFailure>, S
     failure
 }
 
-fn record_path(state: &Path, bind: SocketAddr) -> PathBuf {
-    state.join(format!(
-        "gateway-{}.startup-failure.json",
-        lock_name(&format!("http://{bind}"))
-    ))
-}
-
-pub(super) fn record(
-    state: &Path,
-    bind: SocketAddr,
-    failure: &StartupFailure,
-) -> Result<(), String> {
-    write(&record_path(state, bind), failure)
-}
-
-pub(super) fn clear(state: &Path, bind: SocketAddr) -> Result<(), String> {
-    let path = record_path(state, bind);
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!(
-            "failed to remove gateway startup failure {}: {error}",
-            path.display()
-        )),
-    }
+pub(super) fn record(starting: StartupLock, failure: &StartupFailure) -> Result<(), String> {
+    starting.write(&encode(failure))
 }
 
 pub(crate) fn recorded(bind: SocketAddr) -> Result<Option<StartupFailure>, String> {
-    read(&record_path(&state_dir()?, bind))
+    let path = startup_path(&state_dir()?, bind);
+    parse_record(&startup_record(&path)?, &path)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -157,31 +138,41 @@ pub(crate) fn wait_for_startup(
     bind: SocketAddr,
     deadline: Instant,
 ) -> Result<StartupState, String> {
-    let state = state_dir()?;
-    let path = record_path(&state, bind);
-    let record = wait_for_active_startup(&state, bind, deadline, || read(&path))?;
-    Ok(match record {
-        None => StartupState::Pending,
-        Some(Ok(None)) => StartupState::Idle,
-        Some(Ok(Some(failure))) => StartupState::Failed(failure),
-        Some(Err(error)) => StartupState::Unreadable(error),
+    let path = startup_path(&state_dir()?, bind);
+    let Some(record) = wait_for_active_startup(&path, deadline)? else {
+        return Ok(StartupState::Pending);
+    };
+    Ok(match parse_record(&record, &path) {
+        Ok(None) => StartupState::Idle,
+        Ok(Some(failure)) => StartupState::Failed(failure),
+        Err(error) => StartupState::Unreadable(error),
     })
 }
 
-fn write(path: &Path, failure: &StartupFailure) -> Result<(), String> {
-    let bytes = serde_json::to_vec(failure)
-        .expect("gateway startup failure holds only strings, which serialize to JSON");
-    atomic_write_private(path, &bytes)
+fn encode(failure: &StartupFailure) -> Vec<u8> {
+    serde_json::to_vec(failure)
+        .expect("gateway startup failure holds only strings, which serialize to JSON")
+}
+
+fn parse(bytes: &[u8], path: &Path) -> Result<StartupFailure, String> {
+    serde_json::from_slice(bytes).map_err(|error| {
+        format!(
+            "failed to parse gateway startup failure {}: {error}",
+            path.display()
+        )
+    })
+}
+
+fn parse_record(record: &[u8], path: &Path) -> Result<Option<StartupFailure>, String> {
+    if record.is_empty() {
+        return Ok(None);
+    }
+    parse(record, path).map(Some)
 }
 
 fn read(path: &Path) -> Result<Option<StartupFailure>, String> {
     match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| {
-            format!(
-                "failed to parse gateway startup failure {}: {error}",
-                path.display()
-            )
-        }),
+        Ok(bytes) => parse(&bytes, path).map(Some),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!(
             "failed to read gateway startup failure {}: {error}",

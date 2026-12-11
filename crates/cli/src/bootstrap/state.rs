@@ -5,6 +5,7 @@
 
 use std::env;
 use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -146,43 +147,78 @@ pub(super) fn write_recovery(
 
 // Unlike the endpoint lock (also held during shutdown), this lock is held only
 // while a launcher is spawning and verifying a new gateway. Keep its inode stable.
-fn startup_path(state: &Path, bind: SocketAddr) -> PathBuf {
+pub(super) fn startup_path(state: &Path, bind: SocketAddr) -> PathBuf {
     state.join(format!(
         "gateway-{}.starting",
         lock_name(&format!("http://{bind}"))
     ))
 }
 
-pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<fs::File, String> {
-    lock_exclusive_for(&startup_path(state, bind), BOOTSTRAP_LOCK_TIMEOUT)
+pub(super) struct StartupLock {
+    pub(super) file: fs::File,
+    pub(super) path: PathBuf,
 }
 
-/// Runs `read` when no launcher holds the lock. `None` means the wait budget expired.
-pub(super) fn wait_for_active_startup<T>(
-    state: &Path,
-    bind: SocketAddr,
-    deadline: Instant,
-    read: impl FnOnce() -> T,
-) -> Result<Option<T>, String> {
+impl StartupLock {
+    pub(super) fn write(mut self, record: &[u8]) -> Result<(), String> {
+        self.file
+            .write_all(record)
+            .map_err(|error| format!("failed to write {}: {error}", self.path.display()))
+    }
+}
+
+pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<StartupLock, String> {
     let path = startup_path(state, bind);
-    let file = match fs::File::open(&path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok((Instant::now() < deadline).then(read));
-        }
-        Err(error) => return Err(format!("failed to open {}: {error}", path.display())),
+    let file = lock_exclusive_for(&path, BOOTSTRAP_LOCK_TIMEOUT)?;
+    file.set_len(0)
+        .map_err(|error| format!("failed to truncate {}: {error}", path.display()))?;
+    Ok(StartupLock { file, path })
+}
+
+/// Reads the lock file when no launcher holds it. `None` means the wait budget expired.
+pub(super) fn wait_for_active_startup(
+    path: &Path,
+    deadline: Instant,
+) -> Result<Option<Vec<u8>>, String> {
+    let Some(mut file) = open_startup(path)? else {
+        return Ok((Instant::now() < deadline).then(Vec::new));
     };
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-        match try_lock_shared(&file)
-            .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
-        {
-            LockAttempt::Acquired => return Ok(Some(read())),
-            LockAttempt::Contended => {
-                thread::sleep(remaining.min(Duration::from_millis(50)));
-            }
+        if let Some(record) = try_read_startup(&mut file, path)? {
+            return Ok(Some(record));
         }
+        thread::sleep(remaining.min(Duration::from_millis(50)));
     }
     Ok(None)
+}
+
+pub(super) fn startup_record(path: &Path) -> Result<Vec<u8>, String> {
+    let Some(mut file) = open_startup(path)? else {
+        return Ok(Vec::new());
+    };
+    Ok(try_read_startup(&mut file, path)?.unwrap_or_default())
+}
+
+fn open_startup(path: &Path) -> Result<Option<fs::File>, String> {
+    match fs::File::open(path) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("failed to open {}: {error}", path.display())),
+    }
+}
+
+fn try_read_startup(file: &mut fs::File, path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match try_lock_shared(file)
+        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
+    {
+        LockAttempt::Acquired => {
+            let mut record = Vec::new();
+            file.read_to_end(&mut record)
+                .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
+            Ok(Some(record))
+        }
+        LockAttempt::Contended => Ok(None),
+    }
 }
 
 pub(crate) fn lock_endpoint(state: &Path, url: &str) -> Result<fs::File, String> {
