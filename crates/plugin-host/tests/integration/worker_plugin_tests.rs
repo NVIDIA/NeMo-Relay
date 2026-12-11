@@ -751,8 +751,11 @@ async fn worker_gate_applies_to_marks_emitted_during_register() {
     tool_request_intercepts("terminate-worker", json!({}))
         .await
         .unwrap_err();
-    assert!(!health.is_ready());
-    wait_for_worker_recovery(|| health.is_ready()).await;
+    // A callback can fail before the host observes the worker process exit.
+    wait_for_worker_recovery(|| {
+        observer_deliveries.lock().unwrap().len() >= 2 && health.is_ready()
+    })
+    .await;
     flush_subscribers().unwrap();
     assert_eq!(*observer_deliveries.lock().unwrap(), [MARK, MARK]);
     assert!(target_deliveries.lock().unwrap().is_empty());
