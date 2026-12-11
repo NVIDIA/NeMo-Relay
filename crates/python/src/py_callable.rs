@@ -429,53 +429,57 @@ pub(crate) fn capture_python_publication_context() -> Option<PublicationContext>
     .flatten()
 }
 
-fn running_task_locals(locals: TaskLocals) -> PyResult<Option<TaskLocals>> {
-    let live = try_attach(|py| {
-        let event_loop = locals.event_loop(py);
-        PyResult::Ok(
-            event_loop
-                .call_method0(intern!(py, "is_running"))?
-                .extract::<bool>()?
-                && !event_loop
-                    .call_method0(intern!(py, "is_closed"))?
-                    .extract::<bool>()?
-                && py
-                    .import(intern!(py, "nemo_relay._event_sanitizer_context"))?
-                    .getattr(intern!(py, "loop_serves"))?
-                    .call1((event_loop, locals.context(py)))?
-                    .extract::<bool>()?,
-        )
-    })
-    .transpose()?;
-    Ok((live == Some(true)).then_some(locals))
+fn running_task_locals(py: Python<'_>, locals: TaskLocals) -> PyResult<Option<TaskLocals>> {
+    let event_loop = locals.event_loop(py);
+    let live = event_loop
+        .call_method0(intern!(py, "is_running"))?
+        .extract::<bool>()?
+        && !event_loop
+            .call_method0(intern!(py, "is_closed"))?
+            .extract::<bool>()?
+        && py
+            .import(intern!(py, "nemo_relay._event_sanitizer_context"))?
+            .getattr(intern!(py, "loop_serves"))?
+            .call1((event_loop, locals.context(py)))?
+            .extract::<bool>()?;
+    Ok(live.then_some(locals))
 }
 
-fn fresh_running_task_locals(locals: Option<TaskLocals>) -> PyResult<Option<TaskLocals>> {
-    let Some(locals) = locals.map(running_task_locals).transpose()?.flatten() else {
+fn fresh_running_task_locals(
+    py: Python<'_>,
+    locals: Option<TaskLocals>,
+) -> PyResult<Option<TaskLocals>> {
+    let Some(locals) = locals
+        .map(|locals| running_task_locals(py, locals))
+        .transpose()?
+        .flatten()
+    else {
         return Ok(None);
     };
-    try_attach(|py| {
-        let context = locals.context(py).call_method0(intern!(py, "copy"))?;
-        Ok(TaskLocals::new(locals.event_loop(py)).with_context(context))
-    })
-    .transpose()
+    let context = locals.context(py).call_method0(intern!(py, "copy"))?;
+    Ok(Some(
+        TaskLocals::new(locals.event_loop(py)).with_context(context),
+    ))
 }
 
 fn task_locals_with_running_loop(
     registered: Option<&TaskLocals>,
 ) -> FlowResult<Option<TaskLocals>> {
-    let select = || {
+    try_attach(|py| {
         let publication = publication_context::<PythonPublicationContext>()
             .and_then(|context| context.task_locals.clone());
-        if let Some(locals) = fresh_running_task_locals(publication)? {
+        if let Some(locals) = fresh_running_task_locals(py, publication)? {
             return Ok(Some(locals));
         }
-        if let Some(locals) = fresh_running_task_locals(capture_python_task_locals())? {
+        let current = pyo3_async_runtimes::tokio::get_current_locals(py).ok();
+        if let Some(locals) = fresh_running_task_locals(py, current)? {
             return Ok(Some(locals));
         }
-        fresh_running_task_locals(registered.cloned())
-    };
-    select().map_err(python_internal_error)
+        fresh_running_task_locals(py, registered.cloned())
+    })
+    .transpose()
+    .map(Option::flatten)
+    .map_err(python_internal_error)
 }
 
 fn copy_publication_invocation<'py>(
@@ -527,7 +531,7 @@ fn copy_publication_invocation_with_buffer<'py>(
     let task_locals = context
         .task_locals
         .clone()
-        .map(running_task_locals)
+        .map(|locals| running_task_locals(py, locals))
         .transpose()?
         .flatten()
         .or(fallback_task_locals)

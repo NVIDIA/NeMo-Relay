@@ -1091,9 +1091,12 @@ def stop(loop, thread):
 "#,
         );
         let routes = |event_loop: &Bound<'_, PyAny>, context: &Bound<'_, PyAny>| {
-            running_task_locals(TaskLocals::new(event_loop.clone()).with_context(context.clone()))
-                .unwrap()
-                .is_some()
+            running_task_locals(
+                py,
+                TaskLocals::new(event_loop.clone()).with_context(context.clone()),
+            )
+            .unwrap()
+            .is_some()
         };
         let (callback_loop, context, release, finished) = module
             .getattr("start")
