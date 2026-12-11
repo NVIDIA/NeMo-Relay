@@ -142,7 +142,16 @@ fn schema_loader_rejects_invalid_documents_and_unsupported_dialects() {
             br#"{"$schema":"https://example.com/schema","type":"object"}"#,
             "unsupported $schema",
         ),
+        (
+            br#"{"$schema":42,"type":"object"}"#,
+            "requires $schema to be a string",
+        ),
         (br#"{"type":"string"}"#, "must have object root type"),
+        (
+            br##"{"$ref":"#/$defs/settings","$defs":{"settings":{"type":"string"}}}"##,
+            "must have object root type",
+        ),
+        (br##"{"$ref":"#"}"##, "must have object root type"),
         (
             br#"{"type":"object","properties":{"value":{"type":"not-a-type"}}}"#,
             "cannot be compiled",

@@ -3,15 +3,17 @@
 
 //! Non-interactive dynamic-plugin JSON Schema validation.
 
+use std::collections::HashSet;
 use std::path::Path;
 
-use jsonschema::Draft;
+use jsonschema::{Draft, ReferencingError, Registry, uri};
 use serde_json::Value as Json;
 
 use super::{DynamicPluginManifest, read_regular_file_with_limit};
 use crate::{PluginError, Result};
 
 const MAX_CONFIG_SCHEMA_BYTES: usize = 1024 * 1024;
+const DEFAULT_SCHEMA_BASE_URI: &str = "json-schema:///";
 const DRAFT_7_URIS: [&str; 4] = [
     "http://json-schema.org/draft-07/schema",
     "http://json-schema.org/draft-07/schema#",
@@ -37,11 +39,11 @@ pub fn validate_dynamic_plugin_config_schema(
     let schema = load_schema(manifest.plugin.id.trim(), &path)?;
     schema.validate(config).map_err(|error| {
         PluginError::InvalidConfig(format!(
-            "dynamic plugin '{}' configuration does not satisfy {} at {}: {}",
+            "dynamic plugin '{}' configuration at JSON pointer '{}' does not satisfy {}: {}",
             manifest.plugin.id,
-            path.display(),
             error.instance_path(),
-            error
+            path.display(),
+            error.masked_with("<redacted>")
         ))
     })
 }
@@ -60,24 +62,30 @@ fn load_schema(plugin_id: &str, path: &Path) -> Result<jsonschema::Validator> {
         ))
     })?;
     reject_nonlocal_references(plugin_id, path, &schema)?;
-    let draft = schema
-        .get("$schema")
-        .and_then(Json::as_str)
-        .map(|uri| {
-            if DRAFT_7_URIS.contains(&uri) {
-                Ok(Draft::Draft7)
-            } else if DRAFT_2020_12_URIS.contains(&uri) {
-                Ok(Draft::Draft202012)
-            } else {
-                Err(PluginError::InvalidConfig(format!(
-                    "dynamic plugin '{plugin_id}' config schema {} uses unsupported $schema '{uri}'",
-                    path.display()
-                )))
-            }
-        })
-        .transpose()?
-        .unwrap_or(Draft::Draft202012);
-    if schema.get("type").and_then(Json::as_str) != Some("object") {
+    let draft = match schema.get("$schema") {
+        None => Draft::Draft202012,
+        Some(Json::String(uri)) if DRAFT_7_URIS.contains(&uri.as_str()) => Draft::Draft7,
+        Some(Json::String(uri)) if DRAFT_2020_12_URIS.contains(&uri.as_str()) => Draft::Draft202012,
+        Some(Json::String(uri)) => {
+            return Err(PluginError::InvalidConfig(format!(
+                "dynamic plugin '{plugin_id}' config schema {} uses unsupported $schema '{uri}'",
+                path.display()
+            )));
+        }
+        Some(_) => {
+            return Err(PluginError::InvalidConfig(format!(
+                "dynamic plugin '{plugin_id}' config schema {} requires $schema to be a string",
+                path.display()
+            )));
+        }
+    };
+    let has_object_root = schema_has_object_root(&schema, draft).map_err(|error| {
+        PluginError::InvalidConfig(format!(
+            "dynamic plugin '{plugin_id}' config schema {} cannot resolve the root reference: {error}",
+            path.display()
+        ))
+    })?;
+    if !has_object_root {
         return Err(PluginError::InvalidConfig(format!(
             "dynamic plugin '{plugin_id}' config schema {} must have object root type",
             path.display()
@@ -92,6 +100,35 @@ fn load_schema(plugin_id: &str, path: &Path) -> Result<jsonschema::Validator> {
                 path.display()
             ))
         })
+}
+
+fn schema_has_object_root(
+    schema: &Json,
+    draft: Draft,
+) -> std::result::Result<bool, ReferencingError> {
+    if schema.get("type").and_then(Json::as_str) == Some("object") {
+        return Ok(true);
+    }
+    if schema.get("$ref").and_then(Json::as_str).is_none() {
+        return Ok(false);
+    }
+
+    let resource = draft.create_resource_ref(schema);
+    let base_uri = uri::from_str(resource.id().unwrap_or(DEFAULT_SCHEMA_BASE_URI))?;
+    let registry = Registry::new()
+        .draft(draft)
+        .add(base_uri.as_str(), resource)?
+        .prepare()?;
+    let mut resolver = registry.resolver(base_uri);
+    let mut current = schema;
+    let mut seen = HashSet::new();
+    while let Some(reference) = current.get("$ref").and_then(Json::as_str) {
+        (current, resolver, _) = resolver.lookup(reference)?.into_inner();
+        if !seen.insert(std::ptr::from_ref(current)) {
+            return Ok(false);
+        }
+    }
+    Ok(current.get("type").and_then(Json::as_str) == Some("object"))
 }
 
 fn reject_nonlocal_references(plugin_id: &str, path: &Path, value: &Json) -> Result<()> {

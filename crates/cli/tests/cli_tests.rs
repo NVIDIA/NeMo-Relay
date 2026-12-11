@@ -2605,8 +2605,9 @@ fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
     let plugin_dir = temp.path().join("plugin");
     let plugin_id = "acme.enable-preflight";
     write_native_dynamic_plugin_manifest(&plugin_dir, plugin_id, "v1.0");
+    let schema_path = plugin_dir.join("config.schema.json");
     std::fs::write(
-        plugin_dir.join("config.schema.json"),
+        &schema_path,
         r##"{
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "$ref": "#/$defs/settings",
@@ -2687,6 +2688,21 @@ fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
     .unwrap();
     let output = run(&["plugins", "validate", plugin_id]);
     assert!(output.status.success(), "{output:?}");
+    let output = run(&["plugins", "enable", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(record()["spec"]["enabled"], true);
+
+    let output = run(&["plugins", "disable", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
+    std::fs::write(
+        schema_path,
+        r#"{
+            "type": "object",
+            "properties": {"port": {"type": "integer"}},
+            "x-nemo-relay-order": 42
+        }"#,
+    )
+    .unwrap();
     let output = run(&["plugins", "enable", plugin_id]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(record()["spec"]["enabled"], true);

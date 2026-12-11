@@ -514,17 +514,23 @@ pub(crate) fn validate(
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &manifest_ref)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
-            validate_config_for_manifest(
-                &manifest,
-                &manifest_ref,
-                host_config_by_id.get(&plugin_id),
-            )
-            .map_err(|error| {
-                match validation_compatibility_error(&manifest, Some(&entry)) {
-                    Some(reason) => CliError::Config(format!("{reason}; {error}")),
-                    None => error,
-                }
-            })?;
+            load_config_schema_for_manifest(&manifest, &manifest_ref)
+                .and_then(|schema| {
+                    let Some(schema) = schema else {
+                        return Ok(());
+                    };
+                    let config = host_config_by_id
+                        .get(&plugin_id)
+                        .map(|host_config| Value::Object(host_config.config.clone()))
+                        .unwrap_or_else(|| Value::Object(Map::new()));
+                    schema.validate(&config)
+                })
+                .map_err(
+                    |error| match validation_compatibility_error(&manifest, Some(&entry)) {
+                        Some(reason) => CliError::Config(format!("{reason}; {error}")),
+                        None => error,
+                    },
+                )?;
             preflight::validate_python_snapshot_paths(
                 &manifest,
                 entry.record.source.environment_ref.as_deref(),
@@ -2638,7 +2644,12 @@ fn mutate_enabled_state(
                     ),
                 )
             })?;
-        validate_config_for_manifest(&manifest, &manifest_ref, Some(host_config)).map_err(|error| {
+        nemo_relay_plugin_host::dynamic::validate_dynamic_plugin_config_schema(
+            &manifest,
+            &manifest_ref,
+            &Value::Object(host_config.config.clone()),
+        )
+        .map_err(|error| {
             plugin_refused_with_code(
                 command,
                 Some(plugin_id.clone()),
@@ -3035,20 +3046,6 @@ fn load_config_schema_for_manifest(
     schema_path
         .map(|path| PluginConfigSchema::load(manifest.plugin.id.trim(), path))
         .transpose()
-}
-
-fn validate_config_for_manifest(
-    manifest: &DynamicPluginManifest,
-    manifest_ref: &str,
-    host_config: Option<&ResolvedDynamicPluginConfig>,
-) -> Result<(), CliError> {
-    if let Some(schema) = load_config_schema_for_manifest(manifest, manifest_ref)? {
-        let config = host_config
-            .map(|host_config| host_config.config.clone())
-            .unwrap_or_default();
-        schema.validate(&Value::Object(config))?;
-    }
-    Ok(())
 }
 
 fn manifest_ref_from_record(record: &DynamicPluginRecord) -> Result<String, CliError> {
