@@ -188,14 +188,26 @@ pub(crate) type EventObserverFn = Box<dyn FnOnce(&Event) + Send>;
 /// not part of the wait.
 #[doc(hidden)]
 pub struct SubscriberDelivery {
-    completion: tokio::sync::oneshot::Receiver<()>,
+    completions: Vec<tokio::sync::oneshot::Receiver<()>>,
 }
 
 impl SubscriberDelivery {
     fn completed() -> Self {
         let (completion_tx, completion) = tokio::sync::oneshot::channel();
         let _ = completion_tx.send(());
-        Self { completion }
+        Self {
+            completions: vec![completion],
+        }
+    }
+
+    /// Wait for multiple event-specific deliveries with one receipt.
+    pub fn combine(deliveries: impl IntoIterator<Item = Option<Self>>) -> Option<Self> {
+        let mut deliveries = deliveries.into_iter().flatten();
+        let mut first = deliveries.next()?;
+        first
+            .completions
+            .extend(deliveries.flat_map(|delivery| delivery.completions));
+        Some(first)
     }
 
     /// Wait until this event's subscriber delivery is complete.
@@ -203,11 +215,15 @@ impl SubscriberDelivery {
     /// Do not call this from a subscriber, event-sanitizer, guardrail, or
     /// intercept callback. Waiting there can create a wait cycle.
     pub async fn wait(self) -> Result<()> {
-        self.completion.await.map_err(|error| {
-            FlowError::Internal(format!(
-                "subscriber delivery completion channel closed: {error}"
-            ))
-        })
+        let mut result = Ok(());
+        for completion in self.completions {
+            if let Err(error) = completion.await {
+                result = Err(FlowError::Internal(format!(
+                    "subscriber delivery completion channel closed: {error}"
+                )));
+            }
+        }
+        result
     }
 }
 
@@ -419,7 +435,7 @@ mod native {
         static TASK_PUBLICATION_LINEAGE: Arc<PublicationLineage>;
     }
 
-    struct DispatchGuard;
+    struct DispatchGuard(bool);
     struct ThreadPublicationBufferGuard(Option<PublicationBuffer>);
     struct ThreadPublicationLineageGuard(Option<Arc<PublicationLineage>>);
     pub(crate) struct ThreadContinuedLineageGuard(Option<Arc<PublicationLineage>>);
@@ -467,14 +483,13 @@ mod native {
 
     impl DispatchGuard {
         fn enter() -> Self {
-            IN_DISPATCHER.with(|flag| flag.set(true));
-            Self
+            Self(IN_DISPATCHER.replace(true))
         }
     }
 
     impl Drop for DispatchGuard {
         fn drop(&mut self) {
-            IN_DISPATCHER.with(|flag| flag.set(false));
+            IN_DISPATCHER.set(self.0);
         }
     }
 
@@ -815,7 +830,9 @@ mod native {
                 "failed to queue tracked subscriber delivery".into(),
             ));
         }
-        Ok(SubscriberDelivery { completion })
+        Ok(SubscriberDelivery {
+            completions: vec![completion],
+        })
     }
 
     pub(super) fn dispatch_reserved_sanitized_event(
@@ -1233,12 +1250,25 @@ mod native {
     // descendants. Callback-emitted publications are tracked by flush instead.
     struct DeliveryReceipt {
         done: Option<tokio::sync::oneshot::Sender<()>>,
-        _parent: Option<Arc<DeliveryReceipt>>,
+        parent: Option<Arc<DeliveryReceipt>>,
+        failed: AtomicBool,
+    }
+
+    impl DeliveryReceipt {
+        fn fail(&self) {
+            let mut receipt = Some(self);
+            while let Some(current) = receipt {
+                current.failed.store(true, Ordering::Relaxed);
+                receipt = current.parent.as_deref();
+            }
+        }
     }
 
     impl Drop for DeliveryReceipt {
         fn drop(&mut self) {
-            if let Some(done) = self.done.take() {
+            if !self.failed.load(Ordering::Relaxed)
+                && let Some(done) = self.done.take()
+            {
                 let _ = done.send(());
             }
         }
@@ -1246,10 +1276,17 @@ mod native {
 
     struct SubscriberEvent {
         event: Event,
-        scope_stack: ScopeStackHandle,
-        // Fields drop in order. Release the scope snapshot and its registrations
-        // before notifying receipt and flush waiters.
+        scope_stack: Option<ScopeStackHandle>,
         completion: SubscriberEventCompletion,
+    }
+
+    impl Drop for SubscriberEvent {
+        fn drop(&mut self) {
+            // Either thread can own the last reference. Drop registrations with
+            // re-entry blocked, before releasing the receipt and flush permits.
+            let _guard = DispatchGuard::enter();
+            drop(self.scope_stack.take());
+        }
     }
 
     struct SubscriberEventCompletion {
@@ -1271,22 +1308,53 @@ mod native {
     }
 
     struct SubscriberWork {
-        callback: EventSubscriberFn,
+        callback: Option<EventSubscriberFn>,
         delivery: Arc<SubscriberEvent>,
+        attempted: bool,
+    }
+
+    impl Drop for SubscriberWork {
+        fn drop(&mut self) {
+            let _guard = DispatchGuard::enter();
+            if !self.attempted
+                && let Some(receipt) = &self.delivery.completion.receipt
+            {
+                receipt.fail();
+            }
+            drop(self.callback.take());
+        }
     }
 
     impl SubscriberWork {
-        fn run(self) {
-            let SubscriberWork { callback, delivery } = self;
-            let Some(scope_stack) = immutable_scope_stack(&delivery.scope_stack) else {
+        fn new(callback: EventSubscriberFn, delivery: &Arc<SubscriberEvent>) -> Self {
+            Self {
+                callback: Some(callback),
+                delivery: Arc::clone(delivery),
+                attempted: false,
+            }
+        }
+
+        fn run(mut self) {
+            let _dispatch_guard = DispatchGuard::enter();
+            let delivery = &self.delivery;
+            let Some(scope_stack) = immutable_scope_stack(
+                delivery
+                    .scope_stack
+                    .as_ref()
+                    .expect("subscriber scope stack"),
+            ) else {
                 return;
             };
             let previous_scope_stack = capture_thread_scope_stack();
             set_thread_scope_stack(scope_stack);
-            let _dispatch_guard = DispatchGuard::enter();
             let event = &delivery.event;
+            let callback = self.callback.as_ref().expect("subscriber callback");
             let invoke = || {
-                if catch_unwind(AssertUnwindSafe(|| callback(event))).is_err() {
+                if let Err(payload) = catch_unwind(AssertUnwindSafe(|| callback(event))) {
+                    // Panic payloads can run user code when dropped.
+                    if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
+                        std::mem::forget(payload);
+                    }
                     log::error!(
                         target: "nemo_relay.runtime",
                         event = "subscriber_callback_panicked";
@@ -1312,8 +1380,8 @@ mod native {
                     }
                 },
             );
+            self.attempted = true;
             restore_thread_scope_stack(previous_scope_stack);
-            drop(callback);
         }
     }
 
@@ -1386,22 +1454,13 @@ mod native {
                                     event = "subscriber_worker_start_failed";
                                     "Subscriber worker failed to start: {error}"
                                 );
-                                backpressure.push((
-                                    None,
-                                    SubscriberWork {
-                                        callback,
-                                        delivery: Arc::clone(&delivery),
-                                    },
-                                ));
+                                backpressure.push((None, SubscriberWork::new(callback, &delivery)));
                                 continue;
                             }
                         }
                     }
                 };
-                let work = SubscriberWork {
-                    callback,
-                    delivery: Arc::clone(&delivery),
-                };
+                let work = SubscriberWork::new(callback, &delivery);
                 match worker.sender.try_send(work) {
                     Ok(()) => {}
                     Err(TrySendError::Full(work)) => {
@@ -1511,7 +1570,8 @@ mod native {
                     Some(DeliveryCompletion::Acknowledge(done)) => {
                         Some(Arc::new(DeliveryReceipt {
                             done: Some(done),
-                            _parent: receipt,
+                            parent: receipt,
+                            failed: AtomicBool::new(false),
                         }))
                     }
                     Some(DeliveryCompletion::Observe(observer)) => {
@@ -1536,7 +1596,7 @@ mod native {
                         subscribers,
                         Arc::new(SubscriberEvent {
                             event,
-                            scope_stack,
+                            scope_stack: Some(scope_stack),
                             completion: SubscriberEventCompletion {
                                 receipt: receipt.clone(),
                                 permit: Some(PublicationPermit::new(Arc::clone(&lineage))),
@@ -1546,6 +1606,7 @@ mod native {
                         }),
                     );
                 } else {
+                    let _guard = DispatchGuard::enter();
                     drop(scope_stack);
                     drop(subscribers);
                 }

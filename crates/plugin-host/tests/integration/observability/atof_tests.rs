@@ -149,12 +149,14 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
             .unwrap();
     }
 
-    // The burst exceeds the slow subscriber's queue. The fast callback and
-    // exporter should both see a prefix while the first slow callback is blocked.
+    // The first callback is running and another 256 events fit in its queue.
+    // The dispatcher offers one more event to the fast subscriber and exporter
+    // before waiting for room in the slow subscriber's queue.
+    let before_release = 258;
     slow_started_rx
         .recv_timeout(Duration::from_secs(2))
         .unwrap();
-    let first_fast: Vec<_> = (0..16)
+    let first_fast: Vec<_> = (0..before_release)
         .map(|_| fast_rx.recv_timeout(Duration::from_secs(2)).unwrap())
         .collect();
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -163,7 +165,6 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
         let prefix: Vec<String> = contents
             .split_inclusive('\n')
             .filter(|line| line.ends_with('\n'))
-            .take(16)
             .map(|line| {
                 serde_json::from_str::<serde_json::Value>(line).unwrap()["name"]
                     .as_str()
@@ -171,11 +172,16 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
                     .to_owned()
             })
             .collect();
-        if prefix.len() == 16 || Instant::now() >= deadline {
+        if prefix.len() >= before_release || Instant::now() >= deadline {
             break prefix;
         }
         std::thread::sleep(Duration::from_millis(5));
     };
+    assert!(matches!(
+        fast_rx.recv_timeout(Duration::from_millis(100)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    assert_eq!(read_jsonl(path).len(), before_release);
     assert!(slow_events.lock().unwrap().is_empty());
     release_tx.send(()).unwrap();
 
@@ -185,10 +191,14 @@ fn slow_subscriber_allows_jsonl_progress_and_preserves_events_under_load() {
     exporter.force_flush().unwrap();
     exporter.shutdown().unwrap();
 
-    assert_eq!(first_fast, expected[..16]);
-    assert_eq!(prefix, expected[..16]);
+    assert_eq!(first_fast, expected[..before_release]);
+    assert_eq!(prefix, expected[..before_release]);
     assert_eq!(*slow_events.lock().unwrap(), expected);
-    assert!(fast_rx.try_iter().eq(expected[16..].iter().cloned()));
+    assert!(
+        fast_rx
+            .try_iter()
+            .eq(expected[before_release..].iter().cloned())
+    );
     let lines = read_jsonl(path);
     assert!(
         lines

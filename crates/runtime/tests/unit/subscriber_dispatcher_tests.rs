@@ -29,12 +29,124 @@ use uuid::Uuid;
 fn failed_delivery_receipt_reports_the_closed_completion_channel() {
     let (sender, completion) = tokio::sync::oneshot::channel();
     drop(sender);
-    let error = futures::executor::block_on(SubscriberDelivery { completion }.wait()).unwrap_err();
+    let error = futures::executor::block_on(
+        SubscriberDelivery {
+            completions: vec![completion],
+        }
+        .wait(),
+    )
+    .unwrap_err();
     assert!(
         error
             .to_string()
             .contains("subscriber delivery completion channel closed")
     );
+}
+
+#[test]
+fn subscriber_snapshot_cleanup_allows_reentrant_flush() {
+    use std::time::Duration;
+
+    struct FlushOnDrop(mpsc::Sender<()>);
+
+    impl Drop for FlushOnDrop {
+        fn drop(&mut self) {
+            flush_subscribers().unwrap();
+            let _ = self.0.send(());
+        }
+    }
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let stack = create_scope_stack();
+    let root = stack.read().unwrap().root_uuid();
+    let (done, finished) = mpsc::channel();
+    let cleanup = FlushOnDrop(done);
+    stack
+        .write()
+        .unwrap()
+        .local_registries_mut(&root)
+        .unwrap()
+        .event_subscribers
+        .insert(
+            "cleanup".into(),
+            Arc::new(move |_| {
+                let _ = &cleanup;
+            }),
+        );
+    let mut message = mark_delivery("drop-snapshot", Arc::new(|_| {}));
+    if let DispatcherMessage::Deliver { scope_stack, .. } = &mut message {
+        *scope_stack = stack;
+    }
+    assert!(enqueue_dispatch_message(message));
+    finished.recv_timeout(Duration::from_secs(2)).unwrap();
+    flush_subscribers().unwrap();
+}
+
+#[test]
+fn panicking_callback_payload_cleanup_keeps_queued_deliveries() {
+    use std::time::Duration;
+
+    struct PanicOnDrop;
+
+    impl Drop for PanicOnDrop {
+        fn drop(&mut self) {
+            panic!("panic payload cleanup");
+        }
+    }
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let (first_started, started) = mpsc::channel();
+    let (release, release_rx) = mpsc::channel::<()>();
+    let release_rx = Mutex::new(release_rx);
+    let (second_seen, seen) = mpsc::channel();
+    let callback: EventSubscriberFn = Arc::new(move |event| {
+        if event.name() == "panic" {
+            first_started.send(()).unwrap();
+            release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap();
+            std::panic::panic_any(PanicOnDrop);
+        }
+        second_seen.send(()).unwrap();
+    });
+    let publish = |name| {
+        let event = Event::Mark(MarkEvent::new(
+            BaseEvent::builder().name(name).build(),
+            None,
+            None,
+        ));
+        dispatch_sanitized_event_with_delivery(
+            event,
+            None,
+            Vec::new(),
+            std::slice::from_ref(&callback),
+            current_scope_stack(),
+        )
+        .unwrap()
+    };
+
+    let first = publish("panic");
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    let second = publish("later");
+    release.send(()).unwrap();
+    seen.recv_timeout(Duration::from_secs(2)).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let delivery = SubscriberDelivery::combine([Some(first), Some(second)]).unwrap();
+        tokio::time::timeout(Duration::from_secs(2), delivery.wait())
+            .await
+            .unwrap()
+            .unwrap();
+    });
 }
 
 #[test]
@@ -724,6 +836,9 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 .push(event.name().to_string());
         })
     };
+    let (child_started_tx, child_started_rx) = mpsc::channel();
+    let (release_child_tx, release_child_rx) = mpsc::channel::<()>();
+    let release_child_rx = Mutex::new(release_child_rx);
     let child_subscriber: EventSubscriberFn = {
         let delivered = Arc::clone(&delivered);
         let grandchild_subscriber = grandchild_subscriber.clone();
@@ -732,6 +847,12 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .push(event.name().to_string());
+            child_started_tx.send(()).unwrap();
+            release_child_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap();
             assert!(enqueue_dispatch_message(DispatcherMessage::Deliver {
                 event: Box::new(
                     serde_json::from_value(serde_json::json!({
@@ -837,11 +958,32 @@ fn flush_waits_for_transitive_subscriber_publications_without_reordering() {
     later_done_rx
         .recv_timeout(std::time::Duration::from_secs(1))
         .expect("unrelated delivery should finish while the outer subscriber is blocked");
+    let (flush_tx, flush_rx) = mpsc::channel();
+    sender
+        .send(DispatcherMessage::Flush {
+            done: flush_tx,
+            include_pending: true,
+        })
+        .unwrap();
+    let assert_flush_pending = || {
+        assert!(matches!(
+            flush_rx.recv_timeout(std::time::Duration::from_millis(50)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+    };
+    assert_flush_pending();
     release_outer_tx
         .send(())
         .expect("outer subscriber release receiver was dropped");
 
-    flush_subscribers().unwrap();
+    child_started_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+    assert_flush_pending();
+    release_child_tx.send(()).unwrap();
+    flush_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
     assert_eq!(
         *delivered.lock().unwrap_or_else(|error| error.into_inner()),
         ["outer", "later", "child", "grandchild"],

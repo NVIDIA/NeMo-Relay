@@ -83,9 +83,10 @@ sanitizers and subscribers when it queues the event. The dispatcher waits for
 the sanitizers to finish before handing the event to subscribers and exporters.
 
 Each native subscriber receives start, end, and mark events in dispatch order.
-If you remove a scope-local sanitizer after emitting an event, that sanitizer
-still runs for that event. If a sanitizer fails, Relay clears the fields
-that sanitizer controls.
+If you remove a scope-local sanitizer after emitting an event, the queued
+event keeps that sanitizer in its snapshot. If a sanitizer fails or panics,
+Relay clears `data`, `metadata`, and `category_profile`. Relay then skips
+the remaining sanitizers for that event.
 
 When Python code emits events from an `asyncio` task, await
 `nemo_relay.subscribers.flush_async()` to drain queued publication without

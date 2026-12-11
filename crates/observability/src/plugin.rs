@@ -48,7 +48,6 @@ use nemo_relay_types::config_editor::{
     EditorConfig, EditorFieldKind, EditorFieldSpec, EditorListItemSpec, EditorSchema,
     EditorTaggedUnionSpec, EditorVariantSpec,
 };
-use nemo_relay_types::error::FlowError;
 
 use crate::atif::{AtifAgentInfo, AtifExporter};
 use crate::atof::{
@@ -1634,12 +1633,8 @@ pub fn register_atif_dispatcher(
     let storage: AtifStorageList = Arc::new(storage_vec);
 
     let manager = Arc::new(Mutex::new(AtifDispatcher::new(section, Arc::clone(host))));
-    let dispatcher = atif_dispatcher_subscriber(
-        Arc::clone(&manager),
-        ctx.qualify_name("atif-"),
-        Arc::clone(&storage),
-        Arc::clone(host),
-    );
+    let dispatcher =
+        atif_dispatcher_subscriber(Arc::clone(&manager), Arc::clone(&storage), Arc::clone(host));
     ctx.register_subscriber("atif", dispatcher)?;
     let shutdown_storage = Arc::clone(&storage);
     ctx.add_registration(PluginRegistration::new_with_outcome(
@@ -1658,22 +1653,22 @@ pub fn atif_shutdown_cleanup(
     shutdown_storage: AtifStorageList,
 ) -> PluginRegistrationCleanupOutcome {
     // This marks every known agent written, so none of them can queue an upload after the drain.
-    let flushed = flush_atif_shutdown_work(&manager);
+    let flushed = manager
+        .lock()
+        .map(|mut guard| guard.flush_open_agents())
+        .map_err(|error| PluginError::Internal(format!("ATIF dispatcher lock poisoned: {error}")));
     if let Ok(queue) = manager
         .lock()
         .map(|guard| Arc::clone(&guard.delivery_queue))
     {
         queue.drain();
     }
-    let (work, deregistration_error) = match flushed {
-        Ok(work) => work,
+    let exports = match flushed {
+        Ok(exports) => exports,
         Err(error) => return PluginRegistrationCleanupOutcome::NotRemoved(error),
     };
-    if let Err(error) = write_atif_shutdown_exports(&manager, &shutdown_storage, work.exports) {
+    if let Err(error) = write_atif_shutdown_exports(&manager, &shutdown_storage, exports) {
         return PluginRegistrationCleanupOutcome::RemovedWithError(error);
-    }
-    if let Some(error) = deregistration_error {
-        return PluginRegistrationCleanupOutcome::NotRemoved(error);
     }
     match manager.lock() {
         Ok(guard) => match guard.last_error_result() {
@@ -1686,32 +1681,6 @@ pub fn atif_shutdown_cleanup(
             format!("ATIF dispatcher lock poisoned: {error}"),
         )),
     }
-}
-
-#[doc(hidden)]
-pub fn flush_atif_shutdown_work(
-    manager: &Arc<Mutex<AtifDispatcher>>,
-) -> PluginResult<(AtifFlushWork, Option<PluginError>)> {
-    let work = {
-        let mut guard = manager.lock().map_err(|err| {
-            PluginError::Internal(format!("ATIF dispatcher lock poisoned: {err}"))
-        })?;
-        guard.flush_open_agents()
-    };
-    let host = manager
-        .lock()
-        .map_err(|error| PluginError::Internal(error.to_string()))?
-        .host
-        .clone();
-    let mut deregistration_error = None;
-    for (scope_uuid, name) in &work.scope_subscribers {
-        if let Err(error) = deregister_atif_shutdown_subscriber(scope_uuid, name, host.as_ref())
-            && deregistration_error.is_none()
-        {
-            deregistration_error = Some(error);
-        }
-    }
-    Ok((work, deregistration_error))
 }
 
 #[doc(hidden)]
@@ -1747,20 +1716,8 @@ pub fn write_atif_shutdown_export(
     let mut guard = manager
         .lock()
         .map_err(|err| PluginError::Internal(format!("ATIF dispatcher lock poisoned: {err}")))?;
-    let _ = guard.complete_scope_write(write.agent_uuid, results);
+    guard.complete_scope_write(write.agent_uuid, results);
     Ok(())
-}
-
-#[doc(hidden)]
-pub fn deregister_atif_shutdown_subscriber(
-    scope_uuid: &Uuid,
-    name: &str,
-    host: &dyn crate::host::ObservabilityHost,
-) -> PluginResult<()> {
-    match host.scope_deregister_subscriber(scope_uuid, name) {
-        Ok(_) | Err(FlowError::NotFound(_)) => Ok(()),
-        Err(error) => Err(observability_registration_error(error)),
-    }
 }
 
 #[doc(hidden)]
@@ -3390,10 +3347,8 @@ pub struct AtifDispatcher {
     pub config: AtifSectionConfig,
     pub agents: HashMap<Uuid, ManagedAtifExporter>,
     pub scope_owners: HashMap<Uuid, Uuid>,
-    pub scope_subscribers: HashMap<Uuid, String>,
-    /// Fatal dispatcher errors (subscriber registration, payload serialization)
-    /// that cannot be isolated to a single sink. Once set, the dispatcher stops
-    /// observing further events.
+    /// Fatal errors that affect every sink. The dispatcher stops observing events
+    /// after one of these errors.
     pub fatal_error: Option<String>,
     pub runtime_failures: Vec<RuntimeDiagnostic>,
     pub validated_sinks: HashSet<SinkLabel>,
@@ -3440,12 +3395,6 @@ pub struct PendingAtifWrite {
     pub local_root: Option<PathBuf>,
     pub local_path: Option<PathBuf>,
     pub payload: Vec<u8>,
-}
-
-#[doc(hidden)]
-pub struct AtifFlushWork {
-    pub exports: Vec<PendingAtifExport>,
-    pub scope_subscribers: Vec<(Uuid, String)>,
 }
 
 #[doc(hidden)]
@@ -3518,7 +3467,6 @@ impl AtifDispatcher {
             config,
             agents: HashMap::new(),
             scope_owners: HashMap::new(),
-            scope_subscribers: HashMap::new(),
             fatal_error: None,
             runtime_failures: Vec::new(),
             validated_sinks: HashSet::new(),
@@ -3526,13 +3474,7 @@ impl AtifDispatcher {
         }
     }
 
-    pub fn observe_global(
-        &mut self,
-        event: &Event,
-        subscriber_prefix: &str,
-        state: Arc<Mutex<Self>>,
-        storage: AtifStorageList,
-    ) -> Option<(PendingAtifWrite, Vec<SinkLabel>)> {
+    pub fn observe_global(&mut self, event: &Event) -> Option<(PendingAtifWrite, Vec<SinkLabel>)> {
         if self.fatal_error.is_some() {
             return None;
         }
@@ -3545,10 +3487,8 @@ impl AtifDispatcher {
             return None;
         }
 
-        // The top-level trajectory scope UUID remains the artifact identity. The global
-        // dispatcher records the start event itself because the scope-local
-        // subscriber is attached after that start event has already been
-        // emitted.
+        // Use the trajectory root's UUID as the artifact identity. This subscriber
+        // owns the entire trajectory so its end cannot overtake an earlier event.
         let trajectory_id = event.uuid().to_string();
         let session_id = event
             .propagation_root_uuid()
@@ -3600,21 +3540,6 @@ impl AtifDispatcher {
             },
         );
 
-        let agent_uuid = event.uuid();
-        let name = format!("{subscriber_prefix}{agent_uuid}");
-        let callback = atif_scope_subscriber(state, agent_uuid, storage, Arc::clone(&self.host));
-        // Attach the scoped subscriber to the trajectory root rather than the
-        // global registry so sibling top-level trajectories never share events.
-        // With async subscriber delivery, the root scope may already be closed
-        // when the dispatcher observes this start event; global routing still
-        // handles descendant events by parent UUID in that case.
-        if self
-            .host
-            .try_scope_register_subscriber(&agent_uuid, &name, callback)
-            .is_ok()
-        {
-            self.scope_subscribers.insert(agent_uuid, name);
-        }
         None
     }
 
@@ -3632,13 +3557,9 @@ impl AtifDispatcher {
             self.scope_owners.insert(event.uuid(), owner);
         }
 
-        let pending_write = self.observe_scope(event, owner);
-
-        if event.scope_category() == Some(ScopeCategory::End) && event.uuid() != owner {
-            self.scope_owners.remove(&event.uuid());
-        }
-
-        pending_write
+        // A callback can emit a mark parented to a tool that has already closed.
+        // Keep the scope owner until the whole trajectory closes.
+        self.observe_scope(event, owner)
     }
 
     pub fn observe_scope(
@@ -3680,7 +3601,7 @@ impl AtifDispatcher {
         &mut self,
         agent_uuid: Uuid,
         results: Vec<(SinkLabel, std::io::Result<()>)>,
-    ) -> Option<(Uuid, String)> {
+    ) {
         let is_remote_fallback = results
             .iter()
             .any(|(label, _)| matches!(label, SinkLabel::Remote(_)));
@@ -3736,23 +3657,11 @@ impl AtifDispatcher {
                 );
             }
         }
-        if let Some(agent) = self.agents.get_mut(&agent_uuid) {
-            agent.observed_events.clear();
-        }
         self.agents.remove(&agent_uuid);
         self.scope_owners.retain(|_, owner| *owner != agent_uuid);
-        self.scope_subscribers
-            .remove(&agent_uuid)
-            .map(|name| (agent_uuid, name))
     }
 
-    pub fn flush_open_agents(&mut self) -> AtifFlushWork {
-        // Plugin teardown may run before an agent scope closes. Remove dynamic
-        // scope-local subscribers first so the later scope end event cannot
-        // trigger a second write after the dispatcher has flushed.
-        let scope_subscribers = std::mem::take(&mut self.scope_subscribers)
-            .into_iter()
-            .collect();
+    pub fn flush_open_agents(&mut self) -> Vec<PendingAtifExport> {
         let agent_uuids = self
             .agents
             .iter()
@@ -3773,10 +3682,7 @@ impl AtifDispatcher {
                 });
             }
         }
-        AtifFlushWork {
-            exports,
-            scope_subscribers,
-        }
+        exports
     }
 
     pub fn observed_events(&self, agent_uuid: Uuid) -> Vec<Event> {
@@ -4065,7 +3971,6 @@ pub fn is_safe_atif_metadata_path(value: &str) -> bool {
 #[doc(hidden)]
 pub fn atif_dispatcher_subscriber(
     manager: Arc<Mutex<AtifDispatcher>>,
-    subscriber_prefix: String,
     storage: AtifStorageList,
     host: Arc<dyn crate::host::ObservabilityHost>,
 ) -> EventSubscriberFn {
@@ -4074,33 +3979,7 @@ pub fn atif_dispatcher_subscriber(
             let Ok(mut guard) = manager.lock() else {
                 return;
             };
-            guard.observe_global(
-                event,
-                &subscriber_prefix,
-                Arc::clone(&manager),
-                Arc::clone(&storage),
-            )
-        };
-        let Some((write, targets)) = pending else {
-            return;
-        };
-        finish_atif_write(&manager, &storage, write, targets, &host);
-    })
-}
-
-#[doc(hidden)]
-pub fn atif_scope_subscriber(
-    manager: Arc<Mutex<AtifDispatcher>>,
-    agent_uuid: Uuid,
-    storage: AtifStorageList,
-    host: Arc<dyn crate::host::ObservabilityHost>,
-) -> EventSubscriberFn {
-    Arc::new(move |event: &Event| {
-        let pending = {
-            let Ok(mut guard) = manager.lock() else {
-                return;
-            };
-            guard.observe_scope(event, agent_uuid)
+            guard.observe_global(event)
         };
         let Some((write, targets)) = pending else {
             return;
@@ -4127,7 +4006,7 @@ fn finish_atif_write(
         .any(|label| matches!(label, SinkLabel::Remote(_)))
     {
         let results = write_atif(&write, storage.as_slice(), &targets);
-        complete_atif_write(manager, write.agent_uuid, results, host);
+        complete_atif_write(manager, write.agent_uuid, results);
         return;
     }
     let queue = {
@@ -4138,10 +4017,9 @@ fn finish_atif_write(
     };
     let manager = Arc::clone(manager);
     let storage = Arc::clone(storage);
-    let delivery_host = Arc::clone(host);
     queue.submit(host.prepare_delivery(Box::new(move || {
         let results = write_atif(&write, storage.as_slice(), &targets);
-        complete_atif_write(&manager, write.agent_uuid, results, &delivery_host);
+        complete_atif_write(&manager, write.agent_uuid, results);
     })));
 }
 
@@ -4149,16 +4027,9 @@ fn complete_atif_write(
     manager: &Arc<Mutex<AtifDispatcher>>,
     agent_uuid: Uuid,
     results: Vec<(SinkLabel, std::io::Result<()>)>,
-    host: &Arc<dyn crate::host::ObservabilityHost>,
 ) {
-    let scope_subscriber = {
-        let Ok(mut guard) = manager.lock() else {
-            return;
-        };
-        guard.complete_scope_write(agent_uuid, results)
-    };
-    if let Some((scope_uuid, name)) = scope_subscriber {
-        let _ = host.try_scope_deregister_subscriber(&scope_uuid, &name);
+    if let Ok(mut guard) = manager.lock() {
+        guard.complete_scope_write(agent_uuid, results);
     }
 }
 

@@ -1158,8 +1158,10 @@ impl SessionManager {
                 effects.tool_argument_transform = application.tool_argument_transform;
             }
         }
-        for subscriber_delivery in subscriber_deliveries {
-            subscriber_delivery.wait().await?;
+        if let Some(delivery) =
+            SubscriberDelivery::combine(subscriber_deliveries.into_iter().map(Some))
+        {
+            delivery.wait().await?;
         }
         Ok(effects)
     }
@@ -2220,7 +2222,7 @@ impl Session {
                 .close_subagent_scope(identifier, json!({ "status": "idle_timeout" }), None)
                 .await
             {
-                Ok(receipt) => delivery = receipt.or(delivery),
+                Ok(receipt) => delivery = SubscriberDelivery::combine([delivery, receipt]),
                 Err(error) => {
                     if let Some(retiring) = self.retiring_subagents.get_mut(identifier) {
                         retiring.reason = *reason;
@@ -2233,7 +2235,7 @@ impl Session {
             self.task_awaiting_synthesis = false;
             if !self.root_turn.is_open() {
                 match self.close_task_scope(json!({ "status": "idle_timeout" })) {
-                    Ok(receipt) => delivery = receipt.or(delivery),
+                    Ok(receipt) => delivery = SubscriberDelivery::combine([delivery, receipt]),
                     Err(error) => {
                         first_error.get_or_insert(error);
                     }
@@ -2654,9 +2656,11 @@ impl Session {
         if let Some(id) = self.child_turn_owner(&event) {
             if self.subagents.contains_key(&id) {
                 self.close_child_calls(&id, "superseded_by_next_turn")?;
-                self.close_child_turn(&id, json!({ "status": "superseded_by_next_turn" }), None)
+                let delivery = self
+                    .close_child_turn(&id, json!({ "status": "superseded_by_next_turn" }), None)
                     .await?;
                 self.open_child_turn(&id, event.metadata, event.payload)?;
+                return Ok(delivery);
             }
             return Ok(None);
         }
@@ -2672,13 +2676,13 @@ impl Session {
             let (_, delivery) = self
                 .close_turn_for_reason("superseded_by_next_turn")
                 .await?;
-            subscriber_delivery = delivery;
+            subscriber_delivery = SubscriberDelivery::combine([subscriber_delivery, delivery]);
         }
         let awaiting_synthesis = std::mem::take(&mut self.task_awaiting_synthesis);
         if !self.has_subagent_work() && !awaiting_synthesis {
-            subscriber_delivery = self
-                .close_task_scope(json!({ "status": "superseded_by_next_task" }))?
-                .or(subscriber_delivery);
+            let task_delivery =
+                self.close_task_scope(json!({ "status": "superseded_by_next_task" }))?;
+            subscriber_delivery = SubscriberDelivery::combine([subscriber_delivery, task_delivery]);
         }
         self.open_turn(event.metadata, event.payload, "user_prompt")?;
         Ok(subscriber_delivery)
@@ -3185,7 +3189,7 @@ impl Session {
             } else {
                 None
             };
-            return Ok(task_delivery.or(turn_delivery));
+            return Ok(SubscriberDelivery::combine([turn_delivery, task_delivery]));
         }
         // A failed boundary is authoritative even if an earlier model call succeeded.
         if event.metadata["otel.status_code"] == "ERROR" {
@@ -3199,7 +3203,10 @@ impl Session {
         } else {
             None
         };
-        Ok(task_delivery.or(subscriber_delivery))
+        Ok(SubscriberDelivery::combine([
+            subscriber_delivery,
+            task_delivery,
+        ]))
     }
 
     async fn close_turn_for_reason(
@@ -3248,15 +3255,18 @@ impl Session {
             }
             (closed, delivery)
         } else {
-            (self.close_active_subagents(reason).await?, None)
+            self.close_active_subagents(reason).await?
         };
         if !self.root_turn.is_open() {
             self.clear_correlation_state();
             return Ok((closed_subagents, child_delivery));
         }
         self.clear_correlation_state();
-        let subscriber_delivery = self.close_turn_scope(output, boundary_metadata)?;
-        Ok((closed_subagents, subscriber_delivery))
+        let turn_delivery = self.close_turn_scope(output, boundary_metadata)?;
+        Ok((
+            closed_subagents,
+            SubscriberDelivery::combine([child_delivery, turn_delivery]),
+        ))
     }
 
     // Closes the session in a fail-safe order: active turn first, then the root agent scope when
@@ -3275,9 +3285,11 @@ impl Session {
         let agent_delivery = self.close_agent_scope(event.payload, Some(event.metadata))?;
         self.session_started = false;
         self.pending_start_mark = false;
-        // Agent end is queued after turn end on the serial dispatcher. Waiting for the later
-        // receipt therefore covers both terminal events without a process-wide flush.
-        Ok(agent_delivery.or(task_delivery).or(turn_delivery))
+        Ok(SubscriberDelivery::combine([
+            turn_delivery,
+            task_delivery,
+            agent_delivery,
+        ]))
     }
 
     // Closes what the idle sweeper found, which is normally the open turn.
@@ -3293,12 +3305,15 @@ impl Session {
     ) -> Result<(Vec<String>, Option<SubscriberDelivery>), CliError> {
         let (closed_subagents, turn_delivery) = self.close_turn_for_reason(reason).await?;
         let task_delivery = self.close_task_scope(json!({ "status": reason }))?;
-        let turn_delivery = task_delivery.or(turn_delivery);
+        let turn_delivery = SubscriberDelivery::combine([turn_delivery, task_delivery]);
         if !self.holds_only_an_unannounced_agent_scope() {
             return Ok((closed_subagents, turn_delivery));
         }
         let agent_delivery = self.close_agent_scope(json!({ "status": reason }), None)?;
-        Ok((closed_subagents, agent_delivery.or(turn_delivery)))
+        Ok((
+            closed_subagents,
+            SubscriberDelivery::combine([turn_delivery, agent_delivery]),
+        ))
     }
 
     // Whether this session's only content is an agent scope no harness lifecycle event asked for.
@@ -3383,19 +3398,22 @@ impl Session {
     // Pops active subagent scopes in reverse start order. Each subagent owns an independent runtime
     // stack so parallel harness workers can still close cleanly when their completion hooks arrive
     // out of order. Applies to Claude Code Agent workers and Codex child threads today.
-    async fn close_active_subagents(&mut self, reason: &str) -> Result<Vec<String>, CliError> {
+    async fn close_active_subagents(
+        &mut self,
+        reason: &str,
+    ) -> Result<(Vec<String>, Option<SubscriberDelivery>), CliError> {
         let mut closed = Vec::new();
+        let mut deliveries = Vec::new();
         while let Some(subagent_id) = self.subagent_stack.last().cloned() {
-            // Subagent ends precede the turn end on the serial dispatcher, so the turn receipt
-            // returned by `close_turn` also covers these deliveries.
-            let _ = self
-                .close_subagent_scope(&subagent_id, json!({ "status": reason }), None)
-                .await?;
+            deliveries.push(
+                self.close_subagent_scope(&subagent_id, json!({ "status": reason }), None)
+                    .await?,
+            );
             self.subagent_stack.retain(|id| id != &subagent_id);
             closed.push(subagent_id);
         }
         self.subagents.clear();
-        Ok(closed)
+        Ok((closed, SubscriberDelivery::combine(deliveries)))
     }
 
     // Clears parent-turn correlation while preserving hints owned by live delegated agents.
@@ -3648,7 +3666,7 @@ impl Session {
                     retiring.output.clone(),
                     retiring.boundary_metadata.clone(),
                 ) {
-                    Ok(receipt) => delivery = receipt.or(delivery),
+                    Ok(receipt) => delivery = SubscriberDelivery::combine([delivery, receipt]),
                     Err(error) if retiring.scope.stack_removed => {
                         first_error.get_or_insert(error);
                     }
@@ -3667,7 +3685,10 @@ impl Session {
             && !self.task_awaiting_synthesis
         {
             match self.close_task_scope(json!({ "status": "completed" })) {
-                Ok(receipt) => subscriber_delivery = receipt.or(subscriber_delivery),
+                Ok(receipt) => {
+                    subscriber_delivery =
+                        SubscriberDelivery::combine([subscriber_delivery, receipt]);
+                }
                 Err(error) => {
                     first_error.get_or_insert(error);
                 }

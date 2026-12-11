@@ -4426,6 +4426,107 @@ async fn terminal_subscriber_wait_releases_session_manager_locks() {
 }
 
 #[tokio::test]
+async fn agent_end_waits_for_turn_local_subscriber_after_agent_delivery() {
+    use nemo_relay_runtime::api::runtime::with_scope_stack;
+    use nemo_relay_runtime::api::subscriber::scope_register_subscriber;
+    use std::time::Duration;
+
+    const SESSION: &str = "multi-scope-terminal-receipts";
+    const GLOBAL: &str = "multi-scope-terminal-receipts-global";
+    let manager = SessionManager::new(session_test_config());
+    let event = |name| SessionEvent {
+        agent_kind: AgentKind::Pi,
+        ..session_event(SESSION, name)
+    };
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![
+                NormalizedEvent::AgentStarted(event("SessionStart")),
+                NormalizedEvent::TurnStarted(event("turn_start")),
+            ],
+        )
+        .await
+        .unwrap();
+
+    let (stack, turn, agent) = {
+        let sessions = manager.inner.lock().await;
+        let session = &sessions[SESSION];
+        (
+            session.scope_stack.clone(),
+            session.root_turn.handle().unwrap().uuid,
+            session.agent_scope.as_ref().unwrap().uuid,
+        )
+    };
+    let (turn_started, turn_seen) = tokio::sync::oneshot::channel();
+    let turn_started = StdMutex::new(Some(turn_started));
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = StdMutex::new(released);
+    with_scope_stack(stack, || {
+        scope_register_subscriber(
+            &turn,
+            "blocked-turn",
+            Arc::new(move |event| {
+                if event.uuid() == turn && event.scope_category() == Some(ScopeCategory::End) {
+                    if let Some(done) = turn_started.lock().unwrap().take() {
+                        let _ = done.send(());
+                    }
+                    let _ = released
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5));
+                }
+            }),
+        )
+    })
+    .unwrap();
+
+    let (agent_delivered, agent_seen) = tokio::sync::oneshot::channel();
+    let agent_delivered = StdMutex::new(Some(agent_delivered));
+    let _cleanup = SessionSubscriberCleanup(GLOBAL);
+    register_subscriber(
+        GLOBAL,
+        Arc::new(move |event| {
+            if event.uuid() == agent
+                && event.scope_category() == Some(ScopeCategory::End)
+                && let Some(done) = agent_delivered.lock().unwrap().take()
+            {
+                let _ = done.send(());
+            }
+        }),
+    )
+    .unwrap();
+
+    let mut terminal = tokio::spawn(async move {
+        manager
+            .apply_events(
+                &HeaderMap::new(),
+                vec![NormalizedEvent::AgentEnded(event("SessionEnd"))],
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(2), turn_seen)
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), agent_seen)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut terminal)
+            .await
+            .is_err()
+    );
+    release.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(2), terminal)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
 async fn slow_tool_guardrail_does_not_block_another_session() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     const GUARDRAIL: &str = "cli-session-isolation-slow-tool";
