@@ -285,12 +285,17 @@ built-in backend sanitizes every matching string leaf in the selected payload
 boundary. The `remove` action requires at least one selector.
 
 <Warning>
-`phone` skips standalone ISO-style dates and timestamps such as
-`2026-11-30` and `2026-11-30T09:30:00Z`. It uses a broad regex for phone
-matching and can still match other date formats, order numbers, spaced
-invoice numbers, and numeric portions of UUIDs. When applied to LLM requests
-without target selectors, it also scans recorded headers and can partially
-redact correlation IDs such as `x-nemo-relay-request-id`.
+`phone` can preserve ISO-style timestamps with a clock time, such as
+`2026-11-30T09:30:00Z`. A date without a time remains eligible for redaction
+because its digits could also be a phone number. Numeric groups that could
+belong to a phone number remain eligible even when they overlap a timestamp.
+Use a colon in numeric time zone offsets or separate the timestamp from a
+phone number with punctuation to avoid ambiguity.
+
+The detector uses a broad regex and can still match other date formats, order
+numbers, spaced invoice numbers, and numeric portions of UUIDs. When applied to
+LLM requests without target selectors, it also scans recorded headers and can
+partially redact correlation IDs such as `x-nemo-relay-request-id`.
 
 Use `target_paths` or `target_path_globs` to restrict matching to string fields
 that should contain phone numbers. If your application accepts specific phone

@@ -33,7 +33,7 @@ use super::component::{
     BuiltinBackendConfig, DEFAULT_CUSTOM_MARK_PAYLOAD_POLICY,
     validate_metric_string_attribute_allowlist,
 };
-use super::detectors::{BuiltinDetector, phone_date_spans};
+use super::detectors::{BuiltinDetector, phone_timestamp_spans};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
 #[derive(Clone)]
@@ -347,7 +347,7 @@ enum BuiltinAction {
 #[derive(Clone)]
 struct BuiltinMatcher {
     regex: Arc<Regex>,
-    protect_phone_dates: bool,
+    protect_phone_timestamps: bool,
 }
 
 impl BuiltinMatcher {
@@ -385,11 +385,11 @@ impl BuiltinMatcher {
     ) -> String {
         let mut output = String::with_capacity(text.len());
         let mut cursor = 0;
-        if self.protect_phone_dates {
-            for span in phone_date_spans(text) {
-                replace_segment(&text[cursor..span.start()], &mut output);
-                output.push_str(span.as_str());
-                cursor = span.end();
+        if self.protect_phone_timestamps {
+            for span in phone_timestamp_spans(text, &self.regex) {
+                replace_segment(&text[cursor..span.start], &mut output);
+                output.push_str(&text[span.clone()]);
+                cursor = span.end;
             }
         }
         replace_segment(&text[cursor..], &mut output);
@@ -1997,7 +1997,7 @@ fn compile_builtin_matcher(
     })?;
     Ok(Some(Arc::new(BuiltinMatcher {
         regex: Arc::new(pattern),
-        protect_phone_dates: detector == Some(BuiltinDetector::Phone),
+        protect_phone_timestamps: detector == Some(BuiltinDetector::Phone),
     })))
 }
 

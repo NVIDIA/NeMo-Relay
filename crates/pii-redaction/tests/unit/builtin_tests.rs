@@ -441,7 +441,7 @@ fn detectors_ignore_embedded_api_key_prefixes_and_redact_hex_aws_secrets() {
 }
 
 #[test]
-fn phone_detector_preserves_dates_and_redacts_adjacent_numbers() {
+fn phone_detector_preserves_timestamps_and_redacts_adjacent_numbers() {
     let backend = CompiledBuiltinBackend::new(
         BuiltinBackendConfig {
             action: "redact".into(),
@@ -453,8 +453,9 @@ fn phone_detector_preserves_dates_and_redacts_adjacent_numbers() {
     .unwrap();
 
     for (input, expected) in [
-        ("2026-12-10", "2026-12-10"),
-        ("2024-02-29", "2024-02-29"),
+        ("2026-12-10", "[REDACTED]"),
+        (" 2024-02-29 ", " [REDACTED] "),
+        ("Phone: 2024-02-29", "Phone: [REDACTED]"),
         ("2026-12-10T11:17z", "2026-12-10T11:17z"),
         ("2026-12-10T11:17:60,250Z", "2026-12-10T11:17:60,250Z"),
         ("2026-12-10T11:17:00Z", "2026-12-10T11:17:00Z"),
@@ -463,14 +464,16 @@ fn phone_detector_preserves_dates_and_redacts_adjacent_numbers() {
             "2026-12-10T11:17:00.250-0400",
             "2026-12-10T11:17:00.250-0400",
         ),
-        ("2026-12-10 415-555-0134", "2026-12-10 [REDACTED]"),
+        ("2026-12-10, 415-555-0134", "[REDACTED], [REDACTED]"),
+        ("2026-12-10T11:17:00 5550134", "[REDACTED]T11:17:[REDACTED]"),
+        ("2026-12-10 12 2026-12-11", "[REDACTED]"),
         (
             "é +1 (415) 555-0134 2026-12-10T11:17:00+05:30 +44 20 7946 0958",
             "é [REDACTED] 2026-12-10T11:17:00+05:30 [REDACTED]",
         ),
         (
-            "2026-12-10 2026-12-11 4155550134",
-            "2026-12-10 2026-12-11 [REDACTED]",
+            "2026-12-10T11:17:00 2026-12-11T11:17:00 4155550134",
+            "2026-12-10T11:17:00 2026-12-11T11:17:00 [REDACTED]",
         ),
         ("+2026-12-10", "[REDACTED]"),
         ("2026-12-10-1234", "[REDACTED]"),
@@ -488,8 +491,8 @@ fn phone_detector_preserves_dates_and_redacts_adjacent_numbers() {
 }
 
 #[test]
-fn phone_detector_applies_date_exclusions_to_each_match_action() {
-    let date = "2026-12-10";
+fn phone_detector_applies_timestamp_exclusions_to_each_match_action() {
+    let date = "2026-12-10T11:17:00Z";
     let phone = "415-555-0134";
     let input = format!("{date} {phone}");
     for (action, expected) in [
@@ -512,6 +515,67 @@ fn phone_detector_applies_date_exclusions_to_each_match_action() {
             Json::from(format!("{date} {expected}")),
             "{action}",
         );
+    }
+}
+
+#[test]
+fn phone_detector_sanitizes_ambiguous_phone_runs_with_each_match_action() {
+    let mut cases = Vec::new();
+    for date in ["2024-02-29", "2026-12-10"] {
+        for run in [
+            format!("+44 {date} 12"),
+            format!("+44 ({date}) 12"),
+            format!("+44\t{date}\t12"),
+            format!("+44\u{00a0}{date}\u{00a0}12"),
+            format!("+44({date})12"),
+        ] {
+            cases.push(("", run));
+        }
+    }
+    cases.extend([
+        ("2026-12-10T11:17:00", "+1212 5550134".into()),
+        ("2026-12-10T11:17:00", "+1212 555-0134".into()),
+        ("2026-12-10T11:17:00-", "0415 5550134".into()),
+        ("", "2026-12-10 12".into()),
+        ("", "12 2026-12-10".into()),
+    ]);
+
+    for (action, unmasked, replacement) in [
+        ("redact", None, None),
+        ("mask", None, None),
+        ("mask", Some(0), None),
+        ("hash", None, None),
+        ("regex_replace", None, Some("[PHONE]")),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("phone".into()),
+                replacement: replacement.map(str::to_owned),
+                unmasked_prefix: unmasked,
+                unmasked_suffix: unmasked,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+
+        for (prefix, phone) in &cases {
+            let replacement = match (action, unmasked) {
+                ("redact", _) => "[REDACTED]".to_owned(),
+                ("mask", Some(0)) => "*".repeat(phone.chars().count()),
+                ("mask", _) => BuiltinDetector::Phone.default_mask(phone, "*"),
+                ("hash", _) => hex_sha256(phone),
+                ("regex_replace", _) => "[PHONE]".to_owned(),
+                _ => unreachable!(),
+            };
+            let input = format!("{prefix}{phone}");
+            assert_eq!(
+                backend.sanitize_json_preorder_dfs(Json::from(input.clone())),
+                Json::from(format!("{prefix}{replacement}")),
+                "{action}: {input}",
+            );
+        }
     }
 }
 
