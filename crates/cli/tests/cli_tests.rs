@@ -5515,6 +5515,91 @@ fn cli_hook_reports_the_startup_failure_recorded_during_its_retry() {
     assert_eq!(requests.as_ref().map(Vec::len), Ok(3), "{requests:#?}");
 }
 
+#[cfg(unix)]
+#[test]
+fn cli_claude_hook_prints_its_prompt_block_while_stderr_is_stalled() {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
+    warm_gateway_binary();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let generation = write_active_generation(home);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    let bootstrap = home.join("xdg/nemo-relay/bootstrap");
+    std::fs::create_dir_all(&bootstrap).unwrap();
+    let record = bootstrap.join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    write_gateway_startup_failure(&record, "stalled cause").unwrap();
+    let (mut stderr, mut stalled) = UnixStream::pair().unwrap();
+    stalled.set_nonblocking(true).unwrap();
+    let mut filled = 0;
+    for chunk in [&[0_u8; 4096][..], &[0_u8; 1][..]] {
+        loop {
+            match stalled.write(chunk) {
+                Ok(written) => filled += written,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) => panic!("hook stderr could not be filled: {error}"),
+            }
+        }
+    }
+    stalled.set_nonblocking(false).unwrap();
+    stderr
+        .set_read_timeout(Some(Duration::from_secs(CHILD_PROCESS_TIMEOUT_SECONDS)))
+        .unwrap();
+    let mut hook = ChildGuard::new(
+        persistent_hook_command(
+            home,
+            bind,
+            &generation,
+            ACTIVE_GENERATION_TOKEN,
+            "claude",
+            None,
+        )
+        .env("ANTHROPIC_BASE_URL", format!("http://{bind}"))
+        .stderr(Stdio::from(OwnedFd::from(stalled)))
+        .spawn()
+        .unwrap(),
+    );
+    hook.child_mut()
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"session_id":"hook-session","hook_event_name":"UserPromptSubmit"}"#)
+        .unwrap();
+    let mut stdout = BufReader::new(hook.child_mut().stdout.take().unwrap());
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        let _ = sender.send(stdout.read_line(&mut line).map(|_| line));
+    });
+
+    let decision = receiver.recv_timeout(Duration::from_secs(CHILD_PROCESS_TIMEOUT_SECONDS));
+    let stalled_after_decision = hook.child_mut().try_wait().unwrap().is_none();
+    let mut logged = Vec::with_capacity(filled);
+    stderr.read_to_end(&mut logged).unwrap();
+    let status = hook.wait();
+
+    assert_eq!(
+        decision
+            .ok()
+            .and_then(Result::ok)
+            .and_then(|line| serde_json::from_str::<serde_json::Value>(&line).ok()),
+        Some(serde_json::json!({
+            "decision": "block",
+            "reason": format!(
+                "Relay gateway startup failed: stalled cause; {}",
+                startup_remediation("claude")
+            ),
+        }))
+    );
+    assert!(stalled_after_decision);
+    let logged = String::from_utf8_lossy(&logged[filled..]);
+    assert!(logged.contains("mode=prompt_blocked"), "{logged}");
+    assert_eq!(status.code(), Some(0));
+}
+
 #[test]
 fn cli_easy_path_invokes_setup_when_no_config_found() {
     // When no config exists anywhere, the easy path fires setup. In a non-TTY test

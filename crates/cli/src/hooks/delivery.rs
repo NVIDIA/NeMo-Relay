@@ -283,6 +283,7 @@ fn handle_delivery_error(
                 std::env::var(name).ok()
             })
     {
+        println!("{block}");
         operational::hook_failed(operational, "hook_forward", error.log_kind(), true);
         log::error!(
             target: "nemo_relay.hook",
@@ -291,7 +292,6 @@ fn handle_delivery_error(
             error_kind = error.log_kind();
             "Hook delivery failed"
         );
-        println!("{block}");
         return Ok(());
     }
     handle_hook_error(error, fail_closed, operational)
