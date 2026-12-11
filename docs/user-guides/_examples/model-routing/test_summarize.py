@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -54,12 +55,14 @@ class SummaryChecks(unittest.TestCase):
                 output = Path(directory) / "comparison"
                 manifest = Path(directory) / "relay-plugin.toml"
                 manifest.write_text("")
+                plugin_config = Path(directory) / "plugins.toml"
+                plugin_config.write_text('[[plugins.dynamic]]\nmanifest = "relay-plugin.toml"\n')
                 environment = {
                     "NVIDIA_API_KEY": "test-only",
                     "NVIDIA_BASE_URL": "https://integrate.api.nvidia.com/v1",
                     "EFFICIENT_MODEL": "example/efficient",
                     "CAPABLE_MODEL": "example/capable",
-                    "SWITCHYARD_MANIFEST": str(manifest),
+                    "SWITCHYARD_PLUGIN_CONFIG": str(plugin_config),
                 }
                 with (
                     mock.patch.dict(os.environ, environment, clear=True),
@@ -74,6 +77,10 @@ class SummaryChecks(unittest.TestCase):
                 self.assertEqual(execute.call_count, len(statuses))
                 self.assertTrue((output / "baseline/setup.log").is_file())
                 self.assertFalse((output / "startup.log").exists())
+                for arm in ("baseline", "efficient", "routed"):
+                    plugins = tomllib.loads((output / arm / "plugins.toml").read_text())["plugins"]
+                    self.assertNotIn("policy", plugins)
+                    self.assertEqual(plugins["dynamic"][0]["manifest"], str(manifest.resolve()))
 
     def test_managed_host_is_rejected_before_running_tasks(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -83,7 +90,7 @@ class SummaryChecks(unittest.TestCase):
                 "NVIDIA_BASE_URL": "https://integrate.api.nvidia.com/v1",
                 "EFFICIENT_MODEL": "example/efficient",
                 "CAPABLE_MODEL": "example/capable",
-                "SWITCHYARD_MANIFEST": "not-loaded.toml",
+                "SWITCHYARD_PLUGIN_CONFIG": "not-loaded.toml",
             }
             with (
                 mock.patch.dict(os.environ, environment, clear=True),
@@ -109,7 +116,6 @@ class SummaryChecks(unittest.TestCase):
                     "NVIDIA_BASE_URL": "https://integrate.api.nvidia.com/v1",
                     "EFFICIENT_MODEL": "example/efficient",
                     "CAPABLE_MODEL": "example/capable",
-                    "SWITCHYARD_MANIFEST": str(Path(directory) / "not-installed.toml"),
                 }
                 result = subprocess.run(
                     [
@@ -130,6 +136,10 @@ class SummaryChecks(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(json.loads((output / "comparison.json").read_text())["harness"], harness)
+                plugins = tomllib.loads((output / "routed/plugins.toml").read_text())["plugins"]
+                self.assertEqual(
+                    plugins["dynamic"][0]["manifest"], str(Path(__file__).resolve().with_name("relay-plugin.toml"))
+                )
                 self.assertTrue((output / "routed/ticket-id-1/service.py").exists())
                 self.assertFalse((output / "routed/dependency-plan-1").exists())
                 self.assertFalse((output / "results.json").exists())

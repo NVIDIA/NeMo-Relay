@@ -22,9 +22,6 @@ id = "switchyard/quickstart"
 type = "passthrough"
 target = "default"
 
-[plugins.policy.overrides."nvidia.switchyard"]
-attestation = "integrity_only"
-
 [[components]]
 kind = "observability"
 enabled = true

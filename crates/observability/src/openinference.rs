@@ -346,11 +346,29 @@ pub(crate) fn push_annotated_input_messages(
                 ("developer", message_content_text(content), None)
             }
             Message::User { content, .. } => ("user", message_content_text(content), None),
-            Message::Assistant { content, .. } => (
-                "assistant",
-                content.as_ref().and_then(message_content_text),
-                None,
-            ),
+            Message::Assistant {
+                content,
+                tool_calls,
+                ..
+            } => {
+                if let Some(tool_calls) = tool_calls {
+                    for (call_index, call) in tool_calls.iter().enumerate() {
+                        push_input_tool_call(
+                            attributes,
+                            index,
+                            call_index,
+                            &call.id,
+                            &call.function.name,
+                            Some(call.function.arguments.clone()),
+                        );
+                    }
+                }
+                (
+                    "assistant",
+                    content.as_ref().and_then(message_content_text),
+                    None,
+                )
+            }
             Message::Tool {
                 content,
                 tool_call_id,
@@ -364,7 +382,22 @@ pub(crate) fn push_annotated_input_messages(
                 content.as_deref().and_then(display_text_from_string),
                 None,
             ),
-            Message::ToolCallItem { .. } => ("assistant", None, None),
+            Message::ToolCallItem {
+                call_id,
+                name,
+                arguments,
+                ..
+            } => {
+                push_input_tool_call(
+                    attributes,
+                    index,
+                    0,
+                    call_id,
+                    name,
+                    to_json_string(arguments),
+                );
+                ("assistant", None, None)
+            }
             Message::ToolResultItem {
                 call_id, output, ..
             } => (
@@ -384,26 +417,6 @@ pub(crate) fn push_annotated_input_messages(
                 None,
             ),
         };
-        if let Message::ToolCallItem {
-            call_id,
-            name,
-            arguments,
-            ..
-        } = message
-        {
-            let prefix = format!("llm.input_messages.{index}.message.tool_calls.0.tool_call");
-            attributes.push(KeyValue::new(format!("{prefix}.id"), call_id.clone()));
-            attributes.push(KeyValue::new(
-                format!("{prefix}.function.name"),
-                name.clone(),
-            ));
-            if let Some(arguments) = to_json_string(arguments) {
-                attributes.push(KeyValue::new(
-                    format!("{prefix}.function.arguments"),
-                    arguments,
-                ));
-            }
-        }
         push_message_role(attributes, "llm.input_messages", index, role);
         if let Some(content) = content {
             push_message_text_value(attributes, "llm.input_messages", index, content);
@@ -414,6 +427,29 @@ pub(crate) fn push_annotated_input_messages(
                 tool_call_id.to_string(),
             ));
         }
+    }
+}
+
+fn push_input_tool_call(
+    attributes: &mut Vec<KeyValue>,
+    message_index: usize,
+    call_index: usize,
+    id: &str,
+    name: &str,
+    arguments: Option<String>,
+) {
+    let prefix =
+        format!("llm.input_messages.{message_index}.message.tool_calls.{call_index}.tool_call");
+    attributes.push(KeyValue::new(format!("{prefix}.id"), id.to_string()));
+    attributes.push(KeyValue::new(
+        format!("{prefix}.function.name"),
+        name.to_string(),
+    ));
+    if let Some(arguments) = arguments {
+        attributes.push(KeyValue::new(
+            format!("{prefix}.function.arguments"),
+            arguments,
+        ));
     }
 }
 

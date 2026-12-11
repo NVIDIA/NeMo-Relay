@@ -11,6 +11,48 @@ It supports all 17 [callback types](/build-plugins/workers/middleware-and-contin
 Its configuration selects which callbacks to register. The SDK handles generated
 protobuf bindings, the authenticated server, and task cancellation.
 
+## Prerequisites
+
+Install the following tools before you start.
+
+- Use the Relay 1.x CLI and CPython 3.11 or later.
+- Install [`uv`](https://docs.astral.sh/uv/) to run the commands from the repository.
+- Install [Buf](https://buf.build/docs/installation/) 1.75.0 or later to build the SDK from source.
+  Add Buf to `PATH` or set `BUF` to the full path of the executable.
+
+The tests build the SDK from source. A clean build uses Buf to download the
+validation schema from the Buf Schema Registry. You can install a prebuilt SDK
+wheel without Buf.
+
+Relay does not support Python workers on native Windows ARM64. The worker
+SDK uses `grpcio` to talk to Relay. To build the SDK from source, you also
+need `grpcio-tools`. PyPI has no Windows ARM64 wheel for either package.
+Relay CI skips the Python worker end-to-end tests on Windows ARM64.
+Refer to the [worker runtime support matrix](/about-nemo-relay/support-matrix#worker-runtime-compatibility).
+
+For local testing, a [custom package index](#choose-a-python-package-index)
+can supply a prebuilt Windows ARM64 `grpcio` wheel. Use a wheel that matches
+your Python version and the SDK's dependency requirements. To build the SDK
+from source, you also need a compatible `grpcio-tools` build.
+
+On Windows 11 on Arm, you can try running x64 CPython under emulation. Open a
+PowerShell session for this example. Replace the example path with the full
+path to your x64 `python.exe`. Check that Python prints `win-amd64`.
+
+```powershell
+$python = 'C:\path\to\x64\python.exe'
+& $python -c 'import sysconfig; print(sysconfig.get_platform())'
+$env:UV_PYTHON = $python
+$env:NEMO_RELAY_PYTHON = $python
+```
+
+Set `UV_PYTHON` to choose Python for the `uv` commands. To choose Python for
+one `uv` command, pass `--python $python`.
+
+Set `NEMO_RELAY_PYTHON` to the full path of the Python interpreter you want
+`plugins add` to use. This works on any platform. Relay uses that interpreter
+to create the managed environment. The worker then runs in that environment.
+
 ## Inspect Normalized LLM Content
 
 Worker codec capabilities return normalized dictionaries. Keep those dictionaries
@@ -133,20 +175,18 @@ defines host limits, retries, and session authority.
 
 ## Test the Package
 
-Run the package tests before creating a managed environment.
-
-From the repository root, enter the example directory and run its tests:
+From the repository root, run the tests in Bash or PowerShell before you
+create a managed environment.
 
 ```bash
 cd examples/python-grpc-worker-plugin
 uv run --locked --group test pytest
 ```
 
-Every test creates its own worker instance and mock host context, and any one test can
-be selected by node ID without running the rest of the suite. The tests separate
-configuration, JSON Schema, source digest, wheel packaging, registration metadata,
-sanitizers, policies, request outcomes, continuations, streams, and runtime cleanup.
-A digest mismatch is a packaging failure, not an activation warning.
+You can run any test by its pytest node ID. The tests check configuration,
+JSON Schema, the source digest, wheel packaging, and registration metadata.
+They also check sanitizers, policies, request outcomes, continuations, streams,
+and runtime cleanup. A source digest mismatch fails the packaging check.
 
 ## Define the Installable Python Package
 
@@ -163,14 +203,17 @@ managed command.
 
 ## Configure the Snapshot Location
 
-Before starting a worker, Relay copies its package and runtime files into an
-activation snapshot. This is a separate directory for that activation. Set
-`NEMO_RELAY_PLUGIN_SNAPSHOT_DIR` in the environment that starts Relay to choose
-where snapshots are stored. Relay creates the directory if needed. Keep it
-outside plugin packages and all copied entrypoint and library directories:
+Before Relay starts a worker, it copies the worker package and runtime files
+into a directory called an activation snapshot. Relay creates a snapshot for
+each activation.
+
+Set `NEMO_RELAY_PLUGIN_SNAPSHOT_DIR` in the shell that starts Relay to choose
+where Relay stores snapshots. Relay creates the directory if needed. Keep it
+outside the plugin packages and any entry point or library directory that Relay
+copies. On Windows, use a short path if long paths are disabled.
 
 ```powershell
-$env:NEMO_RELAY_PLUGIN_SNAPSHOT_DIR = "C:\\nrs"
+$env:NEMO_RELAY_PLUGIN_SNAPSHOT_DIR = 'C:\nrs'
 ```
 
 ```bash
@@ -237,76 +280,171 @@ application payload. Its optional `annotation` holds metadata that Relay does no
 read. Refer to the
 [protocol reference](/build-plugins/workers/grpc-v1-protocol) for the complete boundary.
 
+## Choose a Python Package Index
+
+`plugins add` creates a managed Python environment. It uses pip to install
+the package at `source.manifest_root`. Set pip options in the same shell where
+you run `plugins add`. These options apply to build requirements, direct
+dependencies, and their dependencies.
+
+- Set `PIP_INDEX_URL` to replace PyPI with an index that supports the Python
+  Simple API.
+- Set `PIP_EXTRA_INDEX_URL` to add an index. pip checks all configured indexes
+  for each package. Use a trusted primary index or mirror to control where
+  private packages come from.
+- Set `PIP_FIND_LINKS` to use wheels from a local directory or a wheelhouse URL.
+
+The following commands set a custom primary index. Replace the example URL
+with your index URL.
+
+```bash
+export PIP_INDEX_URL=https://packages.example.com/simple/
+```
+
+```powershell
+$env:PIP_INDEX_URL = 'https://packages.example.com/simple/'
+```
+
+A custom index can provide wheels for `grpcio` or any other Python dependency.
+pip checks the version and the wheel's Python and platform tags. Refer to the
+[worker runtime support matrix](/about-nemo-relay/support-matrix#worker-runtime-compatibility)
+for the platforms Relay supports.
+
 ## Install and Activate the Package
 
-Use the following procedure to install the package into Relay's managed environment and
-start the worker:
+Open a shell for this example and go to `examples/python-grpc-worker-plugin`.
+The commands package the example from your current Git commit. They use a
+temporary Relay configuration. For an unsigned release, follow
+[Approve an Unsigned Artifact](/configure-plugins/discoverable-plugins#approve-an-unsigned-artifact).
 
-1. From `examples/python-grpc-worker-plugin`, create a clean temporary Relay state and
-   add the manifest.
+The commands also build the SDK wheel from your checkout. They tell pip to
+use that wheel for the SDK. pip gets the other dependencies from your
+configured package sources.
 
-   ```bash
-   relay_tmp="$(mktemp -d)"
-   relay_config="$relay_tmp/gateway.toml"
-   : > "$relay_config"
-   nemo-relay --config "$relay_config" plugins add ./relay-plugin.toml
-   ```
+### Bash
 
-   `plugins add` creates an isolated managed environment and installs
-   `source.manifest_root` with pip. Set `NEMO_RELAY_PYTHON` only for this add operation
-   when Relay must use a non-default base interpreter. Standard pip index, proxy,
-   certificate, and wheelhouse variables control dependency resolution.
+```bash
+relay_tmp="$(mktemp -d)"
+export XDG_CONFIG_HOME="$relay_tmp"
+mkdir -p "$relay_tmp/nemo-relay"
+relay_config="$relay_tmp/nemo-relay/config.toml"
+: > "$relay_config"
+archive="$relay_tmp/python-worker.tar.gz"
+git -C ../.. archive --format=tar.gz --prefix=python-worker/ --output="$archive" HEAD:examples/python-grpc-worker-plugin
+nemo-relay plugins install "file:$archive" --user --print-sha256
+```
 
-2. Allow the unsigned example artifact. By default Relay requires a trusted
-   signature for dynamic plugins, and the example manifest has only an
-   `integrity.sha256` digest. For this local walkthrough, relax attestation in
-   the `plugins.toml` that `plugins add` wrote next to `gateway.toml`:
+Review the archive. Replace `sha256:<approved-sha256>` with the full digest
+you checked.
 
-   ```bash
-   printf '\n[plugins.policy.defaults]\nattestation = "integrity_only"\n' \
-     >> "$relay_tmp/plugins.toml"
-   ```
+```bash
+digest='sha256:<approved-sha256>'
+uv build --wheel --out-dir "$relay_tmp/wheels" ../../python/plugin
+sdk_constraint_url="$(uv run --no-project python -c '
+from pathlib import Path
+import sys
 
-   Run this once. If the file already has a `[plugins.policy.defaults]` table,
-   add the `attestation` line to that table instead, because TOML rejects a
-   repeated table.
+root = Path(sys.argv[1]).resolve()
+wheel = next((root / "wheels").glob("nemo_relay_plugin-*.whl"))
+constraint = root / "sdk-constraint.txt"
+constraint.write_text(f"nemo-relay-plugin @ {wheel.as_uri()}\n", encoding="utf-8")
+print(constraint.as_uri())
+' "$relay_tmp")"
+PIP_CONSTRAINT="$sdk_constraint_url" \
+  nemo-relay plugins install "file:$archive" --user --approve-sha256 "$digest"
+nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 --log-level info
+```
 
-   Sign the artifact and configure `trusted_public_keys` instead for any shared
-   or production host. See [Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact).
+### PowerShell
 
-3. Enable the component and start Relay.
+```powershell
+$relayTmp = Join-Path ([IO.Path]::GetTempPath()) ("nemo-relay-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $relayTmp | Out-Null
+$env:XDG_CONFIG_HOME = $relayTmp
+New-Item -ItemType Directory -Path (Join-Path $relayTmp 'nemo-relay') | Out-Null
+$relayConfig = Join-Path $relayTmp 'nemo-relay/config.toml'
+New-Item -ItemType File -Path $relayConfig | Out-Null
+$archive = Join-Path $relayTmp 'python-worker.tar.gz'
+git -C ../.. archive --format=tar.gz --prefix=python-worker/ --output="$archive" HEAD:examples/python-grpc-worker-plugin
+nemo-relay plugins install "file:$archive" --user --print-sha256
+```
 
-   ```bash
-   nemo-relay --config "$relay_config" plugins enable examples.python_grpc_worker
-   nemo-relay --config "$relay_config" --bind 127.0.0.1:4040
-   ```
+Review the archive. Replace `sha256:<approved-sha256>` with the full digest
+you checked.
 
-   The activation report should identify `examples.python_grpc_worker`, and the worker
-   handshake should advertise all 17 supported surfaces.
+```powershell
+$digest = 'sha256:<approved-sha256>'
+$wheelDir = Join-Path $relayTmp 'wheels'
+uv build --wheel --out-dir "$wheelDir" ../../python/plugin
+$wheel = Get-ChildItem -LiteralPath $wheelDir -Filter 'nemo_relay_plugin-*.whl' | Select-Object -First 1
+$constraint = Join-Path $relayTmp 'sdk-constraint.txt'
+"nemo-relay-plugin @ $(([uri]$wheel.FullName).AbsoluteUri)" |
+    Set-Content -LiteralPath $constraint -Encoding ascii
+$previousConstraint = $env:PIP_CONSTRAINT
+try {
+    $env:PIP_CONSTRAINT = ([uri]$constraint).AbsoluteUri
+    nemo-relay plugins install "file:$archive" --user --approve-sha256 "$digest"
+} finally {
+    $env:PIP_CONSTRAINT = $previousConstraint
+}
+nemo-relay --config "$relayConfig" --bind 127.0.0.1:4040 --log-level info
+```
+
+If your package index has the required SDK release, skip the wheel build.
+Run the installer with the approved digest and leave `PIP_CONSTRAINT` unset
+for this example.
 
 ## Verify Behavior and Clean Up
 
-Use the following procedure to verify each callback family and clean up the managed
-environment:
+### Check Gateway Startup
 
-1. Exercise one allowed and one blocked tool, one allowed and one blocked model, a unary
-   LLM continuation, and a multi-chunk stream. Confirm configured headers, sanitized
-   event fields, preserved annotations, pending marks, and lazy chunk transformation.
-2. Cancel a long-running async callback and abandon a worker stream. Confirm the SDK
-   task receives cancellation and the worker's `finally` cleanup runs. A synchronous
-   callback cannot be preempted, so the example keeps synchronous work bounded.
-3. Emit a mark, use a nested scope, create and bind an isolated stack, then force a
-   failure. Confirm the prior scope context is restored and the stack is dropped.
-4. Stop Relay with `Ctrl+C`, then remove the plugin and delete the temporary state from
-   the shell where `relay_tmp` and `relay_config` remain defined.
+In the gateway terminal, look for `Dynamic plugins activated`. If you enabled
+only the example plugin, expect a `plugin_count` of 1. Fix any load errors for
+`examples.python_grpc_worker`.
 
-   ```bash
-   nemo-relay --config "$relay_config" plugins remove examples.python_grpc_worker
-   rm -rf -- "$relay_tmp"
-   ```
+Run the command for your shell in a second terminal. Expect HTTP 200.
 
-`plugins remove` deletes the Relay-managed environment. Copying a Python worker manifest
-into `plugins.toml` is not an equivalent installation path because no attested environment
-would exist. Check that Relay creates and later removes the managed environment. Each feature
-group must produce the expected result. Cancellation must run cleanup, and no
-worker process should remain after shutdown.
+```bash
+curl --fail --silent --show-error --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:4040/healthz
+```
+
+```powershell
+(Invoke-WebRequest -Uri http://127.0.0.1:4040/healthz).StatusCode
+```
+
+### Run the Worker Tests
+
+Run these commands from `examples/python-grpc-worker-plugin`. On Windows ARM64,
+use the x64 Python setup from [Prerequisites](#prerequisites).
+
+```bash
+uv run --locked --group test pytest
+uv run --locked --group test pytest ../../python/tests/plugin/test_worker_sdk.py -k 'cancel_invocation_stops_active_async'
+```
+
+The first command tests all 17 callback registrations. It also checks policy
+decisions, sanitized fields, continuations, stream changes, marks, and scope
+cleanup. The second command checks that cancellation stops an active async
+callback or stream and runs cleanup.
+
+For an end-to-end test, run `just test-python-plugin-e2e` from the repository
+root. This command builds the CLI. It tests installation, communication between
+the host and worker, and removal of the managed environment.
+
+### Remove the Plugin
+
+Stop Relay with Ctrl+C. Use the same shell to uninstall the plugin and check
+the managed environments directory. Expect an empty list. Delete the temporary
+Relay directory, then close the shell.
+
+```bash
+nemo-relay plugins uninstall --user examples.python_grpc_worker
+find "$relay_tmp/nemo-relay/.dynamic-plugin-environments" -mindepth 1 -maxdepth 1 -print
+rm -rf -- "$relay_tmp"
+```
+
+```powershell
+nemo-relay plugins uninstall --user examples.python_grpc_worker
+Get-ChildItem -Force -LiteralPath (Join-Path $relayTmp 'nemo-relay/.dynamic-plugin-environments')
+Remove-Item -Recurse -Force -LiteralPath $relayTmp
+```

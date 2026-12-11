@@ -612,12 +612,22 @@ pub(crate) fn anthropic_messages_content_message(output: &Json, content: &Json) 
     }
 }
 
+/// ATIF observation `content` must be a string or a content-part array.
+///
+/// Structured tool output, such as Claude Code's hook `tool_response`
+/// (`{"stdout": ...}`), is written as compact JSON text so that readers of the
+/// standard field still see the tool's output. The raw value stays in
+/// `extra.tool_result`. A projected `nemo.relay.tool_result@1` with null
+/// content, and a null result, still produce no content.
 pub(crate) fn observation_content_value(value: &Json) -> Option<Json> {
     let value = nemo_relay_types::codec::tool::projected_tool_result(value)
         .map_or(value, |(content, _)| content);
     match value {
+        Json::Null => None,
         Json::String(_) => Some(value.clone()),
-        _ => canonicalize_atif_content_parts(value),
+        _ => {
+            canonicalize_atif_content_parts(value).or_else(|| Some(Json::String(value.to_string())))
+        }
     }
 }
 
@@ -1587,6 +1597,31 @@ pub(crate) fn anthropic_messages_tool_use_items(output: &Json) -> Option<Vec<&Js
         .filter(|item| item.get("type").and_then(Json::as_str) == Some("tool_use"))
         .collect::<Vec<_>>();
     (!tool_use_items.is_empty()).then_some(tool_use_items)
+}
+
+/// ATIF requires each step tool call's `arguments` to be a JSON object.
+///
+/// Provider-aware views keep free-form input, such as an OpenAI Responses
+/// `custom_tool_call` (Codex `exec`), as exact text. Wrap that text under
+/// `input`, the provider's field name, without parsing it, so text that looks
+/// like JSON stays literal.
+fn atif_tool_calls_with_object_arguments(calls: Vec<AtifToolCall>) -> Vec<AtifToolCall> {
+    calls
+        .into_iter()
+        .map(|call| AtifToolCall {
+            arguments: atif_object_arguments(call.arguments),
+            ..call
+        })
+        .collect()
+}
+
+fn atif_object_arguments(arguments: Json) -> Json {
+    match arguments {
+        Json::Object(_) => arguments,
+        Json::String(input) => serde_json::json!({ "input": input }),
+        Json::Null => serde_json::json!({}),
+        other => serde_json::json!({ "value": other }),
+    }
 }
 
 pub(crate) fn normalize_tool_arguments(raw_arguments: Option<&Json>) -> Json {
@@ -3224,6 +3259,7 @@ impl StepConversionState {
         let reasoning_effort = self.pending_reasoning_efforts.remove(&event.uuid());
         let tool_calls = event_tool_calls(event);
         let tool_call_order = refresh_tool_call_lookup(&mut self.last_tool_call_map, &tool_calls);
+        let tool_calls = tool_calls.map(atif_tool_calls_with_object_arguments);
         let reasoning_content = extract_reasoning_content(output);
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
         let paired_start_model = lookups

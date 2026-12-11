@@ -17,9 +17,6 @@ enabled = true
 cacheable = true
 ttl_seconds = 60
 
-[plugins.policy.overrides."nvidia.response_cache"]
-attestation = "integrity_only"
-
 [[components]]
 kind = "observability"
 enabled = true

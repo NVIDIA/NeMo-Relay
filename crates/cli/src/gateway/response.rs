@@ -12,15 +12,25 @@ use crate::error::CliError;
 
 pub(super) fn observable_headers(headers: &HeaderMap) -> Map<String, Value> {
     let mut output = Map::new();
-    for (name, value) in headers {
-        if name.as_str() == "anthropic-beta" || name.as_str() == "anthropic-version" {
+    for name in headers.keys() {
+        if matches!(name.as_str(), "anthropic-beta" | "anthropic-version")
+            || !should_record_header(name, headers)
+        {
             continue;
         }
-        if should_record_header(name, headers)
-            && let Ok(value) = value.to_str()
-        {
-            output.insert(name.as_str().to_string(), json!(value));
-        }
+        let mut values = headers.get_all(name).iter().filter_map(|v| v.to_str().ok());
+        let Some(first) = values.next() else { continue };
+        let recorded = match values.next() {
+            None => json!(first),
+            Some(second) => Value::Array(
+                [first, second]
+                    .into_iter()
+                    .chain(values)
+                    .map(Value::from)
+                    .collect(),
+            ),
+        };
+        output.insert(name.as_str().to_owned(), recorded);
     }
     record_anthropic_protocol_headers(headers, &mut output);
     output

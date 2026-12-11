@@ -2006,6 +2006,7 @@ dependencies = [
  "chrono",
  "log",
  "nemo-relay-codecs",
+ "nemo-relay-diagnostics",
  "nemo-relay-logging",
  "nemo-relay-plugin-host",
  "nemo-relay-runtime",

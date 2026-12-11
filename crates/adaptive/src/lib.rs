@@ -20,6 +20,7 @@ pub(crate) mod test_support;
 
 pub mod acg;
 pub mod acg_component;
+mod acg_diagnostics;
 pub mod acg_learner;
 pub mod acg_profile;
 pub mod adaptive_hints_intercept;

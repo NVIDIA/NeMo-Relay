@@ -663,6 +663,7 @@ async fn managed_worker_dynamic_plugin_loading_reads_user_lifecycle_state() {
         let manifest_path = write_dynamic_manifest(&plugin_directory, id);
         let (manifest, manifest_ref) =
             DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
+        let digest = manifest.integrity.as_ref().unwrap().sha256.clone().unwrap();
         let mut record = manifest.into_record(Some(manifest_ref)).unwrap();
         record.spec.enabled = true;
         let environment = directory.join(".dynamic-plugin-environments").join(
@@ -680,7 +681,7 @@ async fn managed_worker_dynamic_plugin_loading_reads_user_lifecycle_state() {
         )
         .unwrap();
         std::fs::write(directory.join(PLUGINS_TOML), format!(
-            "version = 1\ncomponents = []\n\n[[plugins.dynamic]]\nmanifest = \"plugins/worker/relay-plugin.toml\"\n\n[plugins.policy.overrides.\"{id}\"]\nattestation = \"integrity_only\"\n",
+            "version = 1\ncomponents = []\n\n[[plugins.dynamic]]\nmanifest = \"plugins/worker/relay-plugin.toml\"\n\n[plugins.policy.overrides.\"{id}\"]\nattestation = \"integrity_only\"\nartifact_sha256 = {digest:?}\n",
         )).unwrap();
     }
     let system_config = system_directory.join("config.toml");
@@ -2314,6 +2315,7 @@ fn dynamic_plugin_host_policy_evaluator_applies_rules_before_plugin_overrides() 
             allowed: Some(true),
             startup: Some(DynamicPluginStartupClass::Optional),
             attestation: Some(DynamicPluginAttestationMode::IntegrityOnly),
+            artifact_sha256: None,
             trusted_public_keys: None,
         },
         rules: vec![DynamicPluginHostPolicyRule {
@@ -2324,6 +2326,7 @@ fn dynamic_plugin_host_policy_evaluator_applies_rules_before_plugin_overrides() 
                 allowed: None,
                 startup: Some(DynamicPluginStartupClass::Required),
                 attestation: None,
+                artifact_sha256: None,
                 trusted_public_keys: None,
             },
         }],
@@ -2334,6 +2337,7 @@ fn dynamic_plugin_host_policy_evaluator_applies_rules_before_plugin_overrides() 
                 allowed: Some(false),
                 startup: None,
                 attestation: Some(DynamicPluginAttestationMode::SignatureRequired),
+                artifact_sha256: None,
                 trusted_public_keys: None,
             },
         ))

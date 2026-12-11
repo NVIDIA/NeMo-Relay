@@ -61,105 +61,7 @@ pub(super) fn is_python_worker(manifest: &DynamicPluginManifest) -> bool {
     )
 }
 
-pub(super) fn validate_python_entrypoint_artifact(
-    manifest: &DynamicPluginManifest,
-    manifest_ref: &str,
-) -> Result<(), String> {
-    let DynamicPluginManifestLoad::Worker(load) = &manifest.load else {
-        return Ok(());
-    };
-    if load.runtime != Some(WorkerRuntime::Python) {
-        return Ok(());
-    }
-
-    let source = manifest.source.as_ref().ok_or_else(|| {
-        "Python worker plugins must declare source.manifest_root and source.artifact".to_string()
-    })?;
-    let manifest_root = source
-        .manifest_root
-        .as_deref()
-        .map(str::trim)
-        .filter(|root| !root.is_empty())
-        .ok_or_else(|| {
-            "Python worker plugins added through the CLI must declare source.manifest_root"
-                .to_string()
-        })?;
-    let artifact = source
-        .artifact
-        .as_deref()
-        .map(str::trim)
-        .filter(|artifact| !artifact.is_empty())
-        .ok_or_else(|| "Python worker plugins must declare source.artifact".to_string())?;
-    let entrypoint = load
-        .entrypoint
-        .as_deref()
-        .map(str::trim)
-        .filter(|entrypoint| !entrypoint.is_empty())
-        .ok_or_else(|| "Python worker plugins must declare load.entrypoint".to_string())?;
-    let (module, callable) = entrypoint.split_once(':').ok_or_else(|| {
-        format!(
-            "Python worker load.entrypoint '{entrypoint}' must use the unambiguous module:function form"
-        )
-    })?;
-    if callable.is_empty()
-        || callable.contains(':')
-        || module.is_empty()
-        || module
-            .split('.')
-            .any(|segment| segment.is_empty() || segment.contains(['/', '\\', ':']))
-    {
-        return Err(format!(
-            "Python worker load.entrypoint '{entrypoint}' must use the unambiguous module:function form"
-        ));
-    }
-
-    let manifest_path = Path::new(manifest_ref);
-    let manifest_dir = manifest_path.parent().unwrap_or_else(|| Path::new("."));
-    let unresolved_manifest_root = resolve_relative_path(manifest_dir, manifest_root);
-    let manifest_root = unresolved_manifest_root.canonicalize().map_err(|error| {
-        format!(
-            "could not resolve Python plugin source.manifest_root {}: {error}",
-            unresolved_manifest_root.display()
-        )
-    })?;
-    let artifact = resolve_relative_path(manifest_dir, artifact)
-        .canonicalize()
-        .map_err(|error| format!("could not resolve Python source.artifact: {error}"))?;
-    let module_path = module
-        .split('.')
-        .fold(manifest_root.clone(), |path, segment| path.join(segment));
-    let module_file = module_path.with_extension("py");
-    let package_file = module_path.join("__init__.py");
-    let mut candidates = [module_file, package_file]
-        .into_iter()
-        .filter(|path| path.is_file())
-        .map(|path| {
-            path.canonicalize().map_err(|error| {
-                format!(
-                    "could not resolve Python entrypoint module file {}: {error}",
-                    path.display()
-                )
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    candidates.sort();
-    candidates.dedup();
-    let [entrypoint_artifact] = candidates.as_slice() else {
-        return Err(format!(
-            "Python worker load.entrypoint '{entrypoint}' must resolve to exactly one source module under source.manifest_root; expected {} or {}",
-            module_path.with_extension("py").display(),
-            module_path.join("__init__.py").display()
-        ));
-    };
-    if entrypoint_artifact != &artifact {
-        return Err(format!(
-            "Python worker load.entrypoint '{entrypoint}' resolves to {}, but integrity-checked source.artifact resolves to {}; the executed entrypoint module must be the integrity-checked artifact",
-            entrypoint_artifact.display(),
-            artifact.display()
-        ));
-    }
-    Ok(())
-}
+pub(super) use nemo_relay_plugin_host::dynamic::validate_python_entrypoint_artifact;
 
 pub(super) fn provision_python_environment(
     manifest: &DynamicPluginManifest,
@@ -753,11 +655,16 @@ fn managed_environment_path(state_path: &Path, plugin_id: &str) -> Result<PathBu
             state_path.display()
         )
     })?;
-    let digest = Sha256::digest(plugin_id.trim().as_bytes())
+    Ok(parent
+        .join(MANAGED_ENVIRONMENTS_DIR)
+        .join(managed_environment_name(plugin_id)))
+}
+
+pub(super) fn managed_environment_name(plugin_id: &str) -> String {
+    Sha256::digest(plugin_id.trim().as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
-    Ok(parent.join(MANAGED_ENVIRONMENTS_DIR).join(digest))
+        .collect()
 }
 
 fn configured_python_executable() -> OsString {

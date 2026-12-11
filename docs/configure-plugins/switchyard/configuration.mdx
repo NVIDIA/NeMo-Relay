@@ -48,9 +48,8 @@ Switchyard settings below. Place all `[plugins.dynamic.config]` tables after
 the Switchyard entry's `manifest` line and before any other
 `[[plugins.dynamic]]` entry. Do not add a second entry for the same plugin.
 
-Merge the trust policy and observability settings into the same file.
-Keep other plugin settings. If Observability is already configured, update
-that component instead of adding it again. Use the following configuration:
+Add the observability settings to the same file. If you already have an
+Observability component, update it.
 
 <Code src="_code/plugins.toml" language="toml" title="Switchyard and event-log settings" />
 
@@ -89,15 +88,6 @@ are rejected, including routing-model calls and alternate targets. Remove
 
 ## Trust Policy
 
-The published bundle is unsigned. The example allows it with this policy:
-
-```toml
-[plugins.policy.overrides."nvidia.switchyard"]
-attestation = "integrity_only"
-```
-
-Use this policy only for a bundle you trust. It checks file integrity but does
-not independently verify the publisher's identity. The archive and checksum
-come from the same source. Native plugins run inside the Relay process.
-Refer to [Validate Before Loading Code](/configure-plugins/discoverable-plugins#validate-before-loading-code)
-for signature policies.
+Keep the artifact digest that Relay saved during
+[installation](/configure-plugins/switchyard/about#install-the-plugin).
+Relay checks both the signature and the saved digest when it loads the plugin.

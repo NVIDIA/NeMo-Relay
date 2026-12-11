@@ -2288,6 +2288,80 @@ fn semantic_scope_type_and_input_value_follow_event_variants() {
 }
 
 #[test]
+fn chat_history_projects_assistant_tool_calls_and_correlates_results() {
+    use nemo_relay_codecs::openai_chat::OpenAIChatCodec;
+    use nemo_relay_types::codec::traits::LlmCodec;
+
+    let weather_arguments = r#"{ "city": "Paris" }"#;
+    let time_arguments = r#"{"timezone":"Europe/Paris"}"#;
+    let request = OpenAIChatCodec
+        .decode(&LlmRequest {
+            headers: Default::default(),
+            content: json!({
+                "model": "gpt-4o",
+                "messages": [
+                    {"role": "user", "content": "What is the weather and time in Paris?"},
+                    {
+                        "role": "assistant",
+                        "content": null,
+                        "tool_calls": [
+                            {"id": "call_1", "type": "function", "function": {
+                                "name": "get_weather", "arguments": weather_arguments
+                            }},
+                            {"id": "call_2", "type": "function", "function": {
+                                "name": "get_time", "arguments": time_arguments
+                            }}
+                        ]
+                    },
+                    {"role": "tool", "tool_call_id": "call_1", "content": "sunny"},
+                    {"role": "tool", "tool_call_id": "call_2", "content": "15:00"}
+                ]
+            }),
+        })
+        .unwrap();
+    let start = make_scope_event_with_profile(
+        ScopeCategory::Start,
+        Uuid::now_v7(),
+        None,
+        "chat",
+        ScopeType::Llm,
+        None,
+        Some(
+            CategoryProfile::builder()
+                .annotated_request(Arc::new(request))
+                .build(),
+        ),
+    );
+
+    let attributes = attr_map(&start_attributes(&start));
+    assert_attr(
+        &attributes,
+        "llm.input_messages.1.message.role",
+        "assistant",
+    );
+    assert!(!attributes.contains_key("llm.input_messages.1.message.content"));
+    for (index, (id, name, arguments)) in [
+        ("call_1", "get_weather", weather_arguments),
+        ("call_2", "get_time", time_arguments),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let call = format!("llm.input_messages.1.message.tool_calls.{index}.tool_call");
+        assert_attr(&attributes, &format!("{call}.id"), id);
+        assert_attr(&attributes, &format!("{call}.function.name"), name);
+        assert_attr(
+            &attributes,
+            &format!("{call}.function.arguments"),
+            arguments,
+        );
+        let result = format!("llm.input_messages.{}.message", index + 2);
+        assert_attr(&attributes, &format!("{result}.role"), "tool");
+        assert_attr(&attributes, &format!("{result}.tool_call_id"), id);
+    }
+}
+
+#[test]
 fn scope_end_output_payload_is_exported_to_openinference_attributes() {
     let (provider, exporter) = make_provider();
     let mut processor = crate::test_support::otel::OtelEventProcessor::builder()

@@ -103,17 +103,18 @@ Relay can validate and activate:
 
    The local manifest is deliberately untracked. Rebuilding the executable changes its
    bytes, so recalculate the digest before every validation attempt.
-4. For the unsigned Rust worker example, create a temporary Relay configuration
-   with a trust override for that plugin. The default policy requires a trusted
-   signature. The override still verifies the SHA-256 digest.
+4. Create a temporary Relay configuration for the unsigned Rust worker. Save
+   the digest you calculated for the local executable in `plugins.toml`.
 
    ```bash
    relay_tmp="$(mktemp -d)"
    relay_config="$relay_tmp/config.toml"
    : > "$relay_config"
-   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   pin="$(awk -F '"' '/^sha256 = "sha256:/ {print $2; exit}' relay-plugin.local.toml)"
+   cat > "$relay_tmp/plugins.toml" <<TOML
    [plugins.policy.overrides."examples.rust_grpc_worker"]
    attestation = "integrity_only"
+   artifact_sha256 = "$pin"
    TOML
    ```
 
@@ -289,7 +290,28 @@ trusted_public_keys = ["<public_key_value>"]
 
 Do not copy a package's claimed public key into host policy without independently
 confirming the publisher. Recalculate the digest and sign again after every
-artifact change. Native sidecar dependencies need their own digest and signature
-under `integrity.dependencies`; sign each dependency's exact bytes with the same
-procedure. Then run `nemo-relay plugins validate path/to/relay-plugin.toml`
-under the intended host policy before enabling the plugin.
+artifact change. Native plugins and compiled workers need a digest and a
+signature for each bundled library they link to. In `integrity.dependencies`,
+use each library's path relative to the package root. Sign each library's
+exact bytes with the same steps. Before you enable the plugin, run
+`nemo-relay plugins validate path/to/relay-plugin.toml` with the policy you
+plan to use.
+
+### Sign Python Release Archives
+
+For a Python worker release, sign the runtime artifact and the finished archive.
+Relay checks the archive signature before it runs setup. To create the
+message to sign, start with `sha256:` and add the archive digest as 64
+lowercase hexadecimal digits. Encode the message as UTF-8. Leave out the
+final newline.
+
+```text
+archive_digest = "sha256:" + lowercase_hex(sha256(read_bytes(archive_path)))
+signature_bytes = ed25519_sign(signing_key, utf8(archive_digest))
+write_text(archive_path + ".sig", "ed25519:" + base64(signature_bytes))
+```
+
+Name the signature file by adding `.sig` to the full archive name. Upload it
+with the archive, checksum, and JSON metadata on the GitHub release. Set a
+trusted public key for each signature. Relay saves the runtime artifact digest
+when it installs the verified release.

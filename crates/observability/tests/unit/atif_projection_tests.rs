@@ -187,10 +187,11 @@ fn test_exporter_projects_versioned_tool_results_without_framework_knowledge() {
     for (index, (result, output)) in results.iter().zip(&outputs).enumerate() {
         assert_eq!(
             result.content,
-            if index < 2 {
-                Some(output["content"].clone())
-            } else {
-                None
+            match index {
+                0 | 1 => Some(output["content"].clone()),
+                2 => None,
+                // Lookalikes and unknown versions stay opaque: written as JSON text.
+                _ => Some(Json::String(output.to_string())),
             }
         );
         let extra = result.extra.as_ref().unwrap();
@@ -262,12 +263,12 @@ fn test_exporter_moves_structured_tool_close_result_to_observation_extra() {
     assert_atif_v17_shape(&trajectory);
 
     let result = &trajectory.steps[0].observation.as_ref().unwrap().results[0];
-    assert_eq!(result.content, None);
+    assert_eq!(result.content, Some(Json::String(close_result.to_string())));
     assert_eq!(result.extra.as_ref().unwrap()["tool_result"], close_result);
 
     let exported = serde_json::to_value(&trajectory).unwrap();
-    let content = exported["steps"][0]["observation"]["results"][0].get("content");
-    assert!(content.is_none());
+    let content = &exported["steps"][0]["observation"]["results"][0]["content"];
+    assert!(content.is_string());
 }
 
 #[test]
@@ -6936,7 +6937,8 @@ fn assert_structured_observation_result_extra(
     result: &AtifObservationResult,
     expected: serde_json::Value,
 ) {
-    assert_eq!(result.content, None);
+    // Structured output is written to `content` as JSON text; the raw value stays in extra.
+    assert_eq!(result.content, Some(Json::String(expected.to_string())));
     assert_eq!(result.extra.as_ref().unwrap()["tool_result"], expected);
 }
 

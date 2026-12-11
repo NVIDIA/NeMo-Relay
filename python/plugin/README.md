@@ -263,7 +263,9 @@ Worker v1 implementations are expected to implement this best-effort cancellatio
 contract. If a worker returns `accepted = false`, Relay still drops the transport
 request, but it cannot guarantee worker-side interruption.
 
-Windows ARM64 is not currently supported because `grpcio` does not publish a
-usable wheel for that platform. The NeMo Relay workspace skips installation and
-tests for this SDK on Windows ARM64 rather than creating a package without its
-required gRPC runtime.
+The SDK uses `grpcio` to talk to Relay. PyPI has no Windows ARM64 wheel for
+`grpcio`, so Relay does not support Python workers on native Windows ARM64.
+The NeMo Relay workspace skips SDK installation and tests on that platform.
+A custom index with a compatible wheel can help with local testing. Refer to the
+[Python Worker guide](https://docs.nvidia.com/nemo/relay/build-plugins/workers/python)
+to try x64 Python, set up a source build, or use a custom package index.
