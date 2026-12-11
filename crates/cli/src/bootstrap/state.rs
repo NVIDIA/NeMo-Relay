@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-use crate::filesystem::{LockAttempt, atomic_write, try_lock_exclusive, try_lock_shared};
+use crate::filesystem::{
+    LockAttempt, atomic_write, try_lock_exclusive, try_lock_shared, unlock_file,
+};
 
 use super::{BOOTSTRAP_LOCK_TIMEOUT, BOOTSTRAP_PROTOCOL_VERSION};
 use crate::gateway::client::{RelayHealth, probe, request_shutdown};
@@ -170,8 +172,7 @@ impl StartupLock {
 pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<StartupLock, String> {
     let path = startup_path(state, bind);
     let file = lock_exclusive_for(&path, BOOTSTRAP_LOCK_TIMEOUT)?;
-    file.set_len(0)
-        .map_err(|error| format!("failed to truncate {}: {error}", path.display()))?;
+    truncate_startup(&file, &path)?;
     Ok(StartupLock { file, path })
 }
 
@@ -180,7 +181,7 @@ pub(super) fn wait_for_active_startup(
     path: &Path,
     deadline: Instant,
 ) -> Result<Option<Vec<u8>>, String> {
-    let Some(mut file) = open_startup(path)? else {
+    let Some(mut file) = open_startup(path, OpenOptions::new().read(true))? else {
         return Ok((Instant::now() < deadline).then(Vec::new));
     };
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
@@ -193,21 +194,49 @@ pub(super) fn wait_for_active_startup(
 }
 
 pub(super) fn startup_record(path: &Path) -> Result<Vec<u8>, String> {
-    let Some(mut file) = open_startup(path)? else {
+    let Some(mut file) = open_startup(path, OpenOptions::new().read(true))? else {
         return Ok(Vec::new());
     };
     Ok(try_read_startup(&mut file, path)?.unwrap_or_default())
 }
 
 pub(super) fn clear_startup_record(state: &Path, bind: SocketAddr) -> Result<(), String> {
-    if open_startup(&startup_path(state, bind))?.is_some() {
-        drop(mark_starting(state, bind)?);
+    let path = startup_path(state, bind);
+    let Some(file) = open_startup(&path, OpenOptions::new().read(true).write(true))? else {
+        return Ok(());
+    };
+    match lock_unless_starting(&file, BOOTSTRAP_LOCK_TIMEOUT)
+        .map_err(|error| format!("failed to lock {}: {error}", path.display()))?
+    {
+        LockAttempt::Acquired => truncate_startup(&file, &path),
+        LockAttempt::Contended => Ok(()),
     }
-    Ok(())
 }
 
-fn open_startup(path: &Path) -> Result<Option<fs::File>, String> {
-    match fs::File::open(path) {
+fn lock_unless_starting(file: &fs::File, timeout: Duration) -> std::io::Result<LockAttempt> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if try_lock_exclusive(file)? == LockAttempt::Acquired {
+            return Ok(LockAttempt::Acquired);
+        }
+        if try_lock_shared(file)? == LockAttempt::Contended {
+            return Ok(LockAttempt::Contended);
+        }
+        unlock_file(file)?;
+        if Instant::now() >= deadline {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn truncate_startup(file: &fs::File, path: &Path) -> Result<(), String> {
+    file.set_len(0)
+        .map_err(|error| format!("failed to truncate {}: {error}", path.display()))
+}
+
+fn open_startup(path: &Path, options: &OpenOptions) -> Result<Option<fs::File>, String> {
+    match options.open(path) {
         Ok(file) => Ok(Some(file)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("failed to open {}: {error}", path.display())),
