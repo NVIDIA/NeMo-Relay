@@ -804,8 +804,9 @@ def set_thread_scope_stack(stack: ScopeStack) -> None:
 
     Behavior:
         The supplied stack is installed into the native thread-local slot for
-        the current OS thread. The function does not create, clone, or validate
-        a Python ``ContextVar`` entry.
+        the current OS thread. The function replaces a stack already set in
+        the current Python context with ``stack`` and does not create a
+        ``ContextVar`` entry when the context has none.
 
     Notes:
         This helper is primarily used when propagating an existing logical
@@ -828,6 +829,8 @@ def set_thread_scope_stack(stack: ScopeStack) -> None:
                 pool.submit(worker).result()
     """
     _set_thread_scope_stack(stack, _publication_scope_var.get())
+    if _scope_stack_var.get(None) is not None:
+        _scope_stack_var.set(stack)
 
 
 #: Union of every lifecycle event emitted by the Python binding. Subscriber

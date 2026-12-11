@@ -1054,6 +1054,51 @@ def test_stack_readers_return_the_thread_bound_object(read_stack: Callable[[], n
         assert executor.submit(read_bound).result(timeout=5) is stack
 
 
+@pytest.mark.parametrize(
+    "read_stack",
+    [
+        pytest.param(nemo_relay.get_scope_stack, id="get-scope-stack"),
+        pytest.param(nemo_relay.propagate_scope_to_thread, id="propagate-scope-to-thread"),
+    ],
+)
+def test_stack_readers_return_the_thread_bound_object_on_a_reused_worker(
+    read_stack: Callable[[], nemo_relay.ScopeStack],
+) -> None:
+    stack = nemo_relay.create_scope_stack()
+
+    def use_unbound() -> None:
+        with nemo_relay.scope.scope("unbound", nemo_relay.ScopeType.Function):
+            pass
+
+    def read_bound() -> nemo_relay.ScopeStack:
+        nemo_relay.set_thread_scope_stack(stack)
+        return read_stack()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(use_unbound).result(timeout=5)
+        assert executor.submit(read_bound).result(timeout=5) is stack
+
+
+@pytest.mark.parametrize(
+    "read_stack",
+    [
+        pytest.param(nemo_relay.get_scope_stack, id="get-scope-stack"),
+        pytest.param(nemo_relay.propagate_scope_to_thread, id="propagate-scope-to-thread"),
+    ],
+)
+async def test_stack_readers_return_the_thread_bound_object_in_a_copied_caller_context(
+    read_stack: Callable[[], nemo_relay.ScopeStack],
+) -> None:
+    stack = nemo_relay.create_scope_stack()
+
+    def read_bound() -> nemo_relay.ScopeStack:
+        nemo_relay.set_thread_scope_stack(stack)
+        return read_stack()
+
+    with nemo_relay.use_scope_stack(nemo_relay.create_scope_stack()):
+        assert await asyncio.wait_for(asyncio.to_thread(read_bound), timeout=5) is stack
+
+
 def test_scope_stacks_compare_by_the_stack_they_wrap() -> None:
     bound = nemo_relay.create_scope_stack()
     scoped = nemo_relay.create_scope_stack()
