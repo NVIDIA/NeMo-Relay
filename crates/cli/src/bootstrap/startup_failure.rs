@@ -10,7 +10,10 @@ use std::time::Instant;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::state::{StartupLock, startup_path, startup_record, state_dir, wait_for_active_startup};
+use super::state::{
+    StartupLock, clear_startup_record, startup_path, startup_record, state_dir,
+    wait_for_active_startup,
+};
 use crate::error::CliError;
 use crate::filesystem::atomic_write_private;
 use crate::plugins::single_line_text;
@@ -124,6 +127,10 @@ pub(super) fn record(starting: StartupLock, failure: &StartupFailure) -> Result<
 pub(crate) fn recorded(bind: SocketAddr) -> Result<Option<StartupFailure>, String> {
     let path = startup_path(&state_dir()?, bind);
     parse_record(&startup_record(&path)?, &path)
+}
+
+pub(crate) fn clear_recorded(bind: SocketAddr) -> Result<(), String> {
+    clear_startup_record(&state_dir()?, bind)
 }
 
 #[derive(Debug, PartialEq, Eq)]

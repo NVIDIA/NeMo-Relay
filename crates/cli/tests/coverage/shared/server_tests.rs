@@ -44,6 +44,7 @@ use {
 };
 
 use super::*;
+use crate::bootstrap::state::state_dir;
 use crate::configuration::BootstrapChallengeKey;
 use crate::error::CliError;
 use crate::gateway::tls::RelayTlsIdentity;
@@ -1659,6 +1660,30 @@ async fn foreground_listener_requires_client_proof_before_lending_provider_crede
         task.await.unwrap().unwrap();
         upstream_task.abort();
     }
+}
+
+#[tokio::test]
+async fn foreground_listener_serves_when_its_startup_failure_record_cannot_be_cleared() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let temp = tempfile::tempdir().unwrap();
+    let _environment = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(temp.path().as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+    ]);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let record = state_dir()
+        .unwrap()
+        .join(format!("gateway-127.0.0.1-{}.starting", address.port()));
+    std::fs::create_dir_all(&record).unwrap();
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+    let gateway = tokio::spawn(serve_listener(listener, test_config(), Some(shutdown_rx)));
+
+    wait_for_gateway(&format!("http://{address}")).await;
+    shutdown_tx.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+
+    assert!(record.is_dir());
 }
 
 #[tokio::test]

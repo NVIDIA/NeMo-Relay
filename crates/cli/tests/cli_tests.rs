@@ -5396,6 +5396,55 @@ fn cli_required_plugin_startup_failure_reaches_the_launcher_hooks_and_doctor() {
 }
 
 #[test]
+fn cli_gateway_start_clears_the_startup_failure_of_a_failed_mcp_launch() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    write_doctor_integration_fixtures(home, bind);
+    failed_mcp_launch_reason(home, bind, plugin_id);
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_ne!(std::fs::read_to_string(&records[0]).unwrap(), "");
+    run_user_plugins_command(home, &["disable", plugin_id]);
+    let relay = |command: &str| {
+        let mut relay = Command::new(gateway_bin());
+        relay
+            .current_dir(home)
+            .args(["--bind", &bind.to_string(), "gateway", command])
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .env("XDG_RUNTIME_DIR", home.join("runtime"))
+            .env("TMPDIR", home);
+        relay
+    };
+
+    let gateway = ChildGuard::new(
+        relay("start")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(bind);
+    let health = relay_health(bind);
+    let record = std::fs::read_to_string(&records[0]).unwrap();
+    let stop = relay("stop").output().unwrap();
+    gateway.wait();
+    let stopped = integration_doctor_report(home, &["--plugin", "codex", "--json"]);
+
+    assert_eq!(health["service"], "nemo-relay");
+    assert_eq!(record, "");
+    assert!(stop.status.success(), "{stop:?}");
+    assert_eq!(stopped["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert!(stopped["checks"].get("sidecar_startup_failure").is_none());
+}
+
+#[test]
 fn cli_easy_path_invokes_setup_when_no_config_found() {
     // When no config exists anywhere, the easy path fires setup. In a non-TTY test
     // context the setup errors with a clear "requires a TTY" message; that's the contract

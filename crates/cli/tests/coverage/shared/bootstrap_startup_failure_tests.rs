@@ -186,6 +186,34 @@ fn record_is_stored_in_the_startup_lock_of_one_endpoint() {
 }
 
 #[test]
+fn clear_recorded_empties_the_record_of_one_endpoint() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config");
+    let _environment = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let state = state_dir().unwrap();
+    let bind: SocketAddr = "127.0.0.1:47632".parse().unwrap();
+    let other: SocketAddr = "127.0.0.1:47633".parse().unwrap();
+    create_private_dir(&state).unwrap();
+
+    clear_recorded(bind).unwrap();
+
+    assert_eq!(fs::read_dir(&state).unwrap().count(), 0);
+
+    let failure = StartupFailure::from_error(&required_plugins());
+    record(mark_starting(&state, bind).unwrap(), &failure).unwrap();
+    record(mark_starting(&state, other).unwrap(), &failure).unwrap();
+
+    clear_recorded(bind).unwrap();
+
+    assert_eq!(recorded(bind).unwrap(), None);
+    assert_eq!(recorded(other).unwrap(), Some(failure));
+}
+
+#[test]
 fn startup_state_is_the_outcome_of_the_last_finished_start() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("config");

@@ -146,7 +146,7 @@ pub(super) fn write_recovery(
 }
 
 // Unlike the endpoint lock (also held during shutdown), this lock is held only
-// while a launcher is spawning and verifying a new gateway. Keep its inode stable.
+// while a gateway is starting. Keep its inode stable.
 pub(super) fn startup_path(state: &Path, bind: SocketAddr) -> PathBuf {
     state.join(format!(
         "gateway-{}.starting",
@@ -175,7 +175,7 @@ pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<StartupLoc
     Ok(StartupLock { file, path })
 }
 
-/// Reads the lock file when no launcher holds it. `None` means the wait budget expired.
+/// Reads the lock file when no writer holds it. `None` means the wait budget expired.
 pub(super) fn wait_for_active_startup(
     path: &Path,
     deadline: Instant,
@@ -197,6 +197,13 @@ pub(super) fn startup_record(path: &Path) -> Result<Vec<u8>, String> {
         return Ok(Vec::new());
     };
     Ok(try_read_startup(&mut file, path)?.unwrap_or_default())
+}
+
+pub(super) fn clear_startup_record(state: &Path, bind: SocketAddr) -> Result<(), String> {
+    if open_startup(&startup_path(state, bind))?.is_some() {
+        drop(mark_starting(state, bind)?);
+    }
+    Ok(())
 }
 
 fn open_startup(path: &Path) -> Result<Option<fs::File>, String> {
