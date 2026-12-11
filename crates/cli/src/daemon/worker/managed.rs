@@ -193,7 +193,6 @@ impl ManagedRuntime {
         route: HookRoute,
         request: Request<Body>,
     ) -> Result<Value, CliError> {
-        self.gateway.require_ready_workers()?;
         let (mut parts, body) = request.into_parts();
         let operational = OperationalContext::take_from_headers(&mut parts.headers);
         strip_worker_headers(&mut parts.headers);
@@ -217,7 +216,8 @@ impl ManagedRuntime {
         })?;
         match route {
             HookRoute::Codex => {
-                let outcome = codex::adapt(payload, &parts.headers);
+                let mut outcome = codex::adapt(payload, &parts.headers);
+                self.gateway.prepare_hook_events(&mut outcome.events)?;
                 let operational = outcome
                     .events
                     .first()
@@ -241,7 +241,8 @@ impl ManagedRuntime {
                 Ok(outcome.response)
             }
             HookRoute::Claude => {
-                let outcome = claude_code::adapt(payload, &parts.headers);
+                let mut outcome = claude_code::adapt(payload, &parts.headers);
+                self.gateway.prepare_hook_events(&mut outcome.events)?;
                 let operational = outcome
                     .events
                     .first()
@@ -265,7 +266,8 @@ impl ManagedRuntime {
                 Ok(outcome.response)
             }
             HookRoute::Pi => {
-                let outcome = pi::adapt(payload, &parts.headers);
+                let mut outcome = pi::adapt(payload, &parts.headers);
+                self.gateway.prepare_hook_events(&mut outcome.events)?;
                 let operational = outcome
                     .events
                     .first()

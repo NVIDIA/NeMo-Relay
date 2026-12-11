@@ -703,8 +703,51 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
 }
 
 #[tokio::test]
+async fn initial_runtime_gate_applies_to_marks_emitted_during_register() {
+    let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    const MARK: &str = "fixture-register-gated-mark";
+    const TARGET: &str = "fixture_register_gate_target";
+    const OBSERVER: &str = "fixture_register_gate_observer";
+
+    let target_deliveries = Arc::new(Mutex::new(Vec::new()));
+    let observer_deliveries = Arc::new(Mutex::new(Vec::new()));
+    for (name, deliveries) in [
+        (TARGET, target_deliveries.clone()),
+        (OBSERVER, observer_deliveries.clone()),
+    ] {
+        register_subscriber(
+            name,
+            Arc::new(move |event| {
+                if event.name() == MARK {
+                    deliveries.lock().unwrap().push(event.name().to_owned());
+                }
+            }),
+        )
+        .unwrap();
+    }
+
+    let fixture = build_fixture_worker();
+    let (_dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let activation = load_worker_plugins([WorkerPluginLoadSpec {
+        plugin_id: "fixture_worker".into(),
+        manifest_ref: manifest_ref.to_string_lossy().into_owned(),
+        environment_ref: None,
+        config: Map::from_iter([("emit_gated_mark_during_register".into(), json!(true))]),
+    }])
+    .unwrap();
+    flush_subscribers().unwrap();
+    assert_eq!(*observer_deliveries.lock().unwrap(), [MARK]);
+    assert!(target_deliveries.lock().unwrap().is_empty());
+    activation.clear();
+    deregister_subscriber(TARGET).unwrap();
+    deregister_subscriber(OBSERVER).unwrap();
+}
+
+#[tokio::test]
 async fn worker_relaunch_rechecks_the_verified_snapshot_before_spawning() {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    const LATE_SUBSCRIBER: &str = "fixture_late_subscriber";
 
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
     let fixture = build_fixture_worker();
@@ -738,6 +781,7 @@ async fn worker_relaunch_rechecks_the_verified_snapshot_before_spawning() {
                 environment_ref: None,
                 config: Map::from_iter([
                     ("exit_in_tool_request".into(), json!(true)),
+                    ("test_registration_discovery".into(), json!(true)),
                     ("register_gate_directory".into(), json!(dir.path())),
                 ]),
             }],
@@ -747,6 +791,7 @@ async fn worker_relaunch_rechecks_the_verified_snapshot_before_spawning() {
         .unwrap();
     let health = activation.required_worker_health(|_| true);
     let initial = attempts.load(Ordering::Acquire);
+    register_subscriber(LATE_SUBSCRIBER, Arc::new(|_| {})).unwrap();
     std::fs::remove_file(&entered).unwrap();
     verified.store(false, Ordering::Release);
     tool_request_intercepts("terminate-worker", json!({}))
@@ -759,6 +804,11 @@ async fn worker_relaunch_rechecks_the_verified_snapshot_before_spawning() {
     verified.store(true, Ordering::Release);
     wait_for_worker_recovery(|| health.is_ready()).await;
     assert!(entered.is_file());
+    let discovery = tool_request_intercepts("discover-later-subscriber", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(discovery["found"], true);
+    deregister_subscriber(LATE_SUBSCRIBER).unwrap();
     activation.close().unwrap();
 }
 
@@ -777,6 +827,11 @@ async fn python_worker_recovers_after_exit_and_keeps_policy() {
         "recovery_worker:main",
     );
     std::fs::write(
+        dir.path().join("recovery_policy.py"),
+        "DENIAL = 'test policy denied the tool'\n",
+    )
+    .unwrap();
+    std::fs::write(
         dir.path().join("recovery_worker.py"),
         r#"
 import asyncio
@@ -784,6 +839,7 @@ import os
 from pathlib import Path
 
 from nemo_relay_plugin import WorkerPlugin, serve_plugin
+from recovery_policy import DENIAL
 
 root = Path(__file__).parent
 
@@ -804,7 +860,7 @@ class PolicyWorker(WorkerPlugin):
             if name == "terminate-worker":
                 (root / "crashed").touch()
                 os._exit(44)
-            return "test policy denied the tool"
+            return DENIAL
 
         ctx.register_tool_conditional_execution_guardrail("tool-policy", check_tool)
 
@@ -845,6 +901,7 @@ async def main():
     }
 
     assert!(health.is_ready());
+    assert!(!dir.path().join("__pycache__").exists());
     assert!(call_tool("terminate-worker").await.is_err());
     wait_for_worker_recovery(|| dir.path().join("restarting").is_file()).await;
     assert!(!health.is_ready());
@@ -857,6 +914,7 @@ async def main():
         error.to_string().contains("test policy denied the tool"),
         "{error}"
     );
+    assert!(!dir.path().join("__pycache__").exists());
     activation
         .close()
         .expect("recovered Python worker should close");

@@ -184,10 +184,12 @@ If a worker exits, Relay tries to restart it. Relay waits longer between
 attempts, up to five seconds. The new worker must pass startup checks and
 provide the same registrations before it can handle requests.
 
-While a required worker is down, `/readyz` returns HTTP 503 with a status of
-`degraded`. The gateway returns HTTP 503 for managed model requests and agent
-hooks during this time. If the gateway process is still running, `/healthz`
-continues to return HTTP 200.
+While a required worker recovers, `/readyz` returns HTTP 503 with a status
+of `degraded`. The gateway returns HTTP 503 for managed model requests and
+hooks that start work. Authenticated hooks can still close existing tools,
+turns, and sessions. If the gateway is running, `/healthz` returns HTTP 200.
+For gates added at runtime, refer to
+[Middleware and Continuations](/build-plugins/workers/middleware-and-continuations).
 
 ## Build the Worker Implementation
 

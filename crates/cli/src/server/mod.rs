@@ -603,6 +603,36 @@ impl AppState {
             .ok_or(CliError::RequiredWorkerUnavailable)
     }
 
+    pub(crate) fn prepare_hook_events(
+        &self,
+        events: &mut Vec<crate::events::NormalizedEvent>,
+    ) -> Result<(), CliError> {
+        use crate::events::NormalizedEvent;
+
+        if self.require_ready_workers().is_ok() {
+            return Ok(());
+        }
+        // Pi emits a mark alongside the turn close. A mark can open a turn.
+        if let [
+            NormalizedEvent::HookMark(mark),
+            NormalizedEvent::TurnEnded(end),
+        ] = events.as_slice()
+            && mark == end
+        {
+            events.remove(0);
+        }
+        // Terminal events release existing session state without starting protected work.
+        if !events.is_empty()
+            && events
+                .iter()
+                .all(|event| event.is_terminal() || matches!(event, NormalizedEvent::TurnEnded(_)))
+        {
+            Ok(())
+        } else {
+            Err(CliError::RequiredWorkerUnavailable)
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn new(config: GatewayConfig) -> Self {
         Self::new_with_bootstrap(config, None, None, true, None, None)
@@ -1588,12 +1618,12 @@ async fn codex_hook(
 ) -> Result<Json<Value>, CliError> {
     state.touch();
     let owner = state.authorize_hook_request(&mut headers)?;
-    state.require_ready_workers()?;
     let operational = OperationalContext::take_from_headers(&mut headers);
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = codex::adapt(payload, &headers);
+    let mut outcome = codex::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()
@@ -1621,12 +1651,12 @@ async fn claude_code_hook(
 ) -> Result<Json<Value>, CliError> {
     state.touch();
     let owner = state.authorize_hook_request(&mut headers)?;
-    state.require_ready_workers()?;
     let operational = OperationalContext::take_from_headers(&mut headers);
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = claude_code::adapt(payload, &headers);
+    let mut outcome = claude_code::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()
@@ -1656,13 +1686,13 @@ async fn pi_hook(
     payload: Result<Json<Value>, JsonRejection>,
 ) -> Result<Json<Value>, CliError> {
     let owner = state.authorize_hook_request(&mut headers)?;
-    state.require_ready_workers()?;
     state.touch();
     let operational = OperationalContext::take_from_headers(&mut headers);
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = pi::adapt(payload, &headers);
+    let mut outcome = pi::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()

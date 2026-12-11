@@ -92,8 +92,9 @@ use crate::{
 use nemo_relay_runtime::api::event::{Event, EventSanitizeFields};
 use nemo_relay_runtime::api::llm::LlmRequest;
 use nemo_relay_runtime::api::registry::{
-    RuntimeRegistrationKind, deregister_conditional_middleware_guardrail,
-    list_runtime_registrations, register_conditional_middleware_guardrail,
+    RuntimeRegistrationIdentity, RuntimeRegistrationKind,
+    deregister_conditional_middleware_guardrail, list_runtime_registrations,
+    register_conditional_middleware_guardrail,
 };
 use nemo_relay_runtime::api::runtime::subscriber_dispatcher::{
     PublicationBuffer, capture_nested_publication_buffer, with_nested_publication_buffer,
@@ -1037,6 +1038,7 @@ fn load_one_worker_plugin(
     };
     let dispatch = Arc::new(WorkerDispatch::default());
     let initial = launch_worker_process(&source, &dispatch, None)?;
+    dispatch.prepare_initial_gates(&initial);
     let instance = Arc::new(WorkerPluginInstance {
         source: Some(source),
         component_workers: Mutex::new(Vec::new()),
@@ -1057,9 +1059,6 @@ fn launch_worker_process(
     dispatch: &Arc<WorkerDispatch>,
     stop: Option<&watch::Receiver<bool>>,
 ) -> crate::Result<Arc<WorkerProcess>> {
-    if let Some(verify_snapshot) = &source.snapshot_verifier {
-        verify_snapshot()?;
-    }
     let WorkerSource {
         spec,
         manifest,
@@ -1210,26 +1209,28 @@ fn launch_worker_process(
 
     let manifest_path = PathBuf::from(&spec.manifest_ref);
     let mut child = ChildGuard::new(
-        spawn_worker_process(WorkerProcessLaunch {
-            runtime,
-            manifest_path: &manifest_path,
-            environment_ref: spec.environment_ref.as_deref(),
-            plugin_id: &spec.plugin_id,
-            entrypoint: &entrypoint,
-            verified_command: source
-                .command
-                .as_ref()
-                .map(|command| command.executable.as_path()),
-            forward_env: match &manifest.load {
-                DynamicPluginManifestLoad::Worker(load) => &load.forward_env,
-                _ => unreachable!("validated worker manifest"),
-            },
-            activation_id: &activation_id,
-            auth_token: &auth_token,
-            host_endpoint: &host_advertise,
-            worker_endpoint: &worker_advertise,
-            worker_endpoint_file: worker_endpoint_file.as_deref(),
-            max_message_bytes: &max_message_bytes,
+        spawn_after_snapshot_verification(source.snapshot_verifier.as_ref(), || {
+            spawn_worker_process(WorkerProcessLaunch {
+                runtime,
+                manifest_path: &manifest_path,
+                environment_ref: spec.environment_ref.as_deref(),
+                plugin_id: &spec.plugin_id,
+                entrypoint: &entrypoint,
+                verified_command: source
+                    .command
+                    .as_ref()
+                    .map(|command| command.executable.as_path()),
+                forward_env: match &manifest.load {
+                    DynamicPluginManifestLoad::Worker(load) => &load.forward_env,
+                    _ => unreachable!("validated worker manifest"),
+                },
+                activation_id: &activation_id,
+                auth_token: &auth_token,
+                host_endpoint: &host_advertise,
+                worker_endpoint: &worker_advertise,
+                worker_endpoint_file: worker_endpoint_file.as_deref(),
+                max_message_bytes: &max_message_bytes,
+            })
         })
         .inspect_err(|_| {
             observer.failure(
@@ -1744,6 +1745,16 @@ struct WorkerProcessLaunch<'a> {
     max_message_bytes: &'a WorkerCallbackMessageLimits,
 }
 
+fn spawn_after_snapshot_verification<T>(
+    verify: Option<&crate::WorkerSnapshotVerifier>,
+    spawn: impl FnOnce() -> crate::Result<T>,
+) -> crate::Result<T> {
+    if let Some(verify) = verify {
+        verify()?;
+    }
+    spawn()
+}
+
 /// Launches a worker with sanitized environment and explicit host-owned settings.
 fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
     let manifest_dir = spec
@@ -1762,6 +1773,7 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
             let mut command = Command::new(python);
             clear_host_python_environment(&mut command);
             command
+                .arg("-B")
                 .arg("-c")
                 .arg(PYTHON_WORKER_BOOTSTRAP)
                 .arg(spec.entrypoint);
@@ -1901,9 +1913,24 @@ fn clear_host_python_environment(command: &mut Command) {
     }
 }
 
+struct RegistrationDiscoveryGuard<'a>(&'a AtomicBool);
+
+impl<'a> RegistrationDiscoveryGuard<'a> {
+    fn enter(active: &'a AtomicBool) -> Self {
+        active.store(true, Ordering::Release);
+        Self(active)
+    }
+}
+
+impl Drop for RegistrationDiscoveryGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 impl WorkerProcess {
-    // Register needs the preceding components' live runtime registrations.
-    // Cache its plan once per worker so multiple components do not repeat setup.
+    // Register uses the registry view from the original activation. Cache its
+    // plan once per worker so multiple components do not repeat setup.
     /// Cache a validated worker registration plan while activation admission remains open.
     async fn prepare_registrations(&self) -> crate::Result<()> {
         if self.teardown_started.load(Ordering::Acquire) {
@@ -1934,6 +1961,13 @@ impl WorkerProcess {
     async fn request_registration_plan(&self) -> crate::Result<Vec<Registration>> {
         let mut client =
             message_limited_client(&self.client, &self.host_state.message_limits, None);
+        if self.host_state.registration_discovery.get().is_none() {
+            let view = list_runtime_registrations(None)
+                .map_err(|error| PluginError::RegistrationFailed(error.to_string()))?;
+            let _ = self.host_state.registration_discovery.set(view.into());
+        }
+        let discovery =
+            RegistrationDiscoveryGuard::enter(&self.host_state.registration_in_progress);
         let register = worker_rpc(client.register(worker_rpc_request(RegisterRequest {
             credentials: Some(wire::Credentials {
                 activation_id: self.host_state.activation_id.clone(),
@@ -1948,6 +1982,7 @@ impl WorkerProcess {
             PluginError::RegistrationFailed(format!("worker registration RPC failed: {err}"))
         })?
         .into_inner();
+        drop(discovery);
         nemo_relay_worker_proto::validation::validate(&register)
             .map_err(PluginError::RegistrationFailed)?;
         let register = match register.result {
@@ -3751,6 +3786,8 @@ struct WorkerHostRuntimeState {
     gates_active: AtomicBool,
     dispatch: std::sync::Weak<WorkerDispatch>,
     startup_gates: OnceLock<HashSet<WorkerGateSpec>>,
+    registration_discovery: OnceLock<Arc<[RuntimeRegistrationIdentity]>>,
+    registration_in_progress: AtomicBool,
     conditional_middleware_guardrails: Mutex<HashMap<String, OwnedWorkerGate>>,
 }
 
@@ -3943,6 +3980,8 @@ impl WorkerHostRuntimeState {
             gates_active: AtomicBool::new(true),
             dispatch: std::sync::Weak::new(),
             startup_gates: OnceLock::new(),
+            registration_discovery: OnceLock::new(),
+            registration_in_progress: AtomicBool::new(false),
             conditional_middleware_guardrails: Mutex::new(HashMap::new()),
         }
     }
@@ -3963,6 +4002,28 @@ impl WorkerHostRuntimeState {
         let owned = std::mem::take(&mut *gates);
         drop(gates);
         drop(owned);
+    }
+
+    fn gates_are_ready(&self) -> bool {
+        self.conditional_middleware_guardrails
+            .lock()
+            .is_ok_and(|gates| gates.values().all(|gate| !gate.restored))
+    }
+
+    fn discover_registrations(
+        &self,
+        kinds: Option<&BTreeSet<RuntimeRegistrationKind>>,
+    ) -> FlowResult<Vec<RuntimeRegistrationIdentity>> {
+        if self.registration_in_progress.load(Ordering::Acquire)
+            && let Some(view) = self.registration_discovery.get()
+        {
+            return Ok(view
+                .iter()
+                .filter(|registration| kinds.is_none_or(|kinds| kinds.contains(&registration.kind)))
+                .cloned()
+                .collect());
+        }
+        list_runtime_registrations(kinds)
     }
 
     fn restore_gates_from(&self, previous: &Self) -> crate::Result<()> {
@@ -4100,31 +4161,26 @@ impl WorkerHostRuntimeState {
             spec.kinds.clone(),
             &spec.registration_name,
             Arc::new(move |kinds, registration_name| {
-                let result = if let Some(dispatch) = &dispatch {
-                    let (current, restored) = dispatch.upgrade()?.selected_gate(&policy)?;
-                    if !policy.callback {
-                        return Some(policy.reason.clone());
-                    }
-                    // Only the worker can rebuild a callback closure. Until it claims the
-                    // restored gate, keep the last decision for this registration.
-                    if restored || !current.is_running().unwrap_or(false) {
-                        return cached.lock().ok()?.clone();
-                    }
-                    current.clone_for_callback().invoke_conditional_middleware(
-                        &policy.name,
-                        kinds,
-                        registration_name,
-                    )
-                } else if policy.callback {
-                    return None;
-                } else {
-                    return Some(policy.reason.clone());
+                let Some(dispatch) = &dispatch else {
+                    return (!policy.callback).then(|| policy.reason.clone());
                 };
+                let dispatch = dispatch.upgrade()?;
+                let (current, restored) = dispatch.selected_gate(&policy)?;
+                if !policy.callback {
+                    return Some(policy.reason.clone());
+                }
+                // Keep the last decision until the replacement claims this gate.
+                if restored || !current.is_running().unwrap_or(false) {
+                    return cached.lock().ok()?.clone();
+                }
+                let result = current.clone_for_callback().invoke_conditional_middleware(
+                    &policy.name,
+                    kinds,
+                    registration_name,
+                );
                 match result {
                     Ok(reason) => {
-                        if let Ok(mut last) = cached.lock() {
-                            *last = reason.clone();
-                        }
+                        dispatch.record_gate_decision(&current, &cached, &reason);
                         reason
                     }
                     Err(error) => {
@@ -4437,22 +4493,20 @@ impl WorkerHostRuntimeState {
             deadline,
             tokio::task::spawn_blocking(move || {
                 let _activity = unbound_activity;
-                let result =
-                    std::panic::catch_unwind(AssertUnwindSafe(|| state.cleanup_unbound_scopes()))
-                        .unwrap_or_else(|payload| {
-                            Err(FlowError::Internal(format!(
-                                "worker unbound scope cleanup panicked: {}",
-                                panic_payload_message(payload.as_ref())
-                            )))
-                        });
-                if let Err(error) = &result {
-                    state
-                        .scope_cleanup_error
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .get_or_insert_with(|| error.to_string());
-                }
-                result
+                // Failed pops leave their handles available for the next cleanup attempt.
+                std::panic::catch_unwind(AssertUnwindSafe(|| state.cleanup_unbound_scopes()))
+                    .unwrap_or_else(|payload| {
+                        let error = format!(
+                            "worker unbound scope cleanup panicked: {}",
+                            panic_payload_message(payload.as_ref())
+                        );
+                        state
+                            .scope_cleanup_error
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .get_or_insert_with(|| error.clone());
+                        Err(FlowError::Internal(error))
+                    })
             }),
         )
         .await
@@ -5195,7 +5249,10 @@ impl RelayHostRuntime for WorkerHostRuntimeService {
             })
             .collect::<Result<BTreeSet<_>, _>>()?;
         let selected = (!kinds.is_empty()).then_some(&kinds);
-        let registrations = list_runtime_registrations(selected).map_err(status_from_flow)?;
+        let registrations = self
+            .state
+            .discover_registrations(selected)
+            .map_err(status_from_flow)?;
         Ok(Response::new(ListRuntimeRegistrationsResponse {
             registrations: registrations
                 .into_iter()

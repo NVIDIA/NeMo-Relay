@@ -15,7 +15,7 @@ use nemo_relay_runtime::api::optimization::{
 use nemo_relay_runtime::api::runtime::{
     BuiltinLlmCodec, LlmCodecIdentity, LlmExecutionContext, LlmExecutionNextFn,
     LlmSanitizeRequestContext, LlmSanitizeResponseContext, MiddlewareContinuationLease,
-    NemoRelayContextState,
+    NemoRelayContextState, create_scope_stack,
 };
 use nemo_relay_runtime::api::tool::ToolExecutionResult;
 use nemo_relay_types::codec::optimization::LlmOptimizationContribution;
@@ -5021,6 +5021,85 @@ fn worker_recovery_retries_unsafe_cleanup_before_restarting() {
         }
     ));
     assert_eq!(attempts, 2);
+}
+
+#[test]
+fn snapshot_verification_controls_whether_spawn_is_called() {
+    let verifier: crate::WorkerSnapshotVerifier =
+        Arc::new(|| Err(PluginError::InvalidConfig("changed snapshot".into())));
+    let mut launches = 0;
+    let mut spawn = || {
+        launches += 1;
+        Ok(())
+    };
+    let error = spawn_after_snapshot_verification(Some(&verifier), &mut spawn).unwrap_err();
+    assert!(error.to_string().contains("changed snapshot"));
+    let verifier: crate::WorkerSnapshotVerifier = Arc::new(|| Ok(()));
+    spawn_after_snapshot_verification(Some(&verifier), spawn).unwrap();
+    assert_eq!(launches, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn superseded_worker_cannot_overwrite_a_gate_decision() {
+    let (previous, _previous_server) = fake_worker_instance(Vec::new()).await;
+    let (replacement, _replacement_server) = fake_worker_instance(Vec::new()).await;
+    let dispatch = &previous.dispatch;
+    let cache = Mutex::new(None);
+
+    dispatch.publish(&previous.initial).unwrap();
+    dispatch.record_gate_decision(&previous.initial, &cache, &Some("previous".into()));
+    dispatch.publish(&replacement.initial).unwrap();
+    dispatch.record_gate_decision(&replacement.initial, &cache, &Some("replacement".into()));
+    dispatch.record_gate_decision(&previous.initial, &cache, &None);
+    assert_eq!(cache.into_inner().unwrap().as_deref(), Some("replacement"));
+}
+
+#[tokio::test]
+async fn unbound_scope_cleanup_can_retry_after_a_blocking_scope_closes() {
+    let state = Arc::new(WorkerHostRuntimeState::new(
+        ACTIVATION_ID.into(),
+        AUTH_TOKEN.into(),
+    ));
+    let stack = create_scope_stack();
+    let (owned, blocking) = with_scope_stack(stack.clone(), || {
+        let push = |name| {
+            push_scope(
+                PushScopeParams::builder()
+                    .name(name)
+                    .scope_type(ScopeType::Function)
+                    .build(),
+            )
+            .unwrap()
+        };
+        (push("worker-owned"), push("blocking"))
+    });
+    state.scope_handles.lock().unwrap().insert(
+        format!("scope-{}", owned.uuid),
+        StoredScopeHandle {
+            handle: owned.clone(),
+            scope_stack_id: String::new(),
+            context: StoredInvocationContext {
+                scope_stack: stack.clone(),
+                publication_buffer: None,
+                continuation_context: None,
+            },
+            pop_active: Arc::new(AtomicBool::new(false)),
+        },
+    );
+    state.close_scope_admission().unwrap();
+    assert!(state.drain_owned_scopes().await.is_err());
+    assert_eq!(state.scope_handles.lock().unwrap().len(), 1);
+    with_scope_stack(stack.clone(), || {
+        pop_scope(
+            PopScopeParams::builder()
+                .handle_uuid(&blocking.uuid)
+                .build(),
+        )
+        .unwrap();
+    });
+    state.drain_owned_scopes().await.unwrap();
+    assert!(state.scope_handles.lock().unwrap().is_empty());
+    assert!(stack.read().unwrap().find(&owned.uuid).is_none());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

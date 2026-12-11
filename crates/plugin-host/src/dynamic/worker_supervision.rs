@@ -38,16 +38,30 @@ impl RequiredWorkerHealth {
     }
 }
 
+#[derive(Default)]
+struct WorkerSelection {
+    published: Weak<WorkerProcess>,
+    preparing_initial: Weak<WorkerProcess>,
+}
+
+impl WorkerSelection {
+    fn gate_worker(&self) -> Option<Arc<WorkerProcess>> {
+        self.published
+            .upgrade()
+            .or_else(|| self.preparing_initial.upgrade())
+    }
+}
+
 pub(super) struct WorkerDispatch {
-    // None closes dispatch permanently. An empty Weak means startup is still in progress.
-    current: Mutex<Option<Weak<WorkerProcess>>>,
+    // None closes dispatch permanently.
+    current: Mutex<Option<WorkerSelection>>,
     pub(super) gates: Mutex<HashMap<WorkerGateSpec, Weak<WorkerGateRegistration>>>,
 }
 
 impl Default for WorkerDispatch {
     fn default() -> Self {
         Self {
-            current: Mutex::new(Some(Weak::new())),
+            current: Mutex::new(Some(WorkerSelection::default())),
             gates: Mutex::default(),
         }
     }
@@ -55,7 +69,7 @@ impl Default for WorkerDispatch {
 
 impl WorkerDispatch {
     pub(super) fn current(&self) -> Option<Arc<WorkerProcess>> {
-        self.current.lock().ok()?.as_ref()?.upgrade()
+        self.current.lock().ok()?.as_ref()?.published.upgrade()
     }
 
     pub(super) fn selected_gate(
@@ -63,7 +77,7 @@ impl WorkerDispatch {
         spec: &WorkerGateSpec,
     ) -> Option<(Arc<WorkerProcess>, bool)> {
         let selected = self.current.lock().ok()?;
-        let worker = selected.as_ref()?.upgrade()?;
+        let worker = selected.as_ref()?.gate_worker()?;
         let gates = worker
             .host_state
             .conditional_middleware_guardrails
@@ -74,6 +88,31 @@ impl WorkerDispatch {
             .find(|gate| gate.registration.spec == *spec)?
             .restored;
         Some((worker.clone(), restored))
+    }
+
+    pub(super) fn prepare_initial_gates(&self, worker: &Arc<WorkerProcess>) {
+        if let Some(selected) = self.current.lock().expect("worker dispatch lock").as_mut() {
+            selected.preparing_initial = Arc::downgrade(worker);
+        }
+    }
+
+    pub(super) fn record_gate_decision(
+        &self,
+        worker: &Arc<WorkerProcess>,
+        cache: &Mutex<Option<String>>,
+        reason: &Option<String>,
+    ) {
+        let Ok(selected) = self.current.lock() else {
+            return;
+        };
+        if selected
+            .as_ref()
+            .and_then(WorkerSelection::gate_worker)
+            .is_some_and(|current| Arc::ptr_eq(&current, worker))
+            && let Ok(mut cached) = cache.lock()
+        {
+            *cached = reason.clone();
+        }
     }
 
     pub(super) fn publish_replacement(
@@ -104,7 +143,8 @@ impl WorkerDispatch {
         let target = selected.as_mut().ok_or_else(|| {
             PluginError::RegistrationFailed("worker activation is closing".into())
         })?;
-        *target = Arc::downgrade(process);
+        target.published = Arc::downgrade(process);
+        target.preparing_initial = Weak::new();
         Ok(())
     }
 
@@ -113,8 +153,15 @@ impl WorkerDispatch {
     }
 
     fn is_ready(&self) -> bool {
-        self.current()
-            .is_some_and(|worker| worker.is_running().unwrap_or(false))
+        let Ok(selected) = self.current.lock() else {
+            return false;
+        };
+        selected
+            .as_ref()
+            .and_then(|selection| selection.published.upgrade())
+            .is_some_and(|worker| {
+                worker.is_running().unwrap_or(false) && worker.host_state.gates_are_ready()
+            })
     }
 
     pub(super) fn callback(&self) -> FlowResult<WorkerPluginCallback> {
@@ -153,13 +200,33 @@ impl WorkerSupervisor {
     ) -> crate::Result<Self> {
         let (stop, stopped) = watch::channel(false);
         let (wake, wakeup) = mpsc::channel();
-        dispatch.publish(&initial)?;
+        let (start, started) = mpsc::channel();
+        let worker = initial.clone();
+        let target = dispatch.clone();
         let thread = thread::Builder::new()
             .name("nemo-relay-worker-supervisor".into())
-            .spawn(move || supervise(initial, dispatch, source, stopped, wakeup))
+            .spawn(move || {
+                if started.recv().is_ok() {
+                    supervise(worker, target, source, stopped, wakeup)
+                } else {
+                    SupervisorExit {
+                        outcome: DynamicPluginTeardownOutcome::success(),
+                        pending_cleanup: None,
+                    }
+                }
+            })
             .map_err(|error| {
+                dispatch.clear();
                 PluginError::RegistrationFailed(format!("start worker supervisor: {error}"))
             })?;
+        if let Err(error) = dispatch.publish(&initial) {
+            drop(start);
+            let _ = thread.join();
+            return Err(error);
+        }
+        start
+            .send(())
+            .expect("worker supervisor waits for publication");
         Ok(Self {
             stop,
             wake,
@@ -398,6 +465,12 @@ fn restart(
             return Err(PluginError::RegistrationFailed(
                 "replacement worker validation failed".into(),
             ));
+        }
+        if let Some(view) = previous.host_state.registration_discovery.get() {
+            let _ = replacement
+                .host_state
+                .registration_discovery
+                .set(view.clone());
         }
         startup(
             &replacement.runtime.handle(),

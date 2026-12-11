@@ -52,8 +52,9 @@ after merging the visible [middleware](/about-nemo-relay/concepts/middleware).
 After a worker restarts, Relay keeps the gates that the worker added at runtime.
 For each callback-based gate, Relay uses its last successful decision until the
 new worker registers the same gate again. If the gate has no saved decision, it
-leaves the target registration enabled. Register the same gate to resume live
-decisions.
+leaves the target registration enabled. For a required worker, the gateway
+stays degraded until the new worker registers all of these callback-based
+gates again.
 
 By default, Relay gives short callbacks, such as request interceptors and
 guardrails, 30 seconds to return. Set a different deadline in

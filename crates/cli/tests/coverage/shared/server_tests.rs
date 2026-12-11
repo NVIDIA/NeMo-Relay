@@ -884,7 +884,7 @@ async fn healthz_returns_ok() {
 }
 
 #[tokio::test]
-async fn readiness_reports_worker_crash_until_replacement_registers() {
+async fn readiness_reports_worker_crash_until_replacement_rebinds_gates() {
     use nemo_relay_runtime::api::registry::{
         RuntimeRegistrationKind, runtime_registration_is_enabled,
     };
@@ -957,14 +957,50 @@ entrypoint = {}
     .await
     .unwrap()
     .unwrap();
-    let mut state = AppState::new(test_config());
+    let key = BootstrapChallengeKey::from_bytes(b"worker recovery hook key");
+    let mut state =
+        AppState::new_with_bootstrap(test_config(), None, Some(key.clone()), true, None, None);
     state.set_worker_health(Some(&activation));
+    let sessions = state.sessions.clone();
     let app = router_with_state(state);
+    let hook = |path: &'static str, event: &'static str, authenticated: bool| {
+        let mut request = Request::post(path).header(header::CONTENT_TYPE, "application/json");
+        if authenticated {
+            request = request.header(BOOTSTRAP_CLIENT_TOKEN_HEADER, key.client_token());
+        }
+        let payload = json!({
+            "session_id": path,
+            "hook_event_name": event,
+            "tool_use_id": "pending-tool",
+            "tool_name": "Bash",
+            "tool_input": {},
+        });
+        app.clone()
+            .oneshot(request.body(Body::from(payload.to_string())).unwrap())
+    };
     let probe = |path: &'static str| {
         app.clone()
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
     };
     assert_eq!(probe("/readyz").await.unwrap().status(), StatusCode::OK);
+    for (path, begin) in [
+        ("/hooks/claude-code", "SessionStart"),
+        ("/hooks/codex", "SessionStart"),
+        ("/hooks/pi", "turn_start"),
+    ] {
+        assert_eq!(
+            hook(path, begin, true).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert!(sessions.test_contains_session(path).await);
+    }
+    assert_eq!(
+        hook("/hooks/claude-code", "PreToolUse", true)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
     tool_request_intercepts("install-runtime-gate", json!({}))
         .await
         .unwrap();
@@ -996,39 +1032,79 @@ entrypoint = {}
             .is_err()
     );
 
-    for path in ["/v1/chat/completions", "/hooks/pi"] {
-        let response = app
-            .clone()
-            .oneshot(
-                Request::post(path)
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from("{}"))
-                    .unwrap(),
-            )
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/chat/completions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(BOOTSTRAP_CLIENT_TOKEN_HEADER, key.client_token())
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        hook("/hooks/pi", "tool_call", true).await.unwrap().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+
+    assert_eq!(
+        hook("/hooks/claude-code", "PostToolUse", true)
             .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{path}");
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    for (path, end) in [
+        ("/hooks/claude-code", "SessionEnd"),
+        ("/hooks/codex", "SessionEnd"),
+        ("/hooks/pi", "session_shutdown"),
+    ] {
+        if path == "/hooks/pi" {
+            assert!(sessions.has_open_sessions().await);
+            assert_eq!(
+                hook(path, "turn_end", true).await.unwrap().status(),
+                StatusCode::OK
+            );
+            assert!(!sessions.has_open_sessions().await);
+        }
+        assert_eq!(
+            hook(path, end, false).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(sessions.test_contains_session(path).await);
+        assert_eq!(
+            hook(path, end, true).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert!(!sessions.test_contains_session(path).await);
     }
 
     std::fs::write(&release, "").unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while probe("/readyz").await.unwrap().status() != StatusCode::OK {
+    let rewritten = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Ok(rewritten) = tool_request_intercepts("protected-tool", json!({})).await {
+                break rewritten;
+            }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
-    .expect("replacement should become ready");
-    let rewritten = tool_request_intercepts("protected-tool", json!({}))
-        .await
-        .unwrap();
+    .expect("the replacement should become the dispatch target");
     assert_eq!(rewritten["worker_plugin"], true);
     assert!(
         !runtime_target_enabled(),
         "the last gate decision survives a restart"
     );
+    assert_eq!(
+        probe("/readyz").await.unwrap().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
     tool_request_intercepts("rebind-runtime-gate", json!({}))
         .await
         .unwrap();
+    assert_eq!(probe("/readyz").await.unwrap().status(), StatusCode::OK);
     assert!(
         runtime_target_enabled(),
         "the replacement can take over its gate"
