@@ -604,6 +604,7 @@ fn config_show_hides_provider_url_paths_in_every_output_format() {
         ),
         ("NEMO_RELAY_OPENAI_BASE_URL", None),
         ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        ("NEMO_RELAY_GEMINI_BASE_URL", None),
         ("NEMO_RELAY_CHATGPT_CODEX_BASE_URL", None),
         ("NEMO_RELAY_OPENAI_AUTH_HEADER", None),
         ("NEMO_RELAY_ANTHROPIC_AUTH_HEADER", None),
@@ -619,7 +620,7 @@ fn config_show_hides_provider_url_paths_in_every_output_format() {
         "http://127.0.0.1:4040/v1/nemo-relay/hmac-sha256:capability-canary",
         "https://gateway.example/encoded%2Fpath-canary",
     ] {
-        std::fs::write(&file, format!("[upstream]\nopenai_base_url={url:?}\nanthropic_base_url={url:?}\nchatgpt_codex_base_url={url:?}\n")).unwrap();
+        std::fs::write(&file, format!("[upstream]\nopenai_base_url={url:?}\nanthropic_base_url={url:?}\ngemini_base_url={url:?}\nchatgpt_codex_base_url={url:?}\n")).unwrap();
         let parsed = cli(&[
             "nemo-relay",
             "--config",
@@ -651,7 +652,7 @@ fn config_show_hides_provider_url_paths_in_every_output_format() {
                         .iter()
                         .filter(|row| row["setting"].as_str().unwrap().ends_with("_base_url"))
                         .collect();
-                    assert_eq!(urls.len(), 3);
+                    assert_eq!(urls.len(), 4);
                     assert!(
                         urls.iter()
                             .all(|row| row["value"].as_str().unwrap().ends_with("/<redacted>"))

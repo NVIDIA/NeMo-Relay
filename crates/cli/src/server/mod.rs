@@ -970,6 +970,7 @@ fn router_with_state(state: AppState) -> Router {
         )
         .route("/v1/messages", post(gateway::passthrough))
         .route("/v1/messages/count_tokens", post(gateway::passthrough))
+        .route("/v1beta/models/{model_action}", post(gateway::passthrough))
         .route("/v1/models", get(gateway::models))
         .route(
             "/v1/nemo-relay/{capability}/images/generations",

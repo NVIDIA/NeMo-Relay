@@ -226,11 +226,13 @@ pub(crate) fn prepare_http_model_request(
             "remote HTTP model upstreams do not support HTTP Upgrade".into(),
         ));
     }
-    let configured = [&config.openai_base_url, &config.anthropic_base_url]
-        .iter()
-        .any(|base| {
-            reqwest::Url::parse(base).is_ok_and(|base| base.origin() == destination.origin())
-        });
+    let configured = [
+        &config.openai_base_url,
+        &config.anthropic_base_url,
+        &config.gemini_base_url,
+    ]
+    .iter()
+    .any(|base| reqwest::Url::parse(base).is_ok_and(|base| base.origin() == destination.origin()));
     if !configured
         || !config.insecure_http_model_hosts.allows(destination)
         || !destination.username().is_empty()
