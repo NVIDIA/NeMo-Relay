@@ -884,18 +884,15 @@ async fn healthz_returns_ok() {
 }
 
 #[tokio::test]
-async fn readiness_reports_worker_crash_until_replacement_rebinds_gates() {
+async fn readiness_reports_worker_crash_until_replacement_recovers_gates() {
     use nemo_relay_runtime::api::registry::{
         RuntimeRegistrationKind, runtime_registration_is_enabled,
     };
     use nemo_relay_runtime::api::tool::tool_request_intercepts;
 
-    let runtime_target_enabled = || {
-        runtime_registration_is_enabled(
-            RuntimeRegistrationKind::Subscriber,
-            "fixture_runtime_gate_target",
-        )
-    };
+    let gate_targets = ["fixture_runtime_gate_target", "fixture_retire_gate_target"];
+    let target_enabled =
+        |name| runtime_registration_is_enabled(RuntimeRegistrationKind::Subscriber, name);
 
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     let _ = crate::test_support::plugin_host::test_close_plugin_host();
@@ -1004,7 +1001,7 @@ entrypoint = {}
     tool_request_intercepts("install-runtime-gate", json!({}))
         .await
         .unwrap();
-    assert!(!runtime_target_enabled());
+    assert!(gate_targets.iter().all(|name| !target_enabled(name)));
     std::fs::remove_file(&release).unwrap();
     std::fs::remove_file(&entered).unwrap();
 
@@ -1081,34 +1078,23 @@ entrypoint = {}
         assert!(!sessions.test_contains_session(path).await);
     }
 
+    assert!(
+        gate_targets.iter().all(|name| !target_enabled(name)),
+        "the last gate decisions apply during recovery"
+    );
     std::fs::write(&release, "").unwrap();
-    let rewritten = tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if let Ok(rewritten) = tool_request_intercepts("protected-tool", json!({})).await {
-                break rewritten;
-            }
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while probe("/readyz").await.unwrap().status() != StatusCode::OK {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
-    .expect("the replacement should become the dispatch target");
-    assert_eq!(rewritten["worker_plugin"], true);
-    assert!(
-        !runtime_target_enabled(),
-        "the last gate decision survives a restart"
-    );
-    assert_eq!(
-        probe("/readyz").await.unwrap().status(),
-        StatusCode::SERVICE_UNAVAILABLE
-    );
-    tool_request_intercepts("rebind-runtime-gate", json!({}))
+    .expect("the replacement should resolve both gates without a request");
+    assert!(gate_targets.iter().all(|name| target_enabled(name)));
+    let rewritten = tool_request_intercepts("protected-tool", json!({}))
         .await
         .unwrap();
-    assert_eq!(probe("/readyz").await.unwrap().status(), StatusCode::OK);
-    assert!(
-        runtime_target_enabled(),
-        "the replacement can take over its gate"
-    );
+    assert_eq!(rewritten["worker_plugin"], true);
     activation.clear().expect("recovered host should close");
 }
 

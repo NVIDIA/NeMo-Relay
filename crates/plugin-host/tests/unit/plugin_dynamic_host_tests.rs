@@ -335,7 +335,7 @@ manifest = {manifest_ref:?}
             resolved.diagnostics,
             resolved.load_trust,
             resolved.native_artifacts,
-            HashMap::new(),
+            WorkerSnapshots::default(),
             nemo_relay_diagnostics::Diagnostics::process_default().clone(),
         )
         .await
@@ -420,7 +420,7 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
             Vec::new(),
             HashMap::from([("fixture.skipped".into(), context)]),
             Vec::new(),
-            HashMap::new(),
+            WorkerSnapshots::default(),
             nemo_relay_diagnostics::Diagnostics::process_default().clone(),
         )
         .await

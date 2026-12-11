@@ -42,12 +42,21 @@ impl RequiredWorkerHealth {
 struct WorkerSelection {
     published: Weak<WorkerProcess>,
     preparing_initial: Weak<WorkerProcess>,
+    preparing_replacement: Weak<WorkerProcess>,
 }
 
 impl WorkerSelection {
     fn gate_worker(&self) -> Option<Arc<WorkerProcess>> {
-        self.published
-            .upgrade()
+        let preparing = self.preparing_replacement.upgrade().filter(|worker| {
+            REGISTERING_WORKER.with(|origin| {
+                origin
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|state| Arc::ptr_eq(state, &worker.host_state))
+            })
+        });
+        preparing
+            .or_else(|| self.published.upgrade())
             .or_else(|| self.preparing_initial.upgrade())
     }
 }
@@ -75,7 +84,7 @@ impl WorkerDispatch {
     pub(super) fn selected_gate(
         &self,
         spec: &WorkerGateSpec,
-    ) -> Option<(Arc<WorkerProcess>, bool)> {
+    ) -> Option<(Arc<WorkerProcess>, OwnedWorkerGate)> {
         let selected = self.current.lock().ok()?;
         let worker = selected.as_ref()?.gate_worker()?;
         let gates = worker
@@ -83,11 +92,10 @@ impl WorkerDispatch {
             .conditional_middleware_guardrails
             .lock()
             .ok()?;
-        let restored = gates
+        let gate = gates
             .values()
-            .find(|gate| gate.registration.spec == *spec)?
-            .restored;
-        Some((worker.clone(), restored))
+            .find(|gate| gate.registration.spec == *spec)?;
+        Some((worker.clone(), gate.clone()))
     }
 
     pub(super) fn prepare_initial_gates(&self, worker: &Arc<WorkerProcess>) {
@@ -96,22 +104,9 @@ impl WorkerDispatch {
         }
     }
 
-    pub(super) fn record_gate_decision(
-        &self,
-        worker: &Arc<WorkerProcess>,
-        cache: &Mutex<Option<String>>,
-        reason: &Option<String>,
-    ) {
-        let Ok(selected) = self.current.lock() else {
-            return;
-        };
-        if selected
-            .as_ref()
-            .and_then(WorkerSelection::gate_worker)
-            .is_some_and(|current| Arc::ptr_eq(&current, worker))
-            && let Ok(mut cached) = cache.lock()
-        {
-            *cached = reason.clone();
+    pub(super) fn prepare_replacement_gates(&self, worker: &Arc<WorkerProcess>) {
+        if let Some(selected) = self.current.lock().expect("worker dispatch lock").as_mut() {
+            selected.preparing_replacement = Arc::downgrade(worker);
         }
     }
 
@@ -127,9 +122,6 @@ impl WorkerDispatch {
                 "replacement worker returned different registrations".into(),
             ));
         }
-        candidate
-            .host_state
-            .restore_gates_from(&previous.host_state)?;
         if !candidate.is_running().unwrap_or(false) {
             return Err(PluginError::RegistrationFailed(
                 "replacement worker exited before activation".into(),
@@ -145,6 +137,7 @@ impl WorkerDispatch {
         })?;
         target.published = Arc::downgrade(process);
         target.preparing_initial = Weak::new();
+        target.preparing_replacement = Weak::new();
         Ok(())
     }
 
@@ -166,7 +159,9 @@ impl WorkerDispatch {
 
     pub(super) fn callback(&self) -> FlowResult<WorkerPluginCallback> {
         self.current()
-            .filter(|worker| worker.is_running().unwrap_or(false))
+            .filter(|worker| {
+                worker.is_running().unwrap_or(false) && worker.host_state.gates_are_ready()
+            })
             .map(|worker| worker.clone_for_callback())
             .ok_or_else(|| FlowError::Internal("required plugin worker is unavailable".into()))
     }
@@ -445,7 +440,7 @@ fn restart(
 ) -> Result<Arc<WorkerProcess>, RestartError> {
     // A staged command already owns the verified executable and its dependencies.
     if source.command.is_none()
-        && let Some(trust) = &source.trust
+        && let Some(trust) = &source.trust.policy
     {
         let manifest = trust
             .manifest_for_load(&source.spec.manifest_ref, &mut Vec::new())
@@ -472,6 +467,10 @@ fn restart(
                 .registration_discovery
                 .set(view.clone());
         }
+        replacement
+            .host_state
+            .restore_gates_from(&previous.host_state)?;
+        dispatch.prepare_replacement_gates(&replacement);
         startup(
             &replacement.runtime.handle(),
             Some(stop),

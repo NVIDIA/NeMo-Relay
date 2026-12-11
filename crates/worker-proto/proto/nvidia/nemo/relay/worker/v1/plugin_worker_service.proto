@@ -112,6 +112,16 @@ message RegisterRequest {
   string plugin_id = 2 [(buf.validate.field).string = {min_len: 1}];
   // Required application-owned configuration; encode JSON null when no configuration is supplied.
   JsonValue config = 3 [(buf.validate.field).required = true];
+  // Runtime callback gates to rebind or retire during replacement registration.
+  repeated RestoredMiddlewareGate restored_gates = 4;
+}
+
+// A runtime callback gate inherited from the previous worker process.
+message RestoredMiddlewareGate {
+  // Activation-owned key for retiring the inherited gate.
+  string handle = 1 [(buf.validate.field).string = {min_len: 1}];
+  // The filter to use when registering a replacement callback.
+  ConditionalMiddlewareGuardrailRegistration registration = 2 [(buf.validate.field).required = true];
 }
 
 // Selects the installed registration plan or a registration callback failure.

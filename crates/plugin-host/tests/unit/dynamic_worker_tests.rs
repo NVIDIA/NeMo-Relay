@@ -67,6 +67,7 @@ fn launches_verified_worker_with_its_relative_companion_file() {
         runtime: WorkerRuntime::Command,
         manifest_path: &temp.path().join("relay-plugin.toml"),
         environment_ref: None,
+        allow_verified_snapshots: false,
         plugin_id: "tests.verified_worker",
         entrypoint: "bin/probe.sh",
         verified_command: Some(&command.executable),
@@ -570,6 +571,7 @@ fn worker_gate_cleanup_recovers_a_poisoned_ownership_lock() {
             "gate-handle".into(),
             OwnedWorkerGate {
                 restored: false,
+                last_decision: Arc::default(),
                 registration: Arc::new(WorkerGateRegistration {
                     spec: WorkerGateSpec {
                         name: "owned-gate".into(),
@@ -646,37 +648,11 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
         .collect::<String>();
     let temp = tempfile::tempdir().unwrap();
     let managed = temp.path().join(MANAGED_ENVIRONMENTS_DIR).join(digest);
-    let python = resolve_python_executable(plugin_id, managed.to_str()).unwrap();
+    let python = resolve_python_executable(plugin_id, managed.to_str(), None).unwrap();
     assert!(python.starts_with(&managed));
 
-    #[cfg(windows)]
-    {
-        use base64::Engine;
-        let compact_name = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(Sha256::digest(plugin_id.as_bytes()));
-        let compact = temp.path().join("e").join(compact_name);
-        assert!(
-            resolve_python_executable(
-                plugin_id,
-                temp.path()
-                    .join("e")
-                    .join(managed.file_name().unwrap())
-                    .to_str()
-            )
-            .is_err()
-        );
-        assert_eq!(
-            resolve_python_executable(plugin_id, compact.to_str()).unwrap(),
-            compact.join("Scripts/python.exe")
-        );
-        assert!(resolve_python_executable("another.plugin", compact.to_str()).is_err());
-        assert!(
-            resolve_python_executable(plugin_id, compact.with_file_name("abcd").to_str()).is_err()
-        );
-    }
-
     let outside = std::env::temp_dir().join("unmanaged-python-environment");
-    let error = resolve_python_executable(plugin_id, outside.to_str())
+    let error = resolve_python_executable(plugin_id, outside.to_str(), None)
         .expect_err("an arbitrary environment path should be rejected");
     assert!(
         error
@@ -694,9 +670,75 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
         symlink(&target, &managed).unwrap();
 
         assert_eq!(
-            resolve_python_executable(plugin_id, managed.to_str()).unwrap(),
+            resolve_python_executable(plugin_id, managed.to_str(), None).unwrap(),
             python
         );
+    }
+}
+
+#[test]
+fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
+    use base64::Engine;
+
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("snapshot");
+    let manifest = snapshot.join("runtime").join("relay-plugin.toml");
+    let environment = snapshot.join("e");
+    let other_environment = temp.path().join("other-snapshot").join("e");
+    std::fs::create_dir_all(&environment).unwrap();
+    std::fs::create_dir_all(&other_environment).unwrap();
+    let plugin_id = "acme.python";
+    let encoding = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let legacy_name = encoding.encode(Sha256::digest(plugin_id.as_bytes()));
+    let legacy_environment = environment.join(&legacy_name);
+    let other_legacy_environment = other_environment.join(&legacy_name);
+    let wrong_legacy_hash = environment.join(encoding.encode(Sha256::digest(b"another.plugin")));
+    let limits = WorkerCallbackMessageLimits::default();
+
+    for (environment, allow_verified_snapshots, expect_missing_interpreter) in [
+        (&environment, true, cfg!(windows)),
+        (&environment, false, false),
+        (&other_environment, true, false),
+        (&legacy_environment, true, cfg!(windows)),
+        (&legacy_environment, false, false),
+        (&other_legacy_environment, true, false),
+        (&wrong_legacy_hash, true, false),
+    ] {
+        let error = spawn_worker_process(WorkerProcessLaunch {
+            forward_env: &[],
+            runtime: WorkerRuntime::Python,
+            manifest_path: &manifest,
+            environment_ref: Some(environment.to_str().unwrap()),
+            allow_verified_snapshots,
+            plugin_id,
+            entrypoint: "acme_worker:create_plugin",
+            verified_command: None,
+            activation_id: "activation",
+            auth_token: "token",
+            host_endpoint: "http://127.0.0.1:1",
+            worker_endpoint: "http://127.0.0.1:2",
+            worker_endpoint_file: None,
+            max_message_bytes: &limits,
+        })
+        .expect_err("the snapshot has no Python interpreter");
+
+        if expect_missing_interpreter {
+            let interpreter = environment.join("Scripts").join("python.exe");
+            let expected = format!(
+                "configured Python worker environment interpreter '{}' does not exist",
+                interpreter.display()
+            );
+            assert!(
+                matches!(&error, PluginError::RegistrationFailed(message) if message == &expected),
+                "{error}"
+            );
+        } else {
+            assert!(
+                matches!(&error, PluginError::InvalidConfig(message)
+                    if message.contains("is not the lifecycle-managed path")),
+                "{error}"
+            );
+        }
     }
 }
 
@@ -761,6 +803,7 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
             runtime: WorkerRuntime::Python,
             manifest_path: &temp.path().join("plugin.toml"),
             environment_ref: managed.to_str(),
+            allow_verified_snapshots: false,
             plugin_id,
             entrypoint: "acme_worker:create_plugin",
             verified_command: None,
@@ -5044,14 +5087,50 @@ async fn superseded_worker_cannot_overwrite_a_gate_decision() {
     let (previous, _previous_server) = fake_worker_instance(Vec::new()).await;
     let (replacement, _replacement_server) = fake_worker_instance(Vec::new()).await;
     let dispatch = &previous.dispatch;
-    let cache = Mutex::new(None);
-
+    let spec = WorkerGateSpec {
+        name: "recovery_cache_gate".into(),
+        kinds: BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+        registration_name: "recovery_cache_target".into(),
+        reason: String::new(),
+        callback: true,
+    };
+    previous
+        .host_state
+        .register_owned_gate(spec.clone())
+        .unwrap();
     dispatch.publish(&previous.initial).unwrap();
-    dispatch.record_gate_decision(&previous.initial, &cache, &Some("previous".into()));
+    let (_, old_gate) = dispatch.selected_gate(&spec).unwrap();
+    *old_gate.last_decision.lock().unwrap() = Some("previous".into());
+
+    replacement
+        .host_state
+        .restore_gates_from(&previous.host_state)
+        .unwrap();
+    dispatch.prepare_replacement_gates(&replacement.initial);
+    let discovery = RegistrationPhase::enter(&replacement.host_state.registration_in_progress);
+    let (_, staged_gate) = replacement
+        .host_state
+        .with_registration_origin(|| dispatch.selected_gate(&spec).unwrap());
+    assert_eq!(
+        staged_gate.last_decision.lock().unwrap().as_deref(),
+        Some("previous")
+    );
+    *staged_gate.last_decision.lock().unwrap() = Some("replacement".into());
+    drop(discovery);
+    let (published, gate) = dispatch.selected_gate(&spec).unwrap();
+    assert!(Arc::ptr_eq(&published, &previous.initial));
+    assert_eq!(
+        gate.last_decision.lock().unwrap().as_deref(),
+        Some("previous")
+    );
+
     dispatch.publish(&replacement.initial).unwrap();
-    dispatch.record_gate_decision(&replacement.initial, &cache, &Some("replacement".into()));
-    dispatch.record_gate_decision(&previous.initial, &cache, &None);
-    assert_eq!(cache.into_inner().unwrap().as_deref(), Some("replacement"));
+    *old_gate.last_decision.lock().unwrap() = None;
+    let (_, gate) = dispatch.selected_gate(&spec).unwrap();
+    assert_eq!(
+        gate.last_decision.lock().unwrap().as_deref(),
+        Some("replacement")
+    );
 }
 
 #[tokio::test]

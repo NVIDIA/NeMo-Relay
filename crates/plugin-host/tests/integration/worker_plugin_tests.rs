@@ -703,7 +703,7 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
 }
 
 #[tokio::test]
-async fn initial_runtime_gate_applies_to_marks_emitted_during_register() {
+async fn worker_gate_applies_to_marks_emitted_during_register() {
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
     const MARK: &str = "fixture-register-gated-mark";
     const TARGET: &str = "fixture_register_gate_target";
@@ -728,17 +728,35 @@ async fn initial_runtime_gate_applies_to_marks_emitted_during_register() {
 
     let fixture = build_fixture_worker();
     let (_dir, manifest_ref) = write_manifest(fixture.binary_path());
-    let activation = load_worker_plugins([WorkerPluginLoadSpec {
-        plugin_id: "fixture_worker".into(),
-        manifest_ref: manifest_ref.to_string_lossy().into_owned(),
-        environment_ref: None,
-        config: Map::from_iter([("emit_gated_mark_during_register".into(), json!(true))]),
-    }])
+    let (mut activation, _) = crate::PluginHostActivation::initialize_with_verified_specs(
+        PluginConfig::default(),
+        [VerifiedDynamicPluginSpec {
+            plugin_id: "fixture_worker".into(),
+            kind: DynamicPluginKind::Worker,
+            manifest_ref: manifest_ref.to_string_lossy().into_owned(),
+            environment_ref: None,
+            config: Map::from_iter([
+                ("emit_gated_mark_during_register".into(), json!(true)),
+                ("exit_in_tool_request".into(), json!(true)),
+            ]),
+        }],
+    )
+    .await
     .unwrap();
     flush_subscribers().unwrap();
     assert_eq!(*observer_deliveries.lock().unwrap(), [MARK]);
     assert!(target_deliveries.lock().unwrap().is_empty());
-    activation.clear();
+
+    let health = activation.required_worker_health(|_| true);
+    tool_request_intercepts("terminate-worker", json!({}))
+        .await
+        .unwrap_err();
+    assert!(!health.is_ready());
+    wait_for_worker_recovery(|| health.is_ready()).await;
+    flush_subscribers().unwrap();
+    assert_eq!(*observer_deliveries.lock().unwrap(), [MARK, MARK]);
+    assert!(target_deliveries.lock().unwrap().is_empty());
+    activation.close().unwrap();
     deregister_subscriber(TARGET).unwrap();
     deregister_subscriber(OBSERVER).unwrap();
 }
@@ -856,8 +874,18 @@ class PolicyWorker(WorkerPlugin):
             while not (root / "release").exists():
                 await asyncio.sleep(0.02)
 
-        def check_tool(name, args):
+            assert len(ctx.restored_middleware_gates) == 1
+            gate = ctx.restored_middleware_gates[0]
+            assert gate.name == "python-runtime-gate"
+            assert await ctx.runtime.deregister_conditional_middleware_guardrail(gate.handle)
+
+        async def check_tool(name, args):
             if name == "terminate-worker":
+                from nemo_relay_plugin import RuntimeRegistrationKind
+                await ctx.runtime.register_conditional_middleware_guardrail(
+                    "python-runtime-gate", {RuntimeRegistrationKind.SUBSCRIBER},
+                    "python-recovery-target", lambda kinds, target: DENIAL,
+                )
                 (root / "crashed").touch()
                 os._exit(44)
             return DENIAL

@@ -230,6 +230,31 @@ impl WorkerPlugin for FixtureWorkerPlugin {
                         ));
                     }
                 }
+                for gate in ctx.restored_middleware_gates() {
+                    match gate.name.as_str() {
+                        "fixture_runtime_gate" => {
+                            runtime
+                                .register_conditional_middleware_guardrail(
+                                    &gate.name,
+                                    gate.kinds.clone(),
+                                    &gate.registration_name,
+                                    |_, _| async { Ok(None) },
+                                )
+                                .await?;
+                        }
+                        "fixture_retire_gate" => {
+                            let removed = runtime
+                                .deregister_conditional_middleware_guardrail(&gate.handle)
+                                .await?;
+                            if !removed {
+                                return Err(WorkerSdkError::Callback(
+                                    "inherited gate was missing".into(),
+                                ));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 if fixture_flag(config, "emit_gated_mark_during_register") {
                     let evaluated = std::sync::Arc::new(tokio::sync::Notify::new());
                     let signal = evaluated.clone();
@@ -483,14 +508,18 @@ fn register_fixture_tool_hooks(
                     "found": registrations.iter().any(|entry| entry.local_name == "fixture_late_subscriber")
                 }));
             }
-            if name == "install-runtime-gate" || name == "rebind-runtime-gate" {
-                let disabled = name == "install-runtime-gate";
-                runtime.register_conditional_middleware_guardrail(
-                    "fixture_runtime_gate",
-                    BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
-                    "fixture_runtime_gate_target",
-                    move |_, _| async move { Ok(disabled.then(|| "fixture runtime policy".into())) },
-                ).await?;
+            if name == "install-runtime-gate" {
+                for (gate, target) in [
+                    ("fixture_runtime_gate", "fixture_runtime_gate_target"),
+                    ("fixture_retire_gate", "fixture_retire_gate_target"),
+                ] {
+                    runtime.register_conditional_middleware_guardrail(
+                        gate,
+                        BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+                        target,
+                        |_, _| async { Ok(Some("fixture runtime policy".into())) },
+                    ).await?;
+                }
                 return Ok(args);
             }
             if tool_request_error {

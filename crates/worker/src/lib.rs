@@ -116,6 +116,19 @@ pub struct ConditionalMiddlewareGuardrailHandle {
     callback_name: String,
 }
 
+/// A callback gate inherited from the previous worker process.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestoredMiddlewareGate {
+    /// The name originally used to register this gate.
+    pub name: String,
+    /// The registration surfaces selected by the gate.
+    pub kinds: BTreeSet<RuntimeRegistrationKind>,
+    /// The exact target registration name.
+    pub registration_name: String,
+    /// The handle to pass to the runtime if this gate should be removed.
+    pub handle: ConditionalMiddlewareGuardrailHandle,
+}
+
 /// Bounded snapshot of active host runtime diagnostics.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RuntimeDiagnostics {
@@ -490,6 +503,7 @@ struct WorkerHandlers {
 pub struct PluginContext {
     handlers: WorkerHandlers,
     runtime: Option<PluginRuntime>,
+    restored_middleware_gates: Vec<RestoredMiddlewareGate>,
 }
 
 impl PluginContext {
@@ -498,6 +512,7 @@ impl PluginContext {
         Self {
             handlers: WorkerHandlers::default(),
             runtime: None,
+            restored_middleware_gates: Vec::new(),
         }
     }
 
@@ -506,7 +521,13 @@ impl PluginContext {
         Self {
             handlers: WorkerHandlers::default(),
             runtime: Some(runtime),
+            restored_middleware_gates: Vec::new(),
         }
+    }
+
+    /// Returns gates that need a callback or removal during worker recovery.
+    pub fn restored_middleware_gates(&self) -> &[RestoredMiddlewareGate] {
+        &self.restored_middleware_gates
     }
 
     /// Returns the host runtime handle for event and scope operations.
@@ -2463,6 +2484,34 @@ impl PluginWorker for WorkerService {
             }));
         }
         let mut ctx = PluginContext::with_runtime(self.runtime.clone());
+        ctx.restored_middleware_gates = request
+            .restored_gates
+            .into_iter()
+            .map(|entry| {
+                let registration = entry.registration.ok_or_else(|| {
+                    Status::invalid_argument("restored gate registration is required")
+                })?;
+                let kinds = registration
+                    .kinds
+                    .into_iter()
+                    .map(|kind| {
+                        let surface = RegistrationSurface::try_from(kind)
+                            .map_err(|_| Status::invalid_argument("unknown restored gate kind"))?;
+                        runtime_registration_kind(surface)
+                            .map_err(|err| Status::invalid_argument(err.to_string()))
+                    })
+                    .collect::<std::result::Result<_, Status>>()?;
+                Ok(RestoredMiddlewareGate {
+                    handle: ConditionalMiddlewareGuardrailHandle {
+                        handle: entry.handle,
+                        callback_name: registration.name.clone(),
+                    },
+                    name: registration.name,
+                    kinds,
+                    registration_name: registration.registration_name,
+                })
+            })
+            .collect::<std::result::Result<_, Status>>()?;
         let registered = tokio::select! {
             biased;
             _ = cancelled.wait_for(|cancelled| *cancelled) => return Err(Status::cancelled("worker registration cancelled by shutdown")),
