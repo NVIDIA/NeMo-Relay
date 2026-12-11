@@ -3285,120 +3285,68 @@ fn atif_writes_openclaw_child_only_fallback_without_mark_steps() {
 }
 
 #[test]
-fn atif_completed_top_level_agent_is_evicted_after_write() {
+fn atif_dispatcher_routes_captured_stack_events_and_evicts_completed_trajectory() {
+    use nemo_relay_runtime::api::runtime::{
+        create_scope_stack, current_scope_stack, with_scope_stack,
+    };
+    use nemo_relay_runtime::api::scope::{EmitMarkEventParams, ScopeHandle, event, push_scope};
+
     let _guard = crate::observability_test_support::test_mutex()
         .lock()
         .unwrap();
     reset_runtime();
     let dir = temp_dir("observability-atif-evict");
-    let root_uuid = nemo_relay_runtime::api::runtime::current_scope_stack()
-        .read()
-        .unwrap()
-        .root_uuid();
-    let agent = push_agent("evicted-agent");
+    let root = current_scope_stack().read().unwrap().top().clone();
+    let host = crate::observability_runtime::runtime_host();
     let manager = Arc::new(Mutex::new(AtifDispatcher::new(
         AtifSectionConfig {
             enabled: true,
             output_directory: Some(dir.clone()),
             ..AtifSectionConfig::default()
         },
-        crate::observability_runtime::runtime_host(),
+        Arc::clone(&host),
     )));
+    host.register_subscriber(
+        "atif-stack-routing",
+        atif_dispatcher_subscriber(Arc::clone(&manager), Arc::default(), Arc::clone(&host)),
+    )
+    .unwrap();
 
-    let start_event = Event::Scope(ScopeEvent::new(
-        BaseEvent::builder()
-            .uuid(agent.uuid)
-            .parent_uuid(root_uuid)
-            .name("evicted-agent")
-            .build(),
-        ScopeCategory::Start,
-        vec![],
-        EventCategory::agent(),
-        None,
-    ));
-    let empty_storage: Arc<Vec<Arc<AtifRemoteStorage>>> = Arc::new(Vec::new());
-    manager.lock().unwrap().observe_global(&start_event);
-    {
-        let dispatcher = manager.lock().unwrap();
-        assert!(dispatcher.agents.contains_key(&agent.uuid));
-    }
-
-    let explicit_root_mark = Event::Mark(MarkEvent::new(
-        BaseEvent::builder()
-            .parent_uuid(root_uuid)
-            .name("explicit-root-mark")
-            .build(),
-        None,
-        None,
-    ));
-    assert!(
-        manager
-            .lock()
-            .unwrap()
-            .observe_global(&explicit_root_mark)
-            .is_none()
-    );
-
-    let custom_scope = Uuid::now_v7();
-    let custom_event = |category| {
-        Event::Scope(ScopeEvent::new(
-            BaseEvent::builder()
-                .uuid(custom_scope)
-                .parent_uuid(root_uuid)
-                .name("explicit-root-scope")
+    let agent = push_agent("evicted-agent");
+    let mark = |name: &str, parent: &ScopeHandle| {
+        event(
+            EmitMarkEventParams::builder()
+                .name(name)
+                .parent(parent)
                 .build(),
-            category,
-            vec![],
-            EventCategory::custom(),
-            None,
-        ))
+        )
+        .unwrap();
     };
-    {
-        let mut dispatcher = manager.lock().unwrap();
-        assert!(
-            dispatcher
-                .observe_global(&custom_event(ScopeCategory::Start))
-                .is_none()
-        );
-        assert!(
-            dispatcher
-                .observe_global(&custom_event(ScopeCategory::End))
-                .is_none()
-        );
-    }
-
-    let end_event = Event::Scope(ScopeEvent::new(
-        BaseEvent::builder()
-            .uuid(agent.uuid)
-            .parent_uuid(root_uuid)
-            .name("evicted-agent")
+    mark("explicit-root-mark", &root);
+    let custom = push_scope(
+        PushScopeParams::builder()
+            .name("explicit-root-scope")
+            .scope_type(ScopeType::Custom)
+            .parent(&root)
             .build(),
-        ScopeCategory::End,
-        vec![],
-        EventCategory::agent(),
-        None,
-    ));
-    let (pending_write, targets) = manager.lock().unwrap().observe_global(&end_event).unwrap();
-    let path = dir.join(format!("nemo-relay-atif-{}.json", agent.uuid));
-    assert!(!path.exists());
-    let results = write_atif(&pending_write, empty_storage.as_slice(), &targets);
-    assert!(
-        results.iter().all(|(_, result)| result.is_ok()),
-        "{results:?}"
-    );
-    manager
-        .lock()
-        .unwrap()
-        .complete_scope_write(agent.uuid, results);
+    )
+    .unwrap();
+    pop(&custom);
+    mark("same-stack-after-close", &custom);
+    with_scope_stack(create_scope_stack(), || {
+        mark("other-stack-after-close", &custom)
+    });
+    pop(&agent);
+    host.flush_subscribers().unwrap();
+    host.deregister_subscriber("atif-stack-routing").unwrap();
 
     let dispatcher = manager.lock().unwrap();
     assert!(dispatcher.fatal_error.is_none());
     assert!(dispatcher.runtime_failures.is_empty());
     assert!(!dispatcher.agents.contains_key(&agent.uuid));
+    let path = dir.join(format!("nemo-relay-atif-{}.json", agent.uuid));
     let value: Json = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    assert_atif_explicitly_parented_events(&value, root_uuid, custom_scope);
-    drop(dispatcher);
-    pop(&agent);
+    assert_atif_explicitly_parented_events(&value, root.uuid, custom.uuid);
 }
 
 fn assert_atif_explicitly_parented_events(value: &Json, root_uuid: Uuid, custom_scope: Uuid) {
@@ -3415,6 +3363,13 @@ fn assert_atif_explicitly_parented_events(value: &Json, root_uuid: Uuid, custom_
     assert_eq!(end["parent_uuid"], start["parent_uuid"]);
     assert_eq!(start["scope_category"], "start");
     assert_eq!(end["scope_category"], "end");
+    assert_eq!(observed[4]["name"], "same-stack-after-close");
+    assert_eq!(observed[4]["parent_uuid"], custom_scope.to_string());
+    assert!(
+        observed
+            .iter()
+            .all(|event| event["name"] != "other-stack-after-close")
+    );
 }
 
 #[test]

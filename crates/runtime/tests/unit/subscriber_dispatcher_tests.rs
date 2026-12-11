@@ -422,6 +422,55 @@ fn pending_publication_flush_excludes_its_own_lineage() {
 }
 
 #[test]
+fn full_flush_waits_for_pending_work_started_by_a_subscriber() {
+    use std::time::Duration;
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let (start, started, release) = gated_subscriber();
+    let (end, end_started, end_release) = gated_subscriber();
+    let (pending_tx, pending_rx) = mpsc::channel();
+    let subscriber: EventSubscriberFn = Arc::new(move |event| {
+        start(event);
+        pending_tx
+            .send(register_pending_publication().unwrap())
+            .unwrap();
+    });
+    assert!(enqueue_dispatch_message(mark_delivery("start", subscriber)));
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+
+    let sender = dispatcher_sender().unwrap();
+    let (full_tx, full_rx) = mpsc::channel();
+    let (queued_tx, queued_rx) = mpsc::channel();
+    for (done, include_pending) in [(full_tx, true), (queued_tx, false)] {
+        sender
+            .send(DispatcherMessage::Flush {
+                done,
+                include_pending,
+            })
+            .unwrap();
+    }
+    // The dispatcher receives both flushes before the callback registers the work.
+    release.send(()).unwrap();
+    let pending = pending_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    queued_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(matches!(full_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+    futures::executor::block_on(with_pending_publication(Some(pending), async move {
+        assert!(enqueue_dispatch_message(mark_delivery("end", end)));
+    }));
+    end_started.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(matches!(
+        full_rx.recv_timeout(Duration::from_millis(50)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    end_release.send(()).unwrap();
+    full_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+}
+
+#[test]
 fn queued_flush_waits_for_callbacks_from_pending_publications() {
     use std::time::Duration;
 
@@ -430,7 +479,15 @@ fn queued_flush_waits_for_callbacks_from_pending_publications() {
         .unwrap_or_else(|error| error.into_inner());
     flush_subscribers().unwrap();
     let pending = register_pending_publication().unwrap();
-    let (subscriber, started, release) = gated_subscriber();
+    let (parent, started, release) = gated_subscriber();
+    let (child, child_started, child_release) = gated_subscriber();
+    let subscriber: EventSubscriberFn = Arc::new(move |event| {
+        parent(event);
+        assert!(enqueue_dispatch_message(mark_delivery(
+            "derived-event",
+            Arc::clone(&child)
+        )));
+    });
     let (finish_tx, finish_rx) = mpsc::channel();
     let worker = std::thread::spawn(move || {
         futures::executor::block_on(with_pending_publication(Some(pending), async move {
@@ -460,11 +517,18 @@ fn queued_flush_waits_for_callbacks_from_pending_publications() {
         Err(mpsc::RecvTimeoutError::Timeout)
     ));
     release.send(()).unwrap();
-    queued_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-    assert!(matches!(full_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
-
+    child_started.recv_timeout(Duration::from_secs(2)).unwrap();
     finish_tx.send(()).unwrap();
     worker.join().unwrap();
+
+    for flush in [&queued_rx, &full_rx] {
+        assert!(matches!(
+            flush.recv_timeout(Duration::from_millis(50)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+    }
+    child_release.send(()).unwrap();
+    queued_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     full_rx.recv_timeout(Duration::from_secs(2)).unwrap();
 }
 

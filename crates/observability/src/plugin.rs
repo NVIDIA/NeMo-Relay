@@ -3567,9 +3567,13 @@ impl AtifDispatcher {
             self.scope_owners.insert(event.uuid(), owner);
         }
 
-        // A callback can emit a mark parented to a tool that has already closed.
-        // Keep the scope owner until the whole trajectory closes.
-        self.observe_scope(event, owner)
+        let write = self.observe_scope(event, owner);
+        if event.scope_category() == Some(ScopeCategory::End) && event.uuid() != owner {
+            // Late marks can still use the captured stack. The closed scope's
+            // UUID alone cannot route events from a different stack.
+            self.scope_owners.remove(&event.uuid());
+        }
+        write
     }
 
     pub fn observe_scope(

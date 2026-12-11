@@ -282,7 +282,9 @@ mod native {
 
     pub(crate) struct PublicationLineage {
         outstanding: AtomicUsize,
+        queued: AtomicUsize,
         pending_terminal: bool,
+        parent: Option<Arc<Self>>,
         generation: usize,
     }
 
@@ -290,13 +292,23 @@ mod native {
         fn new(pending_terminal: bool) -> Self {
             Self {
                 outstanding: AtomicUsize::new(0),
+                queued: AtomicUsize::new(0),
                 pending_terminal,
+                parent: None,
                 generation: PROCESS_GENERATION.load(Ordering::Acquire),
             }
         }
 
         fn in_flight(&self) -> bool {
             self.outstanding.load(Ordering::Acquire) > 0
+        }
+
+        fn has_work(&self, include_pending: bool) -> bool {
+            if include_pending {
+                self.in_flight()
+            } else {
+                self.queued.load(Ordering::Acquire) > 0
+            }
         }
 
         fn issued_by_this_process(&self) -> bool {
@@ -310,32 +322,74 @@ mod native {
         }
     }
 
-    pub(super) struct PublicationPermit(Arc<PublicationLineage>);
+    pub(super) struct PublicationPermit {
+        lineage: Arc<PublicationLineage>,
+        queued: bool,
+        _parent: Option<Box<Self>>,
+    }
 
     impl PublicationPermit {
         pub(super) fn new(lineage: Arc<PublicationLineage>) -> Self {
+            let queued = !lineage.pending_terminal;
+            Self::acquire(lineage, queued)
+        }
+
+        fn acquire(lineage: Arc<PublicationLineage>, queued: bool) -> Self {
+            // Ancestors count linked work for full flushes only. Queued-only
+            // flushes track each callback lineage from the time it is queued.
+            let parent = lineage
+                .parent
+                .as_ref()
+                .map(|parent| Box::new(Self::acquire(Arc::clone(parent), false)));
             lineage.outstanding.fetch_add(1, Ordering::AcqRel);
-            Self(lineage)
+            Self::from_admitted(lineage, queued, parent)
         }
 
         fn join(lineage: Arc<PublicationLineage>) -> Option<Self> {
+            let queued = !lineage.pending_terminal;
+            Self::join_live(lineage, queued)
+        }
+
+        fn join_live(lineage: Arc<PublicationLineage>, queued: bool) -> Option<Self> {
+            let parent = match &lineage.parent {
+                Some(parent) => Some(Box::new(Self::join_live(Arc::clone(parent), false)?)),
+                None => None,
+            };
             lineage
                 .outstanding
                 .fetch_update(Ordering::AcqRel, Ordering::Acquire, |outstanding| {
                     (outstanding > 0).then_some(outstanding + 1)
                 })
-                .ok()
-                .map(|_| Self(lineage))
+                .ok()?;
+            Some(Self::from_admitted(lineage, queued, parent))
+        }
+
+        fn from_admitted(
+            lineage: Arc<PublicationLineage>,
+            queued: bool,
+            parent: Option<Box<Self>>,
+        ) -> Self {
+            if queued {
+                lineage.queued.fetch_add(1, Ordering::AcqRel);
+            }
+            Self {
+                lineage,
+                queued,
+                _parent: parent,
+            }
         }
 
         fn lineage(&self) -> Arc<PublicationLineage> {
-            Arc::clone(&self.0)
+            Arc::clone(&self.lineage)
         }
     }
 
     impl Drop for PublicationPermit {
         fn drop(&mut self) {
-            self.0.outstanding.fetch_sub(1, Ordering::AcqRel);
+            if self.queued {
+                self.lineage.queued.fetch_sub(1, Ordering::AcqRel);
+            }
+            self.lineage.outstanding.fetch_sub(1, Ordering::AcqRel);
         }
     }
 
@@ -957,8 +1011,13 @@ mod native {
     /// publications sent by that work.
     pub(super) fn register_pending_publication() -> Option<PendingPublication> {
         let sender = dispatcher_sender().ok()?;
-        let lineage = Arc::new(PublicationLineage::new(true));
+        let parent = current_publication_permit();
+        let lineage = Arc::new(PublicationLineage {
+            parent: parent.as_ref().map(PublicationPermit::lineage),
+            ..PublicationLineage::new(true)
+        });
         let permit = PublicationPermit::new(Arc::clone(&lineage));
+        drop(parent);
         sender
             .send(DispatcherMessage::RegisterPending { lineage })
             .ok()?;
@@ -970,6 +1029,14 @@ mod native {
 
     pub(super) fn retain_current_publication() -> Option<PendingPublication> {
         let lineage = direct_publication_lineage()?;
+        // Deferred exporter work stays attached to the terminal publication.
+        // A queued-only flush waits for callbacks, then teardown drains exporters.
+        let lineage = lineage
+            .parent
+            .as_ref()
+            .filter(|parent| parent.pending_terminal)
+            .cloned()
+            .unwrap_or(lineage);
         Some(PendingPublication {
             sender: dispatcher_sender().ok()?,
             permit: Some(PublicationPermit::new(lineage)),
@@ -1307,7 +1374,6 @@ mod native {
     struct SubscriberEventCompletion {
         receipt: Option<Arc<DeliveryReceipt>>,
         permit: Option<PublicationPermit>,
-        queued_permit: Option<PublicationPermit>,
         flushes: FlushQueue,
     }
 
@@ -1315,7 +1381,6 @@ mod native {
         fn drop(&mut self) {
             drop(self.receipt.take());
             drop(self.permit.take());
-            drop(self.queued_permit.take());
             // A later publication barrier or a full queue can block the dispatcher.
             // Finish earlier flushes here without waiting for it to receive a message.
             complete_ready_flushes(&self.flushes);
@@ -1425,8 +1490,7 @@ mod native {
                 .active_lineages
                 .iter()
                 .filter_map(Weak::upgrade)
-                .filter(|lineage| include_pending || !lineage.pending_terminal)
-                .filter(|lineage| lineage.in_flight())
+                .filter(|lineage| lineage.has_work(include_pending))
                 .collect::<Vec<_>>();
             if lineages.is_empty() {
                 let _ = done.send(());
@@ -1504,15 +1568,20 @@ mod native {
 
     fn complete_ready_flushes(queue: &FlushQueue) {
         let mut flushes = queue.lock().unwrap_or_else(|error| error.into_inner());
-        acknowledge_ready_flushes(&mut flushes.full);
+        acknowledge_ready_flushes(&mut flushes.full, true);
         // A queued-only flush can be called by work that a full flush is waiting for.
-        acknowledge_ready_flushes(&mut flushes.queued_only);
+        acknowledge_ready_flushes(&mut flushes.queued_only, false);
     }
 
-    fn acknowledge_ready_flushes(queue: &mut Vec<PendingFlush>) {
+    fn acknowledge_ready_flushes(queue: &mut Vec<PendingFlush>, include_pending: bool) {
         let ready = queue
             .iter()
-            .take_while(|flush| !flush.lineages.iter().any(|lineage| lineage.in_flight()))
+            .take_while(|flush| {
+                !flush
+                    .lineages
+                    .iter()
+                    .any(|lineage| lineage.has_work(include_pending))
+            })
             .count();
         for flush in queue.drain(..ready) {
             let _ = flush.done.send(());
@@ -1602,13 +1671,18 @@ mod native {
                 if let Some(event) = sanitized
                     && !subscribers.is_empty()
                 {
-                    // A queued-only flush skips terminal finalization but still waits
-                    // for callbacks from its events that reached the dispatcher.
-                    let queued_permit = lineage.pending_terminal.then(|| {
-                        let queued = Arc::new(PublicationLineage::default());
-                        state.register(&queued);
-                        PublicationPermit::new(queued)
-                    });
+                    // Queued-only flushes include these callbacks and their descendants.
+                    // Full flushes also follow them through the terminal parent.
+                    let callback_lineage = if lineage.pending_terminal {
+                        let branch = Arc::new(PublicationLineage {
+                            parent: Some(Arc::clone(&lineage)),
+                            ..PublicationLineage::default()
+                        });
+                        state.register(&branch);
+                        branch
+                    } else {
+                        Arc::clone(&lineage)
+                    };
                     state.enqueue_subscribers(
                         subscribers,
                         Arc::new(SubscriberEvent {
@@ -1616,8 +1690,7 @@ mod native {
                             scope_stack: Some(scope_stack),
                             completion: SubscriberEventCompletion {
                                 receipt: receipt.clone(),
-                                permit: Some(PublicationPermit::new(Arc::clone(&lineage))),
-                                queued_permit,
+                                permit: Some(PublicationPermit::new(callback_lineage)),
                                 flushes: Arc::clone(&state.pending_flushes),
                             },
                         }),
