@@ -102,14 +102,16 @@ impl nemo_relay_observability::host::ObservabilityHost for RuntimeObservabilityH
         nemo_relay_runtime::api::subscriber::scope_deregister_subscriber(scope, name)
     }
     fn nearest_active_scope(&self, matches: &dyn Fn(uuid::Uuid) -> bool) -> Option<uuid::Uuid> {
-        nemo_relay_runtime::api::runtime::current_scope_stack()
-            .read()
-            .ok()?
+        let stack = nemo_relay_runtime::api::runtime::current_scope_stack();
+        let stack = stack.read().ok()?;
+        stack
             .scopes()
             .iter()
+            // The first handle is the implicit root or an imported root.
+            .skip(1)
             .rev()
             .map(|scope| scope.uuid)
-            .find(|uuid| matches(*uuid))
+            .find(|uuid| !stack.is_propagated_parent(*uuid) && matches(*uuid))
     }
     fn is_trajectory_parent(&self, parent: uuid::Uuid) -> bool {
         nemo_relay_runtime::api::runtime::current_scope_stack()

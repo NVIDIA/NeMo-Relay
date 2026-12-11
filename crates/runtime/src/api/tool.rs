@@ -15,7 +15,8 @@ use crate::api::runtime::scope_stack::{
     trace_context_for_managed_span, with_active_event_trace_context,
 };
 use crate::api::runtime::subscriber_dispatcher::{
-    PendingPublication, dispatch_sanitized_event, dispatch_transformed_event,
+    EventTransformFn, PendingPublication, SubscriberDelivery, dispatch_sanitized_event,
+    dispatch_sanitized_event_with_delivery, dispatch_transformed_event,
     register_pending_publication,
 };
 use crate::api::runtime::{
@@ -564,7 +565,20 @@ async fn tool_call_with_subscriber_snapshot(
 /// the caller-owned execution result. General event sanitizers can rewrite or
 /// remove the emitted annotation. If a sanitizer errors or panics, Relay omits
 /// the governed observability fields and does not run remaining sanitizers.
-pub fn tool_call_end(mut params: ToolCallEndParams<'_>) -> Result<()> {
+pub fn tool_call_end(params: ToolCallEndParams<'_>) -> Result<()> {
+    tool_call_end_inner(params, false).map(|_| ())
+}
+
+/// Queue a tool end and return a receipt for its delivery and middleware-emitted events.
+#[doc(hidden)]
+pub fn tool_call_end_with_delivery(params: ToolCallEndParams<'_>) -> Result<SubscriberDelivery> {
+    tool_call_end_inner(params, true).map(|delivery| delivery.expect("tracked tool end"))
+}
+
+fn tool_call_end_inner(
+    mut params: ToolCallEndParams<'_>,
+    track_delivery: bool,
+) -> Result<Option<SubscriberDelivery>> {
     enforce_json_depth(
         [&mut params.execution_result.result]
             .into_iter()
@@ -617,32 +631,44 @@ pub fn tool_call_end(mut params: ToolCallEndParams<'_>) -> Result<()> {
     };
     let tool_name = params.handle.name.clone();
     let event_sanitizers = snapshot_event_sanitizers(&event, &scope_stack).unwrap_or_default();
-    dispatch_transformed_event(
-        event,
-        Box::new(move |mut event| {
-            Box::pin(async move {
-                let sanitized = NemoRelayContextState::tool_sanitize_response_snapshot_chain(
-                    &tool_name, result, &entries,
-                )
-                .await;
-                let mut fields = event.sanitize_fields();
-                fields.data = sanitized.and_then(|value| {
-                    if value.is_null() {
-                        fallback
-                    } else {
-                        Some(value)
-                    }
-                });
-                event.apply_sanitize_fields(fields);
-                attach_tool_result_annotation(&mut event, annotation);
-                event
-            })
-        }),
-        event_sanitizers,
-        &subscribers,
-        scope_stack,
-    );
-    Ok(())
+    let transform: EventTransformFn = Box::new(move |mut event| {
+        Box::pin(async move {
+            let sanitized = NemoRelayContextState::tool_sanitize_response_snapshot_chain(
+                &tool_name, result, &entries,
+            )
+            .await;
+            let mut fields = event.sanitize_fields();
+            fields.data = sanitized.and_then(|value| {
+                if value.is_null() {
+                    fallback
+                } else {
+                    Some(value)
+                }
+            });
+            event.apply_sanitize_fields(fields);
+            attach_tool_result_annotation(&mut event, annotation);
+            event
+        })
+    });
+    if track_delivery {
+        dispatch_sanitized_event_with_delivery(
+            event,
+            Some(transform),
+            event_sanitizers,
+            &subscribers,
+            scope_stack,
+        )
+        .map(Some)
+    } else {
+        dispatch_transformed_event(
+            event,
+            transform,
+            event_sanitizers,
+            &subscribers,
+            scope_stack,
+        );
+        Ok(None)
+    }
 }
 
 async fn tool_call_end_with_pending_marks(

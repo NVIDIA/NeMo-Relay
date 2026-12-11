@@ -3287,7 +3287,7 @@ fn atif_writes_openclaw_child_only_fallback_without_mark_steps() {
 #[test]
 fn atif_dispatcher_routes_captured_stack_events_and_evicts_completed_trajectory() {
     use nemo_relay_runtime::api::runtime::{
-        create_scope_stack, current_scope_stack, with_scope_stack,
+        create_scope_stack, current_scope_stack, fork_scope_stack, with_scope_stack,
     };
     use nemo_relay_runtime::api::scope::{EmitMarkEventParams, ScopeHandle, event, push_scope};
 
@@ -3331,10 +3331,15 @@ fn atif_dispatcher_routes_captured_stack_events_and_evicts_completed_trajectory(
             .build(),
     )
     .unwrap();
+    let fork = fork_scope_stack().unwrap();
     pop(&custom);
     mark("same-stack-after-close", &custom);
     with_scope_stack(create_scope_stack(), || {
         mark("other-stack-after-close", &custom)
+    });
+    with_scope_stack(fork, || {
+        mark("fork-explicit-root", &root);
+        mark("fork-explicit-agent", &agent);
     });
     pop(&agent);
     host.flush_subscribers().unwrap();
@@ -3365,10 +3370,12 @@ fn assert_atif_explicitly_parented_events(value: &Json, root_uuid: Uuid, custom_
     assert_eq!(end["scope_category"], "end");
     assert_eq!(observed[4]["name"], "same-stack-after-close");
     assert_eq!(observed[4]["parent_uuid"], custom_scope.to_string());
+    assert_eq!(observed[5]["name"], "fork-explicit-agent");
     assert!(
         observed
             .iter()
-            .all(|event| event["name"] != "other-stack-after-close")
+            .all(|event| event["name"] != "other-stack-after-close"
+                && event["name"] != "fork-explicit-root")
     );
 }
 

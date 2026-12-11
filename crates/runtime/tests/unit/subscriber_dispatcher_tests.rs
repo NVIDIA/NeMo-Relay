@@ -85,6 +85,66 @@ fn subscriber_snapshot_cleanup_allows_reentrant_flush() {
 }
 
 #[test]
+fn panicking_scope_snapshot_cleanup_keeps_queued_deliveries() {
+    use std::time::Duration;
+
+    struct PanicOnDrop(mpsc::Sender<()>);
+    impl Drop for PanicOnDrop {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+            panic!("subscriber snapshot cleanup");
+        }
+    }
+
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let stack = create_scope_stack();
+    let root = stack.read().unwrap().root_uuid();
+    let (cleaned_tx, cleaned_rx) = mpsc::channel();
+    let cleanup = PanicOnDrop(cleaned_tx);
+    stack
+        .write()
+        .unwrap()
+        .local_registries_mut(&root)
+        .unwrap()
+        .event_subscribers
+        .insert(
+            "panic-on-drop".into(),
+            Arc::new(move |_| {
+                let _ = &cleanup;
+            }),
+        );
+
+    let (gate, started, release) = gated_subscriber();
+    let (later_tx, later_rx) = mpsc::channel();
+    let callback: EventSubscriberFn = Arc::new(move |event| {
+        if event.name() == "drop-snapshot" {
+            gate(event);
+        } else {
+            later_tx.send(()).unwrap();
+        }
+    });
+    let mut first = mark_delivery("drop-snapshot", Arc::clone(&callback));
+    if let DispatcherMessage::Deliver { scope_stack, .. } = &mut first {
+        *scope_stack = stack;
+    }
+    assert!(enqueue_dispatch_message(first));
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(enqueue_dispatch_message(mark_delivery("later", callback)));
+    let (marker_tx, marker_rx) = mpsc::channel();
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "dispatcher-marker",
+        Arc::new(move |_| marker_tx.send(()).unwrap()),
+    )));
+    marker_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    release.send(()).unwrap();
+    cleaned_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    later_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    flush_subscribers().unwrap();
+}
+
+#[test]
 fn idle_worker_exits_while_callback_is_retained() {
     use std::cell::RefCell;
     use std::time::Duration;

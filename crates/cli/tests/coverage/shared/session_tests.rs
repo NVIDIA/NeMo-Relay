@@ -4527,6 +4527,106 @@ async fn agent_end_waits_for_turn_local_subscriber_after_agent_delivery() {
 }
 
 #[tokio::test]
+async fn stop_waits_for_a_mark_from_synthetic_tool_end() {
+    use nemo_relay_runtime::api::registry::{
+        deregister_tool_sanitize_response_guardrail, register_tool_sanitize_response_guardrail,
+    };
+    use nemo_relay_runtime::api::runtime::{create_scope_stack, with_scope_stack};
+    use nemo_relay_runtime::api::scope::{EmitMarkEventParams, event};
+    use nemo_relay_runtime::api::subscriber::scope_register_subscriber;
+    use std::time::Duration;
+
+    const SESSION: &str = "synthetic-tool-end-receipt";
+    const MARK: &str = "synthetic-tool-end-mark";
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber_cleanup = SessionSubscriberCleanup(SESSION);
+    register_subscriber(SESSION, Arc::new(|_| {})).unwrap();
+    let stack = create_scope_stack();
+    let root = stack.read().unwrap().root_uuid();
+    let (mark_seen_tx, mark_seen_rx) = tokio::sync::oneshot::channel();
+    let mark_seen_tx = StdMutex::new(Some(mark_seen_tx));
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let release_rx = StdMutex::new(release_rx);
+    with_scope_stack(stack.clone(), || {
+        scope_register_subscriber(
+            &root,
+            SESSION,
+            Arc::new(move |event| {
+                if event.name() == MARK
+                    && let Some(done) = mark_seen_tx.lock().unwrap().take()
+                {
+                    let _ = done.send(());
+                    let _ = release_rx
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5));
+                }
+            }),
+        )
+    })
+    .unwrap();
+    register_tool_sanitize_response_guardrail(
+        SESSION,
+        1,
+        Arc::new(move |name, result| {
+            let stack = stack.clone();
+            Box::pin(async move {
+                if name == SESSION {
+                    with_scope_stack(stack, || {
+                        event(EmitMarkEventParams::builder().name(MARK).build())
+                    })?;
+                }
+                Ok(result)
+            })
+        }),
+    )
+    .unwrap();
+
+    let manager = SessionManager::new(session_test_config());
+    let hook = |name| codex_session_event(SESSION, name, json!({"session_id": SESSION}));
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![
+                NormalizedEvent::AgentStarted(hook("SessionStart")),
+                NormalizedEvent::PromptSubmitted(hook("UserPromptSubmit")),
+                NormalizedEvent::ToolStarted(ToolEvent {
+                    tool_name: SESSION.into(),
+                    event_name: "PreToolUse".into(),
+                    ..orphan_tool(SESSION, "call-1")
+                }),
+            ],
+        )
+        .await
+        .unwrap();
+
+    let mut stop = tokio::spawn(async move {
+        manager
+            .apply_events(
+                &HeaderMap::new(),
+                vec![NormalizedEvent::TurnEnded(hook("Stop"))],
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(2), mark_seen_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    let early = tokio::time::timeout(Duration::from_millis(50), &mut stop).await;
+    release_tx.send(()).unwrap();
+    deregister_tool_sanitize_response_guardrail(SESSION).unwrap();
+    assert!(
+        early.is_err(),
+        "Stop must wait for the sanitizer's mark delivery"
+    );
+    tokio::time::timeout(Duration::from_secs(2), stop)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
 async fn slow_tool_guardrail_does_not_block_another_session() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     const GUARDRAIL: &str = "cli-session-isolation-slow-tool";

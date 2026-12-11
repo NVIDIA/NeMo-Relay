@@ -1416,7 +1416,21 @@ mod native {
             // Either thread can own the last reference. Drop registrations with
             // re-entry blocked, before releasing the receipt and flush permits.
             let _guard = DispatchGuard::enter();
-            drop(self.scope_stack.take());
+            clean_up_subscriber(|| drop(self.scope_stack.take()));
+        }
+    }
+
+    fn clean_up_subscriber(cleanup: impl FnOnce()) {
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(cleanup)) {
+            // Panic payloads can also panic when dropped.
+            if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
+                std::mem::forget(payload);
+            }
+            log::error!(
+                target: "nemo_relay.runtime",
+                event = "subscriber_cleanup_panicked";
+                "Event subscriber cleanup panicked"
+            );
         }
     }
 
@@ -1450,7 +1464,7 @@ mod native {
             {
                 receipt.fail();
             }
-            drop(self.callback.take());
+            clean_up_subscriber(|| drop(self.callback.take()));
         }
     }
 
@@ -1492,7 +1506,7 @@ mod native {
                         "Event subscriber callback panicked"
                     );
                 }
-                drop(callback);
+                clean_up_subscriber(|| drop(callback));
             };
             with_publication_lineage(
                 delivery
@@ -1512,7 +1526,7 @@ mod native {
                     }
                 },
             );
-            restore_thread_scope_stack(previous_scope_stack);
+            clean_up_subscriber(|| restore_thread_scope_stack(previous_scope_stack));
         }
     }
 
@@ -1677,7 +1691,7 @@ mod native {
                             sanitizers,
                             publication_context,
                         );
-                        restore_thread_scope_stack(previous_scope_stack);
+                        clean_up_subscriber(|| restore_thread_scope_stack(previous_scope_stack));
                         sanitized
                     });
                 let receipt = match completion {
@@ -1725,8 +1739,8 @@ mod native {
                     );
                 } else {
                     let _guard = DispatchGuard::enter();
-                    drop(scope_stack);
-                    drop(subscribers);
+                    clean_up_subscriber(|| drop(scope_stack));
+                    clean_up_subscriber(|| drop(subscribers));
                 }
                 for publication in nested_publications {
                     handle_message(publication, state, Some(&lineage), receipt.clone());

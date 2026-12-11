@@ -27,7 +27,7 @@ use nemo_relay_runtime::api::scope::{
 };
 use nemo_relay_runtime::api::tool::{
     ToolCallEndParams, ToolCallParams, ToolHandle, tool_call, tool_call_end,
-    tool_conditional_execution, tool_request_intercepts,
+    tool_call_end_with_delivery, tool_conditional_execution, tool_request_intercepts,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, Notify, OwnedMutexGuard, oneshot};
@@ -2655,12 +2655,12 @@ impl Session {
     ) -> Result<Option<SubscriberDelivery>, CliError> {
         if let Some(id) = self.child_turn_owner(&event) {
             if self.subagents.contains_key(&id) {
-                self.close_child_calls(&id, "superseded_by_next_turn")?;
+                let calls = self.close_child_calls(&id, "superseded_by_next_turn")?;
                 let delivery = self
                     .close_child_turn(&id, json!({ "status": "superseded_by_next_turn" }), None)
                     .await?;
                 self.open_child_turn(&id, event.metadata, event.payload)?;
-                return Ok(delivery);
+                return Ok(SubscriberDelivery::combine([calls, delivery]));
             }
             return Ok(None);
         }
@@ -2948,17 +2948,25 @@ impl Session {
     }
 
     /// End only parent-owned model and tool calls.
-    fn close_root_calls(&mut self, reason: &str) -> Result<(), CliError> {
+    fn close_root_calls(&mut self, reason: &str) -> Result<Option<SubscriberDelivery>, CliError> {
         self.close_owned_calls(None, reason)
     }
 
     /// End only calls owned by the specified delegated agent.
-    fn close_child_calls(&mut self, id: &str, reason: &str) -> Result<(), CliError> {
+    fn close_child_calls(
+        &mut self,
+        id: &str,
+        reason: &str,
+    ) -> Result<Option<SubscriberDelivery>, CliError> {
         self.close_owned_calls(Some(id), reason)
     }
 
     /// Synthesize ends for tracked model and tool calls belonging to one owner.
-    fn close_owned_calls(&mut self, owner: Option<&str>, reason: &str) -> Result<(), CliError> {
+    fn close_owned_calls(
+        &mut self,
+        owner: Option<&str>,
+        reason: &str,
+    ) -> Result<Option<SubscriberDelivery>, CliError> {
         let llm_ids: Vec<_> = self
             .llms
             .iter()
@@ -2988,17 +2996,18 @@ impl Session {
             .filter(|(_, tool)| tool.owner_subagent_id.as_deref() == owner)
             .map(|(id, _)| id.clone())
             .collect();
+        let mut deliveries = Vec::new();
         for id in tool_ids {
             let tool = self.tools.remove(&id).expect("collected active tool");
-            tool_call_end(
+            deliveries.push(Some(tool_call_end_with_delivery(
                 ToolCallEndParams::builder()
                     .handle(&tool.handle)
                     .execution_result(json!({ "status": reason }).into())
                     .metadata(incomplete_tool_metadata(reason))
                     .build(),
-            )?;
+            )?));
         }
-        Ok(())
+        Ok(SubscriberDelivery::combine(deliveries))
     }
 
     fn turn_scope_name(&self) -> String {
@@ -3166,8 +3175,8 @@ impl Session {
                     .close_subagent_scope(&id, event.payload, Some(event.metadata))
                     .await;
             }
-            self.close_child_calls(&id, "closed_by_turn_end")?;
-            return self
+            let calls = self.close_child_calls(&id, "closed_by_turn_end")?;
+            let turn = self
                 .close_child_turn(
                     &id,
                     event.payload,
@@ -3176,7 +3185,8 @@ impl Session {
                         json!({ "subagent_id": id, "nemo_relay_scope_role": "turn" }),
                     )),
                 )
-                .await;
+                .await?;
+            return Ok(SubscriberDelivery::combine([calls, turn]));
         }
         self.turn_end_reported = true;
         if !self.root_turn.is_open() {
@@ -3240,12 +3250,12 @@ impl Session {
         // nothing when there is nothing to close.
         let retain_children = self.agent_kind == AgentKind::Codex
             && matches!(reason, "closed_by_turn_end" | "superseded_by_next_turn");
-        if retain_children {
-            self.close_root_calls(reason)?;
+        let call_delivery = if retain_children {
+            self.close_root_calls(reason)?
         } else {
             self.close_active_llms(reason).await?;
-            self.close_active_tools(reason).await?;
-        }
+            self.close_active_tools(reason).await?
+        };
         let (closed_subagents, child_delivery) = if retain_children {
             let (closed, delivery) = self
                 .close_stale_subagents(session_now(), AGENT_IDLE_TIMEOUT)
@@ -3257,15 +3267,16 @@ impl Session {
         } else {
             self.close_active_subagents(reason).await?
         };
+        let delivery = SubscriberDelivery::combine([call_delivery, child_delivery]);
         if !self.root_turn.is_open() {
             self.clear_correlation_state();
-            return Ok((closed_subagents, child_delivery));
+            return Ok((closed_subagents, delivery));
         }
         self.clear_correlation_state();
         let turn_delivery = self.close_turn_scope(output, boundary_metadata)?;
         Ok((
             closed_subagents,
-            SubscriberDelivery::combine([child_delivery, turn_delivery]),
+            SubscriberDelivery::combine([delivery, turn_delivery]),
         ))
     }
 
@@ -3372,7 +3383,10 @@ impl Session {
 
     // Ends all active tool calls with a synthetic close result before ending their containing scopes.
     // Draining first avoids holding mutable map state while the runtime emits lifecycle events.
-    async fn close_active_tools(&mut self, reason: &str) -> Result<(), CliError> {
+    async fn close_active_tools(
+        &mut self,
+        reason: &str,
+    ) -> Result<Option<SubscriberDelivery>, CliError> {
         let mut active_tools: Vec<_> = self
             .tools
             .drain()
@@ -3383,16 +3397,17 @@ impl Session {
             // Unwind interrupted nested calls before their parents.
             active_tools.sort_unstable_by_key(|handle| std::cmp::Reverse(handle.uuid));
         }
+        let mut deliveries = Vec::new();
         for handle in active_tools {
-            tool_call_end(
+            deliveries.push(Some(tool_call_end_with_delivery(
                 ToolCallEndParams::builder()
                     .handle(&handle)
                     .execution_result(json!({ "status": reason }).into())
                     .metadata(incomplete_tool_metadata(reason))
                     .build(),
-            )?;
+            )?));
         }
-        Ok(())
+        Ok(SubscriberDelivery::combine(deliveries))
     }
 
     // Pops active subagent scopes in reverse start order. Each subagent owns an independent runtime
@@ -3619,7 +3634,7 @@ impl Session {
         output: Value,
         boundary_metadata: Option<Value>,
     ) -> Result<Option<SubscriberDelivery>, CliError> {
-        self.close_child_calls(subagent_id, "closed_by_subagent_end")?;
+        let calls = self.close_child_calls(subagent_id, "closed_by_subagent_end")?;
         let boundary_metadata = self.trusted_boundary_metadata(boundary_metadata);
         if let Some(subagent) = self.subagents.remove(subagent_id) {
             self.retiring_subagents.insert(
@@ -3640,10 +3655,10 @@ impl Session {
             retiring.boundary_metadata = boundary_metadata;
         }
         let Some(retiring) = self.retiring_subagents.get_mut(subagent_id) else {
-            return Ok(None);
+            return Ok(calls);
         };
         let stack = retiring.scope_stack.clone();
-        let (mut subscriber_delivery, mut first_error) = TASK_SCOPE_STACK
+        let (scope_delivery, mut first_error) = TASK_SCOPE_STACK
             .scope(stack.clone(), async {
                 let mut delivery = None;
                 let mut first_error = None;
@@ -3675,6 +3690,7 @@ impl Session {
                 Ok::<_, CliError>((delivery, first_error))
             })
             .await?;
+        let mut subscriber_delivery = SubscriberDelivery::combine([calls, scope_delivery]);
         self.retiring_subagents.remove(subagent_id);
         self.subagent_stack.retain(|id| id != subagent_id);
         self.completed_subagents.insert(subagent_id.to_string());
