@@ -575,10 +575,11 @@ the header and keeps the static behavior below. Point it at a provider with
 | Model's API has no gateway route | Skipped (`unserviceable-api`) | Skipped (`unserviceable-api`) |
 | The provider's models do not share one endpoint (legacy provider-wide redirect) | Redirected only if both upstreams already point at it | Redirected only if both upstreams already point at it |
 
-The gateway does not serve Google's Gemini or Vertex API. A Gemini model is
-therefore skipped with `unserviceable-api`: pi keeps using the normal Google
-endpoint, but its model request does not reach Relay. This means Relay cannot
-record the LLM call or apply LLM request rules to it.
+The gateway serves Gemini `generateContent` requests, but pi does not route
+Gemini models through it yet, and the gateway does not serve Google's Vertex
+API. A Gemini model is therefore skipped with `unserviceable-api`: pi keeps
+using the normal Google endpoint, but its model request does not reach Relay.
+This means Relay cannot record the LLM call or apply LLM request rules to it.
 
 To route Gemini model traffic through Relay, use a provider or proxy that
 accepts OpenAI Completions, OpenAI Responses, or Anthropic Messages requests,

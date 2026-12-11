@@ -364,6 +364,7 @@ fn test_config() -> GatewayConfig {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     }
 }
 
@@ -4848,6 +4849,7 @@ async fn gateway_request_codec_rejects_malformed_bodies_before_upstream() {
     let mut config = test_config();
     config.openai_base_url = upstream.url();
     config.anthropic_base_url = upstream.url();
+    config.gemini_base_url = upstream.url();
     let app = router(config);
     for (body, message) in [
         (
@@ -4859,7 +4861,12 @@ async fn gateway_request_codec_rejects_malformed_bodies_before_upstream() {
             "invalid hook payload: invalid argument: request content is not an object",
         ),
     ] {
-        for path in ["/v1/chat/completions", "/v1/responses", "/v1/messages"] {
+        for path in [
+            "/v1/chat/completions",
+            "/v1/responses",
+            "/v1/messages",
+            "/v1beta/models/gemini-2.5-flash:generateContent",
+        ] {
             let response = app
                 .clone()
                 .oneshot(

@@ -47,6 +47,7 @@ pub(crate) struct GatewayConfig {
     pub(crate) anthropic_oidc: Option<crate::oidc::OidcSource>,
     /// An environment URL override removed the file's OIDC configuration.
     pub(crate) anthropic_oidc_ignored: bool,
+    pub(crate) gemini_base_url: String,
     /// Replaces the ChatGPT backend for Codex requests that carry ChatGPT auth and have no
     /// replacement OpenAI credential. The caller's ChatGPT credential is forwarded to this endpoint.
     pub(crate) chatgpt_codex_base_url: Option<String>,
@@ -253,6 +254,7 @@ impl Default for GatewayConfig {
             anthropic_api_key_helper: None,
             anthropic_oidc: None,
             anthropic_oidc_ignored: false,
+            gemini_base_url: "https://generativelanguage.googleapis.com".into(),
             chatgpt_codex_base_url: None,
             response_timeout_secs: 0,
             metadata: None,

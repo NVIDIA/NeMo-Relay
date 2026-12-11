@@ -294,10 +294,15 @@ pub(super) fn build_llm_gateway_start_from_parts(
     LlmGatewayStart {
         session_id: gateway_session_id(headers, &request_json, provider),
         provider: provider.name().to_string(),
-        model_name: request_json
-            .get("model")
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned),
+        model_name: if provider.is_gemini() {
+            // Gemini names the model in the path, not in the request body.
+            super::routes::gemini_generate_content_model(path).map(ToOwned::to_owned)
+        } else {
+            request_json
+                .get("model")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+        },
         subagent_id: gateway_subagent_id(headers, &request_json, provider),
         conversation_id: gateway_identifier(
             headers,

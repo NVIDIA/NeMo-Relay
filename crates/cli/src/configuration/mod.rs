@@ -154,6 +154,7 @@ struct FileUpstreamConfig {
     openai_api_key_helper: Option<crate::upstream_auth::ApiKeyHelper>,
     openai_oidc: Option<crate::oidc::OidcSource>,
     anthropic_base_url: Option<String>,
+    gemini_base_url: Option<String>,
     anthropic_auth_header: Option<String>,
     anthropic_api_key: Option<String>,
     anthropic_api_key_helper: Option<crate::upstream_auth::ApiKeyHelper>,
@@ -519,6 +520,7 @@ fn persistent_bootstrap_fingerprint_until(
         "openai_api_key_helper": gateway.openai_api_key_helper,
         "openai_oidc": gateway.openai_oidc,
         "anthropic_base_url": gateway.anthropic_base_url,
+        "gemini_base_url": gateway.gemini_base_url,
         "anthropic_auth_header": gateway.anthropic_auth_header,
         "anthropic_api_key": gateway.anthropic_api_key,
         "anthropic_api_key_helper": gateway.anthropic_api_key_helper,
@@ -1665,6 +1667,15 @@ fn apply_run_url_overrides(
             )?,
         );
     }
+    if let Some(value) = &command.gemini_base_url
+        && config.accepts_override("upstream.gemini_base_url")
+    {
+        config.gemini_base_url = validate_upstream_base_url_with_hosts(
+            "--gemini-base-url",
+            value.clone(),
+            &config.insecure_http_model_hosts,
+        )?;
+    }
     if let Some(value) = &command.chatgpt_codex_base_url
         && !config
             .system_settings
@@ -1737,6 +1748,15 @@ fn apply_server_overrides(
                 &config.insecure_http_model_hosts,
             )?,
         );
+    }
+    if let Some(value) = &args.gemini_base_url
+        && config.accepts_override("upstream.gemini_base_url")
+    {
+        config.gemini_base_url = validate_upstream_base_url_with_hosts(
+            "--gemini-base-url",
+            value.clone(),
+            &config.insecure_http_model_hosts,
+        )?;
     }
     if let Some(value) = &args.chatgpt_codex_base_url
         && !config
@@ -2252,6 +2272,7 @@ fn apply_file_upstream_config(
         openai_api_key_helper,
         openai_oidc,
         anthropic_base_url,
+        gemini_base_url,
         anthropic_auth_header,
         anthropic_api_key,
         anthropic_api_key_helper,
@@ -2298,6 +2319,13 @@ fn apply_file_upstream_config(
         if anthropic_auth_header.is_none() {
             gateway.anthropic_auth_header = None;
         }
+    }
+    if let Some(value) = gemini_base_url {
+        gateway.gemini_base_url = validate_upstream_base_url_with_hosts(
+            "upstream.gemini_base_url",
+            value,
+            &gateway.insecure_http_model_hosts,
+        )?;
     }
     if let Some(value) = anthropic_auth_header {
         gateway.anthropic_auth_header = Some(validate_auth_header(
@@ -2659,6 +2687,15 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
                 &config.insecure_http_model_hosts,
             )?,
         );
+    }
+    if config.accepts_override("upstream.gemini_base_url")
+        && let Ok(value) = std::env::var("NEMO_RELAY_GEMINI_BASE_URL")
+    {
+        config.gemini_base_url = validate_upstream_base_url_with_hosts(
+            "NEMO_RELAY_GEMINI_BASE_URL",
+            value,
+            &config.insecure_http_model_hosts,
+        )?;
     }
     let allow_header = config.accepts_environment_header(true);
     apply_environment_auth_header(

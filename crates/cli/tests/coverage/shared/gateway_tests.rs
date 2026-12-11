@@ -815,6 +815,7 @@ fn provider_routes_preserve_path_query_and_choose_upstream() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
 
     assert_eq!(
@@ -877,6 +878,7 @@ fn openai_upstream_url_accepts_origin_or_v1_base() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
 
     assert_eq!(
@@ -924,6 +926,7 @@ fn anthropic_upstream_url_accepts_origin_or_v1_base() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
 
     assert_eq!(
@@ -2740,6 +2743,7 @@ async fn passthrough_rejects_unsupported_provider_path_directly() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let state = AppState {
         worker_health: Default::default(),
@@ -2800,6 +2804,7 @@ async fn models_rejects_non_get_requests_directly() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let state = AppState {
         worker_health: Default::default(),
@@ -4110,6 +4115,7 @@ async fn models_refuses_an_unusable_named_upstream() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let state = AppState {
         worker_health: Default::default(),
@@ -5931,4 +5937,171 @@ fn ordinary_provider_error_reasons_exclude_arbitrary_response_data() {
         provider_error_reason(&body),
         "upstream returned an error response"
     );
+}
+
+#[test]
+fn gemini_generate_content_route_matches_only_single_segment_models() {
+    assert_eq!(
+        ProviderRoute::from_path("/v1beta/models/gemini-2.5-flash:generateContent"),
+        Some(ProviderRoute::GeminiGenerateContent)
+    );
+    assert_eq!(
+        ProviderRoute::GeminiGenerateContent.name(),
+        "gemini.generate_content"
+    );
+    for path in [
+        "/v1beta/models/:generateContent",
+        "/v1beta/models/tuned/model:generateContent",
+        "/v1beta/models/gemini-2.5-flash:streamGenerateContent",
+        "/v1/models/gemini-2.5-flash:generateContent",
+        "/v1beta/models/gemini-2.5-flash",
+    ] {
+        assert_eq!(ProviderRoute::from_path(path), None, "{path}");
+    }
+}
+
+#[test]
+fn gemini_generate_content_upstream_keeps_the_v1beta_path() {
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent?x=1";
+    assert_eq!(
+        ProviderRoute::GeminiGenerateContent.upstream_url(&GatewayConfig::default(), path),
+        format!("https://generativelanguage.googleapis.com{path}")
+    );
+    let config = GatewayConfig {
+        gemini_base_url: "http://gemini/".into(),
+        ..GatewayConfig::default()
+    };
+    assert_eq!(
+        ProviderRoute::GeminiGenerateContent.upstream_url(&config, path),
+        format!("http://gemini{path}")
+    );
+}
+
+#[test]
+fn gemini_generate_content_never_uses_relay_credentials() {
+    let config = GatewayConfig {
+        openai_api_key: Some("relay-openai-key".into()),
+        anthropic_api_key: Some("relay-anthropic-key".into()),
+        ..GatewayConfig::default()
+    };
+    assert!(ProviderRoute::OpenAiResponses.has_replacement(&config));
+    assert!(!ProviderRoute::GeminiGenerateContent.has_replacement(&config));
+    assert!(!ProviderRoute::GeminiGenerateContent.has_helper(&config));
+    assert!(!ProviderRoute::GeminiGenerateContent.allows_relay_auth());
+}
+
+#[tokio::test]
+async fn gemini_generate_content_forwards_only_the_caller_api_key() {
+    let _env = crate::test_support::EnvScope::set(&[
+        (
+            "OPENAI_API_KEY",
+            Some(std::ffi::OsStr::new("sk-openai-env")),
+        ),
+        (
+            "ANTHROPIC_API_KEY",
+            Some(std::ffi::OsStr::new("sk-ant-env")),
+        ),
+    ]);
+    let builder = test_http_client()
+        .post("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+        .header("x-goog-api-key", "caller-key");
+    let built = inject_provider_auth(
+        builder,
+        ProviderRoute::GeminiGenerateContent,
+        true,
+        &auth_test_config(ProviderRoute::GeminiGenerateContent, None),
+    )
+    .await
+    .unwrap();
+    assert_eq!(built.headers()["x-goog-api-key"], "caller-key");
+    for name in ["authorization", "x-api-key", "api-key", "anthropic-api-key"] {
+        assert!(built.headers().get(name).is_none(), "{name}");
+    }
+}
+
+#[test]
+fn gemini_api_key_header_is_never_recorded() {
+    let name = axum::http::HeaderName::from_static("x-goog-api-key");
+    assert!(!super::response::should_record_header(
+        &name,
+        &HeaderMap::new()
+    ));
+}
+
+#[test]
+fn gemini_generate_content_start_records_the_model_from_the_path() {
+    let mut headers = HeaderMap::new();
+    headers.insert("x-goog-api-key", HeaderValue::from_static("caller-key"));
+    headers.insert(
+        "x-nemo-relay-session-id",
+        HeaderValue::from_static("gemini-session"),
+    );
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+    let prepared = PreparedGatewayRequest {
+        method: Method::POST,
+        headers,
+        path: path.into(),
+        provider: ProviderRoute::GeminiGenerateContent,
+        upstream_url: format!("https://generativelanguage.googleapis.com{path}"),
+        body_bytes: axum::body::Bytes::new(),
+        request_json: json!({
+            "contents": [{"role": "user", "parts": [{"text": "hello"}]}]
+        }),
+        streaming: false,
+        authorization: crate::provider_auth::ProviderRequestAuthorization {
+            source_credential: crate::provider_auth::SourceCredentialDisposition::Absent,
+            allow_environment_provider_auth: true,
+        },
+        client_named_upstream: false,
+    };
+
+    let start = build_llm_gateway_start(&prepared);
+
+    assert_eq!(start.provider, "gemini.generate_content");
+    assert_eq!(start.model_name.as_deref(), Some("gemini-2.5-flash"));
+    assert_eq!(start.session_id.as_deref(), Some("gemini-session"));
+    assert!(!start.streaming);
+    assert_eq!(start.metadata["gateway_path"], path);
+    assert!(start.request.headers.get("x-goog-api-key").is_none());
+}
+
+#[tokio::test]
+async fn gemini_generate_content_request_is_prepared_with_only_the_caller_key() {
+    let _env = crate::test_support::EnvScope::set(&[
+        (
+            "OPENAI_API_KEY",
+            Some(std::ffi::OsStr::new("sk-openai-env")),
+        ),
+        (
+            "ANTHROPIC_API_KEY",
+            Some(std::ffi::OsStr::new("sk-ant-env")),
+        ),
+    ]);
+    let config = GatewayConfig {
+        openai_api_key: Some("relay-openai-key".into()),
+        ..GatewayConfig::default()
+    };
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+    let body = r#"{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}"#;
+    let request = Request::post(path)
+        .header("x-goog-api-key", "caller-key")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+
+    let prepared = prepare_gateway_request(&config, request, environment_authorization(), path)
+        .await
+        .unwrap();
+
+    assert_eq!(prepared.provider, ProviderRoute::GeminiGenerateContent);
+    assert_eq!(
+        prepared.upstream_url,
+        format!("https://generativelanguage.googleapis.com{path}")
+    );
+    assert_eq!(prepared.headers["x-goog-api-key"], "caller-key");
+    for name in ["authorization", "x-api-key", "api-key", "anthropic-api-key"] {
+        assert!(prepared.headers.get(name).is_none(), "{name}");
+    }
+    assert!(!prepared.streaming);
+    assert_eq!(prepared.body_bytes, body);
 }

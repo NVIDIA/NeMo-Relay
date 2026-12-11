@@ -1906,6 +1906,7 @@ async fn nests_agent_subagent_and_tool_lifecycle() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -6745,6 +6746,7 @@ async fn writes_atif_on_session_end_from_plugin_config() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let mut headers = HeaderMap::new();
@@ -8084,6 +8086,7 @@ async fn duplicate_agent_end_does_not_overwrite_atif_with_empty_session() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -8422,6 +8425,7 @@ async fn handles_out_of_order_subagent_and_tool_end_events() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -8513,6 +8517,7 @@ async fn out_of_order_started_subagent_end_does_not_leak_scope() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -8600,6 +8605,7 @@ async fn agent_end_closes_nested_active_subagents_lifo() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -8671,6 +8677,7 @@ async fn llm_lifecycle_starts_implicit_gateway_session() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let active = manager
@@ -9514,6 +9521,7 @@ async fn llm_lifecycle_uses_single_active_hook_session_when_header_is_missing() 
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -9656,6 +9664,7 @@ async fn single_pending_llm_hint_claims_next_gateway_llm() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -9769,6 +9778,7 @@ async fn multiple_llm_hints_resolve_by_generation_id() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -9926,6 +9936,7 @@ async fn ambiguous_llm_hints_fall_back_to_agent_scope() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -10034,6 +10045,7 @@ async fn unhinted_llm_after_consumed_hint_uses_sole_subagent() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -12595,6 +12607,7 @@ fn session_test_config() -> GatewayConfig {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     }
 }
 
@@ -12797,6 +12810,7 @@ async fn turn_ended_is_noop_without_active_turn_scope() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
