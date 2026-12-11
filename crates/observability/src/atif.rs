@@ -2093,12 +2093,11 @@ pub(crate) fn bookkeeping_scope_uuids(
     bookkeeping
 }
 
-/// Whether an `llm` start carries the request that opens a turn.
+/// Whether an `llm` start carries a non-empty request payload that opens a turn.
 ///
-/// Requires start `data` (since `handle_llm_start` skips events with no data), and recognizes
-/// annotated requests, non-empty string prompts, non-empty supported content-part arrays, and
-/// the raw request families `request_turn_state_from_raw` understands: Chat Completions
-/// `messages`, Responses `input`, Gemini `contents`, OCI `chatRequest`, and a bare `prompt`.
+/// Requires start `data` (since `handle_llm_start` skips events with no data). Only absent or
+/// empty payloads (`null`, `""`, `[]`, `{}`) without an annotation can be treated as an empty
+/// wrapper; any other non-empty input is rendered as a user turn by the exporter.
 pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
     let Some(input) = event.data() else {
         return false;
@@ -2106,24 +2105,49 @@ pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
     if event.annotated_request().is_some() {
         return true;
     }
-    let content = unwrap_llm_request(input);
-    if content.as_str().is_some_and(|text| !text.is_empty()) {
-        return true;
+    match unwrap_llm_request(input) {
+        Json::Null => false,
+        Json::String(text) => !text.is_empty(),
+        Json::Array(items) => !items.is_empty(),
+        Json::Object(map) => !map.is_empty(),
+        Json::Bool(_) | Json::Number(_) => true,
     }
-    if content.as_array().is_some_and(|parts| {
-        parts
+}
+
+const HERMES_LLM_METRICS_ONLY_KEYS: &[&str] = &[
+    "call_role",
+    "error_class",
+    "latency_bucket",
+    "model",
+    "outcome",
+    "provider",
+    "retry_count_bucket",
+    "token_usage",
+    "ttft_bucket",
+    "usage",
+];
+
+const HERMES_LLM_METRICS_MARKER_KEYS: &[&str] = &[
+    "call_role",
+    "error_class",
+    "latency_bucket",
+    "retry_count_bucket",
+    "ttft_bucket",
+];
+
+fn is_hermes_llm_metrics_payload(map: &serde_json::Map<String, Json>) -> bool {
+    !map.is_empty()
+        && map
+            .keys()
+            .all(|key| HERMES_LLM_METRICS_ONLY_KEYS.contains(&key.as_str()))
+        && HERMES_LLM_METRICS_MARKER_KEYS
             .iter()
-            .any(|part| canonicalize_atif_content_part(part).is_some())
-    }) {
-        return true;
-    }
-    ["messages", "input", "contents", "chatRequest", "prompt"]
-        .iter()
-        .any(|field| content.get(*field).is_some())
+            .any(|key| map.contains_key(*key))
 }
 
 /// Whether an `llm` end event carries affirmative evidence of being bookkeeping-only
-/// (absent/empty payload, or a Hermes metrics container with no response or tool calls).
+/// (absent/empty payload, or a Hermes metrics container whose object contains only known
+/// Hermes telemetry fields and no response or tool calls).
 ///
 /// Any other non-empty payload — including application-defined JSON objects that the host
 /// cannot normalize — is treated as a real response so untagged wrappers keep the raw
@@ -2141,7 +2165,10 @@ fn llm_end_is_bookkeeping(event: &EventView<'_>) -> bool {
     match output {
         Json::Null => true,
         Json::String(text) => text.is_empty(),
-        Json::Object(map) => map.is_empty() || event.name() == HERMES_METRICS_LLM_SCOPE,
+        Json::Object(map) => {
+            map.is_empty()
+                || (event.name() == HERMES_METRICS_LLM_SCOPE && is_hermes_llm_metrics_payload(map))
+        }
         Json::Array(items) => items.is_empty(),
         Json::Bool(_) | Json::Number(_) => false,
     }
@@ -4084,7 +4111,11 @@ pub(crate) fn nearest_agent_parent(
     agent_uuids: &HashSet<Uuid>,
     excluded_uuid: Option<Uuid>,
 ) -> Option<Uuid> {
+    let mut visited = HashSet::new();
     while let Some(uuid) = current {
+        if !visited.insert(uuid) || visited.len() > MAX_SCOPE_ANCESTRY_DEPTH {
+            return None;
+        }
         if Some(uuid) != excluded_uuid && agent_uuids.contains(&uuid) {
             return Some(uuid);
         }
@@ -4099,7 +4130,11 @@ pub(crate) fn nearest_non_turn_agent_parent(
     agent_scope_roles: &HashMap<Uuid, Option<String>>,
     excluded_uuid: Option<Uuid>,
 ) -> Option<Uuid> {
+    let mut visited = HashSet::new();
     while let Some(uuid) = current {
+        if !visited.insert(uuid) || visited.len() > MAX_SCOPE_ANCESTRY_DEPTH {
+            return None;
+        }
         if Some(uuid) != excluded_uuid
             && let Some(role) = agent_scope_roles.get(&uuid)
             && role.as_deref() != Some("turn")

@@ -9084,12 +9084,13 @@ fn test_flat_export_child_agent_llm_does_not_suppress_parent_outer_llm() {
         .name("parent-agent")
         .scope_type(ScopeType::Agent)
         .build();
-    // Outer LLM owned by parent agent with no recognized request and empty end.
+    // Outer LLM owned by parent agent with empty request and empty end: only the ownership
+    // boundary keeps the child agent's nested LLM from classifying it as a container.
     let mut outer_llm_start = event_builder(outer_llm_uuid, EventType::Start)
         .name("outer.llm")
         .scope_type(ScopeType::Llm)
         .parent_uuid(parent_agent_uuid)
-        .input(json!({"custom_prompt": "Parent custom input"}))
+        .input(json!({}))
         .build();
     let mut child_agent_start = event_builder(child_agent_uuid, EventType::Start)
         .name("child-agent")
@@ -9181,90 +9182,118 @@ fn test_flat_export_child_agent_llm_does_not_suppress_parent_outer_llm() {
         .map(|step| &step.message)
         .collect();
     assert_eq!(
-        user_messages.len(),
-        2,
+        user_messages,
+        vec![&json!("{}"), &json!("Child prompt")],
         "child-agent LLM must not suppress parent-agent outer LLM in flat export"
     );
-    assert!(
-        user_messages[0]
-            .as_str()
-            .is_some_and(|text| text.contains("Parent custom input")),
-        "parent outer LLM prompt should survive flat export: {user_messages:?}"
-    );
-    assert_eq!(user_messages[1], &json!("Child prompt"));
 }
 
 #[test]
 fn test_untagged_outer_llm_with_raw_json_response_is_preserved() {
-    let exporter = AtifExporter::new("session-raw-json-outer".to_string(), make_agent_info())
+    for outer_name in ["outer.llm", "hermes.model_call"] {
+        let exporter = AtifExporter::new("session-raw-json-outer".to_string(), make_agent_info())
+            .with_host(crate::test_support::detached_host());
+        let outer_uuid = Uuid::now_v7();
+        let inner_uuid = Uuid::now_v7();
+        let base = base_timestamp();
+        let raw_response = json!({"verdict": "approved", "score": 0.95});
+
+        let mut outer_start = event_builder(outer_uuid, EventType::Start)
+            .name(outer_name)
+            .scope_type(ScopeType::Llm)
+            .input(json!({}))
+            .build();
+        let mut inner_start = event_builder(inner_uuid, EventType::Start)
+            .name("openai.chat_completions")
+            .scope_type(ScopeType::Llm)
+            .parent_uuid(outer_uuid)
+            .input(json!({"messages": [{"role": "user", "content": "Evaluate"}]}))
+            .build();
+        let mut inner_end = event_builder(inner_uuid, EventType::End)
+            .name("openai.chat_completions")
+            .scope_type(ScopeType::Llm)
+            .parent_uuid(outer_uuid)
+            .output(json!({
+                "choices": [{"message": {"role": "assistant", "content": "Inner reply"}}]
+            }))
+            .build();
+        let mut outer_end = event_builder(outer_uuid, EventType::End)
+            .name(outer_name)
+            .scope_type(ScopeType::Llm)
+            .output(raw_response.clone())
+            .build();
+
+        set_sequential_event_timestamps(
+            &mut [
+                &mut outer_start,
+                &mut inner_start,
+                &mut inner_end,
+                &mut outer_end,
+            ],
+            base,
+            chrono::Duration::milliseconds(1),
+        );
+        {
+            let mut state = exporter.state.lock().unwrap();
+            state
+                .events
+                .extend([outer_start, inner_start, inner_end, outer_end]);
+        }
+
+        let trajectory = exporter.export().unwrap();
+        let agent_steps: Vec<&AtifStep> = trajectory
+            .steps
+            .iter()
+            .filter(|step| step.source == "agent")
+            .collect();
+        assert_eq!(
+            agent_steps.len(),
+            2,
+            "untagged outer wrapper `{outer_name}` with application-defined JSON output must not be dropped"
+        );
+        assert_eq!(agent_steps[0].message, json!("Inner reply"));
+        assert_eq!(
+            agent_steps[1]
+                .extra
+                .as_ref()
+                .and_then(|extra| extra.get("llm_response")),
+            Some(&raw_response),
+            "raw application-defined JSON response must remain in extra.llm_response for `{outer_name}`"
+        );
+    }
+}
+
+#[test]
+fn test_self_cyclic_parent_uuid_does_not_hang_export() {
+    let exporter = AtifExporter::new("session-self-cycle".to_string(), make_agent_info())
         .with_host(crate::test_support::detached_host());
-    let outer_uuid = Uuid::now_v7();
-    let inner_uuid = Uuid::now_v7();
+    let llm_uuid = Uuid::now_v7();
     let base = base_timestamp();
-    let raw_response = json!({"verdict": "approved", "score": 0.95});
 
-    let mut outer_start = event_builder(outer_uuid, EventType::Start)
-        .name("outer.llm")
-        .scope_type(ScopeType::Llm)
-        .input(json!({}))
-        .build();
-    let mut inner_start = event_builder(inner_uuid, EventType::Start)
+    let mut llm_start = event_builder(llm_uuid, EventType::Start)
         .name("openai.chat_completions")
         .scope_type(ScopeType::Llm)
-        .parent_uuid(outer_uuid)
-        .input(json!({"messages": [{"role": "user", "content": "Evaluate"}]}))
+        .parent_uuid(llm_uuid)
+        .input(json!({"messages": [{"role": "user", "content": "Cyclic prompt"}]}))
         .build();
-    let mut inner_end = event_builder(inner_uuid, EventType::End)
-        .name("openai.chat_completions")
-        .scope_type(ScopeType::Llm)
-        .parent_uuid(outer_uuid)
-        .output(json!({
-            "choices": [{"message": {"role": "assistant", "content": "Inner reply"}}]
-        }))
-        .build();
-    let mut outer_end = event_builder(outer_uuid, EventType::End)
-        .name("outer.llm")
-        .scope_type(ScopeType::Llm)
-        .output(raw_response.clone())
-        .build();
-
     set_sequential_event_timestamps(
-        &mut [
-            &mut outer_start,
-            &mut inner_start,
-            &mut inner_end,
-            &mut outer_end,
-        ],
+        &mut [&mut llm_start],
         base,
         chrono::Duration::milliseconds(1),
     );
     {
         let mut state = exporter.state.lock().unwrap();
-        state
-            .events
-            .extend([outer_start, inner_start, inner_end, outer_end]);
+        state.events.push(llm_start);
     }
 
     let trajectory = exporter.export().unwrap();
-    let agent_steps: Vec<&AtifStep> = trajectory
+    let user_messages: Vec<&Json> = trajectory
         .steps
         .iter()
-        .filter(|step| step.source == "agent")
+        .filter(|step| step.source == "user")
+        .map(|step| &step.message)
         .collect();
-    assert_eq!(
-        agent_steps.len(),
-        2,
-        "untagged outer wrapper with application-defined JSON output must not be dropped"
-    );
-    assert_eq!(agent_steps[0].message, json!("Inner reply"));
-    assert_eq!(
-        agent_steps[1]
-            .extra
-            .as_ref()
-            .and_then(|extra| extra.get("llm_response")),
-        Some(&raw_response),
-        "raw application-defined JSON response must remain in extra.llm_response"
-    );
+    assert_eq!(user_messages, vec![&json!("Cyclic prompt")]);
 }
 
 #[test]
