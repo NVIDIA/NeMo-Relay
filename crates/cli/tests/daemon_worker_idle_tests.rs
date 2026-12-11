@@ -248,6 +248,7 @@ impl IdleDaemon {
             .join(fixture.file_name().unwrap());
         std::fs::copy(&fixture, &packaged_fixture).unwrap();
         let fixture = packaged_fixture;
+        let digest = fixture_digest(&fixture);
         let manifest = root.path().join("plugin/relay-plugin.toml");
         write_toml(
             &manifest,
@@ -258,7 +259,7 @@ impl IdleDaemon {
                 "defaults": {"enabled": false},
                 "capabilities": {"items": ["plugin_worker"]},
                 "source": {"artifact": fixture},
-                "integrity": {"sha256": fixture_digest(&fixture)},
+                "integrity": {"sha256": digest},
                 "load": {"runtime": "rust", "entrypoint": fixture}
             }),
         );
@@ -272,7 +273,10 @@ impl IdleDaemon {
             "spawn_child": spawn_plugin_child,
             "register_gate_directory": root.path().join("gate")
         }})];
-        let policies = json!({"fixture_worker": {"attestation": "integrity_only"}});
+        let policies = json!({"fixture_worker": {
+            "attestation": "integrity_only",
+            "artifact_sha256": digest,
+        }});
         std::fs::write(
             root.path()
                 .join("user/.config/nemo-relay/.dynamic-plugins.json"),

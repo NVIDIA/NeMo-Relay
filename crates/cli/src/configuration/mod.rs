@@ -1506,17 +1506,34 @@ pub(crate) fn resolve_plugin_config_from_paths(
 pub(crate) fn resolve_dynamic_plugin_policy_from_paths(
     paths: impl IntoIterator<Item = PathBuf>,
 ) -> Result<DynamicPluginHostPolicy, CliError> {
+    resolve_dynamic_plugin_policy_with_replacement(paths, None)
+}
+
+/// Resolve policy with one proposed document in place of the corresponding file.
+pub(crate) fn resolve_dynamic_plugin_policy_with_replacement(
+    paths: impl IntoIterator<Item = PathBuf>,
+    replacement: Option<(&Path, &toml::Value)>,
+) -> Result<DynamicPluginHostPolicy, CliError> {
     let mut policy = DynamicPluginHostPolicy::default();
     for path in deduplicate_plugin_config_paths(paths) {
-        let Some(raw) = read_config_file(&path, false, "plugin configuration")? else {
-            continue;
+        let parsed = if let Some((replaced_path, value)) = replacement
+            && path == replaced_path
+        {
+            value
+                .as_table()
+                .expect("plugin TOML root is a table")
+                .clone()
+        } else {
+            let Some(raw) = read_config_file(&path, false, "plugin configuration")? else {
+                continue;
+            };
+            raw.parse::<toml::Table>().map_err(|error| {
+                CliError::Config(format!(
+                    "invalid plugin TOML in {}: {error}",
+                    path.display()
+                ))
+            })?
         };
-        let parsed = raw.parse::<toml::Table>().map_err(|error| {
-            CliError::Config(format!(
-                "invalid plugin TOML in {}: {error}",
-                path.display()
-            ))
-        })?;
         let Some(plugins) = parsed.get("plugins") else {
             continue;
         };
@@ -2342,6 +2359,8 @@ struct PluginTomlPluginsSection {
 #[serde(deny_unknown_fields)]
 struct FileDynamicPluginConfig {
     manifest: String,
+    #[serde(default, rename = "managed")]
+    _managed: bool,
     #[serde(default)]
     config: Option<Map<String, Value>>,
 }

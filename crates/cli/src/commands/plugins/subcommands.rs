@@ -108,11 +108,17 @@ pub(crate) struct PluginsAddCommand {
 pub(crate) struct PluginsInstallCommand {
     #[command(flatten)]
     pub(crate) scope: PluginsScopeArgs,
-    /// Release source, for example github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1.
+    /// A GitHub release (github:OWNER/REPO@TAG) or local archive (file:PATH).
     pub(crate) source: String,
     /// Register the plugin without enabling it.
     #[arg(long)]
     pub(crate) no_enable: bool,
+    /// Approve this exact SHA-256 digest. For Python workers and local bundles, use the archive digest.
+    #[arg(long, value_name = "SHA256")]
+    pub(crate) approve_sha256: Option<String>,
+    /// Print the digest to approve without installing the plugin.
+    #[arg(long, conflicts_with = "approve_sha256")]
+    pub(crate) print_sha256: bool,
 }
 
 /// Args for `nemo-relay plugins validate`.
