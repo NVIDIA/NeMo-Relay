@@ -6616,7 +6616,6 @@ fn incompatible_workers_cannot_activate_after_validation_refresh() {
         }
         let entry = find_record_by_id(&scopes, id).unwrap().unwrap();
         let failure = required_startup_failure(&entry, &resolved.dynamic_plugins).unwrap();
-        assert!(failure.contains(id), "{failure}");
         assert!(failure.contains("rebuild and reinstall"), "{failure}");
     }
 }

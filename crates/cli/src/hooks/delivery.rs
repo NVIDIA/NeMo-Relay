@@ -368,9 +368,19 @@ async fn send_verified_hook_forward_request_with_context(
                 first
             };
             return match result {
-                Err(error) if error.readiness_failed() => Err(CliError::Launch(format!(
-                    "no compatible Relay gateway became ready at {gateway_url}; ensure the host started `nemo-relay mcp`: {error}"
-                ))),
+                Err(error) if error.readiness_failed() => Err(CliError::Launch(
+                    match crate::bootstrap::startup_failure::recorded(gateway.bind())
+                        .map_err(CliError::Launch)?
+                    {
+                        Some(failure) => format!(
+                            "Relay gateway startup failed: {failure}; {}",
+                            crate::bootstrap::startup_failure::REMEDIATION
+                        ),
+                        None => format!(
+                            "no compatible Relay gateway became ready at {gateway_url}; ensure the host started `nemo-relay mcp`: {error}"
+                        ),
+                    },
+                )),
                 result => Ok(result),
             };
         }

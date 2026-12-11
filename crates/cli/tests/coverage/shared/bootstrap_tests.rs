@@ -298,81 +298,165 @@ fn heartbeat_interval_stays_below_idle_timeout_and_rejects_unsafe_values() {
     );
 }
 
-#[test]
-fn startup_error_round_trips_once_and_is_bounded() {
-    let temp = tempfile::tempdir().unwrap();
-    let ready = temp.path().join("gateway-1.ready.json");
-    assert_eq!(
-        startup_error_path(&ready),
-        temp.path().join("gateway-1.ready.json.error")
-    );
-    assert_eq!(take_startup_error(&ready), None);
+#[cfg(unix)]
+fn write_fake_relay(path: &Path, report: Option<&str>, exit_code: u8) {
+    use std::os::unix::fs::PermissionsExt;
 
-    write_startup_error(
-        &ready,
-        "  configuration error: plugin requires integrity.signature\n",
-    );
-    assert_eq!(
-        take_startup_error(&ready).as_deref(),
-        Some("configuration error: plugin requires integrity.signature")
-    );
-    // Reading removes the report, so a later launch never sees a stale cause.
-    assert!(!startup_error_path(&ready).exists());
-    assert_eq!(take_startup_error(&ready), None);
+    let report = report.map_or_else(String::new, |report| {
+        format!("    cat > \"$2.failure.json\" <<'REPORT'\n{report}\nREPORT\n")
+    });
+    std::fs::write(
+        path,
+        format!(
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = --ready-file ]; then\n{report}    :\n  fi\n  shift\ndone\nexit {exit_code}\n"
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
 
-    write_startup_error(&ready, &"x".repeat(STARTUP_ERROR_LIMIT + 100));
-    assert_eq!(
-        take_startup_error(&ready).unwrap().chars().count(),
-        STARTUP_ERROR_LIMIT
-    );
-
-    write_startup_error(&ready, "   ");
-    assert!(!startup_error_path(&ready).exists());
+fn unused_loopback_address() -> SocketAddr {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
 }
 
 #[cfg(unix)]
 #[test]
-fn early_gateway_exit_reports_the_gateway_startup_error() {
-    use std::os::unix::fs::PermissionsExt;
-
+fn early_gateway_exit_reports_and_records_the_gateway_startup_failure() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("config");
-    let state = temp.path().join("state");
-    std::fs::create_dir_all(&state).unwrap();
-    // A stand-in gateway that fails the way a blocked plugin does: it reports the cause next to
-    // its ready file and exits before becoming ready.
     let binary = temp.path().join("fake-relay");
-    std::fs::write(
-        &binary,
-        "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = --ready-file ]; then\n    printf '%s' \"configuration error: dynamic plugin 'acme.unsigned' requires integrity.signature under host policy\" > \"$2.error\"\n  fi\n  shift\ndone\nexit 1\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
     let _environment = EnvScope::set(&[
         ("NEMO_RELAY_PLUGIN_BINARY", Some(binary.as_os_str())),
         ("XDG_CONFIG_HOME", Some(config.as_os_str())),
         ("HOME", Some(temp.path().as_os_str())),
         ("USERPROFILE", None),
     ]);
-    let address = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
+    let state = bootstrap_state_dir().unwrap();
+    state::create_private_dir(&state).unwrap();
+    let address = unused_loopback_address();
+    let reported = serde_json::json!({
+        "kind": "required_plugins",
+        "plugins": [{
+            "id": "acme.unsigned",
+            "message": "dynamic plugin 'acme.unsigned' requires integrity.signature under host policy",
+        }],
+    });
+    write_fake_relay(&binary, Some(&reported.to_string()), 1);
 
     let error = start_gateway(&GatewaySpec::new(address), &state).unwrap_err();
 
-    assert!(error.contains("exited before becoming ready"), "{error}");
-    assert!(
-        error.contains("gateway error: configuration error: dynamic plugin 'acme.unsigned' requires integrity.signature"),
-        "{error}"
+    assert_eq!(
+        error,
+        format!(
+            "nemo-relay gateway exited before becoming ready at http://{address}: exit status: 1; gateway error: required dynamic plugin startup preflight failed: acme.unsigned: dynamic plugin 'acme.unsigned' requires integrity.signature under host policy"
+        )
+    );
+    let recorded = startup_failure::recorded(address).unwrap().unwrap();
+    assert_eq!(serde_json::to_value(&recorded).unwrap(), reported);
+
+    write_fake_relay(&binary, None, 3);
+
+    let error = start_gateway(&GatewaySpec::new(address), &state).unwrap_err();
+
+    assert_eq!(
+        error,
+        format!(
+            "nemo-relay gateway exited before becoming ready at http://{address}: exit status: 3"
+        )
+    );
+    assert_eq!(
+        startup_failure::recorded(address).unwrap(),
+        Some(StartupFailure::gateway(&error))
     );
     let leftovers: Vec<_> = std::fs::read_dir(&state)
         .unwrap()
         .filter_map(Result::ok)
         .map(|entry| entry.file_name())
-        .filter(|name| name.to_string_lossy().ends_with(".error"))
+        .filter(|name| name.to_string_lossy().contains(".ready.json"))
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn unparsable_gateway_report_is_named_in_the_launcher_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config");
+    let binary = temp.path().join("fake-relay");
+    let _environment = EnvScope::set(&[
+        ("NEMO_RELAY_PLUGIN_BINARY", Some(binary.as_os_str())),
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let state = bootstrap_state_dir().unwrap();
+    state::create_private_dir(&state).unwrap();
+    let address = unused_loopback_address();
+    write_fake_relay(&binary, Some(r#"{"kind":"unknown"}"#), 1);
+
+    let error = start_gateway(&GatewaySpec::new(address), &state).unwrap_err();
+
+    assert!(
+        error.starts_with(&format!(
+            "nemo-relay gateway exited before becoming ready at http://{address}: exit status: 1; failed to parse gateway startup failure"
+        )),
+        "{error}"
+    );
+    assert_eq!(
+        startup_failure::recorded(address).unwrap(),
+        Some(StartupFailure::gateway(&error))
+    );
+}
+
+#[test]
+fn launcher_start_failures_are_recorded_until_the_next_attempt() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config");
+    let missing = temp.path().join("missing-relay");
+    let _environment = EnvScope::set(&[
+        ("NEMO_RELAY_PLUGIN_BINARY", Some(missing.as_os_str())),
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let state = bootstrap_state_dir().unwrap();
+    state::create_private_dir(&state).unwrap();
+    let address = unused_loopback_address();
+    let spec = GatewaySpec::new(address);
+
+    let error = start_gateway(&spec, &state).unwrap_err();
+
+    assert_eq!(
+        error,
+        format!(
+            "NEMO_RELAY_PLUGIN_BINARY does not exist: {}",
+            missing.display()
+        )
+    );
+    assert_eq!(
+        startup_failure::recorded(address).unwrap(),
+        Some(StartupFailure::gateway(&error))
+    );
+
+    let record = state.join(format!(
+        "gateway-{}.startup-failure.json",
+        bootstrap_lock_name(&format!("http://{address}"))
+    ));
+    crate::filesystem::fail_next_atomic_write(&record);
+
+    let unrecorded = start_gateway(&spec, &state).unwrap_err();
+
+    assert_eq!(
+        unrecorded,
+        format!(
+            "{error}; failed to write {}: injected test failure",
+            record.display()
+        )
+    );
+    assert_eq!(startup_failure::recorded(address).unwrap(), None);
 }
 
 #[test]

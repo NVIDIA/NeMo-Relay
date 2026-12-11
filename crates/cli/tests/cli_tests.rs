@@ -2247,11 +2247,30 @@ fn run_persistent_hook_with_token(
     generation_token: &str,
     fail_closed: bool,
 ) -> Output {
-    let mut command = Command::new(gateway_bin());
-    command
+    run_persistent_hook_event(
+        temp,
+        address,
+        generation,
+        generation_token,
+        "codex",
+        "SessionStart",
+        fail_closed.then_some("--fail-closed"),
+    )
+}
+
+fn run_persistent_hook_event(
+    temp: &std::path::Path,
+    address: SocketAddr,
+    generation: &std::path::Path,
+    generation_token: &str,
+    agent: &str,
+    event: &str,
+    policy: Option<&str>,
+) -> Output {
+    let mut child = Command::new(gateway_bin())
         .args([
             "hook-forward",
-            "codex",
+            agent,
             "--gateway-url",
             &format!("http://{address}"),
             "--generation-file",
@@ -2259,6 +2278,7 @@ fn run_persistent_hook_with_token(
         .arg(generation)
         .arg("--generation-token")
         .arg(generation_token)
+        .args(policy)
         .env("HOME", temp)
         .env("XDG_CONFIG_HOME", temp.join("xdg"))
         .env("XDG_RUNTIME_DIR", temp.join("runtime"))
@@ -2266,16 +2286,17 @@ fn run_persistent_hook_with_token(
         .env("NEMO_RELAY_PLUGIN_IDLE_TIMEOUT_SECS", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if fail_closed {
-        command.arg("--fail-closed");
-    }
-    let mut child = command.spawn().unwrap();
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
     child
         .stdin
         .take()
         .unwrap()
-        .write_all(b"{\"session_id\":\"hook-session\",\"hook_event_name\":\"SessionStart\"}")
+        .write_all(
+            format!("{{\"session_id\":\"hook-session\",\"hook_event_name\":\"{event}\"}}")
+                .as_bytes(),
+        )
         .unwrap();
     wait_child_with_output(child)
 }
@@ -5031,6 +5052,263 @@ fn cli_doctor_reports_the_installed_integrations_gateway_port_conflict() {
     assert!(mcp_exit.success());
     assert_eq!(healthy["checks"]["sidecar_health"], "running");
     assert_eq!(sidecar_check(&healthy["readiness_checks"])["ok"], true);
+}
+
+fn run_user_plugins_command(home: &Path, args: &[&str]) {
+    let output = Command::new(gateway_bin())
+        .current_dir(home)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .arg("plugins")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {output:?}");
+}
+
+fn enable_untrusted_user_plugin(home: &Path, plugin_id: &str) {
+    let plugin_dir = home.join("plugins").join("acme");
+    write_dynamic_plugin_manifest(&plugin_dir, plugin_id);
+    approve_plugin_fixture(home, &plugin_dir, plugin_id);
+    run_user_plugins_command(home, &["add", "--user", plugin_dir.to_str().unwrap()]);
+    run_user_plugins_command(home, &["enable", plugin_id]);
+    clear_fixture_plugin_approval(home);
+}
+
+#[test]
+fn cli_gateway_reports_a_required_plugin_startup_failure_beside_its_ready_file() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let start_gateway = |ready_file: &Path| {
+        wait_child_with_output_timeout(
+            Command::new(gateway_bin())
+                .current_dir(home)
+                .args(["--bind", "127.0.0.1:0", "--ready-file"])
+                .arg(ready_file)
+                .env("HOME", home)
+                .env("XDG_CONFIG_HOME", home.join("xdg"))
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+            Duration::from_secs(30),
+        )
+    };
+
+    let ready_file = home.join("gateway.ready.json");
+    let output = start_gateway(&ready_file);
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let message = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("- {plugin_id}: ")))
+        .unwrap_or_else(|| panic!("gateway named no failed plugin: {stderr}"));
+    let report: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(home.join("gateway.ready.json.failure.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        report,
+        serde_json::json!({
+            "kind": "required_plugins",
+            "plugins": [{ "id": plugin_id, "message": message }],
+        })
+    );
+    assert!(!ready_file.exists());
+
+    let occupied = home.join("occupied");
+    std::fs::write(&occupied, "").unwrap();
+    let output = start_gateway(&occupied.join("gateway.ready.json"));
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!("Warning: failed to create {}", occupied.display())),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("- {plugin_id}: {message}")),
+        "{stderr}"
+    );
+}
+
+fn failed_mcp_launch_reason(home: &Path, bind: SocketAddr, plugin_id: &str) -> String {
+    let launcher = wait_child_with_output_timeout(
+        Command::new(gateway_bin())
+            .current_dir(home)
+            .args(["--bind", &bind.to_string(), "mcp"])
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .env("XDG_RUNTIME_DIR", home.join("runtime"))
+            .env("TMPDIR", home)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+        Duration::from_secs(30),
+    );
+
+    assert_eq!(launcher.status.code(), Some(1), "{launcher:?}");
+    let stderr = String::from_utf8_lossy(&launcher.stderr);
+    let (exit, reason) = stderr
+        .lines()
+        .last()
+        .and_then(|error| error.split_once("; gateway error: "))
+        .unwrap_or_else(|| panic!("launcher reported no gateway error: {stderr}"));
+    assert!(
+        exit.starts_with(&format!(
+            "launcher error: nemo-relay gateway exited before becoming ready at http://{bind}: "
+        )),
+        "{stderr}"
+    );
+    assert!(
+        reason.starts_with(&format!(
+            "required dynamic plugin startup preflight failed: {plugin_id}: "
+        )),
+        "{stderr}"
+    );
+    assert!(reason.contains("requires integrity.signature"), "{stderr}");
+    reason.to_owned()
+}
+
+fn assert_hooks_report_the_startup_failure(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    reason: &str,
+) {
+    let hook_failure = format!(
+        "nemo-relay hook forward failed: launcher error: Relay gateway startup failed: {reason}; fix the reported cause, then restart the coding agent"
+    );
+    for (agent, event, policy, exit_code) in [
+        ("claude", "SessionStart", None, 0),
+        ("claude", "PreToolUse", None, 2),
+        ("claude", "PreToolUse", Some("--fail-open"), 0),
+        ("codex", "SessionStart", Some("--fail-closed"), 2),
+    ] {
+        let hook = run_persistent_hook_event(
+            home,
+            bind,
+            generation,
+            ACTIVE_GENERATION_TOKEN,
+            agent,
+            event,
+            policy,
+        );
+        assert_eq!(
+            hook.status.code(),
+            Some(exit_code),
+            "{agent} {event} {policy:?}: {hook:?}"
+        );
+        let stderr = String::from_utf8_lossy(&hook.stderr);
+        assert!(
+            stderr.contains(&hook_failure),
+            "{agent} {event} {policy:?}: {stderr}"
+        );
+    }
+}
+
+fn assert_doctor_reports_the_startup_failure(home: &Path, plugin_id: &str, reason: &str) {
+    let doctor_failure = format!("gateway startup failed: {reason}");
+    let report = integration_doctor_report(home, &["--plugin", "claude-code", "--json"]);
+    assert_eq!(report["checks"]["sidecar_health"], "startup_failed");
+    let failure = &report["checks"]["sidecar_startup_failure"];
+    assert_eq!(failure["kind"], "required_plugins");
+    assert_eq!(failure["plugins"].as_array().unwrap().len(), 1);
+    assert_eq!(failure["plugins"][0]["id"], plugin_id);
+    let check = sidecar_check(&report["readiness_checks"]);
+    assert_eq!(check["ok"], false);
+    assert_eq!(check["details"], doctor_failure.as_str());
+
+    let output = run_integration_doctor(home, &["--plugin", "claude-code"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains(&format!("Sidecar health: failed ({doctor_failure})")),
+        "{text}"
+    );
+
+    let report = integration_doctor_report(home, &["--json"]);
+    let host_plugins = report["host_plugins"].as_array().unwrap();
+    assert_eq!(host_plugins.len(), 2);
+    for plugin in host_plugins {
+        let check = sidecar_check(&plugin["checks"]);
+        assert_eq!(check["ok"], false);
+        assert_eq!(check["details"], doctor_failure.as_str());
+    }
+    let output = run_integration_doctor(home, &[]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains(&doctor_failure), "{text}");
+}
+
+fn assert_hook_reports_an_unreadable_startup_failure(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+) {
+    let records = find_runtime_files_matching(home, "gateway-", ".startup-failure.json");
+    assert_eq!(records.len(), 1, "{records:?}");
+    std::fs::write(&records[0], "{").unwrap();
+    let hook = run_persistent_hook_event(
+        home,
+        bind,
+        generation,
+        ACTIVE_GENERATION_TOKEN,
+        "claude",
+        "PreToolUse",
+        None,
+    );
+    assert_eq!(hook.status.code(), Some(2), "{hook:?}");
+    let stderr = String::from_utf8_lossy(&hook.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "failed to parse gateway startup failure {}",
+            records[0].display()
+        )),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_required_plugin_startup_failure_reaches_the_launcher_hooks_and_doctor() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    write_doctor_integration_fixtures(home, bind);
+    let generation = write_active_generation(home);
+
+    let reason = failed_mcp_launch_reason(home, bind, plugin_id);
+    assert_hooks_report_the_startup_failure(home, bind, &generation, &reason);
+    assert_doctor_reports_the_startup_failure(home, plugin_id, &reason);
+    assert_hook_reports_an_unreadable_startup_failure(home, bind, &generation);
+
+    run_user_plugins_command(home, &["disable", plugin_id]);
+    let claude_json = ["--plugin", "claude-code", "--json"];
+    let (mut mcp, stdin) = start_mcp_client_with_idle_timeout(home, bind, "30");
+    let owner = wait_for_owned_sidecar(home, None);
+    let healthy = integration_doctor_report(home, &claude_json);
+    drop(stdin);
+    let mcp_exit = wait_child(&mut mcp);
+    stop_owned_sidecar(&owner);
+    wait_for_port_closed(bind);
+    let idle = integration_doctor_report(home, &claude_json);
+
+    assert!(mcp_exit.success());
+    assert_eq!(healthy["checks"]["sidecar_health"], "running");
+    assert_eq!(idle["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert_eq!(sidecar_check(&idle["readiness_checks"])["ok"], true);
+    assert!(idle["checks"].get("sidecar_startup_failure").is_none());
+    assert!(find_runtime_files_matching(home, "gateway-", ".startup-failure.json").is_empty());
 }
 
 #[test]

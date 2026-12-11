@@ -99,6 +99,20 @@ impl McpFailureReason {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RequiredPluginStartupFailure {
+    pub(crate) plugin_id: String,
+    pub(crate) message: String,
+}
+
+fn required_plugin_startup_lines(failures: &[RequiredPluginStartupFailure]) -> String {
+    failures
+        .iter()
+        .map(|failure| format!("- {}: {}", failure.plugin_id, failure.message))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CliError {
     #[error("guardrail rejected: {0}")]
@@ -134,6 +148,11 @@ pub(crate) enum CliError {
     Install(String),
     #[error("configuration error: {0}")]
     Config(String),
+    #[error(
+        "configuration error: required dynamic plugin startup preflight failed:\n{}",
+        required_plugin_startup_lines(.0)
+    )]
+    RequiredPluginStartup(Vec<RequiredPluginStartupFailure>),
     #[error("launcher error: {0}")]
     Launch(String),
     /// The daemon is at a capacity limit and suggested how long to wait before retrying.
@@ -198,7 +217,7 @@ impl CliError {
             Self::Http(_) => "http",
             Self::Io(_) => "io",
             Self::Install(_) => "install",
-            Self::Config(_) => "configuration",
+            Self::Config(_) | Self::RequiredPluginStartup(_) => "configuration",
             Self::Launch(_) | Self::ControlBusy { .. } => "launch",
             Self::McpFailure { source, .. } => source.log_kind(),
             Self::HookDelivery { source } => source.log_kind(),

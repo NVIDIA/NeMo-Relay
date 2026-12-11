@@ -55,6 +55,7 @@ fn log_kinds_cover_every_operational_error_class() {
         (CliError::Io(std::io::Error::other("io")), "io"),
         (CliError::Install("install".into()), "install"),
         (CliError::Config("config".into()), "configuration"),
+        (CliError::RequiredPluginStartup(Vec::new()), "configuration"),
         (CliError::Launch("launch".into()), "launch"),
         (
             CliError::Launch("launch".into())
@@ -86,6 +87,29 @@ fn log_kinds_cover_every_operational_error_class() {
     for (error, expected) in errors {
         assert_eq!(error.log_kind(), expected);
     }
+}
+
+#[test]
+fn required_plugin_startup_failures_list_one_plugin_per_line() {
+    let error = CliError::RequiredPluginStartup(vec![
+        RequiredPluginStartupFailure {
+            plugin_id: "acme.unsigned".into(),
+            message: "dynamic plugin 'acme.unsigned' requires integrity.signature".into(),
+        },
+        RequiredPluginStartupFailure {
+            plugin_id: "acme.blocked".into(),
+            message: "blocked by host policy".into(),
+        },
+    ]);
+
+    assert_eq!(
+        error.to_string(),
+        "configuration error: required dynamic plugin startup preflight failed:\n- acme.unsigned: dynamic plugin 'acme.unsigned' requires integrity.signature\n- acme.blocked: blocked by host policy"
+    );
+    assert_eq!(
+        error.into_response().status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
 }
 
 #[test]
