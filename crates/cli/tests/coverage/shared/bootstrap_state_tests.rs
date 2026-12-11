@@ -5,7 +5,62 @@ use super::*;
 use crate::test_support::{EnvScope, accept_bounded, header, read_headers};
 use std::ffi::OsStr;
 use std::io::Write;
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
+
+fn answer_health_probe(
+    stream: &mut TcpStream,
+    listener: &TcpListener,
+    key: &crate::configuration::BootstrapChallengeKey,
+    version: &str,
+    connection: &str,
+) {
+    let request = read_headers(stream);
+    let nonce = header(&request, "x-nemo-relay-bootstrap-nonce");
+    let proof = key.proof(
+        &crate::gateway::client::listener_fingerprint(
+            "fingerprint",
+            listener.local_addr().unwrap(),
+            "test-instance",
+        ),
+        &nonce,
+    );
+    let body = format!(
+        "{{\"status\":\"ok\",\"service\":\"nemo-relay\",\"version\":\"{version}\",\"bootstrap_protocol\":{BOOTSTRAP_PROTOCOL_VERSION},\"instance_id\":\"test-instance\"}}"
+    );
+    stream
+        .write_all(
+            format!(
+                "HTTP/1.1 200 OK\r\nX-NeMo-Relay-Bootstrap-Proof: {proof}\r\nContent-Length: {}\r\nConnection: {connection}\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+}
+
+fn accept_shutdown_request(
+    listener: &TcpListener,
+    key: &crate::configuration::BootstrapChallengeKey,
+    version: &str,
+) -> TcpStream {
+    let mut health = accept_bounded(listener);
+    answer_health_probe(&mut health, listener, key, version, "close");
+    let mut shutdown = accept_bounded(listener);
+    answer_health_probe(&mut shutdown, listener, key, version, "keep-alive");
+    let request = read_headers(&mut shutdown);
+    assert!(request.starts_with("POST /bootstrap/shutdown HTTP/1.1"));
+    assert_eq!(
+        header(&request, "x-nemo-relay-bootstrap-token"),
+        "shutdown-token"
+    );
+    shutdown
+}
+
+fn acknowledge_shutdown(mut shutdown: TcpStream) {
+    shutdown
+        .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        .unwrap();
+}
 
 #[test]
 fn owner_record_read_errors_and_invalid_ownership_preserve_state() {
@@ -307,69 +362,98 @@ fn version_mismatched_owned_gateway_is_shut_down_and_cleaned_up() {
     write_owner_record(&path, &owner).unwrap();
 
     let server = std::thread::spawn(move || {
-        let mut health = accept_bounded(&listener);
-        let request = read_headers(&mut health);
-        let nonce = header(&request, "x-nemo-relay-bootstrap-nonce");
-        let proof = key.proof(
-            &crate::gateway::client::listener_fingerprint(
-                "fingerprint",
-                listener.local_addr().unwrap(),
-                "test-instance",
-            ),
-            &nonce,
-        );
-        let body = format!(
-            "{{\"status\":\"ok\",\"service\":\"nemo-relay\",\"version\":\"{}\",\"bootstrap_protocol\":{},\"instance_id\":\"test-instance\"}}",
-            "previous-version", BOOTSTRAP_PROTOCOL_VERSION
-        );
-        health
-            .write_all(
-                format!(
-                    "HTTP/1.1 200 OK\r\nX-NeMo-Relay-Bootstrap-Proof: {proof}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .as_bytes(),
-            )
-            .unwrap();
-
-        let mut shutdown = accept_bounded(&listener);
-        let challenge = read_headers(&mut shutdown);
-        let nonce = header(&challenge, "x-nemo-relay-bootstrap-nonce");
-        let proof = key.proof(
-            &crate::gateway::client::listener_fingerprint(
-                "fingerprint",
-                listener.local_addr().unwrap(),
-                "test-instance",
-            ),
-            &nonce,
-        );
-        shutdown
-            .write_all(
-                format!(
-                    "HTTP/1.1 200 OK\r\nX-NeMo-Relay-Bootstrap-Proof: {proof}\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{body}",
-                    body.len()
-                )
-                .as_bytes(),
-            )
-            .unwrap();
-        let request = read_headers(&mut shutdown);
-        assert!(request.starts_with("POST /bootstrap/shutdown HTTP/1.1"));
-        assert_eq!(
-            header(&request, "x-nemo-relay-bootstrap-token"),
-            "shutdown-token"
-        );
+        let shutdown = accept_shutdown_request(&listener, &key, "previous-version");
         // Close the listener before acknowledging shutdown so the verifier's
         // immediate health probe cannot race this fixture's teardown.
         drop(listener);
-        shutdown
-            .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-            .unwrap();
+        acknowledge_shutdown(shutdown);
     });
 
     let _lock = lock_endpoint(&state, &url).unwrap();
     assert!(stop_version_mismatched_owned_gateway_locked(&state, &url).unwrap());
     server.join().unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn owned_gateway_is_stopped_when_its_closing_listener_drops_a_health_probe() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config");
+    let _scope = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(dir.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let key = crate::configuration::BootstrapChallengeKey::load().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let state = state_dir().unwrap();
+    create_private_dir(&state).unwrap();
+    let path = owner_path(&state, &url);
+    let owner = OwnerRecord::new(42, &url, "shutdown-token", Some("fingerprint"));
+    write_owner_record(&path, &owner).unwrap();
+
+    let server = std::thread::spawn(move || {
+        acknowledge_shutdown(accept_shutdown_request(
+            &listener,
+            &key,
+            env!("CARGO_PKG_VERSION"),
+        ));
+        let mut probe = accept_bounded(&listener);
+        read_headers(&mut probe);
+    });
+
+    stop_owned_and_reset(&url).unwrap();
+    server.join().unwrap();
+    assert!(!path.exists());
+}
+
+#[test]
+fn owned_gateway_replaced_by_an_unverified_listener_is_reported_after_the_shutdown_deadline() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config");
+    let _scope = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(dir.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let key = crate::configuration::BootstrapChallengeKey::load().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let url = format!("http://{address}");
+    let state = state_dir().unwrap();
+    create_private_dir(&state).unwrap();
+    let path = owner_path(&state, &url);
+    let owner = OwnerRecord::new(42, &url, "shutdown-token", Some("fingerprint"));
+    write_owner_record(&path, &owner).unwrap();
+
+    let server = std::thread::spawn(move || {
+        acknowledge_shutdown(accept_shutdown_request(
+            &listener,
+            &key,
+            env!("CARGO_PKG_VERSION"),
+        ));
+        loop {
+            let mut connection = accept_bounded(&listener);
+            if !read_headers(&mut connection).starts_with("GET /healthz ") {
+                break;
+            }
+        }
+    });
+
+    let started = Instant::now();
+    let error = stop_owned_and_reset(&url).unwrap_err();
+    TcpStream::connect(address)
+        .unwrap()
+        .write_all(b"GET /stop HTTP/1.1\r\n\r\n")
+        .unwrap();
+    server.join().unwrap();
+    assert_eq!(
+        error,
+        format!("a different process replaced the managed Relay gateway at {url} during shutdown")
+    );
+    assert!(started.elapsed() >= SHUTDOWN_TIMEOUT);
+    assert_eq!(read_owner_record(&path).unwrap(), Some(owner));
 }
 
 #[test]
