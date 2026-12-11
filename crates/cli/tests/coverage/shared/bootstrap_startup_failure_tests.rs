@@ -137,11 +137,14 @@ fn unparsable_reports_are_errors_and_are_removed() {
     for stored in ["{", r#"{"kind":"unknown","message":"cause"}"#] {
         fs::write(report_path(&ready), stored).unwrap();
 
-        let error = take_report(&ready).unwrap_err();
+        let outcome = take_report(&ready);
 
         assert!(
-            error.contains("failed to parse gateway startup failure"),
-            "{stored}: {error}"
+            matches!(
+                &outcome,
+                Err(error) if error.contains("failed to parse gateway startup failure")
+            ),
+            "{stored}: {outcome:?}"
         );
         assert!(!report_path(&ready).exists(), "{stored}");
     }
