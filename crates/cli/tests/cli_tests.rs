@@ -2607,7 +2607,17 @@ fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
     write_native_dynamic_plugin_manifest(&plugin_dir, plugin_id, "v1.0");
     std::fs::write(
         plugin_dir.join("config.schema.json"),
-        r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["port"],"properties":{"port":{"type":"integer"}}}"#,
+        r##"{
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": "#/$defs/settings",
+            "$defs": {
+                "settings": {
+                    "type": "object",
+                    "required": ["port"],
+                    "properties": {"port": {"type": "integer"}}
+                }
+            }
+        }"##,
     )
     .unwrap();
     let runtime_config = temp.path().join("config.toml");
@@ -2675,6 +2685,8 @@ fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
         format!("{declaration}\n[plugins.dynamic.config]\nport = 8080\n\n{policy}"),
     )
     .unwrap();
+    let output = run(&["plugins", "validate", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
     let output = run(&["plugins", "enable", plugin_id]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(record()["spec"]["enabled"], true);

@@ -37,11 +37,11 @@ pub fn validate_dynamic_plugin_config_schema(
     let schema = load_schema(manifest.plugin.id.trim(), &path)?;
     schema.validate(config).map_err(|error| {
         PluginError::InvalidConfig(format!(
-            "dynamic plugin '{}' configuration at JSON pointer '{}' does not satisfy {}: {}",
+            "dynamic plugin '{}' configuration does not satisfy {} at {}: {}",
             manifest.plugin.id,
-            error.instance_path(),
             path.display(),
-            error.masked_with("<redacted>")
+            error.instance_path(),
+            error
         ))
     })
 }
