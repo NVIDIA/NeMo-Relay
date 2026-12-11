@@ -166,8 +166,7 @@ With the example configuration, run
 `(Get-Item ./observability/events.jsonl).Length` in PowerShell. Substitute
 your configured file path if it differs. Subtract the starting size, divide
 the bytes added by the number of model calls in the run, then multiply by
-daily calls and days retained. A second run of this workload added 488 kB,
-bringing the ATOF file to 975 kB.
+daily calls and days retained.
 
 The [compact ATIF settings](/configure-plugins/observability/atif#reduce-output-size)
 omit the embedded raw events and step-level LLM requests. In this example,
