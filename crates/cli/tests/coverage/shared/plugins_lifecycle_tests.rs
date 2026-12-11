@@ -2992,6 +2992,50 @@ fn validate_path_rejects_invalid_declared_config_schema() {
 }
 
 #[test]
+fn add_accepts_schema_without_dialect_for_the_editor() {
+    use crate::plugins::config_io::PluginConfigDocument;
+    use crate::plugins::dynamic_editor::load_dynamic_plugin_states;
+
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic_unsigned(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let plugin_dir = temp.path().join("plugin");
+    std::fs::create_dir(&plugin_dir).unwrap();
+    write_dynamic_manifest_with_config_schema(
+        &plugin_dir,
+        "acme.editor-default-dialect",
+        &serde_json::json!({
+            "type": "object",
+            "properties": {"port": {"type": "integer"}},
+            "unevaluatedProperties": false
+        }),
+    );
+    add(
+        PluginsAddRequest {
+            scope: ConfigurationScope::User,
+            path: plugin_dir,
+        },
+        &GatewayOverrides::default(),
+    )
+    .unwrap();
+
+    let plugins_toml = temp.path().join("xdg/nemo-relay/plugins.toml");
+    let mut document = PluginConfigDocument::read(&plugins_toml).unwrap();
+    let states = load_dynamic_plugin_states(&document).unwrap();
+    assert_eq!(states.len(), 1);
+    assert_eq!(states[0].editor_fields()[0].key, "port");
+    states[0].validate().unwrap();
+
+    let config = serde_json::Map::from_iter([("unknown".into(), serde_json::json!(true))]);
+    document
+        .patch_dynamic_config(0, None, Some(config))
+        .unwrap();
+    let states = load_dynamic_plugin_states(&document).unwrap();
+    let error = states[0].validate().unwrap_err().to_string();
+    assert!(error.contains("Unevaluated properties"), "{error}");
+}
+
+#[test]
 fn validate_id_checks_resolved_host_config_against_declared_schema() {
     let temp = tempfile::tempdir().unwrap();
     let _env = EnvScope::hermetic_unsigned(&temp);

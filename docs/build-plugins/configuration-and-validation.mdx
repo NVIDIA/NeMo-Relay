@@ -71,6 +71,8 @@ for the record fields, enable and disable commands, and default values.
 
 ## Publish the Component Schema with the Package
 
+Relay uses JSON Schema Draft 2020-12 when the schema omits `$schema`.
+
 The following strict schema is used by the Python worker and native examples. The native
 example adds an `executor` object because only the
 [typed native SDK](/build-plugins/native/about) owns a Tokio executor.

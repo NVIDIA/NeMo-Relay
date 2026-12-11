@@ -140,7 +140,9 @@ fn schema_has_object_root(
     schema: &Json,
     draft: Draft,
 ) -> std::result::Result<bool, ReferencingError> {
-    if schema_declares_object_type(schema, draft) {
+    // Keep accepting existing Draft 7 schemas that declare the object type
+    // beside a root `$ref`. The validator still applies the referenced schema.
+    if schema.get("type").and_then(Json::as_str) == Some("object") {
         return Ok(true);
     }
     if schema.get("$ref").and_then(Json::as_str).is_none() {

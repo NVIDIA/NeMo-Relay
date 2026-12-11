@@ -905,8 +905,7 @@ fn root_schema_references_keep_valid_plugins_selected() {
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
     fs::write(temp.path().join("artifact.bin"), artifact).unwrap();
-    fs::write(
-        temp.path().join("settings.schema.json"),
+    let schemas = [
         br##"{
             "$ref": "#/$defs/alias",
             "$defs": {
@@ -921,9 +920,20 @@ fn root_schema_references_keep_valid_plugins_selected() {
                     "properties": {"port": {"type": "integer"}}
                 }
             }
+        }"##
+        .as_slice(),
+        br##"{
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "$ref": "#/definitions/settings",
+            "definitions": {
+                "settings": {
+                    "required": ["port"],
+                    "properties": {"port": {"type": "integer"}}
+                }
+            }
         }"##,
-    )
-    .unwrap();
+    ];
     let mut manifest = worker_manifest("fixture.root-reference", Some("settings.schema.json"));
     manifest.source = Some(DynamicPluginManifestSource {
         artifact: Some("artifact.bin".into()),
@@ -937,18 +947,24 @@ fn root_schema_references_keep_valid_plugins_selected() {
     policy.defaults.attestation = Some(DynamicPluginAttestationMode::IntegrityOnly);
     let policy = evaluate_dynamic_plugin_host_policy(&policy, &manifest);
     let manifest_ref = temp.path().join("relay-plugin.toml").display().to_string();
-    let report = validate_declaration(
-        &manifest,
-        manifest_ref.clone(),
-        true,
-        &Map::from_iter([("port".into(), json!(8080))]),
-        &policy,
-    );
-    assert!(report.selected, "{:?}", report.failure);
-    assert!(report.failure.is_none());
-    let invalid = validate_declaration(&manifest, manifest_ref, true, &Map::new(), &policy);
-    assert!(!invalid.selected);
-    assert_eq!(invalid.failure.unwrap().code, "config_schema_failed");
+    for schema in schemas {
+        fs::write(temp.path().join("settings.schema.json"), schema).unwrap();
+        let report = validate_declaration(
+            &manifest,
+            manifest_ref.clone(),
+            true,
+            &Map::from_iter([("port".into(), json!(8080))]),
+            &policy,
+        );
+        assert!(report.selected, "{:?}", report.failure);
+        assert!(report.failure.is_none());
+        let invalid =
+            validate_declaration(&manifest, manifest_ref.clone(), true, &Map::new(), &policy);
+        assert!(!invalid.selected);
+        let failure = invalid.failure.unwrap();
+        assert_eq!(failure.code, "config_schema_failed");
+        assert!(failure.message.contains("required property"), "{failure:?}");
+    }
 }
 
 #[test]

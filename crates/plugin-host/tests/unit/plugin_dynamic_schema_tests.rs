@@ -151,10 +151,6 @@ fn schema_loader_rejects_invalid_documents_and_unsupported_dialects() {
             br##"{"$ref":"#/$defs/settings","$defs":{"settings":{"type":"string"}}}"##,
             "must have object root type",
         ),
-        (
-            br##"{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","$ref":"#/definitions/settings","definitions":{"settings":{"type":"string"}}}"##,
-            "must have object root type",
-        ),
         (br##"{"$ref":"#"}"##, "must have object root type"),
         (
             br#"{"type":"object","properties":{"value":{"type":"not-a-type"}}}"#,
