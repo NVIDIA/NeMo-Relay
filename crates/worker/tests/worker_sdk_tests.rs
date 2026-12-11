@@ -333,6 +333,7 @@ async fn worker_service_enforces_auth_and_reports_registrations() {
 
     let register_err = client
         .register(Request::new(RegisterRequest {
+            restored_gates: Vec::new(),
             plugin_id: PLUGIN_ID.into(),
             config: Some(json_env(json!({}))),
             credentials: Some(pb::Credentials {
@@ -346,6 +347,7 @@ async fn worker_service_enforces_auth_and_reports_registrations() {
 
     let invalid_register_config = client
         .register(Request::new(RegisterRequest {
+            restored_gates: Vec::new(),
             plugin_id: PLUGIN_ID.into(),
             config: Some(invalid_json_value()),
             credentials: Some(pb::Credentials {
@@ -560,6 +562,7 @@ async fn worker_service_rejects_duplicate_registration_names_on_one_surface() {
 
     let response = client
         .register(Request::new(RegisterRequest {
+            restored_gates: Vec::new(),
             plugin_id: PLUGIN_ID.into(),
             config: Some(json_env(json!({}))),
             credentials: Some(pb::Credentials {
@@ -600,6 +603,7 @@ async fn worker_service_validates_initial_conditional_middleware_guardrails() {
         .await;
         let response = client
             .register(Request::new(RegisterRequest {
+                restored_gates: Vec::new(),
                 plugin_id: PLUGIN_ID.into(),
                 config: Some(json_env(json!({}))),
                 credentials: Some(pb::Credentials {
@@ -3824,6 +3828,7 @@ async fn register_plugin(client: &mut PluginWorkerClient<Channel>) -> Vec<pb::Re
         .unwrap();
     client
         .register(Request::new(RegisterRequest {
+            restored_gates: Vec::new(),
             plugin_id: identity.plugin_id,
             config: Some(json_env(json!({}))),
             credentials: Some(pb::Credentials {
@@ -4751,6 +4756,7 @@ fn registration_credentials() -> Option<pb::Credentials> {
 }
 fn registration_request(config: Json) -> RegisterRequest {
     RegisterRequest {
+        restored_gates: Vec::new(),
         credentials: registration_credentials(),
         plugin_id: PLUGIN_ID.into(),
         config: Some(json_env(config)),

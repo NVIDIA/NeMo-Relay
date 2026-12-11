@@ -72,7 +72,10 @@ pub use nemo_relay_plugin::component::{
 mod builtins;
 pub use builtins::initialize_runtime;
 mod initialization;
-pub use initialization::{initialize_exact, initialize_with_verified_specs};
+pub use initialization::{
+    WorkerSnapshotVerifier, initialize_exact, initialize_with_verified_specs,
+    initialize_with_worker_snapshot_verifiers,
+};
 pub mod composition;
 pub mod dynamic;
 /// Exporter constructors bound to the shared execution runtime.

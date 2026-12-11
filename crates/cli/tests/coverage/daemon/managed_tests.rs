@@ -385,7 +385,7 @@ fn codex_cwd_uses_the_target_dispatcher_directory() {
 fn canonical_v1_bundle_matches_the_golden_digest() {
     // This digest pins the v1 manifest and every artifact byte for a canonical deployment,
     // including the supported hook set. Update it only for intentional bundle changes.
-    const GOLDEN_SHA256: &str = "ffec5d0380d24f97bb2f3a6047cfb34ef8e5568c12354e59eff5b351f43ef83c";
+    const GOLDEN_SHA256: &str = "8461c60caeea2643408250f8a7f1feb02b7308896933bbad7719760b49bbb601";
     let rendered = render_bundle(&spec([
         ManagedAgent::Codex,
         ManagedAgent::ClaudeCode,

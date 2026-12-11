@@ -848,6 +848,7 @@ fn scope_matches(actual: RegistryScope, requested: crate::plugins::Configuration
 pub(crate) struct ActiveDynamicPluginComponent {
     pub(crate) plugin_id: String,
     pub(crate) kind: DynamicPluginKind,
+    pub(crate) startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass,
     pub(crate) lifecycle_generation: u64,
     pub(crate) manifest_ref: Option<String>,
     pub(crate) environment_ref: Option<String>,
@@ -2538,6 +2539,10 @@ fn active_dynamic_plugin_components_from_scopes(
         components.push(ActiveDynamicPluginComponent {
             plugin_id: record.metadata.id.clone(),
             kind: record.metadata.kind,
+            startup_class: record
+                .status
+                .startup_class
+                .unwrap_or(nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required),
             lifecycle_generation: record.metadata.generation,
             manifest_ref,
             environment_ref: record.source.environment_ref.clone(),

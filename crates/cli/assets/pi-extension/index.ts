@@ -595,7 +595,7 @@ export default function nemoRelayExtension(pi: ExtensionAPI): void {
         return {
           block: true,
           reason: decision.reason,
-          ...(outcome.kind === 'block' && process.env.NEMO_RELAY_PI_TERMINATE_ON_DENY === '1' ? { terminate: true } : {}),
+          ...(outcome.kind === 'block' && !outcome.recovering && process.env.NEMO_RELAY_PI_TERMINATE_ON_DENY === '1' ? { terminate: true } : {}),
         };
       }
 

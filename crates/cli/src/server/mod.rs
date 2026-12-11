@@ -33,8 +33,10 @@ use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, oneshot};
 use {
-    nemo_relay_plugin_host::dynamic::PluginHostActivation,
     nemo_relay_plugin_host::dynamic::VerifiedDynamicPluginSpec,
+    nemo_relay_plugin_host::dynamic::{
+        DynamicPluginStartupClass, PluginHostActivation, RequiredWorkerHealth,
+    },
 };
 
 use crate::agents::shared::adapters::{claude_code, codex, pi};
@@ -55,6 +57,7 @@ const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub(crate) struct AppState {
+    pub(crate) worker_health: RequiredWorkerHealth,
     pub(crate) diagnostics_http: Option<crate::diagnostics_http::DiagnosticsHttp>,
     pub(crate) config: GatewayConfig,
     #[allow(dead_code)]
@@ -328,6 +331,7 @@ async fn serve_listener_with_dynamic_inner(
         bootstrap_shutdown,
         transparent_proxy_credential,
     );
+    state.set_worker_health(plugin_activation.as_ref());
     state.bootstrap_tls = bootstrap_tls;
     state.local_address = Some(listener.local_addr()?);
     let instance_id = state.instance_id.clone();
@@ -586,6 +590,53 @@ pub(crate) fn router(config: GatewayConfig) -> Router {
 }
 
 impl AppState {
+    pub(crate) fn set_worker_health(&mut self, activation: Option<&ServerPluginActivation>) {
+        if let Some(activation) = activation {
+            self.worker_health = activation.worker_health.clone();
+        }
+    }
+
+    pub(crate) fn require_ready_workers(&self) -> Result<(), CliError> {
+        self.worker_health
+            .is_ready()
+            .then_some(())
+            .ok_or(CliError::RequiredWorkerUnavailable)
+    }
+
+    pub(crate) fn prepare_hook_events(
+        &self,
+        events: &mut Vec<crate::events::NormalizedEvent>,
+    ) -> Result<(), CliError> {
+        use crate::events::NormalizedEvent;
+
+        if self.require_ready_workers().is_ok() {
+            return Ok(());
+        }
+        // Pi emits a mark alongside the turn close. A mark can open a turn.
+        if let [
+            NormalizedEvent::HookMark(mark),
+            NormalizedEvent::TurnEnded(end),
+        ] = events.as_slice()
+            && mark == end
+        {
+            events.remove(0);
+        }
+        // Preserve lifecycle events that release state or establish child routing.
+        if !events.is_empty()
+            && events.iter().all(|event| {
+                event.is_terminal()
+                    || matches!(
+                        event,
+                        NormalizedEvent::TurnEnded(_) | NormalizedEvent::SubagentStarted(_)
+                    )
+            })
+        {
+            Ok(())
+        } else {
+            Err(CliError::RequiredWorkerUnavailable)
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn new(config: GatewayConfig) -> Self {
         Self::new_with_bootstrap(config, None, None, true, None, None)
@@ -663,6 +714,7 @@ impl AppState {
         let http_no_redirect = gateway_http_client(idle_read_timeout, true, false);
         Self {
             config,
+            worker_health: RequiredWorkerHealth::default(),
             diagnostics_http: None,
             bootstrap_fingerprint: None,
             bootstrap_challenge_key: None,
@@ -888,6 +940,7 @@ fn router_with_state(state: AppState) -> Router {
     let diagnostics = state.diagnostics_http.clone();
     let router = Router::new()
         .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
         .route("/bootstrap/tunnel", get(bootstrap_tls_tunnel))
         .route("/bootstrap/shutdown", post(shutdown_bootstrap_sidecar))
         .route("/hooks/codex", post(codex_hook))
@@ -1207,6 +1260,15 @@ async fn shutdown_bootstrap_sidecar(
     StatusCode::NO_CONTENT
 }
 
+async fn readyz(State(state): State<AppState>) -> Response {
+    let (code, status) = if state.worker_health.is_ready() {
+        (StatusCode::OK, "ready")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, "degraded")
+    };
+    (code, Json(serde_json::json!({ "status": status }))).into_response()
+}
+
 async fn healthz(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let presented_fingerprint = headers
         .get("x-nemo-relay-bootstrap-fingerprint")
@@ -1359,6 +1421,7 @@ where
 
 pub(crate) struct ServerPluginActivation {
     host: PluginHostActivation,
+    worker_health: RequiredWorkerHealth,
     // The CLI attests and snapshots managed Python environments. The core host
     // owns plugin code and registration lifetimes; retaining snapshots here
     // keeps the CLI-managed environment verifier boundary intact.
@@ -1452,15 +1515,35 @@ async fn activate_server_plugins(
             .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;
         return Ok(Some(ServerPluginActivation {
             host,
+            worker_health: RequiredWorkerHealth::default(),
             _snapshots: Vec::new(),
         }));
     }
+    let required_workers = dynamic_plugins
+        .iter()
+        .filter(|plugin| plugin.startup_class == DynamicPluginStartupClass::Required)
+        .map(|plugin| plugin.plugin_id.clone())
+        .collect::<std::collections::HashSet<_>>();
     let mut snapshots = Vec::new();
+    let mut worker_verifiers = std::collections::HashMap::new();
     let specs = dynamic_plugins
         .into_iter()
         .map(|plugin| {
             if let Some(snapshot) = plugin.activation_snapshot.as_ref() {
-                snapshot.verify_current()?;
+                if plugin.kind == nemo_relay_plugin_host::dynamic::DynamicPluginKind::Worker {
+                    let snapshot = snapshot.clone();
+                    let verify: nemo_relay_plugin_host::WorkerSnapshotVerifier =
+                        Arc::new(move || {
+                            snapshot.verify_current().map_err(|error| {
+                                nemo_relay_plugin_host::PluginError::InvalidConfig(
+                                    error.to_string(),
+                                )
+                            })
+                        });
+                    worker_verifiers.insert(plugin.plugin_id.clone(), verify);
+                } else {
+                    snapshot.verify_current()?;
+                }
             }
             let manifest_ref = plugin
                 .activation_snapshot
@@ -1491,10 +1574,15 @@ async fn activate_server_plugins(
             })
         })
         .collect::<Result<Vec<_>, CliError>>()?;
-    let (host, _) = nemo_relay_plugin_host::initialize_with_verified_specs(plugin_config, specs)
-        .await
-        .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;
+    let (host, _) = nemo_relay_plugin_host::initialize_with_worker_snapshot_verifiers(
+        plugin_config,
+        specs,
+        worker_verifiers,
+    )
+    .await
+    .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;
     Ok(Some(ServerPluginActivation {
+        worker_health: host.required_worker_health(|id| required_workers.contains(id)),
         host,
         _snapshots: snapshots,
     }))
@@ -1538,7 +1626,8 @@ async fn codex_hook(
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = codex::adapt(payload, &headers);
+    let mut outcome = codex::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()
@@ -1570,7 +1659,8 @@ async fn claude_code_hook(
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = claude_code::adapt(payload, &headers);
+    let mut outcome = claude_code::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()
@@ -1605,7 +1695,8 @@ async fn pi_hook(
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = pi::adapt(payload, &headers);
+    let mut outcome = pi::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()
