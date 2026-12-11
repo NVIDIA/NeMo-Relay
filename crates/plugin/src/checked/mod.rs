@@ -1042,6 +1042,38 @@ impl PluginContext<'_> {
             }),
         )
     }
+    /// Register a named check for the external traffic service. The plugin must opt into
+    /// the traffic ABI with `traffic_checks = true` in its export.
+    pub fn register_traffic_check<F, Fut>(&mut self, name: &str, callback: F) -> Result<()>
+    where
+        F: Fn(crate::traffic::TrafficInput) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<crate::traffic::TrafficOutcome>> + Send + 'static,
+    {
+        let callback = Arc::new(callback);
+        self.push(
+            name,
+            a::Surface::LlmRequestIntercept,
+            0,
+            false,
+            Json::from(crate::abi::v1_1::TRAFFIC_CHECK),
+            Callback {
+                executor: self.executor.clone(),
+                streams: self.streams.clone(),
+                unary: Some(Arc::new(move |invocation, _next| {
+                    let callback = callback.clone();
+                    Box::pin(async move {
+                        let outcome = callback(decode(invocation.value)?).await?;
+                        serde_json::to_value(outcome)
+                            .map(UserResult::Value)
+                            .map_err(|error| error.to_string())
+                    })
+                })),
+                sync: None,
+                stream: None,
+            },
+        )
+    }
+
     /// Register an async intercept that can rewrite or complete an LLM request.
     pub fn register_llm_request_intercept<F, Fut>(
         &mut self,

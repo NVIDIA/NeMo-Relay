@@ -1139,6 +1139,7 @@ fn raw_registration_can_submit_callbacks_during_construction_and_polling() {
             let started = Arc::new(tokio::sync::Notify::new());
             let dropped = Arc::new(AtomicBool::new(false));
             let plugin = CheckedPlugin {
+                traffic_checks: false,
                 kind: "raw-registration".into(),
                 resident_path: Default::default(),
                 plugin: Arc::new(a::PluginBox::new(RawPlugin {

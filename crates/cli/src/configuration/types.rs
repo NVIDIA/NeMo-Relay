@@ -181,8 +181,14 @@ impl GatewayConfig {
     }
 }
 
+pub(crate) use nemo_relay_openshell::{
+    OpenShellLegacyInput, OpenShellLegacyRequestCheck, OpenShellMiddlewareConfig,
+    OpenShellRequestCheck,
+};
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ResolvedConfig {
+    pub(crate) openshell_middleware: OpenShellMiddlewareConfig,
     pub(crate) daemon_worker_idle_timeout_secs: u64,
     pub(crate) diagnostics: super::RuntimeDiagnosticsConfig,
     pub(crate) gateway: GatewayConfig,

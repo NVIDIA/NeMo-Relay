@@ -2187,6 +2187,21 @@ impl WorkerPluginInstance {
                 ))
             })?;
             match surface {
+                RegistrationSurface::TrafficCheck => {
+                    let name = &registration.local_name;
+                    let instance = Arc::new(self.clone_for_callback());
+                    let callback_name = name.clone();
+                    ctx.register_traffic_check(
+                        name,
+                        Arc::new(move |input| {
+                            let instance = instance.clone();
+                            let callback_name = callback_name.clone();
+                            Box::pin(async move {
+                                instance.invoke_traffic_check(&callback_name, input).await
+                            })
+                        }),
+                    )?;
+                }
                 RegistrationSurface::Subscriber => {
                     self.install_subscriber_registration(ctx, &registration.local_name)?
                 }
@@ -3169,6 +3184,34 @@ impl WorkerPluginCallback {
             Some(invoke_request_payload_llm("", Some(request), None, None)?),
         )?;
         guardrail_from_invoke_response(self.invoke_async(invoke).await?)
+    }
+
+    async fn invoke_traffic_check(
+        &self,
+        registration_name: &str,
+        input: nemo_relay_types::api::traffic::TrafficInput,
+    ) -> FlowResult<nemo_relay_types::api::traffic::TrafficOutcome> {
+        let input =
+            serde_json::to_value(input).map_err(|error| FlowError::Internal(error.to_string()))?;
+        let invoke = self.base_request(
+            registration_name,
+            RegistrationSurface::TrafficCheck,
+            None,
+            Some(invoke_request_payload::Payload::Traffic(encode_wire(
+                &input,
+            )?)),
+        )?;
+        match self.invoke_async(invoke).await?.result {
+            Some(invoke_response_result::Result::TrafficOutcome(value)) => {
+                let value: Json = decode_wire(&value)?;
+                serde_json::from_value(value)
+                    .map_err(|error| FlowError::InvalidArgument(error.to_string()))
+            }
+            Some(invoke_response_result::Result::Error(error)) => Err(worker_error_to_flow(error)),
+            _ => Err(FlowError::Internal(
+                "worker traffic check returned an unexpected result".into(),
+            )),
+        }
     }
 
     async fn invoke_llm_request_intercept(
@@ -5281,11 +5324,11 @@ fn runtime_registration_kind_from_surface(
         RegistrationSurface::LlmStreamExecutionIntercept => {
             Ok(RuntimeRegistrationKind::LlmStreamExecutionIntercept)
         }
-        RegistrationSurface::ConditionalMiddlewareGuardrail | RegistrationSurface::Unspecified => {
-            Err(Status::invalid_argument(
-                "surface is not a runtime registration kind",
-            ))
-        }
+        RegistrationSurface::TrafficCheck
+        | RegistrationSurface::ConditionalMiddlewareGuardrail
+        | RegistrationSurface::Unspecified => Err(Status::invalid_argument(
+            "surface is not a runtime registration kind",
+        )),
     }
 }
 
@@ -6475,6 +6518,7 @@ fn validate_callback_result(
                 Some(S::LlmSanitizeResponseGuardrail),
                 Some(R::LlmResponse(_) | R::Unchanged(_))
             )
+            | (Some(S::TrafficCheck), Some(R::TrafficOutcome(_)))
             | (Some(S::LlmRequestIntercept), Some(R::LlmRequestOutcome(_)))
             | (Some(S::LlmExecutionIntercept), Some(R::LlmResponse(_)))
     );

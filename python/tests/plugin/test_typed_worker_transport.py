@@ -51,6 +51,12 @@ class Plugin(WorkerPlugin):
         ctx.register_llm_sanitize_request_guardrail("unchanged", lambda request, context: None)
         ctx.register_llm_sanitize_response_guardrail("response", lambda response, context: response)
 
+        async def observe_traffic(value):
+            assert value["event"]["protocol_error"] == "unknown"
+            return {"decision": {"action": "allow"}, "state": [value["event"]["reason"]["code"]]}
+
+        ctx.register_traffic_check("observe-traffic", observe_traffic)
+
 
 @pytest.mark.parametrize(
     ("message_type", "value", "expected_error"),
@@ -137,6 +143,29 @@ async def test_typed_lifecycle_and_invocation():
             )
             assert response.WhichOneof("result") == "llm_response"
             assert unpack(response.llm_response) == {"text": "ok"}
+
+            traffic = next(item for item in first.plan.registrations if item.local_name == "observe-traffic")
+            assert traffic.surface == common_pb.REGISTRATION_SURFACE_TRAFFIC_CHECK
+            event = {
+                "context": {"hook": "web_socket", "session_id": "fixture-session"},
+                "event": {
+                    "phase": "web_socket_end",
+                    "reason": {"code": 42, "name": None},
+                    "protocol_error": "unknown",
+                },
+                "state": [],
+            }
+            response = await stub.Invoke(
+                worker_pb.InvokeRequest(
+                    credentials=credentials,
+                    invocation_id="traffic",
+                    registration_name=traffic.local_name,
+                    traffic_check=pack(common_pb.JsonValue, event),
+                )
+            )
+            validate(response)
+            assert response.WhichOneof("result") == "traffic_outcome"
+            assert unpack(response.traffic_outcome) == {"decision": {"action": "allow"}, "state": [42]}
             with pytest.raises(grpc.aio.AioRpcError) as error:
                 await stub.Invoke(
                     worker_pb.InvokeRequest(credentials=credentials, invocation_id="invalid", registration_name="echo")
@@ -153,6 +182,99 @@ async def test_typed_lifecycle_and_invocation():
             assert error.value.code() == grpc.StatusCode.UNAUTHENTICATED
             await stub.Shutdown(worker_pb.ShutdownRequest(credentials=credentials))
             assert service._shutdown_event.is_set()
+    finally:
+        await server.stop(0)
+
+
+@pytest.mark.asyncio
+async def test_typed_named_traffic_callback_retains_original_bytes_and_decoded_edits():
+    original = b'{ "model": "fixture", "messages": [{"role":"user","content":"ID-42"}] }'
+    context = {
+        "hook": "http_request",
+        "request_id": "request-a",
+        "sandbox_id": "sandbox-a",
+        "config": None,
+        "headers": [["x-policy", "first"], ["x-policy", "second"]],
+    }
+    request = {"messages": [{"role": "user", "content": "ID-42"}]}
+
+    class NamedPlugin(WorkerPlugin):
+        plugin_id = "test.named-traffic"
+
+        def register(self, ctx, config):
+            def check(value):
+                assert value["context"] == context
+                event = value["event"]
+                if event["phase"] == "http_head":
+                    assert event["declared_body_bytes"] is None
+                    assert value["state"] == []
+                    return {"decision": {"action": "inspect_model_request"}, "state": [0, 255]}
+                assert event["phase"] == "http_body"
+                assert bytes(event["data"]) == original
+                assert value["state"] == [0, 255]
+                assert event["model"]["status"] == "decoded"
+                decoded = event["model"]["request"]
+                assert decoded == request
+                decoded["messages"][0]["content"] = "[REDACTED]"
+                return {"decision": {"action": "replace_decoded_request", "request": decoded}}
+
+            ctx.register_traffic_check("customer-ids", check)
+
+    plugin = NamedPlugin()
+    credentials = common_pb.Credentials(activation_id="act", auth_token="token")
+    service = _WorkerService(
+        plugin, PluginRuntime(activation_id="act", auth_token="token", host_stub=None), asyncio.Event()
+    )
+    server = grpc.aio.server()
+    worker_grpc.add_PluginWorkerServiceServicer_to_server(service, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            stub = worker_grpc.PluginWorkerServiceStub(channel)
+            registration = await stub.Register(
+                worker_pb.RegisterRequest(
+                    credentials=credentials, plugin_id=plugin.plugin_id, config=pack(common_pb.JsonValue, None)
+                ),
+                timeout=5,
+            )
+            [check] = registration.plan.registrations
+            assert (check.local_name, check.surface) == ("customer-ids", common_pb.REGISTRATION_SURFACE_TRAFFIC_CHECK)
+
+            async def invoke(event, state):
+                response = await stub.Invoke(
+                    worker_pb.InvokeRequest(
+                        credentials=credentials,
+                        invocation_id=event["phase"],
+                        registration_name=check.local_name,
+                        traffic_check=pack(common_pb.JsonValue, {"context": context, "event": event, "state": state}),
+                    ),
+                    timeout=5,
+                )
+                assert response.WhichOneof("result") == "traffic_outcome"
+                return unpack(response.traffic_outcome)
+
+            preflight = await invoke(
+                {
+                    "phase": "http_head",
+                    "declared_body_bytes": None,
+                    "model_inspection": {"status": "available", "surface": "openai_chat"},
+                },
+                [],
+            )
+            assert preflight == {"decision": {"action": "inspect_model_request"}, "state": [0, 255]}
+            body = await invoke(
+                {
+                    "phase": "http_body",
+                    "data": list(original),
+                    "model": {"status": "decoded", "surface": "openai_chat", "request": request},
+                },
+                preflight["state"],
+            )
+            assert body["decision"] == {
+                "action": "replace_decoded_request",
+                "request": {"messages": [{"role": "user", "content": "[REDACTED]"}]},
+            }
     finally:
         await server.stop(0)
 

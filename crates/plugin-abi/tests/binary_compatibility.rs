@@ -80,9 +80,11 @@ fn obsolete_development_v1_0_schema_is_rejected_before_factory_use() {
     assert_host_accepts("future-host", "baseline");
 }
 #[test]
-fn newer_sdk_requires_newer_host_and_selects_its_own_module() {
+fn a_different_v1_1_schema_is_rejected_before_factory_use() {
+    // This frozen fixture shares the v1.1 version number with the traffic
+    // extension but was built against a different checked contract.
     let error = fixture("future").err().unwrap();
-    assert!(error.contains("requires native API v1.1"), "{error}");
+    assert!(error.contains("incompatible native contract"), "{error}");
     assert_host_accepts("future-host", "future");
 }
 /// Different package releases must load the same native contract without rebuilding its binary.

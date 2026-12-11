@@ -71,6 +71,7 @@ const TEST_SKIP_IMPLICIT_CONFIG_ENV: &str = "NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFI
 // `GatewayConfig` / `AgentConfigs`; plugin configuration lives in `plugins.toml`.
 #[derive(Debug, Clone, Default, Deserialize)]
 struct FileConfig {
+    openshell_middleware: Option<OpenShellMiddlewareConfig>,
     daemon: Option<FileDaemonConfig>,
     gateway: Option<FileGatewayConfig>,
     upstream: Option<FileUpstreamConfig>,
@@ -2152,6 +2153,9 @@ fn apply_file_config(resolved: &mut ResolvedConfig, value: toml::Value) -> Resul
     if let Some(diagnostics) = config.diagnostics {
         diagnostics.validate()?;
         resolved.diagnostics = diagnostics;
+    }
+    if let Some(middleware) = config.openshell_middleware {
+        resolved.openshell_middleware = middleware;
     }
     apply_file_gateway_config(&mut resolved.gateway, config.gateway)?;
     if let Some(seconds) = config

@@ -1500,3 +1500,19 @@ func codecCallbackString(value json.RawMessage) *C.char {
 	}
 	return relayCallbackString(string(value))
 }
+
+// TrafficCheckFunc consumes canonical TrafficInput JSON and returns TrafficOutcome JSON.
+type TrafficCheckFunc func(input json.RawMessage) (json.RawMessage, error)
+
+//export goTrafficCheckTrampoline
+func goTrafficCheckTrampoline(userData unsafe.Pointer, input *C.char, output **C.char) (status C.int32_t) {
+	defer recoverCallbackPanic("traffic check", func() { status = nemoRelayStatusInternal })
+	check := lookupClosure(userData).(TrafficCheckFunc)
+	outcome, err := check(json.RawMessage(C.GoString(input)))
+	if err != nil {
+		setCallbackError(err)
+		return nemoRelayStatusInternal
+	}
+	*output = relayCallbackString(string(outcome))
+	return 0
+}

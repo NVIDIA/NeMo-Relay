@@ -876,6 +876,7 @@ published_cargo_packages() {
         nemo-relay-adaptive \
         nemo-relay-pii-redaction \
         nemo-relay-builtins \
+        nemo-relay-openshell \
         nemo-relay-ffi \
         nemo-relay-cli \
         nemo-relay
