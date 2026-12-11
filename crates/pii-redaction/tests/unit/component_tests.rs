@@ -5284,7 +5284,7 @@ fn builtin_phone_detector_redacts_overlapping_dates_in_tool_events() {
         "output": false,
         "tool_input": true,
         "tool_output": true,
-        "builtin": {"action": "redact", "detector": "phone", "target_paths": ["/value"]}
+        "builtin": {"action": "redact", "detector": "phone", "target_paths": ["/value", "/fraction"]}
     }))))
     .unwrap();
 
@@ -5292,14 +5292,23 @@ fn builtin_phone_detector_redacts_overlapping_dates_in_tool_events() {
     let handle = tool_call(
         ToolCallParams::builder()
             .name("synthetic-phone-lookup")
-            .args(json!({"value": "+44 (2026-12-10) 12"}))
+            .args(json!({
+                "value": "+44 (2026-12-10) 12",
+                "fraction": "2026-12-10T11:17:00.4155550134"
+            }))
             .build(),
     )
     .unwrap();
     tool_call_end(
         ToolCallEndParams::builder()
             .handle(&handle)
-            .execution_result(json!({"value": "2026-12-10T11:17:00+1212 5550134"}).into())
+            .execution_result(
+                json!({
+                    "value": "2026-12-10T11:17:00+1212 5550134",
+                    "fraction": "2026-12-10T11:17:00,4155550134"
+                })
+                .into(),
+            )
             .build(),
     )
     .unwrap();
@@ -5307,10 +5316,19 @@ fn builtin_phone_detector_redacts_overlapping_dates_in_tool_events() {
     let events = captured_events_snapshot(&events);
     deregister_subscriber("pii-redaction-phone-date-overlap").unwrap();
     test_close_plugin_host().unwrap();
-    assert_eq!(events[0].input(), Some(&json!({"value": "[REDACTED]"})));
+    assert_eq!(
+        events[0].input(),
+        Some(&json!({
+            "value": "[REDACTED]",
+            "fraction": "2026-12-10T11:17:00.[REDACTED]"
+        })),
+    );
     assert_eq!(
         events[1].output(),
-        Some(&json!({"value": "2026-12-10T11:17:00[REDACTED]"})),
+        Some(&json!({
+            "value": "2026-12-10T11:17:00[REDACTED]",
+            "fraction": "2026-12-10T11:17:00,[REDACTED]"
+        })),
     );
 }
 

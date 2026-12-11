@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::iter::Peekable;
 use std::ops::Range;
 use std::sync::LazyLock;
 
 use chrono::{FixedOffset, NaiveDate, NaiveTime};
-use regex::Regex;
+use regex::{Match, Matches, Regex};
 
 use nemo_relay_plugin_host::PluginError;
 
@@ -147,7 +148,7 @@ static PHONE_TIMESTAMP_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?x)
         \b (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})
-        [Tt\x20] (?<time>[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?)
+        [Tt\x20] (?<time>[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,](?<fraction>[0-9]+))?)?)
         (?<offset>[Zz]|[+-][0-9]{2}:?[0-9]{2})?
         \b",
     )
@@ -171,9 +172,7 @@ pub(super) fn phone_timestamp_spans<'a>(
             let before = &bytes[..span.start()];
             let after = &bytes[span.end()..];
             // Attached signs and numeric groups are evidence of a phone.
-            if matches!(before, [.., b'+'] | [.., b'0'..=b'9', b'-'])
-                || matches!(after, [b'-', b'0'..=b'9', ..])
-            {
+            if matches!(before, [.., b'+'] | [.., b'0'..=b'9', b'-']) {
                 return None;
             }
             NaiveDate::parse_from_str(date.as_str(), "%Y-%m-%d").ok()?;
@@ -185,14 +184,7 @@ pub(super) fn phone_timestamp_spans<'a>(
             };
             NaiveTime::parse_from_str(clock, format).ok()?;
 
-            while phone_matches
-                .peek()
-                .is_some_and(|matched| matched.end() <= date.start())
-            {
-                phone_matches.next();
-            }
-            if let Some(matched) = phone_matches
-                .peek()
+            if let Some(matched) = phone_match_ending_after(&mut phone_matches, date.start())
                 .filter(|matched| matched.start() < date.end())
             {
                 let start = matched.start().max(last_preserved_end);
@@ -221,13 +213,18 @@ pub(super) fn phone_timestamp_spans<'a>(
                     }
                 }
             }
-            while phone_matches
-                .peek()
-                .is_some_and(|matched| matched.end() <= end)
+            if let Some(fraction) = candidate.name("fraction")
+                && phone_match_ending_after(&mut phone_matches, fraction.start())
+                    .is_some_and(|matched| matched.start() < fraction.end())
             {
-                phone_matches.next();
+                // A decimal separator can also precede a phone number.
+                end = fraction.start();
             }
-            if let Some(matched) = phone_matches.peek().filter(|matched| matched.start() < end)
+            if end == span.end() && matches!(after, [b'-', b'0'..=b'9', ..]) {
+                return None;
+            }
+            if let Some(matched) = phone_match_ending_after(&mut phone_matches, end)
+                .filter(|matched| matched.start() < end)
                 && is_phone_fragment(&text[end..matched.end()], phone_regex)
             {
                 // A short local number can match only with digits that belong
@@ -238,6 +235,19 @@ pub(super) fn phone_timestamp_spans<'a>(
             last_preserved_end = end;
             Some(span.start()..end)
         })
+}
+
+fn phone_match_ending_after<'a>(
+    matches: &mut Peekable<Matches<'_, 'a>>,
+    boundary: usize,
+) -> Option<Match<'a>> {
+    while matches
+        .peek()
+        .is_some_and(|matched| matched.end() <= boundary)
+    {
+        matches.next();
+    }
+    matches.peek().copied()
 }
 
 fn is_phone_fragment(text: &str, phone_regex: &Regex) -> bool {
