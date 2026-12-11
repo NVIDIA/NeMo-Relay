@@ -25,6 +25,7 @@ use {
     nemo_relay_plugin_host::dynamic::DynamicPluginRecord,
     nemo_relay_plugin_host::dynamic::DynamicPluginValidationStatus,
     nemo_relay_plugin_host::dynamic::WorkerRuntime,
+    nemo_relay_plugin_host::dynamic::validate_dynamic_plugin_config_schema,
     nemo_relay_plugin_host::dynamic::verify_dynamic_plugin_integrity,
 };
 
@@ -514,21 +515,15 @@ pub(crate) fn validate(
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &manifest_ref)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
-            load_config_schema_for_manifest(&manifest, &manifest_ref)
-                .and_then(|schema| {
-                    let Some(schema) = schema else {
-                        return Ok(());
-                    };
-                    let config = host_config_by_id
-                        .get(&plugin_id)
-                        .map(|host_config| Value::Object(host_config.config.clone()))
-                        .unwrap_or_else(|| Value::Object(Map::new()));
-                    schema.validate(&config)
-                })
+            let config = host_config_by_id
+                .get(&plugin_id)
+                .map(|host_config| host_config.config.clone())
+                .unwrap_or_default();
+            validate_dynamic_plugin_config_schema(&manifest, &manifest_ref, &Value::Object(config))
                 .map_err(
                     |error| match validation_compatibility_error(&manifest, Some(&entry)) {
                         Some(reason) => CliError::Config(format!("{reason}; {error}")),
-                        None => error,
+                        None => CliError::Config(error.to_string()),
                     },
                 )?;
             preflight::validate_python_snapshot_paths(
@@ -2644,7 +2639,7 @@ fn mutate_enabled_state(
                     ),
                 )
             })?;
-        nemo_relay_plugin_host::dynamic::validate_dynamic_plugin_config_schema(
+        validate_dynamic_plugin_config_schema(
             &manifest,
             &manifest_ref,
             &Value::Object(host_config.config.clone()),

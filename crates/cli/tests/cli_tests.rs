@@ -2703,6 +2703,8 @@ fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
         }"#,
     )
     .unwrap();
+    let output = run(&["plugins", "validate", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
     let output = run(&["plugins", "enable", plugin_id]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(record()["spec"]["enabled"], true);
