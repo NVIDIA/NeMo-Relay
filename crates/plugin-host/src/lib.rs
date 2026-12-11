@@ -72,7 +72,10 @@ pub use nemo_relay_plugin::component::{
 mod builtins;
 pub use builtins::initialize_runtime;
 mod initialization;
-pub use initialization::{initialize_exact, initialize_with_verified_specs};
+pub use initialization::{
+    WorkerSnapshotVerifier, initialize_exact, initialize_with_verified_specs,
+    initialize_with_worker_snapshot_verifiers,
+};
 pub mod composition;
 pub mod dynamic;
 /// Exporter constructors bound to the shared execution runtime.
@@ -2341,6 +2344,15 @@ pub fn user_config_dir() -> Option<PathBuf> {
 }
 
 pub(crate) fn clear_plugin_configuration_for_host(owner_id: u64) -> PluginHostClearOutcome {
+    if nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback() {
+        return PluginHostClearOutcome {
+            result: Err(PluginError::Conflict(
+                "close the plugin host outside the subscriber callback".into(),
+            )),
+            callbacks_cleared: false,
+            report: None,
+        };
+    }
     if let Err(error) = verify_plugin_host_owner(owner_id) {
         return PluginHostClearOutcome {
             result: Err(error),

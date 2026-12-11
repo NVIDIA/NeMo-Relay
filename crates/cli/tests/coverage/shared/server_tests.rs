@@ -884,6 +884,325 @@ async fn healthz_returns_ok() {
 }
 
 #[tokio::test]
+async fn readiness_reports_worker_crash_until_replacement_recovers_gates() {
+    use nemo_relay_runtime::api::registry::{
+        RuntimeRegistrationKind, runtime_registration_is_enabled,
+    };
+    use nemo_relay_runtime::api::tool::tool_request_intercepts;
+
+    let gate_targets = ["fixture_runtime_gate_target", "fixture_retire_gate_target"];
+    let target_enabled =
+        |name| runtime_registration_is_enabled(RuntimeRegistrationKind::Subscriber, name);
+
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    let fixture = std::env::var_os("NEMO_RELAY_TEST_WORKER_PLUGIN")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/test-plugin-fixtures/debug")
+                .join(format!(
+                    "nemo-relay-worker-plugin-fixture{}",
+                    std::env::consts::EXE_SUFFIX
+                ))
+        });
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("relay-plugin.toml");
+    std::fs::write(
+        &manifest,
+        format!(
+            r#"
+manifest_version = 1
+[plugin]
+id = "fixture_worker"
+kind = "worker"
+[compat]
+relay = ">=1.0.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_worker"]
+[load]
+runtime = "rust"
+entrypoint = {}
+"#,
+            json!(fixture)
+        ),
+    )
+    .unwrap();
+    let rebound = directory.path().join("rebound-evaluated");
+    let release = directory.path().join("release");
+    let entered = directory.path().join("entered.json");
+    std::fs::write(&release, "").unwrap();
+
+    let activation = activate_server_plugins(
+        None,
+        vec![ActiveDynamicPluginComponent {
+            plugin_id: "fixture_worker".into(),
+            kind: DynamicPluginKind::Worker,
+            startup_class: DynamicPluginStartupClass::Required,
+            lifecycle_generation: 1,
+            manifest_ref: Some(manifest.to_string_lossy().into_owned()),
+            environment_ref: None,
+            config: Map::from_iter([
+                ("exit_in_tool_request".into(), json!(true)),
+                ("register_gate_directory".into(), json!(directory.path())),
+            ]),
+            activation_snapshot: None,
+        }],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let key = BootstrapChallengeKey::from_bytes(b"worker recovery hook key");
+    let mut state =
+        AppState::new_with_bootstrap(test_config(), None, Some(key.clone()), true, None, None);
+    state.set_worker_health(Some(&activation));
+    let sessions = state.sessions.clone();
+    let app = router_with_state(state);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    let observer = "worker-recovery-hook-observer";
+    register_subscriber(
+        observer,
+        Arc::new(move |event| {
+            if matches!(
+                event.name(),
+                "Bash" | "RecoveryChildTool" | "subagent:recovery-child"
+            ) {
+                events.lock().unwrap().push(event.clone());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(observer);
+
+    let post_hook = |path: &'static str, payload: Value, authenticated: bool| {
+        let mut request = Request::post(path).header(header::CONTENT_TYPE, "application/json");
+        if authenticated {
+            request = request.header(BOOTSTRAP_CLIENT_TOKEN_HEADER, key.client_token());
+        }
+        app.clone()
+            .oneshot(request.body(Body::from(payload.to_string())).unwrap())
+    };
+    let hook = |path, event, authenticated| {
+        post_hook(
+            path,
+            json!({
+                "session_id": path,
+                "hook_event_name": event,
+                "tool_use_id": "pending-tool",
+                "tool_name": "Bash",
+                "tool_input": {},
+            }),
+            authenticated,
+        )
+    };
+    let child_hook = |event, authenticated| {
+        post_hook(
+            "/hooks/codex",
+            json!({
+                "session_id": "/hooks/codex",
+                "hook_event_name": event,
+                "agent_id": "recovery-child",
+                "tool_use_id": "child-tool",
+                "tool_name": "RecoveryChildTool",
+                "tool_input": {},
+            }),
+            authenticated,
+        )
+    };
+    let probe = |path: &'static str| {
+        app.clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+    };
+    assert_eq!(probe("/readyz").await.unwrap().status(), StatusCode::OK);
+    for (path, begin) in [
+        ("/hooks/claude-code", "SessionStart"),
+        ("/hooks/codex", "SessionStart"),
+        ("/hooks/pi", "turn_start"),
+    ] {
+        assert_eq!(
+            hook(path, begin, true).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert!(sessions.test_contains_session(path).await);
+    }
+    assert_eq!(
+        hook("/hooks/claude-code", "PreToolUse", true)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    tool_request_intercepts("install-runtime-gate", json!({}))
+        .await
+        .unwrap();
+    assert!(gate_targets.iter().all(|name| !target_enabled(name)));
+    std::fs::remove_file(&release).unwrap();
+    std::fs::remove_file(&entered).unwrap();
+
+    tool_request_intercepts("terminate-worker", json!({}))
+        .await
+        .expect_err("fixture worker should exit during callback");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !entered.is_file() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("replacement should start and reach registration");
+    assert_eq!(probe("/healthz").await.unwrap().status(), StatusCode::OK);
+    let degraded = probe("/readyz").await.unwrap();
+    assert_eq!(degraded.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = degraded.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["status"],
+        "degraded"
+    );
+    assert!(
+        tool_request_intercepts("protected-tool", json!({}))
+            .await
+            .is_err()
+    );
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/chat/completions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(BOOTSTRAP_CLIENT_TOKEN_HEADER, key.client_token())
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let pi_tool = hook("/hooks/pi", "tool_call", true).await.unwrap();
+    assert_eq!(pi_tool.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = pi_tool.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["error"]["type"],
+        crate::error::REQUIRED_WORKER_UNAVAILABLE_TYPE
+    );
+
+    assert_eq!(
+        hook("/hooks/claude-code", "PostToolUse", true)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    flush_subscribers().unwrap();
+    {
+        let events = observed.lock().unwrap();
+        let tool_events: Vec<_> = events
+            .iter()
+            .filter(|event| event.name() == "Bash")
+            .collect();
+        assert_eq!(tool_events.len(), 2);
+        assert_eq!(tool_events[0].scope_category(), Some(ScopeCategory::Start));
+        assert_eq!(tool_events[1].scope_category(), Some(ScopeCategory::End));
+        assert_eq!(tool_events[0].uuid(), tool_events[1].uuid());
+    }
+    for (path, end) in [
+        ("/hooks/claude-code", "SessionEnd"),
+        ("/hooks/pi", "session_shutdown"),
+    ] {
+        if path == "/hooks/pi" {
+            assert!(sessions.has_open_sessions().await);
+            assert_eq!(
+                hook(path, "turn_end", true).await.unwrap().status(),
+                StatusCode::OK
+            );
+            assert!(!sessions.has_open_sessions().await);
+        }
+        assert_eq!(
+            hook(path, end, false).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(sessions.test_contains_session(path).await);
+        assert_eq!(
+            hook(path, end, true).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert!(!sessions.test_contains_session(path).await);
+    }
+
+    assert_eq!(
+        child_hook("SubagentStart", false).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        child_hook("SubagentStart", true).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        child_hook("PreToolUse", true).await.unwrap().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+
+    assert!(
+        gate_targets.iter().all(|name| !target_enabled(name)),
+        "the last gate decisions apply during recovery"
+    );
+    std::fs::write(&release, "").unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while probe("/readyz").await.unwrap().status() != StatusCode::OK {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the replacement should resolve both gates without a request");
+    assert!(
+        !rebound.exists(),
+        "the replacement callback has not been queried yet"
+    );
+    assert!(!target_enabled(gate_targets[0]));
+    assert!(
+        rebound.is_file(),
+        "the rebound callback must return the denial"
+    );
+    assert!(target_enabled(gate_targets[1]));
+    assert_eq!(
+        child_hook("PreToolUse", true).await.unwrap().status(),
+        StatusCode::OK
+    );
+    flush_subscribers().unwrap();
+    {
+        let events = observed.lock().unwrap();
+        let child = events
+            .iter()
+            .find(|event| {
+                event.name() == "subagent:recovery-child"
+                    && event.scope_category() == Some(ScopeCategory::Start)
+            })
+            .expect("subagent scope created during recovery");
+        let tool = events
+            .iter()
+            .find(|event| {
+                event.name() == "RecoveryChildTool"
+                    && event.scope_category() == Some(ScopeCategory::Start)
+            })
+            .expect("child tool starts after recovery");
+        assert_eq!(tool.parent_uuid(), Some(child.uuid()));
+    }
+    assert_eq!(
+        hook("/hooks/codex", "SessionEnd", true)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    let rewritten = tool_request_intercepts("protected-tool", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(rewritten["worker_plugin"], true);
+    activation.clear().expect("recovered host should close");
+}
+
+#[tokio::test]
 async fn healthz_accepts_a_different_persistent_gateway_fingerprint() {
     let challenge_key = BootstrapChallengeKey::from_bytes(b"test challenge key");
     let mut state = AppState::new_with_bootstrap(
@@ -2993,6 +3312,7 @@ fn dynamic_component_without_manifest(
     ActiveDynamicPluginComponent {
         plugin_id: plugin_id.into(),
         kind,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 1,
         manifest_ref: None,
         environment_ref: None,
@@ -3721,6 +4041,7 @@ async fn serve_listener_preflights_dynamic_load_before_static_activation() {
         vec![ActiveDynamicPluginComponent {
             plugin_id: "cli.missing-native".into(),
             kind: DynamicPluginKind::RustDynamic,
+            startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
             lifecycle_generation: 0,
             manifest_ref: Some(manifest_ref.to_string_lossy().into_owned()),
             environment_ref: None,

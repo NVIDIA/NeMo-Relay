@@ -20,6 +20,49 @@ impl Drop for PoisonedRegistryCleanup {
 }
 
 #[test]
+fn subscriber_cannot_close_plugin_host() {
+    use nemo_relay_runtime::api::scope::{EmitMarkEventParams, event};
+    use nemo_relay_runtime::api::subscriber::{
+        deregister_subscriber, flush_subscribers, register_subscriber,
+    };
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Duration;
+
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let activation = Arc::new(Mutex::new(PluginHostActivation {
+        active: true,
+        report: PluginHostReport::default(),
+        native: None,
+        worker: None,
+        claim: Some(acquire_plugin_host_lease().unwrap()),
+    }));
+    let callback_activation = Arc::clone(&activation);
+    let (closed, result) = mpsc::channel();
+    register_subscriber(
+        "test-close-host",
+        Arc::new(move |_| {
+            let _ = closed.send(callback_activation.lock().unwrap().close());
+        }),
+    )
+    .unwrap();
+    event(EmitMarkEventParams::builder().name("close-host").build()).unwrap();
+    let close_result = result.recv_timeout(Duration::from_secs(2)).unwrap();
+    deregister_subscriber("test-close-host").unwrap();
+    flush_subscribers().unwrap();
+
+    let error = close_result.unwrap_err().to_string();
+    assert!(
+        error.contains("close the plugin host outside the subscriber callback"),
+        "{error}"
+    );
+    let mut activation = activation.lock().unwrap();
+    assert!(activation.is_active());
+    activation.close().unwrap();
+}
+
+#[test]
 fn unsafe_kind_deregistration_keeps_activation_retryable() {
     let _guard = crate::test_support::runtime_owner_test_mutex()
         .lock()
@@ -335,8 +378,8 @@ manifest = {manifest_ref:?}
             resolved.diagnostics,
             resolved.load_trust,
             resolved.native_artifacts,
+            WorkerSnapshots::default(),
             nemo_relay_diagnostics::Diagnostics::process_default().clone(),
-            false,
         )
         .await
         .expect("activation must load the verified fixture, without reopening source paths");
@@ -420,8 +463,8 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
             Vec::new(),
             HashMap::from([("fixture.skipped".into(), context)]),
             Vec::new(),
+            WorkerSnapshots::default(),
             nemo_relay_diagnostics::Diagnostics::process_default().clone(),
-            false,
         )
         .await
         .unwrap();

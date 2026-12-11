@@ -188,37 +188,54 @@ pub(crate) type EventObserverFn = Box<dyn FnOnce(&Event) + Send>;
 /// not part of the wait.
 #[doc(hidden)]
 pub struct SubscriberDelivery {
-    completion: tokio::sync::oneshot::Receiver<()>,
+    completions: Vec<tokio::sync::oneshot::Receiver<()>>,
 }
 
 impl SubscriberDelivery {
     fn completed() -> Self {
         let (completion_tx, completion) = tokio::sync::oneshot::channel();
         let _ = completion_tx.send(());
-        Self { completion }
+        Self {
+            completions: vec![completion],
+        }
+    }
+
+    /// Wait for multiple event-specific deliveries with one receipt.
+    pub fn combine(deliveries: impl IntoIterator<Item = Option<Self>>) -> Option<Self> {
+        let mut deliveries = deliveries.into_iter().flatten();
+        let mut first = deliveries.next()?;
+        first
+            .completions
+            .extend(deliveries.flat_map(|delivery| delivery.completions));
+        Some(first)
     }
 
     /// Wait until this event's subscriber delivery is complete.
     ///
     /// Do not call this from a subscriber, event-sanitizer, guardrail, or
-    /// intercept callback. The dispatcher signals completion on its own
-    /// thread, so waiting there creates a wait cycle.
+    /// intercept callback. Waiting there can create a wait cycle.
     pub async fn wait(self) -> Result<()> {
-        self.completion.await.map_err(|error| {
-            FlowError::Internal(format!(
-                "subscriber delivery completion channel closed: {error}"
-            ))
-        })
+        let mut result = Ok(());
+        for completion in self.completions {
+            if let Err(error) = completion.await {
+                result = Err(FlowError::Internal(format!(
+                    "subscriber delivery completion channel closed: {error}"
+                )));
+            }
+        }
+        result
     }
 }
 
 mod native {
     use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
-    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
     use std::sync::{Arc, Weak};
+    use std::time::Duration;
 
     use super::*;
     #[cfg(test)]
@@ -265,7 +282,9 @@ mod native {
 
     pub(crate) struct PublicationLineage {
         outstanding: AtomicUsize,
+        queued: AtomicUsize,
         pending_terminal: bool,
+        parent: Option<Arc<Self>>,
         generation: usize,
     }
 
@@ -273,13 +292,23 @@ mod native {
         fn new(pending_terminal: bool) -> Self {
             Self {
                 outstanding: AtomicUsize::new(0),
+                queued: AtomicUsize::new(0),
                 pending_terminal,
+                parent: None,
                 generation: PROCESS_GENERATION.load(Ordering::Acquire),
             }
         }
 
         fn in_flight(&self) -> bool {
             self.outstanding.load(Ordering::Acquire) > 0
+        }
+
+        fn has_work(&self, include_pending: bool) -> bool {
+            if include_pending {
+                self.in_flight()
+            } else {
+                self.queued.load(Ordering::Acquire) > 0
+            }
         }
 
         fn issued_by_this_process(&self) -> bool {
@@ -293,32 +322,74 @@ mod native {
         }
     }
 
-    pub(super) struct PublicationPermit(Arc<PublicationLineage>);
+    pub(super) struct PublicationPermit {
+        lineage: Arc<PublicationLineage>,
+        queued: bool,
+        _parent: Option<Box<Self>>,
+    }
 
     impl PublicationPermit {
         pub(super) fn new(lineage: Arc<PublicationLineage>) -> Self {
+            let queued = !lineage.pending_terminal;
+            Self::acquire(lineage, queued)
+        }
+
+        fn acquire(lineage: Arc<PublicationLineage>, queued: bool) -> Self {
+            // Ancestors count linked work for full flushes only. Queued-only
+            // flushes track each callback lineage from the time it is queued.
+            let parent = lineage
+                .parent
+                .as_ref()
+                .map(|parent| Box::new(Self::acquire(Arc::clone(parent), false)));
             lineage.outstanding.fetch_add(1, Ordering::AcqRel);
-            Self(lineage)
+            Self::from_admitted(lineage, queued, parent)
         }
 
         fn join(lineage: Arc<PublicationLineage>) -> Option<Self> {
+            let queued = !lineage.pending_terminal;
+            Self::join_live(lineage, queued)
+        }
+
+        fn join_live(lineage: Arc<PublicationLineage>, queued: bool) -> Option<Self> {
+            let parent = match &lineage.parent {
+                Some(parent) => Some(Box::new(Self::join_live(Arc::clone(parent), false)?)),
+                None => None,
+            };
             lineage
                 .outstanding
                 .fetch_update(Ordering::AcqRel, Ordering::Acquire, |outstanding| {
                     (outstanding > 0).then_some(outstanding + 1)
                 })
-                .ok()
-                .map(|_| Self(lineage))
+                .ok()?;
+            Some(Self::from_admitted(lineage, queued, parent))
+        }
+
+        fn from_admitted(
+            lineage: Arc<PublicationLineage>,
+            queued: bool,
+            parent: Option<Box<Self>>,
+        ) -> Self {
+            if queued {
+                lineage.queued.fetch_add(1, Ordering::AcqRel);
+            }
+            Self {
+                lineage,
+                queued,
+                _parent: parent,
+            }
         }
 
         fn lineage(&self) -> Arc<PublicationLineage> {
-            Arc::clone(&self.0)
+            Arc::clone(&self.lineage)
         }
     }
 
     impl Drop for PublicationPermit {
         fn drop(&mut self) {
-            self.0.outstanding.fetch_sub(1, Ordering::AcqRel);
+            if self.queued {
+                self.lineage.queued.fetch_sub(1, Ordering::AcqRel);
+            }
+            self.lineage.outstanding.fetch_sub(1, Ordering::AcqRel);
         }
     }
 
@@ -418,7 +489,7 @@ mod native {
         static TASK_PUBLICATION_LINEAGE: Arc<PublicationLineage>;
     }
 
-    struct DispatchGuard;
+    struct DispatchGuard(bool);
     struct ThreadPublicationBufferGuard(Option<PublicationBuffer>);
     struct ThreadPublicationLineageGuard(Option<Arc<PublicationLineage>>);
     pub(crate) struct ThreadContinuedLineageGuard(Option<Arc<PublicationLineage>>);
@@ -431,6 +502,27 @@ mod native {
     pub(crate) struct PendingPublication {
         sender: Sender<DispatcherMessage>,
         permit: Option<PublicationPermit>,
+    }
+
+    impl PendingPublication {
+        /// Bind terminal events to the pending work that a flush already tracks.
+        pub(crate) fn sync_scope<T>(pending: Option<&Self>, publish: impl FnOnce() -> T) -> T {
+            match pending.and_then(|pending| pending.permit.as_ref()) {
+                Some(permit) => TASK_PUBLICATION_LINEAGE.sync_scope(permit.lineage(), publish),
+                None => publish(),
+            }
+        }
+
+        pub(crate) async fn scope<F: Future>(pending: Option<&Self>, publish: F) -> F::Output {
+            match pending.and_then(|pending| pending.permit.as_ref()) {
+                Some(permit) => {
+                    TASK_PUBLICATION_LINEAGE
+                        .scope(permit.lineage(), publish)
+                        .await
+                }
+                None => publish.await,
+            }
+        }
     }
 
     impl Drop for PendingPublication {
@@ -466,14 +558,13 @@ mod native {
 
     impl DispatchGuard {
         fn enter() -> Self {
-            IN_DISPATCHER.with(|flag| flag.set(true));
-            Self
+            Self(IN_DISPATCHER.replace(true))
         }
     }
 
     impl Drop for DispatchGuard {
         fn drop(&mut self) {
-            IN_DISPATCHER.with(|flag| flag.set(false));
+            IN_DISPATCHER.set(self.0);
         }
     }
 
@@ -775,7 +866,8 @@ mod native {
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
     ) -> Result<SubscriberDelivery> {
-        if subscribers.is_empty() {
+        // A transform can publish events with their own subscribers.
+        if subscribers.is_empty() && transform.is_none() {
             return Ok(SubscriberDelivery::completed());
         }
         let Some(scope_stack) = immutable_scope_stack(&scope_stack) else {
@@ -814,7 +906,9 @@ mod native {
                 "failed to queue tracked subscriber delivery".into(),
             ));
         }
-        Ok(SubscriberDelivery { completion })
+        Ok(SubscriberDelivery {
+            completions: vec![completion],
+        })
     }
 
     pub(super) fn dispatch_reserved_sanitized_event(
@@ -918,8 +1012,13 @@ mod native {
     /// publications sent by that work.
     pub(super) fn register_pending_publication() -> Option<PendingPublication> {
         let sender = dispatcher_sender().ok()?;
-        let lineage = Arc::new(PublicationLineage::new(true));
+        let parent = current_publication_permit();
+        let lineage = Arc::new(PublicationLineage {
+            parent: parent.as_ref().map(PublicationPermit::lineage),
+            ..PublicationLineage::new(true)
+        });
         let permit = PublicationPermit::new(Arc::clone(&lineage));
+        drop(parent);
         sender
             .send(DispatcherMessage::RegisterPending { lineage })
             .ok()?;
@@ -931,6 +1030,14 @@ mod native {
 
     pub(super) fn retain_current_publication() -> Option<PendingPublication> {
         let lineage = direct_publication_lineage()?;
+        // Deferred exporter work stays attached to the terminal publication.
+        // A queued-only flush waits for callbacks, then teardown drains exporters.
+        let lineage = lineage
+            .parent
+            .as_ref()
+            .filter(|parent| parent.pending_terminal)
+            .cloned()
+            .unwrap_or(lineage);
         Some(PendingPublication {
             sender: dispatcher_sender().ok()?,
             permit: Some(PublicationPermit::new(lineage)),
@@ -941,13 +1048,7 @@ mod native {
         pending: Option<PendingPublication>,
         future: F,
     ) -> F::Output {
-        let Some(pending) = pending else {
-            return future.await;
-        };
-        let output = match pending.permit.as_ref().map(PublicationPermit::lineage) {
-            Some(lineage) => TASK_PUBLICATION_LINEAGE.scope(lineage, future).await,
-            None => future.await,
-        };
+        let output = PendingPublication::scope(pending.as_ref(), future).await;
         drop(pending);
         output
     }
@@ -1190,9 +1291,257 @@ mod native {
     }
 
     #[derive(Default)]
+    pub(super) struct PendingFlushes {
+        pub(super) full: Vec<PendingFlush>,
+        queued_only: Vec<PendingFlush>,
+    }
+
+    type FlushQueue = Arc<Mutex<PendingFlushes>>;
+    type WeakSubscriber = Weak<dyn Fn(&Event) + Send + Sync>;
+
+    struct SubscriberWorker {
+        _callback: WeakSubscriber,
+        sender: Arc<Mutex<Option<Sender<SubscriberWork>>>>,
+    }
+
+    impl SubscriberWorker {
+        fn start(
+            work: SubscriberWork,
+        ) -> std::result::Result<Self, (std::io::Error, SubscriberWork)> {
+            let callback = Arc::downgrade(work.callback.as_ref().expect("subscriber callback"));
+            let (sender, receiver) = mpsc::channel::<SubscriberWork>();
+            let sender = Arc::new(Mutex::new(Some(sender)));
+            let worker_sender = Arc::clone(&sender);
+            let thread = std::thread::Builder::new()
+                .name("nemo-relay-subscriber".into())
+                .spawn(move || {
+                    // Wait for the initial delivery before the idle timer starts.
+                    let Ok(first) = receiver.recv() else { return };
+                    first.run();
+                    loop {
+                        let work = match receiver.recv_timeout(Duration::from_secs(1)) {
+                            Ok(work) => work,
+                            Err(RecvTimeoutError::Timeout) => {
+                                // Check for work under the same lock used to enqueue.
+                                // A send either reaches this worker or starts a new one.
+                                let mut sender = worker_sender
+                                    .lock()
+                                    .unwrap_or_else(|error| error.into_inner());
+                                match receiver.try_recv() {
+                                    Ok(work) => work,
+                                    Err(_) => {
+                                        sender.take();
+                                        break;
+                                    }
+                                }
+                            }
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        };
+                        work.run();
+                    }
+                });
+            if let Err(error) = thread {
+                return Err((error, work));
+            }
+            let worker = Self {
+                _callback: callback,
+                sender,
+            };
+            worker.send(work).map_err(|work| {
+                (
+                    std::io::Error::new(
+                        std::io::ErrorKind::BrokenPipe,
+                        "subscriber worker stopped",
+                    ),
+                    work,
+                )
+            })?;
+            Ok(worker)
+        }
+
+        fn send(&self, work: SubscriberWork) -> std::result::Result<(), SubscriberWork> {
+            let sender = self
+                .sender
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            match sender.as_ref() {
+                Some(sender) => sender.send(work).map_err(|error| error.0),
+                None => Err(work),
+            }
+        }
+
+        fn is_active(&self) -> bool {
+            self.sender
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_some()
+        }
+    }
+
+    // Retain the tracked receipt through callbacks and middleware-buffered
+    // descendants. Callback-emitted publications are tracked by flush instead.
+    struct DeliveryReceipt {
+        done: Option<tokio::sync::oneshot::Sender<()>>,
+        parent: Option<Arc<DeliveryReceipt>>,
+        failed: AtomicBool,
+    }
+
+    impl DeliveryReceipt {
+        fn fail(&self) {
+            let mut receipt = Some(self);
+            while let Some(current) = receipt {
+                current.failed.store(true, Ordering::Relaxed);
+                receipt = current.parent.as_deref();
+            }
+        }
+    }
+
+    impl Drop for DeliveryReceipt {
+        fn drop(&mut self) {
+            if !self.failed.load(Ordering::Relaxed)
+                && let Some(done) = self.done.take()
+            {
+                let _ = done.send(());
+            }
+        }
+    }
+
+    struct SubscriberEvent {
+        event: Event,
+        scope_stack: Option<ScopeStackHandle>,
+        completion: SubscriberEventCompletion,
+    }
+
+    impl Drop for SubscriberEvent {
+        fn drop(&mut self) {
+            // Either thread can own the last reference. Drop registrations with
+            // re-entry blocked, before releasing the receipt and flush permits.
+            let _guard = DispatchGuard::enter();
+            clean_up_subscriber(|| {
+                if let Some(permit) = &self.completion.permit {
+                    with_publication_lineage(permit.lineage(), || drop(self.scope_stack.take()));
+                } else {
+                    drop(self.scope_stack.take());
+                }
+            });
+        }
+    }
+
+    fn clean_up_subscriber(cleanup: impl FnOnce()) {
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(cleanup)) {
+            // Panic payloads can also panic when dropped.
+            if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
+                std::mem::forget(payload);
+            }
+            log::error!(
+                target: "nemo_relay.runtime",
+                event = "subscriber_cleanup_panicked";
+                "Event subscriber cleanup panicked"
+            );
+        }
+    }
+
+    struct SubscriberEventCompletion {
+        receipt: Option<Arc<DeliveryReceipt>>,
+        permit: Option<PublicationPermit>,
+        flushes: FlushQueue,
+    }
+
+    impl Drop for SubscriberEventCompletion {
+        fn drop(&mut self) {
+            drop(self.receipt.take());
+            drop(self.permit.take());
+            // A later publication barrier can block the dispatcher.
+            // Finish earlier flushes here without waiting for it to receive a message.
+            complete_ready_flushes(&self.flushes);
+        }
+    }
+
+    struct SubscriberWork {
+        callback: Option<EventSubscriberFn>,
+        delivery: Arc<SubscriberEvent>,
+        attempted: bool,
+    }
+
+    impl Drop for SubscriberWork {
+        fn drop(&mut self) {
+            let _guard = DispatchGuard::enter();
+            if !self.attempted
+                && let Some(receipt) = &self.delivery.completion.receipt
+            {
+                receipt.fail();
+            }
+            clean_up_subscriber(|| drop(self.callback.take()));
+        }
+    }
+
+    impl SubscriberWork {
+        fn new(callback: EventSubscriberFn, delivery: &Arc<SubscriberEvent>) -> Self {
+            Self {
+                callback: Some(callback),
+                delivery: Arc::clone(delivery),
+                attempted: false,
+            }
+        }
+
+        fn run(mut self) {
+            let _dispatch_guard = DispatchGuard::enter();
+            let delivery = &self.delivery;
+            let Some(scope_stack) = immutable_scope_stack(
+                delivery
+                    .scope_stack
+                    .as_ref()
+                    .expect("subscriber scope stack"),
+            ) else {
+                return;
+            };
+            let previous_scope_stack = capture_thread_scope_stack();
+            set_thread_scope_stack(scope_stack);
+            let event = &delivery.event;
+            let callback = self.callback.take().expect("subscriber callback");
+            let invoke = || {
+                let result = catch_unwind(AssertUnwindSafe(|| callback(event)));
+                self.attempted = true;
+                if let Err(payload) = result {
+                    // Panic payloads can run user code when dropped.
+                    if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(payload))) {
+                        std::mem::forget(payload);
+                    }
+                    log::error!(
+                        target: "nemo_relay.runtime",
+                        event = "subscriber_callback_panicked";
+                        "Event subscriber callback panicked"
+                    );
+                }
+                clean_up_subscriber(|| drop(callback));
+            };
+            with_publication_lineage(
+                delivery
+                    .completion
+                    .permit
+                    .as_ref()
+                    .expect("subscriber publication permit")
+                    .lineage(),
+                || {
+                    if event.scope_type() == Some(crate::api::scope::ScopeType::Tool) {
+                        // Derived marks inherit the observed tool even after it closes.
+                        let trace_context =
+                            trace_context_for_managed_span(event.uuid(), event.parent_uuid()).ok();
+                        with_thread_active_event_trace_context(event.uuid(), trace_context, invoke);
+                    } else {
+                        invoke();
+                    }
+                    clean_up_subscriber(|| restore_thread_scope_stack(previous_scope_stack));
+                },
+            );
+        }
+    }
+
+    #[derive(Default)]
     pub(super) struct DispatcherLoopState {
         pub(super) active_lineages: Vec<Weak<PublicationLineage>>,
-        pub(super) pending_flushes: Vec<PendingFlush>,
+        pub(super) pending_flushes: FlushQueue,
+        workers: HashMap<usize, SubscriberWorker>,
     }
 
     impl DispatcherLoopState {
@@ -1206,40 +1555,96 @@ mod native {
             }
         }
 
-        fn defer_or_complete_flush(&mut self, done: Sender<()>, include_pending: bool) {
+        pub(super) fn defer_or_complete_flush(&mut self, done: Sender<()>, include_pending: bool) {
             let lineages = self
                 .active_lineages
                 .iter()
                 .filter_map(Weak::upgrade)
-                .filter(|lineage| include_pending || !lineage.pending_terminal)
-                .filter(|lineage| lineage.in_flight())
+                .filter(|lineage| lineage.has_work(include_pending))
                 .collect::<Vec<_>>();
-            if lineages.is_empty() {
-                let _ = done.send(());
+            let mut flushes = self
+                .pending_flushes
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let queue = if include_pending {
+                &mut flushes.full
             } else {
-                self.pending_flushes.push(PendingFlush { done, lineages });
-            }
+                &mut flushes.queued_only
+            };
+            queue.push(PendingFlush { done, lineages });
+            acknowledge_ready_flushes(queue, include_pending);
         }
 
         pub(super) fn complete_ready_flushes(&mut self) {
             self.active_lineages
                 .retain(|lineage| lineage.upgrade().is_some_and(|lineage| lineage.in_flight()));
-            let ready = self
-                .pending_flushes
-                .iter()
-                .take_while(|flush| !flush.lineages.iter().any(|lineage| lineage.in_flight()))
-                .count();
-            for flush in self.pending_flushes.drain(..ready) {
-                let _ = flush.done.send(());
+            complete_ready_flushes(&self.pending_flushes);
+        }
+
+        fn enqueue_subscribers(
+            &mut self,
+            subscribers: Vec<EventSubscriberFn>,
+            delivery: Arc<SubscriberEvent>,
+        ) {
+            let mut fallback = Vec::new();
+            for callback in subscribers {
+                let key = Arc::as_ptr(&callback).cast::<()>() as usize;
+                let mut work = SubscriberWork::new(callback, &delivery);
+                if let Some(worker) = self.workers.get(&key) {
+                    match worker.send(work) {
+                        Ok(()) => continue,
+                        Err(unsent) => work = unsent,
+                    }
+                    self.workers.remove(&key);
+                }
+                match SubscriberWorker::start(work) {
+                    Ok(worker) => {
+                        self.workers.insert(key, worker);
+                    }
+                    Err((error, work)) => {
+                        log::error!(
+                            target: "nemo_relay.runtime",
+                            event = "subscriber_worker_start_failed";
+                            "Subscriber worker failed to start: {error}"
+                        );
+                        fallback.push(work);
+                    }
+                }
             }
+            for work in fallback {
+                work.run();
+            }
+        }
+    }
+
+    fn complete_ready_flushes(queue: &FlushQueue) {
+        let mut flushes = queue.lock().unwrap_or_else(|error| error.into_inner());
+        acknowledge_ready_flushes(&mut flushes.full, true);
+        // A queued-only flush can be called by work that a full flush is waiting for.
+        acknowledge_ready_flushes(&mut flushes.queued_only, false);
+    }
+
+    fn acknowledge_ready_flushes(queue: &mut Vec<PendingFlush>, include_pending: bool) {
+        let ready = queue
+            .iter()
+            .take_while(|flush| {
+                !flush
+                    .lineages
+                    .iter()
+                    .any(|lineage| lineage.has_work(include_pending))
+            })
+            .count();
+        for flush in queue.drain(..ready) {
+            let _ = flush.done.send(());
         }
     }
 
     fn run_dispatcher(rx: Receiver<DispatcherMessage>) {
         let mut state = DispatcherLoopState::default();
         while let Ok(message) = rx.recv() {
-            handle_message(message, &mut state, None);
+            handle_message(message, &mut state, None, None);
             state.complete_ready_flushes();
+            state.workers.retain(|_, worker| worker.is_active());
         }
     }
 
@@ -1247,6 +1652,7 @@ mod native {
         mut message: DispatcherMessage,
         state: &mut DispatcherLoopState,
         inherited: Option<&Arc<PublicationLineage>>,
+        receipt: Option<Arc<DeliveryReceipt>>,
     ) {
         let lineage = match message {
             DispatcherMessage::Flush {
@@ -1282,33 +1688,72 @@ mod native {
             } => {
                 let (sanitized, nested_publications) =
                     with_publication_lineage(Arc::clone(&lineage), || {
-                        deliver_event(
-                            event,
+                        let previous_scope_stack = capture_thread_scope_stack();
+                        set_thread_scope_stack(scope_stack.clone());
+                        let _dispatch_guard = DispatchGuard::enter();
+                        let sanitized = sanitize_event_snapshot(
+                            *event,
                             transform,
                             injectors,
                             sanitizers,
-                            subscribers,
-                            scope_stack,
                             publication_context,
-                        )
+                        );
+                        clean_up_subscriber(|| restore_thread_scope_stack(previous_scope_stack));
+                        sanitized
                     });
-                let acknowledge = match completion {
-                    Some(DeliveryCompletion::Acknowledge(sender)) => Some(sender),
+                let receipt = match completion {
+                    Some(DeliveryCompletion::Acknowledge(done)) => {
+                        Some(Arc::new(DeliveryReceipt {
+                            done: Some(done),
+                            parent: receipt,
+                            failed: AtomicBool::new(false),
+                        }))
+                    }
                     Some(DeliveryCompletion::Observe(observer)) => {
                         if let Some(event) = sanitized.as_ref() {
                             observer(event);
                         }
-                        None
+                        receipt
                     }
-                    None => None,
+                    None => receipt,
                 };
-                drop(permit);
+                if let Some(event) = sanitized
+                    && !subscribers.is_empty()
+                {
+                    // Queued-only flushes include these callbacks and their descendants.
+                    // Full flushes also follow them through the terminal parent.
+                    let callback_lineage = if lineage.pending_terminal {
+                        let branch = Arc::new(PublicationLineage {
+                            parent: Some(Arc::clone(&lineage)),
+                            ..PublicationLineage::default()
+                        });
+                        state.register(&branch);
+                        branch
+                    } else {
+                        Arc::clone(&lineage)
+                    };
+                    state.enqueue_subscribers(
+                        subscribers,
+                        Arc::new(SubscriberEvent {
+                            event,
+                            scope_stack: Some(scope_stack),
+                            completion: SubscriberEventCompletion {
+                                receipt: receipt.clone(),
+                                permit: Some(PublicationPermit::new(callback_lineage)),
+                                flushes: Arc::clone(&state.pending_flushes),
+                            },
+                        }),
+                    );
+                } else {
+                    let _guard = DispatchGuard::enter();
+                    clean_up_subscriber(|| drop(scope_stack));
+                    clean_up_subscriber(|| drop(subscribers));
+                }
                 for publication in nested_publications {
-                    handle_message(publication, state, Some(&lineage));
+                    handle_message(publication, state, Some(&lineage), receipt.clone());
                 }
-                if let Some(completion) = acknowledge {
-                    let _ = completion.send(());
-                }
+                drop(receipt);
+                drop(permit);
             }
             DispatcherMessage::Barrier {
                 publications,
@@ -1316,7 +1761,7 @@ mod native {
             } => {
                 if let Ok(publications) = publications.recv() {
                     for publication in publications {
-                        handle_message(publication, state, Some(&lineage));
+                        handle_message(publication, state, Some(&lineage), receipt.clone());
                     }
                 }
                 drop(permit);
@@ -1326,52 +1771,6 @@ mod native {
             | DispatcherMessage::CompletePending { .. } => unreachable!(),
         }
         state.complete_ready_flushes();
-    }
-
-    fn deliver_event(
-        event: Box<Event>,
-        transform: Option<EventTransformFn>,
-        injectors: Vec<EventMetadataInjector>,
-        sanitizers: Vec<Guardrail<EventSanitizeFn>>,
-        subscribers: Vec<EventSubscriberFn>,
-        scope_stack: ScopeStackHandle,
-        publication_context: Option<PublicationContext>,
-    ) -> (Option<Event>, Vec<DispatcherMessage>) {
-        let previous_scope_stack = capture_thread_scope_stack();
-        set_thread_scope_stack(scope_stack);
-        let _dispatch_guard = DispatchGuard::enter();
-        let (event, nested_publications) = sanitize_event_snapshot(
-            *event,
-            transform,
-            injectors,
-            sanitizers,
-            publication_context,
-        );
-        if let Some(event) = event.as_ref() {
-            let deliver = || {
-                for subscriber in subscribers {
-                    if catch_unwind(AssertUnwindSafe(|| subscriber(event))).is_err() {
-                        log::error!(
-                            target: "nemo_relay.runtime",
-                            event = "subscriber_callback_panicked";
-                            "Event subscriber callback panicked"
-                        );
-                    }
-                }
-            };
-            if event.scope_type() == Some(crate::api::scope::ScopeType::Tool) {
-                // Tool start/end snapshots can contain only the enclosing turn.
-                // Derived marks must use the observed tool, including after it
-                // closes. Continuation capture carries this binding to workers.
-                let trace_context =
-                    trace_context_for_managed_span(event.uuid(), event.parent_uuid()).ok();
-                with_thread_active_event_trace_context(event.uuid(), trace_context, deliver);
-            } else {
-                deliver();
-            }
-        }
-        restore_thread_scope_stack(previous_scope_stack);
-        (event, nested_publications)
     }
 
     fn run_with_nested_publication_buffer<F: Future>(
@@ -1772,8 +2171,8 @@ pub(crate) use native::{
 /// subscriber flush can complete.
 ///
 /// Unlike an async publication barrier, this does not block unrelated
-/// dispatcher delivery. Dropping the returned handle releases pending flushes
-/// after previously queued terminal publications have been delivered.
+/// dispatcher delivery. Bind terminal publications to this handle before
+/// releasing it so pending flushes also wait for their callbacks.
 pub(crate) fn register_pending_publication() -> Option<native::PendingPublication> {
     native::register_pending_publication()
 }

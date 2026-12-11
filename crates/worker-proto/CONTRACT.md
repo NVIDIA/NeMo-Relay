@@ -111,6 +111,9 @@ Apply these rules at each RPC boundary:
 - Validate/register require a plugin ID and config value. No config is encoded
   as JSON `null`, not absent bytes. Validate/register responses require one result;
   an empty diagnostics list or registration plan is a present successful result.
+- A replacement's `RegisterRequest.restored_gates` lists the runtime callback
+  gates it inherited. The worker can register a callback with the supplied
+  filter or remove the gate with the supplied handle.
 - Invoke requires a nonempty unique active invocation ID, registration name, and
   exactly one invocation alternative matching that registration. Streaming uses
   its own request type and the streaming registration surface.

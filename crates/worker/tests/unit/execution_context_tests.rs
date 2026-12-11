@@ -605,6 +605,7 @@ async fn validation_rejects_wrong_plugin_and_shutdown_without_running_callback()
     let error = tokio::time::timeout(
         std::time::Duration::from_secs(1),
         service.register(Request::new(RegisterRequest {
+            restored_gates: Vec::new(),
             credentials: request("test.validation_lifecycle")
                 .into_inner()
                 .credentials,

@@ -11,6 +11,8 @@ use strum::Display;
 
 use crate::bootstrap::startup_failure::StartupFailure;
 
+pub(crate) const REQUIRED_WORKER_UNAVAILABLE_TYPE: &str = "nemo_relay_required_worker_unavailable";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Display)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
@@ -119,6 +121,8 @@ fn required_plugin_startup_lines(failures: &[RequiredPluginStartupFailure]) -> S
 pub(crate) enum CliError {
     #[error("guardrail rejected: {0}")]
     GuardrailRejected(String),
+    #[error("required plugin worker is unavailable")]
+    RequiredWorkerUnavailable,
     #[error("invalid hook payload: {0}")]
     InvalidPayload(String),
     #[error("payload too large: {0}")]
@@ -212,6 +216,7 @@ impl CliError {
     pub(crate) fn log_kind(&self) -> &'static str {
         match self {
             Self::GuardrailRejected(_) => "guardrail_rejected",
+            Self::RequiredWorkerUnavailable => "required_worker_unavailable",
             Self::InvalidPayload(_) => "invalid_payload",
             Self::PayloadTooLarge(_) => "payload_too_large",
             Self::Unauthorized(_) => "unauthorized",
@@ -276,6 +281,8 @@ impl IntoResponse for CliError {
         };
         let error_type = if guardrail_reason.is_some() {
             "nemo_relay_guardrail_rejected"
+        } else if matches!(self, Self::RequiredWorkerUnavailable) {
+            REQUIRED_WORKER_UNAVAILABLE_TYPE
         } else {
             "nemo_relay_gateway_error"
         };
@@ -300,6 +307,7 @@ fn response_status(error: &CliError) -> StatusCode {
         | CliError::RouteCredentialRejected(_)
         | CliError::SignInRequired(_) => StatusCode::UNAUTHORIZED,
         CliError::InvalidPayload(_) => StatusCode::BAD_REQUEST,
+        CliError::RequiredWorkerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         CliError::HookHttpFailure { status, .. } => *status,
         CliError::SignIn(crate::oidc::SignInError::DiscoveryFailed { .. }) => {
             StatusCode::BAD_GATEWAY

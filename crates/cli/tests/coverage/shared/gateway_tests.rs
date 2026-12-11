@@ -2742,6 +2742,7 @@ async fn passthrough_rejects_unsupported_provider_path_directly() {
         anthropic_oidc_ignored: false,
     };
     let state = AppState {
+        worker_health: Default::default(),
         diagnostics_http: None,
         config: config.clone(),
         bootstrap_fingerprint: None,
@@ -2801,6 +2802,7 @@ async fn models_rejects_non_get_requests_directly() {
         anthropic_oidc_ignored: false,
     };
     let state = AppState {
+        worker_health: Default::default(),
         diagnostics_http: None,
         config: config.clone(),
         bootstrap_fingerprint: None,
@@ -4110,6 +4112,7 @@ async fn models_refuses_an_unusable_named_upstream() {
         anthropic_oidc_ignored: false,
     };
     let state = AppState {
+        worker_health: Default::default(),
         diagnostics_http: None,
         config: config.clone(),
         bootstrap_fingerprint: None,
