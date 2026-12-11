@@ -164,12 +164,6 @@ impl<H: MarketplaceHost> PluginSetupRunner for HostPluginSetupRunner<H> {
         self.host.snapshot_setup()
     }
 
-    #[cfg(not(feature = "__test-cli-port-override"))]
-    fn refresh_gateway(&self) -> Result<(), String> {
-        crate::bootstrap::state::stop_owned_and_reset(crate::bootstrap::DEFAULT_URL)
-    }
-
-    #[cfg(feature = "__test-cli-port-override")]
     fn refresh_gateway(&self) -> Result<(), String> {
         let bind = crate::mcp::persistent_gateway_bind().map_err(|error| error.to_string())?;
         crate::bootstrap::state::stop_owned_and_reset(&format!("http://{bind}"))
