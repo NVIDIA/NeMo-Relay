@@ -136,6 +136,37 @@ responses, tool arguments, and tool results. Use
 data. To remove conversation content while keeping data for analysis, use the
 [`trajectory_context` preset](/configure-plugins/pii-redaction/redaction-behavior#trajectory-context-preset).
 
+## Disk Consumption at Default Settings
+
+When enabled with default payload settings, ATOF records can include system
+instructions, tool definitions, and both the provider-shaped LLM request
+and its normalized annotation. For codec-backed requests with
+`enable_full_payloads = false`, Relay retains full history for the first
+model call in an agent scope and the first call after compaction. Later
+calls retain only the current turn's message history. Local ATIF files
+include the raw events and step-level LLM requests by default.
+
+The following sizes are for one synthetic Anthropic Messages agent scope
+with eight model calls, eight tool executions, and 24 tool definitions per
+request. Values are rounded decimal kB for the entire run.
+
+| Output | Disk consumption |
+|---|---:|
+| ATOF JSONL | 488 kB |
+| ATIF (indented JSON) | 971 kB |
+| OpenTelemetry trace file (`full` projection, OTLP JSONL) | 518 kB |
+
+At this workload's rate, 10,000 model calls per day retained for seven days
+would use about 4.3 GB for one ATOF file sink. To estimate your own disk use,
+measure bytes per model call over a representative run, then multiply by
+daily calls and days retained. For example, measure an ATOF file with
+`wc -c < logs/events.jsonl` on macOS or Linux, or
+`(Get-Item logs/events.jsonl).Length` in PowerShell.
+
+The [compact ATIF settings](/configure-plugins/observability/atif#reduce-output-size)
+omit the embedded raw events and step-level LLM requests. In this example,
+they reduced the ATIF file to 95 kB. The ATOF file remained at 488 kB.
+
 ## Insecure HTTP Hosts
 
 <Warning>
