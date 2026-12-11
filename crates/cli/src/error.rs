@@ -9,6 +9,8 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use strum::Display;
 
+use crate::bootstrap::startup_failure::StartupFailure;
+
 pub(crate) const REQUIRED_WORKER_UNAVAILABLE_TYPE: &str = "nemo_relay_required_worker_unavailable";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Display)]
@@ -101,6 +103,20 @@ impl McpFailureReason {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct RequiredPluginStartupFailure {
+    pub(crate) plugin_id: String,
+    pub(crate) message: String,
+}
+
+fn required_plugin_startup_lines(failures: &[RequiredPluginStartupFailure]) -> String {
+    failures
+        .iter()
+        .map(|failure| format!("- {}: {}", failure.plugin_id, failure.message))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CliError {
     #[error("guardrail rejected: {0}")]
@@ -138,8 +154,18 @@ pub(crate) enum CliError {
     Install(String),
     #[error("configuration error: {0}")]
     Config(String),
+    #[error(
+        "configuration error: required dynamic plugin startup preflight failed:\n{}",
+        required_plugin_startup_lines(.0)
+    )]
+    RequiredPluginStartup(Vec<RequiredPluginStartupFailure>),
     #[error("launcher error: {0}")]
     Launch(String),
+    #[error("Relay gateway startup failed: {failure}; {remediation}")]
+    GatewayStartup {
+        failure: StartupFailure,
+        remediation: &'static str,
+    },
     /// The daemon is at a capacity limit and suggested how long to wait before retrying.
     #[error("launcher error: {message}")]
     ControlBusy {
@@ -203,8 +229,8 @@ impl CliError {
             Self::Http(_) => "http",
             Self::Io(_) => "io",
             Self::Install(_) => "install",
-            Self::Config(_) => "configuration",
-            Self::Launch(_) | Self::ControlBusy { .. } => "launch",
+            Self::Config(_) | Self::RequiredPluginStartup(_) => "configuration",
+            Self::Launch(_) | Self::GatewayStartup { .. } | Self::ControlBusy { .. } => "launch",
             Self::McpFailure { source, .. } => source.log_kind(),
             Self::HookDelivery { source } => source.log_kind(),
             Self::PluginLifecycle { .. } => "plugin_lifecycle",

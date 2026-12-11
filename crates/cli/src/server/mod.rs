@@ -40,6 +40,7 @@ use {
 };
 
 use crate::agents::shared::adapters::{claude_code, codex, pi};
+use crate::bootstrap::startup_failure;
 use crate::configuration::{
     BOOTSTRAP_CLIENT_TOKEN_HEADER, BootstrapChallengeKey, GatewayConfig, HOOK_CLIENT_TOKEN_HEADER,
     ManagedBootstrapIdentity, PROVIDER_CAPABILITY_PATH_SEGMENT,
@@ -343,11 +344,14 @@ async fn serve_listener_with_dynamic_inner(
     if let Some(identity) = managed_bootstrap.as_ref() {
         identity.verify_current()?;
     }
-    let _owner = crate::bootstrap::state::publish_owner_from_env(
+    let owner = crate::bootstrap::state::publish_owner_from_env(
         local_address,
         bootstrap_shutdown_token.as_deref(),
     )
     .map_err(CliError::Launch)?;
+    if owner.is_none() {
+        clear_recorded_startup_failure(local_address).await;
+    }
     if let Some(path) = ready_file {
         write_ready_file(path, local_address, &instance_id)?;
     }
@@ -398,6 +402,18 @@ async fn serve_listener_with_dynamic_inner(
     }
 
     finish_server_shutdown(serve_result, &sessions, plugin_activation, &instance_id).await
+}
+
+async fn clear_recorded_startup_failure(address: SocketAddr) {
+    let cleared =
+        tokio::task::spawn_blocking(move || startup_failure::clear_recorded(address)).await;
+    if !matches!(cleared, Ok(Ok(()))) {
+        log::warn!(
+            target: "nemo_relay.server",
+            event = "startup_failure_clear_failed";
+            "Failed to clear recorded gateway startup failure"
+        );
+    }
 }
 
 fn server_shutdown_future(

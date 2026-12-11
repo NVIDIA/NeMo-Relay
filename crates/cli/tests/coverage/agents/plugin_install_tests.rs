@@ -7019,8 +7019,9 @@ fn lazy_sidecar_readiness_fails_only_while_an_unverified_listener_occupies_the_p
         plugin_setup: Some(setup),
     };
 
+    let remediation = CodingAgent::Codex.gateway_startup_remediation();
     let mut occupied = readiness.clone();
-    append_sidecar_health(&mut occupied, DoctorProbeMode::Live);
+    append_sidecar_health(&mut occupied, remediation, DoctorProbeMode::Live);
     assert!(!occupied.ok());
     let report = host_readiness_json(&occupied);
     assert_eq!(report["ok"], false);
@@ -7032,11 +7033,120 @@ fn lazy_sidecar_readiness_fails_only_while_an_unverified_listener_occupies_the_p
     assert_eq!(report["checks"]["sidecar_health"], "port_conflict");
 
     drop(listener);
-    append_sidecar_health(&mut readiness, DoctorProbeMode::Live);
+    append_sidecar_health(&mut readiness, remediation, DoctorProbeMode::Live);
     assert!(readiness.ok());
     let report = host_readiness_json(&readiness);
     assert_eq!(report["checks"]["sidecar_health"], "not_running_mcp_start");
     assert_eq!(report["checks"]["checks"]["sidecar_running"], false);
+}
+
+#[test]
+fn sidecar_readiness_fails_while_the_last_gateway_start_is_recorded_as_failed() {
+    let dir = tempdir().unwrap();
+    let config = dir.path().join("config");
+    let _environment = crate::test_support::EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(dir.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let bind = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    std::fs::write(
+        plugin_mcp_config_path(dir.path()),
+        json!({
+            "mcpServers": {
+                "nemo-relay": { "env": { "NEMO_RELAY_GATEWAY_BIND": bind.to_string() } }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let readiness = HostPluginReadiness {
+        host: "claude-code".into(),
+        remediation: "nemo-relay install claude-code --force".into(),
+        state_path: PathBuf::from("/tmp/claude-code.json"),
+        marketplace: None,
+        plugin: Some(dir.path().into()),
+        checks: vec![],
+        relay: None,
+        host_plugin_registered: None,
+        host_marketplace_registered: None,
+        host_marketplace_unloadable: false,
+        plugin_setup: Some(json!({
+            "ok": true,
+            "checks": { "plugin_binary": true, "claude_provider_routing": true }
+        })),
+    };
+    let state = crate::bootstrap::state::state_dir().unwrap();
+    std::fs::create_dir_all(&state).unwrap();
+    let record = state.join(format!(
+        "gateway-{}.starting",
+        crate::bootstrap::bootstrap_lock_name(&format!("http://{bind}"))
+    ));
+    let failure = json!({
+        "kind": "required_plugins",
+        "plugins": [{
+            "id": "acme.unsigned",
+            "message": "dynamic plugin 'acme.unsigned' requires integrity.signature",
+        }],
+    });
+    std::fs::write(&record, failure.to_string()).unwrap();
+    let remediation = CodingAgent::ClaudeCode.gateway_startup_remediation();
+
+    let mut failed = readiness.clone();
+    append_sidecar_health(&mut failed, remediation, DoctorProbeMode::Live);
+
+    assert!(!failed.ok());
+    assert_eq!(
+        failed.checks[0].details,
+        "gateway startup failed: required dynamic plugin startup preflight failed: acme.unsigned: dynamic plugin 'acme.unsigned' requires integrity.signature"
+    );
+    let report = host_readiness_json(&failed);
+    assert_eq!(
+        report["remediation"],
+        "fix the reported cause, then reconnect the nemo-relay MCP server from /mcp in Claude Code"
+    );
+    assert_eq!(report["checks"]["ok"], false);
+    assert_eq!(report["checks"]["sidecar_health"], "startup_failed");
+    assert_eq!(report["checks"]["sidecar_startup_failure"], failure);
+    assert_eq!(report["checks"]["checks"]["sidecar_running"], false);
+
+    let mut offline = readiness.clone();
+    append_sidecar_health(&mut offline, remediation, DoctorProbeMode::Offline);
+
+    assert!(offline.ok());
+    let report = host_readiness_json(&offline);
+    assert_eq!(report["checks"]["sidecar_health"], "not_checked_offline");
+    assert!(report["checks"].get("sidecar_startup_failure").is_none());
+
+    std::fs::write(&record, "{").unwrap();
+    let mut unreadable = readiness.clone();
+    append_sidecar_health(&mut unreadable, remediation, DoctorProbeMode::Live);
+
+    assert!(!unreadable.ok());
+    assert!(
+        unreadable.checks[0]
+            .details
+            .starts_with("failed to parse gateway startup failure"),
+        "{}",
+        unreadable.checks[0].details
+    );
+    let report = host_readiness_json(&unreadable);
+    assert_eq!(
+        report["checks"]["sidecar_health"],
+        "startup_failure_unreadable"
+    );
+    assert!(report["checks"].get("sidecar_startup_failure").is_none());
+
+    std::fs::remove_file(&record).unwrap();
+    let mut idle = readiness;
+    append_sidecar_health(&mut idle, remediation, DoctorProbeMode::Live);
+
+    assert!(idle.ok());
+    let report = host_readiness_json(&idle);
+    assert_eq!(report["checks"]["sidecar_health"], "not_running_mcp_start");
 }
 
 #[test]

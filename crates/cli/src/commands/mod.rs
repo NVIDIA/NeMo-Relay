@@ -36,6 +36,10 @@ use crate::{configuration as runtime_configuration, error, server};
 // exit. Errors are printed once here so subcommands can return structured errors without also
 // owning process-level reporting.
 pub(crate) async fn run(cli: Cli, bootstrap_shutdown_token: Option<String>) -> ExitCode {
+    let ready_file = match cli.command {
+        None => cli.server.ready_file.clone(),
+        Some(_) => None,
+    };
     match dispatch(cli, bootstrap_shutdown_token).await {
         Ok(code) => code,
         Err(error) => {
@@ -46,6 +50,13 @@ pub(crate) async fn run(cli: Cli, bootstrap_shutdown_token: Option<String>) -> E
             } else {
                 ExitCode::FAILURE
             };
+            if let Some(ready_file) = ready_file
+                && !server::ready_file_published()
+                && let Err(report_error) =
+                    crate::bootstrap::startup_failure::report(&ready_file, &error)
+            {
+                print_warning(&report_error);
+            }
             eprintln!("{error}");
             exit_code
         }
@@ -212,7 +223,7 @@ async fn dispatch(
             )
             .await
         }
-        None => run_default_reporting_startup_error(&cli.server, bootstrap_shutdown_token).await,
+        None => run_default(&cli.server, bootstrap_shutdown_token).await,
     };
     match &result {
         Ok(code) if *code == ExitCode::SUCCESS => log::info!(
@@ -493,21 +504,6 @@ fn generate_completions_to(
     writer: &mut dyn std::io::Write,
 ) -> Result<(), error::CliError> {
     completions::generate_to(shell, writer)
-}
-
-/// Run the gateway and, when it was launched with `--ready-file`, report a startup failure to
-/// the launcher so `nemo-relay mcp` can show the cause instead of only the exit status.
-async fn run_default_reporting_startup_error(
-    server: &ServerArgs,
-    bootstrap_shutdown_token: Option<String>,
-) -> Result<ExitCode, error::CliError> {
-    let result = run_default(server, bootstrap_shutdown_token).await;
-    if let (Err(error), Some(ready_file)) = (&result, server.ready_file.as_deref())
-        && !server::ready_file_published()
-    {
-        crate::bootstrap::write_startup_error(ready_file, &error.to_string());
-    }
-    result
 }
 
 async fn run_default(

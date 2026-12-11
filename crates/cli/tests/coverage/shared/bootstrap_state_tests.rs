@@ -249,6 +249,69 @@ fn startup_lock_serializes_competing_mcp_processes() {
     lock_endpoint_for(dir.path(), url, Duration::from_millis(25)).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn startup_lock_that_cannot_be_opened_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    fs::write(&state, "").unwrap();
+    let path = startup_path(&state, "127.0.0.1:47632".parse().unwrap());
+
+    let error = startup_record(&path).unwrap_err();
+
+    assert!(
+        error.starts_with(&format!("failed to open {}: ", path.display())),
+        "{error}"
+    );
+}
+
+#[test]
+fn startup_record_clear_leaves_the_record_to_a_starting_gateway() {
+    let dir = tempfile::tempdir().unwrap();
+    let bind: SocketAddr = "127.0.0.1:47632".parse().unwrap();
+    let path = startup_path(dir.path(), bind);
+    let starting = mark_starting(dir.path(), bind).unwrap();
+
+    let cleared = clear_startup_record(dir.path(), bind);
+    starting.write(b"failure").unwrap();
+
+    assert_eq!(cleared, Ok(()));
+    assert_eq!(startup_record(&path).unwrap(), b"failure");
+}
+
+#[test]
+fn startup_record_clear_waits_for_a_reader_of_the_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let bind: SocketAddr = "127.0.0.1:47632".parse().unwrap();
+    let path = startup_path(dir.path(), bind);
+    mark_starting(dir.path(), bind)
+        .unwrap()
+        .write(b"failure")
+        .unwrap();
+    let reader = fs::File::open(&path).unwrap();
+    let reading = try_lock_shared(&reader).unwrap();
+    let record = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+
+    let waited = lock_unless_starting(&record, Duration::from_millis(25));
+
+    assert_eq!(reading, LockAttempt::Acquired);
+    assert_eq!(
+        waited.map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::TimedOut)
+    );
+    assert_eq!(startup_record(&path).unwrap(), b"failure");
+
+    drop(reader);
+    let cleared = clear_startup_record(dir.path(), bind);
+
+    assert_eq!(cleared, Ok(()));
+    assert_eq!(startup_record(&path).unwrap(), b"");
+}
+
 #[test]
 fn managed_owner_environment_is_validated_before_writing() {
     let dir = tempfile::tempdir().unwrap();

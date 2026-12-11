@@ -3,6 +3,7 @@
 
 //! Thin bootstrap coordinator for the existing Relay gateway server.
 
+pub(crate) mod startup_failure;
 pub(crate) mod state;
 
 use crate::runtime_diagnostics::{self as diag, Operation};
@@ -13,7 +14,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -34,6 +35,7 @@ pub(crate) use detached::{
     WINDOWS_JOB_OBJECT_LIMIT_BREAKAWAY_OK, WINDOWS_JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
     windows_creation_flags as windows_detached_creation_flags,
 };
+use startup_failure::StartupFailure;
 #[cfg(test)]
 pub(crate) use state::lock_name as bootstrap_lock_name;
 use state::{BOOTSTRAP_STATE_DIR_ENV, state_dir as bootstrap_state_dir};
@@ -464,35 +466,36 @@ fn recovery_failure_kind(error: &GatewayRecoveryError) -> &'static str {
     }
 }
 
-/// Longest startup error, in characters, that a spawned gateway reports to its launcher.
-const STARTUP_ERROR_LIMIT: usize = 2048;
-
-/// File where a gateway launched with `--ready-file` reports why it failed to start.
-pub(crate) fn startup_error_path(ready_file: &Path) -> PathBuf {
-    let mut name = ready_file.as_os_str().to_owned();
-    name.push(".error");
-    PathBuf::from(name)
+#[derive(Debug)]
+struct GatewayStartError {
+    message: String,
+    failure: StartupFailure,
 }
 
-/// Best effort: record a startup failure next to the ready file, so the launcher can report the
-/// cause instead of only the exit status. The spawned gateway's stderr is not captured.
-pub(crate) fn write_startup_error(ready_file: &Path, error: &str) {
-    let message: String = error.trim().chars().take(STARTUP_ERROR_LIMIT).collect();
-    if !message.is_empty() {
-        let _ = fs::write(startup_error_path(ready_file), message);
+impl GatewayStartError {
+    fn record(self, starting: state::StartupLock) -> String {
+        match startup_failure::record(starting, &self.failure) {
+            Ok(()) => self.message,
+            Err(record_error) => format!("{}; {record_error}", self.message),
+        }
     }
 }
 
-/// Read and remove the startup error a spawned gateway reported, if any.
-fn take_startup_error(ready_file: &Path) -> Option<String> {
-    let path = startup_error_path(ready_file);
-    let text = fs::read_to_string(&path).ok();
-    let _ = fs::remove_file(&path);
-    let message: String = text?.trim().chars().take(STARTUP_ERROR_LIMIT).collect();
-    (!message.is_empty()).then_some(message)
+impl From<String> for GatewayStartError {
+    fn from(message: String) -> Self {
+        Self {
+            failure: StartupFailure::gateway(&message),
+            message,
+        }
+    }
 }
 
 fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, String> {
+    let starting = state::mark_starting(state, spec.bind)?;
+    launch_gateway(spec, state).map_err(|error| error.record(starting))
+}
+
+fn launch_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, GatewayStartError> {
     log::info!(
         target: "nemo_relay.bootstrap",
         event = "gateway_spawn_started",
@@ -506,7 +509,7 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
         uuid::Uuid::now_v7()
     ));
     let _ = fs::remove_file(&ready_path);
-    let _ = fs::remove_file(startup_error_path(&ready_path));
+    let _ = fs::remove_file(startup_failure::report_path(&ready_path));
     let shutdown_token = uuid::Uuid::now_v7().to_string();
     let mut command = Command::new(relay);
     command
@@ -531,30 +534,47 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     detached::configure_detached(&mut command);
-    let _starting = state::mark_starting(state, spec.bind)?;
     let child = detached::spawn_detached(&mut command)
         .map_err(|error| format!("failed to spawn nemo-relay gateway: {error}"))?;
-    let mut child = ArmedChild::new(child);
+    let child = ArmedChild::new(child);
     let deadline = Instant::now() + BOOTSTRAP_START_TIMEOUT;
-    let mut attempts = 0_u64;
     log::warn!(
         target: "nemo_relay.bootstrap",
         event = "gateway_readiness_pending";
         "Waiting for the spawned gateway to become ready"
     );
+    wait_until_ready(
+        spec,
+        &ready_path,
+        deadline,
+        child,
+        ArmedChild::try_wait,
+        |child| hand_off_to_reaper(child.disarm()),
+    )
+}
+
+fn wait_until_ready<C>(
+    spec: &GatewaySpec,
+    ready_path: &Path,
+    deadline: Instant,
+    mut child: C,
+    mut try_wait: impl FnMut(&mut C) -> std::io::Result<Option<ExitStatus>>,
+    hand_off: impl FnOnce(C) -> Result<(), String>,
+) -> Result<GatewayEndpoint, GatewayStartError> {
+    let mut attempts = 0_u64;
     while Instant::now() < deadline {
         attempts += 1;
-        if let Some(endpoint) = read_ready_file(&ready_path)?
+        if let Some(endpoint) = read_ready_file(ready_path)?
             && (endpoint.address == spec.bind
                 || (spec.bind.port() == 0 && endpoint.address.ip() == spec.bind.ip()))
             && spec.healthy_instance(&endpoint.url).as_deref()
                 == Some(endpoint.instance_id.as_str())
         {
-            if let Err(error) = hand_off_to_reaper(child.disarm()) {
-                let _ = fs::remove_file(&ready_path);
-                return Err(error);
+            if let Err(error) = hand_off(child) {
+                let _ = fs::remove_file(ready_path);
+                return Err(error.into());
             }
-            let _ = fs::remove_file(&ready_path);
+            let _ = fs::remove_file(ready_path);
             log::info!(
                 target: "nemo_relay.bootstrap",
                 event = "gateway_ready",
@@ -564,32 +584,38 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
             );
             return Ok(endpoint);
         }
-        match child.try_wait() {
+        match try_wait(&mut child) {
             Ok(Some(status)) => {
-                let _ = fs::remove_file(&ready_path);
-                let cause = take_startup_error(&ready_path)
-                    .map(|error| format!("; gateway error: {error}"))
-                    .unwrap_or_default();
-                return Err(format!(
-                    "nemo-relay gateway exited before becoming ready at http://{}: {status}{cause}",
+                let _ = fs::remove_file(ready_path);
+                let exited = format!(
+                    "nemo-relay gateway exited before becoming ready at http://{}: {status}",
                     spec.bind
-                ));
+                );
+                return Err(match startup_failure::take_report(ready_path) {
+                    Ok(Some(failure)) => GatewayStartError {
+                        message: format!("{exited}; gateway error: {failure}"),
+                        failure,
+                    },
+                    Ok(None) => exited.into(),
+                    Err(error) => format!("{exited}; {error}").into(),
+                });
             }
             Ok(None) => {}
             Err(error) => {
-                let _ = fs::remove_file(&ready_path);
-                return Err(format!(
-                    "failed to inspect nemo-relay gateway process: {error}"
-                ));
+                let _ = fs::remove_file(ready_path);
+                return Err(
+                    format!("failed to inspect nemo-relay gateway process: {error}").into(),
+                );
             }
         }
         thread::sleep(Duration::from_millis(50));
     }
-    let _ = fs::remove_file(&ready_path);
+    let _ = fs::remove_file(ready_path);
     Err(format!(
         "nemo-relay gateway did not become ready at http://{}",
         spec.bind
-    ))
+    )
+    .into())
 }
 
 fn hand_off_to_reaper(child: detached::DetachedChild) -> Result<(), String> {
@@ -638,7 +664,7 @@ impl ArmedChild {
         Self(Some(child))
     }
 
-    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+    fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
         self.0
             .as_mut()
             .expect("armed gateway child is present")

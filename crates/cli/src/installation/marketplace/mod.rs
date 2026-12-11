@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::bootstrap::{
     FOREIGN_LISTENER_REMEDIATION, INCOMPATIBLE_GATEWAY_REMEDIATION, foreign_listener_message,
-    incompatible_relay_message,
+    incompatible_relay_message, startup_failure,
 };
 use crate::doctor::DoctorProbeMode;
 use crate::error::CliError;
@@ -326,7 +326,11 @@ pub(crate) fn collect_marketplace_readiness(
 ) -> HostPluginReadiness {
     let setup_runner = HostPluginSetupRunner::new(host);
     let mut readiness = collect_host_plugin_readiness(host, options, runner, &setup_runner);
-    append_sidecar_health(&mut readiness, probe_mode);
+    append_sidecar_health(
+        &mut readiness,
+        host.gateway_startup_remediation(),
+        probe_mode,
+    );
     readiness
 }
 
@@ -2233,19 +2237,33 @@ fn append_plugin_setup_checks(readiness: &mut HostPluginReadiness, report: &Valu
     }
 }
 
-fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: DoctorProbeMode) {
+fn append_sidecar_health(
+    readiness: &mut HostPluginReadiness,
+    startup_remediation: &'static str,
+    probe_mode: DoctorProbeMode,
+) {
     let Some(bind) = readiness.plugin.as_deref().and_then(installed_mcp_bind) else {
         return; // The generated MCP manifest has its own readiness check.
     };
     let url = format!("http://{bind}");
+    let mut recorded_failure = None;
     let (status, result) = if probe_mode.is_offline() {
         ("not_checked_offline", Ok("skipped in offline mode".into()))
     } else {
         match inspect_listener(&url) {
             RelayHealth::Compatible => ("running", Ok("running".into())),
-            RelayHealth::Unavailable => {
-                ("not_running_mcp_start", Ok("not_running_mcp_start".into()))
-            }
+            RelayHealth::Unavailable => match startup_failure::recorded(bind) {
+                Ok(None) => ("not_running_mcp_start", Ok("not_running_mcp_start".into())),
+                Ok(Some(failure)) => {
+                    let details = format!("gateway startup failed: {failure}");
+                    recorded_failure = Some(failure);
+                    ("startup_failed", Err((details, startup_remediation)))
+                }
+                Err(error) => (
+                    "startup_failure_unreadable",
+                    Err((error, startup_remediation)),
+                ),
+            },
             RelayHealth::Foreign => (
                 "port_conflict",
                 Err((
@@ -2265,6 +2283,9 @@ fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: Doctor
     if let Some(setup) = &mut readiness.plugin_setup {
         setup["sidecar_health"] = json!(status);
         setup["checks"]["sidecar_running"] = json!(status == "running");
+        if let Some(failure) = recorded_failure {
+            setup["sidecar_startup_failure"] = json!(failure);
+        }
         if result.is_err() {
             setup["ok"] = json!(false);
         }

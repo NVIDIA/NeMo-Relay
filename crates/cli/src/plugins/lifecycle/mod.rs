@@ -38,7 +38,7 @@ use crate::configuration::{
     resolve_dynamic_plugin_policy_from_paths, resolve_dynamic_plugin_policy_with_replacement,
     resolve_plugin_config_from_paths, resolve_plugins_config_with_path,
 };
-use crate::error::{CliError, PluginLifecycleFailureKind};
+use crate::error::{CliError, PluginLifecycleFailureKind, RequiredPluginStartupFailure};
 use crate::filesystem::bounded::{
     MAX_BOUNDED_FILE_BYTES as MAX_BOOTSTRAP_IDENTITY_FILE_BYTES, open_bounded_regular_file,
 };
@@ -412,17 +412,21 @@ pub(crate) fn enforce_required_dynamic_plugin_startup(
     let required_failures = collect_records(&scopes, false)
         .into_iter()
         .filter(|entry| entry.record.spec.enabled)
-        .filter_map(|entry| required_startup_failure(&entry, resolved.dynamic_plugins.as_slice()))
+        .filter_map(|entry| {
+            required_startup_failure(&entry, resolved.dynamic_plugins.as_slice()).map(|message| {
+                RequiredPluginStartupFailure {
+                    plugin_id: entry.record.metadata.id,
+                    message,
+                }
+            })
+        })
         .collect::<Vec<_>>();
 
     if required_failures.is_empty() {
         return Ok(());
     }
 
-    Err(CliError::Config(format!(
-        "required dynamic plugin startup preflight failed:\n{}",
-        required_failures.join("\n")
-    )))
+    Err(CliError::RequiredPluginStartup(required_failures))
 }
 
 fn validation_compatibility_error(
@@ -3099,19 +3103,16 @@ fn required_startup_failure(
     }
 
     if entry.record.status.validation.compatibility == DynamicPluginCheckState::Invalid {
-        return Some(format!(
-            "- {}: {}",
-            entry.record.metadata.id,
+        return Some(
             entry.record.status.validation.message.as_deref().unwrap_or(
                 "required dynamic plugin is incompatible; remove its old registration, then rebuild and reinstall the plugin"
             )
-        ));
+            .to_owned(),
+        );
     }
 
     if entry.record.status.validation.policy_satisfied == DynamicPluginCheckState::Invalid {
-        return Some(format!(
-            "- {}: {}",
-            entry.record.metadata.id,
+        return Some(
             entry
                 .record
                 .status
@@ -3119,14 +3120,13 @@ fn required_startup_failure(
                 .as_ref()
                 .map(|error| error.message.as_str())
                 .unwrap_or("blocked by host policy")
-        ));
+                .to_owned(),
+        );
     }
     if entry.record.status.validation.integrity == DynamicPluginCheckState::Invalid
         || entry.record.status.validation.authenticity == DynamicPluginCheckState::Invalid
     {
-        return Some(format!(
-            "- {}: {}",
-            entry.record.metadata.id,
+        return Some(
             entry
                 .record
                 .status
@@ -3134,12 +3134,11 @@ fn required_startup_failure(
                 .as_ref()
                 .map(|error| error.message.as_str())
                 .unwrap_or("required dynamic plugin trust verification failed")
-        ));
+                .to_owned(),
+        );
     }
     if entry.record.status.validation.environment == DynamicPluginCheckState::Invalid {
-        return Some(format!(
-            "- {}: {}",
-            entry.record.metadata.id,
+        return Some(
             entry
                 .record
                 .status
@@ -3147,7 +3146,8 @@ fn required_startup_failure(
                 .as_ref()
                 .map(|error| error.message.as_str())
                 .unwrap_or("required dynamic plugin environment is unavailable")
-        ));
+                .to_owned(),
+        );
     }
 
     let manifest_ref = entry
@@ -3158,10 +3158,7 @@ fn required_startup_failure(
         .map(Path::new)
         .map(Path::to_path_buf);
     if manifest_ref.is_none() {
-        return Some(format!(
-            "- {}: required dynamic plugin has no manifest_ref in lifecycle state",
-            entry.record.metadata.id
-        ));
+        return Some("required dynamic plugin has no manifest_ref in lifecycle state".to_owned());
     }
 
     let manifest_ref = manifest_ref.expect("manifest_ref checked above");
@@ -3171,8 +3168,7 @@ fn required_startup_failure(
     {
         if !manifest_ref.exists() {
             return Some(format!(
-                "- {}: required dynamic plugin manifest is no longer available at {}",
-                entry.record.metadata.id,
+                "required dynamic plugin manifest is no longer available at {}",
                 manifest_ref.display()
             ));
         }
@@ -3181,8 +3177,7 @@ fn required_startup_failure(
             crate::configuration::load_bounded_dynamic_plugin_manifest(&manifest_ref)
         {
             return Some(format!(
-                "- {}: required dynamic plugin manifest at {} is unreadable: {}",
-                entry.record.metadata.id,
+                "required dynamic plugin manifest at {} is unreadable: {}",
                 manifest_ref.display(),
                 error
             ));

@@ -5,6 +5,7 @@
 
 use std::env;
 use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -13,7 +14,9 @@ use std::time::{Duration, Instant};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-use crate::filesystem::{LockAttempt, atomic_write, try_lock_exclusive, try_lock_shared};
+use crate::filesystem::{
+    LockAttempt, atomic_write, try_lock_exclusive, try_lock_shared, unlock_file,
+};
 
 use super::{BOOTSTRAP_LOCK_TIMEOUT, BOOTSTRAP_PROTOCOL_VERSION};
 use crate::gateway::client::{RelayHealth, probe, request_shutdown};
@@ -145,39 +148,113 @@ pub(super) fn write_recovery(
 }
 
 // Unlike the endpoint lock (also held during shutdown), this lock is held only
-// while a launcher is spawning and verifying a new gateway. Keep its inode stable.
-fn startup_path(state: &Path, bind: SocketAddr) -> PathBuf {
+// while a gateway is starting. Keep its inode stable.
+pub(super) fn startup_path(state: &Path, bind: SocketAddr) -> PathBuf {
     state.join(format!(
         "gateway-{}.starting",
         lock_name(&format!("http://{bind}"))
     ))
 }
 
-pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<fs::File, String> {
-    lock_exclusive_for(&startup_path(state, bind), BOOTSTRAP_LOCK_TIMEOUT)
+pub(super) struct StartupLock {
+    pub(super) file: fs::File,
+    pub(super) path: PathBuf,
 }
 
-/// Return immediately when no launcher holds the lock. False means the wait budget expired.
-pub(crate) fn wait_for_active_startup(bind: SocketAddr, deadline: Instant) -> Result<bool, String> {
-    let path = startup_path(&state_dir()?, bind);
-    let file = match fs::File::open(&path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Instant::now() < deadline);
-        }
-        Err(error) => return Err(format!("failed to open {}: {error}", path.display())),
+impl StartupLock {
+    pub(super) fn write(mut self, record: &[u8]) -> Result<(), String> {
+        self.file
+            .write_all(record)
+            .map_err(|error| format!("failed to write {}: {error}", self.path.display()))
+    }
+}
+
+pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<StartupLock, String> {
+    let path = startup_path(state, bind);
+    let file = lock_exclusive_for(&path, BOOTSTRAP_LOCK_TIMEOUT)?;
+    truncate_startup(&file, &path)?;
+    Ok(StartupLock { file, path })
+}
+
+/// Reads the lock file when no writer holds it. `None` means the wait budget expired.
+pub(super) fn wait_for_active_startup(
+    path: &Path,
+    deadline: Instant,
+) -> Result<Option<Vec<u8>>, String> {
+    let Some(mut file) = open_startup(path, OpenOptions::new().read(true))? else {
+        return Ok((Instant::now() < deadline).then(Vec::new));
     };
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-        match try_lock_shared(&file)
-            .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
-        {
-            LockAttempt::Acquired => return Ok(true),
-            LockAttempt::Contended => {
-                thread::sleep(remaining.min(Duration::from_millis(50)));
-            }
+        if let Some(record) = try_read_startup(&mut file, path)? {
+            return Ok(Some(record));
         }
+        thread::sleep(remaining.min(Duration::from_millis(50)));
     }
-    Ok(false)
+    Ok(None)
+}
+
+pub(super) fn startup_record(path: &Path) -> Result<Vec<u8>, String> {
+    let Some(mut file) = open_startup(path, OpenOptions::new().read(true))? else {
+        return Ok(Vec::new());
+    };
+    Ok(try_read_startup(&mut file, path)?.unwrap_or_default())
+}
+
+pub(super) fn clear_startup_record(state: &Path, bind: SocketAddr) -> Result<(), String> {
+    let path = startup_path(state, bind);
+    let Some(file) = open_startup(&path, OpenOptions::new().read(true).write(true))? else {
+        return Ok(());
+    };
+    match lock_unless_starting(&file, BOOTSTRAP_LOCK_TIMEOUT)
+        .map_err(|error| format!("failed to lock {}: {error}", path.display()))?
+    {
+        LockAttempt::Acquired => truncate_startup(&file, &path),
+        LockAttempt::Contended => Ok(()),
+    }
+}
+
+fn lock_unless_starting(file: &fs::File, timeout: Duration) -> std::io::Result<LockAttempt> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if try_lock_exclusive(file)? == LockAttempt::Acquired {
+            return Ok(LockAttempt::Acquired);
+        }
+        if try_lock_shared(file)? == LockAttempt::Contended {
+            return Ok(LockAttempt::Contended);
+        }
+        unlock_file(file)?;
+        if Instant::now() >= deadline {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn truncate_startup(file: &fs::File, path: &Path) -> Result<(), String> {
+    file.set_len(0)
+        .map_err(|error| format!("failed to truncate {}: {error}", path.display()))
+}
+
+fn open_startup(path: &Path, options: &OpenOptions) -> Result<Option<fs::File>, String> {
+    match options.open(path) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("failed to open {}: {error}", path.display())),
+    }
+}
+
+fn try_read_startup(file: &mut fs::File, path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match try_lock_shared(file)
+        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
+    {
+        LockAttempt::Acquired => {
+            let mut record = Vec::new();
+            file.read_to_end(&mut record)
+                .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
+            Ok(Some(record))
+        }
+        LockAttempt::Contended => Ok(None),
+    }
 }
 
 pub(crate) fn lock_endpoint(state: &Path, url: &str) -> Result<fs::File, String> {

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::*;
+use crate::configuration::BootstrapChallengeKey;
+use crate::gateway::client::listener_fingerprint;
 use crate::test_support::{EnvScope, accept_bounded, header, read_headers};
 use std::ffi::OsStr;
 use std::io::Write;
@@ -62,6 +64,29 @@ fn persistent_gateway_requires_a_loopback_endpoint() {
     assert!(non_loopback.contains("loopback"), "{non_loopback}");
 }
 
+fn answer_health_probe(listener: &TcpListener, key: &BootstrapChallengeKey, instance_id: &str) {
+    let mut stream = accept_bounded(listener);
+    let request = read_headers(&mut stream);
+    let nonce = header(&request, "x-nemo-relay-bootstrap-nonce");
+    let proof = key.proof(
+        &listener_fingerprint("fingerprint", listener.local_addr().unwrap(), instance_id),
+        &nonce,
+    );
+    let body = format!(
+        "{{\"status\":\"ok\",\"service\":\"nemo-relay\",\"version\":\"{}\",\"bootstrap_protocol\":{},\"instance_id\":\"{instance_id}\"}}",
+        "compatible-other-version", BOOTSTRAP_PROTOCOL_VERSION
+    );
+    stream
+        .write_all(
+            format!(
+                "HTTP/1.1 200 OK\r\nX-NeMo-Relay-Bootstrap-Proof: {proof}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+}
+
 #[test]
 fn compatible_gateway_is_reused_without_starting_another_process() {
     crate::test_support::enable_operational_logs();
@@ -72,35 +97,11 @@ fn compatible_gateway_is_reused_without_starting_another_process() {
         ("HOME", Some(temp.path().as_os_str())),
         ("USERPROFILE", None),
     ]);
-    let key = crate::configuration::BootstrapChallengeKey::load().unwrap();
+    let key = BootstrapChallengeKey::load().unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    let server = std::thread::spawn(move || {
-        let mut stream = accept_bounded(&listener);
-        let request = read_headers(&mut stream);
-        let nonce = header(&request, "x-nemo-relay-bootstrap-nonce");
-        let proof = key.proof(
-            &crate::gateway::client::listener_fingerprint(
-                "fingerprint",
-                listener.local_addr().unwrap(),
-                "existing-instance",
-            ),
-            &nonce,
-        );
-        let body = format!(
-            "{{\"status\":\"ok\",\"service\":\"nemo-relay\",\"version\":\"{}\",\"bootstrap_protocol\":{},\"instance_id\":\"existing-instance\"}}",
-            "compatible-other-version", BOOTSTRAP_PROTOCOL_VERSION
-        );
-        stream
-            .write_all(
-                format!(
-                    "HTTP/1.1 200 OK\r\nX-NeMo-Relay-Bootstrap-Proof: {proof}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .as_bytes(),
-            )
-            .unwrap();
-    });
+    let server =
+        std::thread::spawn(move || answer_health_probe(&listener, &key, "existing-instance"));
 
     let endpoint = GatewaySpec::new(address)
         .with_fingerprint("fingerprint")
@@ -298,81 +299,281 @@ fn heartbeat_interval_stays_below_idle_timeout_and_rejects_unsafe_values() {
     );
 }
 
-#[test]
-fn startup_error_round_trips_once_and_is_bounded() {
-    let temp = tempfile::tempdir().unwrap();
-    let ready = temp.path().join("gateway-1.ready.json");
-    assert_eq!(
-        startup_error_path(&ready),
-        temp.path().join("gateway-1.ready.json.error")
-    );
-    assert_eq!(take_startup_error(&ready), None);
+#[cfg(unix)]
+fn write_fake_relay(path: &Path, report: Option<&str>, exit_code: u8) {
+    use std::os::unix::fs::PermissionsExt;
 
-    write_startup_error(
-        &ready,
-        "  configuration error: plugin requires integrity.signature\n",
-    );
-    assert_eq!(
-        take_startup_error(&ready).as_deref(),
-        Some("configuration error: plugin requires integrity.signature")
-    );
-    // Reading removes the report, so a later launch never sees a stale cause.
-    assert!(!startup_error_path(&ready).exists());
-    assert_eq!(take_startup_error(&ready), None);
+    let report = report.map_or_else(String::new, |report| {
+        format!("    cat > \"$2.failure.json\" <<'REPORT'\n{report}\nREPORT\n")
+    });
+    std::fs::write(
+        path,
+        format!(
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = --ready-file ]; then\n{report}    :\n  fi\n  shift\ndone\nexit {exit_code}\n"
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
 
-    write_startup_error(&ready, &"x".repeat(STARTUP_ERROR_LIMIT + 100));
-    assert_eq!(
-        take_startup_error(&ready).unwrap().chars().count(),
-        STARTUP_ERROR_LIMIT
-    );
-
-    write_startup_error(&ready, "   ");
-    assert!(!startup_error_path(&ready).exists());
+fn unused_loopback_address() -> SocketAddr {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
 }
 
 #[cfg(unix)]
 #[test]
-fn early_gateway_exit_reports_the_gateway_startup_error() {
-    use std::os::unix::fs::PermissionsExt;
-
+fn early_gateway_exit_reports_and_records_the_gateway_startup_failure() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp.path().join("config");
-    let state = temp.path().join("state");
-    std::fs::create_dir_all(&state).unwrap();
-    // A stand-in gateway that fails the way a blocked plugin does: it reports the cause next to
-    // its ready file and exits before becoming ready.
     let binary = temp.path().join("fake-relay");
-    std::fs::write(
-        &binary,
-        "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = --ready-file ]; then\n    printf '%s' \"configuration error: dynamic plugin 'acme.unsigned' requires integrity.signature under host policy\" > \"$2.error\"\n  fi\n  shift\ndone\nexit 1\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
     let _environment = EnvScope::set(&[
         ("NEMO_RELAY_PLUGIN_BINARY", Some(binary.as_os_str())),
         ("XDG_CONFIG_HOME", Some(config.as_os_str())),
         ("HOME", Some(temp.path().as_os_str())),
         ("USERPROFILE", None),
     ]);
-    let address = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
+    let state = bootstrap_state_dir().unwrap();
+    state::create_private_dir(&state).unwrap();
+    let address = unused_loopback_address();
+    let reported = serde_json::json!({
+        "kind": "required_plugins",
+        "plugins": [{
+            "id": "acme.unsigned",
+            "message": "dynamic plugin 'acme.unsigned' requires integrity.signature under host policy",
+        }],
+    });
+    write_fake_relay(&binary, Some(&reported.to_string()), 1);
 
     let error = start_gateway(&GatewaySpec::new(address), &state).unwrap_err();
 
-    assert!(error.contains("exited before becoming ready"), "{error}");
-    assert!(
-        error.contains("gateway error: configuration error: dynamic plugin 'acme.unsigned' requires integrity.signature"),
-        "{error}"
+    assert_eq!(
+        error,
+        format!(
+            "nemo-relay gateway exited before becoming ready at http://{address}: exit status: 1; gateway error: required dynamic plugin startup preflight failed: acme.unsigned: dynamic plugin 'acme.unsigned' requires integrity.signature under host policy"
+        )
+    );
+    let recorded = startup_failure::recorded(address).unwrap().unwrap();
+    assert_eq!(serde_json::to_value(&recorded).unwrap(), reported);
+
+    write_fake_relay(&binary, None, 3);
+
+    let error = start_gateway(&GatewaySpec::new(address), &state).unwrap_err();
+
+    assert_eq!(
+        error,
+        format!(
+            "nemo-relay gateway exited before becoming ready at http://{address}: exit status: 3"
+        )
+    );
+    assert_eq!(
+        startup_failure::recorded(address).unwrap(),
+        Some(StartupFailure::gateway(&error))
     );
     let leftovers: Vec<_> = std::fs::read_dir(&state)
         .unwrap()
         .filter_map(Result::ok)
         .map(|entry| entry.file_name())
-        .filter(|name| name.to_string_lossy().ends_with(".error"))
+        .filter(|name| name.to_string_lossy().contains(".ready.json"))
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn unparsable_gateway_report_is_named_in_the_launcher_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config");
+    let binary = temp.path().join("fake-relay");
+    let _environment = EnvScope::set(&[
+        ("NEMO_RELAY_PLUGIN_BINARY", Some(binary.as_os_str())),
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let state = bootstrap_state_dir().unwrap();
+    state::create_private_dir(&state).unwrap();
+    let address = unused_loopback_address();
+    write_fake_relay(&binary, Some(r#"{"kind":"unknown"}"#), 1);
+
+    let error = start_gateway(&GatewaySpec::new(address), &state).unwrap_err();
+
+    assert!(
+        error.starts_with(&format!(
+            "nemo-relay gateway exited before becoming ready at http://{address}: exit status: 1; failed to parse gateway startup failure"
+        )),
+        "{error}"
+    );
+    assert_eq!(
+        startup_failure::recorded(address).unwrap(),
+        Some(StartupFailure::gateway(&error))
+    );
+}
+
+fn write_ready_file(path: &Path, address: SocketAddr, instance_id: &str) {
+    std::fs::write(
+        path,
+        serde_json::json!({
+            "service": "nemo-relay",
+            "version": env!("CARGO_PKG_VERSION"),
+            "bootstrap_protocol": BOOTSTRAP_PROTOCOL_VERSION,
+            "address": address,
+            "instance_id": instance_id,
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn failed_reaper_hand_off_fails_the_start_of_a_ready_gateway() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config");
+    let _environment = EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let key = BootstrapChallengeKey::load().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let ready = temp.path().join("gateway.ready.json");
+    write_ready_file(&ready, address, "ready-instance");
+    let server = std::thread::spawn(move || answer_health_probe(&listener, &key, "ready-instance"));
+
+    let error = wait_until_ready(
+        &GatewaySpec::new(address).with_fingerprint("fingerprint"),
+        &ready,
+        Instant::now() + BOOTSTRAP_START_TIMEOUT,
+        (),
+        |()| Ok(None),
+        |()| Err("failed to start gateway reaper thread: thread limit".into()),
+    )
+    .unwrap_err();
+
+    server.join().unwrap();
+    assert_eq!(
+        error.message,
+        "failed to start gateway reaper thread: thread limit"
+    );
+    assert_eq!(error.failure, StartupFailure::gateway(&error.message));
+    assert!(!ready.exists());
+}
+
+#[test]
+fn uninspectable_gateway_process_fails_the_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let ready = temp.path().join("gateway.ready.json");
+    write_ready_file(&ready, "127.0.0.1:47642".parse().unwrap(), "other-instance");
+
+    let error = wait_until_ready(
+        &GatewaySpec::new("127.0.0.1:47641".parse().unwrap()),
+        &ready,
+        Instant::now() + BOOTSTRAP_START_TIMEOUT,
+        (),
+        |()| Err(std::io::Error::other("no such process")),
+        |()| Ok(()),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "failed to inspect nemo-relay gateway process: no such process"
+    );
+    assert_eq!(error.failure, StartupFailure::gateway(&error.message));
+    assert!(!ready.exists());
+}
+
+#[test]
+fn gateway_that_is_not_ready_by_the_deadline_fails_the_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let ready = temp.path().join("gateway.ready.json");
+    let address: SocketAddr = "127.0.0.1:47641".parse().unwrap();
+    write_ready_file(&ready, address, "late-instance");
+
+    let error = wait_until_ready(
+        &GatewaySpec::new(address),
+        &ready,
+        Instant::now(),
+        (),
+        |()| Ok(None),
+        |()| Ok(()),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        error.message,
+        format!("nemo-relay gateway did not become ready at http://{address}")
+    );
+    assert_eq!(error.failure, StartupFailure::gateway(&error.message));
+    assert!(!ready.exists());
+}
+
+#[test]
+fn launcher_start_failures_are_recorded_until_the_next_attempt() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config");
+    let missing = temp.path().join("missing-relay");
+    let _environment = EnvScope::set(&[
+        ("NEMO_RELAY_PLUGIN_BINARY", Some(missing.as_os_str())),
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let state = bootstrap_state_dir().unwrap();
+    state::create_private_dir(&state).unwrap();
+    let address = unused_loopback_address();
+    let spec = GatewaySpec::new(address);
+
+    let error = start_gateway(&spec, &state).unwrap_err();
+
+    assert_eq!(
+        error,
+        format!(
+            "NEMO_RELAY_PLUGIN_BINARY does not exist: {}",
+            missing.display()
+        )
+    );
+    assert_eq!(
+        startup_failure::recorded(address).unwrap(),
+        Some(StartupFailure::gateway(&error))
+    );
+
+    std::fs::create_dir(&missing).unwrap();
+
+    let unspawned = start_gateway(&spec, &state).unwrap_err();
+
+    assert!(
+        unspawned.starts_with("failed to spawn nemo-relay gateway: "),
+        "{unspawned}"
+    );
+    assert_eq!(
+        startup_failure::recorded(address).unwrap(),
+        Some(StartupFailure::gateway(&unspawned))
+    );
+}
+
+#[test]
+fn start_failure_that_cannot_be_recorded_names_the_startup_lock() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("gateway.starting");
+    std::fs::write(&path, "").unwrap();
+    let starting = state::StartupLock {
+        file: std::fs::File::open(&path).unwrap(),
+        path: path.clone(),
+    };
+
+    let message = GatewayStartError::from(String::from("gateway did not start")).record(starting);
+
+    assert!(
+        message.starts_with(&format!(
+            "gateway did not start; failed to write {}: ",
+            path.display()
+        )),
+        "{message}"
+    );
 }
 
 #[test]

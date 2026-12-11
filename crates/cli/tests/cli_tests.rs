@@ -2247,11 +2247,45 @@ fn run_persistent_hook_with_token(
     generation_token: &str,
     fail_closed: bool,
 ) -> Output {
+    run_persistent_hook_event(
+        temp,
+        address,
+        generation,
+        generation_token,
+        "codex",
+        "SessionStart",
+        fail_closed.then_some("--fail-closed"),
+    )
+}
+
+fn run_persistent_hook_event(
+    temp: &std::path::Path,
+    address: SocketAddr,
+    generation: &std::path::Path,
+    generation_token: &str,
+    agent: &str,
+    event: &str,
+    policy: Option<&str>,
+) -> Output {
+    run_hook_event(
+        &mut persistent_hook_command(temp, address, generation, generation_token, agent, policy),
+        event,
+    )
+}
+
+fn persistent_hook_command(
+    temp: &std::path::Path,
+    address: SocketAddr,
+    generation: &std::path::Path,
+    generation_token: &str,
+    agent: &str,
+    policy: Option<&str>,
+) -> Command {
     let mut command = Command::new(gateway_bin());
     command
         .args([
             "hook-forward",
-            "codex",
+            agent,
             "--gateway-url",
             &format!("http://{address}"),
             "--generation-file",
@@ -2259,6 +2293,7 @@ fn run_persistent_hook_with_token(
         .arg(generation)
         .arg("--generation-token")
         .arg(generation_token)
+        .args(policy)
         .env("HOME", temp)
         .env("XDG_CONFIG_HOME", temp.join("xdg"))
         .env("XDG_RUNTIME_DIR", temp.join("runtime"))
@@ -2267,15 +2302,19 @@ fn run_persistent_hook_with_token(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if fail_closed {
-        command.arg("--fail-closed");
-    }
+    command
+}
+
+fn run_hook_event(command: &mut Command, event: &str) -> Output {
     let mut child = command.spawn().unwrap();
     child
         .stdin
         .take()
         .unwrap()
-        .write_all(b"{\"session_id\":\"hook-session\",\"hook_event_name\":\"SessionStart\"}")
+        .write_all(
+            format!("{{\"session_id\":\"hook-session\",\"hook_event_name\":\"{event}\"}}")
+                .as_bytes(),
+        )
         .unwrap();
     wait_child_with_output(child)
 }
@@ -5172,6 +5211,579 @@ fn cli_doctor_reports_the_installed_integrations_gateway_port_conflict() {
     assert!(mcp_exit.success());
     assert_eq!(healthy["checks"]["sidecar_health"], "running");
     assert_eq!(sidecar_check(&healthy["readiness_checks"])["ok"], true);
+}
+
+fn run_user_plugins_command(home: &Path, args: &[&str]) {
+    let output = Command::new(gateway_bin())
+        .current_dir(home)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .arg("plugins")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {output:?}");
+}
+
+fn enable_untrusted_user_plugin(home: &Path, plugin_id: &str) {
+    let plugin_dir = home.join("plugins").join("acme");
+    write_dynamic_plugin_manifest(&plugin_dir, plugin_id);
+    approve_plugin_fixture(home, &plugin_dir, plugin_id);
+    run_user_plugins_command(home, &["add", "--user", plugin_dir.to_str().unwrap()]);
+    run_user_plugins_command(home, &["enable", plugin_id]);
+    clear_fixture_plugin_approval(home);
+}
+
+#[test]
+fn cli_gateway_reports_a_required_plugin_startup_failure_beside_its_ready_file() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let start_gateway = |ready_file: &Path| {
+        wait_child_with_output_timeout(
+            Command::new(gateway_bin())
+                .current_dir(home)
+                .args(["--bind", "127.0.0.1:0", "--ready-file"])
+                .arg(ready_file)
+                .env("HOME", home)
+                .env("XDG_CONFIG_HOME", home.join("xdg"))
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+            Duration::from_secs(30),
+        )
+    };
+
+    let ready_file = home.join("gateway.ready.json");
+    let output = start_gateway(&ready_file);
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let message = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("- {plugin_id}: ")))
+        .unwrap_or_else(|| panic!("gateway named no failed plugin: {stderr}"));
+    let report: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(home.join("gateway.ready.json.failure.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        report,
+        serde_json::json!({
+            "kind": "required_plugins",
+            "plugins": [{ "id": plugin_id, "message": message }],
+        })
+    );
+    assert!(!ready_file.exists());
+
+    let occupied = home.join("occupied");
+    std::fs::write(&occupied, "").unwrap();
+    let output = start_gateway(&occupied.join("gateway.ready.json"));
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!("Warning: failed to create {}", occupied.display())),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("- {plugin_id}: {message}")),
+        "{stderr}"
+    );
+}
+
+fn failed_mcp_launch_reason(home: &Path, bind: SocketAddr, plugin_id: &str) -> String {
+    let launcher = wait_child_with_output_timeout(
+        Command::new(gateway_bin())
+            .current_dir(home)
+            .args(["--bind", &bind.to_string(), "mcp"])
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .env("XDG_RUNTIME_DIR", home.join("runtime"))
+            .env("TMPDIR", home)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+        Duration::from_secs(30),
+    );
+
+    assert_eq!(launcher.status.code(), Some(1), "{launcher:?}");
+    let stderr = String::from_utf8_lossy(&launcher.stderr);
+    let (exit, reason) = stderr
+        .lines()
+        .last()
+        .and_then(|error| error.split_once("; gateway error: "))
+        .unwrap_or_else(|| panic!("launcher reported no gateway error: {stderr}"));
+    assert!(
+        exit.starts_with(&format!(
+            "launcher error: nemo-relay gateway exited before becoming ready at http://{bind}: "
+        )),
+        "{stderr}"
+    );
+    assert!(
+        reason.starts_with(&format!(
+            "required dynamic plugin startup preflight failed: {plugin_id}: "
+        )),
+        "{stderr}"
+    );
+    assert!(reason.contains("requires integrity.signature"), "{stderr}");
+    reason.to_owned()
+}
+
+fn startup_remediation(agent: &str) -> &'static str {
+    match agent {
+        "claude" => {
+            "fix the reported cause, then reconnect the nemo-relay MCP server from /mcp in Claude Code"
+        }
+        _ => "fix the reported cause, then restart the coding agent",
+    }
+}
+
+fn run_hook_with_model_route(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    agent: &str,
+    event: &str,
+    policy: Option<&str>,
+    routed: bool,
+) -> Output {
+    let mut command = persistent_hook_command(
+        home,
+        bind,
+        generation,
+        ACTIVE_GENERATION_TOKEN,
+        agent,
+        policy,
+    );
+    if routed {
+        command.env("ANTHROPIC_BASE_URL", format!("http://{bind}"));
+    } else {
+        command.env_remove("ANTHROPIC_BASE_URL");
+    }
+    run_hook_event(&mut command, event)
+}
+
+fn assert_hooks_report_the_startup_failure(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    reason: &str,
+) {
+    for (agent, event, policy, routed, exit_code) in [
+        ("claude", "SessionStart", None, true, 0),
+        ("claude", "PreToolUse", None, true, 2),
+        ("claude", "PreToolUse", Some("--fail-open"), true, 0),
+        ("claude", "UserPromptSubmit", None, false, 0),
+        ("claude", "UserPromptSubmit", Some("--fail-closed"), true, 2),
+        ("codex", "SessionStart", Some("--fail-closed"), true, 2),
+        ("codex", "UserPromptSubmit", None, true, 0),
+    ] {
+        let hook = run_hook_with_model_route(home, bind, generation, agent, event, policy, routed);
+        let case = format!("{agent} {event} {policy:?} routed={routed}");
+        assert_eq!(hook.status.code(), Some(exit_code), "{case}: {hook:?}");
+        assert!(hook.stdout.is_empty(), "{case}: {hook:?}");
+        let stderr = String::from_utf8_lossy(&hook.stderr);
+        assert!(
+            stderr.contains(&format!(
+                "nemo-relay hook forward failed: Relay gateway startup failed: {reason}; {}",
+                startup_remediation(agent)
+            )),
+            "{case}: {stderr}"
+        );
+    }
+}
+
+fn assert_claude_blocks_prompts_routed_to_the_failed_gateway(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    reason: &str,
+) {
+    for policy in [None, Some("--fail-open")] {
+        let hook = run_hook_with_model_route(
+            home,
+            bind,
+            generation,
+            "claude",
+            "UserPromptSubmit",
+            policy,
+            true,
+        );
+        assert_eq!(hook.status.code(), Some(0), "{policy:?}: {hook:?}");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&hook.stdout).ok(),
+            Some(serde_json::json!({
+                "decision": "block",
+                "reason": format!(
+                    "Relay gateway startup failed: {reason}; {}",
+                    startup_remediation("claude")
+                ),
+            })),
+            "{policy:?}: {hook:?}"
+        );
+        let stderr = String::from_utf8_lossy(&hook.stderr);
+        assert!(
+            !stderr.contains("nemo-relay hook forward failed"),
+            "{policy:?}: {stderr}"
+        );
+    }
+}
+
+fn assert_doctor_reports_the_startup_failure(home: &Path, plugin_id: &str, reason: &str) {
+    let doctor_failure = format!("gateway startup failed: {reason}");
+    let report = integration_doctor_report(home, &["--plugin", "claude-code", "--json"]);
+    assert_eq!(report["checks"]["sidecar_health"], "startup_failed");
+    let failure = &report["checks"]["sidecar_startup_failure"];
+    assert_eq!(failure["kind"], "required_plugins");
+    assert_eq!(failure["plugins"].as_array().unwrap().len(), 1);
+    assert_eq!(failure["plugins"][0]["id"], plugin_id);
+    let check = sidecar_check(&report["readiness_checks"]);
+    assert_eq!(check["ok"], false);
+    assert_eq!(check["details"], doctor_failure.as_str());
+
+    let output = run_integration_doctor(home, &["--plugin", "claude-code"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains(&format!("Sidecar health: failed ({doctor_failure})")),
+        "{text}"
+    );
+
+    let report = integration_doctor_report(home, &["--json"]);
+    let host_plugins = report["host_plugins"].as_array().unwrap();
+    assert_eq!(host_plugins.len(), 2);
+    for plugin in host_plugins {
+        let check = sidecar_check(&plugin["checks"]);
+        assert_eq!(check["ok"], false, "{plugin}");
+        assert_eq!(check["details"], doctor_failure.as_str(), "{plugin}");
+    }
+    let output = run_integration_doctor(home, &[]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains(&doctor_failure), "{text}");
+}
+
+fn assert_hook_reports_an_unreadable_startup_failure(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+) {
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
+    assert_eq!(records.len(), 1, "{records:?}");
+    std::fs::write(&records[0], "{").unwrap();
+    let hook = run_persistent_hook_event(
+        home,
+        bind,
+        generation,
+        ACTIVE_GENERATION_TOKEN,
+        "claude",
+        "PreToolUse",
+        None,
+    );
+    assert_eq!(hook.status.code(), Some(2), "{hook:?}");
+    let stderr = String::from_utf8_lossy(&hook.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "failed to parse gateway startup failure {}",
+            records[0].display()
+        )),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_required_plugin_startup_failure_reaches_the_launcher_hooks_and_doctor() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    write_doctor_integration_fixtures(home, bind);
+    let generation = write_active_generation(home);
+
+    let reason = failed_mcp_launch_reason(home, bind, plugin_id);
+    assert_hooks_report_the_startup_failure(home, bind, &generation, &reason);
+    assert_claude_blocks_prompts_routed_to_the_failed_gateway(home, bind, &generation, &reason);
+    assert_doctor_reports_the_startup_failure(home, plugin_id, &reason);
+    assert_hook_reports_an_unreadable_startup_failure(home, bind, &generation);
+
+    run_user_plugins_command(home, &["disable", plugin_id]);
+    let claude_json = ["--plugin", "claude-code", "--json"];
+    let (mut mcp, stdin) = start_mcp_client_with_idle_timeout(home, bind, "30");
+    let owner = wait_for_owned_sidecar(home, None);
+    let healthy = integration_doctor_report(home, &claude_json);
+    drop(stdin);
+    let mcp_exit = wait_child(&mut mcp);
+    stop_owned_sidecar(&owner);
+    wait_for_port_closed(bind);
+    let idle = integration_doctor_report(home, &claude_json);
+
+    assert!(mcp_exit.success());
+    assert_eq!(healthy["checks"]["sidecar_health"], "running");
+    assert_eq!(idle["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert_eq!(sidecar_check(&idle["readiness_checks"])["ok"], true);
+    assert!(idle["checks"].get("sidecar_startup_failure").is_none());
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(std::fs::read_to_string(&records[0]).unwrap(), "");
+}
+
+fn bound_relay_command(home: &Path, bind: SocketAddr) -> Command {
+    let mut relay = Command::new(gateway_bin());
+    relay
+        .current_dir(home)
+        .args(["--bind", &bind.to_string()])
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .env("XDG_RUNTIME_DIR", home.join("runtime"))
+        .env("TMPDIR", home);
+    relay
+}
+
+#[test]
+fn cli_gateway_start_clears_the_startup_failure_of_a_failed_mcp_launch() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    write_doctor_integration_fixtures(home, bind);
+    failed_mcp_launch_reason(home, bind, plugin_id);
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_ne!(std::fs::read_to_string(&records[0]).unwrap(), "");
+    run_user_plugins_command(home, &["disable", plugin_id]);
+
+    let gateway = ChildGuard::new(
+        bound_relay_command(home, bind)
+            .args(["gateway", "start"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(bind);
+    let health = relay_health(bind);
+    let record = std::fs::read_to_string(&records[0]).unwrap();
+    let stop = bound_relay_command(home, bind)
+        .args(["gateway", "stop"])
+        .output()
+        .unwrap();
+    gateway.wait();
+    let stopped = integration_doctor_report(home, &["--plugin", "codex", "--json"]);
+
+    assert_eq!(health["service"], "nemo-relay");
+    assert_eq!(record, "");
+    assert!(stop.status.success(), "{stop:?}");
+    assert_eq!(stopped["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert!(stopped["checks"].get("sidecar_startup_failure").is_none());
+}
+
+#[test]
+fn cli_gateway_start_serves_and_warns_when_its_startup_failure_record_cannot_be_cleared() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    let record = home
+        .join("xdg/nemo-relay/bootstrap")
+        .join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    std::fs::create_dir_all(&record).unwrap();
+    let (config_path, log_path) = write_jsonl_logging_config(home);
+
+    let gateway = ChildGuard::new(
+        bound_relay_command(home, bind)
+            .arg("--log-config-path")
+            .arg(&config_path)
+            .args(["gateway", "start"])
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(bind);
+    let health = relay_health(bind);
+    // Forced shutdown (the Windows default) cannot flush buffered file logs.
+    let warning = wait_for_jsonl_event(&log_path, "startup_failure_clear_failed");
+    let stop = bound_relay_command(home, bind)
+        .args(["gateway", "stop", "--force"])
+        .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+        .output()
+        .unwrap();
+    gateway.wait();
+
+    assert_eq!(health["service"], "nemo-relay");
+    assert!(stop.status.success(), "{stop:?}");
+    assert_eq!(warning["level"], "warn");
+}
+
+fn write_gateway_startup_failure(record: &Path, message: &str) -> std::io::Result<()> {
+    std::fs::write(
+        record,
+        serde_json::json!({ "kind": "gateway", "message": message }).to_string(),
+    )
+}
+
+#[test]
+fn cli_hook_reports_the_startup_failure_recorded_during_its_retry() {
+    warm_gateway_binary();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let generation = write_active_generation(home);
+    let bootstrap = home.join("xdg/nemo-relay/bootstrap");
+    write_test_tls_identity(&bootstrap);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let bind = listener.local_addr().unwrap();
+    let record = bootstrap.join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    write_gateway_startup_failure(&record, "first cause").unwrap();
+    let stopped = Arc::new(AtomicBool::new(false));
+    let server_stopped = stopped.clone();
+    let server = thread::spawn(move || -> Result<Vec<String>, String> {
+        let mut requests = Vec::new();
+        loop {
+            let mut stream = match accept_bootstrap_connection(&listener, &server_stopped) {
+                Err(_) if server_stopped.load(Ordering::Relaxed) => return Ok(requests),
+                accepted => accepted?,
+            };
+            let attempt = requests.len() + 1;
+            stream
+                .set_nonblocking(false)
+                .and_then(|()| stream.set_read_timeout(Some(Duration::from_secs(2))))
+                .map_err(|error| format!("attempt {attempt} setup failed: {error}"))?;
+            requests.push(read_http_request(&mut stream));
+            if attempt == 2 {
+                write_gateway_startup_failure(&record, "second cause")
+                    .map_err(|error| format!("attempt {attempt} record write failed: {error}"))?;
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .map_err(|error| format!("attempt {attempt} response failed: {error}"))?;
+        }
+    });
+
+    let hook = run_persistent_hook_event(
+        home,
+        bind,
+        &generation,
+        ACTIVE_GENERATION_TOKEN,
+        "claude",
+        "PreToolUse",
+        None,
+    );
+    stopped.store(true, Ordering::Relaxed);
+    let requests = server.join().unwrap();
+
+    assert_eq!(hook.status.code(), Some(2), "{hook:?}");
+    let stderr = String::from_utf8_lossy(&hook.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "Relay gateway startup failed: second cause; {}",
+            startup_remediation("claude")
+        )),
+        "{stderr}"
+    );
+    assert_eq!(requests.as_ref().map(Vec::len), Ok(3), "{requests:#?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_claude_hook_prints_its_prompt_block_while_stderr_is_stalled() {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
+    warm_gateway_binary();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let generation = write_active_generation(home);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    let bootstrap = home.join("xdg/nemo-relay/bootstrap");
+    std::fs::create_dir_all(&bootstrap).unwrap();
+    let record = bootstrap.join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    write_gateway_startup_failure(&record, "stalled cause").unwrap();
+    let (mut stderr, mut stalled) = UnixStream::pair().unwrap();
+    stalled.set_nonblocking(true).unwrap();
+    let mut filled = 0;
+    for chunk in [&[0_u8; 4096][..], &[0_u8; 1][..]] {
+        loop {
+            match stalled.write(chunk) {
+                Ok(written) => filled += written,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) => panic!("hook stderr could not be filled: {error}"),
+            }
+        }
+    }
+    stalled.set_nonblocking(false).unwrap();
+    stderr
+        .set_read_timeout(Some(Duration::from_secs(CHILD_PROCESS_TIMEOUT_SECONDS)))
+        .unwrap();
+    let mut hook = ChildGuard::new(
+        persistent_hook_command(
+            home,
+            bind,
+            &generation,
+            ACTIVE_GENERATION_TOKEN,
+            "claude",
+            None,
+        )
+        .env("ANTHROPIC_BASE_URL", format!("http://{bind}"))
+        .stderr(Stdio::from(OwnedFd::from(stalled)))
+        .spawn()
+        .unwrap(),
+    );
+    hook.child_mut()
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"session_id":"hook-session","hook_event_name":"UserPromptSubmit"}"#)
+        .unwrap();
+    let mut stdout = BufReader::new(hook.child_mut().stdout.take().unwrap());
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        let _ = sender.send(stdout.read_line(&mut line).map(|_| line));
+    });
+
+    let decision = receiver.recv_timeout(Duration::from_secs(CHILD_PROCESS_TIMEOUT_SECONDS));
+    let stalled_after_decision = hook.child_mut().try_wait().unwrap().is_none();
+    let mut logged = Vec::with_capacity(filled);
+    stderr.read_to_end(&mut logged).unwrap();
+    let status = hook.wait();
+
+    assert_eq!(
+        decision
+            .ok()
+            .and_then(Result::ok)
+            .and_then(|line| serde_json::from_str::<serde_json::Value>(&line).ok()),
+        Some(serde_json::json!({
+            "decision": "block",
+            "reason": format!(
+                "Relay gateway startup failed: stalled cause; {}",
+                startup_remediation("claude")
+            ),
+        }))
+    );
+    assert!(stalled_after_decision);
+    let logged = String::from_utf8_lossy(&logged[filled..]);
+    assert!(logged.contains("mode=prompt_blocked"), "{logged}");
+    assert_eq!(status.code(), Some(0));
 }
 
 #[test]
