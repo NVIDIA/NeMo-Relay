@@ -4539,8 +4539,7 @@ async fn stop_waits_for_a_mark_from_synthetic_tool_end() {
     const SESSION: &str = "synthetic-tool-end-receipt";
     const MARK: &str = "synthetic-tool-end-mark";
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
-    let _subscriber_cleanup = SessionSubscriberCleanup(SESSION);
-    register_subscriber(SESSION, Arc::new(|_| {})).unwrap();
+    // The tool end has no subscriber. Only the mark's separate stack has one.
     let stack = create_scope_stack();
     let root = stack.read().unwrap().root_uuid();
     let (mark_seen_tx, mark_seen_rx) = tokio::sync::oneshot::channel();

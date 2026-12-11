@@ -44,15 +44,18 @@ fn failed_delivery_receipt_reports_the_closed_completion_channel() {
 }
 
 #[test]
-fn subscriber_snapshot_cleanup_allows_reentrant_flush() {
+fn subscriber_snapshot_cleanup_allows_reentrant_flush_and_tracks_publications() {
     use std::time::Duration;
 
-    struct FlushOnDrop(mpsc::Sender<()>);
+    struct FlushOnDrop(EventSubscriberFn);
 
     impl Drop for FlushOnDrop {
         fn drop(&mut self) {
             flush_subscribers().unwrap();
-            let _ = self.0.send(());
+            assert!(enqueue_dispatch_message(mark_delivery(
+                "cleanup-mark",
+                Arc::clone(&self.0),
+            )));
         }
     }
 
@@ -61,8 +64,9 @@ fn subscriber_snapshot_cleanup_allows_reentrant_flush() {
         .unwrap_or_else(|error| error.into_inner());
     let stack = create_scope_stack();
     let root = stack.read().unwrap().root_uuid();
-    let (done, finished) = mpsc::channel();
-    let cleanup = FlushOnDrop(done);
+    let (initial_callback, initial_started, release_initial) = gated_subscriber();
+    let (cleanup_callback, cleanup_started, release_cleanup) = gated_subscriber();
+    let cleanup = FlushOnDrop(cleanup_callback);
     stack
         .write()
         .unwrap()
@@ -75,13 +79,69 @@ fn subscriber_snapshot_cleanup_allows_reentrant_flush() {
                 let _ = &cleanup;
             }),
         );
-    let mut message = mark_delivery("drop-snapshot", Arc::new(|_| {}));
+    let mut message = mark_delivery("drop-snapshot", initial_callback);
     if let DispatcherMessage::Deliver { scope_stack, .. } = &mut message {
         *scope_stack = stack;
     }
     assert!(enqueue_dispatch_message(message));
-    finished.recv_timeout(Duration::from_secs(2)).unwrap();
-    flush_subscribers().unwrap();
+    initial_started
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap();
+    let (flush_started, flush_queued) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        let _ = done_tx.send(flush_subscribers_with_started_signal(flush_started));
+    });
+    flush_queued.recv_timeout(Duration::from_secs(2)).unwrap();
+    release_initial.send(()).unwrap();
+    cleanup_started
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap();
+    let pending = done_rx.recv_timeout(Duration::from_millis(50));
+    release_cleanup.send(()).unwrap();
+    assert!(matches!(pending, Err(mpsc::RecvTimeoutError::Timeout)));
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap()
+        .unwrap();
+    waiter.join().unwrap();
+}
+
+#[test]
+fn restoring_scope_binding_releases_old_stack_after_restoring_context() {
+    use crate::api::runtime::scope_stack::{
+        capture_thread_scope_stack, restore_thread_scope_stack, set_thread_scope_stack,
+    };
+
+    struct ObserveScopeOnDrop(mpsc::Sender<Uuid>);
+    impl Drop for ObserveScopeOnDrop {
+        fn drop(&mut self) {
+            let current = current_scope_stack().read().unwrap().root_uuid();
+            self.0.send(current).unwrap();
+        }
+    }
+
+    let original = capture_thread_scope_stack();
+    let original_root = original.stack().read().unwrap().root_uuid();
+    let displaced = create_scope_stack();
+    let displaced_root = displaced.read().unwrap().root_uuid();
+    let (seen_tx, seen_rx) = mpsc::channel();
+    let cleanup = ObserveScopeOnDrop(seen_tx);
+    displaced
+        .write()
+        .unwrap()
+        .local_registries_mut(&displaced_root)
+        .unwrap()
+        .event_subscribers
+        .insert(
+            "observe-scope-on-drop".into(),
+            Arc::new(move |_| {
+                let _ = &cleanup;
+            }),
+        );
+    set_thread_scope_stack(displaced);
+    restore_thread_scope_stack(original);
+    assert_eq!(seen_rx.try_recv().unwrap(), original_root);
 }
 
 #[test]

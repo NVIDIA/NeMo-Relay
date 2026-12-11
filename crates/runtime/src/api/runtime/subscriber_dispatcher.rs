@@ -866,7 +866,8 @@ mod native {
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
     ) -> Result<SubscriberDelivery> {
-        if subscribers.is_empty() {
+        // A transform can publish events with their own subscribers.
+        if subscribers.is_empty() && transform.is_none() {
             return Ok(SubscriberDelivery::completed());
         }
         let Some(scope_stack) = immutable_scope_stack(&scope_stack) else {
@@ -1416,7 +1417,13 @@ mod native {
             // Either thread can own the last reference. Drop registrations with
             // re-entry blocked, before releasing the receipt and flush permits.
             let _guard = DispatchGuard::enter();
-            clean_up_subscriber(|| drop(self.scope_stack.take()));
+            clean_up_subscriber(|| {
+                if let Some(permit) = &self.completion.permit {
+                    with_publication_lineage(permit.lineage(), || drop(self.scope_stack.take()));
+                } else {
+                    drop(self.scope_stack.take());
+                }
+            });
         }
     }
 
@@ -1524,9 +1531,9 @@ mod native {
                     } else {
                         invoke();
                     }
+                    clean_up_subscriber(|| restore_thread_scope_stack(previous_scope_stack));
                 },
             );
-            clean_up_subscriber(|| restore_thread_scope_stack(previous_scope_stack));
         }
     }
 
