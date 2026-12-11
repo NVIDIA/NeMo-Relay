@@ -2094,8 +2094,8 @@ pub(crate) fn hermes_metrics_scope_uuids(events: &[&EventView<'_>]) -> HashSet<U
 /// 1. Explicit Hermes shared-metrics scopes (`hermes.model_call` / `hermes.tool_call` carrying
 ///    `hermes.metrics.schema_version` metadata), whether nested or sibling to the real spans.
 /// 2. Generic wrapping `llm` container scopes owned by the same agent that enclose another
-///    `llm` scope, have only an empty/absent or Hermes-metrics end payload, and carry no
-///    user request of their own.
+///    `llm` scope, have only an empty/absent end payload, and carry no user request of their
+///    own.
 ///
 /// Using the same set for both start and end guarantees that a real outer `llm` scope with
 /// its own prompt or response (including raw application-defined JSON) keeps its steps. The
@@ -2149,44 +2149,14 @@ pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
     }
 }
 
-const HERMES_LLM_METRICS_ONLY_KEYS: &[&str] = &[
-    "call_role",
-    "error_class",
-    "latency_bucket",
-    "model",
-    "outcome",
-    "provider",
-    "retry_count_bucket",
-    "token_usage",
-    "ttft_bucket",
-    "usage",
-];
-
-const HERMES_LLM_METRICS_MARKER_KEYS: &[&str] = &[
-    "call_role",
-    "error_class",
-    "latency_bucket",
-    "retry_count_bucket",
-    "ttft_bucket",
-];
-
-fn is_hermes_llm_metrics_payload(map: &serde_json::Map<String, Json>) -> bool {
-    !map.is_empty()
-        && map
-            .keys()
-            .all(|key| HERMES_LLM_METRICS_ONLY_KEYS.contains(&key.as_str()))
-        && HERMES_LLM_METRICS_MARKER_KEYS
-            .iter()
-            .any(|key| map.contains_key(*key))
-}
-
-/// Whether an `llm` end event carries affirmative evidence of being bookkeeping-only
-/// (absent/empty payload, or a Hermes metrics container whose object contains only known
-/// Hermes telemetry fields and no response or tool calls).
+/// Whether an `llm` end event carries no response payload (absent or empty payload and no
+/// annotated/normalized response or tool calls).
 ///
-/// Any other non-empty payload — including application-defined JSON objects that the host
-/// cannot normalize — is treated as a real response so untagged wrappers keep the raw
-/// response fallback.
+/// Any non-empty payload — including application-defined JSON objects that the host cannot
+/// normalize — is treated as a real response so untagged wrappers keep the raw response
+/// fallback. Hermes shared-metrics scopes are filtered separately by
+/// [`is_hermes_metrics_bookkeeping_event`], which requires `hermes.metrics.schema_version`
+/// metadata.
 fn llm_end_is_bookkeeping(event: &EventView<'_>) -> bool {
     if event_tool_calls(event).is_some() {
         return false;
@@ -2194,36 +2164,16 @@ fn llm_end_is_bookkeeping(event: &EventView<'_>) -> bool {
     let Some(output) = event.data() else {
         return true;
     };
-    if llm_output_carries_response(event, output) {
+    if event.annotated_response().is_some() || event.normalized_llm_response().is_some() {
         return false;
     }
     match output {
         Json::Null => true,
         Json::String(text) => text.is_empty(),
-        Json::Object(map) => {
-            map.is_empty()
-                || (event.name() == HERMES_METRICS_LLM_SCOPE && is_hermes_llm_metrics_payload(map))
-        }
+        Json::Object(map) => map.is_empty(),
         Json::Array(items) => items.is_empty(),
         Json::Bool(_) | Json::Number(_) => false,
     }
-}
-
-/// Whether the end payload carries a response the ATIF message projection recognises.
-///
-/// Only used to keep a container `llm` scope from being taken for a turn: the recognised
-/// shapes are exactly the ones a bookkeeping payload cannot satisfy.
-pub(crate) fn llm_output_carries_response(event: &EventView<'_>, output: &Json) -> bool {
-    if event.annotated_response().is_some() || event.normalized_llm_response().is_some() {
-        return true;
-    }
-    if let Some(object) = output.as_object() {
-        return extract_object_llm_response_message(output, object).is_some();
-    }
-    if let Some(parts) = output.as_array() {
-        return !parts.is_empty() && canonicalize_atif_content_parts(output).is_some();
-    }
-    output.as_str().is_some_and(|text| !text.is_empty())
 }
 
 #[derive(Default)]

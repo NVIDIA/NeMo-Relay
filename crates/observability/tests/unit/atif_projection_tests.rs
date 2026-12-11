@@ -7967,10 +7967,12 @@ fn test_bookkeeping_container_scope_keeps_one_call_per_tool() {
     let bookkeeping_tool_uuid = Uuid::now_v7();
     let base = base_timestamp();
 
-    // The producer's per-call bookkeeping scope: no request of its own, metrics-only end.
+    // The producer's per-call bookkeeping scope: no request of its own, metrics-only end,
+    // tagged with Hermes metrics schema-version metadata.
     let mut container_start = event_builder(container_uuid, EventType::Start)
         .name("hermes.model_call")
         .scope_type(ScopeType::Llm)
+        .metadata(json!({"hermes.metrics.schema_version": "hermes.metrics.event.v4"}))
         .input(json!({}))
         .build();
     let mut provider_start = event_builder(provider_uuid, EventType::Start)
@@ -8030,6 +8032,7 @@ fn test_bookkeeping_container_scope_keeps_one_call_per_tool() {
     let mut container_end = event_builder(container_uuid, EventType::End)
         .name("hermes.model_call")
         .scope_type(ScopeType::Llm)
+        .metadata(json!({"hermes.metrics.schema_version": "hermes.metrics.event.v4"}))
         .output(json!({
             "call_role": "primary",
             "error_class": "none",
@@ -9192,13 +9195,23 @@ fn test_flat_export_child_agent_llm_does_not_suppress_parent_outer_llm() {
 
 #[test]
 fn test_untagged_outer_llm_with_raw_json_response_is_preserved() {
-    for outer_name in ["outer.llm", "hermes.model_call"] {
+    let cases = [
+        ("outer.llm", json!({"verdict": "approved", "score": 0.95})),
+        (
+            "hermes.model_call",
+            json!({"verdict": "approved", "score": 0.95}),
+        ),
+        (
+            "hermes.model_call",
+            json!({"outcome": "failed", "error_class": "timeout"}),
+        ),
+    ];
+    for (outer_name, raw_response) in cases {
         let exporter = AtifExporter::new("session-raw-json-outer".to_string(), make_agent_info())
             .with_host(crate::test_support::detached_host());
         let outer_uuid = Uuid::now_v7();
         let inner_uuid = Uuid::now_v7();
         let base = base_timestamp();
-        let raw_response = json!({"verdict": "approved", "score": 0.95});
 
         let mut outer_start = event_builder(outer_uuid, EventType::Start)
             .name(outer_name)
