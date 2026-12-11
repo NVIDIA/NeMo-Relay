@@ -8217,6 +8217,47 @@ async fn llm_application_context_reaches_unary_and_streaming_worker_wire() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn worker_exit_probe_leaves_group_leader_waitable_until_cleanup() {
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+    use std::os::unix::process::CommandExt;
+
+    let (worker, _shutdown) = fake_worker_instance(Vec::new()).await;
+    let child = std::process::Command::new("sh")
+        .args(["-c", "exit 0"])
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = Pid::from_child(&child);
+    *worker.process.lock().unwrap() = Some(child);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while worker.is_running().unwrap() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the worker should exit within five seconds");
+
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    let peek_exit = || rustix::io::retry_on_intr(|| waitid(WaitId::Pid(pid), options));
+    let status = peek_exit();
+    if status.is_err() {
+        // A regression that already reaped the child leaves no group for the test to signal.
+        worker.process.lock().unwrap().take();
+    }
+    assert!(
+        status.unwrap().is_some(),
+        "the exited leader must remain waitable"
+    );
+
+    let mut outcome = DynamicPluginTeardownOutcome::success();
+    worker.stop_process_checked(&mut outcome);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    assert!(worker.process.lock().unwrap().is_none());
+    assert!(matches!(peek_exit(), Err(rustix::io::Errno::CHILD)));
+}
+
 #[cfg(target_vendor = "apple")]
 #[test]
 fn group_liveness_reports_live_members_and_ignores_zombies() {

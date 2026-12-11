@@ -174,6 +174,21 @@ impl WorkerProcess {
             .lock()
             .map_err(|_| io::Error::other("worker process lock poisoned"))?;
         match process.as_mut() {
+            #[cfg(unix)]
+            Some(child) => {
+                use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+
+                // Keep the group leader waitable until cleanup signals its process group.
+                rustix::io::retry_on_intr(|| {
+                    waitid(
+                        WaitId::Pid(Pid::from_child(child)),
+                        WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
+                    )
+                })
+                .map(|status| status.is_none())
+                .map_err(Into::into)
+            }
+            #[cfg(not(unix))]
             Some(child) => child.try_wait().map(|status| status.is_none()),
             None => Ok(false),
         }
