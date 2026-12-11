@@ -128,10 +128,7 @@ pub(crate) fn persistent_server(
     generation_file: &Path,
     generation_token: &str,
 ) -> Result<Value, CliError> {
-    #[cfg(feature = "__test-cli-port-override")]
-    let bind = persistent_gateway_bind()?;
-    #[cfg(not(feature = "__test-cli-port-override"))]
-    let bind = crate::bootstrap::DEFAULT_BIND;
+    let bind = persistent_gateway_bind()?.to_string();
     Ok(json!({
         "command": relay,
         "args": LAUNCH_ARGS,
@@ -143,23 +140,31 @@ pub(crate) fn persistent_server(
     }))
 }
 
+pub(crate) fn persistent_gateway_bind() -> Result<SocketAddr, CliError> {
+    #[cfg(feature = "__test-cli-port-override")]
+    if let Some(bind) = test_bind_override("NEMO_RELAY_TEST_GATEWAY_BIND")? {
+        return Ok(bind);
+    }
+    Ok(default_mcp_bind())
+}
+
 #[cfg(feature = "__test-cli-port-override")]
-pub(crate) fn persistent_gateway_bind() -> Result<String, CliError> {
-    let Some(value) = std::env::var_os("NEMO_RELAY_TEST_GATEWAY_BIND") else {
-        return Ok(crate::bootstrap::DEFAULT_BIND.into());
+pub(crate) fn test_bind_override(variable: &str) -> Result<Option<SocketAddr>, CliError> {
+    let Some(value) = std::env::var_os(variable) else {
+        return Ok(None);
     };
     let value = value.to_string_lossy();
     let address: SocketAddr = value.parse().map_err(|error| {
         CliError::Config(format!(
-            "NEMO_RELAY_TEST_GATEWAY_BIND must be a loopback address with a nonzero port: {error}"
+            "{variable} must be a loopback address with a nonzero port: {error}"
         ))
     })?;
     if !address.ip().is_loopback() || address.port() == 0 {
-        return Err(CliError::Config(
-            "NEMO_RELAY_TEST_GATEWAY_BIND must be a loopback address with a nonzero port".into(),
-        ));
+        return Err(CliError::Config(format!(
+            "{variable} must be a loopback address with a nonzero port"
+        )));
     }
-    Ok(address.to_string())
+    Ok(Some(address))
 }
 
 fn transparent_run_active() -> bool {

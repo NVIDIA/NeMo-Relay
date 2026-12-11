@@ -1122,8 +1122,8 @@ impl DynamicPluginActivationSnapshot {
             .map_err(|error| CliError::Config(error.to_string()))?;
         }
 
-        let closure_digest = snapshot_tree_digest(&root, true)?;
-        let verification_digest = snapshot_tree_digest(&root, false)?;
+        let closure_digest = snapshot_tree_digest(&root, Some(expected_plugin_id))?;
+        let verification_digest = snapshot_tree_digest(&root, None)?;
         #[cfg(unix)]
         protect_snapshot_tree(&root)?;
         #[cfg(windows)]
@@ -1154,7 +1154,7 @@ impl DynamicPluginActivationSnapshot {
     }
 
     pub(crate) fn verify_current(&self) -> Result<(), CliError> {
-        let actual = snapshot_tree_digest(&self.root, false)?;
+        let actual = snapshot_tree_digest(&self.root, None)?;
         if actual == self.verification_digest {
             Ok(())
         } else {
@@ -1231,10 +1231,10 @@ fn snapshot_python_environment(
     })?;
     let source_artifact_sha256 = trusted_source_artifact_sha256(manifest)?;
     let environment = PathBuf::from(environment);
-    let expected_digest = verify_environment_attestation(&environment, source_artifact_sha256)
-        .map_err(CliError::Config)?;
     let copied_environment =
         snapshot_python_environment_path(root, &environment, expected_plugin_id)?;
+    let expected_digest = verify_environment_attestation(&environment, source_artifact_sha256)
+        .map_err(CliError::Config)?;
     copy_snapshot_directory(
         &environment,
         &copied_environment,
@@ -1266,23 +1266,24 @@ fn snapshot_python_environment_path(
         ))
     })?;
     #[cfg(windows)]
-    let environment_name = {
-        use base64::Engine;
-        let hash = Sha256::digest(expected_plugin_id.as_bytes());
-        let expected_name = hash
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        // Do not turn a mismatched source name into a valid managed path.
-        if environment_name == std::ffi::OsStr::new(&expected_name) {
-            std::ffi::OsString::from(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash))
-        } else {
-            environment_name.to_os_string()
+    {
+        let expected_name = environment::managed_environment_name(expected_plugin_id);
+        if environment_name != std::ffi::OsStr::new(&expected_name)
+            || environment.parent().and_then(Path::file_name)
+                != Some(std::ffi::OsStr::new(MANAGED_ENVIRONMENTS_DIR))
+        {
+            return Err(CliError::Config(format!(
+                "Python worker environment '{}' is not the lifecycle-managed path for plugin '{expected_plugin_id}'",
+                environment.display()
+            )));
         }
-    };
+        Ok(root.join(SNAPSHOT_ENVIRONMENTS_DIR))
+    }
     #[cfg(not(windows))]
-    let _ = expected_plugin_id;
-    Ok(root.join(SNAPSHOT_ENVIRONMENTS_DIR).join(environment_name))
+    {
+        let _ = expected_plugin_id;
+        Ok(root.join(SNAPSHOT_ENVIRONMENTS_DIR).join(environment_name))
+    }
 }
 
 struct SnapshotRootGuard(Option<PathBuf>);
@@ -1820,30 +1821,11 @@ fn protect_snapshot_tree(root: &Path) -> Result<(), CliError> {
     Ok(())
 }
 
-/// Preserve the installed environment's logical identity when hashing compact Windows snapshots.
-fn snapshot_logical_path(relative: &Path) -> PathBuf {
+fn snapshot_tree_digest(root: &Path, stable_plugin_id: Option<&str>) -> Result<String, CliError> {
     #[cfg(windows)]
-    if let Ok(suffix) = relative.strip_prefix(SNAPSHOT_ENVIRONMENTS_DIR) {
-        use base64::Engine;
-        let mut components = suffix.components();
-        if let Some(name) = components.next().and_then(|part| part.as_os_str().to_str())
-            && let Ok(hash) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(name)
-            && hash.len() == 32
-        {
-            let name = hash
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>();
-            return Path::new(MANAGED_ENVIRONMENTS_DIR)
-                .join(name)
-                .join(components.as_path());
-        }
-        return Path::new(MANAGED_ENVIRONMENTS_DIR).join(suffix);
-    }
-    relative.to_path_buf()
-}
-
-fn snapshot_tree_digest(root: &Path, stable_identity: bool) -> Result<String, CliError> {
+    let logical_environment = stable_plugin_id.map(|id| {
+        Path::new(MANAGED_ENVIRONMENTS_DIR).join(environment::managed_environment_name(id))
+    });
     let mut files = Vec::new();
     let mut entries = 0_usize;
     collect_snapshot_files(root, root, &mut files, None, &mut entries)?;
@@ -1852,19 +1834,20 @@ fn snapshot_tree_digest(root: &Path, stable_identity: bool) -> Result<String, Cl
     let mut files = files
         .into_iter()
         .map(|physical| {
-            let logical = if stable_identity {
-                snapshot_logical_path(&physical)
-            } else {
-                physical.clone()
-            };
-            (logical, physical)
+            #[cfg(windows)]
+            if let Some(logical_environment) = &logical_environment
+                && let Ok(relative) = physical.strip_prefix(SNAPSHOT_ENVIRONMENTS_DIR)
+            {
+                return (logical_environment.join(relative), physical);
+            }
+            (physical.clone(), physical)
         })
         .collect::<Vec<_>>();
     files.sort();
     let mut digest = Sha256::new();
     let mut budget = SnapshotBudget::default();
     for (relative, physical) in files {
-        if stable_identity {
+        if stable_plugin_id.is_some() {
             let activation_manifest = Path::new("runtime").join("relay-plugin.toml");
             let is_python_environment_content = relative.starts_with(MANAGED_ENVIRONMENTS_DIR)
                 && relative.file_name() != Some(std::ffi::OsStr::new(ENVIRONMENT_ATTESTATION_FILE));
@@ -2359,7 +2342,8 @@ fn collect_snapshot_files(
             directory.display()
         )));
     }
-    let resets_child_depth = directory == root || directory == root.join(SNAPSHOT_ENVIRONMENTS_DIR);
+    let resets_child_depth =
+        directory == root || (!cfg!(windows) && directory == root.join(SNAPSHOT_ENVIRONMENTS_DIR));
     for entry in fs::read_dir(directory).map_err(|error| CliError::Config(error.to_string()))? {
         *entries = entries.saturating_add(1);
         if *entries > MAX_SNAPSHOT_FILES {
