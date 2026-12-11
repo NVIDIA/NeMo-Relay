@@ -159,6 +159,33 @@ fn write_dynamic_plugin_manifest(dir: &std::path::Path, plugin_id: &str) {
     write_dynamic_plugin_manifest_with_options(dir, plugin_id, &["plugin_worker"], None);
 }
 
+fn approve_plugin_fixture(root: &Path, dir: &Path, id: &str) {
+    let manifest: toml::Table = std::fs::read_to_string(dir.join("relay-plugin.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let digest = manifest["integrity"]["sha256"].as_str().unwrap();
+    let config = root.join("xdg/nemo-relay");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("plugins.toml"),
+        format!("[plugins.policy.overrides.{id:?}]\nattestation = \"integrity_only\"\nartifact_sha256 = {digest:?}\n"),
+    )
+    .unwrap();
+}
+
+fn clear_fixture_plugin_approval(root: &Path) {
+    let path = root.join("xdg/nemo-relay/plugins.toml");
+    let mut config: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+    config
+        .get_mut("plugins")
+        .unwrap()
+        .as_table_mut()
+        .unwrap()
+        .remove("policy");
+    std::fs::write(path, toml::to_string(&config).unwrap()).unwrap();
+}
+
 fn write_dynamic_plugin_manifest_with_options(
     dir: &std::path::Path,
     plugin_id: &str,
@@ -3033,11 +3060,13 @@ fn cli_plugins_inspect_json_missing_plugin_emits_not_found_error() {
 
 #[test]
 fn cli_plugins_list_all_json_includes_tombstoned_records() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.tombstoned");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.tombstoned");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3235,6 +3264,7 @@ fn cli_plugin_diagnostics_apply_secure_defaults_for_installed_id_target() {
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-unsigned-id");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-unsigned-id");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3250,6 +3280,7 @@ fn cli_plugin_diagnostics_apply_secure_defaults_for_installed_id_target() {
         String::from_utf8_lossy(&add.stderr)
     );
 
+    clear_fixture_plugin_approval(temp.path());
     let validate = Command::new(gateway_bin())
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -3426,6 +3457,7 @@ fn cli_plugins_list_json_reports_blocked_policy_for_installed_plugin() {
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&config_dir).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-blocked-list");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-blocked-list");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3498,6 +3530,7 @@ fn cli_plugins_list_json_reports_invalid_trust_in_validation_state() {
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&config_dir).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-trust-list");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-trust-list");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3560,6 +3593,7 @@ fn cli_plugins_validate_json_reports_blocked_policy_for_installed_id_target() {
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&config_dir).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-blocked-id");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-blocked-id");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3628,6 +3662,7 @@ fn cli_plugins_inspect_json_emits_installed_plugin_details() {
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.inspect-json");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.inspect-json");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3643,6 +3678,7 @@ fn cli_plugins_inspect_json_emits_installed_plugin_details() {
         String::from_utf8_lossy(&add.stderr)
     );
 
+    clear_fixture_plugin_approval(temp.path());
     let inspect = Command::new(gateway_bin())
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -3681,6 +3717,7 @@ fn cli_plugins_inspect_json_reports_blocked_policy_for_installed_plugin() {
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&config_dir).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.inspect-blocked");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.inspect-blocked");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3748,11 +3785,13 @@ fn cli_plugins_inspect_json_reports_blocked_policy_for_installed_plugin() {
 
 #[test]
 fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.mutate-output");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.mutate-output");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3844,11 +3883,13 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
 
 #[test]
 fn cli_plugins_enable_tombstoned_plugin_returns_refused_exit_code() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.tombstone-enable");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.tombstone-enable");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)

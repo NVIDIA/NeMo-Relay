@@ -45,6 +45,43 @@ use tonic::transport::Server;
 
 use super::*;
 
+#[test]
+#[cfg(unix)]
+fn launches_verified_worker_with_its_relative_companion_file() {
+    let artifact = crate::dynamic::native_library::NativeLibraryArtifact::new(
+        "bin/probe.sh".into(),
+        [
+            (
+                "bin/probe.sh".into(),
+                b"#!/bin/sh\nread -r value < \"${0%/*}/../lib/value\"\n[ \"$value\" = verified ]\n"
+                    .to_vec(),
+            ),
+            ("lib/value".into(), b"verified\n".to_vec()),
+        ],
+    )
+    .unwrap();
+    let command = StagedWorkerCommand::stage(artifact).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let mut child = spawn_worker_process(WorkerProcessLaunch {
+        forward_env: &[],
+        runtime: WorkerRuntime::Command,
+        manifest_path: &temp.path().join("relay-plugin.toml"),
+        environment_ref: None,
+        allow_verified_snapshots: false,
+        plugin_id: "tests.verified_worker",
+        entrypoint: "bin/probe.sh",
+        verified_command: Some(&command.executable),
+        activation_id: "activation",
+        auth_token: "token",
+        host_endpoint: "http://127.0.0.1:1",
+        worker_endpoint: "http://127.0.0.1:2",
+        worker_endpoint_file: None,
+        max_message_bytes: &WorkerCallbackMessageLimits::default(),
+    })
+    .unwrap();
+    assert!(child.wait().unwrap().success());
+}
+
 const ACTIVATION_ID: &str = "activation-test";
 const AUTH_TOKEN: &str = "auth-test";
 
@@ -604,34 +641,6 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
     let python = resolve_python_executable(plugin_id, managed.to_str(), None).unwrap();
     assert!(python.starts_with(&managed));
 
-    #[cfg(windows)]
-    {
-        use base64::Engine;
-        let compact_name = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(Sha256::digest(plugin_id.as_bytes()));
-        let compact = temp.path().join("e").join(compact_name);
-        assert!(
-            resolve_python_executable(
-                plugin_id,
-                temp.path()
-                    .join("e")
-                    .join(managed.file_name().unwrap())
-                    .to_str(),
-                None,
-            )
-            .is_err()
-        );
-        assert_eq!(
-            resolve_python_executable(plugin_id, compact.to_str(), None).unwrap(),
-            compact.join("Scripts/python.exe")
-        );
-        assert!(resolve_python_executable("another.plugin", compact.to_str(), None).is_err());
-        assert!(
-            resolve_python_executable(plugin_id, compact.with_file_name("abcd").to_str(), None)
-                .is_err()
-        );
-    }
-
     let outside = std::env::temp_dir().join("unmanaged-python-environment");
     let error = resolve_python_executable(plugin_id, outside.to_str(), None)
         .expect_err("an arbitrary environment path should be rejected");
@@ -659,6 +668,8 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
 
 #[test]
 fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
+    use base64::Engine;
+
     let temp = tempfile::tempdir().unwrap();
     let snapshot = temp.path().join("snapshot");
     let manifest = snapshot.join("runtime").join("relay-plugin.toml");
@@ -666,12 +677,22 @@ fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
     let other_environment = temp.path().join("other-snapshot").join("e");
     std::fs::create_dir_all(&environment).unwrap();
     std::fs::create_dir_all(&other_environment).unwrap();
+    let plugin_id = "acme.python";
+    let encoding = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let legacy_name = encoding.encode(Sha256::digest(plugin_id.as_bytes()));
+    let legacy_environment = environment.join(&legacy_name);
+    let other_legacy_environment = other_environment.join(&legacy_name);
+    let wrong_legacy_hash = environment.join(encoding.encode(Sha256::digest(b"another.plugin")));
     let limits = WorkerCallbackMessageLimits::default();
 
     for (environment, allow_verified_snapshots, expect_missing_interpreter) in [
         (&environment, true, cfg!(windows)),
         (&environment, false, false),
         (&other_environment, true, false),
+        (&legacy_environment, true, cfg!(windows)),
+        (&legacy_environment, false, false),
+        (&other_legacy_environment, true, false),
+        (&wrong_legacy_hash, true, false),
     ] {
         let error = spawn_worker_process(WorkerProcessLaunch {
             forward_env: &[],
@@ -679,8 +700,9 @@ fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
             manifest_path: &manifest,
             environment_ref: Some(environment.to_str().unwrap()),
             allow_verified_snapshots,
-            plugin_id: "acme.python",
+            plugin_id,
             entrypoint: "acme_worker:create_plugin",
+            verified_command: None,
             activation_id: "activation",
             auth_token: "token",
             host_endpoint: "http://127.0.0.1:1",
@@ -774,6 +796,7 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
             allow_verified_snapshots: false,
             plugin_id,
             entrypoint: "acme_worker:create_plugin",
+            verified_command: None,
             activation_id: "activation",
             auth_token: "token",
             host_endpoint: "http://127.0.0.1:1",

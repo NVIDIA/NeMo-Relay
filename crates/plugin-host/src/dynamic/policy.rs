@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
 use super::{
     DynamicPluginAttestationMode, DynamicPluginCheckState, DynamicPluginFailure,
@@ -71,6 +71,8 @@ pub struct DynamicPluginHostPolicyEffect {
     pub startup: Option<DynamicPluginStartupClass>,
     /// Required artifact attestation mode.
     pub attestation: Option<DynamicPluginAttestationMode>,
+    /// Host-approved digest of the artifact.
+    pub artifact_sha256: Option<String>,
     /// Trusted Ed25519 public keys using the `ed25519:<base64>` encoding.
     pub trusted_public_keys: Option<Vec<String>>,
 }
@@ -88,6 +90,10 @@ impl DynamicPluginHostPolicyEffect {
         }
         if other.attestation.is_some() {
             self.attestation = other.attestation;
+        }
+        // A new attestation setting cannot inherit a previous approval.
+        if other.attestation.is_some() || other.artifact_sha256.is_some() {
+            self.artifact_sha256 = other.artifact_sha256;
         }
         if other.trusted_public_keys.is_some() {
             self.trusted_public_keys = other.trusted_public_keys;
@@ -129,6 +135,12 @@ pub struct FileDynamicPluginHostPolicyEffect {
     native_diagnostics_read_context: Option<bool>,
     startup: Option<DynamicPluginStartupClass>,
     attestation: Option<DynamicPluginAttestationMode>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_artifact_sha256",
+        skip_serializing_if = "Option::is_none"
+    )]
+    artifact_sha256: Option<String>,
     trusted_public_keys: Option<Vec<String>>,
 }
 
@@ -142,7 +154,30 @@ pub struct FileDynamicPluginHostPolicyRule {
     native_diagnostics_read_context: Option<bool>,
     startup: Option<DynamicPluginStartupClass>,
     attestation: Option<DynamicPluginAttestationMode>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_artifact_sha256",
+        skip_serializing_if = "Option::is_none"
+    )]
+    artifact_sha256: Option<String>,
     trusted_public_keys: Option<Vec<String>>,
+}
+
+fn deserialize_artifact_sha256<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    let value = value.trim();
+    if !value
+        .strip_prefix("sha256:")
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    {
+        return Err(de::Error::custom(
+            "artifact_sha256 must use sha256: followed by 64 hexadecimal digits",
+        ));
+    }
+    Ok(Some(value.to_ascii_lowercase()))
 }
 
 impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy {
@@ -166,6 +201,7 @@ impl From<FileDynamicPluginHostPolicyEffect> for DynamicPluginHostPolicyEffect {
             native_diagnostics_read_context: value.native_diagnostics_read_context,
             startup: value.startup,
             attestation: value.attestation,
+            artifact_sha256: value.artifact_sha256,
             trusted_public_keys: value
                 .trusted_public_keys
                 .map(|keys| keys.into_iter().map(|key| key.trim().to_owned()).collect()),
@@ -183,6 +219,7 @@ impl From<FileDynamicPluginHostPolicyRule> for DynamicPluginHostPolicyRule {
                 native_diagnostics_read_context: value.native_diagnostics_read_context,
                 startup: value.startup,
                 attestation: value.attestation,
+                artifact_sha256: value.artifact_sha256,
                 trusted_public_keys: value
                     .trusted_public_keys
                     .map(|keys| keys.into_iter().map(|key| key.trim().to_owned()).collect()),
@@ -202,6 +239,10 @@ pub struct EvaluatedDynamicPluginHostPolicy {
     pub startup_class: DynamicPluginStartupClass,
     /// Effective artifact-attestation mode.
     pub attestation_mode: DynamicPluginAttestationMode,
+    /// Effective host-approved artifact digest.
+    pub artifact_sha256: Option<String>,
+    /// Whether an ID-specific exception lacks an artifact approval.
+    pub unpinned_id_exception: bool,
     /// Effective trusted signing keys.
     pub trusted_public_keys: Vec<String>,
     /// Policy failure, if denied.
@@ -259,10 +300,11 @@ pub fn evaluate_dynamic_plugin_host_policy(
         allowed: Some(true),
         native_diagnostics_read_context: Some(false),
         startup: Some(DynamicPluginStartupClass::Optional),
-        attestation: Some(DynamicPluginAttestationMode::IntegrityOnly),
-        trusted_public_keys: None,
+        attestation: Some(DynamicPluginAttestationMode::SignatureRequired),
+        ..Default::default()
     };
     effect.merge_from(policy.defaults.clone());
+    let mut id_attestation = false;
     for rule in &policy.rules {
         if rule
             .match_kind
@@ -274,12 +316,22 @@ pub fn evaluate_dynamic_plugin_host_policy(
         {
             continue;
         }
+        if rule.effect.attestation.is_some() {
+            id_attestation = rule.match_plugin_id.is_some();
+        }
         effect.merge_from(rule.effect.clone());
     }
     if let Some(effect_override) = policy.overrides.get(plugin_id) {
+        id_attestation |= effect_override.attestation.is_some();
         effect.merge_from(effect_override.clone());
     }
 
+    let attestation_mode = effect
+        .attestation
+        .unwrap_or(DynamicPluginAttestationMode::SignatureRequired);
+    let unpinned_id_exception = id_attestation
+        && attestation_mode != DynamicPluginAttestationMode::SignatureRequired
+        && effect.artifact_sha256.is_none();
     let failure =
         (effect.allowed == Some(false)).then_some(DynamicPluginHostPolicyFailure::Blocked);
     EvaluatedDynamicPluginHostPolicy {
@@ -289,9 +341,13 @@ pub fn evaluate_dynamic_plugin_host_policy(
         startup_class: effect
             .startup
             .unwrap_or(DynamicPluginStartupClass::Optional),
-        attestation_mode: effect
-            .attestation
-            .unwrap_or(DynamicPluginAttestationMode::IntegrityOnly),
+        attestation_mode: if unpinned_id_exception {
+            DynamicPluginAttestationMode::SignatureRequired
+        } else {
+            attestation_mode
+        },
+        artifact_sha256: effect.artifact_sha256,
+        unpinned_id_exception,
         trusted_public_keys: effect.trusted_public_keys.unwrap_or_else(|| {
             if manifest.plugin.kind == DynamicPluginKind::RustDynamic
                 && NVIDIA_RELEASE_PLUGIN_IDS.contains(&plugin_id)

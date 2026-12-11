@@ -265,17 +265,37 @@ where
         plugin_registrations: Vec::new(),
     };
     for spec in specs {
-        let manifest = match trust.get(&spec.plugin_id) {
-            Some(trust) => match trust.manifest_for_load(&spec.manifest_ref, skipped)? {
-                Some(manifest) => Some(manifest),
-                None => continue,
-            },
-            None => None,
+        let (manifest, command) = match trust.get(&spec.plugin_id) {
+            Some(trust) => {
+                let Some((manifest, artifact)) =
+                    trust.artifact_for_load(&spec.manifest_ref, skipped)?
+                else {
+                    continue;
+                };
+                let command = match (&manifest.load, artifact) {
+                    (DynamicPluginManifestLoad::Worker(load), Some(bytes)) => match load.runtime {
+                        Some(WorkerRuntime::Rust | WorkerRuntime::Command) => {
+                            Some(Arc::new(StagedWorkerCommand::new(
+                                load.entrypoint.as_deref().expect("validated entrypoint"),
+                                bytes,
+                                &spec.manifest_ref,
+                                &manifest,
+                                &trust.policy,
+                            )?))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                (Some(manifest), command)
+            }
+            None => (None, None),
         };
         let instance = load_one_worker_plugin(
             &spec,
             defer_registration,
             manifest,
+            command,
             diagnostics,
             allow_verified_snapshots,
         )?;
@@ -379,8 +399,97 @@ impl Plugin for WorkerPluginAdapter {
 struct WorkerSource {
     spec: WorkerPluginLoadSpec,
     manifest: DynamicPluginManifest,
+    command: Option<Arc<StagedWorkerCommand>>,
     diagnostics: nemo_relay_diagnostics::Diagnostics,
     allow_verified_snapshots: bool,
+}
+
+struct StagedWorkerCommand {
+    _directory: tempfile::TempDir,
+    executable: PathBuf,
+}
+
+pub(super) fn capture_verified_worker_command(
+    path: &Path,
+    bytes: Vec<u8>,
+    manifest_ref: &str,
+    manifest: &DynamicPluginManifest,
+    policy: &super::EvaluatedDynamicPluginHostPolicy,
+) -> crate::Result<super::native_library::NativeLibraryArtifact> {
+    use object::FileKind;
+    if matches!(
+        FileKind::parse(bytes.as_slice()),
+        Ok(FileKind::Elf32
+            | FileKind::Elf64
+            | FileKind::MachO32
+            | FileKind::MachO64
+            | FileKind::MachOFat32
+            | FileKind::MachOFat64
+            | FileKind::Pe32
+            | FileKind::Pe64)
+    ) {
+        let root = Path::new(manifest_ref)
+            .parent()
+            .unwrap_or_else(|| Path::new("."));
+        let artifact = super::native_dependencies::capture_worker(path, root, bytes)
+            .map_err(PluginError::InvalidConfig)?;
+        super::native::verify_dependency_closure(&artifact, manifest, manifest_ref, Some(policy))?;
+        Ok(artifact)
+    } else {
+        if manifest
+            .integrity
+            .as_ref()
+            .is_some_and(|integrity| !integrity.dependencies.is_empty())
+        {
+            return Err(PluginError::InvalidConfig(
+                "worker integrity.dependencies requires a compiled executable".into(),
+            ));
+        }
+        let name = path.file_name().ok_or_else(|| {
+            PluginError::InvalidConfig("verified worker entrypoint has no file name".into())
+        })?;
+        let file = PathBuf::from(name);
+        super::native_library::NativeLibraryArtifact::new(file.clone(), [(file, bytes)])
+            .map_err(PluginError::InvalidConfig)
+    }
+}
+
+impl StagedWorkerCommand {
+    fn new(
+        entrypoint: &str,
+        bytes: Vec<u8>,
+        manifest_ref: &str,
+        manifest: &DynamicPluginManifest,
+        policy: &super::EvaluatedDynamicPluginHostPolicy,
+    ) -> crate::Result<Self> {
+        let path = super::resolve_dynamic_plugin_artifact_path(manifest_ref, entrypoint);
+        Self::stage(capture_verified_worker_command(
+            &path,
+            bytes,
+            manifest_ref,
+            manifest,
+            policy,
+        )?)
+    }
+
+    fn stage(artifact: super::native_library::NativeLibraryArtifact) -> crate::Result<Self> {
+        let (executable, directory) = artifact.stage().map_err(PluginError::InvalidConfig)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o500)).map_err(
+                |error| {
+                    PluginError::InvalidConfig(format!(
+                        "could not set permissions on verified worker executable: {error}"
+                    ))
+                },
+            )?;
+        }
+        Ok(Self {
+            _directory: directory,
+            executable,
+        })
+    }
 }
 
 struct WorkerPluginInstance {
@@ -459,6 +568,7 @@ impl WorkerPluginInstance {
             &spec,
             true,
             Some(source.manifest.clone()),
+            source.command.clone(),
             &source.diagnostics,
             source.allow_verified_snapshots,
         )
@@ -772,6 +882,7 @@ fn load_one_worker_plugin(
     spec: &WorkerPluginLoadSpec,
     defer_registration: bool,
     verified_manifest: Option<DynamicPluginManifest>,
+    verified_command: Option<Arc<StagedWorkerCommand>>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
     allow_verified_snapshots: bool,
 ) -> crate::Result<Arc<WorkerPluginInstance>> {
@@ -935,6 +1046,9 @@ fn load_one_worker_plugin(
             allow_verified_snapshots,
             plugin_id: &spec.plugin_id,
             entrypoint: &entrypoint,
+            verified_command: verified_command
+                .as_ref()
+                .map(|command| command.executable.as_path()),
             forward_env: match &manifest.load {
                 DynamicPluginManifestLoad::Worker(load) => &load.forward_env,
                 _ => unreachable!("validated worker manifest"),
@@ -1122,6 +1236,7 @@ fn load_one_worker_plugin(
         source: Some(WorkerSource {
             spec: spec.clone(),
             manifest: manifest.clone(),
+            command: verified_command,
             diagnostics: diagnostics.clone(),
             allow_verified_snapshots,
         }),
@@ -1466,6 +1581,7 @@ struct WorkerProcessLaunch<'a> {
     allow_verified_snapshots: bool,
     plugin_id: &'a str,
     entrypoint: &'a str,
+    verified_command: Option<&'a Path>,
     activation_id: &'a str,
     auth_token: &'a str,
     host_endpoint: &'a str,
@@ -1504,7 +1620,12 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
             (command, spec.entrypoint.to_string())
         }
         WorkerRuntime::Rust | WorkerRuntime::Command => {
-            let entrypoint = resolve_manifest_relative_path(spec.manifest_path, spec.entrypoint);
+            let entrypoint = spec
+                .verified_command
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| {
+                    resolve_manifest_relative_path(spec.manifest_path, spec.entrypoint)
+                });
             let command_display = entrypoint.display().to_string();
             (Command::new(entrypoint), command_display)
         }
@@ -1602,31 +1723,37 @@ fn resolve_python_executable(
     let name = environment.file_name();
     let is_persisted_environment = parent == Some(std::ffi::OsStr::new(MANAGED_ENVIRONMENTS_DIR))
         && name == Some(std::ffi::OsStr::new(&expected_name));
-    // Compact Windows snapshots retain every bit of the plugin ID hash.
+    // Both Windows snapshot layouts must belong to the verified manifest's root.
     #[cfg(windows)]
-    let is_compact_snapshot = {
+    let is_verified_snapshot = verified_manifest_path.is_some_and(|manifest| {
         use base64::Engine;
-        let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(Sha256::digest(plugin_id.as_bytes()));
-        parent == Some(std::ffi::OsStr::new("e")) && name == Some(std::ffi::OsStr::new(&expected))
-    };
+
+        let Some(runtime_dir) = manifest.parent() else {
+            return false;
+        };
+        let Some(root) = runtime_dir.parent() else {
+            return false;
+        };
+        if manifest.file_name() != Some(std::ffi::OsStr::new("relay-plugin.toml"))
+            || runtime_dir.file_name() != Some(std::ffi::OsStr::new("runtime"))
+        {
+            return false;
+        }
+        let snapshot_environment = root.join("e");
+        environment == snapshot_environment
+            || environment
+                == snapshot_environment.join(
+                    base64::engine::general_purpose::URL_SAFE_NO_PAD
+                        .encode(Sha256::digest(plugin_id.as_bytes())),
+                )
+    });
     #[cfg(not(windows))]
-    let is_compact_snapshot = false;
-    // The CLI checks the snapshot before passing this manifest and environment
-    // together. Only accept the environment from that manifest's snapshot root.
-    let is_verified_snapshot = cfg!(windows)
-        && verified_manifest_path.is_some_and(|manifest| {
-            let Some(runtime_dir) = manifest.parent() else {
-                return false;
-            };
-            manifest.file_name() == Some(std::ffi::OsStr::new("relay-plugin.toml"))
-                && runtime_dir.file_name() == Some(std::ffi::OsStr::new("runtime"))
-                && runtime_dir
-                    .parent()
-                    .is_some_and(|root| environment == root.join("e"))
-        });
-    let is_managed_path = environment.is_absolute()
-        && (is_persisted_environment || is_compact_snapshot || is_verified_snapshot);
+    let is_verified_snapshot = {
+        let _ = verified_manifest_path;
+        false
+    };
+    let is_managed_path =
+        environment.is_absolute() && (is_persisted_environment || is_verified_snapshot);
     if !is_managed_path {
         return Err(PluginError::InvalidConfig(format!(
             "Python worker environment_ref '{}' is not the lifecycle-managed path for plugin '{plugin_id}'",

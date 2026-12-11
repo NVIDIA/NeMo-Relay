@@ -245,7 +245,7 @@ impl NativeLibraryArtifact {
     }
 
     /// Write the captured artifact closure into a private staging directory and recreate its link layout.
-    fn stage(self) -> Result<(PathBuf, tempfile::TempDir), String> {
+    pub(super) fn stage(self) -> Result<(PathBuf, tempfile::TempDir), String> {
         let mut builder = tempfile::Builder::new();
         builder.prefix("nemo-relay-native-checked-");
         #[cfg(unix)]
@@ -356,9 +356,8 @@ impl NativeLibraryArtifact {
     }
 }
 
-#[cfg(unix)]
 /// Build a relative link target between two paths within the staged artifact.
-fn relative_link(alias: &Path, target: &Path) -> PathBuf {
+pub(super) fn relative_link(alias: &Path, target: &Path) -> PathBuf {
     let parent = alias
         .parent()
         .expect("relative link has parent")

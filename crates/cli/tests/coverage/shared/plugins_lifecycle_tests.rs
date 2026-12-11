@@ -9,6 +9,7 @@ use std::{
 
 use super::*;
 use crate::error::PluginLifecycleFailureKind;
+use crate::plugins::config_io::remove_dynamic_plugin_reference;
 use crate::plugins::{
     ConfigurationScope, PluginsAddRequest, PluginsDisableRequest, PluginsEnableRequest,
     PluginsInspectRequest, PluginsListRequest, PluginsRemoveRequest, PluginsValidateRequest,
@@ -29,6 +30,21 @@ fn allow_unsigned_test_plugins(resolved: &mut ResolvedConfig) {
         Some(nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Optional);
     resolved.dynamic_plugin_policy.defaults.attestation =
         Some(nemo_relay_plugin_host::dynamic::DynamicPluginAttestationMode::IntegrityOnly);
+}
+
+fn snapshot_fixture_policy() -> crate::plugins::policy::DynamicPluginHostPolicy {
+    let mut policy = crate::plugins::policy::DynamicPluginHostPolicy::default();
+    policy
+        .rules
+        .push(crate::plugins::policy::DynamicPluginHostPolicyRule {
+            match_kind: None,
+            match_plugin_id: None,
+            effect: crate::plugins::policy::DynamicPluginHostPolicyEffect {
+                attestation: Some(DynamicPluginAttestationMode::IntegrityOnly),
+                ..Default::default()
+            },
+        });
+    policy
 }
 
 #[cfg(unix)]
@@ -250,7 +266,7 @@ fn hydration_adds_the_effective_plugin_to_its_own_lifecycle_scope() {
 #[test]
 fn remove_and_reinstall_recover_a_persisted_legacy_worker() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let id = "acme.legacy-worker";
     let plugin_dir = temp.path().join("plugin");
@@ -909,15 +925,37 @@ struct EnvScope {
 
 impl EnvScope {
     fn hermetic(temp: &tempfile::TempDir) -> Self {
+        Self::hermetic_with_policy(temp, Some(&temp.path().join("system")))
+    }
+
+    fn hermetic_unsigned(temp: &tempfile::TempDir) -> Self {
+        let system = temp.path().join("system");
+        std::fs::create_dir_all(&system).unwrap();
+        std::fs::write(
+            system.join("plugins.toml"),
+            "[plugins.policy.defaults]\nattestation = \"signature_if_present\"\n",
+        )
+        .unwrap();
+        Self::hermetic_with_policy(temp, Some(&system))
+    }
+
+    fn hermetic_with_policy(temp: &tempfile::TempDir, system: Option<&Path>) -> Self {
         let xdg = temp.path().join("xdg");
         std::fs::create_dir_all(&xdg).unwrap();
-        Self::set(&[
+        let mut variables = vec![
             ("HOME", Some(temp.path().as_os_str())),
             ("XDG_CONFIG_HOME", Some(xdg.as_os_str())),
             ("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", None),
             ("NEMO_RELAY_PYTHON", None),
             (ACTIVATION_SNAPSHOT_DIR_ENV, None),
-        ])
+        ];
+        if let Some(system) = system {
+            variables.push((
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                Some(system.as_os_str()),
+            ));
+        }
+        Self::set(&variables)
     }
 
     fn set(values: &[(&'static str, Option<&std::ffi::OsStr>)]) -> Self {
@@ -1291,6 +1329,8 @@ fn trust_evaluation_short_circuits_when_policy_is_blocked() {
         startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         attestation_mode:
             nemo_relay_plugin_host::dynamic::DynamicPluginAttestationMode::SignatureRequired,
+        artifact_sha256: None,
+        unpinned_id_exception: false,
         trusted_public_keys: Vec::new(),
         failure: Some(crate::plugins::policy::DynamicPluginHostPolicyFailure::Blocked),
     };
@@ -1383,9 +1423,9 @@ fn materialize_native_example_manifest(dir: &Path) -> (PathBuf, PathBuf) {
 }
 
 #[test]
-fn tracked_native_plugin_example_satisfies_default_trust_policy() {
+fn tracked_native_plugin_example_registers_under_explicit_unsigned_policy() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("native-example");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -1501,7 +1541,7 @@ entrypoint = "../worker-runtime/worker.sh"
         "acme.snapshot-race",
         DynamicPluginKind::Worker,
         None,
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap();
     assert_eq!(
@@ -1580,7 +1620,7 @@ fn activation_snapshot_detects_mutation_of_the_runtime_copy() {
         "acme.snapshot-mutation",
         DynamicPluginKind::RustDynamic,
         None,
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap();
     std::fs::set_permissions(&snapshot.root, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -1657,7 +1697,7 @@ library = "../native-runtime/libfixture_native.so"
         "acme.external-native-closure",
         DynamicPluginKind::RustDynamic,
         None,
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap();
 
@@ -1693,7 +1733,7 @@ fn activation_snapshot_and_python_attestation_enforce_exact_directory_depth_boun
         "acme.deep-closure",
         DynamicPluginKind::RustDynamic,
         None,
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap();
 
@@ -1711,7 +1751,7 @@ fn activation_snapshot_and_python_attestation_enforce_exact_directory_depth_boun
         "acme.deep-closure",
         DynamicPluginKind::RustDynamic,
         None,
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap_err()
     .to_string();
@@ -1896,7 +1936,7 @@ fn activation_snapshot_copies_declared_signature_into_stable_identity() {
         "acme.signed-snapshot",
         DynamicPluginKind::Worker,
         None,
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap();
 
@@ -1933,7 +1973,7 @@ fn activation_snapshot_retains_native_dependency_signature_evidence() {
         "acme.dependency-signature",
         DynamicPluginKind::RustDynamic,
         None,
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap();
     let (captured, _) =
@@ -1983,7 +2023,7 @@ fn activation_snapshot_distinguishes_external_signature_sources_with_equal_names
         "acme.distinct-signatures",
         DynamicPluginKind::RustDynamic,
         None,
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap();
     let (captured, _) =
@@ -2566,7 +2606,7 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         "acme.python-snapshot",
         DynamicPluginKind::Worker,
         Some(environment_path.to_string_lossy().as_ref()),
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap();
     let source_closure_digest = dynamic_plugin_runtime_closure_digest(
@@ -2646,7 +2686,7 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         "acme.python-snapshot",
         DynamicPluginKind::Worker,
         Some(environment_path.to_string_lossy().as_ref()),
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap_err()
     .to_string();
@@ -2669,7 +2709,7 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         "acme.python-snapshot",
         DynamicPluginKind::Worker,
         Some(environment_path.to_string_lossy().as_ref()),
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap_err()
     .to_string();
@@ -2690,7 +2730,7 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         "acme.python-snapshot",
         DynamicPluginKind::Worker,
         Some(environment_path.to_string_lossy().as_ref()),
-        &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &snapshot_fixture_policy(),
     )
     .unwrap_err()
     .to_string();
@@ -2860,7 +2900,7 @@ symbol = "nemo_relay_plugin_entry"
 #[test]
 fn add_registers_dynamic_plugin_in_user_plugins_toml() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -2954,7 +2994,7 @@ fn validate_path_rejects_invalid_declared_config_schema() {
 #[test]
 fn validate_id_checks_resolved_host_config_against_declared_schema() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("schema-config");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3009,7 +3049,7 @@ port = "not-an-integer"
 /// Exercises provisioning, linked-environment inspection and activation, removal, and re-addition.
 fn add_provisions_persists_and_removes_managed_python_environment() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3190,19 +3230,21 @@ fn verified_python_install_does_not_run_environment_setup_when_trust_blocks_it()
     let error = add_with_environment_runner_mode(
         PluginsAddRequest {
             scope: ConfigurationScope::User,
-            path: plugin_dir,
+            path: plugin_dir.clone(),
         },
         &GatewayOverrides::default(),
         &runner,
-        true,
+        Some(InstallApproval::Signed(
+            &verify_dynamic_plugin_integrity(
+                &load_manifest_for_action("install", &plugin_dir).unwrap().0,
+                &plugin_dir.join("relay-plugin.toml").to_string_lossy(),
+            )
+            .unwrap(),
+        )),
     )
     .unwrap_err();
 
-    assert!(
-        error
-            .to_string()
-            .contains("Python environment installation was not started")
-    );
+    assert!(error.to_string().contains("signature"));
     assert_eq!(
         error
             .as_plugin_lifecycle_error_context()
@@ -3224,7 +3266,7 @@ fn verified_python_install_does_not_run_environment_setup_when_trust_blocks_it()
 #[test]
 fn add_rolls_back_python_environment_when_installation_fails() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3265,7 +3307,7 @@ fn add_rolls_back_python_environment_when_installation_fails() {
 #[test]
 fn enable_rejects_missing_managed_python_environment() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3321,7 +3363,7 @@ fn enable_rejects_missing_managed_python_environment() {
 #[test]
 fn enable_rejects_python_environment_outside_managed_location() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3387,7 +3429,7 @@ fn enable_rejects_python_environment_outside_managed_location() {
 #[test]
 fn add_requires_manifest_root_for_python_workers() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3420,7 +3462,7 @@ fn add_requires_manifest_root_for_python_workers() {
 #[test]
 fn add_rejects_python_entrypoint_module_that_is_not_integrity_checked_artifact() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3636,7 +3678,7 @@ fn windows_managed_environment_cleanup_unlinks_directory_and_file_symlinks() {
 #[test]
 fn remove_can_retry_after_guarded_environment_cleanup_failure() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3730,7 +3772,7 @@ fn remove_can_retry_after_guarded_environment_cleanup_failure() {
 #[test]
 fn active_dynamic_plugin_components_user_enabled_native_records_only() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("native");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3775,7 +3817,7 @@ fn active_dynamic_plugin_components_user_enabled_native_records_only() {
 #[test]
 fn active_dynamic_plugin_components_accept_enabled_worker_records() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("worker");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3816,7 +3858,7 @@ fn active_dynamic_plugin_components_accept_enabled_worker_records() {
 #[test]
 fn active_dynamic_plugin_components_accept_worker_records_without_manifest_ref() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("worker");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -3866,7 +3908,7 @@ fn active_dynamic_plugin_components_accept_worker_records_without_manifest_ref()
 #[test]
 fn add_rejects_duplicate_dynamic_plugin_ids() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -4012,7 +4054,7 @@ fn assert_stored_runtime_note(output: &str) {
 #[test]
 fn list_and_inspect_render_discovered_dynamic_plugins() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -4274,7 +4316,7 @@ fn relay_release_mismatch_is_reported_by_validation_and_inspection() {
 #[test]
 fn validate_renders_summary_for_path_and_id_targets() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -4292,10 +4334,9 @@ fn validate_renders_summary_for_path_and_id_targets() {
     let (manifest, manifest_ref) = DynamicPluginManifest::load_from_path(&manifest_path)
         .map_err(|error| CliError::Config(error.to_string()))
         .unwrap();
-    let default_policy = evaluate_dynamic_plugin_host_policy(
-        &ResolvedConfig::default().dynamic_plugin_policy,
-        &manifest,
-    );
+    let resolved = resolve_plugins_config(None).unwrap();
+    let default_policy =
+        evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
     let default_trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &default_policy);
     let path_summary = PluginValidationSummaryView {
         manifest: &manifest,
@@ -4309,7 +4350,6 @@ fn validate_renders_summary_for_path_and_id_targets() {
     assert!(path_summary.contains("Dynamic plugin 'acme.guardrail' is valid."));
     assert!(path_summary.contains("policy_state: valid"));
 
-    let resolved = resolve_plugins_config(None).unwrap();
     let host_config_by_id = host_config_by_id(&resolved);
     let scopes = load_and_hydrate_scopes(None, &resolved).unwrap();
     let entry = find_record_by_id(&scopes, "acme.guardrail")
@@ -4364,7 +4404,7 @@ fn validate_renders_summary_for_path_and_id_targets() {
 #[test]
 fn enable_disable_and_remove_persist_lifecycle_state() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -4454,7 +4494,7 @@ fn enable_disable_and_remove_persist_lifecycle_state() {
 #[test]
 fn add_with_explicit_config_uses_sibling_plugins_and_state_files() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let plugin_dir = temp.path().join("plugins").join("acme");
     let config_dir = temp.path().join("custom-config");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -4629,7 +4669,7 @@ fn hydrate_bootstraps_registry_records_from_existing_dynamic_plugin_refs() {
 #[test]
 fn manually_configured_python_worker_cannot_enable_without_lifecycle_add() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("python");
     let config_dir = temp.path().join("xdg").join("nemo-relay");
@@ -4764,7 +4804,7 @@ fn hydrate_applies_host_policy_status_to_discovered_dynamic_plugins() {
 #[test]
 fn missing_scoped_removal_does_not_persist_unrelated_policy_results() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugin");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -4808,7 +4848,7 @@ fn missing_scoped_removal_does_not_persist_unrelated_policy_results() {
 #[test]
 fn hydrate_reports_updated_policy_without_persisting_lifecycle_state() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     let config_dir = temp.path().join("xdg").join("nemo-relay");
@@ -5076,7 +5116,7 @@ fn hydrate_marks_malformed_signature_files_invalid_when_signature_is_present() {
 #[test]
 fn enable_refuses_dynamic_plugins_blocked_by_host_policy_and_persists_status() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     let config_dir = temp.path().join("xdg").join("nemo-relay");
@@ -5156,7 +5196,7 @@ fn enable_refuses_dynamic_plugins_blocked_by_host_policy_and_persists_status() {
 #[test]
 fn disable_succeeds_when_registered_plugin_manifest_is_unreadable() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -5200,7 +5240,7 @@ fn disable_succeeds_when_registered_plugin_manifest_is_unreadable() {
 #[test]
 fn validate_marks_registered_plugins_invalid_when_host_policy_blocks_them() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     let config_dir = temp.path().join("xdg").join("nemo-relay");
@@ -5233,6 +5273,8 @@ fn validate_marks_registered_plugins_invalid_when_host_policy_blocks_them() {
         ),
     )
     .unwrap();
+
+    std::fs::remove_file(temp.path().join("system/plugins.toml")).unwrap();
 
     validate(
         PluginsValidateRequest {
@@ -5350,7 +5392,7 @@ fn validate_marks_registered_plugins_invalid_when_host_policy_blocks_them() {
 #[test]
 fn add_can_revive_tombstoned_records() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -5395,7 +5437,7 @@ fn add_can_revive_tombstoned_records() {
 #[test]
 fn json_helpers_emit_stable_success_and_failure_shapes() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -5494,7 +5536,7 @@ fn json_helpers_emit_stable_success_and_failure_shapes() {
     );
     assert_eq!(
         validate_value["data"]["attestation_mode"],
-        serde_json::json!("integrity_only")
+        serde_json::json!("signature_if_present")
     );
 
     let failure = serde_json::to_value(responses::failure(
@@ -5523,9 +5565,82 @@ fn json_helpers_emit_stable_success_and_failure_shapes() {
 }
 
 #[test]
-fn remove_tolerates_unreadable_non_target_manifest_entries() {
+fn plugin_removal_does_not_transfer_artifact_approval_to_a_replacement() {
     let temp = tempfile::tempdir().unwrap();
     let _env = EnvScope::hermetic(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let id = "acme.pinned";
+    let plugin_dir = temp.path().join("plugin");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let manifest = write_dynamic_manifest(&plugin_dir, id);
+    let (original, _) = DynamicPluginManifest::load_from_path(&manifest).unwrap();
+    let digest = original.integrity.unwrap().sha256.unwrap();
+    let config = crate::configuration::user_plugin_config_path().unwrap();
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let exception =
+        format!("[plugins.policy.overrides.{id:?}]\nattestation = \"integrity_only\"\n");
+    let request = || PluginsAddRequest {
+        scope: ConfigurationScope::User,
+        path: plugin_dir.clone(),
+    };
+    let server = GatewayOverrides::default();
+
+    let error = add(request(), &server).unwrap_err().to_string();
+    assert!(
+        error.contains("requires integrity.signature under host policy"),
+        "{error}"
+    );
+    std::fs::write(&config, &exception).unwrap();
+    let error = add(request(), &server).unwrap_err().to_string();
+    assert!(
+        error.contains("requires a verified signature or an approved artifact_sha256"),
+        "{error}"
+    );
+
+    std::fs::write(
+        &config,
+        format!("{exception}artifact_sha256 = {digest:?}\n"),
+    )
+    .unwrap();
+    add(request(), &server).unwrap();
+    remove(PluginsRemoveRequest { id: id.into() }, &server).unwrap();
+    let policy = std::fs::read_to_string(&config).unwrap();
+    assert!(policy.contains(&format!("artifact_sha256 = {digest:?}")));
+    add(request(), &server).unwrap();
+    remove(PluginsRemoveRequest { id: id.into() }, &server).unwrap();
+
+    let replacement = b"different executable fixture";
+    let replacement_digest = format!(
+        "sha256:{}",
+        Sha256::digest(replacement)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
+    std::fs::write(plugin_dir.join("plugin.py"), replacement).unwrap();
+    let updated_manifest = std::fs::read_to_string(&manifest)
+        .unwrap()
+        .replace(&digest, &replacement_digest);
+    std::fs::write(&manifest, updated_manifest).unwrap();
+    let error = add(request(), &server).unwrap_err().to_string();
+    assert!(
+        error.contains("does not match artifact_sha256 in host policy"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), policy);
+
+    std::fs::write(
+        &config,
+        format!("{exception}artifact_sha256 = {replacement_digest:?}\n"),
+    )
+    .unwrap();
+    add(request(), &server).unwrap();
+}
+
+#[test]
+fn remove_tolerates_unreadable_non_target_manifest_entries() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     let broken_dir = temp.path().join("plugins").join("broken");
@@ -5591,21 +5706,55 @@ fn remove_reports_malformed_dynamic_plugin_containers() {
 }
 
 #[test]
+fn plugin_config_writes_and_rollback_preserve_a_newer_policy() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("plugins.toml");
+    let original = "[plugins.policy.defaults]\nattestation = \"signature_if_present\"\n";
+    let newer = "[plugins.policy.defaults]\nattestation = \"signature_required\"\n";
+    std::fs::write(&config, original).unwrap();
+    let _lock = lock_plugin_toml(&config).unwrap();
+    assert!(lock_plugin_toml(&config).is_err());
+
+    std::fs::write(&config, newer).unwrap();
+    assert!(
+        append_dynamic_plugin_reference(&config, "relay-plugin.toml", None, Some(original))
+            .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), newer);
+
+    let published =
+        append_dynamic_plugin_reference(&config, "relay-plugin.toml", None, Some(newer)).unwrap();
+    std::fs::write(&config, original).unwrap();
+    assert!(restore_plugin_toml_if_current(&config, Some(newer), &published).is_err());
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
+}
+
+#[test]
 fn append_reports_malformed_dynamic_plugin_containers() {
     let temp = tempfile::tempdir().unwrap();
     let _env = EnvScope::hermetic(&temp);
     let plugins_toml = temp.path().join("plugins.toml");
 
     std::fs::write(&plugins_toml, "plugins = \"oops\"\n").unwrap();
-    let error = append_dynamic_plugin_reference(&plugins_toml, "/tmp/plugin/relay-plugin.toml")
-        .unwrap_err()
-        .to_string();
+    let error = append_dynamic_plugin_reference(
+        &plugins_toml,
+        "/tmp/plugin/relay-plugin.toml",
+        None,
+        plugin_toml_contents(&plugins_toml).unwrap().as_deref(),
+    )
+    .unwrap_err()
+    .to_string();
     assert!(error.contains("[plugins] must be a table"));
 
     std::fs::write(&plugins_toml, "[plugins]\ndynamic = \"oops\"\n").unwrap();
-    let error = append_dynamic_plugin_reference(&plugins_toml, "/tmp/plugin/relay-plugin.toml")
-        .unwrap_err()
-        .to_string();
+    let error = append_dynamic_plugin_reference(
+        &plugins_toml,
+        "/tmp/plugin/relay-plugin.toml",
+        None,
+        plugin_toml_contents(&plugins_toml).unwrap().as_deref(),
+    )
+    .unwrap_err()
+    .to_string();
     assert!(error.contains("plugins.dynamic must be an array of tables"));
 }
 
@@ -5655,7 +5804,7 @@ kind = "worker"
 #[test]
 fn inspect_redacts_host_config_values() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -5739,7 +5888,7 @@ fn inspect_redacts_host_config_values() {
 fn inspect_and_validate_report_current_native_read_grant_without_config_values() {
     for native in [true, false] {
         let temp = tempfile::tempdir().unwrap();
-        let _env = EnvScope::hermetic(&temp);
+        let _env = EnvScope::hermetic_unsigned(&temp);
         let _cwd = CurrentDirGuard::enter(temp.path());
         let plugin_dir = temp.path().join("plugin");
         std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -5868,7 +6017,7 @@ fn inspect_and_validate_report_current_native_read_grant_without_config_values()
 #[test]
 fn inspect_distinguishes_empty_host_config_from_missing_host_config() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let plugin_dir = temp.path().join("plugins").join("acme");
     std::fs::create_dir_all(&plugin_dir).unwrap();
@@ -6015,17 +6164,19 @@ fn lifecycle_helpers_cover_environment_manifest_scope_and_restore_paths() {
     assert!(!scope_flags_selected(&ConfigurationScope::Default));
     assert!(scope_flags_selected(&ConfigurationScope::User));
 
-    restore_plugins_toml(&plugins_path, Some(b"[plugins]\n")).unwrap();
-    assert_eq!(std::fs::read(&plugins_path).unwrap(), b"[plugins]\n");
-    restore_plugins_toml(&plugins_path, None).unwrap();
+    std::fs::write(&plugins_path, "[plugins]\n").unwrap();
+    let _lock = lock_plugin_toml(&plugins_path).unwrap();
+    restore_plugin_toml_if_current(&plugins_path, Some(""), "[plugins]\n").unwrap();
+    assert_eq!(std::fs::read(&plugins_path).unwrap(), b"");
+    restore_plugin_toml_if_current(&plugins_path, None, "").unwrap();
     assert!(!plugins_path.exists());
-    restore_plugins_toml(&plugins_path, None).unwrap();
+    assert!(restore_plugin_toml_if_current(&plugins_path, None, "").is_err());
 }
 
 #[test]
 fn manifest_helpers_report_missing_and_invalid_sources() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let mut entry = required_lifecycle_record(&temp, "acme.manifest-helpers");
     entry.record.source.manifest_ref = None;
@@ -6040,7 +6191,7 @@ fn manifest_helpers_report_missing_and_invalid_sources() {
 #[test]
 fn required_startup_failure_reports_policy_trust_and_environment_failures() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let mut entry = required_lifecycle_record(&temp, "acme.required-checks");
 
@@ -6062,7 +6213,7 @@ fn required_startup_failure_reports_policy_trust_and_environment_failures() {
 #[test]
 fn required_startup_failure_reports_custom_and_manifest_diagnostics() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let mut entry = required_lifecycle_record(&temp, "acme.required-manifest");
     entry.record.status.validation.policy_satisfied = DynamicPluginCheckState::Invalid;
@@ -6095,7 +6246,7 @@ fn required_startup_failure_reports_custom_and_manifest_diagnostics() {
 #[test]
 fn required_startup_failure_accepts_optional_and_readable_plugins() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let mut entry = required_lifecycle_record(&temp, "acme.required-ready");
     assert_eq!(required_startup_failure(&entry, &[]), None);
@@ -6109,7 +6260,7 @@ fn required_startup_failure_accepts_optional_and_readable_plugins() {
 #[test]
 fn lifecycle_commands_cover_json_and_human_output_paths() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let server = GatewayOverrides::default();
 
@@ -6279,7 +6430,7 @@ fn python_environment_snapshot_preserves_launchers_and_lib_alias_without_copying
 #[test]
 fn gateway_skips_optional_plugins_with_failed_integrity_or_attestation() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let server = GatewayOverrides::default();
     for (plugin_id, native) in [("acme.trust-native", true), ("acme.trust-worker", false)] {
@@ -6389,7 +6540,7 @@ fn streamed_integrity_hashes_preserve_existing_digest_formats_and_snapshot_bytes
 #[test]
 fn incompatible_workers_cannot_activate_after_validation_refresh() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let id = "acme.incompatible-worker";
     let plugin_dir = temp.path().join("plugin");
@@ -6474,7 +6625,7 @@ fn incompatible_workers_cannot_activate_after_validation_refresh() {
 #[test]
 fn native_api_rejections_survive_registry_validation_refresh() {
     let temp = tempfile::tempdir().unwrap();
-    let _env = EnvScope::hermetic(&temp);
+    let _env = EnvScope::hermetic_unsigned(&temp);
     let _cwd = CurrentDirGuard::enter(temp.path());
     let id = "acme.unsupported-native";
     let plugin_dir = temp.path().join("plugin");
