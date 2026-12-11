@@ -3153,6 +3153,7 @@ impl StepConversionState {
 
     #[doc(hidden)]
     pub fn handle_llm_start(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
+        self.queue_request_tool_results(event);
         self.flush_observations();
         self.finalize_agent_extra();
         self.tool_scope_call_ids.clear();
@@ -3195,6 +3196,33 @@ impl StepConversionState {
             is_copied_context: None,
             extra: serde_json::to_value(&extra).ok(),
         });
+    }
+
+    fn queue_request_tool_results(&mut self, event: &EventView<'_>) {
+        if !self.current_agent.has_active_step() || self.current_agent.tool_call_order.is_empty() {
+            return;
+        }
+        let Some(request) = event.telemetry_llm_request() else {
+            return;
+        };
+        // Responses requests can echo tool results in the conversation history. Only
+        // recover results for calls on the active step. Hook observations are already
+        // queued and their content takes precedence when the results are merged.
+        for message in &request.messages {
+            if let Message::ToolResultItem {
+                call_id, output, ..
+            } = message
+                && self.current_step_has_tool_call(call_id)
+                && let Some(content) = observation_content_value(output)
+            {
+                self.pending_observations.push(AtifObservationResult {
+                    source_call_id: Some(call_id.clone()),
+                    content: Some(content),
+                    extra: None,
+                    subagent_trajectory_ref: None,
+                });
+            }
+        }
     }
 
     #[doc(hidden)]
