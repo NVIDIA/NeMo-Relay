@@ -5395,6 +5395,18 @@ fn cli_required_plugin_startup_failure_reaches_the_launcher_hooks_and_doctor() {
     assert_eq!(std::fs::read_to_string(&records[0]).unwrap(), "");
 }
 
+fn bound_relay_command(home: &Path, bind: SocketAddr) -> Command {
+    let mut relay = Command::new(gateway_bin());
+    relay
+        .current_dir(home)
+        .args(["--bind", &bind.to_string()])
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .env("XDG_RUNTIME_DIR", home.join("runtime"))
+        .env("TMPDIR", home);
+    relay
+}
+
 #[test]
 fn cli_gateway_start_clears_the_startup_failure_of_a_failed_mcp_launch() {
     let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
@@ -5411,20 +5423,10 @@ fn cli_gateway_start_clears_the_startup_failure_of_a_failed_mcp_launch() {
     assert_eq!(records.len(), 1, "{records:?}");
     assert_ne!(std::fs::read_to_string(&records[0]).unwrap(), "");
     run_user_plugins_command(home, &["disable", plugin_id]);
-    let relay = |command: &str| {
-        let mut relay = Command::new(gateway_bin());
-        relay
-            .current_dir(home)
-            .args(["--bind", &bind.to_string(), "gateway", command])
-            .env("HOME", home)
-            .env("XDG_CONFIG_HOME", home.join("xdg"))
-            .env("XDG_RUNTIME_DIR", home.join("runtime"))
-            .env("TMPDIR", home);
-        relay
-    };
 
     let gateway = ChildGuard::new(
-        relay("start")
+        bound_relay_command(home, bind)
+            .args(["gateway", "start"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -5433,7 +5435,10 @@ fn cli_gateway_start_clears_the_startup_failure_of_a_failed_mcp_launch() {
     wait_for_port_open(bind);
     let health = relay_health(bind);
     let record = std::fs::read_to_string(&records[0]).unwrap();
-    let stop = relay("stop").output().unwrap();
+    let stop = bound_relay_command(home, bind)
+        .args(["gateway", "stop"])
+        .output()
+        .unwrap();
     gateway.wait();
     let stopped = integration_doctor_report(home, &["--plugin", "codex", "--json"]);
 
@@ -5442,6 +5447,45 @@ fn cli_gateway_start_clears_the_startup_failure_of_a_failed_mcp_launch() {
     assert!(stop.status.success(), "{stop:?}");
     assert_eq!(stopped["checks"]["sidecar_health"], "not_running_mcp_start");
     assert!(stopped["checks"].get("sidecar_startup_failure").is_none());
+}
+
+#[test]
+fn cli_gateway_start_serves_and_warns_when_its_startup_failure_record_cannot_be_cleared() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    let record = home
+        .join("xdg/nemo-relay/bootstrap")
+        .join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    std::fs::create_dir_all(&record).unwrap();
+    let (config_path, log_path) = write_jsonl_logging_config(home);
+
+    let gateway = ChildGuard::new(
+        bound_relay_command(home, bind)
+            .arg("--log-config-path")
+            .arg(&config_path)
+            .args(["gateway", "start"])
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(bind);
+    let health = relay_health(bind);
+    let stop = bound_relay_command(home, bind)
+        .args(["gateway", "stop"])
+        .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+        .output()
+        .unwrap();
+    gateway.wait();
+    let warning = read_jsonl_event(&log_path, "startup_failure_clear_failed");
+
+    assert_eq!(health["service"], "nemo-relay");
+    assert!(stop.status.success(), "{stop:?}");
+    assert_eq!(warning["level"], "warn");
 }
 
 fn write_gateway_startup_failure(record: &Path, message: &str) -> std::io::Result<()> {
