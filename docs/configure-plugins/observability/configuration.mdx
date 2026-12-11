@@ -148,7 +148,8 @@ include the raw events and step-level LLM requests by default.
 
 The following sizes are for one synthetic Anthropic Messages agent scope
 with eight model calls, eight tool executions, and 24 tool definitions per
-request. Values are rounded decimal kB for the entire run.
+request. The append-mode ATOF file started empty. Values are rounded decimal
+kB for the entire run.
 
 | Output | Disk consumption |
 |---|---:|
@@ -157,11 +158,16 @@ request. Values are rounded decimal kB for the entire run.
 | OpenTelemetry trace file (`full` projection, OTLP JSONL) | 518 kB |
 
 At this workload's rate, 10,000 model calls per day retained for seven days
-would use about 4.3 GB for one ATOF file sink. To estimate your own disk use,
-measure bytes per model call over a representative run, then multiply by
-daily calls and days retained. For example, measure an ATOF file with
-`wc -c < logs/events.jsonl` on macOS or Linux, or
-`(Get-Item logs/events.jsonl).Length` in PowerShell.
+would use about 4.3 GB for one ATOF file sink. To estimate your own disk use
+in append mode, record the file size before a representative run and again
+after export completes. Use zero as the starting size for a new file.
+With the example configuration, run
+`wc -c < ./observability/events.jsonl` on macOS or Linux, or
+`(Get-Item ./observability/events.jsonl).Length` in PowerShell. Substitute
+your configured file path if it differs. Subtract the starting size, divide
+the bytes added by the number of model calls in the run, then multiply by
+daily calls and days retained. A second run of this workload added 488 kB,
+bringing the ATOF file to 975 kB.
 
 The [compact ATIF settings](/configure-plugins/observability/atif#reduce-output-size)
 omit the embedded raw events and step-level LLM requests. In this example,
