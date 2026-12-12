@@ -12,8 +12,9 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Gener
 from concurrent.futures import Future
 from contextlib import suppress
 from contextvars import Context, ContextVar
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from typing import Any, Final, TypeVar
+from weakref import WeakSet
 
 _T = TypeVar("_T")
 
@@ -91,31 +92,51 @@ async def _own(awaitable: Awaitable[_T]) -> _T:
             owner.active = False
 
 
-async def _settle(awaitable: Awaitable[_T], outcome: Future[_T]) -> None:
-    try:
-        result = await _own(awaitable)
-    except BaseException as error:
-        outcome.set_exception(error)
-        raise
-    outcome.set_result(result)
+def _new_loop() -> asyncio.AbstractEventLoop:
+    loop = asyncio.new_event_loop()
+    loop.set_task_factory(_owned_task)
+    return loop
 
 
-class _CallbackLoop:
+def _serve(runner: asyncio.Runner, closing: Event) -> None:
+    with runner:
+        loop = runner.get_loop()
+        while not closing.is_set():
+            with suppress(KeyboardInterrupt, SystemExit):
+                loop.run_forever()
+
+
+def _stop_serving(loop: asyncio.AbstractEventLoop, closing: Event) -> None:
+    closing.set()
+    loop.stop()
+
+
+_DETACHED_LOOPS: Final[WeakSet[DetachedLoop]] = WeakSet()
+
+
+class DetachedLoop:
+    __slots__ = ("__weakref__", "_closing", "_lock", "_loop", "_pending")
+
     def __init__(self) -> None:
+        self._closing = Event()
         self._lock = Lock()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._pending: set[Future[None]] = set()
+        _DETACHED_LOOPS.add(self)
+
+    def __del__(self) -> None:
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(_stop_serving, self._loop, self._closing, context=Context())
 
     def submit(self, awaitable: Awaitable[_T], context: Context | None) -> Future[_T]:
         with self._lock:
             loop = self._loop
             if loop is None:
-                loop = Context().run(asyncio.new_event_loop)
-                loop.set_task_factory(_owned_task)
+                runner = asyncio.Runner(loop_factory=_new_loop)
+                loop = Context().run(runner.get_loop)
+                serving = Thread(target=_serve, args=(runner, self._closing), name="nemo-relay-callback", daemon=True)
                 try:
-                    Context().run(
-                        Thread(target=self._serve, args=(loop,), name="nemo-relay-callback", daemon=True).start
-                    )
+                    Context().run(serving.start)
                 except RuntimeError:
                     loop.close()
                     raise
@@ -123,31 +144,32 @@ class _CallbackLoop:
         scheduling = Context() if context is None else context.copy()
         scheduling.run(_OWNER.set, None)
         outcome: Future[_T] = Future()
-        scheduled = scheduling.run(lambda: asyncio.run_coroutine_threadsafe(_settle(awaitable, outcome), loop))
+        scheduled = scheduling.run(lambda: asyncio.run_coroutine_threadsafe(self._settle(awaitable, outcome), loop))
         self._pending.add(scheduled)
         scheduled.add_done_callback(self._pending.discard)
         return outcome
 
-    def _serve(self, loop: asyncio.AbstractEventLoop) -> None:
-        while True:
-            with suppress(KeyboardInterrupt, SystemExit):
-                loop.run_forever()
+    async def _settle(self, awaitable: Awaitable[_T], outcome: Future[_T]) -> None:
+        try:
+            result = await _own(awaitable)
+        except BaseException as error:
+            outcome.set_exception(error)
+            raise
+        outcome.set_result(result)
 
-
-_callback_loop = _CallbackLoop()
+    def _after_fork_child(self) -> None:
+        self._lock = Lock()
+        self._loop = None
+        self._pending = set()
 
 
 def _after_fork_child() -> None:
-    global _callback_loop
-    _callback_loop = _CallbackLoop()
+    for detached_loop in _DETACHED_LOOPS:
+        detached_loop._after_fork_child()
 
 
 if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_after_fork_child)
-
-
-def run_detached(awaitable: Awaitable[_T], context: Context | None) -> Future[_T]:
-    return _callback_loop.submit(awaitable, context)
 
 
 async def drive_stream_future(driver: Any) -> Any:

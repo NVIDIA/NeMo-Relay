@@ -21,7 +21,7 @@ import pytest
 
 import nemo_relay
 from nemo_relay import EventSanitizeFields, guardrails, plugin, scope, scope_local, subscribers
-from nemo_relay._event_sanitizer_context import run_detached
+from nemo_relay._event_sanitizer_context import DetachedLoop
 
 
 @pytest.fixture(name="capture_events")
@@ -119,7 +119,7 @@ def test_detached_callback_loop_does_not_retain_caller_context() -> None:
         import gc
         import weakref
 
-        from nemo_relay._event_sanitizer_context import run_detached
+        from nemo_relay._event_sanitizer_context import DetachedLoop
 
         class Request:
             pass
@@ -132,7 +132,7 @@ def test_detached_callback_loop_does_not_retain_caller_context() -> None:
         request = Request()
         released = weakref.ref(request)
         request_var.set(request)
-        run_detached(complete(), None).result(timeout=5)
+        DetachedLoop().submit(complete(), None).result(timeout=5)
         request_var.set(None)
         del request
         gc.collect()
@@ -760,6 +760,8 @@ def test_sync_sanitizer_runs_event_loop_for_event_emitted_by_async_sanitizer_wit
 
 
 def test_detached_callback_outlives_callback_whose_context_started_it() -> None:
+    detached_loop = DetachedLoop()
+
     def start(
         context: contextvars.Context | None,
     ) -> tuple[asyncio.AbstractEventLoop, contextvars.Context, asyncio.Event, Future[str]]:
@@ -771,7 +773,7 @@ def test_detached_callback_outlives_callback_whose_context_started_it() -> None:
             await release.wait()
             return "finished"
 
-        finished = run_detached(callback(), context)
+        finished = detached_loop.submit(callback(), context)
         return (*entered.result(timeout=5), finished)
 
     loop, context, release, finished = start(None)
@@ -790,11 +792,111 @@ def test_detached_callback_reports_its_own_cancellation() -> None:
         task.cancel("stop")
         await asyncio.sleep(0)
 
-    finished = run_detached(callback(), None)
+    finished = DetachedLoop().submit(callback(), None)
 
     with pytest.raises(asyncio.CancelledError, match="^stop$"):
         finished.result(timeout=5)
     assert not finished.cancelled()
+
+
+def test_blocked_detached_loop_does_not_stall_another_detached_loop() -> None:
+    released = threading.Event()
+
+    async def blocked() -> bool:
+        return released.wait(timeout=5)
+
+    async def release() -> None:
+        released.set()
+
+    waiting = DetachedLoop().submit(blocked(), None)
+    DetachedLoop().submit(release(), None).result(timeout=5)
+
+    assert waiting.result(timeout=5)
+
+
+def test_detached_loop_finishes_pending_callback_before_closing() -> None:
+    entered: Future[tuple[asyncio.AbstractEventLoop, threading.Thread, asyncio.Event]] = Future()
+
+    async def callback() -> str:
+        release = asyncio.Event()
+        entered.set_result((asyncio.get_running_loop(), threading.current_thread(), release))
+        await release.wait()
+        return "finished"
+
+    finished = DetachedLoop().submit(callback(), None)
+    loop, thread, release = entered.result(timeout=5)
+    loop.call_soon_threadsafe(release.set)
+
+    assert finished.result(timeout=5) == "finished"
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert loop.is_closed()
+
+
+def test_detached_loop_keeps_serving_after_its_callback_stops_it() -> None:
+    detached_loop = DetachedLoop()
+    entered: Future[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = Future()
+
+    async def waiting() -> str:
+        release = asyncio.Event()
+        entered.set_result((asyncio.get_running_loop(), release))
+        await release.wait()
+        return "released"
+
+    async def stop() -> None:
+        asyncio.get_running_loop().stop()
+
+    waited = detached_loop.submit(waiting(), None)
+    loop, release = entered.result(timeout=5)
+    detached_loop.submit(stop(), None).result(timeout=5)
+    loop.call_soon_threadsafe(release.set)
+
+    assert waited.result(timeout=5) == "released"
+
+
+@pytest.mark.usefixtures("capture_events")
+def test_async_sanitizers_without_loop_run_on_separate_event_loops() -> None:
+    loops: dict[str, asyncio.AbstractEventLoop] = {}
+
+    async def first(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        loops["first"] = asyncio.get_running_loop()
+        return fields
+
+    async def second(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        loops["second"] = asyncio.get_running_loop()
+        return fields
+
+    guardrails.register_mark_sanitize("python-separate-callback-loop-first", 0, first)
+    guardrails.register_mark_sanitize("python-separate-callback-loop-second", 1, second)
+    try:
+        scope.event("separate-callback-loops", data={"raw": True})
+        subscribers.flush()
+    finally:
+        guardrails.deregister_mark_sanitize("python-separate-callback-loop-second")
+        guardrails.deregister_mark_sanitize("python-separate-callback-loop-first")
+
+    assert loops["first"] is not loops["second"]
+
+
+@pytest.mark.usefixtures("capture_events")
+def test_async_sanitizer_without_loop_closes_its_event_loop_after_deregistration() -> None:
+    served: list[tuple[asyncio.AbstractEventLoop, threading.Thread]] = []
+
+    async def sanitize(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        served.append((asyncio.get_running_loop(), threading.current_thread()))
+        return fields
+
+    guardrails.register_mark_sanitize("python-closed-callback-loop", 0, sanitize)
+    try:
+        scope.event("closed-callback-loop", data={"raw": True})
+        subscribers.flush()
+    finally:
+        guardrails.deregister_mark_sanitize("python-closed-callback-loop")
+
+    loop, thread = served[0]
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert loop.is_closed()
 
 
 def test_scope_start_and_end_sanitizers_cover_category_profile(capture_events) -> None:

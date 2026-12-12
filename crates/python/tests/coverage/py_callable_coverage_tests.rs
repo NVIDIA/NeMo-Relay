@@ -1054,7 +1054,9 @@ import contextvars
 import threading
 from concurrent.futures import Future
 
-from nemo_relay._event_sanitizer_context import run_detached
+from nemo_relay._event_sanitizer_context import DetachedLoop
+
+detached_loop = DetachedLoop()
 
 
 def start():
@@ -1065,7 +1067,7 @@ def start():
         entered.set_result((asyncio.get_running_loop(), contextvars.copy_context(), release))
         await release.wait()
 
-    finished = run_detached(callback(), None)
+    finished = detached_loop.submit(callback(), None)
     return (*entered.result(timeout=5), finished)
 
 
