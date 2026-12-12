@@ -34,7 +34,6 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from nemo_relay import Json, LlmApplicationExecutionContext
-from nemo_relay._context import ensure_scope_stack
 from nemo_relay._native import (
     ExecutionOptions,
     LLMAttributes,
@@ -130,7 +129,6 @@ def call(
             metadata={"status": "success"},
         )
     """
-    ensure_scope_stack()
     return _native_llm_call(
         name,
         request,
@@ -191,7 +189,6 @@ def call_end(
         ``timestamp`` must be a timezone-aware ``datetime``; strings and naive
         datetimes are rejected.
     """
-    ensure_scope_stack()
     return _native_llm_call_end(
         handle,
         response,
@@ -294,7 +291,6 @@ def execute(
             response_codec=nemo_relay.codecs.OpenAIChatCodec(),
         )
     """
-    ensure_scope_stack()
     return _native_llm_call_execute(
         name,
         request,
@@ -419,7 +415,6 @@ def stream_execute(
         async for chunk in stream:
             print(chunk)
     """
-    ensure_scope_stack()
     return _native_llm_stream_call_execute(
         name,
         request,
@@ -464,7 +459,6 @@ def request_intercepts(
         Outside an event loop, middleware runs on a Relay helper thread while
         the caller waits for the result.
     """
-    ensure_scope_stack()
     return _native_llm_request_intercepts(name, request)
 
 
@@ -490,7 +484,6 @@ def conditional_execution(request: LLMRequest) -> Awaitable[None] | None:
             guardrail is registered when called outside an event loop.
         Exception: An exception raised by a guardrail.
     """
-    ensure_scope_stack()
     return _native_llm_conditional_execution(request)
 
 

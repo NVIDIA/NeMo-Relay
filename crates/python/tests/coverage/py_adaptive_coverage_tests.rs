@@ -56,10 +56,10 @@ fn set_latency_sensitivity_rejects_zero_and_registers_binding() {
         assert!(module.getattr("AdaptiveRuntime").is_ok());
         assert!(module.getattr("set_latency_sensitivity").is_ok());
 
-        let err = set_latency_sensitivity(0).unwrap_err();
+        let err = set_latency_sensitivity(py, 0).unwrap_err();
         assert!(err.to_string().contains("sensitivity must be positive"));
 
-        set_latency_sensitivity(3).unwrap();
+        set_latency_sensitivity(py, 3).unwrap();
     });
 }
 
@@ -393,7 +393,10 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
             }),
         )
         .unwrap();
-        assert_py_error_contains(locked_runtime.deregister(), "locked by an async operation");
+        assert_py_error_contains(
+            locked_runtime.deregister(py),
+            "locked by an async operation",
+        );
         assert_py_error_contains(
             locked_runtime.wait_for_idle(),
             "locked by an async operation",
@@ -406,7 +409,7 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
                 .build(),
         };
         assert_py_error_contains(
-            locked_runtime.bind_scope(&scope_handle),
+            locked_runtime.bind_scope(py, &scope_handle),
             "locked by an async operation",
         );
         assert_py_error_contains(
@@ -425,7 +428,7 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
         let empty_runtime = PyAdaptiveRuntime {
             inner: std::sync::Arc::new(tokio::sync::Mutex::new(None)),
         };
-        assert_py_error_contains(empty_runtime.deregister(), "already shut down");
+        assert_py_error_contains(empty_runtime.deregister(py), "already shut down");
         assert_py_error_contains(empty_runtime.wait_for_idle(), "already shut down");
         let scope_handle = crate::py_types::PyScopeHandle {
             inner: ScopeHandle::builder()
@@ -433,7 +436,10 @@ fn adaptive_runtime_locking_and_helper_errors_are_covered() {
                 .scope_type(CoreScopeType::Agent)
                 .build(),
         };
-        assert_py_error_contains(empty_runtime.bind_scope(&scope_handle), "already shut down");
+        assert_py_error_contains(
+            empty_runtime.bind_scope(py, &scope_handle),
+            "already shut down",
+        );
 
         fn assert_adaptive_config_and_telemetry_parsing(parsed_config: &AdaptiveConfig) {
             let valid_report =

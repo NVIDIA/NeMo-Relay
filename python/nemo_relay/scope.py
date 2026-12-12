@@ -23,7 +23,6 @@ from datetime import datetime
 from typing import Sequence
 
 from nemo_relay import DataSchema, Json, JsonObject
-from nemo_relay._context import ensure_scope_stack as _ensure_scope_stack
 from nemo_relay._native import (
     LogSeverity,
     MetricMeasurement,
@@ -56,7 +55,6 @@ def get_handle() -> ScopeHandle:
         If the current Python context does not yet have a scope stack, one is
         created automatically before the handle lookup.
     """
-    _ensure_scope_stack()
     return _native_get_handle()
 
 
@@ -111,7 +109,6 @@ def push(
             )
             nemo_relay.scope.pop(handle)
     """
-    _ensure_scope_stack()
     return _native_push_scope(
         name,
         scope_type,
@@ -145,7 +142,6 @@ def pop(
         by that scope. ``timestamp`` must be a timezone-aware ``datetime``;
         strings and naive datetimes are rejected.
     """
-    _ensure_scope_stack()
     _native_pop_scope(handle, output=output, metadata=metadata, timestamp=timestamp)
 
 
@@ -181,7 +177,6 @@ def event(
         queued through the native runtime. ``timestamp`` must be a
         timezone-aware ``datetime``; strings and naive datetimes are rejected.
     """
-    _ensure_scope_stack()
     _native_event(
         name,
         handle=handle,
@@ -216,7 +211,6 @@ def metric(
     Raises:
         ValueError: If any measurement is invalid; the complete group is rejected.
     """
-    _ensure_scope_stack()
     _native_metric(name, list(measurements), handle=handle, metadata=metadata, timestamp=timestamp)
 
 
@@ -280,7 +274,6 @@ def scope(
         ) as handle:
             nemo_relay.scope.event("inside", handle=handle, data={"ok": True}, metadata={"step": 1})
     """
-    _ensure_scope_stack()
     pushed_handle = None
     end_metadata: JsonObject = {"otel.status_code": "UNSET"}
     try:

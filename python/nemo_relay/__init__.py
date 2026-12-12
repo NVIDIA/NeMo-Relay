@@ -158,7 +158,6 @@ from nemo_relay._native import (
     capture_propagation_context_with_root as _capture_propagation_context_with_root,
 )
 from nemo_relay._native import capture_rootless_propagation_context as _capture_rootless_propagation_context
-from nemo_relay._native import capture_thread_scope_stack as _capture_thread_scope_stack
 from nemo_relay._native import capture_traceparent as _capture_traceparent
 from nemo_relay._native import create_scope_stack as _create_scope_stack
 from nemo_relay._native import (
@@ -169,10 +168,8 @@ from nemo_relay._native import fork_scope_stack as _fork_scope_stack
 from nemo_relay._native import (
     log as _log,
 )
-from nemo_relay._native import restore_thread_scope_stack as _restore_thread_scope_stack
 from nemo_relay._native import scope_stack_active as _native_scope_stack_active
 from nemo_relay._native import set_thread_scope_stack as _set_thread_scope_stack
-from nemo_relay._native import sync_thread_scope_stack as _native_sync_thread_scope_stack
 
 atexit.register(_shutdown_default_logging)
 
@@ -360,7 +357,7 @@ from nemo_relay import (  # noqa: E402
     typed,
 )
 
-_scope_stack_var: contextvars.ContextVar[ScopeStack] = contextvars.ContextVar("scope_stack")
+_scope_stack_var: contextvars.ContextVar[ScopeStack | None] = contextvars.ContextVar("scope_stack", default=None)
 _publication_scope_var: contextvars.ContextVar[ScopeStack | None] = contextvars.ContextVar(
     "publication_scope", default=None
 )
@@ -382,10 +379,6 @@ _propagation_tracestate_var: contextvars.ContextVar[str | None] = contextvars.Co
 )
 
 
-def _sync_thread_scope_stack(stack: ScopeStack) -> None:
-    _native_sync_thread_scope_stack(stack, _publication_scope_var.get())
-
-
 def current_scope_stack_snapshot() -> ScopeStackSnapshot | None:
     """Return detached root-to-top UUID/type entries, or None without a binding.
 
@@ -397,36 +390,30 @@ def current_scope_stack_snapshot() -> ScopeStackSnapshot | None:
         ScopeStackSnapshot | None: Detached scope entries, or None when no
         explicit scope-stack binding is active.
     """
-    return _current_scope_stack_snapshot(_scope_stack_var.get(None))
+    return _current_scope_stack_snapshot(_scope_stack_var.get())
 
 
 def get_scope_stack() -> ScopeStack:
     """Return the current task's active scope stack.
 
     If neither the current async context nor the native runtime has an active
-    scope stack, this function creates one and synchronizes it into the Rust
-    thread-local storage used by the native runtime. Most callers do not need
-    to invoke this directly because higher-level helpers such as
-    ``nemo_relay.scope.push()`` do it automatically.
+    scope stack, this function creates one and stores it in the current
+    context. Most callers do not need to invoke this directly because
+    higher-level helpers such as ``nemo_relay.scope.push()`` do it
+    automatically.
 
     Returns:
         ScopeStack: The scope stack associated with the current Python context.
 
     Raises:
         Exception: Propagates any exception raised by native scope-stack
-            creation or synchronization.
+            creation.
 
     Behavior:
         The function first checks the Python ``ContextVar``, then the stack
         explicitly active in the native runtime. If neither is present, it
-        creates one with the native runtime, stores it in the current context,
-        and synchronizes that stack into native thread-local storage before
-        returning.
-
-    Notes:
-        When the Python ``ContextVar`` holds a stack, this function
-        synchronizes it into the native thread-local slot so subsequent
-        native runtime calls observe the same scope hierarchy.
+        creates one with the native runtime and stores it in the current
+        context before returning.
 
     Example::
 
@@ -435,17 +422,13 @@ def get_scope_stack() -> ScopeStack:
         stack = nemo_relay.get_scope_stack()
         assert stack is not None
     """
-    stack = _scope_stack_var.get(None)
+    stack = _scope_stack_var.get()
     if stack is None:
         stack = _active_scope_stack()
         if stack is not None:
             return stack
         stack = _create_scope_stack()
         _scope_stack_var.set(stack)
-    # Keep the Rust thread-local in sync so that native calls (which read
-    # from THREAD_SCOPE_STACK / TASK_SCOPE_STACK) see the same scope stack.
-    # Uses sync (not set) to avoid marking this thread as explicitly active.
-    _sync_thread_scope_stack(stack)
     return stack
 
 
@@ -478,7 +461,7 @@ def scope_stack_active() -> bool:
         nemo_relay.get_scope_stack()
         assert nemo_relay.scope_stack_active() is True
     """
-    if _scope_stack_var.get(None) is not None:
+    if _scope_stack_var.get() is not None:
         return True
     return _native_scope_stack_active()
 
@@ -523,7 +506,7 @@ def propagate_scope_to_thread() -> ScopeStack:
             with ThreadPoolExecutor() as pool:
                 pool.submit(worker).result()
     """
-    stack = _scope_stack_var.get(None)
+    stack = _scope_stack_var.get()
     if stack is None:
         stack = _active_scope_stack()
     if stack is None:
@@ -595,7 +578,6 @@ def capture_propagation_context() -> PropagationContext:
         PropagationContext: Context carrying the current parent and root scope
         identities for propagation to another execution boundary.
     """
-    get_scope_stack()
     if context := _callback_propagation_context(_propagation_root_var.get()):
         return context
     return _capture_propagation_context()
@@ -608,7 +590,6 @@ def capture_rootless_propagation_context() -> PropagationContext:
         PropagationContext: Context with no root UUID, opting out of Relay
             session propagation when it is installed in another scope stack.
     """
-    get_scope_stack()
     if context := _callback_rootless_propagation_context():
         return context
     return _capture_rootless_propagation_context()
@@ -627,7 +608,6 @@ def capture_propagation_context_with_root(root_uuid: str | None) -> PropagationC
         PropagationContext: Context carrying the current parent and selected
         root identities.
     """
-    get_scope_stack()
     if context := _callback_rootless_propagation_context():
         return PropagationContext(
             context.parent_uuid, root_uuid, traceparent=context.traceparent, tracestate=context.tracestate
@@ -641,7 +621,6 @@ def capture_traceparent() -> str:
     Returns:
         str: Encoded W3C traceparent value for the current Relay context.
     """
-    get_scope_stack()
     if context := _callback_propagation_context(_propagation_root_var.get() or _propagation_parent_var.get()):
         return context.traceparent or context.to_traceparent()
     return _capture_traceparent()
@@ -681,12 +660,7 @@ def fork_scope_stack() -> ScopeStack:
     Raises:
         RuntimeError: No explicitly active Relay context exists or capture fails.
     """
-    stack = _scope_stack_var.get(None)
-    if stack is not None:
-        _sync_thread_scope_stack(stack)
-    elif not _native_scope_stack_active():
-        raise RuntimeError("cannot fork scope stack without an active Relay context")
-    return _fork_scope_stack(stack)
+    return _fork_scope_stack(_scope_stack_var.get())
 
 
 def fork_asyncio_context() -> contextvars.Context:
@@ -726,7 +700,6 @@ def fork_asyncio_context() -> contextvars.Context:
                 )
                 await task
     """
-    get_scope_stack()
     # Managed callbacks carry their emitted event parent in Python ContextVars
     # because it is not part of the lexical native stack. No await can
     # interleave capture and stack creation.
@@ -758,12 +731,7 @@ def use_scope_stack(stack: ScopeStack) -> Generator[ScopeStack]:
         Iterator[ScopeStack]: Context-manager iterator that restores the prior
         context after the block exits.
     """
-    current_stack = _scope_stack_var.get(None)
-    if current_stack is not None:
-        _sync_thread_scope_stack(current_stack)
-    previous_native_stack = _capture_thread_scope_stack()
     token = _scope_stack_var.set(stack)
-    _sync_thread_scope_stack(stack)
     try:
         propagation = _capture_propagation_context()
         root_uuid = propagation.root_uuid
@@ -785,7 +753,6 @@ def use_scope_stack(stack: ScopeStack) -> Generator[ScopeStack]:
         _propagation_root_var.reset(root_token)
         _propagation_parent_var.reset(parent_token)
         _scope_stack_var.reset(token)
-        _restore_thread_scope_stack(previous_native_stack)
 
 
 def set_thread_scope_stack(stack: ScopeStack) -> None:
@@ -829,7 +796,7 @@ def set_thread_scope_stack(stack: ScopeStack) -> None:
                 pool.submit(worker).result()
     """
     _set_thread_scope_stack(stack, _publication_scope_var.get())
-    if _scope_stack_var.get(None) is not None:
+    if _scope_stack_var.get() is not None:
         _scope_stack_var.set(stack)
 
 

@@ -9,7 +9,7 @@ from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, TypeVar
 
-from nemo_relay._context import ensure_scope_stack
+from nemo_relay import get_scope_stack
 from nemo_relay._native import capture_thread_scope_stack, restore_thread_scope_stack
 
 _T = TypeVar("_T")
@@ -34,7 +34,7 @@ def run_sync(coro: Coroutine[Any, Any, _T]) -> _T:
 
     # Loop already running -- offload to a worker thread.
     # Propagate contextvars and scope stack to the worker thread.
-    ensure_scope_stack()
+    get_scope_stack()
     context = contextvars.copy_context()
     binding = capture_thread_scope_stack()
 

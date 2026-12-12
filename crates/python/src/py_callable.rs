@@ -41,7 +41,7 @@ use nemo_relay_runtime::api::runtime::{
 };
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 use pyo3::BoundObject;
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyAttributeError, PyImportError, PyRuntimeError};
 use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
@@ -550,16 +550,13 @@ fn copy_publication_invocation_with_buffer<'py>(
             is_explicit_fork: false,
         },
     )?;
-    let nemo_relay = py.import("nemo_relay")?;
-    if let Ok(scope_stack_var) = nemo_relay.getattr("_scope_stack_var") {
+    if let Some(scope_stack_var) = python_scope_stack_var(py)? {
         invocation_context.call_method1("run", (scope_stack_var.getattr("set")?, &scope_stack))?;
     }
     invocation_context.call_method1(
         "run",
         (
-            nemo_relay
-                .getattr("_publication_scope_var")?
-                .getattr("set")?,
+            python_publication_scope_var(py)?.getattr("set")?,
             &scope_stack,
         ),
     )?;
@@ -1293,28 +1290,59 @@ pub fn wrap_py_tool_exec_fn(
     })
 }
 
-fn python_invocation_scope_stack(py: Python<'_>) -> PyResult<Option<ScopeStackHandle>> {
-    python_invocation_scope_stack_from_module(py, "nemo_relay")
+static SCOPE_STACK_VAR: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+static PUBLICATION_SCOPE_VAR: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+fn python_wrapper_context_var<'py>(
+    py: Python<'py>,
+    context_var: &'static PyOnceLock<Py<PyAny>>,
+    name: &str,
+) -> PyResult<Option<&'py Bound<'py, PyAny>>> {
+    match context_var.import(py, "nemo_relay", name) {
+        Ok(context_var) => Ok(Some(context_var)),
+        Err(error)
+            if error.is_instance_of::<PyImportError>(py)
+                || error.is_instance_of::<PyAttributeError>(py) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
-fn python_invocation_scope_stack_from_module(
-    py: Python<'_>,
-    module_name: &str,
-) -> PyResult<Option<ScopeStackHandle>> {
-    let Ok(nemo_relay) = py.import(module_name) else {
-        return Ok(None);
-    };
-    let Ok(scope_stack_var) = nemo_relay.getattr("_scope_stack_var") else {
-        // Embedded users may load only the native module, without the Python
-        // wrapper that owns the task-local scope stack.
-        return Ok(None);
-    };
-    let scope_stack = scope_stack_var.call_method1("get", (py.None(),))?;
+pub(crate) fn python_scope_stack_var(py: Python<'_>) -> PyResult<Option<&Bound<'_, PyAny>>> {
+    python_wrapper_context_var(py, &SCOPE_STACK_VAR, "_scope_stack_var")
+}
+
+fn python_publication_scope_var(py: Python<'_>) -> PyResult<&Bound<'_, PyAny>> {
+    PUBLICATION_SCOPE_VAR.import(py, "nemo_relay", "_publication_scope_var")
+}
+
+pub(crate) fn python_context_scope_stack<'py>(
+    context_var: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyScopeStack>>> {
+    let scope_stack = context_var.call_method0(intern!(context_var.py(), "get"))?;
     if scope_stack.is_none() {
         return Ok(None);
     }
-    let scope_stack: PyRef<'_, PyScopeStack> = scope_stack.extract()?;
-    Ok(Some(scope_stack.inner.clone()))
+    Ok(Some(scope_stack.cast_into()?))
+}
+
+pub(crate) fn python_publication_scope(
+    py: Python<'_>,
+) -> PyResult<Option<Bound<'_, PyScopeStack>>> {
+    match python_wrapper_context_var(py, &PUBLICATION_SCOPE_VAR, "_publication_scope_var")? {
+        Some(publication_scope_var) => python_context_scope_stack(publication_scope_var),
+        None => Ok(None),
+    }
+}
+
+fn python_invocation_scope_stack(py: Python<'_>) -> PyResult<Option<ScopeStackHandle>> {
+    let Some(scope_stack_var) = python_scope_stack_var(py)? else {
+        return Ok(None);
+    };
+    Ok(python_context_scope_stack(scope_stack_var)?
+        .map(|scope_stack| scope_stack.get().inner.clone()))
 }
 
 fn isolated_python_continuation_context(

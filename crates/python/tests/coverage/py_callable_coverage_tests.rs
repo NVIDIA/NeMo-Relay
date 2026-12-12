@@ -599,14 +599,12 @@ async def coro_non_json():
 fn continuation_scope_lookup_supports_native_only_embeddings() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
-        assert!(
-            python_invocation_scope_stack_from_module(
-                py,
-                "__nemo_relay_missing_wrapper_for_test__",
-            )
-            .unwrap()
-            .is_none()
-        );
+        let modules = py.import("sys").unwrap().getattr("modules").unwrap();
+        let wrapper = modules.get_item("nemo_relay").unwrap();
+        modules.set_item("nemo_relay", py.None()).unwrap();
+        let scope_stack = python_invocation_scope_stack(py);
+        modules.set_item("nemo_relay", wrapper).unwrap();
+        assert!(scope_stack.unwrap().is_none());
     });
 }
 
