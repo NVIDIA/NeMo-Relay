@@ -9304,3 +9304,47 @@ fn builtin_mask_with_url_detector_keeps_text_after_a_delimited_url() {
     deregister_subscriber("pii-redaction-url-delimited-mask-events").unwrap();
     test_close_plugin_host().unwrap();
 }
+
+async fn responses_echo_redaction(echoed: bool) -> Json {
+    let mut assistant = json!({
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "SECRET reply", "annotations": []}]
+    });
+    if echoed {
+        // OpenAI SDKs and the docs' manual-history pattern append
+        // `response.output` items, which carry the item id and status.
+        let item = assistant.as_object_mut().unwrap();
+        item.insert("id".into(), json!("msg_123"));
+        item.insert("status".into(), json!("completed"));
+    }
+    let request = LlmRequest {
+        headers: serde_json::Map::new(),
+        content: json!({
+            "model": "test-model",
+            "input": [
+                {"role": "user", "content": "SECRET question"},
+                assistant,
+                {"role": "user", "content": "next"}
+            ]
+        }),
+    };
+    let sanitize = chat_tool_argument_sanitizer(&["/messages/*/content/**"]);
+    sanitize(
+        request,
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIResponsesCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("request payload must be retained")
+    .content
+}
+
+#[tokio::test]
+async fn responses_content_redaction_covers_echoed_output_messages() {
+    for echoed in [false, true] {
+        let content = responses_echo_redaction(echoed).await;
+        let text = content.to_string();
+        assert!(!text.contains("SECRET"), "echoed={echoed}: {text}");
+    }
+}
