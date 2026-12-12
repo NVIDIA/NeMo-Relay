@@ -12,7 +12,7 @@ import textwrap
 import threading
 import weakref
 from collections import UserList
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -75,7 +75,6 @@ class _OtelCollectorHandler(http.server.BaseHTTPRequestHandler):
                 "body": body,
             }
         )
-        server.request_event.set()
         self.send_response(server.response_status)
         self.end_headers()
 
@@ -98,7 +97,6 @@ class _OtelCollector:
     def __enter__(self) -> "_OtelCollector":
         self.server = _OtelCollectorServer(("127.0.0.1", 0), _OtelCollectorHandler)
         self.server.requests = []
-        self.server.request_event = threading.Event()
         self.server.response_status = self.response_status
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -113,14 +111,12 @@ class _OtelCollector:
     def endpoint(self) -> str:
         return f"http://127.0.0.1:{self.server.server_port}/v1/traces"
 
-    def wait_for_request(self, timeout: float = 5.0) -> _CollectorRequest:
-        assert self.server.request_event.wait(timeout), "timed out waiting for OTLP request"
-        return self.server.requests[0]
+    def requests(self) -> list[_CollectorRequest]:
+        return list(self.server.requests)
 
 
 class _OtelCollectorServer(http.server.ThreadingHTTPServer):
     requests: list[_CollectorRequest]
-    request_event: threading.Event
     response_status: int
 
 
@@ -138,6 +134,10 @@ def _otlp_string_attribute(key: str, value: str) -> bytes:
     value_bytes = value.encode()
     any_value = b"\x0a" + _encode_varint(len(value_bytes)) + value_bytes
     return b"\x0a" + _encode_varint(len(key_bytes)) + key_bytes + b"\x12" + _encode_varint(len(any_value)) + any_value
+
+
+def _exported(requests: Iterable[_CollectorRequest], payload: bytes) -> bool:
+    return any(payload in request["body"] for request in requests)
 
 
 def _scope_event(events, name: str, category: str, scope_category: str) -> ScopeEvent:
@@ -763,10 +763,10 @@ class TestAtofExporterType:
 
             with _registered(AtofExporter(config)):
                 scope.pop(scope.push("atof_in_place_scope", ScopeType.Agent))
-            request = collector.wait_for_request()
+            requests = collector.requests()
 
-        assert request["headers"]["x-relay-route"] == "in-place"
-        assert request["headers"]["x-relay-env"] == "from-env"
+        assert {request["headers"]["x-relay-route"] for request in requests} == {"in-place"}
+        assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
 
     def test_exporter_lifecycle_writes_raw_jsonl_events(self, tmp_path) -> None:
         config = AtofExporterConfig()
@@ -994,11 +994,11 @@ class TestOpenTelemetryTypes:
             try:
                 scope.event("log_mark", severity=LogSeverity.Info, data={"message": "ready"})
                 log_subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/logs"
-                assert request["headers"]["x-relay-route"] == secret
-                assert request["body"]
-                assert secret.encode() not in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/logs"}
+                assert {request["headers"]["x-relay-route"] for request in requests} == {secret}
+                assert all(request["body"] for request in requests)
+                assert not _exported(requests, secret.encode())
                 assert all(secret not in entry.message for entry in log_subscriber.runtime_diagnostics().entries)
             finally:
                 log_subscriber.deregister(log_name)
@@ -1021,11 +1021,11 @@ class TestOpenTelemetryTypes:
                     [MetricMeasurement("relay.tokens", MetricKind.Counter, MetricValueType.U64, 3)],
                 )
                 metric_subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/metrics"
-                assert request["headers"]["x-relay-route"] == secret
-                assert request["body"]
-                assert secret.encode() not in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/metrics"}
+                assert {request["headers"]["x-relay-route"] for request in requests} == {secret}
+                assert all(request["body"] for request in requests)
+                assert not _exported(requests, secret.encode())
                 assert all(secret not in entry.message for entry in metric_subscriber.runtime_diagnostics().entries)
             finally:
                 metric_subscriber.deregister(metric_name)
@@ -1126,16 +1126,16 @@ class TestOpenTelemetryTypes:
                 scope.event("dropped.mark", handle=handle)
                 scope.event("kept.mark", handle=handle)
                 scope.pop(handle)
-            request = collector.wait_for_request()
+            requests = collector.requests()
 
-        assert request["headers"]["x-relay-route"] == "in-place"
-        assert request["headers"]["x-relay-env"] == "from-env"
-        assert _otlp_string_attribute("deployment.environment", "test") in request["body"]
-        assert _otlp_string_attribute("scope.kind", "agent") in request["body"]
-        assert _otlp_string_attribute("nv.binding", "python") in request["body"]
-        assert _otlp_string_attribute("region.name", "us") in request["body"]
-        assert b"mark:kept.mark" in request["body"]
-        assert b"mark:dropped.mark" not in request["body"]
+        assert {request["headers"]["x-relay-route"] for request in requests} == {"in-place"}
+        assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
+        assert _exported(requests, _otlp_string_attribute("deployment.environment", "test"))
+        assert _exported(requests, _otlp_string_attribute("scope.kind", "agent"))
+        assert _exported(requests, _otlp_string_attribute("nv.binding", "python"))
+        assert _exported(requests, _otlp_string_attribute("region.name", "us"))
+        assert _exported(requests, b"mark:kept.mark")
+        assert not _exported(requests, b"mark:dropped.mark")
 
     def test_log_config_in_place_edits_reach_the_subscriber(self, monkeypatch: pytest.MonkeyPatch) -> None:
         variable = f"NEMO_RELAY_PY_IN_PLACE_LOG_HEADER_{uuid4().hex}"
@@ -1148,11 +1148,11 @@ class TestOpenTelemetryTypes:
 
             with _registered(OpenTelemetryLogSubscriber(config)):
                 scope.event("in_place_log", severity=LogSeverity.Info, data={"message": "ready"})
-            request = collector.wait_for_request()
+            requests = collector.requests()
 
-        assert request["headers"]["x-relay-route"] == "in-place"
-        assert request["headers"]["x-relay-env"] == "from-env"
-        assert _otlp_string_attribute("deployment.environment", "test") in request["body"]
+        assert {request["headers"]["x-relay-route"] for request in requests} == {"in-place"}
+        assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
+        assert _exported(requests, _otlp_string_attribute("deployment.environment", "test"))
 
     def test_metric_config_in_place_edits_reach_the_subscriber(self, monkeypatch: pytest.MonkeyPatch) -> None:
         variable = f"NEMO_RELAY_PY_IN_PLACE_METRIC_HEADER_{uuid4().hex}"
@@ -1168,11 +1168,11 @@ class TestOpenTelemetryTypes:
                     "in_place_metric",
                     [MetricMeasurement("relay.tokens", MetricKind.Counter, MetricValueType.U64, 3)],
                 )
-            request = collector.wait_for_request()
+            requests = collector.requests()
 
-        assert request["headers"]["x-relay-route"] == "in-place"
-        assert request["headers"]["x-relay-env"] == "from-env"
-        assert _otlp_string_attribute("deployment.environment", "test") in request["body"]
+        assert {request["headers"]["x-relay-route"] for request in requests} == {"in-place"}
+        assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
+        assert _exported(requests, _otlp_string_attribute("deployment.environment", "test"))
 
     def test_in_place_tls_edits_reach_the_subscribers(self) -> None:
         trace_config = OpenTelemetryConfig("full", "https://127.0.0.1:4318/v1/traces")
@@ -1393,14 +1393,16 @@ class TestOpenTelemetryTypes:
             subscriber.deregister(subscriber_name)
             subscriber.shutdown()
 
-        record = json.loads((tmp_path / "projected.jsonl").read_text().splitlines()[0])
+        records = [json.loads(line) for line in (tmp_path / "projected.jsonl").read_text(encoding="utf-8").splitlines()]
         resource_keys = {
             attribute["key"]
+            for record in records
             for resource_spans in record["resourceSpans"]
             for attribute in resource_spans["resource"]["attributes"]
         }
         spans = [
             span
+            for record in records
             for resource_spans in record["resourceSpans"]
             for scope_spans in resource_spans["scopeSpans"]
             for span in scope_spans["spans"]
@@ -1436,14 +1438,16 @@ class TestOpenTelemetryTypes:
             scope.event("kept.mark", handle=handle)
             scope.pop(handle)
 
-        record = json.loads((tmp_path / "in-place.jsonl").read_text().splitlines()[0])
+        records = [json.loads(line) for line in (tmp_path / "in-place.jsonl").read_text(encoding="utf-8").splitlines()]
         resource_keys = {
             attribute["key"]
+            for record in records
             for resource_spans in record["resourceSpans"]
             for attribute in resource_spans["resource"]["attributes"]
         }
         spans = [
             span
+            for record in records
             for resource_spans in record["resourceSpans"]
             for scope_spans in resource_spans["scopeSpans"]
             for span in scope_spans["spans"]
@@ -1673,14 +1677,14 @@ class TestOpenTelemetryTypes:
                     scope.pop(handle, metadata={"nv.binding": "python"})
 
                 subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/traces"
-                assert request["headers"]["content-type"] == "application/x-protobuf"
-                assert request["headers"]["authorization"] == secret
-                assert request["body"]
-                assert secret.encode() not in request["body"]
-                assert b"nemo_relay.mark.metadata.source" in request["body"]
-                assert _otlp_string_attribute("nv.binding", "python") in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/traces"}
+                assert {request["headers"]["content-type"] for request in requests} == {"application/x-protobuf"}
+                assert {request["headers"]["authorization"] for request in requests} == {secret}
+                assert all(request["body"] for request in requests)
+                assert not _exported(requests, secret.encode())
+                assert _exported(requests, b"nemo_relay.mark.metadata.source")
+                assert _exported(requests, _otlp_string_attribute("nv.binding", "python"))
                 assert all(secret not in entry.message for entry in subscriber.runtime_diagnostics().entries)
             finally:
                 subscriber.deregister(subscriber_name)
@@ -1758,11 +1762,11 @@ class TestOpenTelemetryTypes:
                 scope.pop(handle)
 
                 subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/traces"
-                assert b"invoke_agent research-agent" in request["body"]
-                assert b"gen_ai.operation.name" in request["body"]
-                assert b"nemo_relay." not in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/traces"}
+                assert _exported(requests, b"invoke_agent research-agent")
+                assert _exported(requests, b"gen_ai.operation.name")
+                assert not _exported(requests, b"nemo_relay.")
             finally:
                 subscriber.deregister(subscriber_name)
                 subscriber.shutdown()
@@ -1850,14 +1854,14 @@ class TestOpenInferenceTypes:
                     scope.pop(handle)
 
                 subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/traces"
-                assert request["headers"]["content-type"] == "application/x-protobuf"
-                assert request["body"]
-                assert b"openinference.span.kind" in request["body"]
-                assert b"AGENT" in request["body"]
-                assert b"metadata" in request["body"]
-                assert b"openinference_mark" in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/traces"}
+                assert {request["headers"]["content-type"] for request in requests} == {"application/x-protobuf"}
+                assert all(request["body"] for request in requests)
+                assert _exported(requests, b"openinference.span.kind")
+                assert _exported(requests, b"AGENT")
+                assert _exported(requests, b"metadata")
+                assert _exported(requests, b"openinference_mark")
             finally:
                 subscriber.deregister(subscriber_name)
                 subscriber.shutdown()
