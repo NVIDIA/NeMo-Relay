@@ -1174,6 +1174,34 @@ class TestOpenTelemetryTypes:
         assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
         assert _exported(requests, _otlp_string_attribute("deployment.environment", "test"))
 
+    def test_signal_subscribers_export_a_reserved_json_key_resource_attribute(self) -> None:
+        key = "$serde_json::private::RawValue"
+        with _OtelCollector() as collector:
+            trace_config = OpenTelemetryConfig("full", collector.endpoint)
+            trace_config.set_resource_attribute(key, "enabled")
+            log_config = OpenTelemetryLogConfig(collector.endpoint)
+            log_config.set_resource_attribute(key, "enabled")
+            metric_config = OpenTelemetryMetricConfig(collector.endpoint)
+            metric_config.set_resource_attribute(key, "enabled")
+
+            with (
+                _registered(OpenTelemetrySubscriber(trace_config)),
+                _registered(OpenTelemetryLogSubscriber(log_config)),
+                _registered(OpenTelemetryMetricSubscriber(metric_config)),
+            ):
+                handle = scope.push("reserved_key_scope", ScopeType.Agent)
+                scope.pop(handle)
+                scope.event("reserved_key_log", severity=LogSeverity.Info, data={"message": "ready"})
+                scope.metric(
+                    "reserved_key_metric",
+                    [MetricMeasurement("relay.tokens", MetricKind.Counter, MetricValueType.U64, 3)],
+                )
+            requests = collector.requests()
+
+        attribute = _otlp_string_attribute(key, "enabled")
+        assert {request["path"] for request in requests} == {"/v1/traces", "/v1/logs", "/v1/metrics"}
+        assert [request["path"] for request in requests if attribute not in request["body"]] == []
+
     def test_in_place_tls_edits_reach_the_subscribers(self) -> None:
         trace_config = OpenTelemetryConfig("full", "https://127.0.0.1:4318/v1/traces")
         trace_config.tls = OpenTelemetryTlsConfig()

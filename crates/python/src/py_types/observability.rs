@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use super::content::python_value;
 use super::settable::Settable;
 use super::{
-    Bound, Duration, HashMap, PyAny, PyLogSeverity, PyRef, PyResult, Python, json_to_py,
+    BTreeMap, Bound, Duration, HashMap, PyAny, PyLogSeverity, PyRef, PyResult, Python, json_to_py,
     py_string_map, py_to_json, to_python_json_string, to_python_json_value,
 };
 #[cfg(test)]
@@ -26,6 +26,18 @@ fn string_dict(value: &Bound<'_, PyAny>, field_name: &str) -> PyResult<Py<PyDict
         dict.set_item(key, value)?;
     }
     Ok(dict.unbind())
+}
+
+fn string_map(dict: &Bound<'_, PyDict>, field_name: &str) -> PyResult<BTreeMap<String, String>> {
+    dict.extract::<BTreeMap<String, String>>().map_err(|error| {
+        if error.is_instance_of::<pyo3::exceptions::PyTypeError>(dict.py()) {
+            pyo3::exceptions::PyValueError::new_err(format!(
+                "{field_name} must be a dict[str, str]"
+            ))
+        } else {
+            error
+        }
+    })
 }
 
 fn string_list(py: Python<'_>, values: Vec<String>) -> PyResult<Py<PyList>> {
@@ -372,10 +384,10 @@ impl PyAtofEndpointConfig {
         config = config
             .with_field_name_policy(field_name_policy)
             .with_allow_insecure(self.allow_insecure.get(py));
-        for (key, value) in py_string_map(self.headers.get(py).bind(py), "headers")? {
+        for (key, value) in string_map(self.headers.get(py).bind(py), "headers")? {
             config = config.with_header(key, value);
         }
-        for (key, variable) in py_string_map(self.header_env.get(py).bind(py), "header_env")? {
+        for (key, variable) in string_map(self.header_env.get(py).bind(py), "header_env")? {
             config = config.with_header_env(key, variable);
         }
         Ok(config)
@@ -1062,17 +1074,17 @@ impl PyOpenTelemetryConfig {
         if let Some(version) = self.service_version.get(py) {
             config = config.with_service_version(version);
         }
-        for (key, value) in py_string_map(self.headers.get(py).bind(py), "headers")? {
+        for (key, value) in string_map(self.headers.get(py).bind(py), "headers")? {
             config = config.with_header(key, value);
         }
-        for (key, variable) in py_string_map(self.header_env.get(py).bind(py), "header_env")? {
+        for (key, variable) in string_map(self.header_env.get(py).bind(py), "header_env")? {
             config = config.with_header_env(key, variable);
         }
         if let Some(tls) = self.tls.get(py) {
             config = config.with_tls(tls.get().to_rust(py));
         }
         config = config.with_allow_insecure(self.allow_insecure.get(py));
-        for (key, value) in py_string_map(
+        for (key, value) in string_map(
             self.resource_attributes.get(py).bind(py),
             "resource_attributes",
         )? {
@@ -1458,17 +1470,17 @@ impl PyOpenTelemetryLogConfig {
         if let Some(version) = self.service_version.get(py) {
             config = config.with_service_version(version);
         }
-        for (key, value) in py_string_map(self.headers.get(py).bind(py), "headers")? {
+        for (key, value) in string_map(self.headers.get(py).bind(py), "headers")? {
             config = config.with_header(key, value);
         }
-        for (key, variable) in py_string_map(self.header_env.get(py).bind(py), "header_env")? {
+        for (key, variable) in string_map(self.header_env.get(py).bind(py), "header_env")? {
             config = config.with_header_env(key, variable);
         }
         if let Some(tls) = self.tls.get(py) {
             config = config.with_tls(tls.get().to_rust(py));
         }
         config = config.with_allow_insecure(self.allow_insecure.get(py));
-        for (key, value) in py_string_map(
+        for (key, value) in string_map(
             self.resource_attributes.get(py).bind(py),
             "resource_attributes",
         )? {
@@ -1773,17 +1785,17 @@ impl PyOpenTelemetryMetricConfig {
         if let Some(version) = self.service_version.get(py) {
             config = config.with_service_version(version);
         }
-        for (key, value) in py_string_map(self.headers.get(py).bind(py), "headers")? {
+        for (key, value) in string_map(self.headers.get(py).bind(py), "headers")? {
             config = config.with_header(key, value);
         }
-        for (key, variable) in py_string_map(self.header_env.get(py).bind(py), "header_env")? {
+        for (key, variable) in string_map(self.header_env.get(py).bind(py), "header_env")? {
             config = config.with_header_env(key, variable);
         }
         if let Some(tls) = self.tls.get(py) {
             config = config.with_tls(tls.get().to_rust(py));
         }
         config = config.with_allow_insecure(self.allow_insecure.get(py));
-        for (key, value) in py_string_map(
+        for (key, value) in string_map(
             self.resource_attributes.get(py).bind(py),
             "resource_attributes",
         )? {
