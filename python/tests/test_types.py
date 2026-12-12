@@ -1650,19 +1650,13 @@ class TestOpenTelemetryTypes:
             )
             port = server.add_insecure_port("127.0.0.1:0")
             server.start()
-            config = OpenTelemetryConfig("full", f"http://127.0.0.1:{port}")
-            config.transport = "grpc"
-            config.service_name = "py-agent-grpc"
-            subscriber = OpenTelemetrySubscriber(config)
-            subscriber_name = f"py_otel_grpc_{uuid4().hex}"
-            subscriber.register(subscriber_name)
             try:
-                with scope.scope("py_otel_grpc_scope", ScopeType.Agent):
+                config = OpenTelemetryConfig("full", f"http://127.0.0.1:{port}")
+                config.transport = "grpc"
+                config.service_name = "py-agent-grpc"
+                with _registered(OpenTelemetrySubscriber(config)), scope.scope("py_otel_grpc_scope", ScopeType.Agent):
                     pass
-                subscriber.force_flush()
             finally:
-                subscribers.deregister(subscriber_name)
-                subscriber.shutdown()
                 server.stop(None)
 
         assert any(b"py-agent-grpc" in request for request in requests)
