@@ -161,7 +161,7 @@ def wrap_tool_call(
         raise
     if graph_bubble is not None:
         raise graph_bubble
-    return cast(ToolMessage | Command[Any], outcome.result)
+    return outcome.result
 
 
 async def awrap_tool_call(

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Iterable, Mapping
 from typing import TYPE_CHECKING, Final, Literal, Protocol, TypeAlias, cast
 
 from anthropic import NOT_GIVEN, AsyncAnthropicFoundry, NotGiven
@@ -40,8 +41,6 @@ from nemo_relay.integrations.google_adk._serialization import (
 from nemo_relay.integrations.google_adk._swap import Methods, swap_class
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Iterable, Mapping
-
     from anthropic import AsyncAnthropic, AsyncStream
     from anthropic.resources.messages import AsyncMessages
     from anthropic.types import RawMessageStreamEvent, ToolChoiceParam, ToolUnionParam
@@ -158,12 +157,14 @@ def _messages_methods(cls: type[AsyncMessages]) -> Methods[AsyncMessages]:
             attempt.recorded[RECORDED_ID_KEY] = result.id
             record_usage(attempt, result.usage)
             return result
-        return _recorded_messages(result, attempt)
+        recorded = _recorded_messages(result, attempt)
+        attempt.streams.append(recorded)
+        return recorded
 
     return {"create": create}
 
 
-async def _recorded_messages(stream: _Stream, attempt: Attempt) -> AsyncIterator[RawMessageStreamEvent]:
+async def _recorded_messages(stream: _Stream, attempt: Attempt) -> AsyncGenerator[RawMessageStreamEvent, None]:
     usage: JsonObject = {}
     try:
         async for event in stream:

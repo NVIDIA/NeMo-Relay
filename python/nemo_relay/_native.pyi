@@ -2029,22 +2029,11 @@ def set_thread_scope_stack(stack: ScopeStack, publication_scope: ScopeStack | No
     """
     ...
 
-def sync_thread_scope_stack(stack: ScopeStack, publication_scope: ScopeStack | None = None) -> None:
-    """Synchronize thread-local storage without marking it explicitly active.
-
-    Args:
-        stack: Scope stack to synchronize into the native thread-local slot.
-        publication_scope: Optional owner of the selected Python publication context.
-
-    Returns:
-        ``None``.
-    """
-    ...
-
 def scope_stack_active() -> bool:
     """Return whether native thread-local storage has an explicitly active stack."""
     ...
 
+def active_scope_stack() -> ScopeStack | None: ...
 def get_handle() -> ScopeHandle:
     """Return the current top-of-stack scope handle.
 

@@ -195,7 +195,7 @@ fn fork_scope_stack_selects_plain_stack_without_ambient_event() {
     let copied = pyo3_async_runtimes::tokio::get_runtime().block_on(TASK_SCOPE_STACK.scope(
         ambient.inner.clone(),
         with_active_event_uuid(ambient_event, async {
-            let copied = fork_scope_stack(Some(&selected)).unwrap();
+            let copied = Python::attach(|py| fork_scope_stack(py, Some(&selected))).unwrap();
             assert!(Arc::ptr_eq(&current_scope_stack_handle(), &ambient.inner));
             assert_eq!(
                 capture_propagation_context_handle().unwrap().parent_uuid,
@@ -234,13 +234,13 @@ fn fork_scope_stack_selects_captured_stack_event_and_trace() {
     let selected = runtime.block_on(TASK_SCOPE_STACK.scope(
         selected.inner,
         with_active_event_trace_context(selected_event, Some(trace_context), async {
-            fork_scope_stack(None).unwrap()
+            Python::attach(|py| fork_scope_stack(py, None)).unwrap()
         }),
     ));
     let copied = runtime.block_on(TASK_SCOPE_STACK.scope(
         ambient.inner.clone(),
         with_active_event_uuid(ambient_event, async {
-            let copied = fork_scope_stack(Some(&selected)).unwrap();
+            let copied = Python::attach(|py| fork_scope_stack(py, Some(&selected))).unwrap();
             assert!(Arc::ptr_eq(&current_scope_stack_handle(), &ambient.inner));
             assert_eq!(
                 capture_propagation_context_handle().unwrap().parent_uuid,
@@ -258,6 +258,25 @@ fn fork_scope_stack_selects_captured_stack_event_and_trace() {
     });
 }
 
+#[test]
+fn active_scope_stack_follows_the_bound_object_through_capture_and_restore() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let stack = Py::new(py, create_scope_stack()).unwrap();
+        let replacement = Py::new(py, create_scope_stack()).unwrap();
+        set_thread_scope_stack(stack.clone_ref(py), None);
+        let binding = capture_thread_scope_stack(py);
+
+        set_thread_scope_stack(replacement.clone_ref(py), None);
+        let replaced = active_scope_stack(py).unwrap().unwrap();
+        restore_thread_scope_stack(py, &binding);
+        let restored = active_scope_stack(py).unwrap().unwrap();
+
+        assert!(replaced.is(&replacement));
+        assert!(restored.is(&stack));
+    });
+}
+
 /// Verify Python scope bindings and manual tool and LLM lifecycles.
 #[test]
 fn py_api_helpers_and_scope_lifecycle_round_trip() {
@@ -268,22 +287,23 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         assert!(module.getattr("create_scope_stack").is_ok());
         assert!(module.getattr("llm_call_end").is_ok());
 
-        let stack = create_scope_stack();
-        set_thread_scope_stack(&stack, None);
-        sync_thread_scope_stack(&stack, None);
+        assert!(active_scope_stack(py).unwrap().is_none());
+        let stack = Py::new(py, create_scope_stack()).unwrap();
+        set_thread_scope_stack(stack.clone_ref(py), None);
         assert!(py_scope_stack_active());
+        assert!(active_scope_stack(py).unwrap().unwrap().is(&stack));
 
-        let thread_binding = capture_thread_scope_stack();
+        let thread_binding = capture_thread_scope_stack(py);
         assert_eq!(thread_binding.__repr__(), "<_ThreadScopeStackBinding>");
-        let replacement = create_scope_stack();
-        set_thread_scope_stack(&replacement, None);
-        restore_thread_scope_stack(&thread_binding);
+        let replacement = Py::new(py, create_scope_stack()).unwrap();
+        set_thread_scope_stack(replacement, None);
+        restore_thread_scope_stack(py, &thread_binding);
         assert!(py_scope_stack_active());
 
-        let rooted_context = capture_propagation_context().unwrap();
+        let rooted_context = capture_propagation_context(py).unwrap();
         assert_eq!(rooted_context.inner.version, 1);
         assert!(rooted_context.inner.root_uuid.is_some());
-        let rootless_context = capture_rootless_propagation_context().unwrap();
+        let rootless_context = capture_rootless_propagation_context(py).unwrap();
         assert_eq!(
             rootless_context.inner.parent_uuid,
             rooted_context.inner.parent_uuid
@@ -291,14 +311,18 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         assert!(rootless_context.inner.root_uuid.is_none());
         let propagation_root = Uuid::now_v7();
         let rooted_context =
-            capture_propagation_context_with_root(Some(&propagation_root.to_string())).unwrap();
+            capture_propagation_context_with_root(py, Some(&propagation_root.to_string())).unwrap();
         assert_eq!(rooted_context.inner.root_uuid, Some(propagation_root));
-        let propagated_stack = create_scope_stack_from_propagation(&rooted_context).unwrap();
-        set_thread_scope_stack(&propagated_stack, None);
-        restore_thread_scope_stack(&thread_binding);
-        assert!(capture_propagation_context_with_root(Some("not-a-uuid")).is_err());
+        let propagated_stack = Py::new(
+            py,
+            create_scope_stack_from_propagation(&rooted_context).unwrap(),
+        )
+        .unwrap();
+        set_thread_scope_stack(propagated_stack, None);
+        restore_thread_scope_stack(py, &thread_binding);
+        assert!(capture_propagation_context_with_root(py, Some("not-a-uuid")).is_err());
 
-        let handle = get_handle().unwrap();
+        let handle = get_handle(py).unwrap();
         assert_eq!(handle.inner.name, "root");
 
         let data = py_dict(py, json!({"payload": true}));
@@ -394,7 +418,7 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         .unwrap();
 
         pop_scope(py, &child, None, None, None).unwrap();
-        assert_eq!(get_handle().unwrap().inner.name, "root");
+        assert_eq!(get_handle(py).unwrap().inner.name, "root");
     });
 }
 
@@ -633,9 +657,9 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
 
-        let stack = create_scope_stack();
-        set_thread_scope_stack(&stack, None);
-        let root = get_handle().unwrap();
+        let stack = Py::new(py, create_scope_stack()).unwrap();
+        set_thread_scope_stack(stack, None);
+        let root = get_handle(py).unwrap();
         let child = push_scope(
             py,
             "child-exec",
@@ -970,6 +994,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
         assert_python_api_emitted_events(&helpers);
 
         fn assert_scope_registry_paths(child_uuid: &str, helpers: &Bound<'_, PyModule>) {
+            let py = helpers.py();
             let scope_tool_sanitize_request_name = format!("scope-tsrq-{}", Uuid::now_v7());
             let scope_tool_sanitize_response_name = format!("scope-tsrs-{}", Uuid::now_v7());
             let scope_tool_conditional_name = format!("scope-tcond-{}", Uuid::now_v7());
@@ -984,6 +1009,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             let scope_subscriber = format!("scope-sub-{}", Uuid::now_v7());
 
             scope_register_tool_sanitize_request_guardrail(
+                py,
                 child_uuid,
                 &scope_tool_sanitize_request_name,
                 5,
@@ -991,6 +1017,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_tool_sanitize_response_guardrail(
+                py,
                 child_uuid,
                 &scope_tool_sanitize_response_name,
                 5,
@@ -998,6 +1025,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_tool_conditional_execution_guardrail(
+                py,
                 child_uuid,
                 &scope_tool_conditional_name,
                 5,
@@ -1005,6 +1033,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_tool_request_intercept(
+                py,
                 child_uuid,
                 &scope_tool_request_name,
                 5,
@@ -1013,6 +1042,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_tool_execution_intercept(
+                py,
                 child_uuid,
                 &scope_tool_exec_name,
                 5,
@@ -1020,6 +1050,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_llm_sanitize_request_guardrail(
+                py,
                 child_uuid,
                 &scope_llm_sanitize_request_name,
                 5,
@@ -1027,6 +1058,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_llm_sanitize_response_guardrail(
+                py,
                 child_uuid,
                 &scope_llm_sanitize_response_name,
                 5,
@@ -1034,6 +1066,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_llm_conditional_execution_guardrail(
+                py,
                 child_uuid,
                 &scope_llm_conditional_name,
                 5,
@@ -1041,6 +1074,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_llm_request_intercept(
+                py,
                 child_uuid,
                 &scope_llm_request_name,
                 5,
@@ -1049,6 +1083,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_llm_execution_intercept(
+                py,
                 child_uuid,
                 &scope_llm_exec_name,
                 5,
@@ -1056,6 +1091,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_llm_stream_execution_intercept(
+                py,
                 child_uuid,
                 &scope_llm_stream_name,
                 5,
@@ -1063,6 +1099,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             )
             .unwrap();
             scope_register_subscriber(
+                py,
                 child_uuid,
                 &scope_subscriber,
                 helpers.getattr("subscriber").unwrap().unbind(),
@@ -1071,6 +1108,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
 
             assert!(
                 scope_register_subscriber(
+                    py,
                     "not-a-uuid",
                     "bad",
                     helpers.getattr("subscriber").unwrap().unbind(),
@@ -1082,6 +1120,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
 
             assert!(
                 scope_deregister_tool_sanitize_request_guardrail(
+                    py,
                     child_uuid,
                     &scope_tool_sanitize_request_name
                 )
@@ -1089,6 +1128,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             );
             assert!(
                 scope_deregister_tool_sanitize_response_guardrail(
+                    py,
                     child_uuid,
                     &scope_tool_sanitize_response_name
                 )
@@ -1096,21 +1136,23 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             );
             assert!(
                 scope_deregister_tool_conditional_execution_guardrail(
+                    py,
                     child_uuid,
                     &scope_tool_conditional_name
                 )
                 .unwrap()
             );
             assert!(
-                scope_deregister_tool_request_intercept(child_uuid, &scope_tool_request_name)
+                scope_deregister_tool_request_intercept(py, child_uuid, &scope_tool_request_name)
                     .unwrap()
             );
             assert!(
-                scope_deregister_tool_execution_intercept(child_uuid, &scope_tool_exec_name)
+                scope_deregister_tool_execution_intercept(py, child_uuid, &scope_tool_exec_name)
                     .unwrap()
             );
             assert!(
                 scope_deregister_llm_sanitize_request_guardrail(
+                    py,
                     child_uuid,
                     &scope_llm_sanitize_request_name
                 )
@@ -1118,6 +1160,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             );
             assert!(
                 scope_deregister_llm_sanitize_response_guardrail(
+                    py,
                     child_uuid,
                     &scope_llm_sanitize_response_name
                 )
@@ -1125,23 +1168,29 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             );
             assert!(
                 scope_deregister_llm_conditional_execution_guardrail(
+                    py,
                     child_uuid,
                     &scope_llm_conditional_name
                 )
                 .unwrap()
             );
             assert!(
-                scope_deregister_llm_request_intercept(child_uuid, &scope_llm_request_name)
+                scope_deregister_llm_request_intercept(py, child_uuid, &scope_llm_request_name)
                     .unwrap()
             );
             assert!(
-                scope_deregister_llm_execution_intercept(child_uuid, &scope_llm_exec_name).unwrap()
-            );
-            assert!(
-                scope_deregister_llm_stream_execution_intercept(child_uuid, &scope_llm_stream_name)
+                scope_deregister_llm_execution_intercept(py, child_uuid, &scope_llm_exec_name)
                     .unwrap()
             );
-            assert!(scope_deregister_subscriber(child_uuid, &scope_subscriber).unwrap());
+            assert!(
+                scope_deregister_llm_stream_execution_intercept(
+                    py,
+                    child_uuid,
+                    &scope_llm_stream_name
+                )
+                .unwrap()
+            );
+            assert!(scope_deregister_subscriber(py, child_uuid, &scope_subscriber).unwrap());
         }
         assert_scope_registry_paths(&child_uuid, &helpers);
 

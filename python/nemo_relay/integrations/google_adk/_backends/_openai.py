@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable
 from typing import TYPE_CHECKING, Literal, Protocol, TypeAlias, cast
 
 import openai
@@ -27,8 +28,6 @@ from nemo_relay.integrations.google_adk._serialization import (
 from nemo_relay.integrations.google_adk._swap import Methods, swap_class
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable
-
     from google.adk.integrations.openai import OpenAILlm, OpenAIResponsesLlm
     from openai import AsyncOpenAI, AsyncStream
     from openai.resources.chat.completions import AsyncCompletions
@@ -94,12 +93,14 @@ def _completions_methods(cls: type[AsyncCompletions]) -> Methods[AsyncCompletion
             attempt.response_model = result.model
             record_usage(attempt, result.usage)
             return result
-        return _recorded_completions(result, attempt)
+        recorded = _recorded_completions(result, attempt)
+        attempt.streams.append(recorded)
+        return recorded
 
     return {"create": create}
 
 
-async def _recorded_completions(stream: _ChatStream, attempt: Attempt) -> AsyncIterator[ChatCompletionChunk]:
+async def _recorded_completions(stream: _ChatStream, attempt: Attempt) -> AsyncGenerator[ChatCompletionChunk, None]:
     try:
         async for chunk in stream:
             attempt.recorded[RECORDED_ID_KEY] = chunk.id
@@ -129,12 +130,14 @@ def _responses_methods(cls: type[AsyncResponses]) -> Methods[AsyncResponses]:
         if isinstance(result, Response):
             record_usage(attempt, result.usage)
             return result
-        return _recorded_responses(result, attempt)
+        recorded = _recorded_responses(result, attempt)
+        attempt.streams.append(recorded)
+        return recorded
 
     return {"create": create}
 
 
-async def _recorded_responses(stream: _ResponsesStream, attempt: Attempt) -> AsyncIterator[ResponseStreamEvent]:
+async def _recorded_responses(stream: _ResponsesStream, attempt: Attempt) -> AsyncGenerator[ResponseStreamEvent, None]:
     try:
         async for event in stream:
             if isinstance(event, ResponseCompletedEvent | ResponseIncompleteEvent):

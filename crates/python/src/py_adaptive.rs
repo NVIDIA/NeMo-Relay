@@ -18,6 +18,7 @@ use pyo3::prelude::*;
 use uuid::Uuid;
 
 use crate::convert::{json_to_py, opt_py_to_json, py_to_json};
+use crate::py_api::with_python_scope_stack;
 use crate::py_types::{PyAnnotatedLLMRequest, PyScopeHandle};
 
 #[pyclass(name = "AdaptiveRuntime")]
@@ -86,7 +87,7 @@ impl PyAdaptiveRuntime {
     }
 
     #[pyo3(signature = () -> "None", text_signature = "() -> None")]
-    fn deregister(&self) -> PyResult<()> {
+    fn deregister(&self, py: Python<'_>) -> PyResult<()> {
         let mut guard = self.inner.try_lock().map_err(|_| {
             pyo3::exceptions::PyRuntimeError::new_err(
                 "adaptive runtime is locked by an async operation; try again after await completes",
@@ -97,7 +98,9 @@ impl PyAdaptiveRuntime {
         })?;
         match state {
             PyAdaptiveRuntimeState::Pending { .. } => Ok(()),
-            PyAdaptiveRuntimeState::Ready(runtime) => runtime.deregister().map_err(to_py_err),
+            PyAdaptiveRuntimeState::Ready(runtime) => {
+                with_python_scope_stack(py, || runtime.deregister())?.map_err(to_py_err)
+            }
         }
     }
 
@@ -208,7 +211,7 @@ impl PyAdaptiveRuntime {
     }
 
     #[pyo3(signature = (scope_handle), text_signature = "($self, scope_handle: ScopeHandle) -> None")]
-    fn bind_scope(&self, scope_handle: &PyScopeHandle) -> PyResult<()> {
+    fn bind_scope(&self, py: Python<'_>, scope_handle: &PyScopeHandle) -> PyResult<()> {
         let mut guard = self.inner.try_lock().map_err(|_| {
             pyo3::exceptions::PyRuntimeError::new_err(
                 "adaptive runtime is locked by an async operation; try again after await completes",
@@ -223,9 +226,10 @@ impl PyAdaptiveRuntime {
                     "adaptive runtime must be registered before binding ACG request intercepts",
                 ))
             }
-            PyAdaptiveRuntimeState::Ready(runtime) => runtime
-                .bind_scope(scope_handle.inner.uuid)
-                .map_err(to_py_err),
+            PyAdaptiveRuntimeState::Ready(runtime) => {
+                with_python_scope_stack(py, || runtime.bind_scope(scope_handle.inner.uuid))?
+                    .map_err(to_py_err)
+            }
         }
     }
 
@@ -378,13 +382,13 @@ fn validate_adaptive_config(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResu
 
 #[pyfunction]
 #[pyo3(signature = (value: "int") -> "None", text_signature = "(value: int) -> None")]
-fn set_latency_sensitivity(value: u32) -> PyResult<()> {
+fn set_latency_sensitivity(py: Python<'_>, value: u32) -> PyResult<()> {
     if value == 0 {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "sensitivity must be positive (> 0)",
         ));
     }
-    adaptive_set_latency_sensitivity(value)
+    with_python_scope_stack(py, || adaptive_set_latency_sensitivity(value))?
         .map_err(|err| pyo3::exceptions::PyRuntimeError::new_err(err.to_string()))
 }
 

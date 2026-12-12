@@ -270,7 +270,6 @@ fn test_register_exposes_all_native_api_functions() {
         let expected = [
             "create_scope_stack",
             "set_thread_scope_stack",
-            "sync_thread_scope_stack",
             "scope_stack_active",
             "get_handle",
             "push_scope",

@@ -7,13 +7,19 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+import os
+import sys
+from collections import deque
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Coroutine, Generator
 from concurrent.futures import Future
-from contextvars import Context, ContextVar
-from threading import Thread
-from typing import Any, TypeVar
+from contextlib import suppress
+from contextvars import Context, ContextVar, copy_context
+from threading import Event, Lock, Thread
+from typing import Any, Final, Never, TypeVar, TypeVarTuple, Unpack
+from weakref import WeakSet, ref
 
 _T = TypeVar("_T")
+_Ts = TypeVarTuple("_Ts")
 
 
 class _CallbackState:
@@ -44,27 +50,223 @@ async def _await_result(result: Awaitable[Any], state: _CallbackState, owner: bo
         _ACTIVE.reset(token)
 
 
-async def await_result(result: Awaitable[_T]) -> _T:
-    """Await an arbitrary awaitable without changing sanitizer context."""
-    return await result
+class _CallbackOwner:
+    __slots__ = ("abandoned", "active", "closing", "has_asyncgens", "loop", "tasks", "timers")
+
+    def __init__(self, loop: _DetachedEventLoop) -> None:
+        self.active = True
+        self.loop = loop
+        self.tasks: set[asyncio.Task[object]] = set()
+        self.closing: set[asyncio.Task[object]] = set()
+        self.timers: WeakSet[asyncio.TimerHandle] | None = None
+        self.has_asyncgens = False
+        self.abandoned: deque[tuple[AsyncGenerator[object, Never], Context]] = deque()
+
+    def own_timer(self, timer: asyncio.TimerHandle) -> None:
+        if self.timers is None:
+            self.timers = WeakSet()
+        self.timers.add(timer)
+
+    def own_asyncgen(self, asyncgen: AsyncGenerator[object, Never]) -> None:
+        self.has_asyncgens = True
+        self.loop.asyncgen_owners[id(asyncgen)] = (self, ref(asyncgen), copy_context())
+
+    def abandon(self, asyncgen: AsyncGenerator[object, Never], context: Context) -> None:
+        self.abandoned.append((asyncgen, context))
+        self.loop.call_soon_threadsafe(self.close_abandoned)
+
+    def abandon_kept(self) -> None:
+        self.has_asyncgens = False
+        owners = self.loop.asyncgen_owners
+        for key, (owner, asyncgen, context) in list(owners.items()):
+            if owner is self and owners.pop(key, None) is not None:
+                kept = asyncgen()
+                if kept is not None:
+                    self.abandoned.append((kept, context))
+
+    def close_abandoned(self) -> None:
+        while self.abandoned:
+            asyncgen, context = self.abandoned.popleft()
+            closing = self.loop.create_task(asyncgen.aclose(), context=context)
+            self.closing.add(closing)
+            closing.add_done_callback(self.closing.discard)
 
 
-def run_detached(awaitable: Awaitable[_T], context: Context | None) -> Future[_T]:
-    future: Future[_T] = Future()
+_OWNER: Final[ContextVar[_CallbackOwner | None]] = ContextVar("nemo_relay_detached_callback", default=None)
 
-    def complete() -> _T:
-        return asyncio.run(await_result(awaitable))
 
-    def run() -> None:
+def loop_serves(loop: asyncio.AbstractEventLoop, context: Context) -> bool:
+    owner = context.get(_OWNER)
+    return owner is None or owner.active or owner.loop is not loop
+
+
+def _owned_task(
+    loop: asyncio.AbstractEventLoop,
+    coro: Generator[Any, None, _T] | Coroutine[Any, Any, _T],
+    *,
+    context: Context | None = None,
+    **kwargs: Any,
+) -> asyncio.Task[_T]:
+    task = asyncio.Task(coro, loop=loop, context=context, **kwargs)
+    owner = _OWNER.get() if context is None else context.get(_OWNER)
+    if owner is not None and owner.active and owner.loop is loop:
+        owner.tasks.add(task)
+        task.add_done_callback(owner.tasks.discard)
+    return task
+
+
+async def _own(loop: _DetachedEventLoop, awaitable: Awaitable[_T]) -> _T:
+    owner = _CallbackOwner(loop)
+    _OWNER.set(owner)
+    try:
+        return await awaitable
+    finally:
         try:
-            result = complete() if context is None else context.run(complete)
-        except BaseException as error:
-            future.set_exception(error)
-        else:
-            future.set_result(result)
+            while owner.tasks or owner.abandoned or owner.has_asyncgens:
+                owner.close_abandoned()
+                if owner.tasks:
+                    for task in owner.tasks:
+                        if task not in owner.closing:
+                            task.cancel()
+                    await asyncio.wait(owner.tasks)
+                elif owner.has_asyncgens:
+                    owner.abandon_kept()
+        finally:
+            owner.active = False
+            if owner.timers is not None:
+                for timer in owner.timers:
+                    timer.cancel()
 
-    Thread(target=run, name="nemo-relay-callback", daemon=True).start()
-    return future
+
+def _track_asyncgens(loop: _DetachedEventLoop) -> None:
+    hooks = sys.get_asyncgen_hooks()
+    loop_firstiter = hooks.firstiter
+    loop_finalizer = hooks.finalizer
+    assert loop_firstiter is not None and loop_finalizer is not None
+
+    def firstiter(asyncgen: AsyncGenerator[object, Never]) -> None:
+        owner = _OWNER.get()
+        if owner is not None and owner.active and owner.loop is loop:
+            owner.own_asyncgen(asyncgen)
+        else:
+            loop.asyncgen_owners.pop(id(asyncgen), None)
+        loop_firstiter(asyncgen)
+
+    def finalizer(asyncgen: AsyncGenerator[object, Never]) -> None:
+        entry = loop.asyncgen_owners.pop(id(asyncgen), None)
+        if entry is None or loop.is_closed():
+            loop_finalizer(asyncgen)
+        else:
+            owner, _, context = entry
+            owner.abandon(asyncgen, context)
+
+    sys.set_asyncgen_hooks(firstiter=firstiter, finalizer=finalizer)
+
+
+if sys.platform == "win32":
+    _EventLoop = asyncio.ProactorEventLoop
+else:
+    _EventLoop = asyncio.SelectorEventLoop
+
+
+class _DetachedEventLoop(_EventLoop):
+    def __init__(self) -> None:
+        super().__init__()
+        self.asyncgen_owners: dict[int, tuple[_CallbackOwner, ref[AsyncGenerator[object, Never]], Context]] = {}
+        self.set_task_factory(_owned_task)
+
+    def call_at(
+        self,
+        when: float,
+        callback: Callable[[Unpack[_Ts]], object],
+        *args: Unpack[_Ts],
+        context: Context | None = None,
+    ) -> asyncio.TimerHandle:
+        timer = super().call_at(when, callback, *args, context=context)
+        owner = _OWNER.get() if context is None else context.get(_OWNER)
+        if owner is not None and owner.active and owner.loop is self:
+            owner.own_timer(timer)
+        return timer
+
+    def run_forever(self) -> None:
+        self.call_soon(_track_asyncgens, self)
+        super().run_forever()
+
+
+def _serve(runner: asyncio.Runner, closing: Event) -> None:
+    with runner:
+        loop = runner.get_loop()
+        while not closing.is_set():
+            with suppress(KeyboardInterrupt, SystemExit):
+                loop.run_forever()
+
+
+def _stop_serving(loop: asyncio.AbstractEventLoop, closing: Event) -> None:
+    closing.set()
+    loop.stop()
+
+
+_DETACHED_LOOPS: Final[WeakSet[DetachedLoop]] = WeakSet()
+
+
+class DetachedLoop:
+    __slots__ = ("__weakref__", "_closing", "_lock", "_loop", "_pending")
+
+    def __init__(self) -> None:
+        self._closing = Event()
+        self._lock = Lock()
+        self._loop: _DetachedEventLoop | None = None
+        self._pending: set[Future[None]] = set()
+        _DETACHED_LOOPS.add(self)
+
+    def __del__(self) -> None:
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(_stop_serving, self._loop, self._closing, context=Context())
+
+    def submit(self, awaitable: Awaitable[_T], context: Context | None) -> Future[_T]:
+        with self._lock:
+            loop = self._loop
+            if loop is None:
+                created = Context().run(_DetachedEventLoop)
+                runner = asyncio.Runner(loop_factory=lambda: created)
+                serving = Thread(target=_serve, args=(runner, self._closing), name="nemo-relay-callback", daemon=True)
+                try:
+                    Context().run(serving.start)
+                except RuntimeError:
+                    created.close()
+                    raise
+                loop = self._loop = created
+        scheduling = Context() if context is None else context.copy()
+        scheduling.run(_OWNER.set, None)
+        outcome: Future[_T] = Future()
+        scheduled = scheduling.run(
+            lambda: asyncio.run_coroutine_threadsafe(self._settle(loop, awaitable, outcome), loop)
+        )
+        self._pending.add(scheduled)
+        scheduled.add_done_callback(self._pending.discard)
+        return outcome
+
+    async def _settle(self, loop: _DetachedEventLoop, awaitable: Awaitable[_T], outcome: Future[_T]) -> None:
+        try:
+            result = await _own(loop, awaitable)
+        except BaseException as error:
+            outcome.set_exception(error)
+            raise
+        outcome.set_result(result)
+
+    def _after_fork_child(self) -> None:
+        self._lock = Lock()
+        self._loop = None
+        self._pending = set()
+
+
+def _after_fork_child() -> None:
+    for detached_loop in _DETACHED_LOOPS:
+        detached_loop._after_fork_child()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_after_fork_child)
 
 
 async def drive_stream_future(driver: Any) -> Any:

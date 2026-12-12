@@ -66,7 +66,11 @@ def _completions_methods(cls: type[CompletionsHTTPClient]) -> Methods[Completion
         *,
         timeout: float | None,
     ) -> AsyncGenerator[LlmResponse, None]:
-        return stream(self, url, payload, sent_headers(headers), timeout=timeout)
+        responses = stream(self, url, payload, sent_headers(headers), timeout=timeout)
+        attempt = CURRENT_ATTEMPT.get()
+        if attempt is not None:
+            attempt.streams.append(responses)
+        return responses
 
     def _parse_response(self: CompletionsHTTPClient, response: dict[str, Any]) -> LlmResponse:
         _record(response)

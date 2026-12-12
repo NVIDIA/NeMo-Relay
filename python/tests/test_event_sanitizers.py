@@ -5,17 +5,23 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import gc
+import os
 import subprocess
 import sys
 import textwrap
-from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+import threading
+import weakref
+from collections.abc import AsyncGenerator, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
 from typing import Never, cast
 
 import pytest
 
 import nemo_relay
 from nemo_relay import EventSanitizeFields, guardrails, plugin, scope, scope_local, subscribers
+from nemo_relay._event_sanitizer_context import DetachedLoop
 
 
 @pytest.fixture(name="capture_events")
@@ -102,6 +108,43 @@ def test_plugin_host_close_is_asyncio_safe_with_pending_sanitizer(tmp_path) -> N
         cwd=tmp_path,
         text=True,
         timeout=5,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_detached_callback_loop_does_not_retain_caller_context() -> None:
+    script = textwrap.dedent(
+        """
+        import contextvars
+        import gc
+        import weakref
+
+        from nemo_relay._event_sanitizer_context import DetachedLoop
+
+        class Request:
+            pass
+
+        request_var = contextvars.ContextVar("request")
+
+        async def complete():
+            return None
+
+        request = Request()
+        released = weakref.ref(request)
+        request_var.set(request)
+        DetachedLoop().submit(complete(), None).result(timeout=5)
+        request_var.set(None)
+        del request
+        gc.collect()
+        assert released() is None
+        """
+    )
+    completed = subprocess.run(
+        [sys.executable, "-X", "thread_inherit_context=1", "-c", script],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
     )
     assert completed.returncode == 0, completed.stderr
 
@@ -425,6 +468,570 @@ def test_async_sanitizer_registered_on_closed_loop_uses_fallback(capture_events)
 
     assert events[-1].data == {"fresh_loop": True}
     assert observed == ["emission", "emission"]
+
+
+def test_async_sanitizers_without_loop_share_one_event_loop(
+    capture_events: tuple[str, list[nemo_relay.Event]],
+) -> None:
+    _capture_name, events = capture_events
+    names = [f"shared-callback-loop-{index}" for index in range(3)]
+    queue: asyncio.Queue[str] = asyncio.Queue()
+    loops: list[asyncio.AbstractEventLoop] = []
+
+    async def sanitize(event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        loops.append(asyncio.get_running_loop())
+        producer = asyncio.create_task(queue.put(event.name))
+        queued = await queue.get()
+        await producer
+        return {
+            "data": {"queued": queued},
+            "category_profile": fields["category_profile"],
+            "metadata": fields["metadata"],
+        }
+
+    guardrails.register_mark_sanitize("python-shared-callback-loop", 0, sanitize)
+    try:
+        for name in names:
+            scope.event(name, data={"raw": True})
+        subscribers.flush()
+    finally:
+        guardrails.deregister_mark_sanitize("python-shared-callback-loop")
+
+    assert [event.data for event in events[-3:]] == [{"queued": name} for name in names]
+    assert len(set(loops)) == 1
+
+
+def test_async_sanitizer_without_loop_survives_garbage_collection(
+    capture_events: tuple[str, list[nemo_relay.Event]],
+) -> None:
+    _capture_name, events = capture_events
+    entered = threading.Event()
+    waiting: list[tuple[asyncio.AbstractEventLoop, weakref.ref[asyncio.Event]]] = []
+
+    async def sanitize(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        release = asyncio.Event()
+        waiting.append((asyncio.get_running_loop(), weakref.ref(release)))
+        entered.set()
+        await release.wait()
+        return {
+            "data": {"released": True},
+            "category_profile": fields["category_profile"],
+            "metadata": fields["metadata"],
+        }
+
+    def collect(reference: weakref.ref[asyncio.Event]) -> None:
+        gc.collect()
+        release = reference()
+        if release is not None:
+            release.set()
+
+    guardrails.register_mark_sanitize("python-callback-collection", 0, sanitize)
+    try:
+        scope.event("callback-collection", data={"raw": True})
+        assert entered.wait(timeout=5)
+        loop, reference = waiting[0]
+        loop.call_soon_threadsafe(collect, reference)
+        subscribers.flush()
+    finally:
+        guardrails.deregister_mark_sanitize("python-callback-collection")
+
+    assert events[-1].data == {"released": True}
+
+
+@pytest.mark.parametrize("error", ["SystemExit", "KeyboardInterrupt"])
+def test_async_sanitizer_without_loop_runs_after_earlier_sanitizer_exits(tmp_path: Path, error: str) -> None:
+    script = textwrap.dedent(
+        """
+        import asyncio
+        import builtins
+        import sys
+
+        from nemo_relay import guardrails, scope, subscribers
+
+        delivered = []
+
+        async def sanitize(event, fields):
+            await asyncio.sleep(0)
+            if event.name == "callback-loop-exit":
+                raise getattr(builtins, sys.argv[1])
+            fields["data"] = {"sanitized": True}
+            return fields
+
+        subscribers.register("callback-loop-exit-sink", delivered.append)
+        guardrails.register_mark_sanitize("callback-loop-exit-sanitizer", 0, sanitize)
+        scope.event("callback-loop-exit", data={"raw": True})
+        scope.event("callback-loop-after-exit", data={"raw": True})
+        subscribers.flush()
+        assert [(event.name, event.data) for event in delivered] == [
+            ("callback-loop-exit", None),
+            ("callback-loop-after-exit", {"sanitized": True}),
+        ]
+        """
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", script, error],
+        check=False,
+        capture_output=True,
+        cwd=tmp_path,
+        text=True,
+        timeout=30,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_async_sanitizer_without_loop_runs_after_callback_thread_fails_to_start(tmp_path: Path) -> None:
+    script = textwrap.dedent(
+        """
+        import threading
+
+        from nemo_relay import guardrails, scope, subscribers
+
+        delivered = []
+        start = threading.Thread.start
+
+        def refuse(_thread):
+            raise RuntimeError("can't start new thread")
+
+        async def sanitize(_event, fields):
+            fields["data"] = {"sanitized": True}
+            return fields
+
+        subscribers.register("callback-thread-sink", delivered.append)
+        guardrails.register_mark_sanitize("callback-thread-sanitizer", 0, sanitize)
+        threading.Thread.start = refuse
+        try:
+            scope.event("callback-thread-refused", data={"raw": True})
+            subscribers.flush()
+        finally:
+            threading.Thread.start = start
+        scope.event("callback-thread-started", data={"raw": True})
+        subscribers.flush()
+        assert [(event.name, event.data) for event in delivered] == [
+            ("callback-thread-refused", None),
+            ("callback-thread-started", {"sanitized": True}),
+        ]
+        """
+    )
+    completed = subprocess.run(
+        [sys.executable, "-W", "error::ResourceWarning", "-c", script],
+        check=False,
+        capture_output=True,
+        cwd=tmp_path,
+        text=True,
+        timeout=30,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "ResourceWarning" not in completed.stderr
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="requires os.fork")
+def test_async_sanitizer_without_loop_runs_in_forked_child(tmp_path: Path) -> None:
+    script = textwrap.dedent(
+        """
+        import asyncio
+        import os
+
+        from nemo_relay import guardrails, scope, subscribers
+
+        sanitized = []
+
+        async def sanitize(event, fields):
+            await asyncio.sleep(0)
+            sanitized.append((event.name, os.getpid()))
+            return fields
+
+        subscribers.register("callback-loop-fork-sink", lambda _event: None)
+        guardrails.register_mark_sanitize("callback-loop-fork-sanitizer", 0, sanitize)
+        scope.event("callback-loop-parent")
+        subscribers.flush()
+        assert sanitized == [("callback-loop-parent", os.getpid())]
+        child = os.fork()
+        if child == 0:
+            try:
+                scope.event("callback-loop-child")
+                asyncio.run(asyncio.wait_for(subscribers.flush_async(), timeout=10))
+                assert sanitized[-1] == ("callback-loop-child", os.getpid())
+            except BaseException:
+                os._exit(42)
+            os._exit(0)
+
+        _, status = os.waitpid(child, 0)
+        assert os.waitstatus_to_exitcode(status) == 0
+        scope.event("callback-loop-parent-after-fork")
+        subscribers.flush()
+        assert sanitized[-1] == ("callback-loop-parent-after-fork", os.getpid())
+        """
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", script],
+        check=False,
+        capture_output=True,
+        cwd=tmp_path,
+        text=True,
+        timeout=30,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_async_sanitizer_without_loop_cancels_tasks_it_leaves_running() -> None:
+    cancelled: list[str] = []
+    leftovers: list[asyncio.Task[None]] = []
+    delivered: list[tuple[nemo_relay.Json | None, list[str]]] = []
+
+    async def linger(name: str, started: asyncio.Event) -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.append(name)
+            raise
+
+    async def branch(started: asyncio.Event) -> None:
+        nested = asyncio.Event()
+        leftovers.append(asyncio.create_task(linger("grandchild", nested)))
+        await nested.wait()
+        try:
+            await linger("child", started)
+        finally:
+            leftovers.append(asyncio.create_task(linger("successor", asyncio.Event())))
+
+    async def sanitize(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        started = asyncio.Event()
+        leftovers.append(asyncio.create_task(branch(started)))
+        await started.wait()
+        return {
+            "data": {"sanitized": True},
+            "category_profile": fields["category_profile"],
+            "metadata": fields["metadata"],
+        }
+
+    def record(event: nemo_relay.Event) -> None:
+        if event.name == "leftover-tasks":
+            delivered.append((event.data, sorted(cancelled)))
+
+    subscribers.register("python-leftover-tasks-sink", record)
+    guardrails.register_mark_sanitize("python-leftover-tasks", 0, sanitize)
+    try:
+        scope.event("leftover-tasks", data={"raw": True})
+        subscribers.flush()
+    finally:
+        guardrails.deregister_mark_sanitize("python-leftover-tasks")
+        subscribers.deregister("python-leftover-tasks-sink")
+
+    assert delivered == [({"sanitized": True}, ["child", "grandchild", "successor"])]
+    assert all(task.cancelled() for task in leftovers)
+
+
+def test_sync_sanitizer_runs_event_loop_for_event_emitted_by_async_sanitizer_without_loop(
+    capture_events: tuple[str, list[nemo_relay.Event]],
+) -> None:
+    _capture_name, events = capture_events
+
+    async def resolve() -> str:
+        await asyncio.sleep(0)
+        return "resolved"
+
+    async def emit(event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        if event.name == "detached-emitter":
+            scope.event("detached-emitted", data={"raw": True})
+        await asyncio.sleep(0)
+        return fields
+
+    def sanitize(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        return {
+            "data": {"answer": asyncio.run(resolve())},
+            "category_profile": fields["category_profile"],
+            "metadata": fields["metadata"],
+        }
+
+    guardrails.register_mark_sanitize("python-detached-emitter", 0, emit)
+    guardrails.register_mark_sanitize("python-detached-emitted", 1, sanitize)
+    try:
+        scope.event("detached-emitter", data={"raw": True})
+        subscribers.flush()
+    finally:
+        guardrails.deregister_mark_sanitize("python-detached-emitted")
+        guardrails.deregister_mark_sanitize("python-detached-emitter")
+
+    assert [(event.name, event.data) for event in events[-2:]] == [
+        ("detached-emitter", {"answer": "resolved"}),
+        ("detached-emitted", {"answer": "resolved"}),
+    ]
+
+
+def test_detached_callback_outlives_callback_whose_context_started_it() -> None:
+    detached_loop = DetachedLoop()
+
+    def start(
+        context: contextvars.Context | None,
+    ) -> tuple[asyncio.AbstractEventLoop, contextvars.Context, asyncio.Event, Future[str]]:
+        entered: Future[tuple[asyncio.AbstractEventLoop, contextvars.Context, asyncio.Event]] = Future()
+
+        async def callback() -> str:
+            release = asyncio.Event()
+            entered.set_result((asyncio.get_running_loop(), contextvars.copy_context(), release))
+            await release.wait()
+            return "finished"
+
+        finished = detached_loop.submit(callback(), context)
+        return (*entered.result(timeout=5), finished)
+
+    loop, context, release, finished = start(None)
+    nested_loop, _nested_context, nested_release, nested_finished = start(context)
+
+    loop.call_soon_threadsafe(release.set)
+    assert finished.result(timeout=5) == "finished"
+    nested_loop.call_soon_threadsafe(nested_release.set)
+    assert nested_finished.result(timeout=5) == "finished"
+
+
+def test_detached_callback_reports_its_own_cancellation() -> None:
+    async def callback() -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel("stop")
+        await asyncio.sleep(0)
+
+    finished = DetachedLoop().submit(callback(), None)
+
+    with pytest.raises(asyncio.CancelledError, match="^stop$"):
+        finished.result(timeout=5)
+    assert not finished.cancelled()
+
+
+def test_blocked_detached_loop_does_not_stall_another_detached_loop() -> None:
+    released = threading.Event()
+
+    async def blocked() -> bool:
+        return released.wait(timeout=5)
+
+    async def release() -> None:
+        released.set()
+
+    waiting = DetachedLoop().submit(blocked(), None)
+    DetachedLoop().submit(release(), None).result(timeout=5)
+
+    assert waiting.result(timeout=5)
+
+
+def test_detached_loop_finishes_pending_callback_before_closing() -> None:
+    entered: Future[tuple[asyncio.AbstractEventLoop, threading.Thread, asyncio.Event]] = Future()
+
+    async def callback() -> str:
+        release = asyncio.Event()
+        entered.set_result((asyncio.get_running_loop(), threading.current_thread(), release))
+        await release.wait()
+        return "finished"
+
+    finished = DetachedLoop().submit(callback(), None)
+    loop, thread, release = entered.result(timeout=5)
+    loop.call_soon_threadsafe(release.set)
+
+    assert finished.result(timeout=5) == "finished"
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert loop.is_closed()
+
+
+def test_detached_loop_keeps_serving_after_its_callback_stops_it() -> None:
+    detached_loop = DetachedLoop()
+    entered: Future[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = Future()
+
+    async def waiting() -> str:
+        release = asyncio.Event()
+        entered.set_result((asyncio.get_running_loop(), release))
+        await release.wait()
+        return "released"
+
+    async def stop() -> None:
+        asyncio.get_running_loop().stop()
+
+    waited = detached_loop.submit(waiting(), None)
+    loop, release = entered.result(timeout=5)
+    detached_loop.submit(stop(), None).result(timeout=5)
+    loop.call_soon_threadsafe(release.set)
+
+    assert waited.result(timeout=5) == "released"
+
+
+async def _record_exit(exits: list[str]) -> AsyncGenerator[int, None]:
+    try:
+        yield 1
+    except GeneratorExit:
+        await asyncio.sleep(0)
+        exits.append("closed")
+        raise
+
+
+def test_detached_loop_cancels_timers_its_callback_leaves_scheduled() -> None:
+    fired: list[str] = []
+
+    async def callback() -> asyncio.TimerHandle:
+        return asyncio.get_running_loop().call_later(60, fired.append, "fired")
+
+    timer = DetachedLoop().submit(callback(), None).result(timeout=5)
+
+    assert timer.cancelled()
+
+
+def test_detached_loop_closes_async_generator_its_callback_abandons() -> None:
+    exits: list[str] = []
+
+    async def callback() -> int:
+        return await anext(_record_exit(exits))
+
+    assert DetachedLoop().submit(callback(), None).result(timeout=5) == 1
+    assert exits == ["closed"]
+
+
+def test_detached_loop_closes_async_generator_its_callback_keeps() -> None:
+    exits: list[str] = []
+    kept: list[AsyncGenerator[int, None]] = []
+
+    async def callback() -> int:
+        iterator = _record_exit(exits)
+        kept.append(iterator)
+        return await anext(iterator)
+
+    assert DetachedLoop().submit(callback(), None).result(timeout=5) == 1
+    assert exits == ["closed"]
+
+
+def test_detached_loop_closes_async_generator_its_callback_drops_in_another_thread() -> None:
+    exits: list[str] = []
+
+    async def callback() -> int:
+        iterators = [_record_exit(exits)]
+        number = await anext(iterators[0])
+        await asyncio.get_running_loop().run_in_executor(None, iterators.clear)
+        return number
+
+    assert DetachedLoop().submit(callback(), None).result(timeout=5) == 1
+    assert exits == ["closed"]
+
+
+def test_detached_loop_closes_abandoned_async_generator_while_callback_runs() -> None:
+    async def holding(lock: asyncio.Lock) -> AsyncGenerator[None, None]:
+        async with lock:
+            yield None
+
+    async def callback() -> bool:
+        lock = asyncio.Lock()
+        await anext(holding(lock))
+        async with asyncio.timeout(5):
+            await lock.acquire()
+        return lock.locked()
+
+    assert DetachedLoop().submit(callback(), None).result(timeout=10)
+
+
+def test_detached_loop_retires_timers_scheduled_while_closing_async_generators() -> None:
+    timers: list[asyncio.TimerHandle] = []
+
+    async def scheduling() -> AsyncGenerator[None, None]:
+        try:
+            yield None
+        finally:
+            timers.append(asyncio.get_running_loop().call_later(60, timers.clear))
+
+    async def callback() -> None:
+        await anext(scheduling())
+
+    DetachedLoop().submit(callback(), None).result(timeout=5)
+
+    assert [timer.cancelled() for timer in timers] == [True]
+
+
+def test_detached_loop_keeps_timers_and_async_generators_of_running_callbacks() -> None:
+    detached_loop = DetachedLoop()
+    exits: list[str] = []
+    kept: list[AsyncGenerator[int, None]] = []
+    entered: Future[tuple[asyncio.AbstractEventLoop, asyncio.TimerHandle, asyncio.Event]] = Future()
+
+    async def waiting() -> None:
+        loop = asyncio.get_running_loop()
+        release = asyncio.Event()
+        iterator = _record_exit(exits)
+        kept.append(iterator)
+        await anext(iterator)
+        entered.set_result((loop, loop.call_later(60, release.set), release))
+        await release.wait()
+
+    waited = detached_loop.submit(waiting(), None)
+    loop, timer, release = entered.result(timeout=5)
+    detached_loop.submit(asyncio.sleep(0), None).result(timeout=5)
+
+    assert (timer.cancelled(), exits) == (False, [])
+    loop.call_soon_threadsafe(release.set)
+    waited.result(timeout=5)
+    assert (timer.cancelled(), exits) == (True, ["closed"])
+
+
+def test_detached_loop_closes_async_generator_abandoned_after_its_callback() -> None:
+    detached_loop = DetachedLoop()
+    closed: Future[str] = Future()
+
+    async def numbers() -> AsyncGenerator[int, None]:
+        try:
+            yield 1
+        except GeneratorExit:
+            closed.set_result("closed")
+            raise
+
+    async def late() -> None:
+        await anext(numbers())
+
+    async def callback() -> None:
+        asyncio.get_running_loop().call_soon(asyncio.ensure_future, late())
+
+    detached_loop.submit(callback(), None).result(timeout=5)
+
+    assert closed.result(timeout=5) == "closed"
+
+
+@pytest.mark.usefixtures("capture_events")
+def test_async_sanitizers_without_loop_run_on_separate_event_loops() -> None:
+    loops: dict[str, asyncio.AbstractEventLoop] = {}
+
+    async def first(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        loops["first"] = asyncio.get_running_loop()
+        return fields
+
+    async def second(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        loops["second"] = asyncio.get_running_loop()
+        return fields
+
+    guardrails.register_mark_sanitize("python-separate-callback-loop-first", 0, first)
+    guardrails.register_mark_sanitize("python-separate-callback-loop-second", 1, second)
+    try:
+        scope.event("separate-callback-loops", data={"raw": True})
+        subscribers.flush()
+    finally:
+        guardrails.deregister_mark_sanitize("python-separate-callback-loop-second")
+        guardrails.deregister_mark_sanitize("python-separate-callback-loop-first")
+
+    assert loops["first"] is not loops["second"]
+
+
+@pytest.mark.usefixtures("capture_events")
+def test_async_sanitizer_without_loop_closes_its_event_loop_after_deregistration() -> None:
+    served: list[tuple[asyncio.AbstractEventLoop, threading.Thread]] = []
+
+    async def sanitize(_event: nemo_relay.Event, fields: EventSanitizeFields) -> EventSanitizeFields:
+        served.append((asyncio.get_running_loop(), threading.current_thread()))
+        return fields
+
+    guardrails.register_mark_sanitize("python-closed-callback-loop", 0, sanitize)
+    try:
+        scope.event("closed-callback-loop", data={"raw": True})
+        subscribers.flush()
+    finally:
+        guardrails.deregister_mark_sanitize("python-closed-callback-loop")
+
+    loop, thread = served[0]
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert loop.is_closed()
 
 
 def test_scope_start_and_end_sanitizers_cover_category_profile(capture_events) -> None:

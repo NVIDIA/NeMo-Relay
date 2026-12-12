@@ -439,7 +439,7 @@ Description:
     distinguish scope lifecycle events from point-in-time mark events.
 """
 
-_scope_stack_var: contextvars.ContextVar[ScopeStack]
+_scope_stack_var: contextvars.ContextVar[ScopeStack | None]
 _propagation_parent_var: contextvars.ContextVar[str | None]
 _propagation_traceparent_var: contextvars.ContextVar[str | None]
 _propagation_tracestate_var: contextvars.ContextVar[str | None]
@@ -451,15 +451,14 @@ def get_scope_stack() -> ScopeStack:
         Resolve the ``ScopeStack`` associated with the current Python context.
 
     Description:
-        If the current context has no stack, the runtime creates one and then
-        synchronizes it into native thread-local storage so later native calls
-        observe the same hierarchy.
+        If neither the current context nor the native runtime has an active
+        stack, the runtime creates one and stores it in the current context.
 
     Returns:
         The active ``ScopeStack`` for the current context.
 
     Exceptional flow:
-        Native allocation or synchronization errors propagate unchanged.
+        Native allocation errors propagate unchanged.
     """
     ...
 
@@ -554,7 +553,6 @@ def set_thread_scope_stack(stack: ScopeStack) -> None:
     ...
 
 def _native_scope_stack_active() -> bool: ...
-def _sync_thread_scope_stack(stack: ScopeStack) -> None: ...
 
 __all__: list[str]
 

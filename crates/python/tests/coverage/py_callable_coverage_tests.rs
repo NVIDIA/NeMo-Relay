@@ -599,14 +599,12 @@ async def coro_non_json():
 fn continuation_scope_lookup_supports_native_only_embeddings() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
-        assert!(
-            python_invocation_scope_stack_from_module(
-                py,
-                "__nemo_relay_missing_wrapper_for_test__",
-            )
-            .unwrap()
-            .is_none()
-        );
+        let modules = py.import("sys").unwrap().getattr("modules").unwrap();
+        let wrapper = modules.get_item("nemo_relay").unwrap();
+        modules.set_item("nemo_relay", py.None()).unwrap();
+        let scope_stack = python_invocation_scope_stack(py);
+        modules.set_item("nemo_relay", wrapper).unwrap();
+        assert!(scope_stack.unwrap().is_none());
     });
 }
 
@@ -1039,6 +1037,110 @@ def llm_custom_awaitable(request):
 
     let runtime = tokio::runtime::Runtime::new().unwrap();
     assert_eq!(runtime.block_on(llm_custom(make_request())).unwrap(), None);
+}
+
+#[test]
+fn detached_callback_context_routes_to_its_loop_only_while_in_flight() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let _context_module = install_event_sanitizer_context_module(py);
+        let module = load_module(
+            py,
+            r#"
+import asyncio
+import contextvars
+import threading
+from concurrent.futures import Future
+
+from nemo_relay._event_sanitizer_context import DetachedLoop
+
+detached_loop = DetachedLoop()
+
+
+def start():
+    entered = Future()
+
+    async def callback():
+        release = asyncio.Event()
+        entered.set_result((asyncio.get_running_loop(), contextvars.copy_context(), release))
+        await release.wait()
+
+    finished = detached_loop.submit(callback(), None)
+    return (*entered.result(timeout=5), finished)
+
+
+def finish(loop, release, finished):
+    loop.call_soon_threadsafe(release.set)
+    finished.result(timeout=5)
+
+
+def serve():
+    loop = asyncio.new_event_loop()
+    serving = Future()
+    loop.call_soon(serving.set_result, None)
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    serving.result(timeout=5)
+    return loop, thread
+
+
+def stop(loop, thread):
+    loop.call_soon_threadsafe(loop.stop)
+    thread.join(timeout=5)
+    loop.close()
+"#,
+        );
+        let routes = |event_loop: &Bound<'_, PyAny>, context: &Bound<'_, PyAny>| {
+            running_task_locals(
+                py,
+                TaskLocals::new(event_loop.clone()).with_context(context.clone()),
+            )
+            .unwrap()
+            .is_some()
+        };
+        let (callback_loop, context, release, finished) = module
+            .getattr("start")
+            .unwrap()
+            .call0()
+            .unwrap()
+            .extract::<(
+                Bound<'_, PyAny>,
+                Bound<'_, PyAny>,
+                Bound<'_, PyAny>,
+                Bound<'_, PyAny>,
+            )>()
+            .unwrap();
+        let (other_loop, thread) = module
+            .getattr("serve")
+            .unwrap()
+            .call0()
+            .unwrap()
+            .extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>)>()
+            .unwrap();
+        let unowned = py
+            .import("contextvars")
+            .unwrap()
+            .call_method0("Context")
+            .unwrap();
+
+        assert!(routes(&callback_loop, &context));
+
+        module
+            .getattr("finish")
+            .unwrap()
+            .call1((&callback_loop, release, finished))
+            .unwrap();
+
+        assert!(!routes(&callback_loop, &context));
+        assert!(routes(&callback_loop, &unowned));
+        assert!(routes(&other_loop, &context));
+
+        module
+            .getattr("stop")
+            .unwrap()
+            .call1((other_loop, thread))
+            .unwrap();
+    });
 }
 
 #[test]

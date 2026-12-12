@@ -35,6 +35,7 @@ from nemo_relay import (
     ToolExecutionInterceptOutcome,
     ToolExecutionResult,
     ToolHandle,
+    _event_sanitizer_context,
     capture_propagation_context,
     create_scope_stack,
     create_scope_stack_from_propagation,
@@ -460,6 +461,32 @@ class TestToolsAsync:
 
         await asyncio.wait_for(asyncio.gather(execute_caller("first"), execute_caller("second")), timeout=3)
         await subscribers.flush_async()
+
+    @pytest.mark.parametrize(
+        ("owner", "probe"),
+        [
+            pytest.param(asyncio.get_running_loop, "is_running", id="loop-is-running"),
+            pytest.param(lambda: _event_sanitizer_context, "loop_serves", id="loop-serves"),
+        ],
+    )
+    async def test_execute_reports_a_failing_event_loop_probe(
+        self, monkeypatch: pytest.MonkeyPatch, owner: Callable[[], object], probe: str
+    ) -> None:
+        calls: list[Json] = []
+
+        def fail(*_arguments: object) -> Never:
+            raise OSError("event loop probe failed")
+
+        async def record(arguments: Json) -> ToolExecutionResult[Json]:
+            calls.append(arguments)
+            return ToolExecutionResult(arguments)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(owner(), probe, fail)
+            with pytest.raises(RuntimeError, match="^internal error: OSError: event loop probe failed$"):
+                await tools.execute("probed_tool", {}, record)
+
+        assert calls == []
 
     async def test_execute_rejects_legacy_raw_result(self) -> None:
         with pytest.raises(RuntimeError, match="must return ToolExecutionResult") as error:
