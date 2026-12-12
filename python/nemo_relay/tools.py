@@ -26,7 +26,6 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from nemo_relay import ApplicationExecutionContext, Json
-from nemo_relay._context import ensure_scope_stack
 from nemo_relay._native import (
     ExecutionOptions,
     ScopeHandle,
@@ -108,7 +107,6 @@ def call(
             metadata={"status": "success"},
         )
     """
-    ensure_scope_stack()
     return _native_tool_call(
         name,
         args,
@@ -152,7 +150,6 @@ def call_end(
         ``timestamp`` must be a timezone-aware ``datetime``; strings and naive
         datetimes are rejected.
     """
-    ensure_scope_stack()
     return _native_tool_call_end(handle, result, data=data, metadata=metadata, timestamp=timestamp)
 
 
@@ -274,7 +271,6 @@ def _execute_with_interruption(
     interruption: _ToolInterruption | None = None,
 ) -> Awaitable[ToolExecutionResult[Json]]:
     """Run ``execute``, recording a call paused by ``interruption`` as ``UNSET``."""
-    ensure_scope_stack()
     return _native_tool_call_execute_with_interruption(
         name,
         args,
@@ -312,7 +308,6 @@ def request_intercepts(name: str, args: Json) -> Json | Awaitable[Json]:
         Outside an event loop, middleware runs on a Relay helper thread while
         the caller waits for the result.
     """
-    ensure_scope_stack()
     return _native_tool_request_intercepts(name, args)
 
 
@@ -338,7 +333,6 @@ def conditional_execution(name: str, args: Json) -> Awaitable[None] | None:
             guardrail is registered when called outside an event loop.
         Exception: An exception raised by a guardrail.
     """
-    ensure_scope_stack()
     return _native_tool_conditional_execution(name, args)
 
 

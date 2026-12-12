@@ -2612,7 +2612,6 @@ def run(types, api):
     stack = api.create_scope_stack()
     _ = repr(stack)
     api.set_thread_scope_stack(stack)
-    api.sync_thread_scope_stack(stack)
     root = api.get_handle()
     _ = root.uuid
     _ = root.name

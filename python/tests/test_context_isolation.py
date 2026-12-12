@@ -1102,19 +1102,76 @@ async def test_stack_readers_return_the_thread_bound_object_in_a_copied_caller_c
 def test_scope_stacks_compare_by_the_stack_they_wrap() -> None:
     bound = nemo_relay.create_scope_stack()
     scoped = nemo_relay.create_scope_stack()
+    reads: list[nemo_relay.ScopeStack] = []
 
-    def read_scoped() -> nemo_relay.ScopeStack:
+    def read_stack(name: str, arguments: nemo_relay.Json) -> None:
+        reads.append(contextvars.Context().run(nemo_relay.get_scope_stack))
+
+    def read_scoped() -> None:
         nemo_relay.set_thread_scope_stack(bound)
-        with nemo_relay.use_scope_stack(scoped):
-            return contextvars.Context().run(nemo_relay.get_scope_stack)
+        nemo_relay.guardrails.register_tool_conditional_execution("scope-stack-equality", 0, read_stack)
+        try:
+            with nemo_relay.use_scope_stack(scoped):
+                nemo_relay.tools.conditional_execution("scope-stack-equality", {})
+        finally:
+            nemo_relay.guardrails.deregister_tool_conditional_execution("scope-stack-equality")
 
     with ThreadPoolExecutor(max_workers=1) as executor:
-        read = executor.submit(read_scoped).result(timeout=5)
+        executor.submit(read_scoped).result(timeout=5)
 
+    [read] = reads
     assert read is not scoped
     assert read == scoped
     assert hash(read) == hash(scoped)
     assert read != bound
+
+
+def test_bound_thread_hides_a_sibling_task_stack() -> None:
+    bound = nemo_relay.create_scope_stack()
+
+    async def sibling() -> None:
+        nemo_relay._scope_stack_var.set(nemo_relay.create_scope_stack())
+        with nemo_relay.scope.scope("sibling", nemo_relay.ScopeType.Agent):
+            await asyncio.sleep(0)
+
+    async def read_after_sibling() -> tuple[nemo_relay.ScopeStack, str]:
+        await asyncio.create_task(sibling())
+        return nemo_relay.get_scope_stack(), nemo_relay.scope.get_handle().uuid
+
+    def run_on_bound_thread() -> tuple[str, tuple[nemo_relay.ScopeStack, str]]:
+        nemo_relay.set_thread_scope_stack(bound)
+        return nemo_relay.scope.get_handle().uuid, asyncio.run(read_after_sibling())
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        bound_root, (stack, handle_uuid) = executor.submit(run_on_bound_thread).result(timeout=5)
+
+    assert stack is bound
+    assert handle_uuid == bound_root
+
+
+async def test_scope_local_registration_uses_its_task_stack_after_a_sibling_call() -> None:
+    owner_ready = asyncio.Event()
+    sibling_called = asyncio.Event()
+
+    async def owner() -> bool:
+        nemo_relay._scope_stack_var.set(nemo_relay.create_scope_stack())
+        with nemo_relay.scope.scope("registration-owner", nemo_relay.ScopeType.Agent) as handle:
+            owner_ready.set()
+            await sibling_called.wait()
+            nemo_relay.scope_local.register_tool_conditional_execution(
+                handle, "owner-condition", 1, lambda name, args: None
+            )
+            return nemo_relay.scope_local.deregister_tool_conditional_execution(handle, "owner-condition")
+
+    async def sibling() -> None:
+        await owner_ready.wait()
+        nemo_relay._scope_stack_var.set(nemo_relay.create_scope_stack())
+        nemo_relay.scope.get_handle()
+        sibling_called.set()
+
+    removed, _ = await asyncio.wait_for(asyncio.gather(owner(), sibling()), timeout=5)
+
+    assert removed
 
 
 async def test_fork_bound_thread_hands_its_fork_to_further_threads(

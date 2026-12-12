@@ -20,14 +20,15 @@ use nemo_relay_runtime::api::llm as core_llm_api;
 use nemo_relay_runtime::api::llm::LlmAttributes;
 use nemo_relay_runtime::api::registry as core_registry_api;
 use nemo_relay_runtime::api::runtime::subscriber_dispatcher::{
-    capture_nested_publication_buffer, sync_thread_publication_buffer, with_publication_context,
-    with_task_nested_publication_buffer, with_task_publication_context,
+    capture_nested_publication_buffer, sync_thread_publication_buffer,
+    with_nested_publication_buffer, with_publication_context, with_task_nested_publication_buffer,
+    with_task_publication_context,
 };
 use nemo_relay_runtime::api::runtime::{
     LlmExecutionNextFn, LlmJsonStream, LlmStreamExecutionNextFn, ToolExecutionNextFn,
 };
 use nemo_relay_runtime::api::runtime::{
-    MiddlewareContinuationContext, TASK_SCOPE_STACK,
+    MiddlewareContinuationContext, TASK_SCOPE_STACK, ThreadScopeStackBinding,
     capture_propagation_context as capture_propagation_context_handle,
     capture_propagation_context_with_root as capture_propagation_context_with_root_handle,
     capture_rootless_propagation_context as capture_rootless_propagation_context_handle,
@@ -322,8 +323,10 @@ where
     Ok(python_future.into_bound(py))
 }
 
-fn with_python_publication_context<T>(f: impl FnOnce() -> T) -> T {
-    with_publication_context(py_callable::capture_python_publication_context(), f)
+fn with_python_context<T>(py: Python<'_>, f: impl FnOnce() -> T) -> PyResult<T> {
+    with_python_scope_stack(py, || {
+        with_publication_context(py_callable::capture_python_publication_context(), f)
+    })
 }
 
 /// Poll synchronous middleware on a helper thread and propagate its result or panic.
@@ -355,9 +358,13 @@ where
     T: Send + 'static,
     C: Fn(Python<'_>, T) -> PyResult<Py<PyAny>> + Send + 'static,
 {
-    let scope_stack = current_scope_stack_handle();
+    let (scope_stack, publication_buffer) = with_python_scope_stack(py, || {
+        (
+            current_scope_stack_handle(),
+            capture_nested_publication_buffer(),
+        )
+    })?;
     let publication_context = py_callable::capture_python_publication_context();
-    let publication_buffer = capture_nested_publication_buffer();
     if !python_event_loop_running(py)? {
         let result = py
             .detach(|| {
@@ -540,7 +547,14 @@ pub fn create_scope_stack() -> PyScopeStack {
 /// Copy the selected active stack and its execution context without binding it.
 #[pyfunction]
 #[pyo3(signature = (stack=None))]
-pub fn fork_scope_stack(stack: Option<&PyScopeStack>) -> PyResult<PyScopeStack> {
+pub fn fork_scope_stack(py: Python<'_>, stack: Option<&PyScopeStack>) -> PyResult<PyScopeStack> {
+    match stack {
+        Some(stack) => with_selected_scope_stack(py, stack, || copy_scope_stack(Some(stack)))?,
+        None => copy_scope_stack(None),
+    }
+}
+
+fn copy_scope_stack(stack: Option<&PyScopeStack>) -> PyResult<PyScopeStack> {
     if stack.is_none() && !scope_stack_is_active() {
         return Err(pyo3::exceptions::PyRuntimeError::new_err(
             "cannot fork scope stack without an active Relay context",
@@ -577,7 +591,6 @@ pub fn fork_scope_stack(stack: Option<&PyScopeStack>) -> PyResult<PyScopeStack> 
 }
 
 thread_local! {
-    // A foreign event-loop thread can switch Python ContextVars between calls.
     static FORK_ORIGIN: RefCell<Option<PyThreadContextState>> = const { RefCell::new(None) };
     static BOUND_SCOPE_STACK: RefCell<Option<Py<PyScopeStack>>> = const { RefCell::new(None) };
 }
@@ -602,7 +615,7 @@ fn restore_python_thread_context(state: &PyThreadContextState) {
     );
 }
 
-fn synchronize_forked_context(stack: &PyScopeStack, explicit: bool) -> bool {
+fn synchronize_forked_context(stack: &PyScopeStack) -> bool {
     if stack.is_explicit_fork
         && let Some(context) = &stack.execution_context
     {
@@ -612,7 +625,7 @@ fn synchronize_forked_context(stack: &PyScopeStack, explicit: bool) -> bool {
                 *origin = Some(capture_python_thread_context());
             }
         });
-        context.sync_thread_binding(explicit);
+        context.sync_thread_binding(true);
         sync_thread_publication_buffer(stack.publication_buffer.clone());
         true
     } else {
@@ -624,18 +637,67 @@ fn synchronize_forked_context(stack: &PyScopeStack, explicit: bool) -> bool {
     }
 }
 
+struct SyncedThreadScopeStack(Option<ThreadScopeStackBinding>);
+
+impl Drop for SyncedThreadScopeStack {
+    fn drop(&mut self) {
+        if let Some(binding) = self.0.take() {
+            restore_thread_scope_stack_handle(binding);
+        }
+    }
+}
+
+fn with_selected_scope_stack<T>(
+    py: Python<'_>,
+    stack: &PyScopeStack,
+    f: impl FnOnce() -> T,
+) -> PyResult<T> {
+    if stack.is_explicit_fork
+        && let Some(context) = &stack.execution_context
+    {
+        let _binding = context.enter_thread_binding(false);
+        return Ok(with_nested_publication_buffer(
+            stack.publication_buffer.clone(),
+            f,
+        ));
+    }
+    let publication_buffer = match py_callable::python_publication_scope(py)? {
+        Some(publication_scope) => publication_scope.get().publication_buffer.clone(),
+        None => stack.publication_buffer.clone(),
+    };
+    let _binding = SyncedThreadScopeStack(Some(capture_thread_scope_stack_handle()));
+    sync_bound_thread_scope_stack(stack.inner.clone());
+    Ok(with_nested_publication_buffer(publication_buffer, f))
+}
+
+pub(crate) fn with_python_scope_stack<T>(py: Python<'_>, f: impl FnOnce() -> T) -> PyResult<T> {
+    let Some(scope_stack_var) = py_callable::python_scope_stack_var(py)? else {
+        return Ok(f());
+    };
+    let stack = match py_callable::python_context_scope_stack(scope_stack_var)? {
+        Some(stack) => stack,
+        None if scope_stack_is_active() => return Ok(f()),
+        None => {
+            let stack = Bound::new(py, create_scope_stack())?;
+            scope_stack_var.call_method1(intern!(py, "set"), (&stack,))?;
+            stack
+        }
+    };
+    with_selected_scope_stack(py, stack.get(), f)
+}
+
 /// Capture a transport-neutral context from the current Relay scope stack.
 #[pyfunction]
-pub fn capture_propagation_context() -> PyResult<PyPropagationContext> {
-    capture_propagation_context_handle()
+pub fn capture_propagation_context(py: Python<'_>) -> PyResult<PyPropagationContext> {
+    with_python_scope_stack(py, capture_propagation_context_handle)?
         .map(|inner| PyPropagationContext { inner })
         .map_err(flow_error_to_py_err)
 }
 
 /// Capture a context without a propagation root UUID.
 #[pyfunction]
-pub fn capture_rootless_propagation_context() -> PyResult<PyPropagationContext> {
-    capture_rootless_propagation_context_handle()
+pub fn capture_rootless_propagation_context(py: Python<'_>) -> PyResult<PyPropagationContext> {
+    with_python_scope_stack(py, capture_rootless_propagation_context_handle)?
         .map(|inner| PyPropagationContext { inner })
         .map_err(flow_error_to_py_err)
 }
@@ -643,21 +705,24 @@ pub fn capture_rootless_propagation_context() -> PyResult<PyPropagationContext> 
 /// Capture a context with an application-supplied stable session root UUID.
 #[pyfunction]
 pub fn capture_propagation_context_with_root(
+    py: Python<'_>,
     root_uuid: Option<&str>,
 ) -> PyResult<PyPropagationContext> {
     let root_uuid = root_uuid
         .map(Uuid::parse_str)
         .transpose()
         .map_err(|error| PyErr::new::<pyo3::exceptions::PyValueError, _>(error.to_string()))?;
-    capture_propagation_context_with_root_handle(root_uuid)
-        .map(|inner| PyPropagationContext { inner })
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        capture_propagation_context_with_root_handle(root_uuid)
+    })?
+    .map(|inner| PyPropagationContext { inner })
+    .map_err(flow_error_to_py_err)
 }
 
 /// Capture the current Relay context as a W3C ``traceparent`` value.
 #[pyfunction]
-pub fn capture_traceparent() -> PyResult<String> {
-    capture_traceparent_handle().map_err(flow_error_to_py_err)
+pub fn capture_traceparent(py: Python<'_>) -> PyResult<String> {
+    with_python_scope_stack(py, capture_traceparent_handle)?.map_err(flow_error_to_py_err)
 }
 
 /// Create an isolated scope stack seeded from a received propagation context.
@@ -687,7 +752,7 @@ pub fn create_scope_stack_from_propagation(
 #[pyo3(signature = (stack, publication_scope=None))]
 pub fn set_thread_scope_stack(stack: Py<PyScopeStack>, publication_scope: Option<&PyScopeStack>) {
     let scope_stack = stack.get();
-    if !synchronize_forked_context(scope_stack, true) {
+    if !synchronize_forked_context(scope_stack) {
         bind_thread_scope_stack(scope_stack.inner.clone());
         sync_thread_publication_buffer(match publication_scope {
             Some(publication_scope) => publication_scope.publication_buffer.clone(),
@@ -715,25 +780,6 @@ pub fn restore_thread_scope_stack(py: Python<'_>, binding: &PyThreadScopeStackBi
     FORK_ORIGIN.with(|origin| *origin.borrow_mut() = binding.fork_origin.clone());
     restore_python_thread_context(&binding.state);
     replace_bound_scope_stack(binding.bound.as_ref().map(|stack| stack.clone_ref(py)));
-}
-
-/// Sync a ``ScopeStack`` to the current thread's Rust thread-local storage
-/// **without** marking it as explicitly set.
-///
-/// This is used internally by ``nemo_relay.get_scope_stack()`` to keep the Rust
-/// thread-local in sync with the Python ``contextvars.ContextVar`` without
-/// affecting ``scope_stack_active()``.
-#[pyfunction]
-#[pyo3(signature = (stack, publication_scope=None))]
-pub fn sync_thread_scope_stack(stack: &PyScopeStack, publication_scope: Option<&PyScopeStack>) {
-    if synchronize_forked_context(stack, false) {
-        return;
-    }
-    sync_bound_thread_scope_stack(stack.inner.clone());
-    sync_thread_publication_buffer(match publication_scope {
-        Some(publication_scope) => publication_scope.publication_buffer.clone(),
-        None => stack.publication_buffer.clone(),
-    });
 }
 
 /// Return whether the current execution context has an explicitly-initialized
@@ -791,8 +837,8 @@ fn active_scope_stack(py: Python<'_>) -> PyResult<Option<Py<PyScopeStack>>> {
 /// Returns the topmost `ScopeHandle` or raises `RuntimeError` if the
 /// scope stack is empty.
 #[pyfunction]
-fn get_handle() -> PyResult<PyScopeHandle> {
-    core_scope_api::get_handle()
+fn get_handle(py: Python<'_>) -> PyResult<PyScopeHandle> {
+    with_python_scope_stack(py, core_scope_api::get_handle)?
         .map(PyScopeHandle::from)
         .map_err(flow_error_to_py_err)
 }
@@ -832,7 +878,7 @@ fn get_handle() -> PyResult<PyScopeHandle> {
     timestamp=None
 ))]
 fn push_scope(
-    _py: Python<'_>,
+    py: Python<'_>,
     name: &str,
     scope_type: PyScopeType,
     handle: Option<PyScopeHandle>,
@@ -849,7 +895,7 @@ fn push_scope(
     let meta = opt_py_to_json(metadata)?;
     let input = opt_py_to_json(input)?;
     let timestamp = opt_py_to_timestamp(timestamp)?;
-    with_python_publication_context(|| {
+    with_python_context(py, || {
         core_scope_api::push_scope(
             core_scope_api::PushScopeParams::builder()
                 .name(name)
@@ -862,7 +908,7 @@ fn push_scope(
                 .timestamp_opt(timestamp)
                 .build(),
         )
-    })
+    })?
     .map(PyScopeHandle::from)
     .map_err(flow_error_to_py_err)
 }
@@ -885,7 +931,7 @@ fn push_scope(
 #[pyfunction]
 #[pyo3(signature = (handle, output=None, metadata=None, timestamp=None))]
 fn pop_scope(
-    _py: Python<'_>,
+    py: Python<'_>,
     handle: &PyScopeHandle,
     output: Option<&Bound<'_, PyAny>>,
     metadata: Option<&Bound<'_, PyAny>>,
@@ -894,7 +940,7 @@ fn pop_scope(
     let output = opt_py_to_json(output)?;
     let metadata = opt_py_to_json(metadata)?;
     let timestamp = opt_py_to_timestamp(timestamp)?;
-    with_python_publication_context(|| {
+    with_python_context(py, || {
         core_scope_api::pop_scope(
             core_scope_api::PopScopeParams::builder()
                 .handle_uuid(&handle.inner.uuid)
@@ -903,7 +949,7 @@ fn pop_scope(
                 .timestamp_opt(timestamp)
                 .build(),
         )
-    })
+    })?
     .map_err(flow_error_to_py_err)
 }
 
@@ -935,7 +981,7 @@ fn pop_scope(
     timestamp=None
 ))]
 fn event(
-    _py: Python<'_>,
+    py: Python<'_>,
     name: &str,
     handle: Option<PyScopeHandle>,
     data: Option<&Bound<'_, PyAny>>,
@@ -957,7 +1003,7 @@ fn event(
         })?;
     let metadata = opt_py_to_json(metadata)?;
     let timestamp = opt_py_to_timestamp(timestamp)?;
-    with_python_publication_context(|| {
+    with_python_context(py, || {
         core_scope_api::event(
             core_scope_api::EmitMarkEventParams::builder()
                 .name(name)
@@ -969,7 +1015,7 @@ fn event(
                 .timestamp_opt(timestamp)
                 .build(),
         )
-    })
+    })?
     .map_err(flow_error_to_py_err)
 }
 
@@ -984,6 +1030,7 @@ fn event(
     timestamp=None
 ))]
 fn metric(
+    py: Python<'_>,
     name: &str,
     measurements: Vec<PyMetricMeasurement>,
     handle: Option<PyScopeHandle>,
@@ -992,7 +1039,7 @@ fn metric(
 ) -> PyResult<()> {
     let metadata = opt_py_to_json(metadata)?;
     let timestamp = opt_py_to_timestamp(timestamp)?;
-    with_python_publication_context(|| {
+    with_python_context(py, || {
         core_scope_api::metric(
             core_scope_api::EmitMetricEventParams::builder()
                 .name(name)
@@ -1007,7 +1054,7 @@ fn metric(
                 .timestamp_opt(timestamp)
                 .build(),
         )
-    })
+    })?
     .map_err(invalid_argument_to_py_err)
 }
 
@@ -1055,7 +1102,7 @@ fn metric(
     timestamp=None
 ))]
 fn tool_call(
-    _py: Python<'_>,
+    py: Python<'_>,
     name: &str,
     args: &Bound<'_, PyAny>,
     handle: Option<PyScopeHandle>,
@@ -1072,7 +1119,7 @@ fn tool_call(
     let data = opt_py_to_json(data)?;
     let metadata = opt_py_to_json(metadata)?;
     let timestamp = opt_py_to_timestamp(timestamp)?;
-    with_python_publication_context(|| {
+    with_python_context(py, || {
         core_tool_api::tool_call(
             core_tool_api::ToolCallParams::builder()
                 .name(name)
@@ -1085,7 +1132,7 @@ fn tool_call(
                 .timestamp_opt(timestamp)
                 .build(),
         )
-    })
+    })?
     .map(PyToolHandle::from)
     .map_err(flow_error_to_py_err)
 }
@@ -1128,7 +1175,7 @@ fn tool_call_end(
     let data = opt_py_to_json(data)?;
     let metadata = opt_py_to_json(metadata)?;
     let timestamp = opt_py_to_timestamp(timestamp)?;
-    with_python_publication_context(|| {
+    with_python_context(py, || {
         core_tool_api::tool_call_end(
             core_tool_api::ToolCallEndParams::builder()
                 .handle(&handle.inner)
@@ -1138,7 +1185,7 @@ fn tool_call_end(
                 .timestamp_opt(timestamp)
                 .build(),
         )
-    })
+    })?
     .map_err(flow_error_to_py_err)
 }
 
@@ -1264,11 +1311,14 @@ fn tool_call_execute_with_interruption<'py>(
     let execution_context_json = py_application_execution_context(execution_context)?;
     let exec_fn = py_callable::wrap_py_tool_exec_fn(func);
     let default_fn: ToolExecutionNextFn = Arc::new(move |args| exec_fn(args));
-    let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
-
-    let scope_stack = current_scope_stack_handle();
+    let (parent_handle, scope_stack, publication_buffer) = with_python_scope_stack(py, || {
+        (
+            handle.map(|h| h.inner).unwrap_or_else(task_scope_top),
+            current_scope_stack_handle(),
+            capture_nested_publication_buffer(),
+        )
+    })?;
     let publication_context = py_callable::capture_python_publication_context();
-    let publication_buffer = capture_nested_publication_buffer();
     safe_future_into_py(py, async move {
         with_task_nested_publication_buffer(
             publication_buffer,
@@ -1350,7 +1400,7 @@ fn tool_call_execute_with_interruption<'py>(
     codec=None
 ))]
 fn llm_call(
-    _py: Python<'_>,
+    py: Python<'_>,
     name: &str,
     request: PyLLMRequest,
     handle: Option<PyScopeHandle>,
@@ -1378,7 +1428,7 @@ fn llm_call(
         .timestamp_opt(timestamp)
         .codec_opt(py_llm_codec(codec))
         .build();
-    with_python_publication_context(|| core_llm_api::llm_call(params))
+    with_python_context(py, || core_llm_api::llm_call(params))?
         .map(PyLLMHandle::from)
         .map_err(flow_error_to_py_err)
 }
@@ -1417,7 +1467,7 @@ fn llm_call(
     timestamp=None
 ))]
 fn llm_call_end(
-    _py: Python<'_>,
+    py: Python<'_>,
     handle: &PyLLMHandle,
     response: &Bound<'_, PyAny>,
     data: Option<&Bound<'_, PyAny>>,
@@ -1432,7 +1482,7 @@ fn llm_call_end(
     let response_codec = py_llm_response_codec(response_codec);
     let annotated_response = py_annotated_llm_response(annotated_response)?;
     let timestamp = opt_py_to_timestamp(timestamp)?;
-    with_python_publication_context(|| {
+    with_python_context(py, || {
         core_llm_api::llm_call_end(
             core_llm_api::LlmCallEndParams::builder()
                 .handle(&handle.inner)
@@ -1444,7 +1494,7 @@ fn llm_call_end(
                 .timestamp_opt(timestamp)
                 .build(),
         )
-    })
+    })?
     .map_err(flow_error_to_py_err)
 }
 
@@ -1520,13 +1570,16 @@ fn llm_call_execute<'py>(
     let metadata_json = opt_py_to_json(metadata)?;
     let exec_fn = py_callable::wrap_py_llm_exec_fn(func);
     let default_fn: LlmExecutionNextFn = Arc::new(move |req| exec_fn(req));
-    let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
     let codec_arc = py_llm_codec(codec);
     let response_codec_arc = py_llm_response_codec(response_codec);
-
-    let scope_stack = current_scope_stack_handle();
+    let (parent_handle, scope_stack, publication_buffer) = with_python_scope_stack(py, || {
+        (
+            handle.map(|h| h.inner).unwrap_or_else(task_scope_top),
+            current_scope_stack_handle(),
+            capture_nested_publication_buffer(),
+        )
+    })?;
     let publication_context = py_callable::capture_python_publication_context();
-    let publication_buffer = capture_nested_publication_buffer();
     safe_future_into_py(py, async move {
         with_task_nested_publication_buffer(
             publication_buffer,
@@ -1641,14 +1694,17 @@ fn llm_stream_call_execute<'py>(
     let default_fn: LlmStreamExecutionNextFn = Arc::new(move |req| exec_fn(req));
     let collector_fn = py_callable::wrap_py_collector_fn(collector);
     let finalizer_fn = py_callable::wrap_py_finalizer_fn(finalizer);
-    let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
     let codec_arc = py_llm_codec(codec);
     let response_codec_arc = py_llm_response_codec(response_codec);
-
-    let scope_stack = current_scope_stack_handle();
+    let (parent_handle, scope_stack, publication_buffer) = with_python_scope_stack(py, || {
+        (
+            handle.map(|h| h.inner).unwrap_or_else(task_scope_top),
+            current_scope_stack_handle(),
+            capture_nested_publication_buffer(),
+        )
+    })?;
     let publication_context = py_callable::capture_python_publication_context();
     let stream_publication_context = publication_context.clone();
-    let publication_buffer = capture_nested_publication_buffer();
     let stream_publication_buffer = publication_buffer.clone();
     safe_future_into_py(
         py,
@@ -2232,50 +2288,63 @@ fn parse_uuid(scope_uuid: &str) -> PyResult<Uuid> {
 
 #[pyfunction]
 fn scope_register_event_metadata_injector(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
     injector: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_event_metadata_injector(
-        &uuid,
-        name,
-        priority,
-        py_callable::wrap_py_event_metadata_injector_fn(injector),
-    )
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_event_metadata_injector(
+            &uuid,
+            name,
+            priority,
+            py_callable::wrap_py_event_metadata_injector_fn(injector),
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 #[pyfunction]
-fn scope_deregister_event_metadata_injector(scope_uuid: &str, name: &str) -> PyResult<bool> {
+fn scope_deregister_event_metadata_injector(
+    py: Python<'_>,
+    scope_uuid: &str,
+    name: &str,
+) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_event_metadata_injector(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_event_metadata_injector(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 macro_rules! py_scope_event_guardrail_api {
     ($register_name:ident, $deregister_name:ident, $core_register:path, $core_deregister:path) => {
         #[pyfunction]
         fn $register_name(
+            py: Python<'_>,
             scope_uuid: &str,
             name: &str,
             priority: i32,
             guardrail: Py<PyAny>,
         ) -> PyResult<()> {
             let uuid = parse_uuid(scope_uuid)?;
-            $core_register(
-                &uuid,
-                name,
-                priority,
-                py_callable::wrap_py_event_sanitize_fn(guardrail),
-            )
+            with_python_scope_stack(py, || {
+                $core_register(
+                    &uuid,
+                    name,
+                    priority,
+                    py_callable::wrap_py_event_sanitize_fn(guardrail),
+                )
+            })?
             .map_err(flow_error_to_py_err)
         }
 
         #[pyfunction]
-        fn $deregister_name(scope_uuid: &str, name: &str) -> PyResult<bool> {
+        fn $deregister_name(py: Python<'_>, scope_uuid: &str, name: &str) -> PyResult<bool> {
             let uuid = parse_uuid(scope_uuid)?;
-            $core_deregister(&uuid, name).map_err(flow_error_to_py_err)
+            with_python_scope_stack(py, || $core_deregister(&uuid, name))?
+                .map_err(flow_error_to_py_err)
         }
     };
 }
@@ -2305,16 +2374,17 @@ macro_rules! py_scope_local_guardrail_tool_api {
     ($(#[$reg_meta:meta])* $register_name:ident, $deregister_name:ident, $core_register:path, $core_deregister:path, $wrapper:path) => {
         $(#[$reg_meta])*
         #[pyfunction]
-        fn $register_name(scope_uuid: &str, name: &str, priority: i32, guardrail: Py<PyAny>) -> PyResult<()> {
+        fn $register_name(py: Python<'_>, scope_uuid: &str, name: &str, priority: i32, guardrail: Py<PyAny>) -> PyResult<()> {
             let uuid = parse_uuid(scope_uuid)?;
-            $core_register(&uuid, name, priority, $wrapper(guardrail)).map_err(flow_error_to_py_err)
+            with_python_scope_stack(py, || $core_register(&uuid, name, priority, $wrapper(guardrail)))?
+                .map_err(flow_error_to_py_err)
         }
 
         /// Remove the previously registered scope-local guardrail by name.
         #[pyfunction]
-        fn $deregister_name(scope_uuid: &str, name: &str) -> PyResult<bool> {
+        fn $deregister_name(py: Python<'_>, scope_uuid: &str, name: &str) -> PyResult<bool> {
             let uuid = parse_uuid(scope_uuid)?;
-            $core_deregister(&uuid, name).map_err(flow_error_to_py_err)
+            with_python_scope_stack(py, || $core_deregister(&uuid, name))?.map_err(flow_error_to_py_err)
         }
     };
 }
@@ -2340,30 +2410,36 @@ py_scope_local_guardrail_tool_api!(
 /// Register a scope-local tool conditional-execution guardrail.
 #[pyfunction]
 fn scope_register_tool_conditional_execution_guardrail(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_tool_conditional_execution_guardrail(
-        &uuid,
-        name,
-        priority,
-        py_callable::wrap_py_tool_conditional_fn(guardrail),
-    )
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_tool_conditional_execution_guardrail(
+            &uuid,
+            name,
+            priority,
+            py_callable::wrap_py_tool_conditional_fn(guardrail),
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local tool conditional-execution guardrail.
 #[pyfunction]
 fn scope_deregister_tool_conditional_execution_guardrail(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
 ) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_tool_conditional_execution_guardrail(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_tool_conditional_execution_guardrail(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 // ---------------------------------------------------------------------------
@@ -2377,6 +2453,7 @@ macro_rules! py_scope_local_intercept_tool_api {
         $(#[$reg_meta])*
         #[pyfunction]
         fn $register_name(
+            py: Python<'_>,
             scope_uuid: &str,
             name: &str,
             priority: i32,
@@ -2384,14 +2461,15 @@ macro_rules! py_scope_local_intercept_tool_api {
             callable: Py<PyAny>,
         ) -> PyResult<()> {
             let uuid = parse_uuid(scope_uuid)?;
-            $core_register(&uuid, name, priority, break_chain, $wrapper(callable)).map_err(flow_error_to_py_err)
+            with_python_scope_stack(py, || $core_register(&uuid, name, priority, break_chain, $wrapper(callable)))?
+                .map_err(flow_error_to_py_err)
         }
 
         /// Remove the previously registered scope-local intercept by name.
         #[pyfunction]
-        fn $deregister_name(scope_uuid: &str, name: &str) -> PyResult<bool> {
+        fn $deregister_name(py: Python<'_>, scope_uuid: &str, name: &str) -> PyResult<bool> {
             let uuid = parse_uuid(scope_uuid)?;
-            $core_deregister(&uuid, name).map_err(flow_error_to_py_err)
+            with_python_scope_stack(py, || $core_deregister(&uuid, name))?.map_err(flow_error_to_py_err)
         }
     };
 }
@@ -2408,27 +2486,36 @@ py_scope_local_intercept_tool_api!(
 /// Register a scope-local tool execution intercept.
 #[pyfunction]
 fn scope_register_tool_execution_intercept(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
     callable: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_tool_execution_intercept(
-        &uuid,
-        name,
-        priority,
-        py_callable::wrap_py_tool_exec_intercept_fn(callable),
-    )
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_tool_execution_intercept(
+            &uuid,
+            name,
+            priority,
+            py_callable::wrap_py_tool_exec_intercept_fn(callable),
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local tool execution intercept.
 #[pyfunction]
-fn scope_deregister_tool_execution_intercept(scope_uuid: &str, name: &str) -> PyResult<bool> {
+fn scope_deregister_tool_execution_intercept(
+    py: Python<'_>,
+    scope_uuid: &str,
+    name: &str,
+) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_tool_execution_intercept(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_tool_execution_intercept(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 // ---------------------------------------------------------------------------
@@ -2438,85 +2525,102 @@ fn scope_deregister_tool_execution_intercept(scope_uuid: &str, name: &str) -> Py
 /// Register a scope-local LLM sanitize-request guardrail.
 #[pyfunction]
 fn scope_register_llm_sanitize_request_guardrail(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_llm_sanitize_request_guardrail(
-        &uuid,
-        name,
-        priority,
-        py_callable::wrap_py_llm_sanitize_request_fn(guardrail)?,
-    )
+    let guardrail = py_callable::wrap_py_llm_sanitize_request_fn(guardrail)?;
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_llm_sanitize_request_guardrail(
+            &uuid, name, priority, guardrail,
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local LLM sanitize-request guardrail.
 #[pyfunction]
-fn scope_deregister_llm_sanitize_request_guardrail(scope_uuid: &str, name: &str) -> PyResult<bool> {
+fn scope_deregister_llm_sanitize_request_guardrail(
+    py: Python<'_>,
+    scope_uuid: &str,
+    name: &str,
+) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_llm_sanitize_request_guardrail(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_llm_sanitize_request_guardrail(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 /// Register a scope-local LLM sanitize-response guardrail.
 #[pyfunction]
 fn scope_register_llm_sanitize_response_guardrail(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_llm_sanitize_response_guardrail(
-        &uuid,
-        name,
-        priority,
-        py_callable::wrap_py_llm_sanitize_response_fn(guardrail)?,
-    )
+    let guardrail = py_callable::wrap_py_llm_sanitize_response_fn(guardrail)?;
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_llm_sanitize_response_guardrail(
+            &uuid, name, priority, guardrail,
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local LLM sanitize-response guardrail.
 #[pyfunction]
 fn scope_deregister_llm_sanitize_response_guardrail(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
 ) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_llm_sanitize_response_guardrail(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_llm_sanitize_response_guardrail(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 /// Register a scope-local LLM conditional-execution guardrail.
 #[pyfunction]
 fn scope_register_llm_conditional_execution_guardrail(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_llm_conditional_execution_guardrail(
-        &uuid,
-        name,
-        priority,
-        py_callable::wrap_py_llm_conditional_fn(guardrail),
-    )
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_llm_conditional_execution_guardrail(
+            &uuid,
+            name,
+            priority,
+            py_callable::wrap_py_llm_conditional_fn(guardrail),
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local LLM conditional-execution guardrail.
 #[pyfunction]
 fn scope_deregister_llm_conditional_execution_guardrail(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
 ) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_llm_conditional_execution_guardrail(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_llm_conditional_execution_guardrail(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 // ---------------------------------------------------------------------------
@@ -2526,6 +2630,7 @@ fn scope_deregister_llm_conditional_execution_guardrail(
 /// Register a scope-local LLM request intercept.
 #[pyfunction]
 fn scope_register_llm_request_intercept(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
@@ -2533,74 +2638,100 @@ fn scope_register_llm_request_intercept(
     callable: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_llm_request_intercept(
-        &uuid,
-        name,
-        priority,
-        break_chain,
-        py_callable::wrap_py_llm_request_intercept_fn(callable),
-    )
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_llm_request_intercept(
+            &uuid,
+            name,
+            priority,
+            break_chain,
+            py_callable::wrap_py_llm_request_intercept_fn(callable),
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local LLM request intercept.
 #[pyfunction]
-fn scope_deregister_llm_request_intercept(scope_uuid: &str, name: &str) -> PyResult<bool> {
+fn scope_deregister_llm_request_intercept(
+    py: Python<'_>,
+    scope_uuid: &str,
+    name: &str,
+) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_llm_request_intercept(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_llm_request_intercept(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 /// Register a scope-local LLM execution intercept.
 #[pyfunction]
 fn scope_register_llm_execution_intercept(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
     callable: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_llm_execution_intercept(
-        &uuid,
-        name,
-        priority,
-        py_callable::wrap_py_llm_exec_intercept_fn(callable),
-    )
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_llm_execution_intercept(
+            &uuid,
+            name,
+            priority,
+            py_callable::wrap_py_llm_exec_intercept_fn(callable),
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local LLM execution intercept.
 #[pyfunction]
-fn scope_deregister_llm_execution_intercept(scope_uuid: &str, name: &str) -> PyResult<bool> {
+fn scope_deregister_llm_execution_intercept(
+    py: Python<'_>,
+    scope_uuid: &str,
+    name: &str,
+) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_llm_execution_intercept(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_llm_execution_intercept(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 /// Register a scope-local LLM stream-execution intercept.
 #[pyfunction]
 fn scope_register_llm_stream_execution_intercept(
+    py: Python<'_>,
     scope_uuid: &str,
     name: &str,
     priority: i32,
     callable: Py<PyAny>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_llm_stream_execution_intercept(
-        &uuid,
-        name,
-        priority,
-        py_callable::wrap_py_llm_stream_exec_intercept_fn(callable),
-    )
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_register_llm_stream_execution_intercept(
+            &uuid,
+            name,
+            priority,
+            py_callable::wrap_py_llm_stream_exec_intercept_fn(callable),
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local LLM stream-execution intercept.
 #[pyfunction]
-fn scope_deregister_llm_stream_execution_intercept(scope_uuid: &str, name: &str) -> PyResult<bool> {
+fn scope_deregister_llm_stream_execution_intercept(
+    py: Python<'_>,
+    scope_uuid: &str,
+    name: &str,
+) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_deregister_llm_stream_execution_intercept(&uuid, name)
-        .map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_registry_api::scope_deregister_llm_stream_execution_intercept(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 // ---------------------------------------------------------------------------
@@ -2609,21 +2740,31 @@ fn scope_deregister_llm_stream_execution_intercept(scope_uuid: &str, name: &str)
 
 /// Register a scope-local event subscriber.
 #[pyfunction]
-fn scope_register_subscriber(scope_uuid: &str, name: &str, callback: Py<PyAny>) -> PyResult<()> {
+fn scope_register_subscriber(
+    py: Python<'_>,
+    scope_uuid: &str,
+    name: &str,
+    callback: Py<PyAny>,
+) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_subscriber_api::scope_register_subscriber(
-        &uuid,
-        name,
-        py_callable::wrap_py_event_subscriber(callback),
-    )
+    with_python_scope_stack(py, || {
+        core_subscriber_api::scope_register_subscriber(
+            &uuid,
+            name,
+            py_callable::wrap_py_event_subscriber(callback),
+        )
+    })?
     .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local event subscriber.
 #[pyfunction]
-fn scope_deregister_subscriber(scope_uuid: &str, name: &str) -> PyResult<bool> {
+fn scope_deregister_subscriber(py: Python<'_>, scope_uuid: &str, name: &str) -> PyResult<bool> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_subscriber_api::scope_deregister_subscriber(&uuid, name).map_err(flow_error_to_py_err)
+    with_python_scope_stack(py, || {
+        core_subscriber_api::scope_deregister_subscriber(&uuid, name)
+    })?
+    .map_err(flow_error_to_py_err)
 }
 
 // ---------------------------------------------------------------------------
@@ -2648,7 +2789,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_thread_scope_stack, m)?)?;
     m.add_function(wrap_pyfunction!(capture_thread_scope_stack, m)?)?;
     m.add_function(wrap_pyfunction!(restore_thread_scope_stack, m)?)?;
-    m.add_function(wrap_pyfunction!(sync_thread_scope_stack, m)?)?;
     m.add_function(wrap_pyfunction!(py_scope_stack_active, m)?)?;
     m.add_function(wrap_pyfunction!(active_scope_stack, m)?)?;
 

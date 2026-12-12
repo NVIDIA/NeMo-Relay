@@ -19,6 +19,7 @@ use pyo3::sync::MutexExt;
 use uuid::Uuid;
 
 use crate::convert::{json_to_py, opt_py_to_json, py_to_json};
+use crate::py_api::with_python_scope_stack;
 use crate::py_types::{PyAnnotatedLLMRequest, PyScopeHandle};
 
 #[pyclass(name = "AdaptiveRuntime", module = "nemo_relay._native", frozen)]
@@ -94,7 +95,9 @@ impl PyAdaptiveRuntime {
         })?;
         match state {
             PyAdaptiveRuntimeState::Pending { .. } => Ok(()),
-            PyAdaptiveRuntimeState::Ready(runtime) => runtime.deregister().map_err(to_py_err),
+            PyAdaptiveRuntimeState::Ready(runtime) => {
+                with_python_scope_stack(py, || runtime.deregister())?.map_err(to_py_err)
+            }
         }
     }
 
@@ -224,9 +227,10 @@ impl PyAdaptiveRuntime {
                     "adaptive runtime must be registered before binding ACG request intercepts",
                 ))
             }
-            PyAdaptiveRuntimeState::Ready(runtime) => runtime
-                .bind_scope(scope_handle.inner.uuid)
-                .map_err(to_py_err),
+            PyAdaptiveRuntimeState::Ready(runtime) => {
+                with_python_scope_stack(py, || runtime.bind_scope(scope_handle.inner.uuid))?
+                    .map_err(to_py_err)
+            }
         }
     }
 
@@ -374,13 +378,13 @@ fn validate_adaptive_config(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResu
 }
 
 #[pyfunction]
-fn set_latency_sensitivity(level: u32) -> PyResult<()> {
+fn set_latency_sensitivity(py: Python<'_>, level: u32) -> PyResult<()> {
     if level == 0 {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "sensitivity must be positive (> 0)",
         ));
     }
-    adaptive_set_latency_sensitivity(level)
+    with_python_scope_stack(py, || adaptive_set_latency_sensitivity(level))?
         .map_err(|err| pyo3::exceptions::PyRuntimeError::new_err(err.to_string()))
 }
 
