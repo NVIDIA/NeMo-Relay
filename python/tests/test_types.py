@@ -857,8 +857,10 @@ class TestOpenTelemetryTypes:
         script = textwrap.dedent(
             """
             import sys
+            import threading
 
             from nemo_relay import (
+                Event,
                 OpenTelemetryConfig,
                 OpenTelemetryLogConfig,
                 OpenTelemetryLogSubscriber,
@@ -869,8 +871,20 @@ class TestOpenTelemetryTypes:
                 subscribers,
             )
 
-            delivered = []
-            subscribers.register("release-sink", lambda event: delivered.append(event.name))
+            sys.setswitchinterval(1000)
+            entered = threading.Event()
+            released = threading.Event()
+            delivered: list[str] = []
+
+
+            def sink(event: Event) -> None:
+                if event.name == "pending":
+                    entered.set()
+                    released.wait()
+                delivered.append(event.name)
+
+
+            subscribers.register("release-sink", sink)
             signal = sys.argv[1]
             if signal == "traces":
                 subscriber = OpenTelemetrySubscriber(OpenTelemetryConfig("full", "http://127.0.0.1:4318"))
@@ -878,10 +892,13 @@ class TestOpenTelemetryTypes:
                 subscriber = OpenTelemetryLogSubscriber(OpenTelemetryLogConfig("http://127.0.0.1:4318"))
             else:
                 subscriber = OpenTelemetryMetricSubscriber(OpenTelemetryMetricConfig("http://127.0.0.1:4318"))
+            scope.event("pending")
+            entered.wait()
             scope.event("queued")
+            released.set()
             del subscriber
+            assert delivered == ["pending", "queued"], delivered
             subscribers.flush()
-            assert delivered == ["queued"], delivered
             """
         )
         completed = subprocess.run(
