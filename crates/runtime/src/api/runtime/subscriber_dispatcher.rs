@@ -11,6 +11,8 @@ use crate::api::runtime::{
 };
 use crate::api::shared::snapshot_event_metadata_injectors;
 use crate::error::{FlowError, Result};
+use futures_util::FutureExt;
+use futures_util::future::lazy;
 use std::any::Any;
 use std::cell::RefCell;
 use std::future::Future;
@@ -128,14 +130,12 @@ pub fn with_publication_context<T>(
 
 /// Run asynchronous event emission with an opaque binding context snapshot.
 #[doc(hidden)]
-pub async fn with_task_publication_context<F: Future>(
+pub fn with_task_publication_context<F: Future>(
     context: Option<PublicationContext>,
     future: F,
-) -> F::Output {
-    let lineage = task_lineage();
-    TASK_PUBLICATION
-        .scope(TaskPublication { context, lineage }, future)
-        .await
+) -> impl Future<Output = F::Output> {
+    lazy(|_| task_lineage())
+        .then(move |lineage| TASK_PUBLICATION.scope(TaskPublication { context, lineage }, future))
 }
 
 pub(crate) fn with_task_publication<F: Future>(
@@ -515,14 +515,15 @@ mod native {
             }
         }
 
-        pub(crate) async fn scope<F: Future>(pending: Option<&Self>, publish: F) -> F::Output {
+        pub(crate) fn scope<F: Future>(
+            pending: Option<&Self>,
+            publish: F,
+        ) -> impl Future<Output = F::Output> + use<F> {
             match pending.and_then(|pending| pending.permit.as_ref()) {
                 Some(permit) => {
-                    TASK_PUBLICATION_LINEAGE
-                        .scope(permit.lineage(), publish)
-                        .await
+                    Either::Left(TASK_PUBLICATION_LINEAGE.scope(permit.lineage(), publish))
                 }
-                None => publish.await,
+                None => Either::Right(publish),
             }
         }
     }
@@ -1046,13 +1047,14 @@ mod native {
         })
     }
 
-    pub(super) async fn with_pending_publication<F: Future>(
+    pub(super) fn with_pending_publication<F: Future>(
         pending: Option<PendingPublication>,
         future: F,
-    ) -> F::Output {
-        let output = PendingPublication::scope(pending.as_ref(), future).await;
-        drop(pending);
-        output
+    ) -> impl Future<Output = F::Output> {
+        PendingPublication::scope(pending.as_ref(), future).map(move |output| {
+            drop(pending);
+            output
+        })
     }
 
     fn flush_subscribers_inner(include_pending: bool, started: Option<Sender<()>>) -> Result<()> {
@@ -1189,25 +1191,33 @@ mod native {
         }
     }
 
-    pub(super) async fn with_async_publication_context<F: Future>(
+    pub(super) fn with_async_publication_context<F: Future>(
         publication: Option<AsyncPublication>,
         future: F,
-    ) -> F::Output {
-        if ASYNC_PUBLICATION_BUFFER.try_with(|_| ()).is_ok() {
-            future.await
-        } else {
-            let buffered = BufferedAsyncPublication {
-                buffer: PublicationBuffer::new(publication.as_ref().map(|_| Vec::new())),
-                publication,
-            };
-            let output = ASYNC_PUBLICATION_BUFFER
-                .scope(buffered.buffer.clone(), future)
-                .await;
-            if let Some(publication) = &buffered.publication {
-                let _ = publication.sender.send(buffered.buffer.take());
+    ) -> impl Future<Output = F::Output> {
+        lazy(|_| ASYNC_PUBLICATION_BUFFER.try_with(|_| ()).is_ok()).then(move |nested| {
+            if nested {
+                Either::Left(future.map(move |output| {
+                    drop(publication);
+                    output
+                }))
+            } else {
+                let buffered = BufferedAsyncPublication {
+                    buffer: PublicationBuffer::new(publication.as_ref().map(|_| Vec::new())),
+                    publication,
+                };
+                Either::Right(
+                    ASYNC_PUBLICATION_BUFFER
+                        .scope(buffered.buffer.clone(), future)
+                        .map(move |output| {
+                            if let Some(publication) = &buffered.publication {
+                                let _ = publication.sender.send(buffered.buffer.take());
+                            }
+                            output
+                        }),
+                )
             }
-            output
-        }
+        })
     }
 
     pub(super) fn dispatcher_sender() -> std::result::Result<Sender<DispatcherMessage>, String> {
@@ -2204,11 +2214,11 @@ pub fn prepare_subscriber_delivery(work: Box<dyn FnOnce() + Send>) -> Box<dyn Fn
 /// release it when the work completes or is dropped. A flush issued by the
 /// work waits for queued publications but not for unfinished terminal
 /// publications, including this one.
-pub(crate) async fn with_pending_publication<F: Future>(
+pub(crate) fn with_pending_publication<F: Future>(
     pending: Option<PendingPublication>,
     future: F,
-) -> F::Output {
-    native::with_pending_publication(pending, future).await
+) -> impl Future<Output = F::Output> {
+    native::with_pending_publication(pending, future)
 }
 
 /// Run asynchronous middleware as part of an already-registered publication,
@@ -2217,11 +2227,11 @@ pub(crate) async fn with_pending_publication<F: Future>(
 ///
 /// Re-entrant subscriber flushes are no-ops in this context because the
 /// publication's FIFO barrier cannot complete until the middleware returns.
-pub async fn with_async_publication_context<F: Future>(
+pub fn with_async_publication_context<F: Future>(
     publication: Option<native::AsyncPublication>,
     future: F,
-) -> F::Output {
-    native::with_async_publication_context(publication, future).await
+) -> impl Future<Output = F::Output> {
+    native::with_async_publication_context(publication, future)
 }
 
 /// Schedule detached stream-finalization publication on the process-local
