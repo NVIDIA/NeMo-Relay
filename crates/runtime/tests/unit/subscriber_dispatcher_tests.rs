@@ -9,8 +9,9 @@ use super::native::{
     spawn_background_publication, with_async_publication_context, with_pending_publication,
 };
 use super::{
-    EventSubscriberFn, SubscriberDelivery, publication_context, retain_current_publication,
-    with_publication_context, with_task_publication_context,
+    EventSubscriberFn, SubscriberDelivery, capture_nested_publication_buffer, publication_context,
+    retain_current_publication, with_publication_context, with_task_nested_publication_buffer,
+    with_task_publication_context,
 };
 use crate::api::event::{BaseEvent, Event, EventCategory, MarkEvent, ScopeCategory, ScopeEvent};
 use crate::api::registry::RegistryRecord;
@@ -1673,6 +1674,115 @@ fn cancelled_async_publication_discards_what_it_buffered() {
         delivered,
         Err(mpsc::RecvTimeoutError::Disconnected),
         "a cancelled publication must discard what it buffered"
+    );
+}
+
+#[test]
+fn task_with_captured_publication_buffer_precedes_already_queued_delivery() {
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let sender = dispatcher_sender().expect("dispatcher sender");
+    let (delivered_tx, delivered_rx) = mpsc::channel();
+    let subscriber: EventSubscriberFn = Arc::new(move |event| {
+        delivered_tx
+            .send(event.name().to_owned())
+            .expect("delivery receiver was dropped");
+    });
+    let publication = register_async_publication().expect("publication barrier");
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "later",
+        subscriber.clone()
+    )));
+
+    futures::executor::block_on(with_async_publication_context(
+        Some(publication),
+        async move {
+            let buffer = capture_nested_publication_buffer();
+            std::thread::spawn(move || {
+                futures::executor::block_on(with_task_nested_publication_buffer(
+                    buffer,
+                    async move {
+                        assert!(enqueue_dispatch_message(mark_delivery(
+                            "foreign", subscriber
+                        )));
+                    },
+                ));
+            })
+            .join()
+            .expect("foreign task thread panicked");
+        },
+    ));
+    let (flush_tx, flush_rx) = mpsc::channel();
+    sender
+        .send(DispatcherMessage::Flush {
+            done: flush_tx,
+            include_pending: true,
+        })
+        .unwrap();
+    let flush_result = flush_rx.recv_timeout(std::time::Duration::from_secs(1));
+    let delivered = delivered_rx.try_iter().collect::<Vec<_>>();
+
+    assert!(
+        flush_result.is_ok(),
+        "the capturing publication must release its barrier when it completes"
+    );
+    assert_eq!(
+        delivered,
+        ["foreign", "later"],
+        "a task with a captured buffer must publish at the capturing publication's position"
+    );
+}
+
+#[test]
+fn nested_async_publication_publishes_through_the_enclosing_buffer() {
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    flush_subscribers().unwrap();
+    let sender = dispatcher_sender().expect("dispatcher sender");
+    let (delivered_tx, delivered_rx) = mpsc::channel();
+    let subscriber: EventSubscriberFn = Arc::new(move |event| {
+        delivered_tx
+            .send(event.name().to_owned())
+            .expect("delivery receiver was dropped");
+    });
+    let outer = register_async_publication().expect("outer publication barrier");
+    assert!(enqueue_dispatch_message(mark_delivery(
+        "later",
+        subscriber.clone()
+    )));
+    let inner = register_async_publication().expect("inner publication barrier");
+
+    futures::executor::block_on(with_async_publication_context(Some(outer), async move {
+        with_async_publication_context(Some(inner), async {
+            assert!(enqueue_dispatch_message(mark_delivery(
+                "inner",
+                subscriber.clone()
+            )));
+        })
+        .await;
+        assert!(enqueue_dispatch_message(mark_delivery("outer", subscriber)));
+    }));
+    let (flush_tx, flush_rx) = mpsc::channel();
+    sender
+        .send(DispatcherMessage::Flush {
+            done: flush_tx,
+            include_pending: true,
+        })
+        .unwrap();
+    let flush_result = flush_rx.recv_timeout(std::time::Duration::from_secs(1));
+    let delivered = delivered_rx.try_iter().collect::<Vec<_>>();
+
+    assert!(
+        flush_result.is_ok(),
+        "a nested async publication must release its own barrier when it completes"
+    );
+    assert_eq!(
+        delivered,
+        ["inner", "outer", "later"],
+        "a nested async publication must publish at the enclosing publication's position"
     );
 }
 
