@@ -8,6 +8,7 @@ This module exposes the canonical adaptive configuration helpers, the
 helpers that summarize ACG observations into structured JSON payloads.
 """
 
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import Literal, TypedDict
 
@@ -241,7 +242,7 @@ class AdaptiveRuntime:
         """Construct a pending adaptive runtime from configuration."""
         ...
 
-    async def register(self) -> None:
+    def register(self) -> Awaitable[None]:
         """Register the configured adaptive features with NeMo Relay."""
         ...
 
@@ -249,7 +250,7 @@ class AdaptiveRuntime:
         """Deregister previously registered adaptive features."""
         ...
 
-    async def shutdown(self) -> None:
+    def shutdown(self) -> Awaitable[None]:
         """Deregister the runtime and release its owned resources."""
         ...
 

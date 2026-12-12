@@ -3,7 +3,7 @@
 
 //! Python snapshots share selected Rust content; Python values are copied on access.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use nemo_relay_types::codec::content::{
     ContentCursor, ContentEntry, ContentField, ContentKind, ContentRoot, ContentSelection,
@@ -15,14 +15,14 @@ use pyo3::prelude::*;
 
 use super::{json_to_py, py_to_json};
 
-fn python_value(py: Python<'_>, value: &impl serde::Serialize) -> PyResult<Py<PyAny>> {
+pub(super) fn python_value(py: Python<'_>, value: &impl serde::Serialize) -> PyResult<Py<PyAny>> {
     pythonize::pythonize(py, value)
         .map(Bound::unbind)
         .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(error.to_string()))
 }
 
 /// Read-only snapshot of selected normalized content. Entries retain its storage.
-#[pyclass(name = "MessageView", frozen)]
+#[pyclass(name = "MessageView", module = "nemo_relay._native", frozen)]
 pub struct PyMessageView {
     source: Arc<RetainedContent>,
 }
@@ -84,7 +84,7 @@ impl PyMessageView {
     fn parts(&self) -> PyContentIterator {
         PyContentIterator {
             source: Arc::clone(&self.source),
-            cursor: ContentCursor::default(),
+            cursor: Mutex::default(),
         }
     }
 
@@ -92,7 +92,7 @@ impl PyMessageView {
     fn text_parts(&self) -> PyTextIterator {
         PyTextIterator {
             source: Arc::clone(&self.source),
-            cursor: ContentCursor::default(),
+            cursor: Mutex::default(),
         }
     }
 
@@ -106,10 +106,10 @@ impl PyMessageView {
 }
 
 /// Single-pass iterator materializing one Python text string at a time.
-#[pyclass(name = "_TextIterator")]
+#[pyclass(name = "_TextIterator", module = "nemo_relay._native", frozen)]
 pub struct PyTextIterator {
     source: Arc<RetainedContent>,
-    cursor: ContentCursor,
+    cursor: Mutex<ContentCursor>,
 }
 
 #[pymethods]
@@ -118,16 +118,19 @@ impl PyTextIterator {
         slf
     }
 
-    fn __next__(&mut self) -> Option<&str> {
-        self.cursor.next_text(self.source.view())
+    fn __next__(&self) -> Option<&str> {
+        self.cursor
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .next_text(self.source.view())
     }
 }
 
 /// Iterator whose entries share the snapshot rather than copying payloads.
-#[pyclass(name = "ContentIterator")]
+#[pyclass(name = "ContentIterator", module = "nemo_relay._native", frozen)]
 pub struct PyContentIterator {
     source: Arc<RetainedContent>,
-    cursor: ContentCursor,
+    cursor: Mutex<ContentCursor>,
 }
 
 #[pymethods]
@@ -136,18 +139,24 @@ impl PyContentIterator {
         slf
     }
 
-    fn __next__(&mut self) -> Option<PyContentEntry> {
-        let cursor = self.cursor;
-        self.cursor.next_part(self.source.view())?;
+    fn __next__(&self) -> Option<PyContentEntry> {
+        let mut cursor = self.cursor.lock().unwrap_or_else(PoisonError::into_inner);
+        let current = *cursor;
+        cursor.next_part(self.source.view())?;
         Some(PyContentEntry {
             source: Arc::clone(&self.source),
-            cursor,
+            cursor: current,
         })
     }
 }
 
 /// Read-time normalized source location, not an edit handle or wire offset.
-#[pyclass(name = "ContentLocation", frozen, get_all)]
+#[pyclass(
+    name = "ContentLocation",
+    module = "nemo_relay._native",
+    frozen,
+    get_all
+)]
 pub struct PyContentLocation {
     root: &'static str,
     message_index: Option<usize>,
@@ -156,7 +165,7 @@ pub struct PyContentLocation {
 }
 
 /// Typed entry in a snapshot. Payload dictionaries/lists are independent copies.
-#[pyclass(name = "ContentEntry", frozen)]
+#[pyclass(name = "ContentEntry", module = "nemo_relay._native", frozen)]
 pub struct PyContentEntry {
     source: Arc<RetainedContent>,
     cursor: ContentCursor,
@@ -278,7 +287,7 @@ impl PyContentEntry {
 }
 
 /// A tool invocation backed by shared snapshot storage.
-#[pyclass(name = "ToolCallView", frozen)]
+#[pyclass(name = "ToolCallView", module = "nemo_relay._native", frozen)]
 pub struct PyToolCallView {
     source: Arc<RetainedContent>,
     cursor: ContentCursor,
@@ -321,7 +330,7 @@ impl PyToolCallView {
 }
 
 /// A tool result backed by shared snapshot storage.
-#[pyclass(name = "ToolResultView", frozen)]
+#[pyclass(name = "ToolResultView", module = "nemo_relay._native", frozen)]
 pub struct PyToolResultView {
     source: Arc<RetainedContent>,
     cursor: ContentCursor,
@@ -369,7 +378,7 @@ impl PyToolResultView {
 }
 
 /// Original tool payload representation. Accessing value creates a Python-owned value.
-#[pyclass(name = "PayloadView", frozen)]
+#[pyclass(name = "PayloadView", module = "nemo_relay._native", frozen)]
 pub struct PyPayloadView {
     source: Arc<RetainedContent>,
     cursor: ContentCursor,

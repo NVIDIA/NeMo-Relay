@@ -466,23 +466,28 @@ fn test_atif_exporter_methods_cover_register_export_and_clear() {
 fn test_open_telemetry_config_and_subscriber_cover_lifecycle() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
-        let mut config =
-            PyOpenTelemetryConfig::new("full".into(), "http://localhost:4318/v1/traces".into());
-        config.service_name = "py-agent".into();
-        config.service_namespace = Some("agents".into());
-        config.service_version = Some("1.0.0".into());
-        config.instrumentation_scope = "py-scope".into();
-        config.timeout_millis = 1250;
-        config.set_header("authorization".into(), "Bearer token".into());
-        config.set_resource_attribute("deployment.environment".into(), "test".into());
+        let config =
+            PyOpenTelemetryConfig::new(py, "full".into(), "http://localhost:4318/v1/traces".into())
+                .unwrap();
+        config.service_name.set("py-agent".into());
+        config.service_namespace.set(Some("agents".into()));
+        config.service_version.set(Some("1.0.0".into()));
+        config.instrumentation_scope.set("py-scope".into());
+        config.timeout_millis.set(1250);
+        config
+            .set_header(py, "authorization".into(), "Bearer token".into())
+            .unwrap();
+        config
+            .set_resource_attribute(py, "deployment.environment".into(), "test".into())
+            .unwrap();
 
-        assert!(config.__repr__().contains("OpenTelemetryConfig"));
+        assert!(config.__repr__(py).contains("OpenTelemetryConfig"));
         assert_eq!(
-            py_to_json(config.headers(py).unwrap().bind(py)).unwrap(),
+            py_to_json(config.headers.get(py).bind(py).as_any()).unwrap(),
             json!({"authorization": "Bearer token"})
         );
         assert_eq!(
-            py_to_json(config.resource_attributes(py).unwrap().bind(py)).unwrap(),
+            py_to_json(config.resource_attributes.get(py).bind(py).as_any()).unwrap(),
             json!({"deployment.environment": "test"})
         );
 
@@ -504,12 +509,14 @@ fn test_open_telemetry_file_sink_config_writes_a_trace_file() {
     let directory = tempfile::tempdir().unwrap();
     Python::attach(|py| {
         let config = PyOtlpFileSink::new(
+            py,
             "full".into(),
             directory.path().display().to_string(),
             Some("py-trace.jsonl".into()),
-            "json_lines".into(),
-            "overwrite".into(),
-        );
+            "json_lines",
+            "overwrite",
+        )
+        .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();
         let subscriber = PyOpenTelemetrySubscriber::new(config.bind(py).as_any()).unwrap();
         assert!(directory.path().join("py-trace.jsonl").is_file());
@@ -523,12 +530,14 @@ fn test_open_telemetry_file_sink_defaults_name_the_file_after_the_format() {
     let directory = tempfile::tempdir().unwrap();
     Python::attach(|py| {
         let config = PyOtlpFileSink::new(
+            py,
             "full".into(),
             directory.path().display().to_string(),
             None,
-            "proto".into(),
-            "overwrite".into(),
-        );
+            "proto",
+            "overwrite",
+        )
+        .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();
         let subscriber = PyOpenTelemetrySubscriber::new(config.bind(py).as_any()).unwrap();
         assert!(
@@ -560,12 +569,14 @@ fn test_open_telemetry_file_sink_rejects_invalid_inputs() {
             ),
         ] {
             let config = PyOtlpFileSink::new(
+                py,
                 "full".into(),
                 directory.path().display().to_string(),
                 filename.map(str::to_string),
-                format.into(),
-                mode.into(),
-            );
+                format,
+                mode,
+            )
+            .unwrap();
             let config = pyo3::Py::new(py, config).unwrap();
             let Err(error) = PyOpenTelemetrySubscriber::new(config.bind(py).as_any()) else {
                 panic!("expected {expected:?} to be rejected");
@@ -577,12 +588,14 @@ fn test_open_telemetry_file_sink_rejects_invalid_inputs() {
         }
 
         let config = PyOtlpFileSink::new(
+            py,
             "full".into(),
             String::new(),
             None,
-            "json_lines".into(),
-            "overwrite".into(),
-        );
+            "json_lines",
+            "overwrite",
+        )
+        .unwrap();
         let config = pyo3::Py::new(py, config).unwrap();
         let Err(error) = PyOpenTelemetrySubscriber::new(config.bind(py).as_any()) else {
             panic!("a blank output_directory must be rejected");
@@ -595,26 +608,29 @@ fn test_open_telemetry_file_sink_rejects_invalid_inputs() {
 fn test_open_telemetry_config_rejects_invalid_inputs() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
-        let mut config =
-            PyOpenTelemetryConfig::new("full".into(), "http://localhost:4318/v1/traces".into());
+        let config =
+            PyOpenTelemetryConfig::new(py, "full".into(), "http://localhost:4318/v1/traces".into())
+                .unwrap();
         let bad_headers = PyList::empty(py);
         assert!(config.set_headers(&bad_headers.into_any()).is_err());
 
         let bad_attrs = json_to_py(py, &json!({"env": 1})).unwrap();
         assert!(config.set_resource_attributes(bad_attrs.bind(py)).is_err());
 
-        config.otel_type = "invalid".into();
-        let err = config.to_rust_config().unwrap_err();
+        config.otel_type.set("invalid".into());
+        let err = config.to_rust_config(py).unwrap_err();
         assert!(err.to_string().contains("type must be"));
 
-        config.otel_type = "full".into();
-        config.endpoint = " ".into();
-        let err = config.to_rust_config().unwrap_err();
+        config.otel_type.set("full".into());
+        config.endpoint.set(" ".into());
+        let err = config.to_rust_config(py).unwrap_err();
         assert!(err.to_string().contains("endpoint is required"));
 
-        config.endpoint = "http://localhost:4318/v1/traces".into();
-        config.transport = "invalid".into();
-        let err = config.to_rust_config().unwrap_err();
+        config
+            .endpoint
+            .set("http://localhost:4318/v1/traces".into());
+        config.transport.set("invalid".into());
+        let err = config.to_rust_config(py).unwrap_err();
         assert!(err.to_string().contains("transport must be"));
     });
 }
@@ -623,25 +639,31 @@ fn test_open_telemetry_config_rejects_invalid_inputs() {
 fn test_openinference_typed_otel_config_and_subscriber_cover_lifecycle() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
-        let mut config = PyOpenTelemetryConfig::new(
+        let config = PyOpenTelemetryConfig::new(
+            py,
             "openinference".into(),
             "http://localhost:4318/v1/traces".into(),
-        );
-        config.service_name = "py-agent".into();
-        config.service_namespace = Some("agents".into());
-        config.service_version = Some("1.0.0".into());
-        config.instrumentation_scope = "py-scope".into();
-        config.timeout_millis = 1250;
-        config.set_header("authorization".into(), "Bearer token".into());
-        config.set_resource_attribute("deployment.environment".into(), "test".into());
+        )
+        .unwrap();
+        config.service_name.set("py-agent".into());
+        config.service_namespace.set(Some("agents".into()));
+        config.service_version.set(Some("1.0.0".into()));
+        config.instrumentation_scope.set("py-scope".into());
+        config.timeout_millis.set(1250);
+        config
+            .set_header(py, "authorization".into(), "Bearer token".into())
+            .unwrap();
+        config
+            .set_resource_attribute(py, "deployment.environment".into(), "test".into())
+            .unwrap();
 
-        assert!(config.__repr__().contains("OpenTelemetryConfig"));
+        assert!(config.__repr__(py).contains("OpenTelemetryConfig"));
         assert_eq!(
-            py_to_json(config.headers(py).unwrap().bind(py)).unwrap(),
+            py_to_json(config.headers.get(py).bind(py).as_any()).unwrap(),
             json!({"authorization": "Bearer token"})
         );
         assert_eq!(
-            py_to_json(config.resource_attributes(py).unwrap().bind(py)).unwrap(),
+            py_to_json(config.resource_attributes.get(py).bind(py).as_any()).unwrap(),
             json!({"deployment.environment": "test"})
         );
 
@@ -661,18 +683,20 @@ fn test_openinference_typed_otel_config_and_subscriber_cover_lifecycle() {
 fn test_openinference_typed_otel_config_rejects_invalid_inputs() {
     let _python = crate::test_support::init_python_test();
     Python::attach(|py| {
-        let mut config = PyOpenTelemetryConfig::new(
+        let config = PyOpenTelemetryConfig::new(
+            py,
             "openinference".into(),
             "http://localhost:4318/v1/traces".into(),
-        );
+        )
+        .unwrap();
         let bad_headers = PyList::empty(py);
         assert!(config.set_headers(&bad_headers.into_any()).is_err());
 
         let bad_attrs = json_to_py(py, &json!({"env": 1})).unwrap();
         assert!(config.set_resource_attributes(bad_attrs.bind(py)).is_err());
 
-        config.transport = "invalid".into();
-        let err = config.to_rust_config().unwrap_err();
+        config.transport.set("invalid".into());
+        let err = config.to_rust_config(py).unwrap_err();
         assert!(err.to_string().contains("transport must be"));
     });
 }
@@ -1577,7 +1601,7 @@ fn test_annotated_llm_types_and_builtin_codecs_cover_mutators_and_codecs() {
         let api_specific = json_to_py(py, &json!({"api": "openai_chat", "seed": 7})).unwrap();
         let extra = json_to_py(py, &json!({"provider": "test"})).unwrap();
 
-        let mut annotated = PyAnnotatedLLMRequest::new(
+        let annotated = PyAnnotatedLLMRequest::new(
             messages.bind(py),
             Some(instructions.bind(py)),
             Some("demo-model".into()),
@@ -2081,57 +2105,55 @@ fn test_forced_serialization_error_hooks_cover_unreachable_wrappers() {
         )
         .unwrap();
 
-        let annotated = PyAnnotatedLLMRequest {
-            inner: AnnotatedLLMRequest {
-                instructions: Some(MessageContent::Text("system instructions".into())),
-                api_specific: Some(
-                    serde_json::from_value(json!({"api": "openai_chat", "seed": 7})).unwrap(),
-                ),
-                messages: vec![
-                    Message::System {
-                        content: MessageContent::Text("system".into()),
-                        name: None,
-                    },
-                    Message::User {
-                        content: MessageContent::Text("user".into()),
-                        name: None,
-                    },
-                ],
-                model: Some("demo-model".into()),
-                params: Some(nemo_relay_types::codec::request::GenerationParams {
-                    temperature: Some(0.1),
-                    max_tokens: Some(8),
-                    ..Default::default()
-                }),
-                tools: Some(vec![
-                    nemo_relay_types::codec::request::ToolDefinition::Function {
-                        function: nemo_relay_types::codec::request::FunctionDefinition {
-                            name: "lookup".into(),
-                            description: None,
-                            parameters: Some(json!({"type": "object"})),
-                            strict: None,
-                            extra: serde_json::Map::new(),
-                        },
+        let annotated = PyAnnotatedLLMRequest::from(AnnotatedLLMRequest {
+            instructions: Some(MessageContent::Text("system instructions".into())),
+            api_specific: Some(
+                serde_json::from_value(json!({"api": "openai_chat", "seed": 7})).unwrap(),
+            ),
+            messages: vec![
+                Message::System {
+                    content: MessageContent::Text("system".into()),
+                    name: None,
+                },
+                Message::User {
+                    content: MessageContent::Text("user".into()),
+                    name: None,
+                },
+            ],
+            model: Some("demo-model".into()),
+            params: Some(nemo_relay_types::codec::request::GenerationParams {
+                temperature: Some(0.1),
+                max_tokens: Some(8),
+                ..Default::default()
+            }),
+            tools: Some(vec![
+                nemo_relay_types::codec::request::ToolDefinition::Function {
+                    function: nemo_relay_types::codec::request::FunctionDefinition {
+                        name: "lookup".into(),
+                        description: None,
+                        parameters: Some(json!({"type": "object"})),
+                        strict: None,
                         extra: serde_json::Map::new(),
                     },
-                ]),
-                tool_choice: Some(nemo_relay_types::codec::request::ToolChoice::Auto),
-                store: None,
-                previous_response_id: None,
-                truncation: None,
-                reasoning: None,
-                include: None,
-                user: None,
-                metadata: None,
-                service_tier: None,
-                parallel_tool_calls: None,
-                max_output_tokens: None,
-                max_tool_calls: None,
-                top_logprobs: None,
-                stream: None,
-                extra: serde_json::Map::new(),
-            },
-        };
+                    extra: serde_json::Map::new(),
+                },
+            ]),
+            tool_choice: Some(nemo_relay_types::codec::request::ToolChoice::Auto),
+            store: None,
+            previous_response_id: None,
+            truncation: None,
+            reasoning: None,
+            include: None,
+            user: None,
+            metadata: None,
+            service_tier: None,
+            parallel_tool_calls: None,
+            max_output_tokens: None,
+            max_tool_calls: None,
+            top_logprobs: None,
+            stream: None,
+            extra: serde_json::Map::new(),
+        });
 
         let response = PyAnnotatedLLMResponse {
             inner: AnnotatedLLMResponse {
@@ -2781,21 +2803,25 @@ fn annotated_text_helpers_join_refusals_and_do_not_skip_textless_items() {
             ]),
         )
         .unwrap();
-        let mut request =
+        let request =
             PyAnnotatedLLMRequest::new(messages.bind(py), None, None, None, None, None, None, None)
                 .unwrap();
         assert_eq!(request.last_user_message(), Some("first\nno".into()));
-        request.inner.messages.push(Message::User {
+        let mut inner = request.snapshot();
+        inner.messages.push(Message::User {
             content: MessageContent::Parts(vec![]),
             name: None,
         });
+        let request = PyAnnotatedLLMRequest::from(inner);
         assert_eq!(request.last_user_message(), None);
-        request.inner.instructions = Some(
+        let mut inner = request.snapshot();
+        inner.instructions = Some(
             serde_json::from_value(json!([
                 {"type":"text", "text":"policy"}, {"type":"refusal", "refusal":"no"}
             ]))
             .unwrap(),
         );
+        let request = PyAnnotatedLLMRequest::from(inner);
         assert_eq!(request.system_prompt(), Some("policy\nno".into()));
         let response = PyAnnotatedLLMResponse {
             inner: AnnotatedLLMResponse {
@@ -2822,25 +2848,23 @@ fn python_text_helpers_read_known_native_message_content() {
             ("anthropic_messages", "system", "user"),
             ("openai_responses", "message", "message"),
         ] {
-            let request = PyAnnotatedLLMRequest {
-                inner: AnnotatedLLMRequest {
-                    messages: vec![
-                        Message::ProviderNative {
-                            provider: provider.into(),
-                            kind: system_kind.into(),
-                            value: json!({"role":"system", "content":"policy", "provider_extra":true}),
-                        },
-                        Message::ProviderNative {
-                            provider: provider.into(),
-                            kind: user_kind.into(),
-                            value: json!({"role":"user", "content":[
+            let request = PyAnnotatedLLMRequest::from(AnnotatedLLMRequest {
+                messages: vec![
+                    Message::ProviderNative {
+                        provider: provider.into(),
+                        kind: system_kind.into(),
+                        value: json!({"role":"system", "content":"policy", "provider_extra":true}),
+                    },
+                    Message::ProviderNative {
+                        provider: provider.into(),
+                        kind: user_kind.into(),
+                        value: json!({"role":"user", "content":[
                                 {"type":"text", "text":"first"}, {"type":"text", "text":"second"}
                             ], "provider_extra":true}),
-                        },
-                    ],
-                    ..Default::default()
-                },
-            };
+                    },
+                ],
+                ..Default::default()
+            });
             let request = Py::new(py, request).unwrap();
             let request = request.bind(py);
             assert_eq!(

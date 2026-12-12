@@ -3,21 +3,32 @@
 
 """Tests for NeMo Relay Python type bindings."""
 
+import gc
 import http.server
 import json
+import subprocess
+import sys
+import textwrap
 import threading
+import weakref
+from collections import UserList
+from collections.abc import Callable, Generator, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import Final, Protocol, TypedDict, cast
 from uuid import uuid4
 
 import pytest
 
 import nemo_relay
 from nemo_relay import (
+    AnnotatedLLMRequest,
     AtifExporter,
     AtofExporter,
     AtofExporterConfig,
     AtofExporterMode,
+    AtofStreamSinkConfig,
     ExporterRuntimeDiagnostic,
     ExporterRuntimeDiagnostics,
     Json,
@@ -37,16 +48,19 @@ from nemo_relay import (
     OpenTelemetryMetricConfig,
     OpenTelemetryMetricSubscriber,
     OpenTelemetrySubscriber,
+    OpenTelemetryTlsConfig,
     ScopeAttributes,
     ScopeEvent,
     ScopeType,
     ToolAttributes,
     ToolExecutionResult,
+    _native,
     llm,
     scope,
     subscribers,
     tools,
 )
+from nemo_relay.codecs import OpenAIChatCodec
 
 
 class _OtelCollectorHandler(http.server.BaseHTTPRequestHandler):
@@ -61,7 +75,6 @@ class _OtelCollectorHandler(http.server.BaseHTTPRequestHandler):
                 "body": body,
             }
         )
-        server.request_event.set()
         self.send_response(server.response_status)
         self.end_headers()
 
@@ -84,7 +97,6 @@ class _OtelCollector:
     def __enter__(self) -> "_OtelCollector":
         self.server = _OtelCollectorServer(("127.0.0.1", 0), _OtelCollectorHandler)
         self.server.requests = []
-        self.server.request_event = threading.Event()
         self.server.response_status = self.response_status
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -99,14 +111,12 @@ class _OtelCollector:
     def endpoint(self) -> str:
         return f"http://127.0.0.1:{self.server.server_port}/v1/traces"
 
-    def wait_for_request(self, timeout: float = 5.0) -> _CollectorRequest:
-        assert self.server.request_event.wait(timeout), "timed out waiting for OTLP request"
-        return self.server.requests[0]
+    def requests(self) -> list[_CollectorRequest]:
+        return list(self.server.requests)
 
 
 class _OtelCollectorServer(http.server.ThreadingHTTPServer):
     requests: list[_CollectorRequest]
-    request_event: threading.Event
     response_status: int
 
 
@@ -126,6 +136,10 @@ def _otlp_string_attribute(key: str, value: str) -> bytes:
     return b"\x0a" + _encode_varint(len(key_bytes)) + key_bytes + b"\x12" + _encode_varint(len(any_value)) + any_value
 
 
+def _exported(requests: Iterable[_CollectorRequest], payload: bytes) -> bool:
+    return any(payload in request["body"] for request in requests)
+
+
 def _scope_event(events, name: str, category: str, scope_category: str) -> ScopeEvent:
     return next(
         event
@@ -135,6 +149,102 @@ def _scope_event(events, name: str, category: str, scope_category: str) -> Scope
         and event.category == category
         and event.scope_category == scope_category
     )
+
+
+class _Exporter(Protocol):
+    def register(self, name: str) -> None: ...
+    def deregister(self, name: str) -> bool: ...
+    def force_flush(self) -> None: ...
+    def shutdown(self) -> None: ...
+
+
+@contextmanager
+def _registered(exporter: _Exporter) -> Generator[None]:
+    subscriber_name = f"py_registered_{uuid4().hex}"
+    exporter.register(subscriber_name)
+    try:
+        yield
+        subscribers.flush()
+        exporter.force_flush()
+    finally:
+        exporter.deregister(subscriber_name)
+        exporter.shutdown()
+
+
+class _Held(str):
+    holder: object
+
+
+def _atof_exporter_config_holding(held: _Held) -> object:
+    config = AtofExporterConfig()
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    return config
+
+
+def _atof_stream_sink_config_holding(held: _Held) -> object:
+    config = AtofStreamSinkConfig("http://localhost:8080/events")
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    return config
+
+
+def _trace_config_holding(held: _Held) -> object:
+    config = OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    config.resource_attributes["held"] = held
+    config.mark_exclude_names.append(held)
+    config.attribute_mappings.append({"key": held, "alias": "alias"})
+    config.promote_metadata_prefixes.append(held)
+    config.promote_resource_metadata_prefixes.append(held)
+    return config
+
+
+def _file_sink_config_holding(held: _Held) -> object:
+    config = OpenTelemetryFileSinkConfig("full", "traces")
+    config.mark_exclude_names.append(held)
+    config.attribute_mappings.append({"key": held, "alias": "alias"})
+    config.promote_metadata_prefixes.append(held)
+    config.promote_resource_metadata_prefixes.append(held)
+    return config
+
+
+def _log_config_holding(held: _Held) -> object:
+    config = OpenTelemetryLogConfig("http://localhost:4318/v1/logs")
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    config.resource_attributes["held"] = held
+    return config
+
+
+def _metric_config_holding(held: _Held) -> object:
+    config = OpenTelemetryMetricConfig("http://localhost:4318/v1/metrics")
+    config.headers["held"] = held
+    config.header_env["held"] = held
+    config.resource_attributes["held"] = held
+    return config
+
+
+_CONVERSION_WAIT_SECONDS: Final = 10.0
+
+
+class _ConvertedList(UserList[Json]):
+    def __init__(self, items: list[Json], during_conversion: Callable[[], None]) -> None:
+        super().__init__(items)
+        self._during_conversion = during_conversion
+
+    def __len__(self) -> int:
+        self._during_conversion()
+        return super().__len__()
+
+
+def _annotated_request() -> object:
+    return AnnotatedLLMRequest(messages=[{"role": "user", "content": "before"}])
+
+
+def _trace_config() -> object:
+    return OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
 
 
 class TestScopeType:
@@ -641,6 +751,23 @@ class TestAtofExporterType:
         with pytest.raises(ValueError, match="field_name_policy"):
             AtofExporter(config)
 
+    def test_stream_sink_in_place_header_edits_reach_the_exporter(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        variable = f"NEMO_RELAY_PY_ATOF_IN_PLACE_HEADER_{uuid4().hex}"
+        monkeypatch.setenv(variable, "from-env")
+        with _OtelCollector() as collector:
+            config = AtofExporterConfig()
+            config.sink_type = "stream"
+            config.url = collector.endpoint
+            config.headers["x-relay-route"] = "in-place"
+            config.header_env["x-relay-env"] = variable
+
+            with _registered(AtofExporter(config)):
+                scope.pop(scope.push("atof_in_place_scope", ScopeType.Agent))
+            requests = collector.requests()
+
+        assert {request["headers"]["x-relay-route"] for request in requests} == {"in-place"}
+        assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
+
     def test_exporter_lifecycle_writes_raw_jsonl_events(self, tmp_path) -> None:
         config = AtofExporterConfig()
         config.output_directory = str(tmp_path)
@@ -724,6 +851,64 @@ class TestOpenTelemetryTypes:
         finally:
             subscriber.deregister(subscriber_name)
             subscriber.shutdown()
+
+    @pytest.mark.parametrize("signal", ["traces", "logs", "metrics"])
+    def test_signal_subscriber_release_delivers_queued_event(self, signal: str) -> None:
+        script = textwrap.dedent(
+            """
+            import sys
+            import threading
+
+            from nemo_relay import (
+                Event,
+                OpenTelemetryConfig,
+                OpenTelemetryLogConfig,
+                OpenTelemetryLogSubscriber,
+                OpenTelemetryMetricConfig,
+                OpenTelemetryMetricSubscriber,
+                OpenTelemetrySubscriber,
+                scope,
+                subscribers,
+            )
+
+            sys.setswitchinterval(1000)
+            entered = threading.Event()
+            released = threading.Event()
+            delivered: list[str] = []
+
+
+            def sink(event: Event) -> None:
+                if event.name == "pending":
+                    entered.set()
+                    released.wait()
+                delivered.append(event.name)
+
+
+            subscribers.register("release-sink", sink)
+            signal = sys.argv[1]
+            if signal == "traces":
+                subscriber = OpenTelemetrySubscriber(OpenTelemetryConfig("full", "http://127.0.0.1:4318"))
+            elif signal == "logs":
+                subscriber = OpenTelemetryLogSubscriber(OpenTelemetryLogConfig("http://127.0.0.1:4318"))
+            else:
+                subscriber = OpenTelemetryMetricSubscriber(OpenTelemetryMetricConfig("http://127.0.0.1:4318"))
+            scope.event("pending")
+            entered.wait()
+            scope.event("queued")
+            released.set()
+            del subscriber
+            assert delivered == ["pending", "queued"], delivered
+            subscribers.flush()
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script, signal],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
 
     def test_signal_config_defaults_and_lifecycle(self, monkeypatch: pytest.MonkeyPatch) -> None:
         variable = f"NEMO_RELAY_PY_SIGNAL_HEADER_{uuid4().hex}"
@@ -826,11 +1011,11 @@ class TestOpenTelemetryTypes:
             try:
                 scope.event("log_mark", severity=LogSeverity.Info, data={"message": "ready"})
                 log_subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/logs"
-                assert request["headers"]["x-relay-route"] == secret
-                assert request["body"]
-                assert secret.encode() not in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/logs"}
+                assert {request["headers"]["x-relay-route"] for request in requests} == {secret}
+                assert all(request["body"] for request in requests)
+                assert not _exported(requests, secret.encode())
                 assert all(secret not in entry.message for entry in log_subscriber.runtime_diagnostics().entries)
             finally:
                 log_subscriber.deregister(log_name)
@@ -853,11 +1038,11 @@ class TestOpenTelemetryTypes:
                     [MetricMeasurement("relay.tokens", MetricKind.Counter, MetricValueType.U64, 3)],
                 )
                 metric_subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/metrics"
-                assert request["headers"]["x-relay-route"] == secret
-                assert request["body"]
-                assert secret.encode() not in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/metrics"}
+                assert {request["headers"]["x-relay-route"] for request in requests} == {secret}
+                assert all(request["body"] for request in requests)
+                assert not _exported(requests, secret.encode())
                 assert all(secret not in entry.message for entry in metric_subscriber.runtime_diagnostics().entries)
             finally:
                 metric_subscriber.deregister(metric_name)
@@ -934,6 +1119,162 @@ class TestOpenTelemetryTypes:
         assert config.promote_metadata_prefixes == ["nv."]
         assert config.promote_resource_metadata_prefixes == ["deployment."]
         assert "OpenTelemetryConfig" in repr(config)
+
+    def test_config_in_place_edits_reach_the_subscriber(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        variable = f"NEMO_RELAY_PY_IN_PLACE_HEADER_{uuid4().hex}"
+        monkeypatch.setenv(variable, "from-env")
+        with _OtelCollector() as collector:
+            config = OpenTelemetryConfig("full", collector.endpoint)
+            config.headers["x-relay-route"] = "in-place"
+            config.header_env["x-relay-env"] = variable
+            config.resource_attributes["deployment.environment"] = "test"
+            config.mark_projection = "tool"
+            config.mark_exclude_names.append("dropped.mark")
+            config.attribute_mappings.append({"key": "nemo_relay.scope_type", "alias": "scope.kind"})
+            config.promote_metadata_prefixes.append("nv.")
+            config.promote_resource_metadata_prefixes.append("region.")
+
+            with _registered(OpenTelemetrySubscriber(config)):
+                handle = scope.push(
+                    "in_place_scope",
+                    ScopeType.Agent,
+                    metadata={"nv.binding": "python", "region.name": "us"},
+                )
+                scope.event("dropped.mark", handle=handle)
+                scope.event("kept.mark", handle=handle)
+                scope.pop(handle)
+            requests = collector.requests()
+
+        assert {request["headers"]["x-relay-route"] for request in requests} == {"in-place"}
+        assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
+        assert _exported(requests, _otlp_string_attribute("deployment.environment", "test"))
+        assert _exported(requests, _otlp_string_attribute("scope.kind", "agent"))
+        assert _exported(requests, _otlp_string_attribute("nv.binding", "python"))
+        assert _exported(requests, _otlp_string_attribute("region.name", "us"))
+        assert _exported(requests, b"mark:kept.mark")
+        assert not _exported(requests, b"mark:dropped.mark")
+
+    def test_log_config_in_place_edits_reach_the_subscriber(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        variable = f"NEMO_RELAY_PY_IN_PLACE_LOG_HEADER_{uuid4().hex}"
+        monkeypatch.setenv(variable, "from-env")
+        with _OtelCollector() as collector:
+            config = OpenTelemetryLogConfig(collector.endpoint)
+            config.headers["x-relay-route"] = "in-place"
+            config.header_env["x-relay-env"] = variable
+            config.resource_attributes["deployment.environment"] = "test"
+
+            with _registered(OpenTelemetryLogSubscriber(config)):
+                scope.event("in_place_log", severity=LogSeverity.Info, data={"message": "ready"})
+            requests = collector.requests()
+
+        assert {request["headers"]["x-relay-route"] for request in requests} == {"in-place"}
+        assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
+        assert _exported(requests, _otlp_string_attribute("deployment.environment", "test"))
+
+    def test_metric_config_in_place_edits_reach_the_subscriber(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        variable = f"NEMO_RELAY_PY_IN_PLACE_METRIC_HEADER_{uuid4().hex}"
+        monkeypatch.setenv(variable, "from-env")
+        with _OtelCollector() as collector:
+            config = OpenTelemetryMetricConfig(collector.endpoint)
+            config.headers["x-relay-route"] = "in-place"
+            config.header_env["x-relay-env"] = variable
+            config.resource_attributes["deployment.environment"] = "test"
+
+            with _registered(OpenTelemetryMetricSubscriber(config)):
+                scope.metric(
+                    "in_place_metric",
+                    [MetricMeasurement("relay.tokens", MetricKind.Counter, MetricValueType.U64, 3)],
+                )
+            requests = collector.requests()
+
+        assert {request["headers"]["x-relay-route"] for request in requests} == {"in-place"}
+        assert {request["headers"]["x-relay-env"] for request in requests} == {"from-env"}
+        assert _exported(requests, _otlp_string_attribute("deployment.environment", "test"))
+
+    def test_signal_subscribers_export_a_reserved_json_key_resource_attribute(self) -> None:
+        key = "$serde_json::private::RawValue"
+        with _OtelCollector() as collector:
+            trace_config = OpenTelemetryConfig("full", collector.endpoint)
+            trace_config.set_resource_attribute(key, "enabled")
+            log_config = OpenTelemetryLogConfig(collector.endpoint)
+            log_config.set_resource_attribute(key, "enabled")
+            metric_config = OpenTelemetryMetricConfig(collector.endpoint)
+            metric_config.set_resource_attribute(key, "enabled")
+
+            with (
+                _registered(OpenTelemetrySubscriber(trace_config)),
+                _registered(OpenTelemetryLogSubscriber(log_config)),
+                _registered(OpenTelemetryMetricSubscriber(metric_config)),
+            ):
+                handle = scope.push("reserved_key_scope", ScopeType.Agent)
+                scope.pop(handle)
+                scope.event("reserved_key_log", severity=LogSeverity.Info, data={"message": "ready"})
+                scope.metric(
+                    "reserved_key_metric",
+                    [MetricMeasurement("relay.tokens", MetricKind.Counter, MetricValueType.U64, 3)],
+                )
+            requests = collector.requests()
+
+        attribute = _otlp_string_attribute(key, "enabled")
+        assert {request["path"] for request in requests} == {"/v1/traces", "/v1/logs", "/v1/metrics"}
+        assert [request["path"] for request in requests if attribute not in request["body"]] == []
+
+    def test_in_place_tls_edits_reach_the_subscribers(self) -> None:
+        trace_config = OpenTelemetryConfig("full", "https://127.0.0.1:4318/v1/traces")
+        trace_config.tls = OpenTelemetryTlsConfig()
+        trace_config.tls.client_certificate = "client.pem"
+        with pytest.raises(RuntimeError, match="must be supplied together"):
+            OpenTelemetrySubscriber(trace_config)
+
+        log_config = OpenTelemetryLogConfig("https://127.0.0.1:4318/v1/logs")
+        log_config.tls = OpenTelemetryTlsConfig()
+        log_config.tls.client_certificate = "client.pem"
+        with pytest.raises(RuntimeError, match="must be supplied together"):
+            OpenTelemetryLogSubscriber(log_config)
+
+        metric_config = OpenTelemetryMetricConfig("https://127.0.0.1:4318/v1/metrics")
+        metric_config.tls = OpenTelemetryTlsConfig()
+        metric_config.tls.client_certificate = "client.pem"
+        with pytest.raises(RuntimeError, match="must be supplied together"):
+            OpenTelemetryMetricSubscriber(metric_config)
+
+    @pytest.mark.parametrize(
+        ("edit", "error", "message"),
+        [
+            pytest.param(
+                lambda config: cast(dict[str, object], config.headers).update(authorization=1),
+                ValueError,
+                r"headers must be a dict\[str, str\]",
+                id="headers",
+            ),
+            pytest.param(
+                lambda config: cast(list[object], config.mark_exclude_names).append(1),
+                TypeError,
+                "'int' object",
+                id="mark_exclude_names",
+            ),
+            pytest.param(
+                lambda config: config.attribute_mappings.append({"key": "", "alias": "x"}),
+                ValueError,
+                "attribute mapping key must not be blank",
+                id="attribute_mappings",
+            ),
+            pytest.param(
+                lambda config: config.promote_metadata_prefixes.append("nv.*"),
+                ValueError,
+                "literal prefix, not a glob",
+                id="promote_metadata_prefixes",
+            ),
+        ],
+    )
+    def test_subscriber_rejects_invalid_in_place_config_edits(
+        self, edit: Callable[[OpenTelemetryConfig], None], error: type[Exception], message: str
+    ) -> None:
+        config = OpenTelemetryConfig("full", "http://localhost:4318/v1/traces")
+        edit(config)
+
+        with pytest.raises(error, match=message):
+            OpenTelemetrySubscriber(config)
 
     def test_file_sink_config_writes_a_trace_file(self, tmp_path) -> None:
         config = OpenTelemetryFileSinkConfig("full", str(tmp_path), "py-trace.jsonl")
@@ -1097,14 +1438,16 @@ class TestOpenTelemetryTypes:
             subscriber.deregister(subscriber_name)
             subscriber.shutdown()
 
-        record = json.loads((tmp_path / "projected.jsonl").read_text().splitlines()[0])
+        records = [json.loads(line) for line in (tmp_path / "projected.jsonl").read_text(encoding="utf-8").splitlines()]
         resource_keys = {
             attribute["key"]
+            for record in records
             for resource_spans in record["resourceSpans"]
             for attribute in resource_spans["resource"]["attributes"]
         }
         spans = [
             span
+            for record in records
             for resource_spans in record["resourceSpans"]
             for scope_spans in resource_spans["scopeSpans"]
             for span in scope_spans["spans"]
@@ -1121,6 +1464,46 @@ class TestOpenTelemetryTypes:
         assert "deployment.environment" in resource_keys
         assert ("mark:kept.mark" in span_names) == (projection != "gen_ai"), span_names
         assert not any("custom.mark" in name for name in span_names), span_names
+
+    def test_file_sink_in_place_edits_reach_the_subscriber(self, tmp_path: Path) -> None:
+        config = OpenTelemetryFileSinkConfig("full", str(tmp_path), "in-place.jsonl")
+        config.mark_projection = "tool"
+        config.mark_exclude_names.append("dropped.mark")
+        config.attribute_mappings.append({"key": "nemo_relay.scope_type", "alias": "scope.kind"})
+        config.promote_metadata_prefixes.append("nv.")
+        config.promote_resource_metadata_prefixes.append("deployment.")
+
+        with _registered(OpenTelemetrySubscriber(config)):
+            handle = scope.push(
+                "in_place_agent",
+                ScopeType.Agent,
+                metadata={"nv.tenant": "acme", "deployment.environment": "test"},
+            )
+            scope.event("dropped.mark", handle=handle)
+            scope.event("kept.mark", handle=handle)
+            scope.pop(handle)
+
+        records = [json.loads(line) for line in (tmp_path / "in-place.jsonl").read_text(encoding="utf-8").splitlines()]
+        resource_keys = {
+            attribute["key"]
+            for record in records
+            for resource_spans in record["resourceSpans"]
+            for attribute in resource_spans["resource"]["attributes"]
+        }
+        spans = [
+            span
+            for record in records
+            for resource_spans in record["resourceSpans"]
+            for scope_spans in resource_spans["scopeSpans"]
+            for span in scope_spans["spans"]
+        ]
+        span_keys = {attribute["key"] for span in spans for attribute in span["attributes"]}
+        span_names = [span["name"] for span in spans]
+        assert "scope.kind" in span_keys
+        assert "nv.tenant" in span_keys
+        assert "deployment.environment" in resource_keys
+        assert "mark:kept.mark" in span_names
+        assert "mark:dropped.mark" not in span_names
 
     @pytest.mark.parametrize(
         ("field", "value", "expected"),
@@ -1217,6 +1600,68 @@ class TestOpenTelemetryTypes:
         with pytest.raises(ValueError, match="transport must be"):
             OpenTelemetrySubscriber(bad)
 
+    async def test_grpc_subscriber_released_in_codec_callback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        unraisable: list[str] = []
+        monkeypatch.setattr(sys, "unraisablehook", lambda args: unraisable.append(str(args.exc_value)))
+        config = OpenTelemetryConfig("full", "http://127.0.0.1:4317")
+        config.transport = "grpc"
+        held = [OpenTelemetrySubscriber(config)]
+
+        class ReleasingCodec:
+            def __init__(self) -> None:
+                self.inner = OpenAIChatCodec()
+
+            def decode(self, request: LLMRequest) -> AnnotatedLLMRequest:
+                held.clear()
+                return self.inner.decode(request)
+
+            def encode(self, annotated: AnnotatedLLMRequest, original: LLMRequest) -> LLMRequest:
+                return self.inner.encode(annotated, original)
+
+        response: JsonObject = {"id": "chatcmpl-python", "model": "test-model", "choices": []}
+
+        await llm.execute(
+            "py_otel_grpc_release",
+            LLMRequest({}, {"messages": [], "model": "test-model"}),
+            lambda _request: response,
+            codec=ReleasingCodec(),
+        )
+
+        assert held == []
+        assert unraisable == []
+
+    def test_grpc_subscriber_exports_spans(self) -> None:
+        grpc = pytest.importorskip("grpc")
+        requests: list[bytes] = []
+
+        def export(request: bytes, _context: object) -> bytes:
+            requests.append(request)
+            return b""
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            server = grpc.server(executor)
+            server.add_generic_rpc_handlers(
+                (
+                    grpc.method_handlers_generic_handler(
+                        "opentelemetry.proto.collector.trace.v1.TraceService",
+                        {"Export": grpc.unary_unary_rpc_method_handler(export)},
+                    ),
+                )
+            )
+            port = server.add_insecure_port("127.0.0.1:0")
+            server.start()
+            try:
+                config = OpenTelemetryConfig("full", f"http://127.0.0.1:{port}")
+                config.transport = "grpc"
+                config.service_name = "py-agent-grpc"
+                with _registered(OpenTelemetrySubscriber(config)), scope.scope("py_otel_grpc_scope", ScopeType.Agent):
+                    pass
+            finally:
+                server.stop(None)
+
+        assert any(b"py-agent-grpc" in request for request in requests)
+        assert any(b"py_otel_grpc_scope" in request for request in requests)
+
     def test_subscriber_rejects_missing_or_invalid_required_fields(self) -> None:
         with pytest.raises(TypeError):
             OpenTelemetryConfig()  # ty: ignore[missing-argument]
@@ -1271,14 +1716,14 @@ class TestOpenTelemetryTypes:
                     scope.pop(handle, metadata={"nv.binding": "python"})
 
                 subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/traces"
-                assert request["headers"]["content-type"] == "application/x-protobuf"
-                assert request["headers"]["authorization"] == secret
-                assert request["body"]
-                assert secret.encode() not in request["body"]
-                assert b"nemo_relay.mark.metadata.source" in request["body"]
-                assert _otlp_string_attribute("nv.binding", "python") in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/traces"}
+                assert {request["headers"]["content-type"] for request in requests} == {"application/x-protobuf"}
+                assert {request["headers"]["authorization"] for request in requests} == {secret}
+                assert all(request["body"] for request in requests)
+                assert not _exported(requests, secret.encode())
+                assert _exported(requests, b"nemo_relay.mark.metadata.source")
+                assert _exported(requests, _otlp_string_attribute("nv.binding", "python"))
                 assert all(secret not in entry.message for entry in subscriber.runtime_diagnostics().entries)
             finally:
                 subscriber.deregister(subscriber_name)
@@ -1356,11 +1801,11 @@ class TestOpenTelemetryTypes:
                 scope.pop(handle)
 
                 subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/traces"
-                assert b"invoke_agent research-agent" in request["body"]
-                assert b"gen_ai.operation.name" in request["body"]
-                assert b"nemo_relay." not in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/traces"}
+                assert _exported(requests, b"invoke_agent research-agent")
+                assert _exported(requests, b"gen_ai.operation.name")
+                assert not _exported(requests, b"nemo_relay.")
             finally:
                 subscriber.deregister(subscriber_name)
                 subscriber.shutdown()
@@ -1448,14 +1893,107 @@ class TestOpenInferenceTypes:
                     scope.pop(handle)
 
                 subscriber.force_flush()
-                request = collector.wait_for_request()
-                assert request["path"] == "/v1/traces"
-                assert request["headers"]["content-type"] == "application/x-protobuf"
-                assert request["body"]
-                assert b"openinference.span.kind" in request["body"]
-                assert b"AGENT" in request["body"]
-                assert b"metadata" in request["body"]
-                assert b"openinference_mark" in request["body"]
+                requests = collector.requests()
+                assert {request["path"] for request in requests} == {"/v1/traces"}
+                assert {request["headers"]["content-type"] for request in requests} == {"application/x-protobuf"}
+                assert all(request["body"] for request in requests)
+                assert _exported(requests, b"openinference.span.kind")
+                assert _exported(requests, b"AGENT")
+                assert _exported(requests, b"metadata")
+                assert _exported(requests, b"openinference_mark")
             finally:
                 subscriber.deregister(subscriber_name)
                 subscriber.shutdown()
+
+
+class TestConfigReferenceCycles:
+    @pytest.mark.parametrize(
+        "hold",
+        [
+            _atof_exporter_config_holding,
+            _atof_stream_sink_config_holding,
+            _trace_config_holding,
+            _file_sink_config_holding,
+            _log_config_holding,
+            _metric_config_holding,
+        ],
+    )
+    def test_config_reference_cycle_is_collected(self, hold: Callable[[_Held], object]) -> None:
+        held = _Held("held")
+        held.holder = hold(held)
+        reference = weakref.ref(held)
+
+        del held
+        gc.collect()
+
+        assert reference() is None
+
+
+@pytest.mark.parametrize(
+    ("make", "attribute", "before", "items"),
+    [
+        pytest.param(
+            _annotated_request,
+            "messages",
+            [{"role": "user", "content": "before"}],
+            [{"role": "user", "content": "after"}],
+            id="request-messages",
+        ),
+        pytest.param(_annotated_request, "metadata", None, ["after"], id="request-metadata"),
+        pytest.param(
+            _trace_config,
+            "attribute_mappings",
+            [],
+            [{"key": "nemo_relay.model_name", "alias": "model.alias"}],
+            id="config-attribute-mappings",
+        ),
+    ],
+)
+class TestReadsDuringSetterConversion:
+    def test_assigned_value_reads_the_object_during_conversion(
+        self, make: Callable[[], object], attribute: str, before: Json, items: list[Json]
+    ) -> None:
+        target = make()
+        seen: list[object] = []
+        value = _ConvertedList(items, lambda: seen.append(getattr(target, attribute)))
+
+        setattr(target, attribute, value)
+
+        assert seen[:1] == [before]
+        assert getattr(target, attribute) == items
+
+    def test_another_thread_reads_the_object_during_conversion(
+        self, make: Callable[[], object], attribute: str, before: Json, items: list[Json]
+    ) -> None:
+        target = make()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def wait_for_release() -> None:
+            entered.set()
+            release.wait(_CONVERSION_WAIT_SECONDS)
+
+        value = _ConvertedList(items, wait_for_release)
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            writer = executor.submit(setattr, target, attribute, value)
+            try:
+                assert entered.wait(_CONVERSION_WAIT_SECONDS)
+                during = getattr(target, attribute)
+            finally:
+                release.set()
+            writer.result(_CONVERSION_WAIT_SECONDS)
+
+        assert during == before
+        assert getattr(target, attribute) == items
+
+
+class TestNativeClassModules:
+    def test_native_classes_name_the_native_module(self) -> None:
+        misplaced = {
+            name: value.__module__
+            for name, value in vars(_native).items()
+            if isinstance(value, type) and value.__module__ != _native.__name__
+        }
+
+        assert misplaced == {}

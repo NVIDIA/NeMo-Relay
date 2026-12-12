@@ -328,6 +328,24 @@ class PythonReferenceTests(unittest.TestCase):
         self.assertIn("def Options(value: int) -> None", rendered)
         self.assertNotIn("def Options(amount:", rendered)
 
+    def test_stub_new_method_renders_as_constructor(self) -> None:
+        rendered = self.render_source(
+            """
+            class Options:
+                value: int
+            """,
+            """
+            from typing import Self
+
+            class Options:
+                def __new__(cls, value: int, *, name: str | None = None) -> Self: ...
+            """,
+        )
+
+        self.assertIn("def Options(value: int, *, name: str | None = None) -> None", rendered)
+        self.assertEqual(rendered.count("Create an instance."), 1)
+        self.assertNotIn("__new__", rendered)
+
     def test_pricing_reference_preserves_all_eleven_source_constructors(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]
         package = REFERENCE.PACKAGES[0]

@@ -80,6 +80,26 @@ class TestSubscribers:
         finally:
             subscribers.deregister("py_flush_sub")
 
+    def test_raising_subscriber_reports_to_stderr(self, capfd: pytest.CaptureFixture[str]) -> None:
+        events: list[ScopeEvent | MarkEvent] = []
+
+        def raises(_event: ScopeEvent | MarkEvent) -> None:
+            raise RuntimeError("subscriber boom")
+
+        subscribers.register("py_raising_sub", raises)
+        subscribers.register("py_raising_sub_peer", events.append)
+        try:
+            capfd.readouterr()
+            scope.event("py_raising_mark")
+            subscribers.flush()
+        finally:
+            subscribers.deregister("py_raising_sub")
+            subscribers.deregister("py_raising_sub_peer")
+
+        reported = capfd.readouterr().err
+        assert "nemo_relay: Python event subscriber callable failed: RuntimeError: subscriber boom" in reported
+        assert any(isinstance(event, MarkEvent) and event.name == "py_raising_mark" for event in events)
+
     def test_subscriber_receives_event_objects(self) -> None:
         events = []
         subscribers.register("py_evt_sub", events.append)
@@ -284,6 +304,35 @@ class TestSubscribers:
             capture_output=True,
             text=True,
             timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+
+    def test_async_flush_bridge_thread_starts_with_empty_context(self) -> None:
+        script = textwrap.dedent(
+            """
+            import asyncio
+            import contextvars
+
+            from nemo_relay import subscribers
+
+            request_id = contextvars.ContextVar("request_id", default="unset")
+            observed = []
+            subscribers._native_flush = lambda: observed.append(request_id.get())
+
+            async def run():
+                request_id.set("caller")
+                await subscribers.flush_async()
+
+            asyncio.run(run())
+            assert observed == ["unset"], observed
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-X", "thread_inherit_context=1", "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         assert completed.returncode == 0, completed.stderr
 

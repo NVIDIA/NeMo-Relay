@@ -12,10 +12,11 @@ import sys
 import textwrap
 import traceback
 import warnings
+import weakref
 from collections import UserDict, UserList
 from collections.abc import Awaitable, Callable, Iterator, Mapping, ValuesView
-from dataclasses import InitVar, dataclass
-from typing import Final, Never, cast
+from dataclasses import InitVar, dataclass, field
+from typing import ClassVar, Final, Never, cast
 from uuid import uuid4
 
 import pytest
@@ -55,6 +56,23 @@ _CONTEXT_SCHEMA_MISMATCH: Final = "tool execution context does not match Applica
 class _DataclassWithInitVar:
     value: int
     initial: InitVar[int]
+
+
+@dataclass
+class _DataclassWithClassVar:
+    value: int
+    kind: ClassVar[str] = "kind"
+
+
+@dataclass(slots=True)
+class _DataclassWithSlots:
+    value: int
+
+
+@dataclass(slots=True)
+class _DataclassWithUnsetField:
+    value: int
+    unset: int = field(init=False)
 
 
 def raise_runtime_error(message: str) -> Never:
@@ -232,6 +250,19 @@ class TestTools:
             "tool_result_annotation": {"provider": "manual"},
         }
 
+    def test_result_reference_cycles_are_collected(self) -> None:
+        class Payload(list[object]):
+            pass
+
+        payload, annotation = Payload(), Payload()
+        payload.append(ToolExecutionResult(payload))
+        annotation.append(ToolExecutionResult(None, annotation))
+        references = [weakref.ref(payload), weakref.ref(annotation)]
+        del payload, annotation
+        gc.collect()
+
+        assert [reference() for reference in references] == [None, None]
+
     def test_call_with_attributes(self) -> None:
         attrs = ToolAttributes(ToolAttributes.REMOTE)
         handle = tools.call("local_tool", {"x": 1}, attributes=attrs)
@@ -328,10 +359,26 @@ class TestToolsAsync:
         assert result.result == {"outer": {"n": "first read"}}
         assert mapping.reads == 1
 
+    async def test_execute_snapshots_dict_arguments_before_converting_values(self) -> None:
+        arguments: dict[str, object] = {}
+
+        class GrowingList(UserList[int]):
+            def __len__(self) -> int:
+                arguments["added"] = 1
+                return super().__len__()
+
+        arguments["items"] = GrowingList([1])
+        arguments["last"] = 2
+
+        result = await tools.execute("growing_dict", arguments, lambda args: ToolExecutionResult(args))
+
+        assert result.result == {"items": [1], "last": 2}
+        assert arguments["added"] == 1
+
     @pytest.mark.parametrize(
         "args",
         [
-            pytest.param({"obj": _DataclassWithInitVar(1, 2)}, id="dataclass-init-var"),
+            pytest.param({"obj": _DataclassWithUnsetField(1)}, id="dataclass-unset-field"),
             pytest.param({"\ud800": 1}, id="lone-surrogate-key"),
         ],
     )
@@ -361,6 +408,19 @@ class TestToolsAsync:
         )
 
         assert result.result == {"first": {"value": 1}, "second": {"value": 1}}
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param(_DataclassWithSlots(1), id="slots"),
+            pytest.param(_DataclassWithInitVar(1, 2), id="init-var"),
+            pytest.param(_DataclassWithClassVar(1), id="class-var"),
+        ],
+    )
+    async def test_execute_converts_dataclass_fields(self, value: object) -> None:
+        result = await tools.execute("dataclass_fields", {"obj": value}, lambda args: ToolExecutionResult(args))
+
+        assert result.result == {"obj": {"value": 1}}
 
     async def test_execute_rejects_cyclic_arguments(self) -> None:
         cyclic: dict[str, Json] = {}
@@ -937,6 +997,36 @@ class TestToolIntercepts:
         )
         assert intercepts.deregister_tool_execution("py_exec_int")
 
+    def test_execution_context_reference_cycle_is_collected(self) -> None:
+        class Marker:
+            pass
+
+        references: list[weakref.ref[Marker]] = []
+
+        async def keep_context(
+            context: ToolExecutionContext,
+            next_call: Callable[[Json], Awaitable[ToolExecutionResult[Json]]],
+        ) -> ToolExecutionInterceptOutcome:
+            marker = Marker()
+            references.append(weakref.ref(marker))
+            arguments = cast(dict[str, object], context.args)
+            arguments["context"] = context
+            arguments["marker"] = marker
+            downstream = await next_call({})
+            return ToolExecutionInterceptOutcome(downstream.result)
+
+        async def run() -> None:
+            await tools.execute("context_cycle", {}, lambda arguments: ToolExecutionResult(arguments))
+
+        intercepts.register_tool_execution("py_context_cycle", 1, keep_context)
+        try:
+            asyncio.run(run())
+        finally:
+            intercepts.deregister_tool_execution("py_context_cycle")
+        gc.collect()
+
+        assert references[0]() is None
+
     async def test_execution_intercept_next_raises_original_exception(self) -> None:
         class ToolFailure(ValueError):
             pass
@@ -1247,13 +1337,27 @@ class TestToolIntercepts:
                         "set": {1},
                         "frozenset": frozenset({2}),
                         "dataclass": Point(3),
+                        "slots": _DataclassWithSlots(4),
+                        "init_var": _DataclassWithInitVar(5, 6),
+                        "class_var": _DataclassWithClassVar(7),
                     }
                 },
             )
         finally:
             assert intercepts.deregister_tool_execution("py_context_python_values")
         assert seen == [
-            {"data": {"number": 1.5, "escaped": escaped, "set": [1], "frozenset": [2], "dataclass": {"x": 3}}}
+            {
+                "data": {
+                    "number": 1.5,
+                    "escaped": escaped,
+                    "set": [1],
+                    "frozenset": [2],
+                    "dataclass": {"x": 3},
+                    "slots": {"value": 4},
+                    "init_var": {"value": 5},
+                    "class_var": {"value": 7},
+                }
+            }
         ]
 
     @pytest.mark.parametrize(
@@ -1264,7 +1368,7 @@ class TestToolIntercepts:
             pytest.param({1: "value"}, id="non-string-key"),
             pytest.param({"value": 2**70}, id="large-integer"),
             pytest.param({"value": object()}, id="unsupported-type"),
-            pytest.param({"value": _DataclassWithInitVar(1, 2)}, id="dataclass-init-var"),
+            pytest.param({"value": _DataclassWithUnsetField(1)}, id="dataclass-unset-field"),
         ],
     )
     async def test_context_conversion_refuses_non_json_values(self, invalid: object) -> None:
@@ -1965,3 +2069,16 @@ class TestPrivateToolInterruption:
         nemo_relay.subscribers.flush()
         end = _tool_event(subscribed_events, "interruption_tool", "end")
         assert cast(dict[str, Any], end.metadata)["otel.status_code"] == status
+
+    def test_interruption_reference_cycle_is_collected(self) -> None:
+        from nemo_relay._native import _ToolInterruption
+
+        class Paused(Exception):
+            holder: _ToolInterruption
+
+        Paused.holder = _ToolInterruption((Paused,))
+        reference = weakref.ref(Paused)
+        del Paused
+        gc.collect()
+
+        assert reference() is None

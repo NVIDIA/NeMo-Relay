@@ -9,7 +9,7 @@ use std::ffi::CString;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use pyo3::types::PyModule;
+use pyo3::types::{PyModule, PyWeakrefReference};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -176,6 +176,61 @@ fn safe_future_into_py_skips_completion_on_closed_loop() {
                 .is_truthy()
                 .unwrap()
         );
+    });
+}
+
+#[test]
+fn safe_future_completer_reference_cycles_are_collected() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let event_loop = py
+            .import("asyncio")
+            .unwrap()
+            .call_method0("new_event_loop")
+            .unwrap();
+        let pending = || event_loop.call_method0("create_future").unwrap();
+
+        let future = pending();
+        let completer = SafeFutureCompleter {
+            future: future.clone().unbind(),
+            result: Ok(py.None()),
+        };
+        future
+            .call_method1("add_done_callback", (completer,))
+            .unwrap();
+        let through_future = PyWeakrefReference::new(&future).unwrap();
+        drop(future);
+
+        let value = PySet::empty(py).unwrap();
+        let completer = SafeFutureCompleter {
+            future: pending().unbind(),
+            result: Ok(value.clone().into_any().unbind()),
+        };
+        value.add(completer).unwrap();
+        let through_value = PyWeakrefReference::new(&value).unwrap();
+        drop(value);
+
+        let error = load_module(py, "class Failure(Exception):\n    pass\n")
+            .getattr("Failure")
+            .unwrap()
+            .call0()
+            .unwrap()
+            .cast_into::<PyBaseException>()
+            .unwrap();
+        let completer = SafeFutureCompleter {
+            future: pending().unbind(),
+            result: Err(error.clone().unbind()),
+        };
+        error.setattr("holder", completer).unwrap();
+        let through_error = PyWeakrefReference::new(&error).unwrap();
+        drop(error);
+
+        event_loop.call_method0("close").unwrap();
+        py.import("gc").unwrap().call_method0("collect").unwrap();
+
+        assert!(through_future.upgrade().is_none());
+        assert!(through_value.upgrade().is_none());
+        assert!(through_error.upgrade().is_none());
     });
 }
 
@@ -372,7 +427,7 @@ fn py_api_helpers_and_scope_lifecycle_round_trip() {
         tool_call_end(
             py,
             &tool,
-            crate::py_types::PyToolExecutionResult::from_inner(
+            &crate::py_types::PyToolExecutionResult::from_inner(
                 py,
                 nemo_relay_runtime::api::tool::ToolExecutionResult::new(json!({"result": 2})),
             )

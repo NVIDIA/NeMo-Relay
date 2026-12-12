@@ -751,7 +751,7 @@ async def _tool_execute(
         typed_args = args_codec.from_json(json_args_inner)
         result = func(typed_args)
         if inspect.isawaitable(result):
-            result = await typing.cast(Awaitable[ToolExecutionResult[TResult]], result)
+            result = await result
         if not isinstance(result, ToolExecutionResult):
             raise TypeError("typed tool callback must return ToolExecutionResult")
         return ToolExecutionResult(result_codec.to_json(result.result), result.annotation)

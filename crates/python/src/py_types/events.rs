@@ -8,7 +8,12 @@ use super::{
     Python, ScopeEvent, json_to_py, opt_json_to_py,
 };
 
-#[pyclass(name = "ScopeEvent", skip_from_py_object)]
+#[pyclass(
+    name = "ScopeEvent",
+    module = "nemo_relay._native",
+    frozen,
+    skip_from_py_object
+)]
 #[derive(Clone)]
 pub struct PyScopeEvent {
     pub inner: ScopeEvent,
@@ -94,9 +99,7 @@ impl PyScopeEvent {
             .category_profile
             .as_ref()
             .and_then(|profile| profile.annotated_request.as_ref())
-            .map(|request| PyAnnotatedLLMRequest {
-                inner: (**request).clone(),
-            })
+            .map(|request| PyAnnotatedLLMRequest::from((**request).clone()))
     }
 
     #[getter]
@@ -128,7 +131,12 @@ impl PyScopeEvent {
     }
 }
 
-#[pyclass(name = "MarkEvent", skip_from_py_object)]
+#[pyclass(
+    name = "MarkEvent",
+    module = "nemo_relay._native",
+    frozen,
+    skip_from_py_object
+)]
 #[derive(Clone)]
 pub struct PyMarkEvent {
     pub inner: MarkEvent,

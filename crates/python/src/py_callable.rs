@@ -23,7 +23,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
 use nemo_relay_runtime::api::runtime::subscriber_dispatcher::{
@@ -41,6 +41,7 @@ use nemo_relay_runtime::api::runtime::{
 };
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 use pyo3::BoundObject;
+use pyo3::exceptions::asyncio::CancelledError;
 use pyo3::exceptions::{PyAttributeError, PyImportError, PyRuntimeError};
 use pyo3::intern;
 use pyo3::prelude::*;
@@ -171,25 +172,31 @@ struct ScheduledTask {
     result: PyValueFuture,
 }
 
-#[pyclass]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct SchedulePythonAwaitable {
-    awaitable: Option<Py<PyAny>>,
-    sender: Option<tokio::sync::oneshot::Sender<PyResult<ScheduledTask>>>,
+    awaitable: Mutex<Option<Py<PyAny>>>,
+    sender: Mutex<Option<tokio::sync::oneshot::Sender<PyResult<ScheduledTask>>>>,
     scheduled: Arc<Mutex<ScheduledAwaitable>>,
 }
 
 #[pymethods]
 impl SchedulePythonAwaitable {
-    fn __call__(&mut self, py: Python<'_>) {
-        let result = match self.awaitable.take() {
+    fn __call__(&self, py: Python<'_>) {
+        static ENSURE_FUTURE: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+        let awaitable = self
+            .awaitable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let result = match awaitable {
             Some(awaitable) => {
-                let result = py
-                    .import("asyncio")
-                    .and_then(|asyncio| asyncio.getattr("ensure_future"))
+                let result = ENSURE_FUTURE
+                    .import(py, "asyncio", "ensure_future")
                     .and_then(|ensure_future| ensure_future.call1((awaitable.bind(py),)))
                     .map(Bound::unbind);
                 if result.is_err() {
-                    let _ = awaitable.bind(py).call_method0("close");
+                    let _ = awaitable.bind(py).call_method0(intern!(py, "close"));
                 }
                 result
             }
@@ -205,14 +212,19 @@ impl SchedulePythonAwaitable {
                 scheduled.cancelled
             };
             if cancelled {
-                let _ = task.bind(py).call_method0("cancel");
+                let _ = task.bind(py).call_method0(intern!(py, "cancel"));
             }
         }
 
         let result = result.and_then(|task| {
             crate::py_async::task_result(task.bind(py)).map(|result| ScheduledTask { task, result })
         });
-        if let Some(sender) = self.sender.take() {
+        let sender = self
+            .sender
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(sender) = sender {
             let _ = sender.send(result);
         }
     }
@@ -220,11 +232,16 @@ impl SchedulePythonAwaitable {
 
 impl Drop for SchedulePythonAwaitable {
     fn drop(&mut self) {
-        let Some(awaitable) = self.awaitable.take() else {
+        let awaitable = self
+            .awaitable
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some(awaitable) = awaitable else {
             return;
         };
         try_attach(|py| {
-            let _ = awaitable.bind(py).call_method0("close");
+            let _ = awaitable.bind(py).call_method0(intern!(py, "close"));
         });
     }
 }
@@ -248,20 +265,26 @@ fn schedule_python_awaitable(
         cancelled: false,
     }));
     let kwargs = PyDict::new(py);
-    kwargs.set_item("context", task_locals.context(py))?;
+    kwargs.set_item(intern!(py, "context"), task_locals.context(py))?;
     let callback = Py::new(
         py,
         SchedulePythonAwaitable {
-            awaitable: Some(awaitable),
-            sender: Some(sender),
+            awaitable: Mutex::new(Some(awaitable)),
+            sender: Mutex::new(Some(sender)),
             scheduled: scheduled.clone(),
         },
     )?;
     let event_loop = task_locals.event_loop(py);
     if crate::py_async::on_event_loop(py, &event_loop) {
-        task_locals.context(py).call_method1("run", (callback,))?;
+        task_locals
+            .context(py)
+            .call_method1(intern!(py, "run"), (callback,))?;
     } else {
-        event_loop.call_method("call_soon_threadsafe", (callback,), Some(&kwargs))?;
+        event_loop.call_method(
+            intern!(py, "call_soon_threadsafe"),
+            (callback,),
+            Some(&kwargs),
+        )?;
     }
     Ok((receiver, scheduled))
 }
@@ -275,24 +298,22 @@ fn cancel_python_task(
         let scheduled = scheduled.lock().expect("scheduled awaitable");
         scheduled.task_locals.event_loop(py)
     };
-    if event_loop.call_method0("is_closed")?.is_truthy()? {
+    if event_loop
+        .call_method0(intern!(py, "is_closed"))?
+        .is_truthy()?
+    {
         return Ok(());
     }
-    let cancel = task.bind(py).getattr("cancel")?;
-    let on_event_loop = py
-        .import("asyncio")?
-        .getattr("get_running_loop")?
-        .call0()
-        .is_ok_and(|running_loop| running_loop.is(&event_loop));
-    if on_event_loop {
+    let cancel = task.bind(py).getattr(intern!(py, "cancel"))?;
+    if crate::py_async::on_event_loop(py, &event_loop) {
         cancel.call0()?;
     } else {
-        event_loop.call_method1("call_soon_threadsafe", (cancel,))?;
+        event_loop.call_method1(intern!(py, "call_soon_threadsafe"), (cancel,))?;
     }
     Ok(())
 }
 
-pub(crate) fn cancellable_future_with_locals(
+fn cancellable_future_with_locals(
     py: Python<'_>,
     result: Py<PyAny>,
     task_locals: &TaskLocals,
@@ -319,7 +340,7 @@ fn reject_awaitable_from_sync_caller(result: &Bound<'_, PyAny>) -> FlowResult<()
     {
         return Ok(());
     }
-    let _ = result.call_method0("close");
+    let _ = result.call_method0(intern!(result.py(), "close"));
     Err(FlowError::Internal(
         "awaitable Python middleware requires an async caller".into(),
     ))
@@ -352,7 +373,7 @@ fn split_json_or_future_with_locals(
     conversion_error: fn(PyErr) -> FlowError,
 ) -> FlowResult<Result<Json, PyValueFuture>> {
     let bound = result.bind(py);
-    if bound.getattr("__await__").is_ok() {
+    if matches!(bound.hasattr(intern!(py, "__await__")), Ok(true)) {
         reject_awaitable_from_sync_caller(bound)?;
         let future = match task_locals {
             Some(locals) => cancellable_future_with_locals(py, result, locals)?,
@@ -426,7 +447,7 @@ fn split_py_object_or_future_with_locals(
     detached_loop: &DetachedLoop,
 ) -> FlowResult<Result<Py<PyAny>, PyValueFuture>> {
     let bound = result.bind(py);
-    if bound.getattr("__await__").is_ok() {
+    if matches!(bound.hasattr(intern!(py, "__await__")), Ok(true)) {
         reject_awaitable_from_sync_caller(bound)?;
         let future = match task_locals {
             Some(locals) => cancellable_future_with_locals(py, result, locals)?,
@@ -450,10 +471,12 @@ struct PythonPublicationContext {
 }
 
 pub(crate) fn capture_python_publication_context() -> Option<PublicationContext> {
+    static COPY_CONTEXT: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
     try_attach(|py| {
-        let context = py
-            .import("contextvars")
-            .and_then(|module| module.call_method0("copy_context"))
+        let context = COPY_CONTEXT
+            .import(py, "contextvars", "copy_context")
+            .and_then(|copy_context| copy_context.call0())
             .ok()?
             .unbind();
         Some(Arc::new(PythonPublicationContext {
@@ -536,7 +559,7 @@ fn copy_publication_invocation_with_buffer<'py>(
     fallback_task_locals: Option<TaskLocals>,
     publication_buffer: Option<PublicationBuffer>,
 ) -> PyResult<(Bound<'py, PyAny>, Option<TaskLocals>)> {
-    let invocation_context = context.context.bind(py).call_method0("copy")?;
+    let invocation_context = context.context.bind(py).call_method0(intern!(py, "copy"))?;
     // The dispatcher already installs an isolated emission-time snapshot.
     // Retain that handle so callback-local scope mutations stay visible to
     // nested events without exposing stack cloning as a public runtime API.
@@ -551,12 +574,15 @@ fn copy_publication_invocation_with_buffer<'py>(
         },
     )?;
     if let Some(scope_stack_var) = python_scope_stack_var(py)? {
-        invocation_context.call_method1("run", (scope_stack_var.getattr("set")?, &scope_stack))?;
+        invocation_context.call_method1(
+            intern!(py, "run"),
+            (scope_stack_var.getattr(intern!(py, "set"))?, &scope_stack),
+        )?;
     }
     invocation_context.call_method1(
-        "run",
+        intern!(py, "run"),
         (
-            python_publication_scope_var(py)?.getattr("set")?,
+            python_publication_scope_var(py)?.getattr(intern!(py, "set"))?,
             &scope_stack,
         ),
     )?;
@@ -612,7 +638,7 @@ fn copy_middleware_invocation<'py>(
                 copy_publication_invocation(py, &context, fallback_task_locals)?;
             (Some(context), task_locals)
         } else if let Some(locals) = fallback_task_locals {
-            let invocation_context = locals.context(py).call_method0("copy")?;
+            let invocation_context = locals.context(py).call_method0(intern!(py, "copy"))?;
             let task_locals =
                 TaskLocals::new(locals.event_loop(py)).with_context(invocation_context.clone());
             (Some(invocation_context), Some(task_locals))
@@ -620,13 +646,13 @@ fn copy_middleware_invocation<'py>(
             (None, None)
         };
     if let Some(context) = invocation_context.as_ref() {
-        let nemo_relay = py.import("nemo_relay")?;
-        if let Ok(parent_var) = nemo_relay.getattr("_propagation_parent_var") {
+        let nemo_relay = py.import(intern!(py, "nemo_relay"))?;
+        if let Ok(parent_var) = nemo_relay.getattr(intern!(py, "_propagation_parent_var")) {
             let propagation_context = callback_propagation_context().ok();
             context.call_method1(
-                "run",
+                intern!(py, "run"),
                 (
-                    parent_var.getattr("set")?,
+                    parent_var.getattr(intern!(py, "set"))?,
                     propagation_context
                         .as_ref()
                         .map(|context| context.parent_uuid.to_string()),
@@ -634,26 +660,29 @@ fn copy_middleware_invocation<'py>(
             )?;
             for (name, value) in [
                 (
-                    "_propagation_root_var",
+                    intern!(py, "_propagation_root_var"),
                     propagation_context
                         .as_ref()
                         .and_then(|context| context.root_uuid.map(|uuid| uuid.to_string())),
                 ),
                 (
-                    "_propagation_traceparent_var",
+                    intern!(py, "_propagation_traceparent_var"),
                     propagation_context
                         .as_ref()
                         .and_then(|context| context.traceparent.clone()),
                 ),
                 (
-                    "_propagation_tracestate_var",
+                    intern!(py, "_propagation_tracestate_var"),
                     propagation_context
                         .as_ref()
                         .and_then(|context| context.tracestate.clone()),
                 ),
             ] {
                 let variable = nemo_relay.getattr(name)?;
-                context.call_method1("run", (variable.getattr("set")?, value))?;
+                context.call_method1(
+                    intern!(py, "run"),
+                    (variable.getattr(intern!(py, "set"))?, value),
+                )?;
             }
         }
     }
@@ -670,9 +699,9 @@ fn loop_affine_callback(
         return Ok(callback.clone().unbind());
     }
     let kwargs = PyDict::new(py);
-    kwargs.set_item("sanitizer", sanitizer)?;
-    py.import("nemo_relay._event_sanitizer_context")?
-        .getattr("loop_affine")?
+    kwargs.set_item(intern!(py, "sanitizer"), sanitizer)?;
+    py.import(intern!(py, "nemo_relay._event_sanitizer_context"))?
+        .getattr(intern!(py, "loop_affine"))?
         .call((callback,), Some(&kwargs))
         .map(Bound::unbind)
 }
@@ -756,7 +785,7 @@ impl PythonExecutionCallback {
                         context_arguments.push(loop_callback.bind(python).clone());
                         context_arguments.extend(arguments.iter());
                         PyTuple::new(python, context_arguments)
-                            .and_then(|args| context.call_method1("run", args))
+                            .and_then(|args| context.call_method1(intern!(python, "run"), args))
                     }
                     None => loop_callback.bind(python).call1(arguments),
                 }
@@ -797,8 +826,8 @@ async fn resolve_py_tool_execution_intercept_outcome(
 fn next_async_iter_coro(async_iter: &Arc<Py<PyAny>>) -> FlowResult<Option<Py<PyAny>>> {
     attach(|py| {
         let next = py
-            .import("nemo_relay._event_sanitizer_context")
-            .and_then(|module| module.getattr("async_iter_next"))
+            .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+            .and_then(|module| module.getattr(intern!(py, "async_iter_next")))
             .map_err(|error| FlowError::Internal(error.to_string()))?;
         next.call1((async_iter.bind(py),))
             .map(|coro| Some(coro.unbind()))
@@ -823,10 +852,10 @@ fn cancel_async_iter_task(task: &Py<PyAny>) -> FlowResult<()> {
     attach(|py| {
         pyo3_async_runtimes::tokio::get_current_locals(py)
             .and_then(|locals| {
-                let cancel = task.bind(py).getattr("cancel")?;
+                let cancel = task.bind(py).getattr(intern!(py, "cancel"))?;
                 locals
                     .event_loop(py)
-                    .call_method1("call_soon_threadsafe", (cancel,))
+                    .call_method1(intern!(py, "call_soon_threadsafe"), (cancel,))
             })
             .map(|_| ())
             .map_err(|error| FlowError::Internal(error.to_string()))
@@ -847,13 +876,9 @@ async fn await_async_iter_task_result(result: PyValueFuture) -> FlowResult<Async
                 .map_err(|e| FlowError::Internal(e.to_string()))
         }),
         Err(error) => attach(|py| {
-            let cancelled_error = py
-                .import("asyncio")
-                .and_then(|asyncio| asyncio.getattr("CancelledError"))
-                .map_err(|error| FlowError::Internal(error.to_string()))?;
             if error.is_instance_of::<pyo3::exceptions::PyStopAsyncIteration>(py) {
                 Ok(AsyncIterTaskResult::End)
-            } else if error.is_instance(py, &cancelled_error) {
+            } else if error.is_instance_of::<CancelledError>(py) {
                 Ok(AsyncIterTaskResult::Cancelled(error))
             } else {
                 Err(python_callback_error(error))
@@ -878,8 +903,8 @@ async fn await_async_iter_value(coro: Py<PyAny>) -> FlowResult<Option<Json>> {
 
 async fn close_async_iter(async_iter: &Arc<Py<PyAny>>) -> FlowResult<()> {
     let close = attach(|py| {
-        py.import("nemo_relay._event_sanitizer_context")
-            .and_then(|module| module.getattr("async_iter_close"))
+        py.import(intern!(py, "nemo_relay._event_sanitizer_context"))
+            .and_then(|module| module.getattr(intern!(py, "async_iter_close")))
             .and_then(|close| close.call1((async_iter.bind(py),)))
             .map(Bound::unbind)
             .map_err(|error| FlowError::Internal(error.to_string()))
@@ -1134,17 +1159,20 @@ pub fn wrap_py_tool_fn(py_fn: Py<PyAny>) -> ToolSanitizeFn {
                 .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let result = match (invocation_context.as_ref(), publication && !loop_affine) {
                     (Some(context), true) => py
-                        .import("nemo_relay._event_sanitizer_context")
-                        .and_then(|module| module.getattr("invoke"))
+                        .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+                        .and_then(|module| module.getattr(intern!(py, "invoke")))
                         .and_then(|invoke| {
-                            context.call_method1("run", (invoke, callback.bind(py), name, py_args))
+                            context.call_method1(
+                                intern!(py, "run"),
+                                (invoke, callback.bind(py), name, py_args),
+                            )
                         }),
                     (Some(context), false) => {
-                        context.call_method1("run", (callback.bind(py), name, py_args))
+                        context.call_method1(intern!(py, "run"), (callback.bind(py), name, py_args))
                     }
                     (None, true) => py
-                        .import("nemo_relay._event_sanitizer_context")
-                        .and_then(|module| module.getattr("invoke"))
+                        .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+                        .and_then(|module| module.getattr(intern!(py, "invoke")))
                         .and_then(|invoke| invoke.call1((callback.bind(py), name, py_args))),
                     (None, false) => callback.bind(py).call1((name, py_args)),
                 }
@@ -1191,7 +1219,7 @@ pub fn wrap_py_tool_conditional_fn(py_fn: Py<PyAny>) -> ToolConditionalFn {
                         .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let result = match invocation_context.as_ref() {
                     Some(context) => {
-                        context.call_method1("run", (callback.bind(py), name, py_args))
+                        context.call_method1(intern!(py, "run"), (callback.bind(py), name, py_args))
                     }
                     None => callback.bind(py).call1((name, py_args)),
                 }
@@ -1240,7 +1268,7 @@ pub fn wrap_py_tool_request_intercept_fn(py_fn: Py<PyAny>) -> ToolInterceptFn {
                         .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let result = match invocation_context.as_ref() {
                     Some(context) => {
-                        context.call_method1("run", (callback.bind(py), name, py_args))
+                        context.call_method1(intern!(py, "run"), (callback.bind(py), name, py_args))
                     }
                     None => callback.bind(py).call1((name, py_args)),
                 }
@@ -1280,7 +1308,7 @@ pub fn wrap_py_tool_exec_fn(
                 let result = resolve_py_object_or_future(outcome).await?;
                 attach(|python| {
                     result
-                        .extract::<PyToolExecutionResult>(python)
+                        .extract::<PyRef<'_, PyToolExecutionResult>>(python)
                         .map_err(tool_execution_callback_result_error)?
                         .to_inner(python)
                         .map_err(|error| FlowError::Internal(error.to_string()))
@@ -1361,7 +1389,7 @@ fn isolated_python_continuation_context(
 /// The Python intercept calls `await next(args)` to invoke the next layer
 /// in the middleware chain (or the original default function).  The wrapper
 /// is reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct PyToolNextFn {
     inner: ToolExecutionNextFn,
     context: MiddlewareContinuationContext,
@@ -1389,7 +1417,7 @@ impl PyToolNextFn {
 
 /// Python-callable wrapper for the Rust `LlmExecutionNextFn`.
 /// Reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct PyLlmNextFn {
     inner: LlmExecutionNextFn,
     context: MiddlewareContinuationContext,
@@ -1412,7 +1440,7 @@ impl PyLlmNextFn {
 
 /// Python-callable wrapper for the Rust `LlmStreamExecutionNextFn`.
 /// Reusable — calling `next` multiple times is supported (retry patterns).
-#[pyclass]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct PyLlmStreamNextFn {
     inner: LlmStreamExecutionNextFn,
     context: MiddlewareContinuationContext,
@@ -1501,7 +1529,7 @@ where
                 run_args.extend(call_args);
                 let run_args = PyTuple::new(py, run_args)
                     .map_err(|e: PyErr| FlowError::Internal(e.to_string()))?;
-                context.call_method1("run", run_args)
+                context.call_method1(intern!(py, "run"), run_args)
             }
             None => {
                 let call_args = PyTuple::new(py, call_args)
@@ -1598,7 +1626,7 @@ pub fn wrap_py_llm_exec_intercept_fn(py_fn: Py<PyAny>) -> LlmExecutionFn {
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                     let result = match invocation_context.as_ref() {
                         Some(context) => context.call_method1(
-                            "run",
+                            intern!(py, "run"),
                             (callback.bind(py), &name, py_req, py_context, py_next),
                         ),
                         None => callback
@@ -1669,7 +1697,7 @@ pub fn wrap_py_llm_stream_exec_intercept_fn(py_fn: Py<PyAny>) -> LlmStreamExecut
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                     let result = match invocation_context.as_ref() {
                         Some(context) => context.call_method1(
-                            "run",
+                            intern!(py, "run"),
                             (callback.bind(py), &name, py_req, py_context, py_next),
                         ),
                         None => callback
@@ -1738,20 +1766,19 @@ fn wrap_py_llm_sanitize_request_callback(py_fn: Py<PyAny>) -> LlmSanitizeRequest
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                     let result = match (invocation_context.as_ref(), publication && !loop_affine) {
                         (Some(context), true) => py
-                            .import("nemo_relay._event_sanitizer_context")
-                            .and_then(|module| module.getattr("invoke"))
+                            .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+                            .and_then(|module| module.getattr(intern!(py, "invoke")))
                             .and_then(|invoke| {
                                 context.call_method1(
-                                    "run",
+                                    intern!(py, "run"),
                                     (invoke, callback.bind(py), args.0, args.1),
                                 )
                             }),
-                        (Some(context), false) => {
-                            context.call_method1("run", (callback.bind(py), args.0, args.1))
-                        }
+                        (Some(context), false) => context
+                            .call_method1(intern!(py, "run"), (callback.bind(py), args.0, args.1)),
                         (None, true) => py
-                            .import("nemo_relay._event_sanitizer_context")
-                            .and_then(|module| module.getattr("invoke"))
+                            .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+                            .and_then(|module| module.getattr(intern!(py, "invoke")))
                             .and_then(|invoke| invoke.call1((callback.bind(py), args.0, args.1))),
                         (None, false) => callback.bind(py).call1(args),
                     }
@@ -1807,7 +1834,9 @@ pub fn wrap_py_llm_conditional_fn(py_fn: Py<PyAny>) -> LlmConditionalFn {
                     loop_affine_callback(py, py_fn.callable.bind(py), task_locals.as_ref(), false)
                         .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let result = match invocation_context.as_ref() {
-                    Some(context) => context.call_method1("run", (callback.bind(py), request)),
+                    Some(context) => {
+                        context.call_method1(intern!(py, "run"), (callback.bind(py), request))
+                    }
                     None => callback.bind(py).call1((request,)),
                 }
                 .map_err(python_callback_error)?;
@@ -1857,7 +1886,7 @@ pub fn wrap_py_llm_request_intercept_fn(py_fn: Py<PyAny>) -> LlmRequestIntercept
                     let py_req = PyLLMRequest { inner: request };
                     let py_ann: Py<PyAny> = match annotated {
                         Some(ann) => {
-                            let wrapper = PyAnnotatedLLMRequest { inner: ann };
+                            let wrapper = PyAnnotatedLLMRequest::from(ann);
                             wrapper
                                 .into_pyobject(py)
                                 .map_err(|e| {
@@ -1878,9 +1907,10 @@ pub fn wrap_py_llm_request_intercept_fn(py_fn: Py<PyAny>) -> LlmRequestIntercept
                     )
                     .map_err(|error| FlowError::Internal(error.to_string()))?;
                     let result = match invocation_context.as_ref() {
-                        Some(context) => {
-                            context.call_method1("run", (callback.bind(py), name, py_req, py_ann))
-                        }
+                        Some(context) => context.call_method1(
+                            intern!(py, "run"),
+                            (callback.bind(py), name, py_req, py_ann),
+                        ),
                         None => callback.bind(py).call1((name, py_req, py_ann)),
                     }
                     .map_err(python_callback_error)?;
@@ -1960,7 +1990,9 @@ pub fn wrap_py_llm_stream_exec_fn(
                     loop_affine_callback(py, py_fn.callable.bind(py), task_locals.as_ref(), false)
                         .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let result = match invocation_context.as_ref() {
-                    Some(context) => context.call_method1("run", (callback.bind(py), py_req)),
+                    Some(context) => {
+                        context.call_method1(intern!(py, "run"), (callback.bind(py), py_req))
+                    }
                     None => callback.bind(py).call1((py_req,)),
                 }
                 .map_err(python_callback_error)?;
@@ -2064,20 +2096,21 @@ fn wrap_py_llm_sanitize_response_callback(py_fn: Py<PyAny>) -> LlmSanitizeRespon
                 .map_err(|error| FlowError::Internal(error.to_string()))?;
                 let result = match (invocation_context.as_ref(), publication && !loop_affine) {
                     (Some(context), true) => py
-                        .import("nemo_relay._event_sanitizer_context")
-                        .and_then(|module| module.getattr("invoke"))
+                        .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+                        .and_then(|module| module.getattr(intern!(py, "invoke")))
                         .and_then(|invoke| {
                             context.call_method1(
-                                "run",
+                                intern!(py, "run"),
                                 (invoke, callback.bind(py), py_response, py_context),
                             )
                         }),
-                    (Some(context), false) => {
-                        context.call_method1("run", (callback.bind(py), py_response, py_context))
-                    }
+                    (Some(context), false) => context.call_method1(
+                        intern!(py, "run"),
+                        (callback.bind(py), py_response, py_context),
+                    ),
                     (None, true) => py
-                        .import("nemo_relay._event_sanitizer_context")
-                        .and_then(|module| module.getattr("invoke"))
+                        .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+                        .and_then(|module| module.getattr(intern!(py, "invoke")))
                         .and_then(|invoke| {
                             invoke.call1((callback.bind(py), py_response, py_context))
                         }),
@@ -2142,8 +2175,8 @@ pub fn wrap_py_event_subscriber(py_fn: Py<PyAny>) -> EventSubscriberFn {
                     },),
                 ),
             };
-            if let Err(e) = result {
-                eprintln!("Event subscriber error: {e}");
+            if let Err(error) = result {
+                eprintln!("nemo_relay: Python event subscriber callable failed: {error}");
             }
         });
     })
@@ -2218,12 +2251,13 @@ fn call_event_sanitizer(
     py_fields: Py<PyAny>,
 ) -> PyResult<Py<PyAny>> {
     let result = match (invocation_context, loop_affine) {
-        (Some(context), false) => {
-            context.call_method1("run", (invoke, callback.bind(py), py_event, py_fields))
-        }
+        (Some(context), false) => context.call_method1(
+            intern!(py, "run"),
+            (invoke, callback.bind(py), py_event, py_fields),
+        ),
         (None, false) => invoke.call1((callback.bind(py), py_event, py_fields)),
         (Some(context), true) => {
-            context.call_method1("run", (callback.bind(py), py_event, py_fields))
+            context.call_method1(intern!(py, "run"), (callback.bind(py), py_event, py_fields))
         }
         (None, true) => callback.bind(py).call1((py_event, py_fields)),
     }?;
@@ -2252,8 +2286,8 @@ fn start_py_event_sanitizer(
     let py_fields =
         json_to_py(py, &fields_json).map_err(|error| FlowError::Internal(error.to_string()))?;
     let invoke = py
-        .import("nemo_relay._event_sanitizer_context")
-        .and_then(|module| module.getattr("invoke"))
+        .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+        .and_then(|module| module.getattr(intern!(py, "invoke")))
         .map_err(|error| FlowError::Internal(error.to_string()))?;
     let loop_affine = task_locals.is_some();
     let callback = loop_affine_callback(py, py_fn.callable.bind(py), task_locals.as_ref(), true)
@@ -2331,10 +2365,12 @@ fn call_event_metadata_injector(
 ) -> PyResult<Py<PyAny>> {
     let result = match (invocation_context, loop_affine) {
         (Some(context), false) => {
-            context.call_method1("run", (invoke, callback.bind(py), py_event))
+            context.call_method1(intern!(py, "run"), (invoke, callback.bind(py), py_event))
         }
         (None, false) => invoke.call1((callback.bind(py), py_event)),
-        (Some(context), true) => context.call_method1("run", (callback.bind(py), py_event)),
+        (Some(context), true) => {
+            context.call_method1(intern!(py, "run"), (callback.bind(py), py_event))
+        }
         (None, true) => callback.bind(py).call1((py_event,)),
     }?;
     Ok(result.unbind())
@@ -2357,8 +2393,8 @@ fn start_py_event_metadata_injector(
     let py_event =
         py_event_object(py, event).map_err(|error| FlowError::Internal(error.to_string()))?;
     let invoke = py
-        .import("nemo_relay._event_sanitizer_context")
-        .and_then(|module| module.getattr("invoke"))
+        .import(intern!(py, "nemo_relay._event_sanitizer_context"))
+        .and_then(|module| module.getattr(intern!(py, "invoke")))
         .map_err(|error| FlowError::Internal(error.to_string()))?;
     let loop_affine = task_locals.is_some();
     let callback = loop_affine_callback(py, py_fn.callable.bind(py), task_locals.as_ref(), true)
@@ -2439,11 +2475,6 @@ pub(crate) struct PyLlmCodecWrapper {
     pub py_codec: Py<PyAny>,
 }
 
-// SAFETY: The Py<PyAny> handle is GIL-independent (ref-counted via Python's
-// allocator). All access goes through `Python::attach` which acquires the GIL.
-unsafe impl Send for PyLlmCodecWrapper {}
-unsafe impl Sync for PyLlmCodecWrapper {}
-
 impl LlmRequestRedaction for PyLlmCodecWrapper {
     fn covers_normalized_input(&self, _original: &LlmRequest) -> bool {
         // The wrapper exposes this capability only for codecs that opt in.
@@ -2467,7 +2498,7 @@ impl LlmCodec for PyLlmCodecWrapper {
         let enabled = attach(|py| {
             self.py_codec
                 .bind(py)
-                .getattr("supports_request_redaction")
+                .getattr(intern!(py, "supports_request_redaction"))
                 .and_then(|value| value.extract::<bool>())
         })
         .unwrap_or(false);
@@ -2481,11 +2512,11 @@ impl LlmCodec for PyLlmCodecWrapper {
             };
             let result = self
                 .py_codec
-                .call_method1(py, "decode", (py_req,))
+                .call_method1(py, intern!(py, "decode"), (py_req,))
                 .map_err(|e| FlowError::Internal(format!("Codec decode() failed: {e}")))?;
             result
-                .extract::<PyAnnotatedLLMRequest>(py)
-                .map(|r| r.inner)
+                .extract::<PyRef<'_, PyAnnotatedLLMRequest>>(py)
+                .map(|request| request.snapshot())
                 .map_err(|e| {
                     FlowError::Internal(format!(
                         "Codec decode() returned unexpected type (expected AnnotatedLLMRequest): {e}"
@@ -2500,15 +2531,13 @@ impl LlmCodec for PyLlmCodecWrapper {
         original: &LlmRequest,
     ) -> FlowResult<LlmRequest> {
         attach(|py| {
-            let py_ann = PyAnnotatedLLMRequest {
-                inner: annotated.clone(),
-            };
+            let py_ann = PyAnnotatedLLMRequest::from(annotated.clone());
             let py_orig = PyLLMRequest {
                 inner: original.clone(),
             };
             let result = self
                 .py_codec
-                .call_method1(py, "encode", (py_ann, py_orig))
+                .call_method1(py, intern!(py, "encode"), (py_ann, py_orig))
                 .map_err(|e| FlowError::Internal(format!("Codec encode() failed: {e}")))?;
             result
                 .extract::<PyLLMRequest>(py)
@@ -2534,11 +2563,6 @@ pub(crate) struct PyLlmResponseCodecWrapper {
     pub py_codec: Py<PyAny>,
 }
 
-// SAFETY: The Py<PyAny> handle is GIL-independent (ref-counted via Python's
-// allocator). All access goes through `Python::attach` which acquires the GIL.
-unsafe impl Send for PyLlmResponseCodecWrapper {}
-unsafe impl Sync for PyLlmResponseCodecWrapper {}
-
 impl LlmResponseCodec for PyLlmResponseCodecWrapper {
     fn decode_response(&self, response: &Json) -> FlowResult<AnnotatedLLMResponse> {
         attach(|py| {
@@ -2549,7 +2573,7 @@ impl LlmResponseCodec for PyLlmResponseCodecWrapper {
             })?;
             let result = self
                 .py_codec
-                .call_method1(py, "decode_response", (py_resp,))
+                .call_method1(py, intern!(py, "decode_response"), (py_resp,))
                 .map_err(|e| {
                     FlowError::Internal(format!("Response codec decode_response() failed: {e}"))
                 })?;

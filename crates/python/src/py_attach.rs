@@ -3,10 +3,12 @@
 
 #[cfg(unix)]
 use std::cell::Cell;
+use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
+use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 
-use nemo_relay_adaptive::error::AdaptiveError;
 use nemo_relay_types::error::FlowError;
 use nemo_relay_types::plugin::PluginError;
 use pyo3::exceptions::PyRuntimeError;
@@ -43,12 +45,6 @@ impl From<InterpreterShutdown> for FlowError {
 impl From<InterpreterShutdown> for PyErr {
     fn from(_: InterpreterShutdown) -> Self {
         PyRuntimeError::new_err(SHUTDOWN_MESSAGE)
-    }
-}
-
-impl From<InterpreterShutdown> for AdaptiveError {
-    fn from(_: InterpreterShutdown) -> Self {
-        Self::Internal(SHUTDOWN_MESSAGE.into())
     }
 }
 
@@ -255,6 +251,36 @@ impl Drop for Entry {
     }
 }
 
+struct PendingException<'py> {
+    parts: [*mut pyo3::ffi::PyObject; 3],
+    _py: PhantomData<Python<'py>>,
+}
+
+impl<'py> PendingException<'py> {
+    fn take(py: Python<'py>) -> Option<Self> {
+        PyErr::occurred(py).then(|| {
+            let mut parts = [std::ptr::null_mut(); 3];
+            let [kind, value, traceback] = &mut parts;
+            // SAFETY: The GIL is held while PyErr_Fetch transfers references into
+            // these slots and clears the error indicator.
+            unsafe { pyo3::ffi::PyErr_Fetch(kind, value, traceback) };
+            Self {
+                parts,
+                _py: PhantomData,
+            }
+        })
+    }
+}
+
+impl Drop for PendingException<'_> {
+    fn drop(&mut self) {
+        let [kind, value, traceback] = self.parts;
+        // SAFETY: The GIL is still held while PyErr_Restore takes back the
+        // references from take and replaces any error raised since.
+        unsafe { pyo3::ffi::PyErr_Restore(kind, value, traceback) };
+    }
+}
+
 pub(crate) fn try_attach<F, R>(f: F) -> Option<R>
 where
     F: for<'py> FnOnce(Python<'py>) -> R,
@@ -266,7 +292,10 @@ where
     } else {
         Some(Entry::admit()?)
     };
-    Some(Python::attach(f))
+    Some(Python::attach(|py| {
+        let _pending = PendingException::take(py);
+        f(py)
+    }))
 }
 
 pub(crate) fn attach<F, T, E>(f: F) -> Result<T, E>
@@ -275,6 +304,30 @@ where
     E: From<InterpreterShutdown>,
 {
     try_attach(f).unwrap_or_else(|| Err(InterpreterShutdown.into()))
+}
+
+pub(crate) struct DetachedDrop<T: Send>(ManuallyDrop<T>);
+
+impl<T: Send> DetachedDrop<T> {
+    pub(crate) fn new(value: T) -> Self {
+        Self(ManuallyDrop::new(value))
+    }
+}
+
+impl<T: Send> Deref for DetachedDrop<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Send> Drop for DetachedDrop<T> {
+    fn drop(&mut self) {
+        // SAFETY: `drop` runs at most once and does not use `self.0` after taking the value.
+        let value = unsafe { ManuallyDrop::take(&mut self.0) };
+        try_attach(|py| py.detach(|| drop(value)));
+    }
 }
 
 pub(crate) fn ensure_native_delivery() -> Result<(), InterpreterShutdown> {

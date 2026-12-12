@@ -37,7 +37,6 @@ mod py_diagnostics;
 #[doc(hidden)]
 pub mod py_plugin;
 mod py_runtime;
-mod py_storage;
 #[doc(hidden)]
 pub mod py_types;
 #[cfg(test)]
@@ -45,7 +44,7 @@ pub mod py_types;
 mod test_support;
 
 /// The `_native` PyO3 module entry point. Registers all types and functions.
-#[pymodule]
+#[pymodule(gil_used = true)]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     nemo_relay_builtins::initialize_runtime();
     initialize_shared_runtime_binding("python").map_err(|e| {

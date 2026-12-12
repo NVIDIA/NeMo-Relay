@@ -4,11 +4,16 @@
 """Regression tests for public Python API annotations and documentation."""
 
 import inspect
+from collections.abc import Callable
 from importlib import import_module
 from importlib.util import find_spec
-from types import ModuleType
+from types import BuiltinFunctionType, ClassMethodDescriptorType, MethodDescriptorType, ModuleType
+from typing import Final
 
 import nemo_relay
+from nemo_relay import _native
+
+_TEXT_SIGNATURE_MARKER: Final = "\n--\n\n"
 
 
 def _public_modules() -> list[ModuleType]:
@@ -72,3 +77,35 @@ def test_exported_functions_have_comprehensive_docstrings() -> None:
                 missing.append(f"{module.__name__}.{name}: {', '.join(absent)}")
 
     assert not missing, "public API functions missing comprehensive docstrings:\n" + "\n".join(missing)
+
+
+def _native_callables() -> dict[str, Callable[..., object]]:
+    callables: dict[str, Callable[..., object]] = {}
+    for name, value in vars(_native).items():
+        if isinstance(value, BuiltinFunctionType):
+            callables[name] = value
+        elif isinstance(value, type):
+            callables[name] = value
+            callables.update(
+                (f"{name}.{member_name}", getattr(value, member_name))
+                for member_name, member in vars(value).items()
+                if isinstance(member, MethodDescriptorType | ClassMethodDescriptorType | staticmethod)
+            )
+    return callables
+
+
+def test_native_callables_have_inspectable_signatures() -> None:
+    missing = []
+    for name, value in _native_callables().items():
+        try:
+            inspect.signature(value)
+        except ValueError as error:
+            missing.append(f"{name}: {error}")
+
+    assert not missing, "native callables without an inspectable signature:\n" + "\n".join(missing)
+
+
+def test_native_docstrings_omit_signature_lines() -> None:
+    leaked = [name for name, value in _native_callables().items() if _TEXT_SIGNATURE_MARKER in (value.__doc__ or "")]
+
+    assert not leaked, "native docstrings that contain a signature line:\n" + "\n".join(leaked)

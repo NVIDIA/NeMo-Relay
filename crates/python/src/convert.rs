@@ -7,7 +7,7 @@
 //! the required/optional × to-json/from-json matrix used throughout the PyO3
 //! binding layer.
 
-use std::collections::HashSet;
+use std::cell::RefCell;
 use std::fmt::Display;
 use std::marker::PhantomData;
 
@@ -15,10 +15,11 @@ use chrono::{DateTime, Utc};
 use nemo_relay_types::api::{llm, tool};
 use nemo_relay_types::error::FlowError;
 use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
-use pyo3::exceptions::{PyKeyError, PyRuntimeError, PyUnicodeEncodeError, PyValueError};
+use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyUnicodeEncodeError, PyValueError};
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{
-    PyBool, PyByteArray, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyMapping, PySequence,
-    PySet, PyString,
+    PyBool, PyByteArray, PyBytes, PyDateTime, PyDict, PyFloat, PyFrozenSet, PyInt, PyMapping,
+    PySequence, PySet, PyString, PyTuple, PyType,
 };
 use pyo3::{intern, prelude::*};
 use serde::de::DeserializeOwned;
@@ -86,6 +87,25 @@ fn json_conversion_error(error: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(format!("Failed to convert to JSON: {error}"))
 }
 
+fn dataclass_fields<'py>(value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyTuple>>> {
+    static IS_DATACLASS: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+    static FIELDS: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+    let py = value.py();
+    if value.is_instance_of::<PyType>()
+        || !IS_DATACLASS
+            .import(py, "dataclasses", "is_dataclass")?
+            .call1((value,))?
+            .is_truthy()?
+    {
+        return Ok(None);
+    }
+    let fields = FIELDS
+        .import(py, "dataclasses", "fields")?
+        .call1((value,))?;
+    Ok(Some(fields.cast_into()?))
+}
+
 #[derive(Clone, Copy)]
 enum JsonSource {
     ToolArguments,
@@ -112,14 +132,14 @@ impl JsonSource {
 
 struct JsonSnapshot {
     source: JsonSource,
-    active: HashSet<usize>,
+    active: Vec<usize>,
 }
 
 impl JsonSnapshot {
     fn new(source: JsonSource) -> Self {
         Self {
             source,
-            active: HashSet::new(),
+            active: Vec::new(),
         }
     }
 
@@ -140,18 +160,27 @@ impl JsonSnapshot {
         }
         let depth = parent_depth + 1;
         let identity = value.as_ptr() as usize;
-        if !self.active.insert(identity) {
+        if self.active.contains(&identity) {
             return Err(PyValueError::new_err(
                 "Failed to convert to JSON: circular reference detected",
             ));
         }
+        self.active.push(identity);
         let snapshot = self.capture_container(value, depth);
-        self.active.remove(&identity);
+        self.active.pop();
         snapshot
     }
 
     fn capture_container(&mut self, value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Json> {
         let py = value.py();
+        if let Ok(dict) = value.cast_exact::<PyDict>() {
+            let entries = RefCell::new(Vec::with_capacity(dict.len()));
+            dict.locked_for_each(|key, child| {
+                entries.borrow_mut().push((key, child));
+                Ok(())
+            })?;
+            return self.capture_entries(entries.into_inner().into_iter().map(Ok), depth);
+        }
         if value.is_instance_of::<PySet>() || value.is_instance_of::<PyFrozenSet>() {
             return self.capture_items(value.try_iter()?, depth);
         }
@@ -162,16 +191,20 @@ impl JsonSnapshot {
             let items = (0..sequence.len()?).map(|index| sequence.get_item(index));
             return self.capture_items(items, depth);
         }
-        if let Ok(Some(fields)) = value.getattr_opt(intern!(py, "__dataclass_fields__")) {
-            let fields = fields.cast::<PyDict>()?.keys();
-            let attributes = value
-                .getattr(intern!(py, "__dict__"))?
-                .cast_into::<PyDict>()?;
-            let entries = fields.iter().map(|key| {
-                let child = attributes.get_item(&key)?.ok_or_else(|| {
-                    json_conversion_error(PyKeyError::new_err(key.clone().unbind()))
+        if let Some(fields) = dataclass_fields(value)? {
+            let entries = fields.iter().map(|field| {
+                let name = field
+                    .getattr(intern!(py, "name"))?
+                    .cast_into::<PyString>()
+                    .map_err(json_conversion_error)?;
+                let child = value.getattr(&name).map_err(|error| {
+                    if error.is_instance_of::<PyAttributeError>(py) {
+                        json_conversion_error(error)
+                    } else {
+                        error
+                    }
                 })?;
-                Ok((key, child))
+                Ok((name.into_any(), child))
             });
             return self.capture_entries(entries, depth);
         }
@@ -312,7 +345,7 @@ impl<E: ContextError> ContextSnapshot<E> {
             return Ok(number);
         }
         if let Ok(text) = value.cast::<PyString>() {
-            return self.capture_text(value, text);
+            return self.capture_text(text).map(Json::String);
         }
         if value.is_instance_of::<PyBytes>() || value.is_instance_of::<PyByteArray>() {
             self.validate_length(value.len()?)?;
@@ -355,24 +388,16 @@ impl<E: ContextError> ContextSnapshot<E> {
             }
             return Ok(Json::Array(items));
         }
-        if let Some(fields) = value
-            .getattr_opt(intern!(value.py(), "__dataclass_fields__"))
-            .ok()
-            .flatten()
-        {
+        if let Some(fields) = dataclass_fields(value)? {
             return self.capture_dataclass(value, &fields, depth);
         }
         Err(context_error(E::INVALID_SCHEMA))
     }
-    fn capture_text(
-        &mut self,
-        value: &Bound<'_, PyAny>,
-        text: &Bound<'_, PyString>,
-    ) -> PyResult<Json> {
+    fn capture_text(&mut self, text: &Bound<'_, PyString>) -> PyResult<String> {
         // Check character length before creating a UTF-8 representation.
-        self.validate_length(value.len()?)?;
+        self.validate_length(text.len()?)?;
         let text = text.to_cow().map_err(|error| {
-            if error.is_instance_of::<PyUnicodeEncodeError>(value.py()) {
+            if error.is_instance_of::<PyUnicodeEncodeError>(text.py()) {
                 context_error(E::INVALID_SCHEMA)
             } else {
                 error
@@ -387,7 +412,7 @@ impl<E: ContextError> ContextSnapshot<E> {
             };
             self.charge(encoded_bytes)?;
         }
-        Ok(Json::String(text.into_owned()))
+        Ok(text.into_owned())
     }
 
     fn capture_mapping(
@@ -413,20 +438,20 @@ impl<E: ContextError> ContextSnapshot<E> {
     fn capture_dataclass(
         &mut self,
         value: &Bound<'_, PyAny>,
-        fields: &Bound<'_, PyAny>,
+        fields: &Bound<'_, PyTuple>,
         depth: usize,
     ) -> PyResult<Json> {
-        self.validate_length(fields.len()?)?;
-        let attributes = value.getattr(intern!(value.py(), "__dict__"))?;
-        let attributes = attributes.cast::<PyDict>()?;
+        self.validate_length(fields.len())?;
         let mut snapshot = serde_json::Map::new();
-        for (index, key) in fields.cast::<PyDict>()?.keys().iter().enumerate() {
+        for (index, field) in fields.iter().enumerate() {
             self.charge(1 + usize::from(index > 0))?;
-            let Json::String(key) = self.capture(&key, depth)? else {
-                return Err(context_error(E::INVALID_SCHEMA));
-            };
-            let child = attributes
-                .get_item(&key)?
+            let name = field
+                .getattr(intern!(value.py(), "name"))?
+                .cast_into::<PyString>()
+                .map_err(|_| context_error(E::INVALID_SCHEMA))?;
+            let key = self.capture_text(&name)?;
+            let child = value
+                .getattr_opt(&name)?
                 .ok_or_else(|| context_error(E::INVALID_SCHEMA))?;
             snapshot.insert(key, self.capture(&child, depth)?);
         }
@@ -465,19 +490,22 @@ pub fn opt_py_to_timestamp(value: Option<&Bound<'_, PyAny>>) -> PyResult<Option<
     };
 
     let py = timestamp.py();
-    let datetime_type = py.import("datetime")?.getattr("datetime")?;
-    if !timestamp.is_instance(&datetime_type)? {
+    if !timestamp.is_instance(&py.get_type::<PyDateTime>())? {
         return Err(pyo3::exceptions::PyTypeError::new_err(
             "timestamp must be a datetime.datetime object",
         ));
     }
-    if timestamp.getattr("tzinfo")?.is_none() || timestamp.call_method0("utcoffset")?.is_none() {
+    if timestamp.getattr(intern!(py, "tzinfo"))?.is_none()
+        || timestamp.call_method0(intern!(py, "utcoffset"))?.is_none()
+    {
         return Err(pyo3::exceptions::PyValueError::new_err(
             "timestamp datetime must be timezone-aware",
         ));
     }
 
-    let iso_timestamp: String = timestamp.call_method0("isoformat")?.extract()?;
+    let iso_timestamp: String = timestamp
+        .call_method0(intern!(py, "isoformat"))?
+        .extract()?;
     DateTime::parse_from_rfc3339(&iso_timestamp)
         .map(|timestamp| Some(timestamp.with_timezone(&Utc)))
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("invalid timestamp: {e}")))

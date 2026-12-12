@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 use std::future::Future;
 use std::panic::resume_unwind;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use nemo_relay_plugin_host::resource_metrics as core_resource_metrics_api;
 use nemo_relay_runtime::api::event::DataSchema;
@@ -50,8 +50,10 @@ use nemo_relay_types::codec::response::AnnotatedLlmResponse;
 use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 use pyo3::IntoPyObjectExt;
+use pyo3::exceptions::PyBaseException;
 use pyo3::intern;
 use pyo3::prelude::*;
+use pyo3::pyclass::{PyTraverseError, PyVisit};
 use pyo3::types::PySet;
 use tokio_stream::StreamExt;
 use uuid::Uuid;
@@ -156,12 +158,12 @@ fn py_shutdown_default_logging(py: Python<'_>) -> PyResult<()> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (level, message, target = String::new(), fields = None))]
+#[pyo3(signature = (level, message, target = "", fields = None))]
 fn log(
     py: Python<'_>,
     level: String,
     message: String,
-    target: String,
+    target: &str,
     fields: Option<Py<PyAny>>,
 ) -> PyResult<()> {
     let fields = fields.map(|value| py_to_json(value.bind(py))).transpose()?;
@@ -183,48 +185,65 @@ fn log(
 }
 
 fn python_event_loop_running(py: Python<'_>) -> PyResult<bool> {
-    match py.import("asyncio")?.call_method0("get_running_loop") {
+    match pyo3_async_runtimes::get_running_loop(py) {
         Ok(_) => Ok(true),
         Err(error) if error.is_instance_of::<pyo3::exceptions::PyRuntimeError>(py) => Ok(false),
         Err(error) => Err(error),
     }
 }
 
-#[pyclass]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct SafeFutureCanceller {
-    sender: Option<tokio::sync::oneshot::Sender<()>>,
+    sender: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
 #[pymethods]
 impl SafeFutureCanceller {
-    fn __call__(&mut self, future: &Bound<'_, PyAny>) -> PyResult<()> {
-        if future.call_method0("cancelled")?.is_truthy()?
-            && let Some(sender) = self.sender.take()
+    fn __call__(&self, future: &Bound<'_, PyAny>) -> PyResult<()> {
+        if !future
+            .call_method0(intern!(future.py(), "cancelled"))?
+            .is_truthy()?
         {
+            return Ok(());
+        }
+        let sender = self
+            .sender
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(sender) = sender {
             let _ = sender.send(());
         }
         Ok(())
     }
 }
 
-#[pyclass]
+#[pyclass(module = "nemo_relay._native", frozen)]
 struct SafeFutureCompleter {
     future: Py<PyAny>,
-    result: Option<PyResult<Py<PyAny>>>,
+    result: Result<Py<PyAny>, Py<PyBaseException>>,
 }
 
 #[pymethods]
 impl SafeFutureCompleter {
-    fn __call__(&mut self, py: Python<'_>) -> PyResult<()> {
+    fn __call__(&self, py: Python<'_>) -> PyResult<()> {
         let future = self.future.bind(py);
-        if future.call_method0("cancelled")?.is_truthy()? {
+        if future.call_method0(intern!(py, "cancelled"))?.is_truthy()? {
             return Ok(());
         }
-        match self.result.take().expect("future completion result") {
-            Ok(value) => future.call_method1("set_result", (value.bind(py),))?,
-            Err(error) => future.call_method1("set_exception", (error.into_bound_py_any(py)?,))?,
+        match &self.result {
+            Ok(value) => future.call_method1(intern!(py, "set_result"), (value,))?,
+            Err(error) => future.call_method1(intern!(py, "set_exception"), (error,))?,
         };
         Ok(())
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.future)?;
+        match &self.result {
+            Ok(value) => visit.call(value),
+            Err(error) => visit.call(error),
+        }
     }
 }
 
@@ -249,13 +268,16 @@ where
     ensure_native_delivery()?;
     let locals = pyo3_async_runtimes::tokio::get_current_locals(py)?;
     let event_loop = locals.event_loop(py).unbind();
-    let python_future = event_loop.bind(py).call_method0("create_future")?.unbind();
+    let python_future = event_loop
+        .bind(py)
+        .call_method0(intern!(py, "create_future"))?
+        .unbind();
     let (cancel_sender, mut cancel_receiver) = tokio::sync::oneshot::channel();
     python_future.call_method1(
         py,
-        "add_done_callback",
+        intern!(py, "add_done_callback"),
         (SafeFutureCanceller {
-            sender: Some(cancel_sender),
+            sender: Mutex::new(Some(cancel_sender)),
         },),
     )?;
     let completion_future = python_future.clone_ref(py);
@@ -281,17 +303,19 @@ where
         try_attach(|py| {
             let loop_is_closed = event_loop
                 .bind(py)
-                .call_method0("is_closed")
+                .call_method0(intern!(py, "is_closed"))
                 .and_then(|closed| closed.is_truthy())
                 .unwrap_or(true);
             if loop_is_closed {
                 return;
             }
             let _ = event_loop.bind(py).call_method1(
-                "call_soon_threadsafe",
+                intern!(py, "call_soon_threadsafe"),
                 (SafeFutureCompleter {
                     future: completion_future,
-                    result: Some(result.and_then(|value| value.into_py_any(py))),
+                    result: result
+                        .and_then(|value| value.into_py_any(py))
+                        .map_err(|error| error.into_value(py)),
                 },),
             );
         });
@@ -813,7 +837,6 @@ fn active_scope_stack(py: Python<'_>) -> PyResult<Option<Py<PyScopeStack>>> {
 /// Returns the topmost `ScopeHandle` or raises `RuntimeError` if the
 /// scope stack is empty.
 #[pyfunction]
-#[pyo3(signature = () -> "ScopeHandle", text_signature = "() -> ScopeHandle")]
 fn get_handle(py: Python<'_>) -> PyResult<PyScopeHandle> {
     with_python_scope_stack(py, core_scope_api::get_handle)?
         .map(PyScopeHandle::from)
@@ -844,16 +867,16 @@ fn get_handle(py: Python<'_>) -> PyResult<PyScopeHandle> {
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (
-    name: "str",
-    scope_type: "ScopeType",
+    name,
+    scope_type,
     *,
-    handle: "ScopeHandle | None"=None,
-    attributes: "ScopeAttributes | None"=None,
-	    data: "object | None"=None,
-	    metadata: "object | None"=None,
-	    input: "object | None"=None,
-	    timestamp: "datetime.datetime | None"=None
-) -> "ScopeHandle", text_signature = "(name: str, scope_type: ScopeType, *, handle: ScopeHandle | None = None, attributes: ScopeAttributes | None = None, data: object | None = None, metadata: object | None = None, input: object | None = None, timestamp: datetime.datetime | None = None) -> ScopeHandle")]
+    handle=None,
+    attributes=None,
+    data=None,
+    metadata=None,
+    input=None,
+    timestamp=None
+))]
 fn push_scope(
     py: Python<'_>,
     name: &str,
@@ -906,7 +929,7 @@ fn push_scope(
 ///     TypeError: If ``timestamp`` is not a ``datetime.datetime``.
 ///     ValueError: If ``timestamp`` is a naive datetime.
 #[pyfunction]
-#[pyo3(signature = (handle: "ScopeHandle", output: "object | None"=None, metadata: "object | None"=None, timestamp: "datetime.datetime | None"=None) -> "None", text_signature = "(handle: ScopeHandle, output: object | None = None, metadata: object | None = None, timestamp: datetime.datetime | None = None) -> None")]
+#[pyo3(signature = (handle, output=None, metadata=None, timestamp=None))]
 fn pop_scope(
     py: Python<'_>,
     handle: &PyScopeHandle,
@@ -948,15 +971,15 @@ fn pop_scope(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (
-    name: "str",
+    name,
     *,
-	    handle: "ScopeHandle | None"=None,
-	    data: "object | None"=None,
-	    data_schema: "dict[str, str] | None"=None,
-	    metadata: "object | None"=None,
-	    severity: "LogSeverity | None"=None,
-	    timestamp: "datetime.datetime | None"=None
-) -> "None", text_signature = "(name: str, *, handle: ScopeHandle | None = None, data: object | None = None, data_schema: dict[str, str] | None = None, metadata: object | None = None, severity: LogSeverity | None = None, timestamp: datetime.datetime | None = None) -> None")]
+    handle=None,
+    data=None,
+    data_schema=None,
+    metadata=None,
+    severity=None,
+    timestamp=None
+))]
 fn event(
     py: Python<'_>,
     name: &str,
@@ -999,13 +1022,13 @@ fn event(
 /// Emit one validated metric mark under the current or specified scope.
 #[pyfunction]
 #[pyo3(signature = (
-    name: "str",
-    measurements: "list[MetricMeasurement]",
+    name,
+    measurements,
     *,
-    handle: "ScopeHandle | None"=None,
-    metadata: "object | None"=None,
-    timestamp: "datetime.datetime | None"=None
-) -> "None", text_signature = "(name: str, measurements: list[MetricMeasurement], *, handle: ScopeHandle | None = None, metadata: object | None = None, timestamp: datetime.datetime | None = None) -> None")]
+    handle=None,
+    metadata=None,
+    timestamp=None
+))]
 fn metric(
     py: Python<'_>,
     name: &str,
@@ -1068,16 +1091,16 @@ fn metric(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (
-    name: "str",
-    args: "object",
+    name,
+    args,
     *,
-    handle: "ScopeHandle | None"=None,
-    attributes: "ToolAttributes | None"=None,
-	    data: "object | None"=None,
-	    metadata: "object | None"=None,
-	    tool_call_id: "str | None"=None,
-	    timestamp: "datetime.datetime | None"=None
-) -> "ToolHandle", text_signature = "(name: str, args: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, timestamp: datetime.datetime | None = None) -> ToolHandle")]
+    handle=None,
+    attributes=None,
+    data=None,
+    metadata=None,
+    tool_call_id=None,
+    timestamp=None
+))]
 fn tool_call(
     py: Python<'_>,
     name: &str,
@@ -1133,17 +1156,17 @@ fn tool_call(
 ///     ValueError: If ``timestamp`` is a naive datetime.
 #[pyfunction]
 #[pyo3(signature = (
-    handle: "ToolHandle",
-    result: "ToolExecutionResult",
-	    *,
-	    data: "object | None"=None,
-	    metadata: "object | None"=None,
-	    timestamp: "datetime.datetime | None"=None
-) -> "None", text_signature = "(handle: ToolHandle, result: ToolExecutionResult, *, data: object | None = None, metadata: object | None = None, timestamp: datetime.datetime | None = None) -> None")]
+    handle,
+    result,
+    *,
+    data=None,
+    metadata=None,
+    timestamp=None
+))]
 fn tool_call_end(
     py: Python<'_>,
     handle: &PyToolHandle,
-    result: PyToolExecutionResult,
+    result: &PyToolExecutionResult,
     data: Option<&Bound<'_, PyAny>>,
     metadata: Option<&Bound<'_, PyAny>>,
     timestamp: Option<&Bound<'_, PyAny>>,
@@ -1199,18 +1222,18 @@ fn tool_call_end(
 ///     the caller.
 #[pyfunction]
 #[pyo3(signature = (
-    name: "str",
-    args: "object",
-    func: "object",
+    name,
+    args,
+    func,
     *,
-    handle: "ScopeHandle | None"=None,
-    attributes: "ToolAttributes | None"=None,
-    data: "object | None"=None,
-    metadata: "object | None"=None,
-    tool_call_id: "str | None"=None,
-    execution_options: "ExecutionOptions | None"=None,
-    execution_context: "ApplicationExecutionContext | None"=None
-) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, execution_options: ExecutionOptions | None = None, execution_context: ApplicationExecutionContext | None = None) -> object")]
+    handle=None,
+    attributes=None,
+    data=None,
+    metadata=None,
+    tool_call_id=None,
+    execution_options=None,
+    execution_context=None
+))]
 #[allow(clippy::too_many_arguments)]
 fn tool_call_execute<'py>(
     py: Python<'py>,
@@ -1246,19 +1269,19 @@ fn tool_call_execute<'py>(
 /// Internal: used by Relay-owned integrations. Public callers use ``tool_call_execute``.
 #[pyfunction(name = "_tool_call_execute_with_interruption")]
 #[pyo3(signature = (
-    name: "str",
-    args: "object",
-    func: "object",
+    name,
+    args,
+    func,
     *,
-    handle: "ScopeHandle | None"=None,
-    attributes: "ToolAttributes | None"=None,
-    data: "object | None"=None,
-    metadata: "object | None"=None,
-    tool_call_id: "str | None"=None,
-    execution_options: "ExecutionOptions | None"=None,
-    execution_context: "ApplicationExecutionContext | None"=None,
-    interruption: "_ToolInterruption | None"=None
-) -> "object", text_signature = "(name: str, args: object, func: object, *, handle: ScopeHandle | None = None, attributes: ToolAttributes | None = None, data: object | None = None, metadata: object | None = None, tool_call_id: str | None = None, execution_options: ExecutionOptions | None = None, execution_context: ApplicationExecutionContext | None = None, interruption: _ToolInterruption | None = None) -> object")]
+    handle=None,
+    attributes=None,
+    data=None,
+    metadata=None,
+    tool_call_id=None,
+    execution_options=None,
+    execution_context=None,
+    interruption=None
+))]
 #[allow(clippy::too_many_arguments)]
 fn tool_call_execute_with_interruption<'py>(
     py: Python<'py>,
@@ -1272,11 +1295,11 @@ fn tool_call_execute_with_interruption<'py>(
     tool_call_id: Option<String>,
     execution_options: Option<PyExecutionOptions>,
     execution_context: Option<&Bound<'py, PyAny>>,
-    interruption: Option<crate::py_types::PyToolInterruption>,
+    interruption: Option<Py<crate::py_types::PyToolInterruption>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let args_json = py_tool_arguments_to_json(args)?;
     let is_interruption = interruption.map(|interruption| {
-        Arc::new(move |error: &FlowError| interruption.matches(error))
+        Arc::new(move |error: &FlowError| interruption.get().matches(error))
             as core_tool_api::ToolInterruptionCheck
     });
     let execution_options = execution_options.map(Into::into).unwrap_or_default();
@@ -1365,17 +1388,17 @@ fn tool_call_execute_with_interruption<'py>(
 #[allow(clippy::too_many_arguments)]
 #[pyfunction]
 #[pyo3(signature = (
-    name: "str",
-    request: "LlmRequest",
+    name,
+    request,
     *,
-    handle: "ScopeHandle | None"=None,
-    attributes: "LlmAttributes | None"=None,
-	    data: "object | None"=None,
-	    metadata: "object | None"=None,
-	    model_name: "str | None"=None,
-	    timestamp: "datetime.datetime | None"=None,
-    codec: "object | None"=None
-) -> "LlmHandle", text_signature = "(name: str, request: LlmRequest, *, handle: ScopeHandle | None = None, attributes: LlmAttributes | None = None, data: object | None = None, metadata: object | None = None, model_name: str | None = None, timestamp: datetime.datetime | None = None, codec: object | None = None) -> LlmHandle")]
+    handle=None,
+    attributes=None,
+    data=None,
+    metadata=None,
+    model_name=None,
+    timestamp=None,
+    codec=None
+))]
 fn llm_call(
     py: Python<'_>,
     name: &str,
@@ -1434,15 +1457,15 @@ fn llm_call(
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (
-    handle: "LlmHandle",
-    response: "object",
-	    *,
-	    data: "object | None"=None,
-	    metadata: "object | None"=None,
-	    annotated_response: "AnnotatedLLMResponse | object | None"=None,
-	    response_codec: "object | None"=None,
-	    timestamp: "datetime.datetime | None"=None
-) -> "None", text_signature = "(handle: LlmHandle, response: object, *, data: object | None = None, metadata: object | None = None, annotated_response: AnnotatedLLMResponse | object | None = None, response_codec: object | None = None, timestamp: datetime.datetime | None = None) -> None")]
+    handle,
+    response,
+    *,
+    data=None,
+    metadata=None,
+    annotated_response=None,
+    response_codec=None,
+    timestamp=None
+))]
 fn llm_call_end(
     py: Python<'_>,
     handle: &PyLLMHandle,
@@ -1508,20 +1531,20 @@ fn llm_call_end(
 ///     the caller.
 #[pyfunction]
 #[pyo3(signature = (
-    name: "str",
-    request: "LlmRequest",
-    func: "object",
+    name,
+    request,
+    func,
     *,
-    handle: "ScopeHandle | None"=None,
-    attributes: "LlmAttributes | None"=None,
-    data: "object | None"=None,
-    metadata: "object | None"=None,
-    model_name: "str | None"=None,
-    codec: "object | None"=None,
-    response_codec: "object | None"=None,
-    execution_options: "ExecutionOptions | None"=None,
-    execution_context: "object | None"=None
-) -> "object", text_signature = "(name: str, request: LlmRequest, func: object, *, handle: ScopeHandle | None = None, attributes: LlmAttributes | None = None, data: object | None = None, metadata: object | None = None, model_name: str | None = None, codec: object | None = None, response_codec: object | None = None, execution_options: ExecutionOptions | None = None, execution_context: object | None = None) -> object")]
+    handle=None,
+    attributes=None,
+    data=None,
+    metadata=None,
+    model_name=None,
+    codec=None,
+    response_codec=None,
+    execution_options=None,
+    execution_context=None
+))]
 #[allow(clippy::too_many_arguments)]
 fn llm_call_execute<'py>(
     py: Python<'py>,
@@ -1626,22 +1649,22 @@ fn llm_call_execute<'py>(
 ///     An awaitable that resolves to an ``LlmStream`` async iterator of JSON chunks.
 #[pyfunction]
 #[pyo3(signature = (
-    name: "str",
-    request: "LlmRequest",
-    func: "object",
-    collector: "object",
-    finalizer: "object",
+    name,
+    request,
+    func,
+    collector,
+    finalizer,
     *,
-    handle: "ScopeHandle | None"=None,
-    attributes: "LlmAttributes | None"=None,
-    data: "object | None"=None,
-    metadata: "object | None"=None,
-    model_name: "str | None"=None,
-    codec: "object | None"=None,
-    response_codec: "object | None"=None,
-    execution_options: "ExecutionOptions | None"=None,
-    execution_context: "object | None"=None
-) -> "object", text_signature = "(name: str, request: LlmRequest, func: object, collector: object, finalizer: object, *, handle: ScopeHandle | None = None, attributes: LlmAttributes | None = None, data: object | None = None, metadata: object | None = None, model_name: str | None = None, codec: object | None = None, response_codec: object | None = None, execution_options: ExecutionOptions | None = None, execution_context: object | None = None) -> object")]
+    handle=None,
+    attributes=None,
+    data=None,
+    metadata=None,
+    model_name=None,
+    codec=None,
+    response_codec=None,
+    execution_options=None,
+    execution_context=None
+))]
 #[allow(clippy::too_many_arguments)]
 fn llm_stream_call_execute<'py>(
     py: Python<'py>,

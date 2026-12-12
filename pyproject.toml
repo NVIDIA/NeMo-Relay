@@ -51,8 +51,8 @@ dev = [
     "ipython~=8.20",
     "jsonschema>=4.26,<5",
     "packaging>=25,<27",
-    "maturin[zig]>=1.0,<2.0; sys_platform == 'linux'",
-    "maturin>=1.0,<2.0; sys_platform != 'linux'",
+    "maturin[zig]>=1.12.6,<2.0; sys_platform == 'linux'",
+    "maturin>=1.12.6,<2.0; sys_platform != 'linux'",
     "pip-licenses>=5,<6",
     "pre-commit~=4.0",
     "pylic>=5.0.1",
@@ -130,7 +130,6 @@ google-adk = [
 manifest-path = "crates/python/Cargo.toml"
 python-source = "python"
 module-name = "nemo_relay._native"
-features = ["pyo3/extension-module"]
 include = [{ path = "LICENSE", format = ["sdist", "wheel"] }]
 
 [tool.maturin.sbom]
@@ -142,6 +141,18 @@ environments = ["python_full_version >= '3.11.5'"]
 managed = true
 default-groups = ["dev", "test"]
 package = true
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "rust-toolchain.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "crates/*/Cargo.toml" },
+    { file = "crates/*/build.rs" },
+    { file = "crates/*/src/**/*.rs" },
+    { file = "crates/types/schemas/*.json" },
+    { file = "crates/worker-proto/buf.lock" },
+    { file = "crates/worker-proto/proto/**/*.proto" },
+]
 override-dependencies = [
     "opentelemetry-api>=1.45.2",
     "opentelemetry-sdk>=1.45.2",

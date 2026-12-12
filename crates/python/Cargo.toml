@@ -36,11 +36,12 @@ nemo-relay-types.workspace = true
 
 # Third-party dependencies.
 chrono = { workspace = true, default-features = true }
-pyo3 = { workspace = true, features = ["abi3", "abi3-py311", "experimental-inspect", "macros"] }
+pyo3 = { workspace = true, features = ["abi3", "abi3-py311", "macros"] }
 pyo3-async-runtimes = { workspace = true, features = ["tokio-runtime"] }
 pythonize.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+stacker.workspace = true
 tokio = { workspace = true, default-features = true, features = ["full"] }
 tokio-stream = { workspace = true, default-features = true }
 uuid = { workspace = true, features = ["v7"] }
