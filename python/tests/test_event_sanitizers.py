@@ -12,7 +12,7 @@ import sys
 import textwrap
 import threading
 import weakref
-from collections.abc import Iterator
+from collections.abc import AsyncGenerator, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Never, cast
@@ -852,6 +852,141 @@ def test_detached_loop_keeps_serving_after_its_callback_stops_it() -> None:
     loop.call_soon_threadsafe(release.set)
 
     assert waited.result(timeout=5) == "released"
+
+
+async def _record_exit(exits: list[str]) -> AsyncGenerator[int, None]:
+    try:
+        yield 1
+    except GeneratorExit:
+        await asyncio.sleep(0)
+        exits.append("closed")
+        raise
+
+
+def test_detached_loop_cancels_timers_its_callback_leaves_scheduled() -> None:
+    fired: list[str] = []
+
+    async def callback() -> asyncio.TimerHandle:
+        return asyncio.get_running_loop().call_later(60, fired.append, "fired")
+
+    timer = DetachedLoop().submit(callback(), None).result(timeout=5)
+
+    assert timer.cancelled()
+
+
+def test_detached_loop_closes_async_generator_its_callback_abandons() -> None:
+    exits: list[str] = []
+
+    async def callback() -> int:
+        return await anext(_record_exit(exits))
+
+    assert DetachedLoop().submit(callback(), None).result(timeout=5) == 1
+    assert exits == ["closed"]
+
+
+def test_detached_loop_closes_async_generator_its_callback_keeps() -> None:
+    exits: list[str] = []
+    kept: list[AsyncGenerator[int, None]] = []
+
+    async def callback() -> int:
+        iterator = _record_exit(exits)
+        kept.append(iterator)
+        return await anext(iterator)
+
+    assert DetachedLoop().submit(callback(), None).result(timeout=5) == 1
+    assert exits == ["closed"]
+
+
+def test_detached_loop_closes_async_generator_its_callback_drops_in_another_thread() -> None:
+    exits: list[str] = []
+
+    async def callback() -> int:
+        iterators = [_record_exit(exits)]
+        number = await anext(iterators[0])
+        await asyncio.get_running_loop().run_in_executor(None, iterators.clear)
+        return number
+
+    assert DetachedLoop().submit(callback(), None).result(timeout=5) == 1
+    assert exits == ["closed"]
+
+
+def test_detached_loop_closes_abandoned_async_generator_while_callback_runs() -> None:
+    async def holding(lock: asyncio.Lock) -> AsyncGenerator[None, None]:
+        async with lock:
+            yield None
+
+    async def callback() -> bool:
+        lock = asyncio.Lock()
+        await anext(holding(lock))
+        async with asyncio.timeout(5):
+            await lock.acquire()
+        return lock.locked()
+
+    assert DetachedLoop().submit(callback(), None).result(timeout=10)
+
+
+def test_detached_loop_retires_timers_scheduled_while_closing_async_generators() -> None:
+    timers: list[asyncio.TimerHandle] = []
+
+    async def scheduling() -> AsyncGenerator[None, None]:
+        try:
+            yield None
+        finally:
+            timers.append(asyncio.get_running_loop().call_later(60, timers.clear))
+
+    async def callback() -> None:
+        await anext(scheduling())
+
+    DetachedLoop().submit(callback(), None).result(timeout=5)
+
+    assert [timer.cancelled() for timer in timers] == [True]
+
+
+def test_detached_loop_keeps_timers_and_async_generators_of_running_callbacks() -> None:
+    detached_loop = DetachedLoop()
+    exits: list[str] = []
+    kept: list[AsyncGenerator[int, None]] = []
+    entered: Future[tuple[asyncio.AbstractEventLoop, asyncio.TimerHandle, asyncio.Event]] = Future()
+
+    async def waiting() -> None:
+        loop = asyncio.get_running_loop()
+        release = asyncio.Event()
+        iterator = _record_exit(exits)
+        kept.append(iterator)
+        await anext(iterator)
+        entered.set_result((loop, loop.call_later(60, release.set), release))
+        await release.wait()
+
+    waited = detached_loop.submit(waiting(), None)
+    loop, timer, release = entered.result(timeout=5)
+    detached_loop.submit(asyncio.sleep(0), None).result(timeout=5)
+
+    assert (timer.cancelled(), exits) == (False, [])
+    loop.call_soon_threadsafe(release.set)
+    waited.result(timeout=5)
+    assert (timer.cancelled(), exits) == (True, ["closed"])
+
+
+def test_detached_loop_closes_async_generator_abandoned_after_its_callback() -> None:
+    detached_loop = DetachedLoop()
+    closed: Future[str] = Future()
+
+    async def numbers() -> AsyncGenerator[int, None]:
+        try:
+            yield 1
+        except GeneratorExit:
+            closed.set_result("closed")
+            raise
+
+    async def late() -> None:
+        await anext(numbers())
+
+    async def callback() -> None:
+        asyncio.get_running_loop().call_soon(asyncio.ensure_future, late())
+
+    detached_loop.submit(callback(), None).result(timeout=5)
+
+    assert closed.result(timeout=5) == "closed"
 
 
 @pytest.mark.usefixtures("capture_events")
