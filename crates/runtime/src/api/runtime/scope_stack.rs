@@ -1220,17 +1220,15 @@ pub(crate) fn with_thread_active_event_trace_context<T>(
     callback()
 }
 
-pub(crate) async fn with_anchored_active_event<T>(
+pub(crate) fn with_anchored_active_event<T>(
     active_event: AnchoredActiveEvent,
     trace_context: Option<W3cTraceContext>,
     future: impl Future<Output = T>,
-) -> T {
-    ACTIVE_EVENT
-        .scope(
-            active_event,
-            ACTIVE_EVENT_TRACE_CONTEXT.scope(trace_context, future),
-        )
-        .await
+) -> impl Future<Output = T> {
+    ACTIVE_EVENT.scope(
+        active_event,
+        ACTIVE_EVENT_TRACE_CONTEXT.scope(trace_context, future),
+    )
 }
 
 pub(crate) fn capture_anchored_active_event() -> Option<AnchoredActiveEvent> {

@@ -6,6 +6,8 @@
 use std::future::Future;
 use std::sync::Arc;
 
+use futures_util::future::Either;
+
 use crate::api::optimization::{
     LlmOptimizationRecorder, current_llm_optimization_recorder, scope_llm_optimization_recorder,
 };
@@ -208,7 +210,7 @@ impl MiddlewareContinuationContext {
 
     /// Poll `future` with the captured Relay task context restored.
     #[doc(hidden)]
-    pub async fn run<F: Future>(&self, future: F) -> F::Output {
+    pub fn run<F: Future>(&self, future: F) -> impl Future<Output = F::Output> {
         let scoped = TASK_SCOPE_STACK.scope(self.scope_stack.clone(), future);
         let published = with_task_publication(
             self.publication_context.clone(),
@@ -217,22 +219,19 @@ impl MiddlewareContinuationContext {
         );
         let published =
             with_task_nested_publication_buffer(self.publication_buffer.clone(), published);
-        let active = async {
-            match self.active_event.clone() {
-                Some(active_event) => {
-                    with_anchored_active_event(
-                        active_event,
-                        self.active_event_trace_context.clone(),
-                        published,
-                    )
-                    .await
-                }
-                None => published.await,
-            }
+        let active = match self.active_event.clone() {
+            Some(active_event) => Either::Left(with_anchored_active_event(
+                active_event,
+                self.active_event_trace_context.clone(),
+                published,
+            )),
+            None => Either::Right(published),
         };
         match &self.optimization_recorder {
-            Some(recorder) => scope_llm_optimization_recorder(recorder.clone(), active).await,
-            None => active.await,
+            Some(recorder) => {
+                Either::Left(scope_llm_optimization_recorder(recorder.clone(), active))
+            }
+            None => Either::Right(active),
         }
     }
 
@@ -241,12 +240,12 @@ impl MiddlewareContinuationContext {
     /// The callback itself can inspect Relay task state before constructing its
     /// future, so it must be invoked only after the context is restored.
     #[doc(hidden)]
-    pub async fn invoke<C, F>(&self, callback: C) -> F::Output
+    pub fn invoke<C, F>(&self, callback: C) -> impl Future<Output = F::Output>
     where
         C: FnOnce() -> F,
         F: Future,
     {
-        self.run(async move { callback().await }).await
+        self.run(async move { callback().await })
     }
 }
 

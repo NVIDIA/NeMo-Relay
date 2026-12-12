@@ -2970,6 +2970,36 @@ async fn dropped_stream_with_an_async_finalizer_still_emits_end() {
     assert!(deregister_subscriber("async_finalizer_drop").unwrap());
 }
 
+#[test]
+fn stream_end_completes_on_a_constrained_polling_stack() {
+    let _lock = TEST_MUTEX.lock().unwrap();
+    reset_global();
+    let events = capture_events("constrained_stack_end");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .thread_stack_size(256 * 1024)
+        .build()
+        .unwrap();
+
+    let polling = runtime.spawn(async {
+        let mut wrapper = LlmStreamWrapper::new(
+            make_stream(vec![Ok(json!({"token": "only"}))]),
+            make_llm_handle("constrained-stack-end"),
+            Box::new(|_| Ok(())),
+            Box::new(|| json!({"ended": true})),
+            None,
+            None,
+            None,
+        );
+        while wrapper.next().await.is_some() {}
+    });
+    runtime.block_on(polling).unwrap();
+
+    let events = captured_snapshot(&events);
+    assert_eq!(end_event(&events).data().unwrap()["ended"], json!(true));
+    assert!(deregister_subscriber("constrained_stack_end").unwrap());
+}
+
 #[tokio::test]
 async fn finalizer_that_flushes_subscribers_completes() {
     let _lock = TEST_MUTEX.lock().unwrap();

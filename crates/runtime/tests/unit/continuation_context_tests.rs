@@ -129,6 +129,29 @@ fn continuation_context_preserves_the_managed_event_anchor_across_nested_scopes(
 }
 
 #[test]
+fn continuation_context_run_completes_on_a_constrained_polling_stack() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .thread_stack_size(256 * 1024)
+        .build()
+        .unwrap();
+    let context = runtime.block_on(TASK_SCOPE_STACK.scope(
+        create_scope_stack(),
+        with_active_event_uuid(
+            uuid::Uuid::now_v7(),
+            scope_llm_optimization_recorder(LlmOptimizationRecorder::default(), async {
+                MiddlewareContinuationContext::capture()
+            }),
+        ),
+    ));
+    let payload = [1_u8; 4 * 1024];
+
+    let polling = runtime.spawn(async move { context.run(async move { payload.len() }).await });
+
+    assert_eq!(runtime.block_on(polling).unwrap(), payload.len());
+}
+
+#[test]
 fn continuation_lease_honors_an_explicit_scope_stack_in_a_spawned_task() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {

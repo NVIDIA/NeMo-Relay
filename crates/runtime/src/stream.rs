@@ -558,8 +558,11 @@ impl LlmStreamWrapper {
                     (aggregate, barrier)
                 }
             };
-            subscriber_dispatcher::with_async_publication_context(barrier, publish(aggregate))
-                .await;
+            Box::pin(subscriber_dispatcher::with_async_publication_context(
+                barrier,
+                publish(aggregate),
+            ))
+            .await;
         };
         let finalize = TASK_SCOPE_STACK.scope(finalization_scope_stack, finalize);
         let publication_context = subscriber_dispatcher::capture_publication_context();
