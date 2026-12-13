@@ -54,8 +54,10 @@ insecure_http_model_hosts = ["inference-gateway.internal"]
 HTTP exposes prompts, tool results, and model responses without encryption or
 transport integrity. Prefer HTTPS. This exception supports unauthenticated model
 upstreams only: Relay removes credential headers and does not inject environment
-API keys or invoke credential helpers for these requests. Model content and
-request query strings are forwarded; do not place credentials in either.
+API keys or invoke credential helpers for these requests. The gateway also
+removes a `key` query parameter, which Gemini accepts as a credential. Model
+content and other query parameters are forwarded; do not place credentials in
+either.
 </Warning>
 
 Entries are bare DNS hostnames or IP addresses. Matching is exact, ignores DNS
@@ -63,8 +65,9 @@ case and one trailing DNS dot, and does not trust subdomains or DNS-resolved
 addresses automatically. Schemes, ports, paths, user information, wildcards, and
 alternate numeric IPv4 spellings are invalid entries. A listed host may use custom
 ports and paths, but each request must still target the origin of a configured
-OpenAI or Anthropic upstream. A higher-priority configuration list replaces the
-lower list; an empty list revokes trust.
+OpenAI, Anthropic, or Gemini upstream. These trusted origins are shared: a
+request for any provider route may target any of them. A higher-priority
+configuration list replaces the lower list; an empty list revokes trust.
 
 For hardened deployments, set an explicit empty list in the system `config.toml`
 to prevent lower-priority files from enabling remote HTTP model hosts:

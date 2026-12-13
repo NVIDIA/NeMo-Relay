@@ -85,8 +85,9 @@ protocol headers are forwarded, including in request trailers. Credentials,
 cookies, custom headers, and middleware-added authorization are removed before
 forwarding. The client does not use environment proxies, follow redirects, or
 retry automatically. Each final destination must match a trusted host and the
-origin of a configured OpenAI or Anthropic upstream. Remote HTTP WebSockets and
-caller-selected destinations retain their existing restrictions.
+origin of a configured OpenAI, Anthropic, or Gemini upstream; these origins are
+shared across provider routes. Remote HTTP WebSockets and caller-selected
+destinations retain their existing restrictions.
 
 For hardened deployments, set `insecure_http_model_hosts = []` under `[upstream]`
 in the system `config.toml` to prevent user configuration from enabling remote HTTP

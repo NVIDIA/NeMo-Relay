@@ -2200,8 +2200,10 @@ async fn inject_provider_auth(
     )
     .await?;
     // A remote HTTP model request carries no credentials. Gemini also accepts its key in the
-    // `key` query parameter, so that is removed too; HTTPS requests keep it.
-    if route.is_gemini() && crate::configuration::remote_http(&destination) {
+    // `key` query parameter, so that is removed for every remote HTTP destination, whatever the
+    // route label, because middleware can change the route without changing the URL. HTTPS
+    // requests keep it.
+    if crate::configuration::remote_http(&destination) {
         crate::upstream_auth::remove_query_credential(request.url_mut(), "key");
     }
     Ok(request)

@@ -6177,3 +6177,44 @@ async fn gemini_query_key_is_kept_for_https_upstreams() {
     .unwrap();
     assert_eq!(built.url().query(), Some("key=query-secret"));
 }
+
+#[tokio::test]
+async fn gemini_query_key_is_removed_when_middleware_changes_only_the_route() {
+    let config = GatewayConfig {
+        gemini_base_url: "http://model.test:9000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..GatewayConfig::default()
+    };
+    let request = LlmRequest {
+        headers: Map::from_iter([(
+            INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+            json!("openai_chat"),
+        )]),
+        content: Value::Null,
+    };
+    let source_url =
+        "http://model.test:9000/v1beta/models/gemini-2.5-flash:generateContent?key=query-secret";
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(br#"{"contents":[]}"#),
+        &HeaderMap::new(),
+        Some(&request),
+        source_url,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    assert_eq!(effective.url, source_url);
+    assert_ne!(effective.target_route, ProviderRoute::GeminiGenerateContent);
+
+    let built = inject_provider_auth(
+        test_http_client().post(&effective.url),
+        effective.target_route,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(built.url().query(), None);
+}
