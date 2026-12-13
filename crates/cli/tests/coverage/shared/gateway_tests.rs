@@ -6102,3 +6102,78 @@ async fn gemini_generate_content_request_is_prepared_with_only_the_caller_key() 
     assert!(!prepared.streaming);
     assert_eq!(prepared.body_bytes, body);
 }
+
+#[tokio::test]
+async fn explicit_target_does_not_inherit_the_gemini_source_key() {
+    let mut source_headers = HeaderMap::new();
+    source_headers.insert(
+        "x-goog-api-key",
+        HeaderValue::from_static("gemini-source-key"),
+    );
+    let request = LlmRequest {
+        headers: Map::from_iter([
+            (
+                INTERNAL_DISPATCH_URL_HEADER.to_string(),
+                json!("https://replacement.invalid/v1/chat/completions"),
+            ),
+            (
+                INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                json!("openai_chat"),
+            ),
+        ]),
+        content: Value::Null,
+    };
+
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(br#"{"contents":[]}"#),
+        &source_headers,
+        Some(&request),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+
+    assert_eq!(
+        effective.credential_policy,
+        TargetCredentialPolicy::ExplicitTarget
+    );
+    assert!(effective.headers.get("x-goog-api-key").is_none());
+}
+
+#[tokio::test]
+async fn gemini_query_key_is_removed_before_remote_http_dispatch() {
+    let config = GatewayConfig {
+        gemini_base_url: "http://model.test:9000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..GatewayConfig::default()
+    };
+    let built = inject_provider_auth(
+        test_http_client().post(
+            "http://model.test:9000/v1beta/models/gemini-2.5-flash:generateContent?key=query-secret&alt=json",
+        ),
+        ProviderRoute::GeminiGenerateContent,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(built.url().query(), Some("alt=json"));
+}
+
+#[tokio::test]
+async fn gemini_query_key_is_kept_for_https_upstreams() {
+    let built = inject_provider_auth(
+        test_http_client().post(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=query-secret",
+        ),
+        ProviderRoute::GeminiGenerateContent,
+        true,
+        &GatewayConfig::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(built.url().query(), Some("key=query-secret"));
+}

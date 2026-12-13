@@ -326,3 +326,34 @@ fn windows_detachment_requests_only_supported_breakaway_flags() {
     );
     assert_eq!(windows_detached_creation_flags(Some(0)), (base, true));
 }
+
+#[test]
+fn plugin_gateway_passes_the_resolved_gemini_url_to_the_child() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = crate::test_support::EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(temp.path().as_os_str())),
+        ("HOME", Some(temp.path().as_os_str())),
+        ("USERPROFILE", None),
+        ("NEMO_RELAY_GEMINI_BASE_URL", None),
+    ]);
+    let url = "https://gemini.replacement.example";
+    let resolved = resolve_plugin_gateway(
+        &GatewayOverrides {
+            gemini_base_url: Some(url.into()),
+            ..Default::default()
+        },
+        DEFAULT_BIND.parse().unwrap(),
+    )
+    .unwrap();
+
+    let args: Vec<String> = resolved
+        .launch_args
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let flag = args
+        .iter()
+        .position(|arg| arg == "--gemini-base-url")
+        .expect("launch arguments include --gemini-base-url");
+    assert_eq!(args[flag + 1], url);
+}

@@ -64,7 +64,12 @@ pub(crate) fn consume_codex_client_proof(
 }
 
 const TOKEN_BYTES: usize = 32;
-const PROVIDER_API_KEY_HEADERS: [&str; 3] = ["x-api-key", "api-key", "anthropic-api-key"];
+const PROVIDER_API_KEY_HEADERS: [&str; 4] = [
+    "x-api-key",
+    "api-key",
+    "anthropic-api-key",
+    "x-goog-api-key",
+];
 
 #[derive(Clone)]
 pub(crate) struct TransparentProxyCredential(Arc<str>);

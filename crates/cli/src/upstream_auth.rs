@@ -251,6 +251,24 @@ pub(crate) fn prepare_http_model_request(
     Ok(true)
 }
 
+/// Remove a credential sent as a query parameter, such as Gemini's `key`, from a credential-free
+/// HTTP model request. Other query parameters are kept.
+pub(crate) fn remove_query_credential(url: &mut reqwest::Url, name: &str) {
+    if !url.query_pairs().any(|(key, _)| key == name) {
+        return;
+    }
+    let retained: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(key, _)| key != name)
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect();
+    if retained.is_empty() {
+        url.set_query(None);
+    } else {
+        url.query_pairs_mut().clear().extend_pairs(retained);
+    }
+}
+
 /// Retain only content/protocol headers on credential-free HTTP model requests.
 /// Unknown/custom credential headers, cookies, and middleware-added auth are excluded.
 pub(crate) fn retain_http_model_forward_headers(headers: &mut HeaderMap) {
