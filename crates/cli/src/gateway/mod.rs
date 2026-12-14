@@ -540,6 +540,7 @@ impl CapturedUpstreamFailures {
     ///
     /// Repeated mentions of the same token are allowed in gRPC error dumps.
     /// Ambiguous messages leave every captured failure available for later retrieval.
+    /// Malformed or foreign references must not be discarded to resolve an ambiguity.
     fn take(&self, error: &FlowError) -> Option<CapturedUpstreamFailure> {
         let message = match error {
             FlowError::Internal(message) => message,
@@ -553,16 +554,15 @@ impl CapturedUpstreamFailures {
         let mut tokens = message
             .split(CAPTURED_UPSTREAM_FAILURE_PREFIX)
             .skip(1)
-            .filter_map(|suffix| {
+            .map(|suffix| {
                 suffix
                     .split(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
                     .next()?
                     .parse::<uuid::Uuid>()
                     .ok()
-            })
-            .filter(|token| entries.contains_key(token));
-        let token = tokens.next()?;
-        if tokens.any(|other| other != token) {
+            });
+        let token = tokens.next()??;
+        if tokens.any(|other| other != Some(token)) {
             return None;
         }
         entries.remove(&token)
