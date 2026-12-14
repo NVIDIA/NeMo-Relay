@@ -22,20 +22,6 @@ before they run. It uses OpenCode's plugin hooks.
 
 ## Install
 
-{/* TODO: Publish `nemo-relay-opencode` to npm and replace the build steps below
-with `opencode plugin add nemo-relay-opencode@<version>`, as the OpenClaw guide
-does. Remaining work:
-- Confirm that OpenCode's installer pulls the `nemo-relay-node` optional
-  platform package that carries the native binary (`npm pack`, then
-  `opencode plugin add` on the tarball).
-- Remove `"private": true` from `integrations/opencode/package.json`, and add
-  `prepack` and `pack:check` scripts.
-- Add a `package-opencode` recipe and a packaging job, then a publish step
-  beside the OpenClaw one in the release workflow.
-- Have a maintainer configure the npm trusted publisher for
-  `nemo-relay-opencode` before the publish step lands.
-- Add the package to `RELEASING.md` and the release-deployment checks. */}
-
 From the root of the NeMo Relay checkout, build the Node.js binding and the
 plugin:
 
