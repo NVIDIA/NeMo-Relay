@@ -39,7 +39,7 @@ use nemo_relay_runtime::api::runtime::{
     current_scope_stack as current_scope_stack_handle, propagate_scope_to_thread,
     restore_thread_scope_stack as restore_thread_scope_stack_handle,
     scope_stack_active as scope_stack_is_active, set_thread_scope_stack as bind_thread_scope_stack,
-    sync_thread_scope_stack as sync_bound_thread_scope_stack, task_scope_top,
+    sync_thread_scope_stack as sync_bound_thread_scope_stack, task_scope_top, with_scope_stack,
 };
 use nemo_relay_runtime::api::scope as core_scope_api;
 use nemo_relay_runtime::api::scope::ScopeAttributes;
@@ -631,7 +631,7 @@ fn with_selected_scope_stack<T>(
     if stack.is_explicit_fork
         && let Some(context) = &stack.execution_context
     {
-        let _binding = context.enter_thread_binding(false);
+        let _binding = context.enter_thread_binding(true);
         return Ok(with_nested_publication_buffer(
             stack.publication_buffer.clone(),
             f,
@@ -643,7 +643,9 @@ fn with_selected_scope_stack<T>(
     };
     let _binding = SyncedThreadScopeStack(Some(capture_thread_scope_stack_handle()));
     sync_bound_thread_scope_stack(stack.inner.clone());
-    Ok(with_nested_publication_buffer(publication_buffer, f))
+    Ok(with_scope_stack(stack.inner.clone(), || {
+        with_nested_publication_buffer(publication_buffer, f)
+    }))
 }
 
 pub(crate) fn with_python_scope_stack<T>(py: Python<'_>, f: impl FnOnce() -> T) -> PyResult<T> {

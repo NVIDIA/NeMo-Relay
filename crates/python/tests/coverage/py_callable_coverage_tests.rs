@@ -1144,6 +1144,51 @@ def stop(loop, thread):
 }
 
 #[test]
+fn dropping_detached_callback_future_cancels_its_python_task() {
+    let _python = crate::test_support::init_python_test();
+    Python::attach(|py| {
+        let _context_module = install_event_sanitizer_context_module(py);
+        let module = load_module(
+            py,
+            r#"
+import asyncio
+import threading
+
+entered = threading.Event()
+cancelled = threading.Event()
+
+
+async def callback():
+    entered.set()
+    try:
+        await asyncio.Event().wait()
+    finally:
+        cancelled.set()
+
+
+def wait(event):
+    assert event.wait(timeout=5)
+"#,
+        );
+        let detached_loop = DetachedLoop(PyOnceLock::new());
+        let awaitable = module.getattr("callback").unwrap().call0().unwrap();
+        let future = detached_loop.submit(py, &awaitable, None).unwrap();
+
+        module
+            .getattr("wait")
+            .unwrap()
+            .call1((module.getattr("entered").unwrap(),))
+            .unwrap();
+        drop(future);
+        module
+            .getattr("wait")
+            .unwrap()
+            .call1((module.getattr("cancelled").unwrap(),))
+            .unwrap();
+    });
+}
+
+#[test]
 fn execution_next_context_restores_scope() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {

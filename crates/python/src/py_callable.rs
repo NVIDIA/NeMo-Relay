@@ -384,6 +384,37 @@ async fn resolve_json_or_future(
 
 struct DetachedLoop(PyOnceLock<Py<PyAny>>);
 
+struct CancellableDetachedFuture {
+    inner: PyValueFuture,
+    outcome: Option<Py<PyAny>>,
+}
+
+impl Future for CancellableDetachedFuture {
+    type Output = PyResult<Py<PyAny>>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.get_mut();
+        match this.inner.as_mut().poll(cx) {
+            Poll::Ready(result) => {
+                this.outcome = None;
+                Poll::Ready(result)
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+impl Drop for CancellableDetachedFuture {
+    fn drop(&mut self) {
+        let Some(outcome) = self.outcome.take() else {
+            return;
+        };
+        try_attach(|py| {
+            let _ = outcome.bind(py).call_method0(intern!(py, "cancel"));
+        });
+    }
+}
+
 impl DetachedLoop {
     fn submit(
         &self,
@@ -400,7 +431,17 @@ impl DetachedLoop {
         let detached = detached_loop
             .bind(py)
             .call_method1(intern!(py, "submit"), (awaitable, invocation_context))?;
-        crate::py_async::task_result(&detached)
+        let inner = match crate::py_async::task_result(&detached) {
+            Ok(inner) => inner,
+            Err(error) => {
+                let _ = detached.call_method0(intern!(py, "cancel"));
+                return Err(error);
+            }
+        };
+        Ok(Box::pin(CancellableDetachedFuture {
+            inner,
+            outcome: Some(detached.unbind()),
+        }))
     }
 }
 

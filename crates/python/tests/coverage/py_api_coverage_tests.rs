@@ -241,6 +241,16 @@ fn fork_scope_stack_selects_captured_stack_event_and_trace() {
         ambient.inner.clone(),
         with_active_event_uuid(ambient_event, async {
             let copied = Python::attach(|py| fork_scope_stack(py, Some(&selected))).unwrap();
+            let selected_propagation = Python::attach(|py| {
+                with_selected_scope_stack(py, &copied, capture_propagation_context_handle)
+                    .unwrap()
+                    .unwrap()
+            });
+            assert_eq!(selected_propagation.parent_uuid, selected_event);
+            assert_eq!(
+                selected_propagation.traceparent.as_deref(),
+                Some(traceparent)
+            );
             assert!(Arc::ptr_eq(&current_scope_stack_handle(), &ambient.inner));
             assert_eq!(
                 capture_propagation_context_handle().unwrap().parent_uuid,
@@ -256,6 +266,41 @@ fn fork_scope_stack_selects_captured_stack_event_and_trace() {
         assert_eq!(propagation.traceparent.as_deref(), Some(traceparent));
         assert_eq!(propagation.tracestate.as_deref(), Some(tracestate));
     });
+}
+
+#[test]
+fn selected_python_stack_overrides_ambient_task_stack_and_event() {
+    use nemo_relay_runtime::api::runtime::scope_stack::with_active_event_uuid;
+
+    let _python = crate::test_support::init_python_test();
+    let selected = Python::attach(|py| Py::new(py, create_scope_stack()).unwrap());
+    let selected_inner = selected.get().inner.clone();
+    let selected_parent = selected_inner.read().unwrap().top().uuid;
+    let ambient = create_scope_stack();
+    let ambient_event = Uuid::now_v7();
+
+    pyo3_async_runtimes::tokio::get_runtime().block_on(TASK_SCOPE_STACK.scope(
+        ambient.inner.clone(),
+        with_active_event_uuid(ambient_event, async {
+            Python::attach(|py| {
+                let (visible, propagation) = with_selected_scope_stack(py, selected.get(), || {
+                    (
+                        current_scope_stack_handle(),
+                        capture_propagation_context_handle().unwrap(),
+                    )
+                })
+                .unwrap();
+
+                assert!(Arc::ptr_eq(&visible, &selected_inner));
+                assert_eq!(propagation.parent_uuid, selected_parent);
+                assert!(Arc::ptr_eq(&current_scope_stack_handle(), &ambient.inner));
+                assert_eq!(
+                    capture_propagation_context_handle().unwrap().parent_uuid,
+                    ambient_event
+                );
+            });
+        }),
+    ));
 }
 
 #[test]

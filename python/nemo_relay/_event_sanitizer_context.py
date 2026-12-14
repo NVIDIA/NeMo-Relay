@@ -11,7 +11,7 @@ import os
 import sys
 from collections import deque
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Coroutine, Generator
-from concurrent.futures import Future
+from concurrent.futures import Future, InvalidStateError, _base
 from contextlib import suppress
 from contextvars import Context, ContextVar, copy_context
 from threading import Event, Lock, Thread
@@ -209,6 +209,39 @@ def _stop_serving(loop: asyncio.AbstractEventLoop, closing: Event) -> None:
 _DETACHED_LOOPS: Final[WeakSet[DetachedLoop]] = WeakSet()
 
 
+class _DetachedOutcome(Future[_T]):
+    __slots__ = ("_scheduled",)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._scheduled: Future[None] | None = None
+
+    def bind(self, scheduled: Future[None]) -> None:
+        self._scheduled = scheduled
+
+    def cancel(self) -> bool:
+        cancelled = super().cancel()
+        if cancelled and self._scheduled is not None:
+            self._scheduled.cancel()
+        return cancelled
+
+    def unlink(self) -> None:
+        self._scheduled = None
+
+    def interrupt_by_fork(self) -> None:
+        self._scheduled = None
+        self._condition._at_fork_reinit()
+        if self._state != _base.PENDING:
+            return
+        # Public settlement invokes callbacks while the process is still in
+        # the at-fork hook. Reset inherited synchronization and mark the
+        # child-only copy complete without running parent callbacks.
+        self._waiters.clear()
+        self._done_callbacks.clear()
+        self._exception = RuntimeError("detached callback was interrupted by process fork")
+        self._state = _base.FINISHED
+
+
 class DetachedLoop:
     __slots__ = ("__weakref__", "_closing", "_lock", "_loop", "_pending")
 
@@ -216,7 +249,7 @@ class DetachedLoop:
         self._closing = Event()
         self._lock = Lock()
         self._loop: _DetachedEventLoop | None = None
-        self._pending: set[Future[None]] = set()
+        self._pending: dict[Future[None], _DetachedOutcome[Any]] = {}
         _DETACHED_LOOPS.add(self)
 
     def __del__(self) -> None:
@@ -238,26 +271,51 @@ class DetachedLoop:
                 loop = self._loop = created
         scheduling = Context() if context is None else context.copy()
         scheduling.run(_OWNER.set, None)
-        outcome: Future[_T] = Future()
+        outcome = _DetachedOutcome[_T]()
         scheduled = scheduling.run(
             lambda: asyncio.run_coroutine_threadsafe(self._settle(loop, awaitable, outcome), loop)
         )
-        self._pending.add(scheduled)
-        scheduled.add_done_callback(self._pending.discard)
+        outcome.bind(scheduled)
+        with self._lock:
+            self._pending[scheduled] = outcome
+        owner = ref(self)
+
+        def discard(completed: Future[None]) -> None:
+            outcome.unlink()
+            if detached_loop := owner():
+                detached_loop._discard(completed)
+
+        scheduled.add_done_callback(discard)
         return outcome
 
     async def _settle(self, loop: _DetachedEventLoop, awaitable: Awaitable[_T], outcome: Future[_T]) -> None:
         try:
             result = await _own(loop, awaitable)
         except BaseException as error:
-            outcome.set_exception(error)
+            try:
+                outcome.set_exception(error)
+            except InvalidStateError:
+                if not outcome.cancelled():
+                    raise
             raise
-        outcome.set_result(result)
+        try:
+            outcome.set_result(result)
+        except InvalidStateError:
+            if not outcome.cancelled():
+                raise
+
+    def _discard(self, scheduled: Future[None]) -> None:
+        with self._lock:
+            self._pending.pop(scheduled, None)
 
     def _after_fork_child(self) -> None:
+        pending = tuple(self._pending.values())
+        self._closing = Event()
         self._lock = Lock()
         self._loop = None
-        self._pending = set()
+        self._pending = {}
+        for outcome in pending:
+            outcome.interrupt_by_fork()
 
 
 def _after_fork_child() -> None:

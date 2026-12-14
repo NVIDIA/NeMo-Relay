@@ -1233,11 +1233,17 @@ pub(crate) async fn with_anchored_active_event<T>(
         .await
 }
 
+fn visible_task_active_event() -> Option<AnchoredActiveEvent> {
+    let event = ACTIVE_EVENT.try_with(Clone::clone).ok()?;
+    let Some(scope_override) = current_scope_stack_override() else {
+        return Some(event);
+    };
+    let event_stack = event.scope_stack.upgrade()?;
+    Arc::ptr_eq(&event_stack, &scope_override).then_some(event)
+}
+
 pub(crate) fn capture_anchored_active_event() -> Option<AnchoredActiveEvent> {
-    ACTIVE_EVENT
-        .try_with(Clone::clone)
-        .ok()
-        .or_else(thread_active_event)
+    visible_task_active_event().or_else(thread_active_event)
 }
 
 pub(crate) fn rebind_active_event_to_stack(
@@ -1260,21 +1266,21 @@ pub(crate) fn rebind_active_event_to_stack(
 
 /// Return the current active lifecycle event identity.
 pub fn active_event_uuid() -> Option<Uuid> {
-    ACTIVE_EVENT
-        .try_with(|event| event.event_uuid)
-        .ok()
+    visible_task_active_event()
+        .map(|event| event.event_uuid)
         .or_else(thread_active_event_uuid)
 }
 
 /// Return trace propagation context for the current active event.
 pub fn active_event_trace_context() -> Option<W3cTraceContext> {
-    match ACTIVE_EVENT_TRACE_CONTEXT.try_with(Clone::clone) {
-        Ok(context) => context,
-        Err(_) => {
-            thread_active_event()?;
-            THREAD_ACTIVE_EVENT_TRACE_CONTEXT.with(|context| context.borrow().clone())
-        }
+    if visible_task_active_event().is_some() {
+        return ACTIVE_EVENT_TRACE_CONTEXT
+            .try_with(Clone::clone)
+            .ok()
+            .flatten();
     }
+    thread_active_event()?;
+    THREAD_ACTIVE_EVENT_TRACE_CONTEXT.with(|context| context.borrow().clone())
 }
 
 fn thread_active_event() -> Option<AnchoredActiveEvent> {

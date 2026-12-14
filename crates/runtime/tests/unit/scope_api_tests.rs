@@ -368,6 +368,33 @@ fn scope_stack_snapshot_binding_precedence_and_restoration() {
     .unwrap();
 }
 
+#[tokio::test]
+async fn scope_override_keeps_only_an_active_event_anchored_to_the_selected_stack() {
+    use crate::api::runtime::scope_stack::active_event_uuid;
+    use crate::api::runtime::{
+        TASK_SCOPE_STACK, create_scope_stack, with_active_event_uuid, with_scope_stack,
+    };
+
+    let task_stack = create_scope_stack();
+    let other_stack = create_scope_stack();
+    let event_uuid = uuid::Uuid::now_v7();
+
+    TASK_SCOPE_STACK
+        .scope(
+            task_stack.clone(),
+            with_active_event_uuid(event_uuid, async {
+                with_scope_stack(task_stack, || {
+                    assert_eq!(active_event_uuid(), Some(event_uuid));
+                });
+                with_scope_stack(other_stack, || {
+                    assert_eq!(active_event_uuid(), None);
+                });
+                assert_eq!(active_event_uuid(), Some(event_uuid));
+            }),
+        )
+        .await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scope_stack_snapshot_concurrent_agents_keep_identical_call_ids_isolated() {
     use crate::api::runtime::{

@@ -13,7 +13,7 @@ import textwrap
 import threading
 import weakref
 from collections.abc import AsyncGenerator, Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait
 from pathlib import Path
 from typing import Never, cast
 
@@ -21,7 +21,7 @@ import pytest
 
 import nemo_relay
 from nemo_relay import EventSanitizeFields, guardrails, plugin, scope, scope_local, subscribers
-from nemo_relay._event_sanitizer_context import DetachedLoop
+from nemo_relay._event_sanitizer_context import DetachedLoop, _DetachedOutcome
 
 
 @pytest.fixture(name="capture_events")
@@ -797,6 +797,74 @@ def test_detached_callback_reports_its_own_cancellation() -> None:
     with pytest.raises(asyncio.CancelledError, match="^stop$"):
         finished.result(timeout=5)
     assert not finished.cancelled()
+
+
+def test_cancelling_detached_callback_future_cancels_its_task() -> None:
+    detached_loop = DetachedLoop()
+    entered: Future[None] = Future()
+    cancelled = threading.Event()
+
+    async def callback() -> None:
+        entered.set_result(None)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    finished = detached_loop.submit(callback(), None)
+    entered.result(timeout=5)
+
+    assert finished.cancel()
+    assert cancelled.wait(timeout=5)
+
+
+@pytest.mark.filterwarnings("ignore:This process .* is multi-threaded:DeprecationWarning")
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="requires os.fork")
+def test_forked_child_fails_detached_callback_outcome_inherited_in_flight() -> None:
+    detached_loop = DetachedLoop()
+    entered: Future[None] = Future()
+
+    async def callback() -> None:
+        entered.set_result(None)
+        await asyncio.Event().wait()
+
+    finished = detached_loop.submit(callback(), None)
+    entered.result(timeout=5)
+    callback_ran = threading.Event()
+    finished.add_done_callback(lambda _outcome: callback_ran.set())
+    child = os.fork()
+    if child == 0:
+        if callback_ran.is_set():
+            os._exit(5)
+        done, pending = wait([finished], timeout=0)
+        if done != {finished} or pending:
+            os._exit(6)
+        if next(as_completed([finished], timeout=0)) is not finished:
+            os._exit(7)
+        try:
+            finished.result(timeout=5)
+        except RuntimeError as error:
+            expected = str(error) == "detached callback was interrupted by process fork"
+            os._exit(0 if expected else 2)
+        except BaseException:
+            os._exit(3)
+        os._exit(4)
+
+    _, status = os.waitpid(child, 0)
+    assert os.waitstatus_to_exitcode(status) == 0
+    assert finished.cancel()
+
+
+def test_fork_child_reset_preserves_an_outcome_that_already_completed() -> None:
+    detached_loop = DetachedLoop()
+    scheduled: Future[None] = Future()
+    outcome: _DetachedOutcome[str] = _DetachedOutcome()
+    outcome.set_result("finished")
+    detached_loop._pending[scheduled] = outcome
+
+    detached_loop._after_fork_child()
+
+    assert outcome.result(timeout=0) == "finished"
 
 
 def test_blocked_detached_loop_does_not_stall_another_detached_loop() -> None:
