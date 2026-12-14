@@ -162,6 +162,8 @@ OpenTelemetry configuration guide.
 
 ## Limits
 
+- OpenCode's `generate` and voice requests bypass the session hooks, so Relay does not see them.
+- Full Code Mode programs read and write files without tool hooks; deny `execute` to prevent it.
 - WebSocket support uses OpenCode's `experimental.ws.*` hooks, which OpenCode may still change.
   Request intercepts can rewrite a WebSocket frame's body but not its headers. Guardrails check the
   full request the plugin rebuilds, but request intercepts receive only the frame OpenCode sends,
