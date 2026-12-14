@@ -179,21 +179,30 @@ method.
 
 ## Check Managed Call Inputs and Stream Errors
 
-**What changed.** Relay rejects JSON inputs to managed calls that exceed
-128 object and array levels. Closing a stream explicitly can return an error
-from the finalizer. Relay also reports incomplete provider streams as failures.
-If a plugin fails before the gateway sends response headers, the gateway uses
-HTTP 500 when the plugin provides no status.
+**What changed.** The SDK's JSON value check allows up to 128 nested object or
+array levels. The managed gateway accepts up to 127 levels in a JSON request
+body. It returns HTTP 400 when the body reaches 128 levels. Explicit stream
+close can return an error from the finalizer.
 
-**How to migrate.** Keep managed call inputs within the nesting limit. Handle
-finalizer errors when closing a stream. Update gateway clients that expect
-HTTP 400 for plugin failures without a status. Check stream completion since
-a failed stream can still have an HTTP 200 response.
+Before it sends response headers, the gateway now returns HTTP 500 for
+internal plugin errors that provide no HTTP status. Relay 0.11.3 returned HTTP
+400 for those errors. Guardrail denials still return HTTP 403.
 
-**Validate.** Test an input that exceeds the nesting limit, an explicit
-close with a failing finalizer, and a provider stream that ends early. Check
-that your app reports each failure. Refer to
+**How to migrate.** Keep JSON within the limit for the interface you use.
+Handle finalizer errors when closing a stream. Update clients that expect
+HTTP 400 for internal plugin errors. Check stream completion because a failed
+stream can still have an HTTP 200 response.
+
+For direct Rust integrations, wrap the source with the provider codec's
+`validate_stream` method when it offers completion checks. For example, the
+Gemini collector and finalizer can return partial output if a stream ends
+early. Gemini's `validate_stream` reports an error when the stream ends before
+a finish reason or a prompt block. Refer to
 [Provider Response Codecs](/integrate-into-frameworks/provider-response-codecs).
+
+**Validate.** Test a request that exceeds the nesting limit and close a
+stream with a failing finalizer. Test a provider stream that ends without a
+completion signal. Check that your app reports each failure.
 
 ## Rebuild C and Go Consumers
 
@@ -424,9 +433,13 @@ match. When input redaction applies, implicit gateway turns omit the copied
 prompt. The LLM start event carries the request when Relay can record it.
 Turn end events reuse the redacted response when Relay can record it.
 
-**How to migrate.** Read recorded prompts from LLM start events. Review any
-reader that depends on fields you added to annotations or on raw turn
-responses. Check policies that target Anthropic message content. Selectors
+**How to migrate.** For implicit gateway turns, read the recorded prompt from
+the LLM start event. For explicit hooks such as Claude Code's
+`UserPromptSubmit`, read the prompt from the turn-start event. That payload
+follows its own redaction policy.
+
+Review any reader that depends on fields you added to annotations or on raw
+turn responses. Check policies that target Anthropic message content. Selectors
 such as `/messages/*/content` now reach messages that carry a name or metadata.
 Relay also removes more credential headers from the recorded request. Review
 readers that depend on custom headers such as `x-custom-auth`.

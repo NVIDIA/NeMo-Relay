@@ -139,17 +139,16 @@ Review these changes for the features you use.
 
 - Codecs expose normalized text, refusals, tool calls, and media. Rust
   offers borrowed views. Python, Node.js, Go, C, and worker SDKs offer
-  snapshots. Relay preserves more OpenAI and Gemini content and checks
-  stream completion before recording a full response. Refer to
+  snapshots. Relay preserves more OpenAI and Gemini content. Refer to
   [Provider Codecs](/integrate-into-frameworks/provider-codecs).
 - Codecs apply redaction edits in the provider's own format and can build a
   clean payload for export. Relay uses less memory during normalization and
   redaction. The prompt analyzer distinguishes structured data and media and
   starts with fresh learning samples.
-- Relay detects missing completion signals in OpenAI and Anthropic streams
-  and in Gemini streams that use the codec's validation hook. Managed streams
-  can retain the output and token counts they received before the failure.
-  Refer to
+- The gateway detects missing completion signals in OpenAI and Anthropic
+  streams. Direct Rust integrations can use a codec's `validate_stream` method
+  to check for completion, including for Gemini streams. Managed streams can
+  retain the output and token counts they received before the failure. Refer to
   [Provider Response Codecs](/integrate-into-frameworks/provider-response-codecs).
 - Relay preserves Anthropic thinking and signature deltas and successful
   managed response headers. Worker plugins preserve upstream errors and
@@ -249,8 +248,8 @@ Review these changes for the features you use.
   Claude Code routing settings under `CLAUDE_CONFIG_DIR` when you set it.
   The wrapper preserves the agent's exit code and waits up to three seconds
   for gateway shutdown. Pending telemetry can be lost after that limit.
-- Before sending response headers, the gateway reports plugin failures that
-  have no explicit status as HTTP 500.
+- Before sending response headers, the gateway returns HTTP 500 for internal
+  plugin errors that provide no HTTP status. Guardrail denials return HTTP 403.
 - **Shipped in 0.11.1.** Managed workers can receive selected host
   environment variables. Relay reports blocked Unix process-group signaling
   before launch. Provider key helpers can cache credentials when you enable
