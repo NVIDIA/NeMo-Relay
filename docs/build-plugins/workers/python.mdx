@@ -317,9 +317,12 @@ The commands package the example from your current Git commit. They use a
 temporary Relay configuration. For an unsigned release, follow
 [Approve an Unsigned Artifact](/configure-plugins/discoverable-plugins#approve-an-unsigned-artifact).
 
-The archive uses a Git subtree, so the repository's root `.gitattributes`
-doesn't apply. Setting `core.autocrlf=false` for this command keeps the LF
-line endings in `worker.py` so its SHA-256 matches `relay-plugin.toml`.
+Both `git archive` commands package a subtree, so the repository's root
+`.gitattributes` doesn't apply. They set `core.autocrlf=false` to disable
+automatic line-ending conversion. An explicit rule such as `*.py text eol=crlf`
+in `.git/info/attributes` can still change `worker.py` and cause a SHA-256
+mismatch with `relay-plugin.toml`. If you have such a rule, run the walkthrough
+in a fresh clone of the same commit without that rule.
 
 The commands also build the SDK wheel from your checkout. They tell pip to
 use that wheel for the SDK. pip gets the other dependencies from your
