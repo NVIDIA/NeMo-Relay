@@ -5,6 +5,9 @@
 
 #[cfg(test)]
 use crate::HostPluginRegistrationContext;
+use crate::managed_environment::{
+    MANAGED_ENVIRONMENTS_DIR, environment_python_path, managed_environment_name,
+};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -51,6 +54,7 @@ type ProtoToolExecutionInterceptOutcome = wire::ToolExecutionInterceptOutcome;
 #[path = "worker_transport.rs"]
 mod transport;
 use serde_json::{Map, Value as Json};
+#[cfg(any(windows, test))]
 use sha2::{Digest, Sha256};
 use tokio::runtime::{Builder as RuntimeBuilder, Runtime};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -128,7 +132,6 @@ const LLM_REQUEST_SCHEMA: &str = "nemo.relay.LlmRequest@1";
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 const WORKER_RPC_TIMEOUT: Duration = Duration::from_secs(30);
 const WORKER_CONNECT_RETRY: Duration = Duration::from_millis(25);
-const MANAGED_ENVIRONMENTS_DIR: &str = ".dynamic-plugin-environments";
 const PYTHON_WORKER_BOOTSTRAP: &str = r#"
 import asyncio
 import importlib
@@ -262,7 +265,7 @@ pub(super) fn prepare_worker_plugins_with_trust<I>(
     specs: I,
     trust: &HashMap<String, DynamicPluginLoadTrust>,
     verifiers: &HashMap<String, crate::WorkerSnapshotVerifier>,
-    skipped: &mut Vec<super::DynamicPluginValidationReport>,
+    load_reports: &mut Vec<super::DynamicPluginValidationReport>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
     allow_verified_snapshots: bool,
 ) -> crate::Result<WorkerPluginActivation>
@@ -274,7 +277,7 @@ where
         true,
         trust,
         verifiers,
-        skipped,
+        load_reports,
         diagnostics,
         allow_verified_snapshots,
     )
@@ -285,7 +288,7 @@ fn load_worker_plugins_inner<I>(
     defer_registration: bool,
     trust: &HashMap<String, DynamicPluginLoadTrust>,
     verifiers: &HashMap<String, crate::WorkerSnapshotVerifier>,
-    skipped: &mut Vec<super::DynamicPluginValidationReport>,
+    load_reports: &mut Vec<super::DynamicPluginValidationReport>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
     allow_verified_snapshots: bool,
 ) -> crate::Result<WorkerPluginActivation>
@@ -296,17 +299,41 @@ where
         plugins: Vec::new(),
         plugin_registrations: Vec::new(),
     };
-    for spec in specs {
+    for mut spec in specs {
+        use super::trust::ApprovedArtifact;
         let load_trust = trust.get(&spec.plugin_id);
+        let mut source_trust = WorkerSourceTrust {
+            policy: load_trust.cloned(),
+            snapshot_verifier: verifiers.get(&spec.plugin_id).cloned(),
+            allow_verified_snapshots,
+        };
         let (manifest, command) = match load_trust {
             Some(trust) => {
-                let Some((manifest, artifact)) =
-                    trust.artifact_for_load(&spec.manifest_ref, skipped)?
+                let Some((manifest, artifact)) = trust.artifact_for_load(
+                    &spec.manifest_ref,
+                    spec.environment_ref.as_deref(),
+                    load_reports,
+                )?
                 else {
                     continue;
                 };
                 let command = match (&manifest.load, artifact) {
-                    (DynamicPluginManifestLoad::Worker(load), Some(bytes)) => match load.runtime {
+                    (_, Some(ApprovedArtifact::Python(snapshot))) => {
+                        spec.manifest_ref = snapshot.manifest_path().to_string_lossy().into_owned();
+                        spec.environment_ref =
+                            Some(snapshot.environment.to_string_lossy().into_owned());
+                        // Relaunch the retained installation, even if the CLI replaces the original.
+                        source_trust = WorkerSourceTrust {
+                            policy: None,
+                            snapshot_verifier: Some(Arc::new(move || snapshot.verify_current())),
+                            allow_verified_snapshots: true,
+                        };
+                        None
+                    }
+                    (
+                        DynamicPluginManifestLoad::Worker(load),
+                        Some(ApprovedArtifact::Bytes(bytes)),
+                    ) => match load.runtime {
                         Some(WorkerRuntime::Rust | WorkerRuntime::Command) => {
                             Some(Arc::new(StagedWorkerCommand::new(
                                 load.entrypoint.as_deref().expect("validated entrypoint"),
@@ -329,11 +356,7 @@ where
             defer_registration,
             manifest,
             command,
-            WorkerSourceTrust {
-                policy: load_trust.cloned(),
-                snapshot_verifier: verifiers.get(&spec.plugin_id).cloned(),
-                allow_verified_snapshots,
-            },
+            source_trust,
             diagnostics,
         )?;
         let plugin_kind = instance.plugin_kind.clone();
@@ -1241,6 +1264,7 @@ fn launch_worker_process(
                 manifest_path: &manifest_path,
                 environment_ref: spec.environment_ref.as_deref(),
                 allow_verified_snapshots: source.trust.allow_verified_snapshots,
+                isolate_python: source.trust.snapshot_verifier.is_some(),
                 plugin_id: &spec.plugin_id,
                 entrypoint: &entrypoint,
                 verified_command: source
@@ -1763,6 +1787,7 @@ struct WorkerProcessLaunch<'a> {
     manifest_path: &'a Path,
     environment_ref: Option<&'a str>,
     allow_verified_snapshots: bool,
+    isolate_python: bool,
     plugin_id: &'a str,
     entrypoint: &'a str,
     verified_command: Option<&'a Path>,
@@ -1819,6 +1844,11 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
             }
             let mut command = Command::new(python);
             clear_host_python_environment(&mut command);
+            if spec.isolate_python {
+                // Explicitly forwarded variables remain available to the application.
+                // Ignore PYTHON* settings, the working directory and user site at startup.
+                command.arg("-I");
+            }
             command
                 .arg("-B")
                 .arg("-c")
@@ -1923,10 +1953,7 @@ fn resolve_python_executable(
         )
     })?;
     let environment = Path::new(environment_ref);
-    let expected_name = Sha256::digest(plugin_id.as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let expected_name = managed_environment_name(plugin_id);
     let parent = environment.parent().and_then(Path::file_name);
     let name = environment.file_name();
     let is_persisted_environment = parent == Some(std::ffi::OsStr::new(MANAGED_ENVIRONMENTS_DIR))
@@ -1968,11 +1995,7 @@ fn resolve_python_executable(
             environment.display()
         )));
     }
-    Ok(if cfg!(windows) {
-        environment.join("Scripts").join("python.exe")
-    } else {
-        environment.join("bin").join("python")
-    })
+    Ok(environment_python_path(environment))
 }
 
 fn clear_host_python_environment(command: &mut Command) {

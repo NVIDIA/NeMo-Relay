@@ -195,6 +195,12 @@ pub(super) struct DynamicPluginLoadTrust {
     pub(super) policy: EvaluatedDynamicPluginHostPolicy,
 }
 
+#[derive(Debug)]
+pub(super) enum ApprovedArtifact {
+    Bytes(Vec<u8>),
+    Python(crate::managed_environment::snapshot::PythonSnapshot),
+}
+
 impl DynamicPluginLoadTrust {
     fn validation_report(
         &self,
@@ -234,47 +240,51 @@ impl DynamicPluginLoadTrust {
     pub(super) fn manifest_for_load(
         &self,
         manifest_ref: &str,
-        skipped: &mut Vec<super::DynamicPluginValidationReport>,
+        load_reports: &mut Vec<super::DynamicPluginValidationReport>,
     ) -> crate::Result<Option<DynamicPluginManifest>> {
         Ok(self
-            .artifact_for_load(manifest_ref, skipped)?
+            .artifact_for_load(manifest_ref, None, load_reports)?
             .map(|(manifest, _)| manifest))
     }
 
     pub(super) fn artifact_for_load(
         &self,
         manifest_ref: &str,
-        skipped: &mut Vec<super::DynamicPluginValidationReport>,
-    ) -> crate::Result<Option<(DynamicPluginManifest, Option<Vec<u8>>)>> {
+        environment_ref: Option<&str>,
+        load_reports: &mut Vec<super::DynamicPluginValidationReport>,
+    ) -> crate::Result<Option<(DynamicPluginManifest, Option<ApprovedArtifact>)>> {
         let (mut report, artifact) = self.validation_report(manifest_ref);
-        // The embedding host has no CLI-verified Python environment to bind
-        // to an approved source module. Legacy unpinned workers carry no
-        // approved bytes and can still enter the worker loader.
-        if report.failure.is_none()
-            && artifact.is_some()
-            && matches!(
-                &self.manifest.load,
-                DynamicPluginManifestLoad::Worker(load)
-                    if load.runtime == Some(WorkerRuntime::Python)
-            )
-        {
-            report.selected = false;
-            report.status.environment = DynamicPluginCheckState::Invalid;
-            report.failure = Some(DynamicPluginFailure {
-                phase: DynamicPluginFailurePhase::Activation,
-                code: "environment_failed".into(),
-                message: format!(
-                    "Python worker '{}' requires a CLI-verified package environment for artifact approval",
-                    report.plugin_id
-                ),
-            });
-        }
+        let artifact = match artifact {
+            Some(_)
+                if report.failure.is_none()
+                    && matches!(
+                        &self.manifest.load,
+                        DynamicPluginManifestLoad::Worker(load) if load.runtime == Some(WorkerRuntime::Python)
+                    ) =>
+            {
+                match crate::managed_environment::snapshot::PythonSnapshot::capture(
+                    &self.manifest,
+                    environment_ref,
+                ) {
+                    Ok(snapshot) => Some(ApprovedArtifact::Python(snapshot)),
+                    Err(error) => {
+                        report.fail_environment(DynamicPluginFailurePhase::Activation, error.0);
+                        None
+                    }
+                }
+            }
+            other => other.map(ApprovedArtifact::Bytes),
+        };
         if let Some(failure) = &report.failure {
             if self.policy.startup_class == super::DynamicPluginStartupClass::Optional {
-                skipped.push(report);
+                load_reports.push(report);
                 return Ok(None);
             }
             return Err(crate::PluginError::InvalidConfig(failure.message.clone()));
+        }
+        if matches!(artifact, Some(ApprovedArtifact::Python(_))) {
+            report.status.environment = DynamicPluginCheckState::Valid;
+            load_reports.push(report);
         }
         // Load the validated contract, never a replacement manifest whose digest,
         // signature, or entrypoint may have changed since configuration resolution.

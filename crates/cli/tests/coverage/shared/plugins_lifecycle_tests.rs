@@ -6856,7 +6856,10 @@ fn python_snapshot_preflight_matches_activation_at_the_path_limit() {
                 b"fixture"
             );
         } else {
-            for error in [preflight.unwrap_err(), activation.unwrap_err()] {
+            for error in [
+                preflight.unwrap_err(),
+                CliError::from(activation.unwrap_err()),
+            ] {
                 assert!(
                     error.to_string().contains("260 UTF-16 code units"),
                     "{error}"

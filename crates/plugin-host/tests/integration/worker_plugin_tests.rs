@@ -2826,6 +2826,78 @@ fn python_worker_uses_configured_environment() {
 }
 
 #[tokio::test]
+async fn embedded_host_activates_cli_installed_python_worker() {
+    let Some(registry) = std::env::var_os("NEMO_RELAY_TEST_PYTHON_REGISTRY") else {
+        eprintln!("skipping CLI installation test outside test-python-plugin-e2e");
+        return;
+    };
+    let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    let registry = PathBuf::from(registry);
+    let validate = || -> crate::DynamicPluginValidationReport {
+        let report = crate::validate(PluginConfig::default(), Some(registry.join("plugins.toml")))
+            .expect("read-only preflight");
+        let [worker]: [_; 1] = report.dynamic_plugins.try_into().expect("one worker");
+        worker
+    };
+    let preflight = validate();
+    assert!(preflight.selected && preflight.failure.is_none());
+    assert_eq!(
+        preflight.status.environment,
+        crate::DynamicPluginCheckState::Valid
+    );
+    let initialize =
+        || crate::initialize(PluginConfig::default(), Some(registry.join("plugins.toml")));
+    let mut activation = initialize()
+        .await
+        .expect("activate the CLI-approved installation");
+    let report = activation.report();
+    let [worker] = report.dynamic_plugins.as_slice() else {
+        panic!("expected one example worker")
+    };
+    assert_eq!(worker.plugin_id, "examples.python_grpc_worker");
+    assert!(worker.selected && worker.failure.is_none(), "{worker:?}");
+    assert_eq!(
+        worker.status.environment,
+        crate::DynamicPluginCheckState::Valid
+    );
+    let rewritten = tool_request_intercepts("lookup", json!({ "query": "relay" }))
+        .await
+        .unwrap();
+    assert_eq!(rewritten["_nemo_relay_plugin"]["tool"], "lookup");
+    activation.close().unwrap();
+
+    let state: Json =
+        serde_json::from_slice(&std::fs::read(registry.join(".dynamic-plugins.json")).unwrap())
+            .unwrap();
+    let environment = Path::new(
+        state["records"][0]["source"]["environment_ref"]
+            .as_str()
+            .unwrap(),
+    );
+    let changed = tempfile::NamedTempFile::new_in(environment).unwrap();
+    let rejected = validate();
+    assert!(!rejected.selected);
+    assert_eq!(
+        rejected.status.environment,
+        crate::DynamicPluginCheckState::Invalid
+    );
+    let failure = rejected
+        .failure
+        .expect("preflight should report the changed environment");
+    assert_eq!(failure.code, "environment_failed");
+    assert_eq!(failure.phase, crate::DynamicPluginFailurePhase::Validation);
+    let error = initialize()
+        .await
+        .err()
+        .expect("reject a changed environment");
+    assert!(
+        error.to_string().contains("changed after provisioning"),
+        "{error}"
+    );
+    drop(changed);
+}
+
+#[tokio::test]
 async fn python_worker_host_runtime_mark_and_mutated_request_round_trip() {
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
     let Some(environment_ref) = std::env::var_os("NEMO_RELAY_PYTHON_PLUGIN_TEST_ENVIRONMENT")

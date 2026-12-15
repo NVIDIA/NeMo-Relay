@@ -1055,19 +1055,73 @@ manifest = "relay-plugin.toml"
     }
 }
 
-#[test]
-fn managed_declaration_requires_enabled_lifecycle_state() {
+fn artifact_digest(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
+    let hex: String = Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("sha256:{hex}")
+}
+
+#[test]
+fn approved_python_preflight_rejects_missing_attestation_without_provisioning() {
+    use crate::managed_environment::{MANAGED_ENVIRONMENTS_DIR, managed_environment_name};
 
     let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let id = "fixture.python";
+    let source = b"def main(): pass";
+    fs::write(root.join("worker.py"), source).unwrap();
+    let digest = artifact_digest(source);
+    let mut manifest = worker_manifest(id, None);
+    let crate::DynamicPluginManifestLoad::Worker(load) = &mut manifest.load else {
+        unreachable!()
+    };
+    load.runtime = Some(crate::WorkerRuntime::Python);
+    load.entrypoint = Some("worker:main".into());
+    manifest.source = Some(crate::DynamicPluginManifestSource {
+        artifact: Some("worker.py".into()),
+        manifest_root: Some(".".into()),
+    });
+    manifest.integrity = Some(crate::DynamicPluginManifestIntegrity {
+        sha256: Some(digest.clone()),
+        ..Default::default()
+    });
+    let path = root.join("relay-plugin.toml");
+    fs::write(&path, toml::to_string(&manifest).unwrap()).unwrap();
+    let config = root.join("plugins.toml");
+    fs::write(&config, format!(
+        "[[plugins.dynamic]]\nmanifest = \"relay-plugin.toml\"\nmanaged = true\n[plugins.policy.overrides.{id:?}]\nattestation = \"signature_if_present\"\nartifact_sha256 = {digest:?}\n"
+    )).unwrap();
+    let environment = root
+        .join(MANAGED_ENVIRONMENTS_DIR)
+        .join(managed_environment_name(id));
+    fs::create_dir_all(&environment).unwrap();
+    let mut record = manifest
+        .into_record(Some(path.canonicalize().unwrap().display().to_string()))
+        .unwrap();
+    record.spec.present = true;
+    record.spec.enabled = true;
+    record.source.environment_ref = Some(environment.display().to_string());
+    write_state(&root.join(DYNAMIC_PLUGIN_STATE_FILENAME), &[record], None);
+
+    let report = validate(PluginConfig::default(), Some(config)).unwrap();
+    let [worker] = report.dynamic_plugins.as_slice() else {
+        panic!("expected one worker")
+    };
+    assert!(!worker.selected);
+    assert_eq!(worker.status.integrity, DynamicPluginCheckState::Valid);
+    assert_eq!(worker.status.environment, DynamicPluginCheckState::Invalid);
+    assert_eq!(worker.failure.as_ref().unwrap().code, "environment_failed");
+    assert_eq!(fs::read_dir(environment).unwrap().count(), 0);
+}
+
+#[test]
+fn managed_declaration_requires_enabled_lifecycle_state() {
+    let temp = tempfile::tempdir().unwrap();
     let artifact = b"fixture worker bytes";
-    let digest = format!(
-        "sha256:{}",
-        Sha256::digest(artifact)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    );
+    let digest = artifact_digest(artifact);
     fs::write(temp.path().join("artifact.bin"), artifact).unwrap();
     let manifest = temp.path().join("relay-plugin.toml");
     write_trust_failure_manifest(&manifest, &digest, "worker", "missing_signature");

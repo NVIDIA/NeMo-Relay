@@ -80,6 +80,9 @@ pub mod composition;
 pub mod dynamic;
 /// Exporter constructors bound to the shared execution runtime.
 pub mod exporter;
+/// The CLI and embedded hosts use this module to check worker environments.
+#[doc(hidden)]
+pub mod managed_environment;
 mod observability_runtime;
 /// Resource collection and supervised-process integration.
 pub mod resource_metrics;
