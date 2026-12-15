@@ -50,6 +50,15 @@ This configuration enables adaptive telemetry and configures ACG to plan cache
 breakpoints for Anthropic-style request surfaces after it has enough observed
 prompt samples.
 
+ACG learns from requests when a top-level Claude Code turn ends. The
+`Stop` hook can end a turn. If you use in-memory storage, keep the gateway
+running between turns.
+
+ACG can mark a repeated prompt prefix for caching if it meets Anthropic's
+cache requirements. Check the `usage` field in the Anthropic response.
+`cache_creation_input_tokens` counts tokens written to the cache.
+`cache_read_input_tokens` counts tokens read from the cache.
+
 ## Plugin Configuration
 
 Use plugin configuration when the application should let NeMo Relay own the
