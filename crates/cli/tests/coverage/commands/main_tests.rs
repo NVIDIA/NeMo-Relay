@@ -320,6 +320,39 @@ fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
 }
 
 #[test]
+fn gateway_stop_requires_process_identity_only_for_shutdown() {
+    use crate::gateway::client::ListenerKind;
+
+    let bind = "127.0.0.1:4040";
+    let select = |kind| {
+        gateway::automatic_target(
+            [bind.parse().unwrap(), "127.0.0.1:47632".parse().unwrap()],
+            || {
+                Ok(HashSet::from([test_listener(
+                    bind,
+                    u32::MAX,
+                    "nemo-relay",
+                    Protocol::TCP,
+                )]))
+            },
+            |_| kind,
+        )
+    };
+    assert!(matches!(
+        select(Some(ListenerKind::Transparent)),
+        Ok(gateway::StopDecision::Report(message)) if message.contains("transparent gateway")
+    ));
+    for (kind, expected) in [
+        (Some(ListenerKind::Daemon), "Relay daemon"),
+        (None, "gateway type"),
+        (Some(ListenerKind::Gateway), "process identity"),
+    ] {
+        let error = select(kind).unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+}
+
+#[test]
 fn gateway_stop_rechecks_both_endpoints_before_signaling() {
     let default = "127.0.0.1:4040";
     let managed = "127.0.0.1:47632";

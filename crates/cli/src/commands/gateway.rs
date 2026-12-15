@@ -147,7 +147,7 @@ pub(super) fn automatic_target(
     validate_stop_bind(default)?;
     validate_stop_bind(managed)?;
     let snapshot = automatic_listeners(default, managed, &mut lookup)?;
-    let mut target: Option<(GatewayProcess, u64)> = None;
+    let mut target: Option<GatewayProcess> = None;
     let mut daemon = None;
     let mut vacant = None;
     for (bind, owner) in [default, managed].into_iter().zip(&snapshot) {
@@ -159,11 +159,6 @@ pub(super) fn automatic_target(
             continue;
         }
         let pid = process.pid;
-        let identity = process_identity(pid).ok_or_else(|| {
-            CliError::Launch(format!(
-                "Could not verify process identity at {bind} (PID {pid})."
-            ))
-        })?;
         match identify(bind) {
             Some(ListenerKind::Daemon) => daemon = Some(bind),
             Some(ListenerKind::Transparent) => {
@@ -177,7 +172,7 @@ pub(super) fn automatic_target(
                 )));
             }
             Some(ListenerKind::Gateway) => {
-                if let Some((first, _)) = target
+                if let Some(first) = target
                     && first.pid != pid
                 {
                     return Err(CliError::Launch(format!(
@@ -187,11 +182,11 @@ pub(super) fn automatic_target(
                         first.bind, first.pid
                     )));
                 }
-                target = Some((GatewayProcess { bind, pid }, identity));
+                target = Some(GatewayProcess { bind, pid });
             }
         }
     }
-    let Some((target, identity)) = target else {
+    let Some(target) = target else {
         if let Some(bind) = daemon {
             return Err(CliError::Launch(format!(
                 "A Relay daemon is running at {bind}. No process was stopped."
@@ -201,6 +196,12 @@ pub(super) fn automatic_target(
             "No gateway is listening at {default} or {managed}. No process was stopped."
         )));
     };
+    let GatewayProcess { bind, pid } = target;
+    let identity = process_identity(pid).ok_or_else(|| {
+        CliError::Launch(format!(
+            "Could not verify process identity at {bind} (PID {pid})."
+        ))
+    })?;
     // Health probes can take time. Never act on a changed snapshot.
     if automatic_listeners(default, managed, lookup)? != snapshot {
         return Err(CliError::Launch(
