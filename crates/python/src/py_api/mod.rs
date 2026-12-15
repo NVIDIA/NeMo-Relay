@@ -57,6 +57,7 @@ use uuid::Uuid;
 use crate::convert::{
     flow_error_to_py_err, invalid_argument_to_py_err, json_to_py, opt_py_to_json,
     opt_py_to_timestamp, py_application_execution_context, py_to_json, py_tool_arguments_to_json,
+    tool_flow_error_to_py_err,
 };
 use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 use crate::py_callable;
@@ -330,6 +331,22 @@ where
     T: Send + 'static,
     C: Fn(Python<'_>, T) -> PyResult<Py<PyAny>> + Send + 'static,
 {
+    run_standalone_middleware_with_errors(py, future, convert, flow_error_to_py_err)
+}
+
+/// Like [`run_standalone_middleware`], converting runtime errors with `map_error`.
+fn run_standalone_middleware_with_errors<'py, F, T, C, E>(
+    py: Python<'py>,
+    future: F,
+    convert: C,
+    map_error: E,
+) -> PyResult<Bound<'py, PyAny>>
+where
+    F: Future<Output = FlowResult<T>> + Send + 'static,
+    T: Send + 'static,
+    C: Fn(Python<'_>, T) -> PyResult<Py<PyAny>> + Send + 'static,
+    E: FnOnce(FlowError) -> PyErr + Send + 'static,
+{
     let scope_stack = current_scope_stack_handle();
     let publication_context = py_callable::capture_python_publication_context();
     let publication_buffer = capture_nested_publication_buffer();
@@ -342,7 +359,7 @@ where
                 let future = with_task_nested_publication_buffer(publication_buffer, future);
                 block_on_sync_middleware(future)
             })
-            .map_err(flow_error_to_py_err)?;
+            .map_err(map_error)?;
         return convert(py, result).map(|value| value.into_bound(py));
     }
     safe_future_into_py(py, async move {
@@ -354,7 +371,7 @@ where
             ),
         )
         .await
-        .map_err(flow_error_to_py_err)?;
+        .map_err(map_error)?;
         attach(|py| convert(py, result))
     })
 }
@@ -1089,7 +1106,7 @@ fn tool_call_end(
 /// execution intercepts → the supplied function → sanitize-response
 /// guardrails (for the emitted ``End`` event payload), then returns the final
 /// result. On rejection, only a standalone ``Mark`` event is emitted (no
-/// ``Start``/``End`` pair) and ``GuardrailRejected`` is raised.
+/// ``Start``/``End`` pair) and ``GuardrailRejectedError`` is raised.
 ///
 /// Args:
 ///     name: Tool name.
@@ -1205,6 +1222,8 @@ fn tool_call_execute_with_interruption<'py>(
     let exec_fn = py_callable::wrap_py_tool_exec_fn(func);
     let default_fn: ToolExecutionNextFn = Arc::new(move |args| exec_fn(args));
     let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
+    let tool_name = name.clone();
+    let rejected_tool_call_id = tool_call_id.clone();
 
     let scope_stack = current_scope_stack_handle();
     let publication_context = py_callable::capture_python_publication_context();
@@ -1231,7 +1250,13 @@ fn tool_call_execute_with_interruption<'py>(
                         is_interruption,
                     )
                     .await
-                    .map_err(flow_error_to_py_err)?;
+                    .map_err(|error| {
+                        tool_flow_error_to_py_err(
+                            error,
+                            &tool_name,
+                            rejected_tool_call_id.as_deref(),
+                        )
+                    })?;
                     attach(|py| {
                         Py::new(py, PyToolExecutionResult::from_inner(py, result)?)
                             .map(Py::into_any)
@@ -1395,7 +1420,7 @@ fn llm_call_end(
 /// execution intercepts → the supplied function → sanitize-response
 /// guardrails (for the emitted ``End`` event payload), then returns the final
 /// response. On rejection, only a standalone ``Mark`` event is emitted (no
-/// ``Start``/``End`` pair) and ``GuardrailRejected`` is raised.
+/// ``Start``/``End`` pair) and ``GuardrailRejectedError`` is raised.
 ///
 /// Args:
 ///     name: Model/provider name.
@@ -2035,7 +2060,8 @@ fn tool_request_intercepts<'py>(
 
 /// Run the registered tool conditional execution guardrail chain.
 ///
-/// Raises ``RuntimeError`` with the rejection reason if any guardrail rejects.
+/// Raises ``GuardrailRejectedError`` (a ``RuntimeError`` subclass) with the
+/// rejection reason if any guardrail rejects.
 ///
 /// Args:
 ///     name: Tool name.
@@ -2047,10 +2073,12 @@ fn tool_conditional_execution<'py>(
     args: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let args_json = py_to_json(args)?;
-    run_standalone_middleware(
+    let tool_name = name.clone();
+    run_standalone_middleware_with_errors(
         py,
         async move { core_tool_api::tool_conditional_execution(&name, &args_json).await },
         |py, ()| Ok(py.None()),
+        move |error| tool_flow_error_to_py_err(error, &tool_name, None),
     )
 }
 
@@ -2085,7 +2113,8 @@ fn llm_request_intercepts<'py>(
 
 /// Run the registered LLM conditional execution guardrail chain.
 ///
-/// Raises ``RuntimeError`` with the rejection reason if any guardrail rejects.
+/// Raises ``GuardrailRejectedError`` (a ``RuntimeError`` subclass) with the
+/// rejection reason if any guardrail rejects.
 ///
 /// Args:
 ///     request: An ``LlmRequest`` object.

@@ -916,11 +916,13 @@ class TestLLMGuardrailsAsync:
 
         guardrails.register_llm_conditional_execution("py_llm_blocker", 1, lambda request: "LLM blocked")
         try:
-            with pytest.raises(RuntimeError, match="guardrail rejected"):
+            with pytest.raises(guardrails.GuardrailRejectedError, match="^guardrail rejected: LLM blocked$") as error:
                 await llm.execute("blocked_llm", make_request(), rejected_callback)
             assert callback_invocations == 0
         finally:
             guardrails.deregister_llm_conditional_execution("py_llm_blocker")
+        assert error.value.reason == "LLM blocked"
+        assert error.value.tool_name is None
 
 
 class TestLLMIntercepts:

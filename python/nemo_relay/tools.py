@@ -211,7 +211,8 @@ def execute(
     Raises:
         ValueError: If ``args`` exceed the nesting limit or contain the reserved
             object key ``$serde_json::private::RawValue`` at any depth.
-        RuntimeError: If a guardrail rejects the call or the runtime fails.
+        GuardrailRejectedError: If a conditional-execution guardrail rejects the call.
+        RuntimeError: If the runtime fails.
         Exception: An exception raised by ``func`` or an execution intercept
             propagates to caller unchanged.
 
@@ -334,8 +335,9 @@ def conditional_execution(name: str, args: Json) -> Awaitable[None] | None:
         the caller waits for the result.
 
     Raises:
-        RuntimeError: If a guardrail rejects the call or an asynchronous
-            guardrail is registered when called outside an event loop.
+        GuardrailRejectedError: If a guardrail rejects the call.
+        RuntimeError: If an asynchronous guardrail is registered when called
+            outside an event loop.
         Exception: An exception raised by a guardrail.
     """
     ensure_scope_stack()

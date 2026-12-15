@@ -7,6 +7,7 @@ import asyncio
 import contextvars
 import gc
 import json
+import pickle
 import subprocess
 import sys
 import textwrap
@@ -752,9 +753,12 @@ class TestToolGuardrails:
 
     def test_conditional_execution_direct(self) -> None:
         guardrails.register_tool_conditional_execution("py_cond_direct", 1, lambda name, args: "blocked directly")
-        with pytest.raises(RuntimeError, match="guardrail rejected"):
+        with pytest.raises(guardrails.GuardrailRejectedError, match="^guardrail rejected: blocked directly$") as error:
             tools.conditional_execution("direct_tool", {})
         guardrails.deregister_tool_conditional_execution("py_cond_direct")
+        assert error.value.reason == "blocked directly"
+        assert error.value.tool_name == "direct_tool"
+        assert error.value.tool_call_id is None
 
     def test_duplicate_guardrail_raises(self) -> None:
         guardrails.register_tool_sanitize_request("py_dup_guard", 1, lambda n, a: a)
@@ -877,11 +881,38 @@ class TestToolGuardrailsAsync:
             "py_async_blocker", 1, lambda name, arguments: "blocked by policy"
         )
         try:
-            with pytest.raises(RuntimeError, match="guardrail rejected"):
-                await tools.execute("blocked_tool", {}, rejected_callback)
+            with pytest.raises(guardrails.GuardrailRejectedError) as error:
+                await tools.execute("blocked_tool", {}, rejected_callback, tool_call_id="call-7")
             assert callback_invocations == 0
         finally:
             guardrails.deregister_tool_conditional_execution("py_async_blocker")
+        # Existing ``except RuntimeError`` handlers still catch rejections.
+        assert isinstance(error.value, RuntimeError)
+        assert str(error.value) == "guardrail rejected: blocked by policy"
+        assert error.value.reason == "blocked by policy"
+        assert error.value.tool_name == "blocked_tool"
+        assert error.value.tool_call_id == "call-7"
+        restored = pickle.loads(pickle.dumps(error.value))
+        assert (str(restored), restored.reason, restored.tool_name, restored.tool_call_id) == (
+            "guardrail rejected: blocked by policy",
+            "blocked by policy",
+            "blocked_tool",
+            "call-7",
+        )
+
+    async def test_conditional_rejection_falls_back_to_runtime_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The binding still raises RuntimeError when it cannot build GuardrailRejectedError."""
+        monkeypatch.delattr(guardrails, "GuardrailRejectedError")
+        guardrails.register_tool_conditional_execution(
+            "py_async_fallback_blocker", 1, lambda name, arguments: "blocked by policy"
+        )
+        try:
+            with pytest.raises(RuntimeError) as error:
+                await tools.execute("blocked_tool", {}, lambda _arguments: ToolExecutionResult({}))
+        finally:
+            guardrails.deregister_tool_conditional_execution("py_async_fallback_blocker")
+        assert type(error.value) is RuntimeError
+        assert str(error.value) == "guardrail rejected: blocked by policy"
 
 
 class TestToolIntercepts:

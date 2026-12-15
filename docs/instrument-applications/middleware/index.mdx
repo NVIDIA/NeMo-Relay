@@ -101,7 +101,9 @@ mark search
 scope agent-run
 ```
 
-The Execute call also reports `search.query is required`. The `mark search`
+The Execute call also reports `search.query is required`. In Python, it raises
+`nemo_relay.guardrails.GuardrailRejectedError`, a `RuntimeError` subclass with
+`reason`, `tool_name`, and `tool_call_id` attributes. The `mark search`
 line is the rejection checkpoint; it is not a tool start or end event. The two
 `scope search.require_query` lines record the guardrail's own execution. There
 is no `scope search` start/end pair for the rejected tool call.
