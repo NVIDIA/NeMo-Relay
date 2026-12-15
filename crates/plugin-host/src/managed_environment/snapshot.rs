@@ -784,7 +784,15 @@ pub fn create_snapshot_root() -> Result<SnapshotRootGuard, SnapshotError> {
     #[cfg(windows)]
     let directory =
         crate::windows_security::create_snapshot_directory(&root).map_err(create_error)?;
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&root)
+            .map_err(create_error)?;
+    }
+    #[cfg(not(any(unix, windows)))]
     fs::create_dir(&root).map_err(create_error)?;
     let mut root_guard = SnapshotRootGuard {
         root,
@@ -797,6 +805,7 @@ pub fn create_snapshot_root() -> Result<SnapshotRootGuard, SnapshotError> {
             root_guard.path().display()
         ))
     })?;
+    // Restore any owner permissions removed by a restrictive umask.
     #[cfg(unix)]
     fs::set_permissions(root_guard.path(), {
         use std::os::unix::fs::PermissionsExt;
