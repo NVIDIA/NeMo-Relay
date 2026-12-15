@@ -38,7 +38,7 @@ Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send
 
 In-process component contract used by built-in plugins and runtime hosts.
 
-Dynamically loaded Rust plugins should implement [`crate::Plugin`] (also named [`crate::NativePlugin`]) and register through [`crate::PluginContext`]. This trait instead registers directly through [`PluginRegistrationContext`](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext).
+Dynamically loaded Rust plugins should implement `crate::Plugin` (also named `crate::NativePlugin`) and register through `crate::PluginContext`. This trait instead registers directly through [`PluginRegistrationContext`](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext).
 
 ## Required Methods
 
@@ -214,7 +214,7 @@ Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-
 impl Plugin for ResourceMetricsPlugin
 ```
 
-Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin)
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin), [ResourceMetricsPlugin](/reference/api/rust-library-reference/nemo-relay-resource-metrics/plugin/struct-resourcemetricsplugin)
 
 #### `plugin_kind`
 
