@@ -237,9 +237,16 @@ ls "/absolute/path/to/atif"
 Use the same absolute path you configured above.
 
 The gateway writes one ATIF file each time a turn ends. This includes turns
-that end at `SessionEnd`. If no files appear, check that the hooks run and that
+that end at `SessionEnd`. Internal model calls between turns don't create ATIF
+files.
+
+If you set `storage` and see no local files, check the remote destinations.
+If any upload succeeds, Relay skips the local copy. If all uploads fail for a
+turn, Relay writes a recovery copy to `output_directory`.
+
+If you expect local files and find none, check that the hooks run and that
 `plugins.toml` enables ATIF. Make sure the gateway can write to the output
-directory. Internal model calls between turns don't create ATIF files.
+directory.
 
 For example file sizes and a retention estimate, refer to
 [Disk Consumption at Default Settings](/configure-plugins/observability/configuration#disk-consumption-at-default-settings).
