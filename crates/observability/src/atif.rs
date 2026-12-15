@@ -3691,7 +3691,23 @@ fn fold_codex_shell_wrapper(step: &mut AtifStep) {
         return;
     }
 
-    // Keep the execution ID aligned with the observation and invocation.
+    // Provider-only wrappers have no metadata. A resultless tool end can
+    // still add a pair, so identify it by invocation ID before removing it.
+    if let Some(extra) = step.extra.as_mut()
+        && let Some(index) = extra["tool_invocations"].as_array().and_then(|entries| {
+            entries
+                .iter()
+                .position(|entry| entry["invocation_id"] == wrapper.tool_call_id)
+        })
+    {
+        for key in ["tool_ancestry", "tool_invocations"] {
+            if let Some(entries) = extra[key].as_array_mut()
+                && index < entries.len()
+            {
+                entries.remove(index);
+            }
+        }
+    }
     let wrapper = calls.remove(0);
     calls[0].extra.get_or_insert_default()["codex_exec"] = serde_json::json!(wrapper);
 }
@@ -3701,7 +3717,7 @@ fn matches_codex_shell_command(input: &str, command: &str) -> bool {
     let Some((prefix, args)) = input.split_once("tools.exec_command(") else {
         return false;
     };
-    if command.is_empty() || prefix.contains("tools.") || args.contains("tools.") {
+    if command.is_empty() || prefix.contains("tools.") {
         return false;
     }
     let Some((key, value)) = args
@@ -3720,7 +3736,7 @@ fn matches_codex_shell_command(input: &str, command: &str) -> bool {
     } else {
         value.strip_prefix(&format!("'{command}'"))
     };
-    tail.is_some_and(|tail| tail.trim_start().starts_with([',', '}']))
+    tail.is_some_and(|tail| tail.trim_start().starts_with([',', '}']) && !tail.contains("tools."))
 }
 
 pub(crate) fn remove_projected_tool_call_duplicates(steps: &mut Vec<AtifStep>) {

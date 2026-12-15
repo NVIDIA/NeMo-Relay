@@ -642,14 +642,25 @@ fn atif_codex_keeps_one_execution_for_a_single_shell_wrapper() {
     let shell = "text(await tools.exec_command({cmd: 'pwd'}))";
     let quoted =
         r#"const r = await tools.exec_command({"cmd": "pwd", "workdir": "/tmp"}); text(r.output);"#;
-    let multiple = "await tools.exec_command({cmd:'pwd'}); await tools.exec_command({cmd:'ls'})";
-    for (input, agent, command, count, expected) in [
-        (shell, "codex", "pwd", 1, 1),
-        (quoted, "codex", "pwd", 1, 1),
-        (shell, "codex", "ls", 1, 2),
-        (shell, "codex", "pwd", 2, 3),
-        (multiple, "codex", "pwd", 1, 2),
-        (shell, "other", "pwd", 1, 2),
+    let literal = "await tools.exec_command({cmd:'cat tools.py'})";
+    let multiple =
+        "await tools.exec_command({cmd:'cat tools.py'}); await tools.exec_command({cmd:'ls'})";
+    enum WrapperEnd {
+        Missing,
+        NoResult,
+        WithResult,
+    }
+    use WrapperEnd::*;
+    for (input, agent, command, count, wrapper_end, expected) in [
+        (shell, "codex", "pwd", 1, Missing, 1),
+        (quoted, "codex", "pwd", 1, NoResult, 1),
+        (literal, "codex", "cat tools.py", 1, Missing, 1),
+        (multiple, "codex", "cat tools.py", 1, Missing, 2),
+        (shell, "codex", "ls", 1, Missing, 2),
+        (shell, "codex", "pwd", 2, Missing, 3),
+        (shell, "other", "pwd", 1, Missing, 2),
+        (shell, "codex", "pwd", 1, WithResult, 2),
+        (shell, "codex", "pwd", 2, WithResult, 3),
     ] {
         let exporter = crate::exporter::atif("session-1".into(), make_agent_info());
         let subscriber = exporter.subscriber();
@@ -679,23 +690,57 @@ fn atif_codex_keeps_one_execution_for_a_single_shell_wrapper() {
             subscriber(&end.build());
             ids.push(id);
         }
+        // An exec end event can contribute timing data even without a result.
+        let wrapper_result = matches!(wrapper_end, WithResult);
+        if !matches!(wrapper_end, Missing) {
+            let mut end = event_builder(Uuid::now_v7(), EventType::End)
+                .name("exec")
+                .scope_type(ScopeType::Tool);
+            end.tool_call_id = Some("wrapper".into());
+            if wrapper_result {
+                end = end.output(json!("wrapper result"));
+            }
+            subscriber(&end.build());
+        }
         let trajectory = exporter.export().unwrap();
         let step = &trajectory.steps[0];
         let calls = step.tool_calls.as_ref().unwrap();
         assert_eq!(calls.len(), expected);
-        let results = &step.observation.as_ref().unwrap().results;
-        assert_eq!(results.len(), count);
-        for (i, id) in ids.iter().enumerate() {
-            let call = calls.iter().find(|call| &call.tool_call_id == id).unwrap();
-            assert_eq!(call.arguments["command"], command);
-            assert_eq!(results[i].source_call_id.as_ref(), Some(id));
-            assert_eq!(results[i].content, Some(json!(format!("result-{i}"))));
-        }
+        assert_codex_results(step, &ids, command, wrapper_result);
         if expected == 1 {
+            let extra = step.extra.as_ref().unwrap();
+            let ancestry = extra["tool_ancestry"].as_array().unwrap();
+            let invocations = extra["tool_invocations"].as_array().unwrap();
+            assert_eq!(ancestry.len(), 1);
+            assert_eq!(invocations.len(), 1);
+            assert_eq!(ancestry[0]["function_name"], "Bash");
+            assert_eq!(invocations[0]["invocation_id"], ids[0]);
             let wrapper = &calls[0].extra.as_ref().unwrap()["codex_exec"];
             assert_eq!(wrapper["tool_call_id"], "wrapper");
             assert_eq!(wrapper["arguments"]["input"], input);
         }
+    }
+}
+
+fn assert_codex_results(step: &AtifStep, ids: &[String], command: &str, wrapper_result: bool) {
+    let calls = step.tool_calls.as_ref().unwrap();
+    let results = &step.observation.as_ref().unwrap().results;
+    assert_eq!(results.len(), ids.len() + usize::from(wrapper_result));
+    if wrapper_result {
+        assert_eq!(calls[0].tool_call_id, "wrapper");
+        assert!(results.iter().any(|result| {
+            result.source_call_id.as_deref() == Some("wrapper")
+                && result.content == Some(json!("wrapper result"))
+        }));
+    }
+    for (i, id) in ids.iter().enumerate() {
+        let call = calls.iter().find(|call| &call.tool_call_id == id).unwrap();
+        assert_eq!(call.arguments["command"], command);
+        let result = results
+            .iter()
+            .find(|result| result.source_call_id.as_ref() == Some(id))
+            .unwrap();
+        assert_eq!(result.content, Some(json!(format!("result-{i}"))));
     }
 }
 
