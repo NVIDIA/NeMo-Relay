@@ -133,8 +133,12 @@ stops with a timeout instead of changing host-wide plugin state concurrently.
    nemo-relay doctor --plugin codex
    ```
 
-   Resolve failed checks before continuing. For Claude Code and Codex, a stopped
-   shared gateway can be informational: the next coding-agent session starts it.
+   Confirm that the output includes `Host registration: ok`. The Claude Code
+   check can exit successfully even when the plugin is absent. If it reports
+   `not installed`, install the plugin and run the check again.
+
+   Fix any failed checks before you continue. If the shared gateway is stopped,
+   the next session starts it.
 
 2. Start a new session and perform a small task. Follow the export verification
    instructions for [Claude Code](/nemo-relay-cli/claude-code#verify-export) or

@@ -5036,6 +5036,166 @@ fn cli_uninstall_can_repeat_and_then_reinstall_the_claude_plugin() {
     assert!(host.install_dir().join("claude-code.json").exists());
 }
 
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_cleans_settings_and_reports_absence() {
+    let host = ClaudePluginHost::new();
+    let path = host.home.path().join(".claude/settings.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // A user can already route through the gateway without the plugin.
+    let env = serde_json::json!({"ANTHROPIC_BASE_URL": "http://127.0.0.1:47632"});
+    std::fs::write(&path, serde_json::json!({"env": env}).to_string()).unwrap();
+    host.install();
+    let read =
+        || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap();
+    let mut settings = read();
+    settings["enabledPlugins"] = serde_json::json!({"nemo-relay-plugin@nemo-relay-local": true});
+    settings["extraKnownMarketplaces"] =
+        serde_json::json!({"nemo-relay-local": {}, "other": {"source": "user"}});
+    settings["model"] = "sonnet".into();
+    std::fs::write(&path, settings.to_string()).unwrap();
+    let output = host.uninstall();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        read(),
+        serde_json::json!({
+            "env": env,
+            "extraKnownMarketplaces": {"other": {"source": "user"}},
+            "model": "sonnet"
+        })
+    );
+
+    let doctor = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(doctor.status.success(), "{doctor:?}");
+    assert!(String::from_utf8_lossy(&doctor.stdout).contains("not installed"));
+    let json = host.relay(&["doctor", "--plugin", "claude-code", "--json"]);
+    assert!(json.status.success(), "{json:?}");
+    let report: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["checks"]["installed"], false);
+    assert_eq!(report["host_registration"]["ok"], false);
+    assert_eq!(report["host_registration"]["host_plugin_registered"], false);
+    assert_eq!(
+        report["host_registration"]["host_marketplace_registered"],
+        false
+    );
+    assert_eq!(report["remediation"], "");
+
+    let registration = host.home.path().join("host-bin/plugin.registered");
+    std::fs::write(&registration, "").unwrap();
+    let partial = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(!partial.status.success());
+    std::fs::remove_file(registration).unwrap();
+
+    std::fs::write(host.install_dir().join("claude-code.json"), "{").unwrap();
+    let broken = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(!broken.status.success());
+    assert!(String::from_utf8_lossy(&broken.stderr).contains("install claude-code --force"));
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+fn interrupted_claude_install() -> ClaudePluginHost {
+    let host = ClaudePluginHost::new();
+    host.install();
+    // Registration precedes provider setup. Simulate interruption between them.
+    let state = host.install_dir().join("claude-code.json");
+    let mut saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state).unwrap()).unwrap();
+    saved["pluginSetupInstalled"] = false.into();
+    std::fs::write(state, saved.to_string()).unwrap();
+    host
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_attempts_native_removal_without_a_provider_restore() {
+    let no_backup = ClaudePluginHost::new();
+    no_backup.install();
+    std::fs::remove_file(
+        no_backup
+            .home
+            .path()
+            .join(".claude/settings.json.nemo-relay.bak"),
+    )
+    .unwrap();
+    for host in [interrupted_claude_install(), no_backup] {
+        let path = host.home.path().join(".claude/settings.json");
+        std::fs::write(&path, "{invalid").unwrap();
+        let result = host.uninstall();
+        assert!(result.status.success(), "{result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stdout).contains("invalid JSON"),
+            "{result:?}"
+        );
+        assert!(host.registrations().is_empty());
+        assert!(!host.install_dir().join("claude-code-marketplace").exists());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_retries_failed_provider_restore_without_prior_state() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let state = host.install_dir().join("claude-code.json");
+    let path = host.home.path().join(".claude/settings.json");
+    let backup = path.with_extension("json.nemo-relay.bak");
+    let original = std::fs::read(&backup).unwrap();
+    std::fs::remove_file(&state).unwrap();
+    std::fs::write(&backup, "{invalid").unwrap();
+
+    let failed = host.relay(&["uninstall", "claude-code", "--force"]);
+    assert!(!failed.status.success(), "{failed:?}");
+    assert!(host.registrations().is_empty());
+    assert!(state.exists());
+    std::fs::write(&backup, original).unwrap();
+    let retry = host.uninstall();
+    assert!(retry.status.success(), "{retry:?}");
+    assert!(!path.exists());
+    assert!(!backup.exists());
+    assert!(!state.exists());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_cleans_registrations_before_provider_setup() {
+    let host = interrupted_claude_install();
+    let path = host.home.path().join(".claude/settings.json");
+    let env = serde_json::json!({"ANTHROPIC_BASE_URL": "http://127.0.0.1:47632"});
+    let settings = serde_json::json!({
+        "enabledPlugins": {"nemo-relay-plugin@nemo-relay-local": true},
+        "extraKnownMarketplaces": {"nemo-relay-local": {}},
+        "env": env
+    });
+    std::fs::write(&path, settings.to_string()).unwrap();
+
+    let output = host.uninstall();
+    assert!(output.status.success(), "{output:?}");
+    assert!(host.registrations().is_empty());
+    let remaining: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(remaining, serde_json::json!({"env": env}));
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_force_keeps_invalid_settings_and_removes_local_files() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let path = host.home.path().join(".claude/settings.json");
+    std::fs::write(&path, "{invalid").unwrap();
+    let result = host.relay(&["uninstall", "claude-code", "--force"]);
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("invalid JSON"),
+        "{result:?}"
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+    assert!(!host.install_dir().join("claude-code-marketplace").exists());
+    assert!(host.install_dir().join("claude-code.json").exists());
+}
+
 #[test]
 fn cli_doctor_plugin_help_accepts_plugin_flag() {
     let output = Command::new(gateway_bin())
