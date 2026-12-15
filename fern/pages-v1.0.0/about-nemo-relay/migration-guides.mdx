@@ -6,10 +6,8 @@ position: 9
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
 
-Use this guide to upgrade from NeMo Relay 0.11 to 1.0.0. Start with the
-packages and then follow the sections for the features you use. If you
-are upgrading from 0.10, first review the
-[0.11.0 upgrade steps](#upgrade-to-nemo-relay-0110).
+Use this guide to upgrade from NeMo Relay 0.11 to 1.0.0. Review the
+sections for the packages and features you use.
 
 ## Prepare for the Upgrade
 
@@ -23,11 +21,14 @@ references during the upgrade. Plan the
 before upgrading a deployment that requires caching. Test those steps on the
 target Relay 1.0 host before you switch traffic.
 
+If you use NeMo Switchyard, NeMo Guardrails, or Response Cache, check that the
+plugin version listed in this guide is available before you upgrade. Refer to
+the [NeMo Relay Plugins releases](https://github.com/NVIDIA/NeMo-Relay-Plugins/releases).
+
 ## Review CLI Configuration Priority
 
-**What changed.** This is a breaking change. In earlier releases, environment
-variables and CLI flags could replace settings from the system file. Settings
-written directly in the system file now take priority. This rule applies to
+**What changed.** Settings written directly in the system file now take
+priority over environment variables and CLI flags. This rule applies to
 provider URLs, credentials, gateway limits, logging, and diagnostics. Presets
 still supply defaults, even when the system file defines them.
 
@@ -79,9 +80,10 @@ internals and built-in components moved into their own crates. Shared
 contracts live in `nemo-relay-types`. Plugin authoring APIs live in
 `nemo-relay-plugin`.
 
-**How to migrate.** Update the Relay packages you use and rebuild your app.
-Replace old `nemo_relay::api::...` imports with the matching public SDK
-modules. If you use component-specific types, add the crate that owns them.
+**How to migrate.** Use Rust 1.95 or later. Update the Relay packages you
+use and rebuild your app. Replace `nemo_relay::api::...` imports with the
+matching public SDK modules. Add the crate that owns any component types you
+use.
 For example, use `nemo-relay-observability` for observability types and
 `nemo-relay-model-pricing` for pricing types. Keep the SDK and related
 Relay crates on the same release. The old `nemo_relay::observability`
@@ -164,6 +166,44 @@ JSON or 64 object and array levels. Confirm that Relay rejects the call
 before it runs middleware or calls the tool or provider. For stage settings, refer to
 [Configure Execution Stages per Call](/instrument-applications/middleware#configure-execution-stages-per-call).
 
+## Check Python Process Handling
+
+**What changed.** On Unix, a child that tries to reuse a Relay async runtime
+after a Python-managed fork raises `RuntimeError`.
+
+**How to migrate.** Use the `spawn` multiprocessing start method, or fork
+before the first Relay runtime call.
+
+**Validate.** Run a managed call in a child process with your chosen start
+method.
+
+## Check Managed Call Inputs and Stream Errors
+
+**What changed.** The SDK's JSON value check allows up to 128 nested object or
+array levels. The managed gateway accepts up to 127 levels in a JSON request
+body. It returns HTTP 400 when the body reaches 128 levels. Explicit stream
+close can return an error from the finalizer.
+
+Before it sends response headers, the gateway now returns HTTP 500 for
+internal plugin errors that provide no HTTP status. Relay 0.11.3 returned HTTP
+400 for those errors. Guardrail denials still return HTTP 403.
+
+**How to migrate.** Keep JSON within the limit for the interface you use.
+Handle finalizer errors when closing a stream. Update clients that expect
+HTTP 400 for internal plugin errors. Check stream completion because a failed
+stream can still have an HTTP 200 response.
+
+For direct Rust integrations, wrap the source with the provider codec's
+`validate_stream` method when it offers completion checks. For example, the
+Gemini collector and finalizer can return partial output if a stream ends
+early. Gemini's `validate_stream` reports an error when the stream ends before
+a finish reason or a prompt block. Refer to
+[Provider Response Codecs](/integrate-into-frameworks/provider-response-codecs).
+
+**Validate.** Test a request that exceeds the nesting limit and close a
+stream with a failing finalizer. Test a provider stream that ends without a
+completion signal. Check that your app reports each failure.
+
 ## Rebuild C and Go Consumers
 
 **What changed.** The experimental C interface now has one public signature
@@ -207,16 +247,14 @@ For Go, make these updates before you rebuild.
 library. Run `go test ./...` in affected Go projects. Exercise regular
 completion, cancellation, and early stream close. Confirm that cleanup
 runs and errors reach the caller. Refer to the
-[C header](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0-rc.7/crates/ffi/nemo_relay.h)
-and [Go binding guide](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0-rc.7/go/nemo_relay/README.md).
+[C header](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/crates/ffi/nemo_relay.h)
+and [Go binding guide](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.0/go/nemo_relay/README.md).
 
 ## Rebuild Native Plugins
 
-**What changed.** The 1.0.0 native plugin interface replaces the 0.11
-binary contract with a checked `v1.0` contract. The tool invocation and
-model context records also gained app context during 1.0.0 development.
-Relay rejects binaries built against the earlier record layouts, even
-when the development builds use the same contract label.
+**What changed.** The 1.0.0 native plugin interface uses the checked
+`v1.0` contract. Relay rejects 0.11 binaries. Tool invocation and model
+context records now include app context.
 
 **How to migrate.** Update to the SDK that matches your target host.
 Use the `Plugin` trait and the async registration API. Export the plugin
@@ -276,10 +314,9 @@ a routed request and event checks.
 
 ## Migrate Worker Plugins to NeMo Relay 1.0.0
 
-**What changed.** The old `grpc-v1` schema has been replaced by
-`nvidia.nemo.relay.worker.v1`, contract version `1.0.0`. In development
-builds that already use the new contract, the same version label now also
-covers tool and model app context. An older worker can drop that data.
+**What changed.** Worker plugins use `nvidia.nemo.relay.worker.v1`, contract
+version `1.0.0`, in place of the `grpc-v1` schema. The new contract uses typed
+messages and carries tool and model app context.
 
 **How to migrate.** Upgrade the host and the `nemo-relay-worker` or
 `nemo-relay-plugin` SDK together. Follow these steps to replace each worker.
@@ -302,6 +339,55 @@ Refer to the [Worker Protocol reference](/build-plugins/workers/grpc-v1-protocol
 activation. Exercise each registered callback. For tool and model execution
 intercepts, test calls with omitted context, an empty envelope, an empty `data`
 object, and populated context.
+
+## Prepare Python Worker Environments
+
+**What changed.** Embedded SDK hosts can run Python workers that the CLI
+installed and verified by signature or approved digest. Relay checks the
+installed environment and makes a private copy during initialization.
+It checks that copy before each launch or restart.
+
+These workers run Python in isolated mode (`-I`). Python ignores
+`PYTHONPATH` and `PYTHONHOME` at startup. It also leaves the working
+directory and user packages out of its initial module search path.
+Workers can still read the environment variables you forward.
+
+**How to migrate.** Declare Python dependencies in the worker package.
+Install the worker with `nemo-relay plugins install` from a signed release
+or an archive whose digest you approve. The CLI installs the dependencies
+and records the environment's digest. Do not add packages to the verified
+environment afterward. To change dependencies, install an updated signed
+release or an archive whose digest you approve. Remove any startup
+dependency on `PYTHONPATH`, user packages, or working-directory imports.
+
+Enable the worker with the CLI. Pass the same `plugins.toml` file to your
+app. Keep `.dynamic-plugins.json` and `.dynamic-plugin-environments/`
+next to that file. Refer to
+[Run a Python Worker in Your Application](/configure-plugins/discoverable-plugins#run-a-python-worker-in-your-application).
+
+**Validate.** Call the SDK's `validate` method and check
+`status.environment`. A missing or changed environment produces
+`environment_failed` and sets `selected` to `false`. Reinstall the approved
+package with the CLI if this check fails. Then call `initialize` and
+exercise the worker. An invalid environment makes initialization fail
+for a required worker. Relay skips an optional worker.
+
+## Check Gateway Readiness for Required Plugin Workers
+
+**What changed.** Relay restarts plugin workers that exit unexpectedly.
+While a required worker recovers, the gateway returns HTTP 503 for managed
+model requests and hooks that start work. Authenticated hooks can still close
+existing tools, turns, and sessions. The `/healthz` check reports whether the
+gateway is running.
+
+**How to migrate.** Use `/readyz` for readiness probes if your deployment
+depends on required plugin workers. Account for HTTP 503 in clients that
+send work to the gateway during recovery. Refer to
+[Check Worker Readiness](/build-plugins/workers/rust#check-worker-readiness).
+
+**Validate.** In a test deployment, stop a required worker. Check that
+`/readyz` returns HTTP 503 during recovery and HTTP 200 after the worker
+passes startup checks.
 
 ## Replace Managed Coding Agent Bundles
 
@@ -370,15 +456,43 @@ the exported response. Refer to
 refusal, and a response with multiple parts. Inspect the exported data
 and confirm that the selected parts are masked.
 
-## Extend Response-Only PII Policies for Multi-Turn Agents
+## Review PII Redaction Policies and Telemetry Readers
 
-If your policy selects the assistant answer at `/message/**`, add
-`/reasoning_parts/*/text` for disclosed reasoning and `/tool_calls/**` for
-response tool-call arguments in `llm.response.normalized`. If the client
-replays assistant messages, add `/messages/**` in `llm.request.normalized`.
-Verify the first LLM end event and the next LLM start event with the same test
-secret. Refer to [Protect Replayed History and Tool Arguments](/configure-plugins/pii-redaction/configuration#protect-replayed-history-and-tool-arguments)
-for the complete profile.
+**What changed.** Relay builds a new annotation from the recorded request or
+response after it applies an LLM redaction policy. Fields that you supply
+only in the original annotation can disappear, even if the policy finds no
+match. When input redaction applies, implicit gateway turns omit the copied
+prompt. The LLM start event carries the request when Relay can record it.
+Turn end events reuse the redacted response when Relay can record it.
+
+**How to migrate.** For implicit gateway turns, read the recorded prompt from
+the LLM start event. For explicit hooks such as Claude Code's
+`UserPromptSubmit`, read the prompt from the turn-start event. That payload
+follows its own redaction policy.
+
+Review any reader that depends on fields you added to annotations or on raw
+turn responses. Check policies that target Anthropic message content. Selectors
+such as `/messages/*/content` now reach messages that carry a name or metadata.
+Relay also removes more credential headers from the recorded request. Review
+readers that depend on custom headers such as `x-custom-auth`.
+
+Update Rust code that lists every field in `PiiRedactionConfig` or
+`PiiRedactionProfile`. Set `targets: Vec::new()` to keep the current policy.
+Use an empty `reasoning_parts` list in `AnnotatedLlmResponse` when the codec
+has no reasoning to expose. In Go, use named fields in
+`PiiRedactionConfig` literals. Update strict schemas to accept the optional
+`reasoning_parts` array. Rename any custom field that uses that key.
+
+If an answer-only policy needs to cover reasoning and tool calls, review
+selectors for `/reasoning_parts/*/text` and `/tool_calls/**`. Review request
+selectors too if your client sends earlier answers as message history. For
+examples and a separate policy for Claude Code's `UserPromptSubmit` hook,
+refer to [Protect Replayed History and Tool Arguments](/configure-plugins/pii-redaction/configuration#protect-replayed-history-and-tool-arguments).
+
+**Validate.** Send a buffered request and a streaming request with test
+secrets. Check the LLM start, LLM end, turn start, and turn end events. If
+your client sends prior answers back as history, check the next LLM start
+event too.
 
 ## Update Recursive Redaction Selectors and Custom Codecs
 
@@ -449,52 +563,144 @@ that a write with no matching rate or fallback leaves its cost unset.
 ## Review GenAI Attribute Mappings and Stream Status
 
 **What changed.** The `gen_ai` OpenTelemetry projection applies
-configured `attribute_mappings`. It can export aliases that older
-versions skipped. Native attributes take priority when a name matches. For
-`gen_ai.conversation.id`, a span with no explicit conversation,
-session, or thread ID uses the ID of the nearest parent span in the
-same process that has one. If no parent span has one, Relay uses the
-propagation root. Provider stream
-errors mark the span as failed. A client cancellation before stream
-completion leaves the span status unset.
+configured `attribute_mappings`. Built-in attributes take priority when a
+name matches. Relay combines trace destinations across config files even
+when one file uses `traces` and another uses `endpoints`.
+
+When a span lacks a conversation, session, or thread ID, it can inherit an
+explicit ID from a parent span in the same process. Relay can also use an
+explicit propagation root as a fallback. A client cancellation before stream
+completion leaves the span status unset. LangGraph tool calls that pause for
+approval also use `UNSET`.
 
 **How to migrate.** Review the mappings on each `gen_ai` endpoint. Keep
-only the aliases you want to export. Remove mappings if you want the
-native projection alone. Use an explicit conversation ID if you need your
-own grouping key. Update dashboards and alerts that infer success from an
-HTTP `200` or count every incomplete stream as a provider failure. A
-managed stream can keep HTTP `200` even if it fails before its first event.
-Track the stream result as well as the HTTP status. Refer to
+only the aliases you want to export. Check the combined destinations if
+your files use both `traces` and `endpoints`. Use an explicit conversation
+ID if you need your own grouping key. Update dashboards and alerts to use the
+stream result as well as the HTTP status. Count LangGraph approval pauses
+separately from tool failures. Refer to
 [Attribute Mappings](/configure-plugins/observability/opentelemetry#attribute-mappings).
 
 **Validate.** Send a test trace and inspect it in your collector. Check
 that the expected aliases appear, that sensitive values stay out of the
 export, and that native values win when names match. Check that spans
 from one conversation group together. Test a provider stream failure and
-a client cancellation. Confirm that the provider failure is reported
-as an error and that the cancellation leaves span status unset.
+a client cancellation. Check that the provider failure marks the span as an
+error. Check that cancellation leaves span status unset.
+
+## Update Codex ATIF Readers
+
+**What changed.** Codex can report one shell command as an `exec` wrapper
+and a nested `Bash` call. ATIF now records only the `Bash` call when the
+pair meets its matching rules. The call keeps its ID, arguments, and result.
+Relay stores the original wrapper in `extra.codex_exec` on that call.
+Parallel calls stay separate. Refer to
+[ATIF](/configure-plugins/observability/atif) for the matching rules.
+
+**How to migrate.** Update readers that expect both calls or count them
+as separate actions. Read the shell result from the `Bash` observation.
+Read the original wrapper from `extra.codex_exec`. If Relay received an
+end event for the wrapper, its event ID is in
+`extra.codex_exec.ancestry.function_id`. Its invocation details are in
+`extra.codex_exec.invocation`.
+
+**Validate.** Export a Codex turn with one matching shell command. Check
+that your reader handles one call and its result. Also test a turn with
+parallel calls and confirm that your reader keeps them separate.
+
+## Review Gemini Finish Reasons in LangChain
+
+**What changed.** The LangChain integration maps Gemini finish reasons
+to normalized values. `STOP` maps to `complete`, or `tool_use` when the
+response has tool calls. `MAX_TOKENS` maps to `length`. Supported safety
+and content restrictions map to `content_filter`.
+
+**How to migrate.** Update telemetry readers that expect these reasons
+inside an `unknown` object. Handle the normalized string values instead.
+Other unrecognized reasons still use an `unknown` object.
+
+**Validate.** Record Gemini responses through LangChain. Test a normal
+completion, a tool call, and a token-limit response. Confirm that your
+reader handles each finish reason.
+
+## Review Subscriber Callback Ordering
+
+**What changed.** Native subscribers now have separate delivery queues.
+Each receives events in order. Different subscribers can run at the same
+time. A slow subscriber can build up a queue in memory.
+
+**How to migrate.** Remove any dependence on the order between subscribers.
+Protect shared state that multiple callbacks write to. Use a subscriber
+flush before you read callback output. Use the exporter's documented flush
+or shutdown step when you also need its output. Refer to
+[Subscribers](/about-nemo-relay/concepts/subscribers).
+
+**Validate.** Test callbacks that share state. Check that each subscriber
+receives events in order and that your code waits for the output it reads.
 
 ## Check Plugin Signature Policy
 
-**What changed.** Relay requires a verified signature by default. It checks
-this policy when you validate, register, or enable a plugin. It also checks
-the policy at gateway startup.
+**What changed.** Relay requires a verified signature by default. A replacement
+artifact needs its own approval even when it uses the same plugin ID. The
+`plugins enable` command checks trust and validates settings against the
+plugin's schema before it saves the enabled state.
 
-**How to migrate.** Sign the runtime artifact and set the trusted public key.
-For Python releases, also sign the archive digest. Relay saves the artifact
-digest when it installs a verified release. For unsigned releases, follow
+**How to migrate.** For unsigned plugins, approve the digest of each artifact
+you deploy. For an existing exception that accepts unsigned artifacts, add
+`artifact_sha256` to that plugin's trust rule. For signed plugins, configure a
+trusted public key. Relay trusts supported first-party NVIDIA releases when you
+leave the key list unset. It saves the verified artifact's digest during
+installation. Refer to
 [Approve an Unsigned Artifact](/configure-plugins/discoverable-plugins#approve-an-unsigned-artifact).
-Update your scripts to check the validation result and exit code.
+
+Update install scripts for plugins that need settings. Install with
+`--no-enable`, add the settings, and then enable the plugin. Check that each
+plugin's `compat.relay` range includes 1.0.0.
+
+If your Rust code uses `nemo-relay-plugin-host` directly, add `artifact_sha256`
+to complete literals for `DynamicPluginHostPolicyEffect` and
+`EvaluatedDynamicPluginHostPolicy`. The evaluated policy also has an
+`unpinned_id_exception` field. Handle the new artifact approval errors in
+matches on `DynamicPluginTrustFailure`.
 
 **Validate.** Run `nemo-relay plugins validate <plugin-id>`. Check that the
-report marks the bundle as valid. Start Relay and check that it loads the
-plugin.
+report marks the bundle as valid. Enable the plugin, start Relay, and check
+that it loads.
 
-If your Rust code uses `nemo-relay-plugin-host` directly, update any struct
-literals that list every field of `DynamicPluginHostPolicyEffect` or
-`EvaluatedDynamicPluginHostPolicy`. Add the new fields. Update matches that
-list every `DynamicPluginTrustFailure` variant to handle artifact approval
-failures.
+## Check Whether the Claude Code Plugin Is Installed
+
+**What changed.** After a clean uninstall,
+`nemo-relay doctor --plugin claude-code` reports `not installed` and exits
+successfully. This also applies to a fresh system where Claude Code is
+available. Damaged installations still fail the check. Uninstall also
+removes Relay's registration keys and any objects that this cleanup empties.
+
+**How to migrate.** Update scripts that use the exit code to prove the
+plugin is installed. Add `--json` and check `checks.installed`.
+A value of `false` means the plugin is absent.
+
+**Validate.** Run doctor against an installed plugin and after a clean
+uninstall. Check that your script distinguishes these states.
+
+## Select a Gateway Address in Stop Scripts
+
+**What changed.** Plain `nemo-relay gateway stop` checks the standalone
+address, `127.0.0.1:4040`, and the shared address, `127.0.0.1:47632`.
+If only one supported gateway is running, Relay stops it. If both are
+running, Relay stops neither and prints a command for each address.
+`--force` doesn't resolve this choice. Relay also stops nothing if it
+finds a transparent gateway or can't verify the gateway type.
+
+**How to migrate.** Set an explicit address in scripts that must stop a
+specific gateway. For example, run
+`nemo-relay --bind 127.0.0.1:4040 gateway stop` for the standalone address.
+You can also set `NEMO_RELAY_GATEWAY_BIND`. Either option limits the
+command to that address. Close MCP clients before stopping the shared
+gateway because an open client can restart it.
+
+**Validate.** Test your script with a gateway at its intended address.
+Also run plain `gateway stop` with both gateways running. Confirm that
+the command leaves both running and prints their stop commands.
 
 ## Remove Built-In NeMo Guardrails Configuration
 
@@ -637,565 +843,6 @@ NeMo Relay 0.11.2 cannot use these 1.0 files:
 Changing the catalog's `version` or a trusted bundle digest does not make
 these files work with 0.11. Running `nemo-relay integrations refresh` does not
 make them work with 0.11 either. Backups do not make this downgrade supported.
-
-## Upgrade to NeMo Relay 0.11.0
-
-### Update Packages and Plugin SDKs
-
-Update the Relay CLI, application bindings, and plugin SDKs to the same release.
-Rebuild Rust applications and native or worker plugins with the updated
-dependencies. Update the OpenClaw plugin if you use it. Its Node.js binding
-dependency must match the plugin version.
-
-Node.js applications and package workflows now require Node.js 24.13.1 or later.
-Update the runtime before installing the new binding or OpenClaw plugin.
-
-For package names and installation commands, refer to
-[Installation](/getting-started/installation). For a managed daemon deployment,
-follow [Upgrade and Roll Back](/daemon/operations#upgrade-and-roll-back).
-Keep the daemon's identity state. Save the existing managed bundle and its
-separately trusted SHA-256 digest for rollback. Reuse the bundle only if it passes
-validation with the replacement binary. If the generated bundle files changed,
-create a replacement in a new directory. Distribute its new SHA-256 digest
-separately from the bundle. Refer to
-[Replace Managed Coding Agent Bundles](#replace-managed-coding-agent-bundles).
-
-### Integrations and Coding Agents
-
-#### Review LangChain Tool-Call Shapes in Middleware
-
-In 0.11.0, managed LangChain and LangGraph tool results use the
-`nemo.relay.tool_result@1` JSON wrapper. It holds display content, failure status,
-and the result values with their types.
-
-Review custom Relay middleware that reads or changes LangChain and LangGraph
-tool calls. Check both the arguments it receives and the results it returns:
-
-- Tool arguments remain JSON. Check that middleware edits match the tool's
-  input schema.
-- Tool results use a wrapper with `schema`, `content`, `is_error`, and `result`
-  fields. Set `schema` to `nemo.relay.tool_result@1`. Edit `content` to change the
-  displayed result. Set `is_error` to `true` for failure or `false` for success.
-- Each value in `result` includes its type. Update middleware and subscribers
-  that read or edit this field. Keep parts with no JSON form unchanged.
-- If an execution intercept returns a result without running the tool, return
-  the full wrapper. The framework's codec must be able to decode its `result`.
-
-Later calls can restore built-in values and supported framework types.
-Custom Python objects stay with the call that returned them. Their data is
-visible in the wrapper when it has a JSON form.
-The response cache runs those tools again instead of replaying the objects.
-For the value format and replay rules, refer to
-[Normalized Tool Results](/instrument-applications/middleware/tool-execution-intercepts#normalized-tool-results)
-and [LangChain](/supported-integrations/langchain).
-
-#### Check ADK LiteLLM Settings
-
-The Google Agent Development Kit (ADK) integration supports `LiteLlm` with
-`litellm` 1.106.2 or later.
-Relay records the provider LiteLLM selects. If an intercept selects a model
-from another provider, Relay fails the call.
-
-Relay rejects LiteLLM settings that can switch providers during a call.
-This includes provider fallbacks and `model_list`. Use ADK `FallbackModel`
-to try another provider if a call fails. Also review your prompt management
-and callback settings. The full list of rejected settings is in
-[Supported Models and Providers](/supported-integrations/google-adk#supported-models-and-providers).
-
-#### Review Deep Agents Middleware Order
-
-For Deep Agents, set `position="outer"` in `add_nemo_relay_integration` to
-record tool results after your middleware changes them. The default remains
-`"inner"`. It records results before your middleware changes them.
-Refer to [Middleware Ordering](/supported-integrations/deepagents#middleware-ordering).
-
-#### Review CLI Turn Identity
-
-CLI turn spans now inherit the agent name from their owning Agent scope.
-Paired tool hooks use that name unless they supply an explicit name.
-Review dashboards that group spans by `gen_ai.agent.name` or span name.
-These values can now use a configured agent name instead of a default such as
-`codex`. Generic gateway turns omit the agent name unless you supply one. Refer to
-[Turn Identity](/configure-plugins/observability/opentelemetry#turn-identity).
-
-#### Refresh Hooks and Restore Credentials
-
-Restart Relay gateways and daemons after upgrading. Local hook delivery now
-uses Transport Layer Security (TLS). Relay checks the server's identity before
-sending credentials or payloads.
-
-If a loopback daemon runs under another account, publish its hook certificate
-for local users. This applies to daemon addresses that use `http://`. Refer to
-[Publish the Hook Certificate](/daemon/reference#publish-the-hook-certificate).
-
-Refresh personal Relay-managed Codex and Claude Code integrations before
-starting new sessions. Run the following command:
-
-```bash
-nemo-relay integrations refresh
-```
-
-To refresh one Codex or Claude Code integration, use
-`nemo-relay install <agent> --force`. For a personal Relay-managed Pi extension,
-run `nemo-relay install pi`. Save any local edits before using `--force`.
-Refer to [Update the Extension](/nemo-relay-cli/pi#update-the-extension).
-Replace manually installed Pi extensions with the updated source. For managed daemon bundles, follow
-[Upgrade and Roll Back](/daemon/operations#upgrade-and-roll-back) instead. Do not
-regenerate those bundles with personal install commands.
-
-Generated tool checks use `PreToolUse`. Relay no longer generates a separate
-`PermissionRequest` hook. Without an explicit policy flag, tool checks and
-unreadable or invalid hook payloads fail closed. Other named events fail open.
-A fail-closed hook blocks the operation if Relay cannot check it. Review custom
-wrappers that omit a policy flag.
-
-Fail-closed delivery failures now return exit code `2`. This includes missing
-credentials, connection errors, timeouts, and HTTP errors. Fail-open delivery
-failures return `0`. Guardrail rejections return `2` under either policy.
-Hook requests now have a 30-second timeout. Leave room for delivery when setting
-guardrail evaluation timeouts. Refer to
-[Hook Forwarding](/nemo-relay-cli/gateway-reference#hook-forwarding).
-
-Hook sessions now use a valid `TRACEPARENT` from the launching process as their
-OpenTelemetry parent. `TRACESTATE` travels with it. The first hook that creates
-a session sets its parent. Later hooks do not change it. Review launch scripts
-that already set these variables. Unset them if each session should start a new
-trace. Refer to
-[Continue the Launcher Trace](/nemo-relay-cli/gateway-reference#continue-the-launcher-trace).
-
-Make sure hooks can read `NEMO_RELAY_CLIENT_TOKEN` or the per-user token file.
-If the file is missing, run the following command as the user who runs the
-harness:
-
-```bash
-nemo-relay daemon token ensure
-```
-
-Then start a new harness session so the Model Context Protocol (MCP) server
-registers the credential. Model requests need the route credential in the
-harness's provider headers. Creating the token file alone does not add that
-header. Managed Pi also requires `NEMO_RELAY_CLIENT_TOKEN` in its environment.
-Refer to
-[Credential Resolution](/daemon/configuration#credential-resolution).
-
-#### Replace Managed Claude Hook Bundles
-
-NeMo Relay 0.11 adds `StopFailure` to the existing managed v1 Claude bundle.
-This is a breaking change for previously generated managed bundles containing
-Claude Code: doctor, managed refresh, and output reuse reject their old
-canonical bytes. Bundles containing only Codex or Pi are unaffected.
-
-Before upgrading a managed Claude deployment, generate a replacement bundle
-with the same daemon address, dispatcher, platform, and agents, using a new
-output directory. Deploy it, provision the new SHA-256 separately, and update
-the Claude plugin and settings paths to the replacement directory. Refresh
-remains validation-only and does not rewrite the old bundle. Refer to
-[managed bundle configuration](/daemon/configuration) for the generation and
-validation commands.
-
-#### Review Recovered Tool Completions
-
-Relay can now close a Codex MCP tool span when a later model request contains
-the matching result. Model traffic must pass through Relay for this recovery.
-The outcome is `unknown`, and the duration can exceed the actual run time.
-This recovery does not apply to shell tools.
-
-Review dashboards that treat all closed tool spans as successful. To export
-the recovery fields as OpenTelemetry span attributes, add `"tool_completion_"`
-to the trace endpoint's `promote_metadata_prefixes`. Refer to
-[Codex Captured Events](/nemo-relay-cli/codex#captured-events).
-
-### Diagnostics and Observability
-
-#### Enable and Protect Diagnostics
-
-Runtime diagnostics is optional and disabled by default. Existing logging and
-exporters do not enable it. For gateways and daemons, configure `[diagnostics]`
-in `config.toml`. Embedded applications use `plugins.toml` or the diagnostics
-profile passed to `plugin.initialize`.
-
-The first embedded initialization selects the process settings, even when
-collection is disabled. Later initialization with different settings returns
-`diagnostics: configuration_conflict`. Restart the process to change them.
-For an existing gateway, update its owner's configuration and restart it.
-Capture any needed evidence first because shutdown discards the stored history.
-Refer to [Embedded Diagnostics](/operate-and-troubleshoot/diagnostics/bindings) and
-[CLI and Daemon Diagnostics](/operate-and-troubleshoot/diagnostics/cli).
-
-Grant diagnostic read access only to callers allowed to inspect the whole
-context. Detail can contain private data that has not been sanitized. Query
-filters do not restrict a reader's access. Native plugin reads need an explicit
-`native_diagnostics_read_context` policy grant. Worker plugin recording does
-not grant access to host snapshots. Refer to
-[Plugin Diagnostics](/build-plugins/diagnostics).
-
-Diagnostic memory limits cover diagnostic storage, not total process memory.
-Daemon worker caches can contain only part of a snapshot or a stale page.
-Check the returned coverage and freshness fields. Refer to
-[Diagnostic Memory Inspection](/operate-and-troubleshoot/diagnostics/memory) and
-[Diagnostics API](/operate-and-troubleshoot/diagnostics/api).
-
-#### Review Exported Telemetry
-
-Review stored events, dashboards, and custom exporters for the changes below.
-These include Agent Trajectory Interchange Format (ATIF) output and personally
-identifiable information (PII) filtering.
-
-| Area | Upgrade Action |
-| --- | --- |
-| OpenAI Responses streams | Handle an error if a stream ends without `response.completed`, `response.failed`, or `response.incomplete`. Missing usage alone does not mean the stream ended early. Relay keeps received output and leaves missing usage unset. |
-| ATIF messages | Accept a string for text-only step messages. Review content-part readers against the corrected ATIF output. Refer to [ATIF](/configure-plugins/observability/atif). |
-| Tool failures | LangChain and LangGraph tools that return a handled error now have an `ERROR` span status. The framework still receives the tool result. Refer to [LangChain](/supported-integrations/langchain#observability). |
-| Manual model failures | Set `otel.status_code` to `"ERROR"` in end-call metadata to report a failed call. Relay now preserves that status. Refer to [Reporting a Manual Call Failure](/integrate-into-frameworks/wrap-llm-calls#reporting-a-manual-call-failure). |
-| PII status metadata | The `trajectory_context` preset keeps recognized status codes and error classifications. It still removes free-form descriptions and exception names. Refer to [PII Redaction Behavior](/configure-plugins/pii-redaction/redaction-behavior#trajectory-context-preset). |
-| Gemini usage and cost | Estimates now include thinking tokens and supported tool-use prompt tokens. Unknown or mixed tool evidence can leave cost unset. Do not treat missing cost as zero. Refer to [Token and Cost Field Semantics](/reference/api/model-pricing#token-and-cost-field-semantics). |
-
-Review cost estimates that include cached input. Relay now bills uncached input,
-cache reads, and cache writes separately. It counts all input tokens when choosing
-a pricing tier. If token counts conflict, Relay does not estimate a cost.
-Refer to [Model Pricing](/configure-plugins/model-pricing).
-
-Remote ATIF uploads and local recovery files now use compact JSON, with fewer
-spaces and line breaks. Use a JSON parser to read these files.
-The new `include_observed_events` and `include_llm_requests` options both default
-to `true`. Set both to `false` to remove both copies of full requests.
-Refer to [Reduce Output Size](/configure-plugins/observability/atif#reduce-output-size).
-
-Daemon workers now pass request codecs to telemetry sanitizers. For manual Rust
-calls, supply a codec with `LlmCallParams::builder().codec(...)`. PII rules that
-target normalized fields omit the telemetry payload if no suitable codec is
-available. The provider request stays unchanged. Refer to
-[Provider Codecs](/integrate-into-frameworks/provider-codecs).
-
-For private collectors, you can now set Transport Layer Security (TLS)
-certificate and client key paths on each OpenTelemetry Protocol (OTLP) endpoint.
-Prefer HTTPS. Use `insecure_http_hosts` only when a destination needs an explicit
-exception to the plaintext transport checks.
-Refer to [TLS and Mutual TLS](/configure-plugins/observability/opentelemetry#tls-and-mutual-tls)
-and [Insecure HTTP Hosts](/configure-plugins/observability/configuration#insecure-http-hosts).
-
-Automatic OTLP trace, log, and metric exporters now require HTTPS for remote
-destinations, even without headers. Check your `OTEL_*` endpoint variables.
-To allow HTTP for a trusted host, list it in
-`NEMO_RELAY_OTEL_INSECURE_HTTP_HOSTS`. This setting applies only to automatic
-exporters. Prefer HTTPS because HTTP sends data without encryption. Refer to
-[Automatic OpenTelemetry Configuration](/configure-plugins/observability/opentelemetry#automatic-opentelemetry-configuration).
-
-Make TLS files available when Relay checks plugins and when exporters start.
-Relay checks that it can read the PEM files and that client certificates match
-their keys. A fatal TLS error stops an HTTP trace exporter. Fix the TLS problem,
-then recreate the exporter. Traces created while it is stopped are lost.
-Calls to `force_flush()` and plugin cleanup can now report this delivery error.
-Refer to
-[Trace Batch Processor Configuration](/configure-plugins/observability/opentelemetry#trace-batch-processor-configuration).
-
-Run `nemo-relay doctor` after checking exporter settings. It now checks file-sink
-paths, disabled components and destinations, references to credentials, and
-PII settings. Checks for files and credential references also run with `--offline`.
-A passing HTTP check only means the collector answered. It does not prove that
-the collector accepts your credentials or trace data. Doctor does not test
-whether redaction removed sensitive data. It also does not read `header_file`
-values. Refer to
-[Check Configuration and Exporters](/nemo-relay-cli/troubleshooting#check-configuration-and-exporters).
-
-### Providers and Request Handling
-
-#### Check Provider URLs
-
-Use HTTPS for remote provider base URLs. This includes private Kubernetes
-Service addresses. By default, plain HTTP is allowed only for loopback hosts,
-such as `localhost`, `127.0.0.1`, and `::1`. Remove user information, query strings, and
-fragments from base URLs. Relay checks configuration files, environment
-variables, and command-line overrides at startup.
-
-For an unauthenticated OpenAI- or Anthropic-compatible inference gateway, you
-can allow remote HTTP with `[upstream] insecure_http_model_hosts`. List each
-trusted hostname or IP address explicitly. These requests remove credential
-and custom headers, ignore environment API key fallbacks, and do not run API
-key helpers. Startup fails if that provider has a configured API key,
-authentication header, or helper. Prefer HTTPS because HTTP sends model content
-without encryption. Refer to
-[Credential-Free HTTP Model Upstreams](/nemo-relay-cli/provider-upstreams#credential-free-http-model-upstreams).
-
-Relay no longer follows upstream redirects. It also removes the `Location`
-header from redirect responses. Set the final provider URL directly. Refer to
-[Provider Upstreams](/nemo-relay-cli/provider-upstreams#provider-upstreams).
-
-#### Review Managed Provider Credentials
-
-Direct gateway clients must authenticate to Relay before using credentials
-from Relay's configuration or environment. Use `nemo-relay run` to set up
-client access, or send provider credentials from the client.
-
-Anonymous daemon requests can use daemon-held credentials only in explicit
-`--pass-through` mode on a loopback listener. A daemon bound to `0.0.0.0`
-requires a bound route for this access. This also applies to requests sent to
-`127.0.0.1`. Refer to
-[Requests Without a Bound Credential](/daemon/configuration#requests-without-a-bound-credential).
-
-Managed provider requests and model discovery now use the same credential
-rules. A configured API key helper replaces the caller's provider credential.
-Without a helper, Relay keeps caller-provided API keys. It can replace native
-ChatGPT credentials with an administrator's OpenAI credential on managed
-routes. If Relay has no replacement, OpenAI requests keep the caller's ChatGPT
-credential. Review deployments that use a helper or an administrator credential
-to choose the provider account. For the credential selection order, refer to
-[Credential Selection](/nemo-relay-cli/authentication#credential-selection).
-
-`GET /models` and `GET /v1/models` use Anthropic when the request includes
-`anthropic-version` or `anthropic-beta`. Otherwise, they use OpenAI. The API
-key's format does not select a provider. Model lists do not create model events.
-
-Compaction, voice, and other unmanaged routes do not receive Relay-held
-provider credentials. Supply any required credentials from the client. With a
-custom `openai_base_url`, Relay removes recognized ChatGPT credentials from
-these requests. ChatGPT voice call creation at
-`POST /backend-api/codex/realtime/calls` keeps the caller's ChatGPT credential.
-
-For Codex, a custom `openai_base_url` now also applies to model requests that
-keep ChatGPT credentials. Without a custom base or replacement credential,
-Relay uses the native ChatGPT Codex backend. To change that backend, set
-`[upstream] chatgpt_codex_base_url` to an endpoint trusted with the caller's
-ChatGPT credentials. Refer to
-[Codex Responses Compatibility](/daemon/configuration#codex-responses-compatibility).
-
-Managed Claude model routing requires an Anthropic API key or an
-administrator's Anthropic-compatible gateway credential. Claude.ai OAuth is
-not supported with `ANTHROPIC_BASE_URL`. If your deployment uses only OAuth,
-keep native routing instead of setting the managed base URL. Refer to
-[Daemon Configuration](/daemon/configuration#claude-code).
-
-#### Review Pi Provider Endpoints
-
-Named upstreams for Pi now require public or loopback addresses. Private,
-link-local, and other special-use addresses are refused. This check also
-applies to addresses found through DNS. Remote endpoints require HTTPS.
-
-For a private provider endpoint, configure the gateway's OpenAI or Anthropic
-base URL instead of using a named upstream. Managed deployments set these
-URLs in system configuration. Refer to
-[Model Redirection](/nemo-relay-cli/pi#model-redirection).
-
-#### Review Request Intercepts
-
-Relay now preserves provider fields across multiple request edits. It keeps
-fields on unchanged entries and on tool calls or results with a clear call-ID
-match. New entries do not inherit fields from old entries. Check intercepts
-that edit several messages or array entries. Refer to
-[Editing Arrays and Mappings](/integrate-into-frameworks/provider-codecs#editing-arrays-and-mappings).
-
-LangChain model intercepts can now change tool descriptions, input schemas,
-and provider-specific tool definitions. Keep tool count, order, and names
-unchanged. Check that the model adapter accepts the edited definitions.
-
-#### Verify Worker Middleware
-
-Daemon workers now run all six large language model (LLM) middleware types.
-This applies to OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages,
-including streaming calls. Review plugins that can now change or block requests
-and responses.
-
-When request intercepts, execution intercepts, or conditional execution
-guardrails are active, successful calls return HTTP `200`. They do not keep
-the provider's original success headers or trailers. Stream formatting can
-also change. Sanitizers alone leave the provider response unchanged. Refer to
-[LLM Middleware](/daemon/reference#llm-middleware).
-
-After the upgrade, verify worker status and an observable plugin result.
-`/healthz` and MCP readiness alone do not prove that plugins are active. Use
-`--require-worker` when requests must wait for worker processing. Refer to
-[Verify Worker-Backed Operation](/daemon/operations#verify-worker-backed-operation).
-
-#### Review HTTP Error Handling
-
-Plugin error messages with the exact form `HTTP <status>: <message>` now carry
-an HTTP status. The status must be from `400` through `599`. Review existing
-callback errors that use this form. Use the SDK's `http_error_message` helper
-to create one. After streaming headers are sent, an error cannot change the
-HTTP response status. Refer to
-[Build Native Plugins](/build-plugins/native/about) and
-[Worker Middleware and Continuations](/build-plugins/workers/middleware-and-continuations).
-
-### Configuration and Deployment
-
-#### Review Configuration Loaded by Workers
-
-Local and remote-client daemon workers now load the user's `config.toml`,
-`plugins.toml`, and dynamic plugins alongside the system configuration. System
-settings take priority. Observability destination lists can include entries
-from both layers.
-
-Review settings and plugins that workers previously ignored. Then restart the
-affected harness sessions to load the updated configuration. Managed workers
-still ignore provider and gateway environment overrides, except for supported
-authentication variables. Refer to
-[Configuration and Managed Clients](/daemon/configuration).
-
-#### Keep Policy Checks Before Caches
-
-Large language model (LLM) and tool response caches now use priority `150` by
-default. Lower values run first. Review explicit priorities so policy checks
-run before cache lookups, including on cache hits. In NeMo Relay 1.0.0, the
-response cache is a separate plugin. Refer to
-[Move the Response Cache to Its Plugin](#move-the-response-cache-to-its-plugin-for-nemo-relay-100).
-
-#### Review Operational Logging
-
-Logging overrides now change only the fields they set. For example,
-`NEMO_RELAY_LOG=info` keeps file sinks, rotation settings, and the flush interval
-from TOML configuration. Review scripts that relied on an override to replace
-the full logging configuration. Refer to
-[Operational Logging](/operate-and-troubleshoot/operational-logging#choose-a-configuration-source).
-
-File sinks remain required by default. Set `failure_policy = "optional"` on an
-individual sink to let Relay start even if it cannot open that file.
-If Relay cannot open the file, it skips that sink and does not retry automatically.
-Records for that sink are lost.
-Fix the file access problem, then restart Relay to try again. Refer to
-[File Sink Startup Failure Policy](/operate-and-troubleshoot/operational-logging#file-sink-startup-failure-policy).
-
-#### Update Rust Logging Configuration
-
-If you create `FileLogSinkConfig` directly in Rust, add the `failure_policy`
-field. Set it to `FileLogSinkFailurePolicy::Required` to keep the default
-behavior. You can also use `..Default::default()` to fill in missing fields.
-Existing TOML files need no changes to keep sinks required. Refer to
-[Rust Library API](/operate-and-troubleshoot/operational-logging#rust-library-api).
-
-#### Review Adaptive Hint Injection
-
-Adaptive hints now use the settings in `inject_header` and `inject_body_path`.
-Previously, Relay always added the header and wrote body hints to `nvext.agent_hints`.
-Check settings that disable the header or choose another body path.
-These settings can now change the request sent to the provider.
-
-Separate body path keys with dots, such as `nvext.agent_hints`.
-Do not leave empty keys, as in `nvext..agent_hints`.
-The component's validation policy controls how Relay reports invalid paths.
-Relay creates missing objects along the path. If a parent value is not an
-object, Relay leaves the body unchanged. If the path points to metadata,
-Relay keeps the caller's other metadata fields. Refer to
-[Adaptive Hints](/configure-plugins/adaptive/adaptive-hints#fields).
-
-### Runtime and Plugin Reliability
-
-#### Configure Python Object Decoding
-
-`BestEffortAnyCodec()` now returns tagged dataclass and Pydantic values as JSON
-dictionaries by default. This also applies to values encoded earlier in the
-same process.
-
-To restore objects, pass the expected classes in `allowed_types`. For example,
-use `BestEffortAnyCodec(allowed_types=[SearchArgs, SearchResult])`. Each codec
-has its own list. Encoding a value does not add its type to the list.
-
-During decoding, the codec uses only classes in this list. It ignores old
-runtime type tokens and never imports modules. Restoring an object still runs
-its constructor or validators on the input data.
-
-Use `JsonPassthrough` for tool arguments from a model. Use `DataclassCodec` or
-`PydanticCodec` for one known schema.
-
-For LangChain structured responses, declare the expected classes in the
-request's `response_format`.
-
-For a complete example, refer to
-[Using Codecs](/integrate-into-frameworks/using-codecs).
-
-#### Update Streaming Callers
-
-Python callers of `nemo_relay.llm.stream_execute()` now receive finalizer
-failures from stream iteration or awaited `stream.aclose()`. This includes
-errors converting the finalizer result to JSON. The LLM end event records the
-failure. An earlier source error takes precedence over a subsequent finalizer
-failure.
-
-A finalizer that intentionally returns `None` remains successful when the
-stream completes normally. Review callers that relied on suppressed finalizer
-errors, and always await `stream.aclose()` when stopping early.
-
-Node.js streaming wrappers now report provider and collector failures to the
-caller. A provider failure can reject stream creation or `stream.next()`. A
-collector that throws or rejects stops the stream. A failed finalizer produces
-a `null` aggregate, and `stream.close()` reports the failure.
-
-Review code that treated every stream ending as success. Always await
-`stream.close()` in cleanup when you stop reading early. The provider receives
-an `AbortSignal` and must stop when it is aborted. Close waits for producer
-cleanup without a timeout. Collectors and finalizers can now return promises.
-Refer to [Streaming LLM Execution](/instrument-applications/code-examples#streaming-llm-execution).
-
-Rust streaming parameters now use `LlmCollector` and `LlmFinalizer` for their
-callback fields. The builder accepts existing synchronous closures. For direct
-struct construction, convert synchronous callbacks with `.into()`. Set
-`borrowed_collector` to `None` unless you use the new borrowing callback.
-Refer to [Borrowing Stream Chunks in Rust](/integrate-into-frameworks/provider-response-codecs#borrowing-stream-chunks-in-rust).
-
-#### Check Dynamic Plugin Compatibility and Trust
-
-The native host now provides application binary interface (ABI) v8. Its v7
-callback layouts remain compatible. Scope snapshots require v8. Worker
-snapshots require the new `grpc-v1` snapshot extension. Both SDKs report an
-unsupported operation on older hosts. Check the host version before adopting
-snapshot APIs. Refer to
-[Native ABI Reference](https://github.com/NVIDIA/NeMo-Relay/blob/0.11.0/docs/build-plugins/native/native-abi-reference.mdx)
-and [Scope Snapshot Extension](/build-plugins/workers/grpc-v1-protocol#scope-snapshot-extension).
-
-Native plugin diagnostics uses an optional table after the ABI v8 prefix.
-The execution ABI and `compat.native_api = "1"` stay unchanged. Check diagnostic
-capabilities before using the extension. If your plugin requires it, set a
-Relay compatibility range that includes its availability. Refer to
-[Native Diagnostics Extension](https://github.com/NVIDIA/NeMo-Relay/blob/0.11.0/docs/build-plugins/native/native-abi-reference.mdx#native-diagnostics-extension).
-
-Failed integrity or signature checks now always prevent plugin activation.
-An optional plugin is skipped. A required plugin stops host startup. Check
-plugin reports and correct artifact digests, signatures, or trusted keys before
-restarting.
-
-Embedded hosts load native plugins from private copies of the verified bytes.
-These plugins must not rely on adjacent files at the loaded library's location.
-The CLI keeps its activation snapshot and adjacent native dependencies. Native
-library digest checks follow symbolic links, validate the target bytes, and reject special files. Refer to
-[Package Discoverable Plugins](/build-plugins/package-discoverable-plugins).
-
-Short worker callbacks still have a 30-second default deadline. Use
-`load.callback_timeouts` in the plugin manifest to change the default or set a
-deadline for one callback. The host sets no deadline for execution callbacks.
-When a worker call ends, Relay cancels its active provider futures and streams.
-Check custom providers that need separate cleanup for background work. Refer to
-[Worker Middleware and Continuations](/build-plugins/workers/middleware-and-continuations).
-
-#### Review Worker Message Limits
-
-Relay now limits the size of messages sent to and received from workers.
-The default is 4 MiB per message. Check large histories, tool results, and
-stream chunks against this limit. It does not limit the total stream size
-or change the model's context limit.
-
-Set the default with `load.max_message_bytes.default_bytes` in `relay-plugin.toml`.
-To set a limit for one callback, add its exact registration name under
-`load.max_message_bytes.by_name`. Host environment settings take priority over
-the manifest.
-
-Upgrade the host and worker SDKs together before setting limits by callback name.
-Reactivate the plugin after changing settings. Custom workers must include the
-callback name in gRPC metadata so Relay can apply its limit. Refer to
-[Configure Execution Message Size](/build-plugins/workers/grpc-v1-protocol#configure-execution-message-size).
-
-#### Handle Worker SDK Errors
-
-Update Rust matches that list every `WorkerSdkError` variant. Handle the new
-`Downstream { source, continuation_id }` variant. Inspect `source` for the
-original error, and propagate the full error with `?` when you do not handle it.
-
-Python downstream errors can now be subclasses of `WorkerSdkError`. Use
-`except WorkerSdkError` or `isinstance` instead of exact-type checks. Re-raise
-the original exception when passing it on.
-
-Preserving the original error keeps downstream failures from being counted as
-separate plugin callback failures. Refer to
-[Rust Worker SDK](/build-plugins/workers/rust) and
-[Python Worker SDK](/build-plugins/workers/python).
 
 ## Related Release Information
 

@@ -317,6 +317,13 @@ The commands package the example from your current Git commit. They use a
 temporary Relay configuration. For an unsigned release, follow
 [Approve an Unsigned Artifact](/configure-plugins/discoverable-plugins#approve-an-unsigned-artifact).
 
+Both `git archive` commands package a subtree, so the repository's root
+`.gitattributes` doesn't apply. They set `core.autocrlf=false` to disable
+automatic line-ending conversion. An explicit rule such as `*.py text eol=crlf`
+in `.git/info/attributes` can still change `worker.py` and cause a SHA-256
+mismatch with `relay-plugin.toml`. If you have such a rule, run the walkthrough
+in a fresh clone of the same commit without that rule.
+
 The commands also build the SDK wheel from your checkout. They tell pip to
 use that wheel for the SDK. pip gets the other dependencies from your
 configured package sources.
@@ -330,7 +337,7 @@ mkdir -p "$relay_tmp/nemo-relay"
 relay_config="$relay_tmp/nemo-relay/config.toml"
 : > "$relay_config"
 archive="$relay_tmp/python-worker.tar.gz"
-git -C ../.. archive --format=tar.gz --prefix=python-worker/ --output="$archive" HEAD:examples/python-grpc-worker-plugin
+git -C ../.. -c core.autocrlf=false archive --format=tar.gz --prefix=python-worker/ --output="$archive" HEAD:examples/python-grpc-worker-plugin
 nemo-relay plugins install "file:$archive" --user --print-sha256
 ```
 
@@ -365,7 +372,7 @@ New-Item -ItemType Directory -Path (Join-Path $relayTmp 'nemo-relay') | Out-Null
 $relayConfig = Join-Path $relayTmp 'nemo-relay/config.toml'
 New-Item -ItemType File -Path $relayConfig | Out-Null
 $archive = Join-Path $relayTmp 'python-worker.tar.gz'
-git -C ../.. archive --format=tar.gz --prefix=python-worker/ --output="$archive" HEAD:examples/python-grpc-worker-plugin
+git -C ../.. -c core.autocrlf=false archive --format=tar.gz --prefix=python-worker/ --output="$archive" HEAD:examples/python-grpc-worker-plugin
 nemo-relay plugins install "file:$archive" --user --print-sha256
 ```
 

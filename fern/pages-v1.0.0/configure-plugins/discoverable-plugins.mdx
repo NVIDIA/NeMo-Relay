@@ -309,9 +309,31 @@ manifest, trust evidence, and optional static JSON Schema. During gateway
 activation, Relay loads the enabled adapter before it validates the synthesized
 component. A worker runs its `Validate` call after its process starts.
 
-For Python workers, install the archive with the CLI so Relay can set up the
-worker's Python environment. Use a signed release or approve the full archive
-before setup.
+For Python workers, use `plugins install` with a signed release or approve
+the full archive. A signature on the entry point covers only that file.
+It doesn't cover the package setup code. If Relay verifies the entry point
+with a signature or a digest you approved, `plugins add` stops before setup.
+
+### Run a Python Worker in Your Application
+
+Use the CLI to install and enable the worker. In your application, pass the
+same `plugins.toml` file to the SDK. Keep `.dynamic-plugins.json` and the
+`.dynamic-plugin-environments/` directory next to that file.
+
+For a signed worker or one you approve by digest, call `validate` to check
+the environment. Relay checks that the CLI installed it for the approved
+package. It also checks for changes to the installed files. You can read
+the result in `status.environment`. This call doesn't copy the environment
+or start the worker.
+
+When you call `initialize`, Relay checks the installation again. It makes
+a private copy of the verified environment and runs Python in isolated mode.
+Relay checks the copy each time it starts or restarts the worker.
+
+If the environment is missing or has changed, `validate` sets `selected` to
+`false` and reports `environment_failed`. In this case, `initialize` fails
+for a required worker and skips an optional worker. Use the CLI to reinstall
+the approved package.
 
 ## Validate Before Loading Code
 

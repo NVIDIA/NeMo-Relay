@@ -180,7 +180,14 @@ settings.
 Worker plugins are trusted code. Running them in a separate process does not
 make them a security sandbox. Relay does not block any selected variable by name.
 Choose specific names or narrow prefixes. The plugin can read any credentials
-you forward. Settings such as `PYTHONPATH` can change how the worker starts.
+you forward.
+
+Install your Python dependencies in the worker's managed environment.
+When Relay runs a worker from a verified copy of that environment, it starts
+Python in isolated mode (`-I`). Python ignores `PYTHONPATH` and `PYTHONHOME`
+at startup. It leaves the working directory and the user's `site-packages`
+directory out of the initial search path for modules. Your worker can still
+use `os.environ` to read the variables you forward.
 
 ## Worker Message Limits
 
