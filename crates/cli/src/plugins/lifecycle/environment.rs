@@ -27,6 +27,11 @@ pub(super) use nemo_relay_plugin_host::managed_environment::MAX_ENVIRONMENT_DEPT
 static ENVIRONMENT_TREE_DIGEST_CALLS: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) trait PythonEnvironmentCommandRunner {
+    #[cfg(windows)]
+    fn windows_long_paths_enabled(&self) -> bool {
+        super::windows_long_paths_enabled()
+    }
+
     fn run(&self, program: &OsStr, args: &[OsString]) -> Result<(), String>;
 }
 
@@ -146,7 +151,7 @@ pub(super) fn provision_python_environment(
     };
     // Local adds can reference a package outside the manifest directory.
     #[cfg(windows)]
-    let result = if verified_install && !super::windows_long_paths_enabled() {
+    let result = if verified_install && !runner.windows_long_paths_enabled() {
         super::installation::stage_python_build(
             &std::env::temp_dir(),
             manifest_dir,
