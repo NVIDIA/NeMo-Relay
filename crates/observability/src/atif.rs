@@ -3621,6 +3621,9 @@ impl StepConversionState {
         self.flush_deferred_observations_as_standalone();
         self.finalize_agent_extra();
         remove_projected_tool_call_duplicates(&mut self.steps);
+        for step in &mut self.steps {
+            fold_codex_shell_wrapper(step);
+        }
         renumber_steps(&mut self.steps);
         self.steps
     }
@@ -3650,6 +3653,74 @@ pub(crate) fn effective_model_for_pair(
 
 pub(crate) fn effective_response_model_name(event: &EventView<'_>) -> Option<String> {
     effective_model_for_pair(event, event)
+}
+
+// Codex assigns a fresh exec-<UUID> to each nested tool. Wait until all
+// observations have arrived so a second execution or a separate wrapper
+// result cannot be mistaken for a one-to-one shell call.
+fn fold_codex_shell_wrapper(step: &mut AtifStep) {
+    let (Some(calls), Some(observation)) = (&mut step.tool_calls, &step.observation) else {
+        return;
+    };
+    let ([wrapper, bash], [result]) = (calls.as_slice(), observation.results.as_slice()) else {
+        return;
+    };
+    if wrapper.function_name != "exec"
+        || bash.function_name != "Bash"
+        || result.source_call_id.as_deref() != Some(&bash.tool_call_id)
+        || bash
+            .tool_call_id
+            .strip_prefix("exec-")
+            .is_none_or(|id| Uuid::parse_str(id).is_err())
+        || bash
+            .extra
+            .as_ref()
+            .and_then(|extra| extra.pointer("/metadata/agent_kind"))
+            .and_then(Json::as_str)
+            != Some("codex")
+    {
+        return;
+    }
+    let (Some(input), Some(command)) = (
+        wrapper.arguments["input"].as_str(),
+        bash.arguments["command"].as_str(),
+    ) else {
+        return;
+    };
+    if !matches_codex_shell_command(input, command) {
+        return;
+    }
+
+    // Keep the execution ID aligned with the observation and invocation.
+    let wrapper = calls.remove(0);
+    calls[0].extra.get_or_insert_default()["codex_exec"] = serde_json::json!(wrapper);
+}
+
+fn matches_codex_shell_command(input: &str, command: &str) -> bool {
+    // Only accept a single tools invocation with a literal first cmd field.
+    let Some((prefix, args)) = input.split_once("tools.exec_command(") else {
+        return false;
+    };
+    if command.is_empty() || prefix.contains("tools.") || args.contains("tools.") {
+        return false;
+    }
+    let Some((key, value)) = args
+        .trim_start()
+        .strip_prefix('{')
+        .and_then(|args| args.split_once(':'))
+    else {
+        return false;
+    };
+    if !matches!(key.trim(), "cmd" | "\"cmd\"") {
+        return false;
+    }
+    let value = value.trim_start();
+    let tail = if value.starts_with('"') {
+        value.strip_prefix(&serde_json::json!(command).to_string())
+    } else {
+        value.strip_prefix(&format!("'{command}'"))
+    };
+    tail.is_some_and(|tail| tail.trim_start().starts_with([',', '}']))
 }
 
 pub(crate) fn remove_projected_tool_call_duplicates(steps: &mut Vec<AtifStep>) {

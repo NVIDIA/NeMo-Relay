@@ -635,6 +635,71 @@ fn atif_runtime_view_preserves_custom_call_metadata_and_result_correlation() {
 }
 
 #[test]
+fn atif_codex_keeps_one_execution_for_a_single_shell_wrapper() {
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap();
+    let shell = "text(await tools.exec_command({cmd: 'pwd'}))";
+    let quoted =
+        r#"const r = await tools.exec_command({"cmd": "pwd", "workdir": "/tmp"}); text(r.output);"#;
+    let multiple = "await tools.exec_command({cmd:'pwd'}); await tools.exec_command({cmd:'ls'})";
+    for (input, agent, command, count, expected) in [
+        (shell, "codex", "pwd", 1, 1),
+        (quoted, "codex", "pwd", 1, 1),
+        (shell, "codex", "ls", 1, 2),
+        (shell, "codex", "pwd", 2, 3),
+        (multiple, "codex", "pwd", 1, 2),
+        (shell, "other", "pwd", 1, 2),
+    ] {
+        let exporter = crate::exporter::atif("session-1".into(), make_agent_info());
+        let subscriber = exporter.subscriber();
+        subscriber(&event_builder(Uuid::now_v7(), EventType::End)
+            .name("openai.responses")
+            .scope_type(ScopeType::Llm)
+            .output(json!({"status": "completed", "output": [
+                {"type": "custom_tool_call", "call_id": "wrapper", "name": "exec", "input": input}
+            ]}))
+            .build());
+        let mut ids = Vec::new();
+        for i in 0..count {
+            let uuid = Uuid::now_v7();
+            let id = format!("exec-{uuid}");
+            let mut start = event_builder(uuid, EventType::Start)
+                .name("Bash")
+                .scope_type(ScopeType::Tool)
+                .input(json!({"command": command}));
+            start.metadata = Some(json!({"agent_kind": agent}));
+            start.tool_call_id = Some(id.clone());
+            subscriber(&start.build());
+            let mut end = event_builder(uuid, EventType::End)
+                .name("Bash")
+                .scope_type(ScopeType::Tool)
+                .output(json!(format!("result-{i}")));
+            end.tool_call_id = Some(id.clone());
+            subscriber(&end.build());
+            ids.push(id);
+        }
+        let trajectory = exporter.export().unwrap();
+        let step = &trajectory.steps[0];
+        let calls = step.tool_calls.as_ref().unwrap();
+        assert_eq!(calls.len(), expected);
+        let results = &step.observation.as_ref().unwrap().results;
+        assert_eq!(results.len(), count);
+        for (i, id) in ids.iter().enumerate() {
+            let call = calls.iter().find(|call| &call.tool_call_id == id).unwrap();
+            assert_eq!(call.arguments["command"], command);
+            assert_eq!(results[i].source_call_id.as_ref(), Some(id));
+            assert_eq!(results[i].content, Some(json!(format!("result-{i}"))));
+        }
+        if expected == 1 {
+            let wrapper = &calls[0].extra.as_ref().unwrap()["codex_exec"];
+            assert_eq!(wrapper["tool_call_id"], "wrapper");
+            assert_eq!(wrapper["arguments"]["input"], input);
+        }
+    }
+}
+
+#[test]
 fn atif_recovers_custom_call_output_from_responses_continuation() {
     let _guard = crate::test_support::runtime_owner_test_mutex()
         .lock()
