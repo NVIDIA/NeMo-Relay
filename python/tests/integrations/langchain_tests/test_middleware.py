@@ -1391,6 +1391,10 @@ def test_langchain_model_response_codec_decodes_text_and_tool_calls() -> None:
     [
         ("stop_reason", "refusal", "content_filter"),
         ("finish_reason", "function_call", "tool_use"),
+        ("finish_reason", "STOP", "complete"),
+        ("finish_reason", "MAX_TOKENS", "length"),
+        ("finish_reason", "SAFETY", "content_filter"),
+        ("finish_reason", "MALFORMED_FUNCTION_CALL", "MALFORMED_FUNCTION_CALL"),
     ],
 )
 def test_langchain_model_response_codec_maps_finish_reasons(
@@ -1414,6 +1418,36 @@ def test_langchain_model_response_codec_maps_finish_reasons(
     )
 
     annotated = codec.decode_response(model_response_to_json(response, nemo_relay.typed.BestEffortAnyCodec()))
+
+    assert annotated.finish_reason == expected_finish_reason
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "expected_finish_reason"),
+    [("STOP", "tool_use"), ("MAX_TOKENS", "length")],
+)
+def test_langchain_model_response_codec_maps_gemini_finish_reasons_with_tool_calls(
+    finish_reason: str,
+    expected_finish_reason: str,
+) -> None:
+    from langchain.agents.middleware import ModelResponse
+    from langchain_core.messages import AIMessage
+
+    from nemo_relay.integrations.langchain._serialization import LangChainCodec, model_response_to_json
+
+    response = ModelResponse(
+        result=[
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "get_weather", "args": {"city": "Paris"}, "id": "call-1"}],
+                response_metadata={"finish_reason": finish_reason},
+            )
+        ]
+    )
+
+    annotated = LangChainCodec().decode_response(
+        model_response_to_json(response, nemo_relay.typed.BestEffortAnyCodec())
+    )
 
     assert annotated.finish_reason == expected_finish_reason
 
