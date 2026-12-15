@@ -6385,6 +6385,105 @@ async fn spawn_models_upstream() -> TestServer {
     }
 }
 
+#[tokio::test]
+async fn gateway_acg_learns_across_claude_code_turns() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    const SESSION: &str = "claude-acg";
+    // Simulate a provider that writes only explicitly marked prefixes and
+    // reports a read only when the same marked prefix arrives again.
+    let provider = Router::new().route(
+        "/v1/messages",
+        post({
+            let cache = Arc::new(Mutex::new(None::<Value>));
+            move |Json(body): Json<Value>| {
+                let cache = cache.clone();
+                async move {
+                    let prefix = &body["system"][0];
+                    let marked = prefix["cache_control"]["type"] == "ephemeral";
+                    let hit = marked
+                        && cache.lock().unwrap().replace(prefix.clone()).as_ref() == Some(prefix);
+                    Json(json!({
+                        "id": "msg_acg", "type": "message", "role": "assistant",
+                        "model": body["model"], "stop_reason": "end_turn",
+                        "content": [{"type": "text", "text": "ok"}],
+                        "usage": {"input_tokens": 10, "output_tokens": 1,
+                            "cache_creation_input_tokens": if marked && !hit {4096} else {0},
+                            "cache_read_input_tokens": if hit {4096} else {0}}
+                    }))
+                }
+            }
+        }),
+    );
+    let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = test_config();
+    config.anthropic_base_url = format!("http://{}", upstream.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(upstream, provider).await.unwrap() });
+    config.plugin_config = Some(json!({
+        "version": 1, "components": [{"kind": "adaptive", "enabled": true, "config": {
+            "version": 1, "agent_id": SESSION,
+            "state": {"backend": {"kind": "in_memory"}},
+            "telemetry": {"subscriber_name": "adaptive.telemetry", "learners": ["acg"]},
+            "acg": {"provider": "anthropic", "stability_thresholds": {
+                "stable_threshold": 0.95, "semi_stable_threshold": 0.5,
+                "min_observations_for_full_confidence": 2
+            }}
+        }}]
+    }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, stop) = oneshot::channel();
+    let gateway = tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+    wait_for_gateway(&url).await;
+    let client = test_http_client();
+    let mut usage = Vec::new();
+    for turn in 0..8 {
+        let response: Value = client
+            .post(format!("{url}/v1/messages"))
+            .header("x-claude-code-session-id", SESSION)
+            .header("x-api-key", "fixture-key")
+            .json(&json!({
+                "model": "claude-opus-4-6", "max_tokens": 32,
+                "system": [{"type": "text", "text": "stable project instructions ".repeat(1000)}],
+                "messages": [{"role": "user", "content": format!("Inspect file {turn}")}]
+            }))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        usage.push(response["usage"].clone());
+        client
+            .post(format!("{url}/hooks/claude-code"))
+            .json(&json!({"hook_event_name": "Stop", "session_id": SESSION}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        if response["usage"]["cache_read_input_tokens"] == 4096 {
+            break;
+        }
+    }
+    shutdown.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+    assert_eq!(usage[0]["cache_creation_input_tokens"], 0);
+    assert!(
+        usage
+            .iter()
+            .any(|u| u["cache_creation_input_tokens"] == 4096),
+        "{usage:?}"
+    );
+    assert_eq!(
+        usage.last().unwrap()["cache_read_input_tokens"],
+        4096,
+        "{usage:?}"
+    );
+}
+
 async fn spawn_anthropic_upstream() -> TestServer {
     async fn messages(headers: HeaderMap, request: Request<Body>) -> impl IntoResponse {
         let body = request.into_body().collect().await.unwrap().to_bytes();
