@@ -21,10 +21,13 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System}
 // processes must start and disconnect while plugin registration stays blocked.
 // Initialization, process exit, stdout EOF, and disconnect checks each get WAIT,
 // and two MCP sessions run before release_gate. The fixture's 300-second bound
-// outlasts those sequential checks; each failed observation still fails at WAIT.
+// outlasts those sequential checks.
 // IdleDaemon::drop releases the gate and reaps owned processes on test failure,
 // so test teardown does not wait for the fixture's last-resort deadline.
 const WAIT: Duration = Duration::from_secs(15);
+// Under coverage, worker startup can take most of WAIT before the plugin
+// process starts. Allow time for both startup and registration.
+const REGISTRATION_WAIT: Duration = Duration::from_secs(30);
 // Allow the existing request-drain interval plus test observation slack.
 const EXIT_WAIT: Duration = Duration::from_secs(150);
 
@@ -427,7 +430,8 @@ impl IdleDaemon {
 
     async fn entered_after(&mut self, previous_plugin: Option<Pid>) {
         let path = self.root.path().join("gate/entered.json");
-        let marker = wait_until("plugin registration gate", || {
+        let deadline = Instant::now() + REGISTRATION_WAIT;
+        let marker = wait_until_deadline("plugin registration gate", deadline, || {
             std::fs::read(&path)
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
