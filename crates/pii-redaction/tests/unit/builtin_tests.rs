@@ -441,6 +441,44 @@ fn detectors_ignore_embedded_api_key_prefixes_and_redact_hex_aws_secrets() {
 }
 
 #[test]
+fn base64_credential_detectors_redact_keys_with_symbol_edges() {
+    let redact = |detector: &str, value: String| {
+        CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "redact".to_string(),
+                detector: Some(detector.to_string()),
+                target_paths: vec!["/value".to_string()],
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap()
+        .sanitize_json_preorder_dfs(serde_json::json!({ "value": value }))["value"]
+            .clone()
+    };
+
+    let aws = "JalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKE";
+    for (input, expected) in [
+        (format!("key +{aws}Y end"), "key [REDACTED] end"),
+        (format!("key w{aws}/ end"), "key [REDACTED] end"),
+        (format!("secret=/{aws}+"), "secret=[REDACTED]"),
+    ] {
+        assert_eq!(redact("aws_secret_access_key", input), expected);
+    }
+
+    let azure = "B".repeat(85);
+    for edge in ["a", "+", "/"] {
+        assert_eq!(
+            redact(
+                "azure_storage_account_key",
+                format!("AccountKey={edge}{azure}==;")
+            ),
+            "AccountKey=[REDACTED];"
+        );
+    }
+}
+
+#[test]
 fn phone_detector_preserves_timestamps_and_redacts_adjacent_numbers() {
     let backend = CompiledBuiltinBackend::new(
         BuiltinBackendConfig {

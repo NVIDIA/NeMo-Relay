@@ -127,7 +127,10 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::AwsSecretAccessKey,
         name: "aws_secret_access_key",
         category: BuiltinDetectorCategory::CloudCredential,
-        regex_pattern: r"\b[A-Za-z0-9/+=]{40}\b",
+        // `+`, `/` and `=` are not word characters, so a plain `\b` fails when
+        // a key starts or ends with one of them. Half boundaries only check
+        // the outer side.
+        regex_pattern: r"\b{start-half}[A-Za-z0-9/+=]{40}\b{end-half}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::GcpApiKey,
@@ -139,7 +142,7 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::AzureStorageAccountKey,
         name: "azure_storage_account_key",
         category: BuiltinDetectorCategory::CloudCredential,
-        regex_pattern: r"\b[A-Za-z0-9+/]{86}==",
+        regex_pattern: r"\b{start-half}[A-Za-z0-9+/]{86}==",
     },
 ];
 
