@@ -9,7 +9,7 @@ use std::path::Path;
 
 /// Create the directory with a protected ACL and check it before the first copy.
 /// Keep the directory open without delete sharing so the parent cannot replace it.
-pub(crate) fn create_snapshot_directory(path: &Path) -> io::Result<File> {
+pub fn create_snapshot_directory(path: &Path) -> io::Result<File> {
     create_directory(path, Access::Snapshot)?;
     let result = open_snapshot_directory(path);
     if result.is_err() {

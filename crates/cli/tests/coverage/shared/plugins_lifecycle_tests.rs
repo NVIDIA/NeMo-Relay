@@ -3286,12 +3286,41 @@ fn assert_python_environment_runner_calls(
     assert_eq!(calls[1].1.len(), 4);
     let source = PathBuf::from(&calls[1].1[3]);
     assert_eq!(calls[1].1[..3], ["-m", "pip", "install"]);
-    #[cfg(windows)]
-    if !windows_long_paths_enabled() {
-        assert!(!source.exists(), "temporary pip source should be removed");
-        return;
-    }
     assert_eq!(source, plugin_dir.canonicalize().unwrap());
+}
+
+#[test]
+fn local_add_keeps_python_package_outside_manifest_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic_unsigned(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let package = temp.path().join("package");
+    let manifests = temp.path().join("manifests");
+    std::fs::create_dir(&package).unwrap();
+    std::fs::create_dir(&manifests).unwrap();
+    let manifest = write_python_dynamic_manifest(&package, "acme.external");
+    let contents = std::fs::read_to_string(&manifest)
+        .unwrap()
+        .replace(r#"manifest_root = ".""#, r#"manifest_root = "../package""#)
+        .replace(
+            r#"artifact = "plugin.py""#,
+            r#"artifact = "../package/plugin.py""#,
+        );
+    std::fs::write(manifests.join("relay-plugin.toml"), contents).unwrap();
+    let runner = FakePythonEnvironmentRunner::default();
+    add_with_environment_runner(
+        PluginsAddRequest {
+            scope: ConfigurationScope::User,
+            path: manifests,
+        },
+        &GatewayOverrides::default(),
+        &runner,
+    )
+    .unwrap();
+    assert_eq!(
+        Path::new(&runner.calls()[1].1[3]),
+        package.canonicalize().unwrap()
+    );
 }
 
 #[test]
@@ -3367,10 +3396,6 @@ fn add_rolls_back_python_environment_when_installation_fails() {
     assert_eq!(code, Some("environment_failed"));
     assert!(message.contains("fixture pip failure"));
     assert_eq!(runner.calls().len(), 2);
-    #[cfg(windows)]
-    if !windows_long_paths_enabled() {
-        assert!(!Path::new(&runner.calls()[1].1[3]).exists());
-    }
     let managed_root = temp
         .path()
         .join("xdg")

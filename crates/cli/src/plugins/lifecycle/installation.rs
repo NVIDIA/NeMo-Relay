@@ -1133,32 +1133,61 @@ fn set_executable(_path: &Path, _mode: u32) -> Result<(), CliError> {
 // can leave too little of MAX_PATH for setuptools' build and metadata directories.
 #[cfg(any(windows, test))]
 pub(super) fn stage_python_build(
+    parent: &Path,
     manifest_dir: &Path,
     manifest_root: &Path,
-) -> Result<(PathBuf, impl Drop + use<>), String> {
+    install: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let bundle = manifest_dir.canonicalize().map_err(|err| err.to_string())?;
     let relative = manifest_root
         .strip_prefix(&bundle)
         .map_err(|_| "Python build root must be inside the verified bundle")?;
-    let build = std::env::temp_dir().join(format!("nrb-{}", uuid::Uuid::now_v7().simple()));
-    crate::filesystem::create_private_dir(&build).map_err(|err| {
+    let build = parent.join(format!("nrb-{}", uuid::Uuid::now_v7().simple()));
+    let create_error = |err| {
         format!(
             "could not create Python build directory {}: {err}",
             build.display()
         )
-    })?;
-    let cleanup = Cleanup(Some(build.clone()));
+    };
+    // Hold the Windows directory open without delete sharing through the pip handoff.
+    #[cfg(windows)]
+    let directory = nemo_relay_plugin_host::windows_security::create_snapshot_directory(&build)
+        .map_err(create_error)?;
+    #[cfg(not(windows))]
+    crate::filesystem::create_private_dir(&build).map_err(create_error)?;
+
     // Keep sibling files available to packages with a nested source.manifest_root.
-    copy_snapshot_directory(
+    let source = build.join("src");
+    let result = copy_snapshot_directory(
         &bundle,
-        &build,
+        &source,
         &mut HashMap::new(),
         &mut SnapshotBudget::default(),
         false,
         &mut Vec::new(),
     )
-    .map_err(|err| format!("could not stage Python plugin for installation: {err}"))?;
-    Ok((build.join(relative), cleanup))
+    .map_err(|err| format!("could not stage Python plugin for installation: {err}"))
+    .and_then(|()| install(&source.join(relative)));
+
+    // Remove the tree while the parent is pinned. Only the empty directory
+    // needs to be removed by name after the handle closes.
+    let removed = match fs::remove_dir_all(&source) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    };
+    #[cfg(windows)]
+    drop(directory);
+    if let Err(err) = removed.and_then(|()| fs::remove_dir(&build)) {
+        let cleanup = format!(
+            "could not remove Python build directory {}: {err}",
+            build.display()
+        );
+        return Err(match result {
+            Ok(()) => cleanup,
+            Err(error) => format!("{error}. {cleanup}"),
+        });
+    }
+    result
 }
 
 struct Cleanup(Option<PathBuf>);

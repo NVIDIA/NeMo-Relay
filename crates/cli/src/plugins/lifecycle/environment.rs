@@ -62,6 +62,7 @@ pub(super) fn provision_python_environment(
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,
     state_path: &Path,
+    #[cfg(windows)] verified_install: bool,
     runner: &impl PythonEnvironmentCommandRunner,
 ) -> Result<Option<PathBuf>, String> {
     if !is_python_worker(manifest) {
@@ -94,15 +95,6 @@ pub(super) fn provision_python_environment(
             manifest_root.display()
         ));
     }
-
-    #[cfg(windows)]
-    let (manifest_root, _build_cleanup) = if super::windows_long_paths_enabled() {
-        (manifest_root, None)
-    } else {
-        let (root, cleanup) =
-            super::installation::stage_python_build(manifest_dir, &manifest_root)?;
-        (root, Some(cleanup))
-    };
 
     let environment = managed_environment_path(state_path, &manifest.plugin.id)?;
     remove_directory_if_present(&environment, "reset")?;
@@ -143,13 +135,30 @@ pub(super) fn provision_python_environment(
         ));
     }
 
-    let install_args = vec![
-        OsString::from("-m"),
-        OsString::from("pip"),
-        OsString::from("install"),
-        manifest_root.as_os_str().to_owned(),
-    ];
-    if let Err(error) = runner.run(environment_python.as_os_str(), &install_args) {
+    let install = |source: &Path| {
+        let args = [
+            OsString::from("-m"),
+            OsString::from("pip"),
+            OsString::from("install"),
+            source.as_os_str().to_owned(),
+        ];
+        runner.run(environment_python.as_os_str(), &args)
+    };
+    // Local adds can reference a package outside the manifest directory.
+    #[cfg(windows)]
+    let result = if verified_install && !super::windows_long_paths_enabled() {
+        super::installation::stage_python_build(
+            &std::env::temp_dir(),
+            manifest_dir,
+            &manifest_root,
+            install,
+        )
+    } else {
+        install(&manifest_root)
+    };
+    #[cfg(not(windows))]
+    let result = install(&manifest_root);
+    if let Err(error) = result {
         let _ = remove_directory_if_present(&environment, "clean up");
         return Err(format!(
             "failed to install Python plugin from {} into {}: {error}",
