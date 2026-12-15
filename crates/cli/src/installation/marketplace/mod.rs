@@ -9,7 +9,7 @@ mod setup;
 mod spec;
 pub(crate) mod state;
 
-pub(crate) use spec::{MarketplaceHost, PluginSetupSnapshot};
+pub(crate) use spec::{MarketplaceHost, PluginSetupSnapshot, RegistrationCleanup};
 
 use std::collections::HashMap;
 use std::fs;
@@ -59,8 +59,8 @@ use state::{
 };
 
 pub(super) use crate::bootstrap::DEFAULT_URL as DEFAULT_GATEWAY_URL;
-pub(super) const MARKETPLACE_NAME: &str = "nemo-relay-local";
-pub(super) const PLUGIN_NAME: &str = "nemo-relay-plugin";
+pub(crate) const MARKETPLACE_NAME: &str = "nemo-relay-local";
+pub(crate) const PLUGIN_NAME: &str = "nemo-relay-plugin";
 pub(crate) const RELAY_COMMAND: &str = "nemo-relay";
 
 fn default_operation_lock_dir() -> Result<PathBuf, String> {
@@ -1205,7 +1205,16 @@ fn uninstall_host_with_operation_timeout(
             )
         })
         .transpose()?;
-    uninstall_host_locked(host, options, runner, setup_runner)
+    let cleanup = if options.dry_run {
+        None
+    } else {
+        setup_runner.registration_cleanup()
+    };
+    uninstall_host_locked(host, options, runner, setup_runner)?;
+    if let Some(cleanup) = cleanup {
+        cleanup()?;
+    }
+    Ok(())
 }
 
 fn uninstall_host_locked(
@@ -2014,9 +2023,13 @@ fn print_host_readiness(
 }
 
 fn host_readiness_json(readiness: &HostPluginReadiness) -> Value {
-    let host_registration_ok = readiness.host_plugin_registered == Some(true)
-        && readiness.host_marketplace_registered == Some(true)
-        && !readiness.host_marketplace_unloadable;
+    let clean_absence = readiness.ok()
+        && readiness.host_plugin_registered == Some(false)
+        && readiness.host_marketplace_registered == Some(false);
+    let host_registration_ok = clean_absence
+        || (readiness.host_plugin_registered == Some(true)
+            && readiness.host_marketplace_registered == Some(true)
+            && !readiness.host_marketplace_unloadable);
     let mut host_registration = json!({
         "ok": host_registration_ok,
         "host_plugin_registered": readiness.host_plugin_registered,
@@ -2073,6 +2086,28 @@ fn collect_host_plugin_readiness(
         host_marketplace_unloadable: false,
         plugin_setup: None,
     };
+
+    // A missing state file alone can also mean a damaged install. Confirm absence
+    // with the host before skipping checks that require an installed plugin.
+    let registration = (matches!(
+        path_is_absent_no_follow(&state_path, "install state"),
+        Ok(true)
+    ) && matches!(
+        path_is_absent_no_follow(&layout.marketplace_root, "marketplace root"),
+        Ok(true)
+    ) && host.registration_settings_absent(DEFAULT_GATEWAY_URL))
+    .then(|| host_registration_report(host, options, runner));
+    if let Some(Ok(report)) = &registration
+        && report.host_plugin_registered == Some(false)
+        && !report.host_marketplace_registered
+    {
+        readiness.host_plugin_registered = Some(false);
+        readiness.host_marketplace_registered = Some(false);
+        readiness.remediation.clear();
+        readiness.plugin_setup = Some(json!({"ok": true, "installed": false, "checks": {}}));
+        readiness.push("Install state", Ok("not installed".into()));
+        return readiness;
+    }
 
     readiness.push(
         "Install state",
@@ -2177,7 +2212,7 @@ fn collect_host_plugin_readiness(
             format!("{} version", agent.label()),
             version.map(|_| format!("{} is installed", agent.version_requirement())),
         );
-        match host_registration_report(host, options, runner) {
+        match registration.unwrap_or_else(|| host_registration_report(host, options, runner)) {
             Ok(report) => {
                 readiness.host_plugin_registered = report.host_plugin_registered;
                 readiness.host_marketplace_registered = Some(report.host_marketplace_registered);

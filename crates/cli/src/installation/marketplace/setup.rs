@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::state::{PluginInstallOptions, PluginLayout};
-use super::{DEFAULT_GATEWAY_URL, MarketplaceHost, PluginSetupSnapshot};
+use super::{DEFAULT_GATEWAY_URL, MarketplaceHost, PluginSetupSnapshot, RegistrationCleanup};
 
 #[cfg(test)]
 pub(super) fn run_plugin_setup(
@@ -102,6 +102,10 @@ pub(super) trait PluginSetupRunner {
         snapshot.restore()
     }
 
+    fn registration_cleanup(&self) -> Option<RegistrationCleanup> {
+        None
+    }
+
     fn refresh_gateway(&self) -> Result<(), String> {
         Ok(())
     }
@@ -162,6 +166,10 @@ impl<H: MarketplaceHost> PluginSetupRunner for HostPluginSetupRunner<H> {
 
     fn snapshot(&self, _host_arg: &str) -> Result<Option<PluginSetupSnapshot>, String> {
         self.host.snapshot_setup()
+    }
+
+    fn registration_cleanup(&self) -> Option<RegistrationCleanup> {
+        self.host.registration_cleanup()
     }
 
     fn refresh_gateway(&self) -> Result<(), String> {

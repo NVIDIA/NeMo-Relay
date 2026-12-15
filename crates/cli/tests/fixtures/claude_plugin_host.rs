@@ -38,6 +38,14 @@ fn main() -> ExitCode {
                 eprintln!("Failed to remove marketplace: Marketplace '{MARKETPLACE}' not found");
                 return ExitCode::FAILURE;
             }
+            let settings = registry.join("after-removal.json");
+            if settings.exists() {
+                std::fs::copy(
+                    settings,
+                    registry.parent().unwrap().join(".claude/settings.json"),
+                )
+                .unwrap();
+            }
         }
         _ => {
             eprintln!("unsupported arguments: {arguments:?}");

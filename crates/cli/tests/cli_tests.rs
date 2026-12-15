@@ -5036,6 +5036,68 @@ fn cli_uninstall_can_repeat_and_then_reinstall_the_claude_plugin() {
     assert!(host.install_dir().join("claude-code.json").exists());
 }
 
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_cleans_settings_and_reports_absence() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let path = host.home.path().join(".claude/settings.json");
+    let read =
+        || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap();
+    let mut settings = read();
+    settings["enabledPlugins"] = serde_json::json!({"nemo-relay-plugin@nemo-relay-local": true});
+    settings["extraKnownMarketplaces"] =
+        serde_json::json!({"nemo-relay-local": {}, "other": {"source": "user"}});
+    settings["model"] = "sonnet".into();
+    std::fs::write(&path, settings.to_string()).unwrap();
+    // Simulate Claude removing the plugin key and leaving an empty container.
+    std::fs::write(
+        host.home.path().join("host-bin/after-removal.json"),
+        r#"{
+        "enabledPlugins": {},
+        "extraKnownMarketplaces": {"nemo-relay-local": {}, "other": {"source": "user"}},
+        "model": "sonnet"
+    }"#,
+    )
+    .unwrap();
+    let output = host.uninstall();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        read(),
+        serde_json::json!({
+            "extraKnownMarketplaces": {"other": {"source": "user"}},
+            "model": "sonnet"
+        })
+    );
+
+    let doctor = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(doctor.status.success(), "{doctor:?}");
+    assert!(String::from_utf8_lossy(&doctor.stdout).contains("not installed"));
+    let json = host.relay(&["doctor", "--plugin", "claude-code", "--json"]);
+    assert!(json.status.success(), "{json:?}");
+    let report: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["checks"]["installed"], false);
+    assert_eq!(report["host_registration"]["ok"], true);
+    assert_eq!(report["host_registration"]["host_plugin_registered"], false);
+    assert_eq!(
+        report["host_registration"]["host_marketplace_registered"],
+        false
+    );
+    assert_eq!(report["remediation"], "");
+
+    let registration = host.home.path().join("host-bin/plugin.registered");
+    std::fs::write(&registration, "").unwrap();
+    let partial = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(!partial.status.success());
+    std::fs::remove_file(registration).unwrap();
+
+    std::fs::write(host.install_dir().join("claude-code.json"), "{").unwrap();
+    let broken = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(!broken.status.success());
+    assert!(String::from_utf8_lossy(&broken.stderr).contains("install claude-code --force"));
+}
+
 #[test]
 fn cli_doctor_plugin_help_accepts_plugin_flag() {
     let output = Command::new(gateway_bin())

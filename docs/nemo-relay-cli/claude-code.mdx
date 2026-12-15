@@ -133,6 +133,15 @@ nemo-relay doctor --plugin claude-code
 nemo-relay uninstall claude-code
 ```
 
+When you uninstall the plugin, NeMo Relay removes its entries from
+`enabledPlugins` and `extraKnownMarketplaces` in Claude Code's `settings.json`.
+If this leaves either object empty, NeMo Relay removes that object.
+It keeps your other settings.
+
+After a clean uninstall, `nemo-relay doctor --plugin claude-code` reports
+`not installed` and exits successfully. With `--json`, the command sets
+`checks.installed` to `false`.
+
 Refer to [Manage Persistent Integrations](/nemo-relay-cli/plugin-installation) for
 install directories, rollback behavior, and source marketplace notes.
 
