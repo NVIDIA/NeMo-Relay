@@ -15,6 +15,7 @@ use crate::filesystem::{
     FileSnapshot, backup, backup_path, remove_backup, remove_file_preserving_symlink,
     restore_file_snapshot, snapshot_optional_file,
 };
+use crate::installation::marketplace::{MARKETPLACE_NAME, PLUGIN_NAME};
 
 const ABSENT_SETTINGS_BACKUP_KEY: &str = "__nemo_relay_original_settings_absent";
 const DANGLING_SETTINGS_SYMLINK_BACKUP_KEY: &str =
@@ -130,18 +131,62 @@ fn record_managed_provider(
     write_json(backup, &value)
 }
 
+fn registration_entries() -> [(&'static str, String); 2] {
+    [
+        (
+            "enabledPlugins",
+            format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}"),
+        ),
+        ("extraKnownMarketplaces", MARKETPLACE_NAME.to_owned()),
+    ]
+}
+
+pub(crate) fn registration_settings_absent() -> bool {
+    claude_settings_path()
+        .and_then(|path| read_json_object(&path))
+        .is_ok_and(|settings| {
+            registration_entries()
+                .iter()
+                .all(|(field, key)| settings[*field].get(key).is_none())
+        })
+}
+
+// Remove our keys before Claude unregisters the plugin. Once Claude removes
+// them, we cannot distinguish newly empty objects from existing empty ones.
+fn remove_registration_settings(settings: &mut Value) -> bool {
+    let root = settings
+        .as_object_mut()
+        .expect("read_json_object returns an object");
+    let mut changed = false;
+    for (field, key) in registration_entries() {
+        if let Some(entries) = root.get_mut(field).and_then(Value::as_object_mut)
+            && entries.remove(&key).is_some()
+        {
+            changed = true;
+            if entries.is_empty() {
+                root.remove(field);
+            }
+        }
+    }
+    changed
+}
+
+pub(crate) fn clear_registration_settings() -> Result<(), String> {
+    let path = claude_settings_path()?;
+    let mut settings = read_json_object(&path)?;
+    if remove_registration_settings(&mut settings) {
+        write_json_preserving_symlink(&path, &settings)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn restore_claude_provider(gateway_url: &str) -> Result<(), String> {
     let path = claude_settings_path()?;
     let backup = backup_path(&path);
-    if !backup.exists() {
-        println!(
-            "no backup found at {}; no managed Claude provider routing to restore",
-            backup.display()
-        );
-        return Ok(());
-    }
     let mut settings = read_json_object(&path)?;
-    let restore_provider = json_env_string(&settings, "ANTHROPIC_BASE_URL") == Some(gateway_url);
+    let removed_registration = remove_registration_settings(&mut settings);
+    let restore_provider =
+        backup.exists() && json_env_string(&settings, "ANTHROPIC_BASE_URL") == Some(gateway_url);
     let mut backup_settings = match read_json_object(&backup) {
         Ok(settings) => settings,
         Err(error) if !restore_provider => {
@@ -149,18 +194,21 @@ pub(crate) fn restore_claude_provider(gateway_url: &str) -> Result<(), String> {
                 target: "nemo_relay.cli",
                 event = "claude_setup_restore_skipped",
                 reason = "backup_ownership_unknown";
-                "Cannot establish Relay ownership from Claude setup backup {}; leaving user settings unchanged: {error}",
+                "Cannot establish Relay ownership from Claude setup backup {}; leaving provider settings unchanged: {error}",
                 backup.display()
             );
-            return Ok(());
+            json!({})
         }
         Err(error) => return Err(error),
     };
     let managed_gateway_hints =
         backup_settings.get(MANAGED_GATEWAY_HINT_HEADERS_BACKUP_KEY) == Some(&Value::Bool(true));
     if !restore_provider && !managed_gateway_hints {
+        if removed_registration {
+            write_json_preserving_symlink(&path, &settings)?;
+        }
         println!(
-            "current Claude provider routing is not managed by Relay; left {} unchanged",
+            "left user-managed Claude provider routing unchanged in {}",
             path.display()
         );
         return Ok(());
@@ -177,7 +225,7 @@ pub(crate) fn restore_claude_provider(gateway_url: &str) -> Result<(), String> {
         if remove_gateway_hints {
             remove_json_env_string(&mut settings, GATEWAY_HINT_HEADERS_ENV)?;
         }
-        if restore_provider || remove_gateway_hints {
+        if restore_provider || remove_gateway_hints || removed_registration {
             write_restored_claude_settings(&path, &settings, &backup_settings)?;
         }
         if restore_provider {

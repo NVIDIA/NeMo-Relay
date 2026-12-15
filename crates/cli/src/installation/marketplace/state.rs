@@ -341,7 +341,6 @@ pub(super) fn write_state(
             .parent()
             .expect("state_path should have a parent directory"),
         options,
-        None,
     )
 }
 
@@ -368,22 +367,7 @@ pub(super) fn write_state_for_host(
     install_dir: &Path,
     options: &PluginInstallOptions,
 ) -> Result<(), String> {
-    write_state_for_host_arg(host.install_arg(), state, install_dir, options, None)
-}
-
-pub(super) fn write_uninstall_state(
-    host: impl MarketplaceHost,
-    state: &PluginState,
-    options: &PluginInstallOptions,
-    cleanup: Option<&Value>,
-) -> Result<(), String> {
-    write_state_for_host_arg(
-        host.install_arg(),
-        state,
-        &options.install_dir,
-        options,
-        cleanup,
-    )
+    write_state_for_host_arg(host.install_arg(), state, install_dir, options)
 }
 
 fn write_state_for_host_arg(
@@ -391,7 +375,6 @@ fn write_state_for_host_arg(
     state: &PluginState,
     install_dir: &Path,
     options: &PluginInstallOptions,
-    cleanup: Option<&Value>,
 ) -> Result<(), String> {
     let path = state_path_for_arg(host_arg, install_dir);
     if options.dry_run {
@@ -407,9 +390,6 @@ fn write_state_for_host_arg(
         "hostMarketplaceRemoved": state.host_marketplace_removed,
         "pluginSetupInstalled": state.plugin_setup_installed
     });
-    if let Some(progress) = cleanup {
-        value["pendingRegistrationCleanup"] = progress.clone();
-    }
     if state.marker_absent_recovery {
         value["markerAbsentRecovery"] = Value::Bool(true);
     }

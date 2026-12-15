@@ -10,33 +10,6 @@ use super::*;
 use crate::test_support::{set_windows_dacl, windows_sddl};
 
 #[test]
-fn conditional_write_preserves_an_intervening_edit() {
-    let dir = tempdir().unwrap();
-    let path = dir.path().join("settings.json");
-    std::fs::write(&path, b"original").unwrap();
-    let original = std::fs::read(&path).unwrap();
-    std::fs::write(&path, b"edited").unwrap();
-    let error = atomic_write_if_unchanged(&path, &original, b"replacement", uuid::Uuid::now_v7())
-        .unwrap_err();
-    assert!(error.contains("changed during cleanup"));
-    assert_eq!(std::fs::read(&path).unwrap(), b"edited");
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-}
-
-#[test]
-fn conditional_publication_cannot_replace_a_concurrent_save() {
-    let dir = tempdir().unwrap();
-    let path = dir.path().join("settings.json");
-    let claimed = dir.path().join("previous");
-    let staged = dir.path().join("staged");
-    std::fs::write(&claimed, b"original").unwrap();
-    std::fs::write(&staged, b"replacement").unwrap();
-    std::fs::write(&path, b"editor save").unwrap();
-    assert!(atomic::publish_claimed(&staged, &path, &claimed, b"original").is_err());
-    assert_eq!(std::fs::read(&path).unwrap(), b"editor save");
-}
-
-#[test]
 fn lock_attempts_distinguish_contention_from_errors() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("advisory.lock");

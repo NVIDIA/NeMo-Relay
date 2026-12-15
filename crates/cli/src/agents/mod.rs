@@ -410,20 +410,17 @@ impl crate::installation::marketplace::MarketplaceHost for CodingAgent {
         setup_action_description(self, action)
     }
 
-    fn registration_cleanup(
-        self,
-        pending: Option<&Value>,
-    ) -> Result<Option<crate::installation::marketplace::RegistrationCleanup>, String> {
+    fn registration_settings_absent(self) -> bool {
         match self {
-            Self::ClaudeCode => claude::install::registration_cleanup(pending),
-            Self::Codex | Self::Pi => Ok(None),
+            Self::ClaudeCode => claude::host::registration_settings_absent(),
+            Self::Codex | Self::Pi => false,
         }
     }
 
-    fn registration_settings_absent(self, gateway_url: &str) -> bool {
+    fn clear_registration_settings(self) -> Result<(), String> {
         match self {
-            Self::ClaudeCode => claude::install::registration_settings_absent(gateway_url),
-            Self::Codex | Self::Pi => false,
+            Self::ClaudeCode => claude::host::clear_registration_settings(),
+            Self::Codex | Self::Pi => Ok(()),
         }
     }
 

@@ -31,7 +31,10 @@ pub(crate) fn ensure_table<'a>(doc: &'a mut DocumentMut, name: &str) -> &'a mut 
 }
 
 pub(crate) fn read_json_object(path: &Path) -> Result<Value, String> {
-    if !path.exists() {
+    if !path
+        .try_exists()
+        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
+    {
         return Ok(json!({}));
     }
     let raw = fs::read_to_string(path)
@@ -55,7 +58,7 @@ pub(crate) fn write_json_preserving_symlink(path: &Path, value: &Value) -> Resul
     atomic_write_preserving_symlink(path, &bytes)
 }
 
-pub(crate) fn json_bytes(value: &Value) -> Result<Vec<u8>, String> {
+fn json_bytes(value: &Value) -> Result<Vec<u8>, String> {
     let mut bytes = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
     bytes.push(b'\n');
     Ok(bytes)

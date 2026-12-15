@@ -3411,6 +3411,8 @@ fn claude_restore_without_backup_preserves_matching_user_relay_url() {
     fs::write(
         &settings,
         serde_json::to_vec_pretty(&json!({
+            "enabledPlugins": {},
+            "extraKnownMarketplaces": {"nemo-relay-local": {}},
             "env": {
                 "ANTHROPIC_BASE_URL": DEFAULT_URL,
                 "OTHER": "kept"
@@ -3428,6 +3430,8 @@ fn claude_restore_without_backup_preserves_matching_user_relay_url() {
         Some(DEFAULT_URL)
     );
     assert_eq!(json_env_string(&updated, "OTHER"), Some("kept"));
+    assert_eq!(updated["enabledPlugins"], json!({}));
+    assert!(updated.get("extraKnownMarketplaces").is_none());
     assert!(!backup_path(&settings).exists());
 }
 

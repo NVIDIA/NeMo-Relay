@@ -26,13 +26,6 @@ fn main() -> ExitCode {
             std::fs::write(&plugin, "").unwrap();
         }
         ["plugin", "uninstall", PLUGIN] => {
-            if registry.join("after-removal.json").exists() {
-                std::fs::copy(
-                    registry.parent().unwrap().join("install/claude-code.json"),
-                    registry.join("state-before-removal.json"),
-                )
-                .unwrap();
-            }
             if std::fs::remove_file(&plugin).is_err() {
                 eprintln!(
                     "Failed to uninstall plugin \"{PLUGIN}\": Plugin \"{PLUGIN}\" not found in installed plugins"
@@ -44,14 +37,6 @@ fn main() -> ExitCode {
             if std::fs::remove_file(&marketplace).is_err() {
                 eprintln!("Failed to remove marketplace: Marketplace '{MARKETPLACE}' not found");
                 return ExitCode::FAILURE;
-            }
-            let settings = registry.join("after-removal.json");
-            if settings.exists() {
-                std::fs::copy(
-                    settings,
-                    registry.parent().unwrap().join(".claude/settings.json"),
-                )
-                .unwrap();
             }
         }
         _ => {
