@@ -1129,6 +1129,38 @@ fn set_executable(_path: &Path, _mode: u32) -> Result<(), CliError> {
     Ok(())
 }
 
+// pip builds local packages in place. On Windows the managed bundle prefix alone
+// can leave too little of MAX_PATH for setuptools' build and metadata directories.
+#[cfg(any(windows, test))]
+pub(super) fn stage_python_build(
+    manifest_dir: &Path,
+    manifest_root: &Path,
+) -> Result<(PathBuf, impl Drop + use<>), String> {
+    let bundle = manifest_dir.canonicalize().map_err(|err| err.to_string())?;
+    let relative = manifest_root
+        .strip_prefix(&bundle)
+        .map_err(|_| "Python build root must be inside the verified bundle")?;
+    let build = std::env::temp_dir().join(format!("nrb-{}", uuid::Uuid::now_v7().simple()));
+    crate::filesystem::create_private_dir(&build).map_err(|err| {
+        format!(
+            "could not create Python build directory {}: {err}",
+            build.display()
+        )
+    })?;
+    let cleanup = Cleanup(Some(build.clone()));
+    // Keep sibling files available to packages with a nested source.manifest_root.
+    copy_snapshot_directory(
+        &bundle,
+        &build,
+        &mut HashMap::new(),
+        &mut SnapshotBudget::default(),
+        false,
+        &mut Vec::new(),
+    )
+    .map_err(|err| format!("could not stage Python plugin for installation: {err}"))?;
+    Ok((build.join(relative), cleanup))
+}
+
 struct Cleanup(Option<PathBuf>);
 impl Drop for Cleanup {
     fn drop(&mut self) {

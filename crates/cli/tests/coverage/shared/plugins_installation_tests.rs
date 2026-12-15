@@ -6,6 +6,48 @@ use std::ffi::OsString;
 use std::sync::MutexGuard;
 
 #[test]
+fn python_build_keeps_setuptools_paths_short_and_preserves_bundle_layout() {
+    let temp = tempfile::tempdir().unwrap();
+    let bundle = temp.path().join("bundle");
+    let package = bundle.join("python");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(bundle.join("README.md"), "sibling").unwrap();
+    fs::write(package.join("pyproject.toml"), "project").unwrap();
+
+    let (source, cleanup) = stage_python_build(&bundle, &package.canonicalize().unwrap()).unwrap();
+    assert_eq!(
+        fs::read_to_string(source.join("pyproject.toml")).unwrap(),
+        "project"
+    );
+    assert_eq!(
+        fs::read_to_string(source.join("../README.md")).unwrap(),
+        "sibling"
+    );
+
+    let profile = Path::new(r"C:\Users\abcdefgh");
+    let installed = profile
+        .join(".config/nemo-relay/installed-plugins")
+        .join(id_key("example"))
+        .join("payload/nemo-relay-python-grpc-worker-example-1.0.0/python");
+    let staged = profile
+        .join("AppData/Local/Temp")
+        .join(source.strip_prefix(std::env::temp_dir()).unwrap());
+    let wheel_file = "build/bdist.win-amd64/wheel/nemo_relay_python_grpc_worker_example-1.0.0.dist-info/METADATA";
+    let length = |root: &Path| {
+        root.join(wheel_file)
+            .to_string_lossy()
+            .encode_utf16()
+            .count()
+    };
+    assert!(length(&installed) >= 260);
+    assert!(length(&staged) < 260);
+
+    drop(cleanup);
+    assert!(!source.exists());
+    assert!(package.join("pyproject.toml").exists());
+}
+
+#[test]
 fn signed_release_needs_valid_config_before_enable() {
     use base64::{Engine, engine::general_purpose::STANDARD};
     use ring::signature::{Ed25519KeyPair, KeyPair};

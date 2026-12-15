@@ -95,6 +95,15 @@ pub(super) fn provision_python_environment(
         ));
     }
 
+    #[cfg(windows)]
+    let (manifest_root, _build_cleanup) = if super::windows_long_paths_enabled() {
+        (manifest_root, None)
+    } else {
+        let (root, cleanup) =
+            super::installation::stage_python_build(manifest_dir, &manifest_root)?;
+        (root, Some(cleanup))
+    };
+
     let environment = managed_environment_path(state_path, &manifest.plugin.id)?;
     remove_directory_if_present(&environment, "reset")?;
     let environment_parent = environment.parent().ok_or_else(|| {

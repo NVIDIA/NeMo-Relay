@@ -1216,8 +1216,13 @@ impl PythonEnvironmentCommandRunner for FakePythonEnvironmentRunner {
             std::fs::write(python, b"fake python").unwrap();
             return Ok(());
         }
-        if self.fail_install && args.get(1).is_some_and(|arg| arg == "pip") {
-            return Err("fixture pip failure".into());
+        if args.get(1).is_some_and(|arg| arg == "pip") {
+            let source = Path::new(args.last().expect("pip source"));
+            assert!(source.join("pyproject.toml").is_file());
+            assert!(source.join("plugin.py").is_file());
+            if self.fail_install {
+                return Err("fixture pip failure".into());
+            }
         }
         Ok(())
     }
@@ -3278,21 +3283,15 @@ fn assert_python_environment_runner_calls(
         PathBuf::from(&calls[1].0),
         environment::environment_python_path(environment_path)
     );
-    assert_eq!(
-        calls[1].1,
-        vec![
-            OsString::from("-m"),
-            OsString::from("pip"),
-            OsString::from("install"),
-            plugin_dir.canonicalize().unwrap().into_os_string(),
-        ]
-    );
-    assert!(
-        !calls[1]
-            .1
-            .iter()
-            .any(|arg| arg == "-e" || arg == "--editable")
-    );
+    assert_eq!(calls[1].1.len(), 4);
+    let source = PathBuf::from(&calls[1].1[3]);
+    assert_eq!(calls[1].1[..3], ["-m", "pip", "install"]);
+    #[cfg(windows)]
+    if !windows_long_paths_enabled() {
+        assert!(!source.exists(), "temporary pip source should be removed");
+        return;
+    }
+    assert_eq!(source, plugin_dir.canonicalize().unwrap());
 }
 
 #[test]
@@ -3368,6 +3367,10 @@ fn add_rolls_back_python_environment_when_installation_fails() {
     assert_eq!(code, Some("environment_failed"));
     assert!(message.contains("fixture pip failure"));
     assert_eq!(runner.calls().len(), 2);
+    #[cfg(windows)]
+    if !windows_long_paths_enabled() {
+        assert!(!Path::new(&runner.calls()[1].1[3]).exists());
+    }
     let managed_root = temp
         .path()
         .join("xdg")
