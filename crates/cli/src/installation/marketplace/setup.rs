@@ -102,8 +102,15 @@ pub(super) trait PluginSetupRunner {
         snapshot.restore()
     }
 
-    fn registration_cleanup(&self) -> Option<RegistrationCleanup> {
-        None
+    fn registration_cleanup(
+        &self,
+        _pending: Option<&Value>,
+    ) -> Result<Option<RegistrationCleanup>, String> {
+        Ok(None)
+    }
+
+    fn unregister_managed_integration(&self, _install_dir: &Path) -> Result<(), String> {
+        Ok(())
     }
 
     fn refresh_gateway(&self) -> Result<(), String> {
@@ -168,8 +175,15 @@ impl<H: MarketplaceHost> PluginSetupRunner for HostPluginSetupRunner<H> {
         self.host.snapshot_setup()
     }
 
-    fn registration_cleanup(&self) -> Option<RegistrationCleanup> {
-        self.host.registration_cleanup()
+    fn registration_cleanup(
+        &self,
+        pending: Option<&Value>,
+    ) -> Result<Option<RegistrationCleanup>, String> {
+        self.host.registration_cleanup(pending)
+    }
+
+    fn unregister_managed_integration(&self, install_dir: &Path) -> Result<(), String> {
+        super::state::unregister_managed_integration(self.host, install_dir)
     }
 
     fn refresh_gateway(&self) -> Result<(), String> {

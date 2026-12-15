@@ -55,7 +55,7 @@ pub(crate) fn write_json_preserving_symlink(path: &Path, value: &Value) -> Resul
     atomic_write_preserving_symlink(path, &bytes)
 }
 
-fn json_bytes(value: &Value) -> Result<Vec<u8>, String> {
+pub(crate) fn json_bytes(value: &Value) -> Result<Vec<u8>, String> {
     let mut bytes = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
     bytes.push(b'\n');
     Ok(bytes)

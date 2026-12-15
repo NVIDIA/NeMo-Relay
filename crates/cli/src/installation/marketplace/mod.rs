@@ -419,19 +419,7 @@ pub(crate) fn uninstall(
         dry_run: command.dry_run,
         skip_doctor: true,
     };
-    let result = run_for_host(host, &options, uninstall_host).inspect(|_| {
-        if !command.dry_run
-            && state::unregister_managed_integration(host, &options.install_dir).is_err()
-        {
-            log::warn!(
-                target: "nemo_relay.installation",
-                event = "managed_integration_unregistration_failed",
-                host = host_name,
-                error_kind = "registry";
-                "Plugin uninstallation completed but automatic refresh cleanup failed"
-            );
-        }
-    });
+    let result = run_for_host(host, &options, uninstall_host);
     match &result {
         Ok(_) => log::info!(
             target: "nemo_relay.installation",
@@ -1205,14 +1193,53 @@ fn uninstall_host_with_operation_timeout(
             )
         })
         .transpose()?;
-    let cleanup = if options.dry_run {
-        None
-    } else {
-        setup_runner.registration_cleanup()
-    };
-    uninstall_host_locked(host, options, runner, setup_runner)?;
+    if options.dry_run {
+        return uninstall_host_locked(host, options, runner, setup_runner);
+    }
+    let layout = PluginLayout::new(host, &options.install_dir);
+    // A cleanup-only record replaces the install state after host removal. Never
+    // replay host commands on a retry or use this record for a new installation.
+    let pending = fs::read(&layout.state_path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .filter(|state| {
+            state["host"] == host.install_arg() && state.get("marketplaceRoot").is_none()
+        })
+        .and_then(|mut state| state.get_mut("pendingRegistrationCleanup").map(Value::take));
+    let cleanup = setup_runner.registration_cleanup(pending.as_ref())?;
+    if pending.is_none() {
+        uninstall_host_locked(host, options, runner, setup_runner)?;
+    } else if cleanup.is_none()
+        || !path_is_absent_no_follow(&layout.marketplace_root, "marketplace root")?
+    {
+        return Err("pending settings cleanup conflicts with the current installation".into());
+    }
+    if setup_runner
+        .unregister_managed_integration(&options.install_dir)
+        .is_err()
+    {
+        log::warn!(
+            target: "nemo_relay.installation",
+            event = "managed_integration_unregistration_failed",
+            host = host.install_arg(),
+            error_kind = "registry";
+            "Plugin uninstallation completed but automatic refresh cleanup failed"
+        );
+    }
     if let Some(cleanup) = cleanup {
-        cleanup()?;
+        if pending.is_none() {
+            state::write_json(
+                &layout.state_path,
+                &json!({
+                    "host": host.install_arg(),
+                    "pendingRegistrationCleanup": cleanup.progress,
+                }),
+            )?;
+        }
+        (cleanup.finish)().map_err(|error| format!(
+            "{error}. Rerun `nemo-relay uninstall {}` with the same install directory to finish settings cleanup", host.install_arg()
+        ))?;
+        remove_path(&layout.state_path, options)?;
     }
     Ok(())
 }

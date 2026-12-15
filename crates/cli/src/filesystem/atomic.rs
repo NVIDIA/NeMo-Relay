@@ -46,15 +46,16 @@ pub(crate) fn atomic_write_private(path: &Path, bytes: &[u8]) -> Result<(), Stri
             Some(&Permissions::from_mode(0o600)),
             AtomicWritePrivacy::Private,
             None,
+            None,
         )
     }
     #[cfg(windows)]
     {
-        atomic_write_impl(path, bytes, None, AtomicWritePrivacy::Private, None)
+        atomic_write_impl(path, bytes, None, AtomicWritePrivacy::Private, None, None)
     }
     #[cfg(not(any(unix, windows)))]
     {
-        atomic_write_impl(path, bytes, None, AtomicWritePrivacy::Standard, None)
+        atomic_write_impl(path, bytes, None, AtomicWritePrivacy::Standard, None, None)
     }
 }
 
@@ -70,6 +71,7 @@ pub(crate) fn atomic_write_system_readable(path: &Path, bytes: &[u8]) -> Result<
             Some(&Permissions::from_mode(0o644)),
             AtomicWritePrivacy::Standard,
             None,
+            None,
         )
     }
     #[cfg(not(unix))]
@@ -84,7 +86,14 @@ pub(crate) fn atomic_write_with_permissions(
     bytes: &[u8],
     permissions: Option<&Permissions>,
 ) -> Result<(), String> {
-    atomic_write_impl(path, bytes, permissions, AtomicWritePrivacy::Standard, None)
+    atomic_write_impl(
+        path,
+        bytes,
+        permissions,
+        AtomicWritePrivacy::Standard,
+        None,
+        None,
+    )
 }
 
 /// Atomically restore bytes with an exact Windows discretionary access-control descriptor.
@@ -94,7 +103,14 @@ pub(crate) fn atomic_write_with_windows_dacl(
     bytes: &[u8],
     dacl: &[u8],
 ) -> Result<(), String> {
-    atomic_write_impl(path, bytes, None, AtomicWritePrivacy::Standard, Some(dacl))
+    atomic_write_impl(
+        path,
+        bytes,
+        None,
+        AtomicWritePrivacy::Standard,
+        Some(dacl),
+        None,
+    )
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,12 +119,32 @@ enum AtomicWritePrivacy {
     Private,
 }
 
+/// Check the original contents after staging the replacement, immediately before rename.
+pub(crate) fn atomic_write_if_unchanged(
+    path: &Path,
+    original: &[u8],
+    bytes: &[u8],
+) -> Result<(), String> {
+    let permissions = fs::metadata(path)
+        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
+        .permissions();
+    atomic_write_impl(
+        path,
+        bytes,
+        Some(&permissions),
+        AtomicWritePrivacy::Standard,
+        None,
+        Some(original),
+    )
+}
+
 fn atomic_write_impl(
     path: &Path,
     bytes: &[u8],
     permissions: Option<&Permissions>,
     privacy: AtomicWritePrivacy,
     windows_dacl: Option<&[u8]>,
+    original: Option<&[u8]>,
 ) -> Result<(), String> {
     #[cfg(test)]
     if take_injected_atomic_write_failure(path) {
@@ -139,6 +175,13 @@ fn atomic_write_impl(
             })?;
         }
         drop(file);
+        if let Some(original) = original
+            && fs::read(path)
+                .map_err(|error| format!("failed to recheck {}: {error}", path.display()))?
+                != original
+        {
+            return Err(format!("{} changed during cleanup", path.display()));
+        }
         replace_file(&tmp, path)
     })();
     if result.is_err() {

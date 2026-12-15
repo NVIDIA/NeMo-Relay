@@ -5098,6 +5098,56 @@ fn cli_claude_uninstall_cleans_settings_and_reports_absence() {
     assert!(String::from_utf8_lossy(&broken.stderr).contains("install claude-code --force"));
 }
 
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_retries_only_pending_settings_cleanup() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let home = host.home.path();
+    let path = home.join(".claude/settings.json");
+    let registry = home.join("xdg/nemo-relay/managed-integrations.json");
+    let read = |file: &Path| {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(file).unwrap()).unwrap()
+    };
+    assert_eq!(read(&registry)["integrations"][0]["host"], "claude-code");
+    let mut settings = read(&path);
+    settings["enabledPlugins"] = serde_json::json!({"nemo-relay-plugin@nemo-relay-local": true});
+    settings["extraKnownMarketplaces"] = serde_json::json!({});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    // Claude removed the registration, but the profile is unreadable during cleanup.
+    std::fs::write(home.join("host-bin/after-removal.json"), "{").unwrap();
+    let failed = host.uninstall();
+    assert!(!failed.status.success());
+    assert!(
+        String::from_utf8_lossy(&failed.stderr).contains("finish settings cleanup"),
+        "{failed:?}"
+    );
+    assert!(host.registrations().is_empty());
+    assert_eq!(read(&registry)["integrations"], serde_json::json!([]));
+    let state = host.install_dir().join("claude-code.json");
+    assert!(state.exists());
+
+    std::fs::write(
+        &path,
+        r#"{"enabledPlugins":{},"extraKnownMarketplaces":{},"model":"sonnet"}"#,
+    )
+    .unwrap();
+    let mut command = Command::new(gateway_bin());
+    let retry = host
+        .isolate(&mut command)
+        .env("PATH", home.join("no-claude"))
+        .args(["uninstall", "claude-code", "--install-dir"])
+        .arg(host.install_dir())
+        .output()
+        .unwrap();
+    assert!(retry.status.success(), "{retry:?}");
+    assert_eq!(
+        read(&path),
+        serde_json::json!({"extraKnownMarketplaces":{}, "model":"sonnet"})
+    );
+    assert!(!state.exists());
+}
+
 #[test]
 fn cli_doctor_plugin_help_accepts_plugin_flag() {
     let output = Command::new(gateway_bin())

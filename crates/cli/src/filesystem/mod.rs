@@ -45,7 +45,9 @@ pub(crate) fn create_private_dir_all(path: &std::path::Path) -> std::io::Result<
 pub(crate) use atomic::fail_next_atomic_write;
 #[cfg(all(test, windows))]
 pub(crate) use atomic::windows_wide;
-pub(crate) use atomic::{atomic_write, atomic_write_private, atomic_write_system_readable};
+pub(crate) use atomic::{
+    atomic_write, atomic_write_if_unchanged, atomic_write_private, atomic_write_system_readable,
+};
 #[cfg(windows)]
 pub(crate) use atomic::{
     atomic_write_with_windows_dacl, open_private_windows_file, open_private_windows_file_for_read,

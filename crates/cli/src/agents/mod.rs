@@ -410,10 +410,13 @@ impl crate::installation::marketplace::MarketplaceHost for CodingAgent {
         setup_action_description(self, action)
     }
 
-    fn registration_cleanup(self) -> Option<crate::installation::marketplace::RegistrationCleanup> {
+    fn registration_cleanup(
+        self,
+        pending: Option<&Value>,
+    ) -> Result<Option<crate::installation::marketplace::RegistrationCleanup>, String> {
         match self {
-            Self::ClaudeCode => Some(Box::new(claude::install::registration_cleanup())),
-            Self::Codex | Self::Pi => None,
+            Self::ClaudeCode => claude::install::registration_cleanup(pending),
+            Self::Codex | Self::Pi => Ok(None),
         }
     }
 

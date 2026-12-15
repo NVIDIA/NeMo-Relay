@@ -10,7 +10,10 @@ use serde_json::Value;
 use super::host::{CommandRunner, HostRegistrationReport};
 use super::state::PluginInstallOptions;
 
-pub(crate) type RegistrationCleanup = Box<dyn FnOnce() -> Result<(), String>>;
+pub(crate) struct RegistrationCleanup {
+    pub(crate) progress: Value,
+    pub(crate) finish: Box<dyn FnOnce() -> Result<(), String>>,
+}
 
 pub(crate) enum PluginSetupSnapshot {
     Callback(Box<dyn Fn() -> Result<(), String>>),
@@ -75,7 +78,10 @@ pub(crate) trait MarketplaceHost: Copy {
         generation_fence: &Path,
     ) -> bool;
     fn setup_action_description(self, action: &str) -> String;
-    fn registration_cleanup(self) -> Option<RegistrationCleanup>;
+    fn registration_cleanup(
+        self,
+        pending: Option<&Value>,
+    ) -> Result<Option<RegistrationCleanup>, String>;
     fn registration_settings_absent(self, gateway_url: &str) -> bool;
     fn snapshot_setup(self) -> Result<Option<PluginSetupSnapshot>, String>;
     fn setup_plugin(
