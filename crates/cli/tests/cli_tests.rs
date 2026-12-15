@@ -5094,8 +5094,7 @@ fn cli_claude_uninstall_cleans_settings_and_reports_absence() {
 }
 
 #[cfg(feature = "__test-cli-port-override")]
-#[test]
-fn cli_claude_uninstall_cleans_registrations_before_provider_setup() {
+fn interrupted_claude_install() -> ClaudePluginHost {
     let host = ClaudePluginHost::new();
     host.install();
     // Registration precedes provider setup. Simulate interruption between them.
@@ -5104,6 +5103,30 @@ fn cli_claude_uninstall_cleans_registrations_before_provider_setup() {
         serde_json::from_slice(&std::fs::read(&state).unwrap()).unwrap();
     saved["pluginSetupInstalled"] = false.into();
     std::fs::write(state, saved.to_string()).unwrap();
+    host
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_incomplete_setup_attempts_native_removal_with_invalid_settings() {
+    let host = interrupted_claude_install();
+    let path = host.home.path().join(".claude/settings.json");
+    std::fs::write(&path, "{invalid").unwrap();
+    let result = host.uninstall();
+    assert!(result.status.success(), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stdout).contains("invalid JSON"),
+        "{result:?}"
+    );
+    assert!(host.registrations().is_empty());
+    assert!(!host.install_dir().join("claude-code-marketplace").exists());
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_cleans_registrations_before_provider_setup() {
+    let host = interrupted_claude_install();
     let path = host.home.path().join(".claude/settings.json");
     let env = serde_json::json!({"ANTHROPIC_BASE_URL": "http://127.0.0.1:47632"});
     let settings = serde_json::json!({
