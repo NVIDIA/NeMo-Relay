@@ -810,11 +810,32 @@ fn cli_gateway_stop_selects_only_a_unique_default_or_persistent_gateway() {
 
     let mut persistent = start(persistent_address);
     let persistent_pid = persistent.child_mut().id();
+
+    // Neither a competing start nor an automatic stop can proceed without the same lock.
+    let lock = temp
+        .path()
+        .join("xdg/nemo-relay/bootstrap/gateway-lifecycle.lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    let default_bind = default_address.to_string();
+    for args in [
+        &["gateway", "stop"][..],
+        &["--bind", &default_bind, "gateway", "start"],
+    ] {
+        let child = relay(args).stderr(Stdio::piped()).spawn().unwrap();
+        let output = wait_child_with_output_timeout(child, Duration::from_secs(10));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains("gateway-lifecycle.lock"),
+            "{stderr}"
+        );
+    }
     assert_eq!(
         stop(&["--bind", &default_address.to_string(), "gateway", "stop"]),
         format!("No gateway is listening at {default_address}. No process was stopped.")
     );
     assert!(TcpStream::connect(persistent_address).is_ok());
+    std::fs::remove_dir(&lock).unwrap();
     assert_eq!(
         stop(&["gateway", "stop"]),
         format!("Gateway process {persistent_pid} stopped listening at {persistent_address}.")

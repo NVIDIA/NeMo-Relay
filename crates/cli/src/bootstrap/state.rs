@@ -257,6 +257,17 @@ fn try_read_startup(file: &mut fs::File, path: &Path) -> Result<Option<Vec<u8>>,
     }
 }
 
+/// Serialize binds at the two known addresses with automatic shutdown.
+/// Use a separate lock because the MCP parent holds the endpoint lock while its child binds.
+pub(crate) fn lock_gateway_lifecycle() -> Result<fs::File, String> {
+    let state = state_dir()?;
+    create_private_dir(&state)?;
+    lock_exclusive_for(
+        &state.join("gateway-lifecycle.lock"),
+        BOOTSTRAP_LOCK_TIMEOUT,
+    )
+}
+
 pub(crate) fn lock_endpoint(state: &Path, url: &str) -> Result<fs::File, String> {
     lock_endpoint_for(state, url, BOOTSTRAP_LOCK_TIMEOUT)
 }

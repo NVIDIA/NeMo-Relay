@@ -66,8 +66,6 @@ pub(crate) async fn execute(
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const RELAY_PROCESS_NAMES: &[&str] = &["nemo-relay", "nemo-relay-pinned"];
-#[cfg(feature = "__test-cli-port-override")]
-const TEST_DEFAULT_STOP_BIND_ENV: &str = "NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum StopEndpoint {
@@ -123,19 +121,11 @@ fn report(outcome: &StopOutcome, stdout: &mut impl Write, stderr: &mut impl Writ
 pub(super) fn stop_endpoint(server: &ServerArgs) -> Result<StopEndpoint, CliError> {
     match server.bind {
         Some(bind) => Ok(StopEndpoint::Explicit(bind)),
-        None => Ok(StopEndpoint::Automatic {
-            default: default_stop_bind()?,
-            managed: crate::mcp::persistent_gateway_bind()?,
-        }),
+        None => {
+            let [default, managed] = crate::server::automatic_gateway_binds()?;
+            Ok(StopEndpoint::Automatic { default, managed })
+        }
     }
-}
-
-fn default_stop_bind() -> Result<SocketAddr, CliError> {
-    #[cfg(feature = "__test-cli-port-override")]
-    if let Some(bind) = crate::mcp::test_bind_override(TEST_DEFAULT_STOP_BIND_ENV)? {
-        return Ok(bind);
-    }
-    Ok(crate::configuration::GatewayConfig::default().bind)
 }
 
 type LookupResult = Result<HashSet<Listener>, Box<dyn Error>>;
@@ -213,6 +203,13 @@ pub(super) fn confirm_relay_listener(
 }
 
 fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
+    // Keep either gateway from binding between the final snapshot and signal delivery.
+    let lifecycle = match endpoint {
+        StopEndpoint::Automatic { .. } => {
+            Some(crate::bootstrap::state::lock_gateway_lifecycle().map_err(CliError::Launch)?)
+        }
+        StopEndpoint::Explicit(_) => None,
+    };
     let Some(target) = confirm_relay_listener(endpoint, listeners::get_all)? else {
         return Ok(StopOutcome::NotListening(endpoint));
     };
@@ -224,6 +221,7 @@ fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
         ))
     })?;
 
+    drop(lifecycle);
     wait_for_listener_exit(target.bind, target.pid)?;
     Ok(StopOutcome::StoppedListening(target))
 }
