@@ -47,6 +47,7 @@ pub(crate) use atomic::fail_next_atomic_write;
 pub(crate) use atomic::windows_wide;
 pub(crate) use atomic::{
     atomic_write, atomic_write_if_unchanged, atomic_write_private, atomic_write_system_readable,
+    restore_interrupted_write,
 };
 #[cfg(windows)]
 pub(crate) use atomic::{
@@ -59,7 +60,8 @@ pub(crate) use locks::normalize_lock_attempt;
 pub(crate) use locks::{LockAttempt, try_lock_exclusive, try_lock_shared, unlock_file};
 pub(crate) use snapshots::{
     FileSnapshot, atomic_write_preserving_symlink, backup, backup_path, ensure_symlink_path,
-    remove_backup, remove_file_preserving_symlink, restore_file_snapshot, snapshot_optional_file,
+    remove_backup, remove_file_preserving_symlink, resolved_symlink_target_path,
+    restore_file_snapshot, snapshot_optional_file,
 };
 
 #[cfg(test)]

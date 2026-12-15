@@ -5,9 +5,8 @@
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, Write};
-use std::path::Path;
-#[cfg(test)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
 
 #[cfg(windows)]
 pub(super) use nemo_relay_plugin_host::windows_security::create_private_windows_dir;
@@ -119,11 +118,12 @@ enum AtomicWritePrivacy {
     Private,
 }
 
-/// Check the original contents after staging the replacement, immediately before rename.
+/// Publish only if the claimed file still matches and no writer has recreated the path.
 pub(crate) fn atomic_write_if_unchanged(
     path: &Path,
     original: &[u8],
     bytes: &[u8],
+    attempt: Uuid,
 ) -> Result<(), String> {
     let permissions = fs::metadata(path)
         .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
@@ -134,7 +134,7 @@ pub(crate) fn atomic_write_if_unchanged(
         Some(&permissions),
         AtomicWritePrivacy::Standard,
         None,
-        Some(original),
+        Some((original, attempt)),
     )
 }
 
@@ -144,7 +144,7 @@ fn atomic_write_impl(
     permissions: Option<&Permissions>,
     privacy: AtomicWritePrivacy,
     windows_dacl: Option<&[u8]>,
-    original: Option<&[u8]>,
+    original: Option<(&[u8], Uuid)>,
 ) -> Result<(), String> {
     #[cfg(test)]
     if take_injected_atomic_write_failure(path) {
@@ -157,11 +157,7 @@ fn atomic_write_impl(
         fs::create_dir_all(parent)
             .map_err(|error| format!("failed to create {}: {error}", parent.display()))?;
     }
-    let file_name = path
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or("nemo-relay");
-    let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", uuid::Uuid::now_v7()));
+    let tmp = staged_path(path, original.map_or_else(Uuid::now_v7, |(_, id)| id));
     let result = (|| {
         let mut file = open_atomic_temp(&tmp, path, permissions, privacy, windows_dacl)
             .map_err(|error| format!("failed to create {}: {error}", tmp.display()))?;
@@ -175,19 +171,94 @@ fn atomic_write_impl(
             })?;
         }
         drop(file);
-        if let Some(original) = original
-            && fs::read(path)
-                .map_err(|error| format!("failed to recheck {}: {error}", path.display()))?
-                != original
-        {
-            return Err(format!("{} changed during cleanup", path.display()));
+        match original {
+            Some((original, _)) => publish_if_unchanged(&tmp, path, original),
+            None => replace_file(&tmp, path),
         }
-        replace_file(&tmp, path)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+fn staged_path(path: &Path, attempt: Uuid) -> PathBuf {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("nemo-relay");
+    path.with_file_name(format!(".{name}.{attempt}.tmp"))
+}
+
+/// Restore only the exact file claimed by an interrupted publication. A writer
+/// that has recreated the destination always wins.
+pub(crate) fn restore_interrupted_write(path: &Path, attempt: Uuid) -> Result<(), String> {
+    let staged = staged_path(path, attempt);
+    let claimed = staged.with_extension("previous");
+    if !claimed.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
+        return Err(format!(
+            "no recovery file for {} at {}",
+            path.display(),
+            claimed.display()
+        ));
+    }
+    fs::hard_link(&claimed, path).map_err(|error| {
+        format!(
+            "failed to restore {} from {}: {error}",
+            path.display(),
+            claimed.display()
+        )
+    })?;
+    let _ = fs::remove_file(claimed);
+    let _ = fs::remove_file(staged);
+    Ok(())
+}
+
+/// Claim the actual destination before comparing it. Neither publication nor
+/// restoration may overwrite a file another writer put at the original name.
+fn publish_if_unchanged(tmp: &Path, path: &Path, original: &[u8]) -> Result<(), String> {
+    let claimed = tmp.with_extension("previous");
+    // Reserve the name and verify hard-link support before moving any user data.
+    fs::hard_link(tmp, &claimed)
+        .map_err(|error| format!("failed to reserve {}: {error}", claimed.display()))?;
+    if let Err(error) = replace_file(path, &claimed) {
+        let _ = fs::remove_file(&claimed);
+        return Err(error);
+    }
+    let result = publish_claimed(tmp, path, &claimed, original);
+    if result.is_err()
+        && let Err(error) = fs::hard_link(&claimed, path)
+    {
+        return Err(format!(
+            "could not restore {} without overwriting a concurrent edit ({error}). Previous file retained at {}",
+            path.display(),
+            claimed.display()
+        ));
+    }
+    for file in [&claimed, tmp] {
+        fs::remove_file(file)
+            .map_err(|error| format!("failed to remove {}: {error}", file.display()))?;
+    }
+    result
+}
+
+pub(super) fn publish_claimed(
+    tmp: &Path,
+    path: &Path,
+    claimed: &Path,
+    original: &[u8],
+) -> Result<(), String> {
+    if !claimed
+        .symlink_metadata()
+        .is_ok_and(|metadata| metadata.is_file())
+        || fs::read(claimed)
+            .map_err(|error| format!("failed to recheck {}: {error}", path.display()))?
+            != original
+    {
+        return Err(format!("{} changed during cleanup", path.display()));
+    }
+    fs::hard_link(tmp, path)
+        .map_err(|error| format!("failed to publish {}: {error}", path.display()))
 }
 
 #[cfg(unix)]

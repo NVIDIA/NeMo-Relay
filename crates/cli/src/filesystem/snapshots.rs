@@ -152,7 +152,7 @@ fn symlink_target(path: &Path) -> Result<Option<PathBuf>, String> {
     }
 }
 
-fn resolved_symlink_target_path(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn resolved_symlink_target_path(path: &Path) -> Result<PathBuf, String> {
     let mut current = path.to_path_buf();
     for _ in 0..40 {
         match fs::symlink_metadata(&current) {

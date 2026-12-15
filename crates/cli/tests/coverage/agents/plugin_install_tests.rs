@@ -2051,6 +2051,7 @@ fn plugin_setup_delegates_and_dry_run_skips_runner_calls() {
         &dry_run,
         &MockRunner::default(),
         &setup_runner,
+        None,
     )
     .unwrap();
     assert!(setup_runner.calls().is_empty());

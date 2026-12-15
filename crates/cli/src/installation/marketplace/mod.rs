@@ -1194,25 +1194,59 @@ fn uninstall_host_with_operation_timeout(
         })
         .transpose()?;
     if options.dry_run {
-        return uninstall_host_locked(host, options, runner, setup_runner);
+        return uninstall_host_locked(host, options, runner, setup_runner, None);
     }
     let layout = PluginLayout::new(host, &options.install_dir);
-    // A cleanup-only record replaces the install state after host removal. Never
-    // replay host commands on a retry or use this record for a new installation.
-    let pending = fs::read(&layout.state_path)
+    let saved = fs::read(&layout.state_path)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .filter(|state| {
-            state["host"] == host.install_arg() && state.get("marketplaceRoot").is_none()
-        })
-        .and_then(|mut state| state.get_mut("pendingRegistrationCleanup").map(Value::take));
-    let cleanup = setup_runner.registration_cleanup(pending.as_ref())?;
-    if pending.is_none() {
-        uninstall_host_locked(host, options, runner, setup_runner)?;
-    } else if cleanup.is_none()
-        || !path_is_absent_no_follow(&layout.marketplace_root, "marketplace root")?
-    {
+        .filter(|state| state["host"] == host.install_arg());
+    let pending = saved
+        .as_ref()
+        .and_then(|state| state.get("pendingRegistrationCleanup"));
+    let cleanup = match setup_runner.registration_cleanup(pending) {
+        Ok(cleanup) => cleanup,
+        Err(error) if options.force && pending.is_none() => {
+            // An unreadable profile must not block independent local removal.
+            return force_uninstall_host_locked(host, options, runner, setup_runner, Err(error));
+        }
+        Err(error) => return Err(error),
+    };
+    let resume = pending.is_some()
+        && saved.as_ref().is_some_and(|state| {
+            state.get("marketplaceRoot").is_none()
+                || (state["hostUnregistered"] == true && state["pluginSetupInstalled"] == false)
+        });
+    if pending.is_some() && cleanup.is_none() {
+        return Err("invalid pending settings cleanup".into());
+    }
+    if resume && path_is_absent_no_follow(&layout.marketplace_root, "marketplace root")? {
+        // A later installation can own the same host keys in a different directory.
+        // Offline retries can only prune empty containers, never remove registrations.
+        let registered = if runner.resolve_executable(host.executable())?.is_some() {
+            let report = host_registration_report(host, options, runner)?;
+            report.host_plugin_may_be_registered() || report.host_marketplace_registered
+        } else {
+            !host.registration_settings_absent(DEFAULT_GATEWAY_URL)
+        };
+        if registered {
+            return Err("pending settings cleanup conflicts with a live host registration".into());
+        }
+        // Persist the next attempt's recovery identity before touching settings.
+        if let (Some(mut saved), Some(cleanup)) = (saved, &cleanup) {
+            saved["pendingRegistrationCleanup"] = cleanup.progress.clone();
+            state::write_json(&layout.state_path, &saved)?;
+        }
+    } else if resume && read_state(host, &options.install_dir).is_none() {
         return Err("pending settings cleanup conflicts with the current installation".into());
+    } else {
+        uninstall_host_locked(
+            host,
+            options,
+            runner,
+            setup_runner,
+            cleanup.as_ref().map(|c| &c.progress),
+        )?;
     }
     if setup_runner
         .unregister_managed_integration(&options.install_dir)
@@ -1227,15 +1261,6 @@ fn uninstall_host_with_operation_timeout(
         );
     }
     if let Some(cleanup) = cleanup {
-        if pending.is_none() {
-            state::write_json(
-                &layout.state_path,
-                &json!({
-                    "host": host.install_arg(),
-                    "pendingRegistrationCleanup": cleanup.progress,
-                }),
-            )?;
-        }
         (cleanup.finish)().map_err(|error| format!(
             "{error}. Rerun `nemo-relay uninstall {}` with the same install directory to finish settings cleanup", host.install_arg()
         ))?;
@@ -1249,9 +1274,10 @@ fn uninstall_host_locked(
     options: &PluginInstallOptions,
     runner: &dyn CommandRunner,
     setup_runner: &dyn PluginSetupRunner,
+    cleanup: Option<&Value>,
 ) -> Result<(), String> {
     if options.force {
-        return force_uninstall_host_locked(host, options, runner, setup_runner);
+        return force_uninstall_host_locked(host, options, runner, setup_runner, Ok(cleanup));
     }
     let state = read_state(host, &options.install_dir);
     let layout = PluginLayout::new(host, &options.install_dir);
@@ -1310,7 +1336,8 @@ fn uninstall_host_locked(
         retirement.release_legacy_lock_for_tree_mutation()?;
         retirement.commit_replacement();
     }
-    let result = uninstall_host_with_setup_override(host, options, runner, setup_runner, false);
+    let result =
+        uninstall_host_with_setup_override(host, options, runner, setup_runner, false, cleanup);
     if result.is_ok() {
         drop(generation_retirement);
         if let Some(lock_path) = retired_lock {
@@ -1326,6 +1353,7 @@ fn force_uninstall_host_locked(
     options: &PluginInstallOptions,
     runner: &dyn CommandRunner,
     setup_runner: &dyn PluginSetupRunner,
+    cleanup: Result<Option<&Value>, String>,
 ) -> Result<(), String> {
     let layout = PluginLayout::new(host, &options.install_dir);
     if !options.dry_run && host.install_arg() == "codex" {
@@ -1375,31 +1403,66 @@ fn force_uninstall_host_locked(
     {
         errors.push(format!("failed to stop the Relay-owned gateway: {error}"));
     }
-    let host_setup_removed =
-        match run_plugin_uninstall(host, &layout.plugin_root, options, setup_runner) {
-            Ok(()) => true,
-            Err(error) => {
-                errors.push(format!("failed to remove Relay host setup: {error}"));
-                false
+    let remove_state = match cleanup {
+        Err(error) => {
+            errors.push(format!("failed to inspect host settings: {error}"));
+            false
+        }
+        Ok(progress) => {
+            let removed =
+                match run_plugin_uninstall(host, &layout.plugin_root, options, setup_runner) {
+                    Ok(()) => true,
+                    Err(error) => {
+                        errors.push(format!("failed to remove Relay host setup: {error}"));
+                        false
+                    }
+                };
+            let mut state = PluginState {
+                marketplace_root: layout.marketplace_root.clone(),
+                plugin_root: layout.plugin_root.clone(),
+                host_plugin_removed: false,
+                host_marketplace_removed: false,
+                plugin_setup_installed: !removed,
+                marker_absent_recovery: false,
+            };
+
+            let checkpoint = |state: &PluginState| {
+                if progress.is_some() {
+                    state::write_uninstall_state(host, state, options, progress)?;
+                }
+                Ok::<_, String>(())
+            };
+            // Never unregister without a durable ownership record. Local removal
+            // can still proceed if either checkpoint fails.
+            if let Err(error) = checkpoint(&state) {
+                errors.push(error);
+            } else {
+                let plugin_removal_error = run_host_plugin_removal(host, options, runner).err();
+                let marketplace_removal_error =
+                    run_host_marketplace_removal(host, options, runner).err();
+                (state.host_plugin_removed, state.host_marketplace_removed) =
+                    record_unreconciled_host_removal_errors(
+                        host,
+                        options,
+                        runner,
+                        plugin_removal_error,
+                        marketplace_removal_error,
+                        &mut errors,
+                    );
+                if let Err(error) = checkpoint(&state) {
+                    errors.push(error);
+                }
             }
-        };
-    let plugin_removal_error = run_host_plugin_removal(host, options, runner).err();
-    let marketplace_removal_error = run_host_marketplace_removal(host, options, runner).err();
-    record_unreconciled_host_removal_errors(
-        host,
-        options,
-        runner,
-        plugin_removal_error,
-        marketplace_removal_error,
-        &mut errors,
-    );
+            removed && progress.is_none()
+        }
+    };
     if let Err(error) = remove_path(&layout.marketplace_root, options) {
         errors.push(error);
     }
-    if host_setup_removed && let Err(error) = remove_path(&layout.state_path, options) {
+    if remove_state && let Err(error) = remove_path(&layout.state_path, options) {
         errors.push(error);
     }
-    if !host_setup_removed
+    if !remove_state
         && !layout.state_path.exists()
         && let Err(error) = write_state(&layout, options)
     {
@@ -1985,6 +2048,7 @@ fn uninstall_host_with_setup_override(
     runner: &dyn CommandRunner,
     setup_runner: &dyn PluginSetupRunner,
     force_plugin_setup_uninstall: bool,
+    cleanup: Option<&Value>,
 ) -> Result<(), String> {
     let layout = PluginLayout::new(host, &options.install_dir);
     let state = read_state(host, &options.install_dir).unwrap_or_else(|| PluginState {
@@ -2010,16 +2074,21 @@ fn uninstall_host_with_setup_override(
     let mut state = state;
     if force_plugin_setup_uninstall && !state.plugin_setup_installed {
         state.plugin_setup_installed = true;
-        write_state_for_host(host, &state, &options.install_dir, options)?;
+        state::write_uninstall_state(host, &state, options, cleanup)?;
     }
     if force_plugin_setup_uninstall || state.plugin_setup_installed {
         run_plugin_uninstall(host, &state.plugin_root, options, setup_runner)?;
         state.plugin_setup_installed = false;
-        write_state_for_host(host, &state, &options.install_dir, options)?;
+        state::write_uninstall_state(host, &state, options, cleanup)?;
+    } else if cleanup.is_some() {
+        // Capture ownership before the host can remove either key.
+        state::write_uninstall_state(host, &state, options, cleanup)?;
     }
-    run_host_unregistration(host, &mut state, &options.install_dir, options, runner)?;
+    run_host_unregistration(host, &mut state, options, runner, cleanup)?;
     remove_path(&state.marketplace_root, options)?;
-    remove_path(&state_path(host, &options.install_dir), options)?;
+    if cleanup.is_none() {
+        remove_path(&state_path(host, &options.install_dir), options)?;
+    }
     println!("uninstalled {} plugin", host.label());
     Ok(())
 }
@@ -3146,13 +3215,7 @@ fn begin_force_replacement(
                 run_plugin_uninstall(host, &cleanup_state.plugin_root, options, setup_runner)?;
                 cleanup_state.plugin_setup_installed = false;
             }
-            run_host_unregistration(
-                host,
-                &mut cleanup_state,
-                &options.install_dir,
-                options,
-                runner,
-            )
+            run_host_unregistration(host, &mut cleanup_state, options, runner, None)
         })()
     };
     let result = cleanup_result.and_then(|()| {
@@ -3568,7 +3631,7 @@ fn force_cleanup_existing_install(
     setup_runner: &dyn PluginSetupRunner,
 ) -> Result<(), String> {
     if layout.state_path.exists() {
-        uninstall_host_locked(host, options, runner, setup_runner)?;
+        uninstall_host_locked(host, options, runner, setup_runner, None)?;
     } else {
         let mut state = PluginState {
             marketplace_root: layout.marketplace_root.clone(),
@@ -3578,7 +3641,7 @@ fn force_cleanup_existing_install(
             plugin_setup_installed: false,
             marker_absent_recovery: false,
         };
-        run_host_unregistration(host, &mut state, &options.install_dir, options, runner)?;
+        run_host_unregistration(host, &mut state, options, runner, None)?;
         remove_path(&layout.marketplace_root, options)?;
         remove_path(&layout.state_path, options)?;
     }
@@ -3595,7 +3658,7 @@ fn rollback_install(
     setup_runner: &dyn PluginSetupRunner,
 ) -> Result<(), String> {
     if setup_installed {
-        return uninstall_host_with_setup_override(host, options, runner, setup_runner, true);
+        return uninstall_host_with_setup_override(host, options, runner, setup_runner, true, None);
     }
     let mut state = read_state(host, &options.install_dir).unwrap_or_else(|| PluginState {
         marketplace_root: layout.marketplace_root.clone(),
@@ -3609,7 +3672,7 @@ fn rollback_install(
         state.host_plugin_removed |= !registration.host_plugin_added;
         state.host_marketplace_removed |= !registration.host_marketplace_added;
         write_state_for_host(host, &state, &options.install_dir, options)?;
-        run_host_unregistration(host, &mut state, &options.install_dir, options, runner)?;
+        run_host_unregistration(host, &mut state, options, runner, None)?;
     }
     remove_path(&layout.marketplace_root, options)?;
     remove_path(&layout.state_path, options)
@@ -3618,9 +3681,9 @@ fn rollback_install(
 fn run_host_unregistration(
     host: impl MarketplaceHost,
     state: &mut PluginState,
-    install_dir: &Path,
     options: &PluginInstallOptions,
     runner: &dyn CommandRunner,
+    cleanup: Option<&Value>,
 ) -> Result<(), String> {
     if !state.host_plugin_removed {
         require_host_cli(host, options, runner)?;
@@ -3632,7 +3695,7 @@ fn run_host_unregistration(
             }
         }
         state.host_plugin_removed = true;
-        write_state_for_host(host, state, install_dir, options)?;
+        state::write_uninstall_state(host, state, options, cleanup)?;
     }
     if !state.host_marketplace_removed {
         require_host_cli(host, options, runner)?;
@@ -3644,7 +3707,7 @@ fn run_host_unregistration(
             }
         }
         state.host_marketplace_removed = true;
-        write_state_for_host(host, state, install_dir, options)?;
+        state::write_uninstall_state(host, state, options, cleanup)?;
     }
     Ok(())
 }

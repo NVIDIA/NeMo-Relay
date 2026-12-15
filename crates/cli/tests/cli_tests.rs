@@ -5132,6 +5132,13 @@ fn cli_claude_uninstall_retries_only_pending_settings_cleanup() {
         r#"{"enabledPlugins":{},"extraKnownMarketplaces":{},"model":"sonnet"}"#,
     )
     .unwrap();
+    // Simulate interruption after claiming the profile but before publishing.
+    let saved = read(&state);
+    let attempt = saved["pendingRegistrationCleanup"]["attempt"]
+        .as_str()
+        .unwrap();
+    let previous = path.with_file_name(format!(".settings.json.{attempt}.previous"));
+    std::fs::rename(&path, &previous).unwrap();
     let mut command = Command::new(gateway_bin());
     let retry = host
         .isolate(&mut command)
@@ -5145,7 +5152,220 @@ fn cli_claude_uninstall_retries_only_pending_settings_cleanup() {
         read(&path),
         serde_json::json!({"extraKnownMarketplaces":{}, "model":"sonnet"})
     );
+    assert!(!previous.exists());
     assert!(!state.exists());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_force_removes_local_files_when_checkpoint_fails() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let path = host.home.path().join(".claude/settings.json");
+    let mut settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    settings["enabledPlugins"] = serde_json::json!({"nemo-relay-plugin@nemo-relay-local":true});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    let dir = host.install_dir();
+    let state = dir.join("claude-code.json");
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    let failed = host.relay(&["uninstall", "claude-code", "--force"]);
+    assert!(!failed.status.success());
+    assert!(
+        String::from_utf8_lossy(&failed.stderr).contains("claude-code.json"),
+        "{failed:?}"
+    );
+    assert!(!dir.join("claude-code-marketplace").exists());
+    assert!(
+        !dir.join(".nemo-relay-claude-code-mcp-generation.lock")
+            .exists()
+    );
+    assert_eq!(host.registrations().len(), 2);
+    let current: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(current["enabledPlugins"], settings["enabledPlugins"]);
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_resumes_legacy_cleanup_with_an_independent_profile() {
+    let other = ClaudePluginHost::new();
+    other.install();
+    let host = ClaudePluginHost::new();
+    let path = host.home.path().join(".claude/settings.json");
+    let state = host.install_dir().join("claude-code.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(host.install_dir()).unwrap();
+    std::fs::write(
+        &state,
+        serde_json::json!({
+            "host": "claude-code",
+            "pendingRegistrationCleanup": {"profile":path, "enabledPlugins":true}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let retry = || {
+        let mut command = Command::new(gateway_bin());
+        host.isolate(&mut command)
+            .env("XDG_CONFIG_HOME", other.home.path().join("xdg"))
+            .args(["uninstall", "claude-code", "--install-dir"])
+            .arg(host.install_dir())
+            .output()
+            .unwrap()
+    };
+    let live = r#"{"enabledPlugins":{"nemo-relay-plugin@nemo-relay-local":true}}"#;
+    std::fs::write(&path, live).unwrap();
+    let blocked = retry();
+    assert!(!blocked.status.success());
+    assert!(
+        String::from_utf8_lossy(&blocked.stderr).contains("legacy"),
+        "{blocked:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), live);
+    let registry = other
+        .home
+        .path()
+        .join("xdg/nemo-relay/managed-integrations.json");
+    let before = std::fs::read(&registry).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"enabledPlugins":{},"extraKnownMarketplaces":{}}"#,
+    )
+    .unwrap();
+    let result = retry();
+    assert!(result.status.success(), "{result:?}");
+    let cleaned: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(cleaned, serde_json::json!({"extraKnownMarketplaces":{}}));
+    assert!(!state.exists());
+    assert_eq!(std::fs::read(registry).unwrap(), before);
+    assert_eq!(other.registrations().len(), 2);
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_force_keeps_invalid_settings_and_removes_local_files() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let path = host.home.path().join(".claude/settings.json");
+    std::fs::write(&path, "{invalid").unwrap();
+    let result = host.relay(&["uninstall", "claude-code", "--force"]);
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("invalid JSON"),
+        "{result:?}"
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+    assert!(!host.install_dir().join("claude-code-marketplace").exists());
+    assert!(host.install_dir().join("claude-code.json").exists());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_binds_retry_to_the_original_profile() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let home = host.home.path();
+    let path = home.join(".claude/settings.json");
+    let other = home.join("other");
+    std::fs::create_dir_all(other.join(".claude")).unwrap();
+    let other_path = other.join(".claude/settings.json");
+    let profile = r#"{"enabledPlugins":{"nemo-relay-plugin@nemo-relay-local":true}}"#;
+    let mut settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    settings["enabledPlugins"] = serde_json::json!({"nemo-relay-plugin@nemo-relay-local":true});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    std::fs::write(&other_path, profile).unwrap();
+    std::fs::write(home.join("host-bin/after-removal.json"), "{").unwrap();
+    let uninstall = |cwd: &Path| {
+        let mut command = Command::new(gateway_bin());
+        host.isolate(&mut command)
+            .env("CLAUDE_CONFIG_DIR", ".claude")
+            .current_dir(cwd)
+            .args(["uninstall", "claude-code", "--install-dir"])
+            .arg(host.install_dir())
+            .output()
+            .unwrap()
+    };
+    assert!(!uninstall(home).status.success());
+    let saved = home.join("host-bin/state-before-removal.json");
+    let checkpoint: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(saved).unwrap()).unwrap();
+    assert_eq!(
+        checkpoint["pendingRegistrationCleanup"]["enabledPlugins"],
+        true
+    );
+    std::fs::write(&path, r#"{"enabledPlugins":{}}"#).unwrap();
+    let wrong = uninstall(&other);
+    assert!(!wrong.status.success());
+    assert!(
+        String::from_utf8_lossy(&wrong.stderr).contains("different Claude Code profile"),
+        "{wrong:?}"
+    );
+    #[cfg(unix)]
+    {
+        let original = home.join("original.json");
+        std::fs::rename(&path, &original).unwrap();
+        std::os::unix::fs::symlink(&other_path, &path).unwrap();
+        let redirected = uninstall(home);
+        assert!(!redirected.status.success());
+        assert!(
+            String::from_utf8_lossy(&redirected.stderr).contains("different Claude Code profile"),
+            "{redirected:?}"
+        );
+        std::fs::remove_file(&path).unwrap();
+        std::fs::rename(original, &path).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(other_path).unwrap(), profile);
+    let retry = uninstall(home);
+    assert!(retry.status.success(), "{retry:?}");
+    assert_eq!(std::fs::read_to_string(path).unwrap().trim(), "{}");
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_retry_preserves_a_successor_install() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let home = host.home.path();
+    let path = home.join(".claude/settings.json");
+    let mut settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    settings["enabledPlugins"] = serde_json::json!({"nemo-relay-plugin@nemo-relay-local":true});
+    std::fs::write(&path, settings.to_string()).unwrap();
+    std::fs::write(home.join("host-bin/after-removal.json"), "{").unwrap();
+    assert!(!host.uninstall().status.success());
+    std::fs::write(
+        &path,
+        r#"{"enabledPlugins":{"nemo-relay-plugin@nemo-relay-local":true}}"#,
+    )
+    .unwrap();
+    let next = home.join("successor");
+    let mut command = Command::new(gateway_bin());
+    let install = host
+        .isolate(&mut command)
+        .args(["install", "claude-code", "--skip-doctor", "--install-dir"])
+        .arg(&next)
+        .output()
+        .unwrap();
+    assert!(install.status.success(), "{install:?}");
+    let before = std::fs::read(&path).unwrap();
+    let registry = home.join("xdg/nemo-relay/managed-integrations.json");
+    let managed = std::fs::read(&registry).unwrap();
+    assert!(!host.uninstall().status.success());
+    assert_eq!(std::fs::read(&registry).unwrap(), managed);
+    // Host registration must also protect installations missing from the registry.
+    std::fs::remove_file(&registry).unwrap();
+    assert!(
+        !host
+            .relay(&["uninstall", "claude-code", "--force"])
+            .status
+            .success()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert_eq!(host.registrations().len(), 2);
+    assert!(next.join("claude-code.json").exists());
+    assert!(host.install_dir().join("claude-code.json").exists());
 }
 
 #[test]

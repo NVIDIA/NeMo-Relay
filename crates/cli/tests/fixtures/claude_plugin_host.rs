@@ -26,6 +26,13 @@ fn main() -> ExitCode {
             std::fs::write(&plugin, "").unwrap();
         }
         ["plugin", "uninstall", PLUGIN] => {
+            if registry.join("after-removal.json").exists() {
+                std::fs::copy(
+                    registry.parent().unwrap().join("install/claude-code.json"),
+                    registry.join("state-before-removal.json"),
+                )
+                .unwrap();
+            }
             if std::fs::remove_file(&plugin).is_err() {
                 eprintln!(
                     "Failed to uninstall plugin \"{PLUGIN}\": Plugin \"{PLUGIN}\" not found in installed plugins"
