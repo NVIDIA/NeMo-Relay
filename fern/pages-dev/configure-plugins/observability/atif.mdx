@@ -469,7 +469,22 @@ existing raw display projection. The provider response remains in
 When an OpenAI Responses continuation supplies a result for a tool call on the
 active agent step, ATIF can use that result for the observation. Relay matches
 the provider call ID and prefers a result already captured by a tool hook.
-Codex Bash hooks with distinct execution IDs keep their own observations.
+
+Codex can report one shell command twice. The `exec` call has no result,
+but the nested `Bash` call has the result. Relay records only the `Bash`
+call when these are the only two calls in the step and all of the following
+conditions apply.
+
+- The `Bash` call has a Codex execution ID in the form `exec-<UUID>`.
+- The `exec` input calls `tools.exec_command` once and calls no other tools.
+- The first field is `cmd`. Its value is a string that matches the command
+  in the `Bash` hook.
+
+The `Bash` call keeps its ID, arguments, and result. Relay stores the original
+`exec` call in `extra.codex_exec`. If Relay receives an end event for `exec`,
+it also stores the event ID in `extra.codex_exec.ancestry.function_id` and
+the invocation details in `extra.codex_exec.invocation`. Relay keeps parallel
+calls separate.
 
 When a successful tool result carries an opaque annotation, the corresponding
 ATIF observation result stores it at `extra.tool_result_annotation`. ATIF
