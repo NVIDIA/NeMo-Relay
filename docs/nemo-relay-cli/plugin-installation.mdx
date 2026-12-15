@@ -399,26 +399,29 @@ $env:NEMO_RELAY_PLUGIN_SNAPSHOT_DIR = 'C:\rt'
 Relay stores activation snapshots in this directory. You can also enable Windows
 long paths. Restart Relay after you change either setting.
 
-To explicitly stop the managed shared gateway, first close active MCP clients,
-then run:
+Close all MCP clients that use the shared gateway. An open client can
+restart the gateway once.
+
+If only the shared gateway is running, use this command to stop it.
+
+```bash
+nemo-relay gateway stop
+```
+
+By default, Relay checks the shared gateway at `127.0.0.1:47632` and the
+standalone gateway at `127.0.0.1:4040`. If both are running, Relay leaves
+both running and prints a stop command for each one.
+
+Use this command to stop only the shared gateway.
 
 ```bash
 nemo-relay --bind 127.0.0.1:47632 gateway stop
 ```
 
-The command resolves the process listening at that exact loopback address,
-verifies that its executable is named `nemo-relay` or `nemo-relay-pinned`,
-and stops it. It can only
-stop a gateway running on the local machine; remote gateway processes are not
-supported. An open MCP client can restart the managed gateway as part of its
-one allowed recovery.
-
-`nemo-relay gateway start` starts the gateway server.
-`nemo-relay gateway stop` stops that gateway at the default endpoint,
-`127.0.0.1:4040`. Pass the same `--bind`
-value to both commands for a custom endpoint. On Unix, add `--force` to terminate
-the process immediately instead of requesting a graceful shutdown. Windows
-always terminates the gateway process tree.
+Relay checks that the local process is named `nemo-relay` or
+`nemo-relay-pinned` before it stops the process. For custom addresses and
+shutdown options, refer to
+[Gateway Lifecycle](/nemo-relay-cli/command-reference#gateway-lifecycle).
 
 ### Hook Delivery and Upgrade Safety
 

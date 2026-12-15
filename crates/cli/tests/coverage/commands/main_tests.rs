@@ -149,7 +149,10 @@ fn gateway_stop_uses_the_daemon_bind_and_parses_force() {
     let default = Cli::try_parse_from(["nemo-relay", "gateway", "stop"]).unwrap();
     assert_eq!(
         gateway::stop_endpoint(&default.server).unwrap(),
-        gateway::StopEndpoint::Default("127.0.0.1:4040".parse().unwrap())
+        gateway::StopEndpoint::Automatic {
+            default: "127.0.0.1:4040".parse().unwrap(),
+            managed: "127.0.0.1:47632".parse().unwrap()
+        }
     );
 
     let explicit = Cli::try_parse_from([
@@ -198,7 +201,7 @@ fn gateway_stop_selects_only_the_exact_relay_tcp_listener() {
         test_listener("127.0.0.1:4040", 13, "nemo-relay", Protocol::TCP),
     ];
 
-    let process = gateway::select_relay_listener(bind, listeners)
+    let process = gateway::select_relay_listener(bind, &listeners)
         .unwrap()
         .unwrap();
     assert_eq!(process.pid, 13);
@@ -210,7 +213,7 @@ fn gateway_stop_recognizes_the_published_cli_bin_process_name() {
 
     let process = gateway::select_relay_listener(
         bind,
-        [test_listener(
+        &[test_listener(
             "127.0.0.1:4040",
             13,
             "nemo-relay-pinned",
@@ -228,7 +231,7 @@ fn gateway_stop_refuses_foreign_or_ambiguous_listener_owners() {
     let bind = "127.0.0.1:4040".parse().unwrap();
     let foreign = gateway::select_relay_listener(
         bind,
-        [test_listener(
+        &[test_listener(
             "127.0.0.1:4040",
             20,
             "postgres",
@@ -243,7 +246,7 @@ fn gateway_stop_refuses_foreign_or_ambiguous_listener_owners() {
 
     let ambiguous = gateway::select_relay_listener(
         bind,
-        [
+        &[
             test_listener("127.0.0.1:4040", 21, "nemo-relay", Protocol::TCP),
             test_listener("127.0.0.1:4040", 22, "nemo-relay", Protocol::TCP),
         ],
@@ -269,7 +272,10 @@ fn gateway_stop_targets_no_process_when_the_listener_closes_between_lookups() {
     ]
     .into_iter();
 
-    let target = gateway::confirm_relay_listener(bind, || Ok(lookups.next().unwrap())).unwrap();
+    let target = gateway::confirm_relay_listener(gateway::StopEndpoint::Explicit(bind), || {
+        Ok(lookups.next().unwrap())
+    })
+    .unwrap();
 
     assert_eq!(target, None);
     assert!(lookups.next().is_none());
@@ -289,8 +295,10 @@ fn gateway_stop_refuses_a_listener_whose_owner_changes_between_lookups() {
         })
         .into_iter();
 
-    let changed =
-        gateway::confirm_relay_listener(bind, || Ok(lookups.next().unwrap())).unwrap_err();
+    let changed = gateway::confirm_relay_listener(gateway::StopEndpoint::Explicit(bind), || {
+        Ok(lookups.next().unwrap())
+    })
+    .unwrap_err();
 
     assert!(
         changed
@@ -304,8 +312,10 @@ fn gateway_stop_refuses_a_listener_whose_owner_changes_between_lookups() {
 fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
     let bind = "127.0.0.1:4040".parse().unwrap();
 
-    let failed =
-        gateway::confirm_relay_listener(bind, || Err("permission denied".into())).unwrap_err();
+    let failed = gateway::confirm_relay_listener(gateway::StopEndpoint::Explicit(bind), || {
+        Err("permission denied".into())
+    })
+    .unwrap_err();
 
     assert!(
         failed
@@ -316,70 +326,23 @@ fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
 }
 
 #[test]
-fn gateway_stop_reports_an_empty_default_endpoint_when_the_persistent_lookup_fails() {
-    let bind = "127.0.0.1:4040".parse().unwrap();
-    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-
-    let outcome = gateway::not_listening(gateway::StopEndpoint::Default(bind), || {
-        Err("permission denied".into())
-    });
-    gateway::report(&outcome, &mut stdout, &mut stderr);
-
-    assert_eq!(
-        String::from_utf8(stdout).unwrap(),
-        "No gateway is listening at 127.0.0.1:4040. No process was stopped.\n"
-    );
-    let warning = String::from_utf8(stderr).unwrap();
-    assert!(
-        warning.starts_with("warning: failed to check the persistent shared gateway endpoint")
-            && warning.contains("permission denied"),
-        "{warning}"
-    );
-}
-
-#[test]
-fn gateway_stop_finds_only_a_relay_process_at_the_persistent_endpoint() {
-    let bind = "127.0.0.1:47632".parse().unwrap();
-
-    let persistent = gateway::select_persistent_gateway(
-        bind,
-        [
-            test_listener("127.0.0.1:4040", 30, "nemo-relay", Protocol::TCP),
-            test_listener("127.0.0.1:47632", 31, "nemo-relay", Protocol::TCP),
-        ],
-    );
-    assert_eq!(persistent, Some(gateway::GatewayProcess { bind, pid: 31 }));
-
-    let foreign = gateway::select_persistent_gateway(
-        bind,
-        [test_listener(
-            "127.0.0.1:47632",
-            32,
-            "postgres",
-            Protocol::TCP,
-        )],
-    );
-    assert_eq!(foreign, None);
-
-    let ambiguous = gateway::select_persistent_gateway(
-        bind,
-        [
-            test_listener("127.0.0.1:47632", 34, "nemo-relay", Protocol::TCP),
-            test_listener("127.0.0.1:47632", 35, "nemo-relay", Protocol::TCP),
-        ],
-    );
-    assert_eq!(ambiguous, None);
-
-    let absent = gateway::select_persistent_gateway(
-        bind,
-        [test_listener(
-            "127.0.0.1:4040",
-            33,
-            "nemo-relay",
-            Protocol::TCP,
-        )],
-    );
-    assert_eq!(absent, None);
+fn gateway_stop_rechecks_both_endpoints_before_signaling() {
+    let default = "127.0.0.1:4040";
+    let managed = "127.0.0.1:47632";
+    let endpoint = gateway::StopEndpoint::Automatic {
+        default: default.parse().unwrap(),
+        managed: managed.parse().unwrap(),
+    };
+    let mut snapshots = ["postgres", "nemo-relay"].into_iter();
+    let error = gateway::confirm_relay_listener(endpoint, || {
+        Ok(HashSet::from([
+            test_listener(default, 30, snapshots.next().unwrap(), Protocol::TCP),
+            test_listener(managed, 31, "nemo-relay-pinned", Protocol::TCP),
+        ]))
+    })
+    .unwrap_err();
+    assert!(error.to_string().contains("Multiple gateways"), "{error}");
+    assert!(snapshots.next().is_none());
 }
 
 #[cfg(unix)]

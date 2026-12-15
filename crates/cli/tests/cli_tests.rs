@@ -749,7 +749,7 @@ fn cli_gateway_stop_succeeds_when_its_output_streams_are_closed() {
 
 #[cfg(feature = "__test-cli-port-override")]
 #[test]
-fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
+fn cli_gateway_stop_selects_only_a_unique_default_or_persistent_gateway() {
     let temp = tempfile::tempdir().unwrap();
     let (default_address, persistent_address) = {
         let default = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -803,42 +803,51 @@ fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
 
     assert_eq!(
         stop(&["gateway", "stop"]),
-        format!("No gateway is listening at {default_address}. No process was stopped.")
+        format!(
+            "No gateway is listening at {default_address} or {persistent_address}. No process was stopped."
+        )
     );
 
     let mut persistent = start(persistent_address);
     let persistent_pid = persistent.child_mut().id();
     assert_eq!(
-        stop(&["gateway", "stop"]),
-        format!(
-            "No gateway is listening at {default_address}. No process was stopped.\n\
-             Relay process {persistent_pid} is listening at the persistent shared gateway \
-             endpoint {persistent_address}. Run `nemo-relay --bind {persistent_address} gateway \
-             stop` to stop the gateway listening at that endpoint."
-        )
-    );
-    assert!(TcpStream::connect(persistent_address).is_ok());
-
-    let mut default = start(default_address);
-    let default_pid = default.child_mut().id();
-    assert_eq!(
-        stop(&["gateway", "stop"]),
-        format!("Gateway process {default_pid} stopped listening at {default_address}.")
-    );
-    let _ = default.wait();
-    assert!(TcpStream::connect(default_address).is_err());
-    assert!(TcpStream::connect(persistent_address).is_ok());
-
-    assert_eq!(
         stop(&["--bind", &default_address.to_string(), "gateway", "stop"]),
         format!("No gateway is listening at {default_address}. No process was stopped.")
     );
+    assert!(TcpStream::connect(persistent_address).is_ok());
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!("Gateway process {persistent_pid} stopped listening at {persistent_address}.")
+    );
+    let _ = persistent.wait();
+    assert!(TcpStream::connect(persistent_address).is_err());
+
+    let mut default = start(default_address);
+    let default_pid = default.child_mut().id();
+    let mut persistent = start(persistent_address);
+    let persistent_pid = persistent.child_mut().id();
+    let ambiguous = relay(&["gateway", "stop", "--force"]).output().unwrap();
+    assert!(!ambiguous.status.success());
+    let stderr = String::from_utf8_lossy(&ambiguous.stderr);
+    for address in [default_address, persistent_address] {
+        assert!(
+            stderr.contains(&format!("nemo-relay --bind {address} gateway stop")),
+            "{stderr}"
+        );
+        assert!(TcpStream::connect(address).is_ok());
+    }
     assert_eq!(
         stop(&["--bind", &persistent_address.to_string(), "gateway", "stop"]),
         format!("Gateway process {persistent_pid} stopped listening at {persistent_address}.")
     );
     let _ = persistent.wait();
     assert!(TcpStream::connect(persistent_address).is_err());
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!("Gateway process {default_pid} stopped listening at {default_address}.")
+    );
+    let _ = default.wait();
+    assert!(TcpStream::connect(default_address).is_err());
 }
 
 #[cfg(feature = "__test-cli-port-override")]
