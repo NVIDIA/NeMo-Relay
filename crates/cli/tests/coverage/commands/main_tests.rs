@@ -147,12 +147,13 @@ fn command_scope_and_gateway_mode_conversions_cover_every_variant() {
 #[test]
 fn gateway_stop_uses_the_daemon_bind_and_parses_force() {
     let default = Cli::try_parse_from(["nemo-relay", "gateway", "stop"]).unwrap();
+    assert_eq!(default.server.bind, None);
     assert_eq!(
-        gateway::stop_endpoint(&default.server).unwrap(),
-        gateway::StopEndpoint::Automatic {
-            default: "127.0.0.1:4040".parse().unwrap(),
-            managed: "127.0.0.1:47632".parse().unwrap()
-        }
+        crate::server::automatic_gateway_binds().unwrap(),
+        [
+            "127.0.0.1:4040".parse().unwrap(),
+            "127.0.0.1:47632".parse().unwrap()
+        ]
     );
 
     let explicit = Cli::try_parse_from([
@@ -165,8 +166,8 @@ fn gateway_stop_uses_the_daemon_bind_and_parses_force() {
     ])
     .unwrap();
     assert_eq!(
-        gateway::stop_endpoint(&explicit.server).unwrap(),
-        gateway::StopEndpoint::Explicit("127.0.0.1:47632".parse().unwrap())
+        explicit.server.bind,
+        Some("127.0.0.1:47632".parse().unwrap())
     );
 
     let zero = gateway::validate_stop_bind("127.0.0.1:0".parse().unwrap()).unwrap_err();
@@ -272,14 +273,9 @@ fn gateway_stop_targets_no_process_when_the_listener_closes_between_lookups() {
     ]
     .into_iter();
 
-    let target = gateway::confirm_relay_listener(
-        gateway::StopEndpoint::Explicit(bind),
-        || Ok(lookups.next().unwrap()),
-        |_| panic!("explicit stops do not probe gateway health"),
-    )
-    .unwrap();
+    let target = gateway::confirm_relay_listener(bind, || Ok(lookups.next().unwrap())).unwrap();
 
-    assert!(matches!(target, gateway::StopDecision::NotListening));
+    assert_eq!(target, None);
     assert!(lookups.next().is_none());
 }
 
@@ -297,12 +293,8 @@ fn gateway_stop_refuses_a_listener_whose_owner_changes_between_lookups() {
         })
         .into_iter();
 
-    let changed = gateway::confirm_relay_listener(
-        gateway::StopEndpoint::Explicit(bind),
-        || Ok(lookups.next().unwrap()),
-        |_| panic!("explicit stops do not probe gateway health"),
-    )
-    .unwrap_err();
+    let changed =
+        gateway::confirm_relay_listener(bind, || Ok(lookups.next().unwrap())).unwrap_err();
 
     assert!(
         changed
@@ -316,12 +308,8 @@ fn gateway_stop_refuses_a_listener_whose_owner_changes_between_lookups() {
 fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
     let bind = "127.0.0.1:4040".parse().unwrap();
 
-    let failed = gateway::confirm_relay_listener(
-        gateway::StopEndpoint::Explicit(bind),
-        || Err("permission denied".into()),
-        |_| panic!("explicit stops do not probe gateway health"),
-    )
-    .unwrap_err();
+    let failed =
+        gateway::confirm_relay_listener(bind, || Err("permission denied".into())).unwrap_err();
 
     assert!(
         failed
@@ -335,13 +323,9 @@ fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
 fn gateway_stop_rechecks_both_endpoints_before_signaling() {
     let default = "127.0.0.1:4040";
     let managed = "127.0.0.1:47632";
-    let endpoint = gateway::StopEndpoint::Automatic {
-        default: default.parse().unwrap(),
-        managed: managed.parse().unwrap(),
-    };
     let mut snapshots = ["postgres", "nemo-relay"].into_iter();
-    let error = gateway::confirm_relay_listener(
-        endpoint,
+    let error = gateway::automatic_target(
+        [default.parse().unwrap(), managed.parse().unwrap()],
         || {
             Ok(HashSet::from([
                 test_listener(default, 30, snapshots.next().unwrap(), Protocol::TCP),

@@ -257,13 +257,16 @@ fn try_read_startup(file: &mut fs::File, path: &Path) -> Result<Option<Vec<u8>>,
     }
 }
 
-/// Serialize binds at the two known addresses with automatic shutdown.
-/// Use a separate lock because the MCP parent holds the endpoint lock while its child binds.
+/// Binds and automatic stops share one lock across XDG configuration roots.
+/// The MCP parent holds its separate endpoint lock while the child binds.
 pub(crate) fn lock_gateway_lifecycle() -> Result<fs::File, String> {
-    let state = state_dir()?;
-    create_private_dir(&state)?;
+    let home = env::home_dir()
+        .filter(|path| path.is_absolute())
+        .ok_or("cannot determine home directory for the gateway lifecycle lock")?;
+    let locks = home.join(".nemo-relay/locks");
+    create_private_dir(&locks)?;
     lock_exclusive_for(
-        &state.join("gateway-lifecycle.lock"),
+        &locks.join("gateway-lifecycle.lock"),
         BOOTSTRAP_LOCK_TIMEOUT,
     )
 }
