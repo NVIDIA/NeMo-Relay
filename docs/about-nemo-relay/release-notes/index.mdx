@@ -51,6 +51,10 @@ Review these changes for the features you use.
 - Native plugins use the checked `v1.0` binary interface. Workers use the
   typed `nvidia.nemo.relay.worker.v1` protocol. Rebuild both with the
   matching SDK.
+- Verified Python workers run in isolated mode. Install their dependencies
+  in the managed environment. Review apps that rely on `PYTHONPATH` or user
+  packages. Refer to
+  [Prepare Python Worker Environments](/about-nemo-relay/migration-guides#prepare-python-worker-environments).
 - Use [NeMo Switchyard plugin `0.4.1`](/configure-plugins/switchyard/about) with
   Relay `1.0.0`. Plugin `0.3.2` cannot load on this release. Replace the old
   bundle and enable the new plugin after configuration. Refer to
@@ -110,6 +114,11 @@ Review these changes for the features you use.
   plugin. The SDK supports async registration and manages background work
   and cleanup for each plugin. Workers use typed messages and can ask the
   host for normalized model content.
+- Embedded SDK hosts can run Python workers that the CLI installed and
+  verified. Validation checks the installed environment. Initialization
+  makes a private copy, and Relay checks that copy before each launch or
+  restart. Refer to
+  [Run a Python Worker in Your Application](/configure-plugins/discoverable-plugins#run-a-python-worker-in-your-application).
 - The Go and C APIs add codec operations, including OCI GenAI support.
   They also add cancellation, provider streams, optimization recording,
   child scope stacks, and more event and export options.
@@ -160,6 +169,9 @@ Review these changes for the features you use.
   filters more credential headers from recorded requests. The phone detector
   preserves unambiguous timestamps. Refer to
   [PII Redaction Behavior](/configure-plugins/pii-redaction/redaction-behavior).
+- Credential detectors match cloud keys that start or end with supported
+  symbols. They also include supported token suffixes and padding in
+  matches for GCP API keys, bearer tokens, and JSON Web Tokens (JWTs).
 - Relay gives each native subscriber its own queue. A slow callback can
   fall behind while other subscribers keep receiving events. Native
   subscriber flush also waits for events that queued callbacks emit.
@@ -173,12 +185,23 @@ Review these changes for the features you use.
   Format (ATIF). It saves structured tool results as JSON text. Multiple Relay
   processes can append to an Agent Trajectory Observability Format (ATOF) file
   without interleaving records. OpenInference traces preserve input tool calls.
+- ATIF combines a matching Codex `exec` wrapper and nested `Bash` call into
+  one shell action. The `Bash` call keeps its result. The original wrapper
+  moves to `extra.codex_exec`. Review readers that count tool calls or
+  inspect wrapper metadata. Refer to
+  [Update Codex ATIF Readers](/about-nemo-relay/migration-guides#update-codex-atif-readers).
 - LangGraph records tool pauses for approval with status `UNSET`. LangChain
   keeps original values and validated structured output when middleware leaves
   them intact. OpenClaw reports failed model calls as errors and exports token
   usage when available.
+- LangChain maps Gemini finish reasons to normalized values. These include
+  `complete`, `length`, and `content_filter`. A Gemini `STOP` response with
+  tool calls maps to `tool_use`. Refer to
+  [Review Gemini Finish Reasons in LangChain](/about-nemo-relay/migration-guides#review-gemini-finish-reasons-in-langchain).
 - The Adaptive Cache Governor recognizes more Claude models. It can report
-  cache planning failures when you enable runtime diagnostics. Refer to
+  cache planning failures when you enable runtime diagnostics. It also learns
+  from completed top-level Claude Code gateway turns. Keep the gateway
+  running between turns when you use in-memory storage. Refer to
   [Adaptive Cache Governor](/configure-plugins/adaptive/acg).
 - **Shipped in 0.11.1.** Relay reports ATOF stream sink diagnostics and counts
   matches for policies that redact personally identifiable information (PII). Trajectory
@@ -226,6 +249,16 @@ Review these changes for the features you use.
   bundles need replacement. Refer to
   [Replace Managed Coding Agent Bundles](/about-nemo-relay/migration-guides#replace-managed-coding-agent-bundles).
 - Relay closes interrupted Codex turns with the new lifecycle hooks.
+- Claude Code uninstall removes Relay's registration settings. After a
+  clean uninstall, doctor reports `not installed` and exits successfully.
+  Scripts must check `checks.installed` in JSON output to confirm installation.
+  Refer to
+  [Check Whether the Claude Code Plugin Is Installed](/about-nemo-relay/migration-guides#check-whether-the-claude-code-plugin-is-installed).
+- Plain `nemo-relay gateway stop` checks both the standalone and shared
+  gateway addresses. It stops the gateway only when it finds one supported
+  target. Use an explicit `--bind` in scripts that must select a specific
+  address. Refer to
+  [Select a Gateway Address in Stop Scripts](/about-nemo-relay/migration-guides#select-a-gateway-address-in-stop-scripts).
 - Pi routes chat requests by the actual provider and keeps nested MCP
   tool calls linked to their parent. A managed deployment can opt in to
   Pi's built-in codemode and tool search. Relay records failed compaction,
@@ -237,7 +270,9 @@ Review these changes for the features you use.
   Signed first-party releases can use Relay's built-in NVIDIA key. Refer to
   [Discoverable Plugins](/configure-plugins/discoverable-plugins).
 - On Windows, Relay uses shorter paths for Python worker snapshots so
-  packages have more room within the system path limit.
+  packages have more room within the system path limit. When Windows long
+  paths are disabled, pip builds from a temporary copy of the verified
+  bundle. The installed bundle and environment keep their existing paths.
 - Relay restarts crashed plugin workers. The `/readyz` endpoint reports
   whether required workers are ready. While a required worker recovers, the
   gateway returns HTTP 503 for managed model requests and hooks that start

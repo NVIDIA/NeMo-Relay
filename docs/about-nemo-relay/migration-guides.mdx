@@ -340,6 +340,35 @@ activation. Exercise each registered callback. For tool and model execution
 intercepts, test calls with omitted context, an empty envelope, an empty `data`
 object, and populated context.
 
+## Prepare Python Worker Environments
+
+**What changed.** Embedded SDK hosts can run Python workers that the CLI
+installed and verified by signature or approved digest. Relay checks the
+installed environment and makes a private copy during initialization.
+It checks that copy before each launch or restart.
+
+These workers run Python in isolated mode (`-I`). Python ignores
+`PYTHONPATH` and `PYTHONHOME` at startup. It also leaves the working
+directory and user packages out of its initial module search path.
+Workers can still read the environment variables you forward.
+
+**How to migrate.** Install the worker with `nemo-relay plugins install`
+from a signed release or an archive whose digest you approve. Install all
+Python dependencies in the managed environment. Remove any startup
+dependency on `PYTHONPATH`, user packages, or working-directory imports.
+
+Enable the worker with the CLI. Pass the same `plugins.toml` file to your
+app. Keep `.dynamic-plugins.json` and `.dynamic-plugin-environments/`
+next to that file. Refer to
+[Run a Python Worker in Your Application](/configure-plugins/discoverable-plugins#run-a-python-worker-in-your-application).
+
+**Validate.** Call the SDK's `validate` method and check
+`status.environment`. A missing or changed environment produces
+`environment_failed` and sets `selected` to `false`. Reinstall the approved
+package with the CLI if this check fails. Then call `initialize` and
+exercise the worker. An invalid environment makes initialization fail
+for a required worker. Relay skips an optional worker.
+
 ## Check Gateway Readiness for Required Plugin Workers
 
 **What changed.** Relay restarts plugin workers that exit unexpectedly.
@@ -556,6 +585,41 @@ from one conversation group together. Test a provider stream failure and
 a client cancellation. Check that the provider failure marks the span as an
 error. Check that cancellation leaves span status unset.
 
+## Update Codex ATIF Readers
+
+**What changed.** Codex can report one shell command as an `exec` wrapper
+and a nested `Bash` call. ATIF now records only the `Bash` call when the
+pair meets its matching rules. The call keeps its ID, arguments, and result.
+Relay stores the original wrapper in `extra.codex_exec` on that call.
+Parallel calls stay separate. Refer to
+[ATIF](/configure-plugins/observability/atif) for the matching rules.
+
+**How to migrate.** Update readers that expect both calls or count them
+as separate actions. Read the shell result from the `Bash` observation.
+Read the original wrapper from `extra.codex_exec`. If Relay received an
+end event for the wrapper, its event ID is in
+`extra.codex_exec.ancestry.function_id`. Its invocation details are in
+`extra.codex_exec.invocation`.
+
+**Validate.** Export a Codex turn with one matching shell command. Check
+that your reader handles one call and its result. Also test a turn with
+parallel calls and confirm that your reader keeps them separate.
+
+## Review Gemini Finish Reasons in LangChain
+
+**What changed.** The LangChain integration maps Gemini finish reasons
+to normalized values. `STOP` maps to `complete`, or `tool_use` when the
+response has tool calls. `MAX_TOKENS` maps to `length`. Supported safety
+and content restrictions map to `content_filter`.
+
+**How to migrate.** Update telemetry readers that expect these reasons
+inside an `unknown` object. Handle the normalized string values instead.
+Other unrecognized reasons still use an `unknown` object.
+
+**Validate.** Record Gemini responses through LangChain. Test a normal
+completion, a tool call, and a token-limit response. Confirm that your
+reader handles each finish reason.
+
 ## Review Subscriber Callback Ordering
 
 **What changed.** Native subscribers now have separate delivery queues.
@@ -599,6 +663,41 @@ matches on `DynamicPluginTrustFailure`.
 **Validate.** Run `nemo-relay plugins validate <plugin-id>`. Check that the
 report marks the bundle as valid. Enable the plugin, start Relay, and check
 that it loads.
+
+## Check Whether the Claude Code Plugin Is Installed
+
+**What changed.** After a clean uninstall,
+`nemo-relay doctor --plugin claude-code` reports `not installed` and exits
+successfully. This also applies to a fresh system where Claude Code is
+available. Damaged installations still fail the check. Uninstall also
+removes Relay's registration keys and any objects that this cleanup empties.
+
+**How to migrate.** Update scripts that use the exit code to prove the
+plugin is installed. Add `--json` and check `checks.installed`.
+A value of `false` means the plugin is absent.
+
+**Validate.** Run doctor against an installed plugin and after a clean
+uninstall. Check that your script distinguishes these states.
+
+## Select a Gateway Address in Stop Scripts
+
+**What changed.** Plain `nemo-relay gateway stop` checks the standalone
+address, `127.0.0.1:4040`, and the shared address, `127.0.0.1:47632`.
+If only one supported gateway is running, Relay stops it. If both are
+running, Relay stops neither and prints a command for each address.
+`--force` doesn't resolve this choice. Relay also stops nothing if it
+finds a transparent gateway or can't verify the gateway type.
+
+**How to migrate.** Set an explicit address in scripts that must stop a
+specific gateway. For example, run
+`nemo-relay --bind 127.0.0.1:4040 gateway stop` for the standalone address.
+You can also set `NEMO_RELAY_GATEWAY_BIND`. Either option limits the
+command to that address. Close MCP clients before stopping the shared
+gateway because an open client can restart it.
+
+**Validate.** Test your script with a gateway at its intended address.
+Also run plain `gateway stop` with both gateways running. Confirm that
+the command leaves both running and prints their stop commands.
 
 ## Remove Built-In NeMo Guardrails Configuration
 
