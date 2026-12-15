@@ -125,12 +125,12 @@ async fn activate_resolved(
         diagnostic_context.clone(),
     )
     .await?;
-    for skipped in activation.report.dynamic_plugins.drain(..) {
+    for update in activation.report.dynamic_plugins.drain(..) {
         if let Some(report) = dynamic_reports
             .iter_mut()
-            .find(|report| report.plugin_id == skipped.plugin_id)
+            .find(|report| report.plugin_id == update.plugin_id)
         {
-            *report = skipped;
+            *report = update;
         }
     }
     activation.report = PluginHostReport {
@@ -303,7 +303,7 @@ impl PluginHostActivation {
         // cache a failed builtin registration attempt.
         ensure_builtin_plugins_registered()?;
 
-        let mut skipped = Vec::new();
+        let mut load_reports = Vec::new();
         let native_specs = dynamic_plugins
             .iter()
             .filter(|plugin| plugin.kind == DynamicPluginKind::RustDynamic)
@@ -317,7 +317,7 @@ impl PluginHostActivation {
                 load_native_plugins_with_trust(
                     native_specs,
                     &load_trust,
-                    &mut skipped,
+                    &mut load_reports,
                     native_artifacts,
                     &diagnostic_context,
                 )
@@ -344,7 +344,7 @@ impl PluginHostActivation {
                         worker_specs,
                         &load_trust,
                         &worker_snapshots.verifiers,
-                        &mut skipped,
+                        &mut load_reports,
                         &diagnostic_context,
                         worker_snapshots.allow_verified,
                     )
@@ -357,9 +357,9 @@ impl PluginHostActivation {
             dynamic_plugins
                 .into_iter()
                 .filter(|plugin| {
-                    !skipped
+                    !load_reports
                         .iter()
-                        .any(|report| report.plugin_id == plugin.plugin_id)
+                        .any(|report| !report.selected && report.plugin_id == plugin.plugin_id)
                 })
                 .map(|plugin| PluginComponentSpec {
                     kind: plugin.plugin_id,
@@ -419,7 +419,11 @@ impl PluginHostActivation {
             }
         };
 
-        let activated_plugin_count = dynamic_plugin_count - skipped.len();
+        let activated_plugin_count = dynamic_plugin_count
+            - load_reports
+                .iter()
+                .filter(|report| !report.selected)
+                .count();
         log::info!(
             target: "nemo_relay.plugin",
             event = "dynamic_plugin_activated",
@@ -430,7 +434,7 @@ impl PluginHostActivation {
             Self {
                 active: true,
                 report: PluginHostReport {
-                    dynamic_plugins: skipped,
+                    dynamic_plugins: load_reports,
                     ..PluginHostReport::default()
                 },
                 native,

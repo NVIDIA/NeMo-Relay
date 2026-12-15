@@ -242,7 +242,7 @@ fn pinned_python_worker_checks_the_source_module_named_by_its_entrypoint() {
     let mut trust = DynamicPluginLoadTrust { manifest, policy };
     let mut skipped = Vec::new();
     let error = trust
-        .artifact_for_load(manifest_ref, &mut skipped)
+        .artifact_for_load(manifest_ref, None, &mut skipped)
         .unwrap_err();
     assert!(
         error
@@ -254,7 +254,7 @@ fn pinned_python_worker_checks_the_source_module_named_by_its_entrypoint() {
     trust.policy.startup_class = super::super::DynamicPluginStartupClass::Optional;
     assert!(
         trust
-            .artifact_for_load(manifest_ref, &mut skipped)
+            .artifact_for_load(manifest_ref, None, &mut skipped)
             .unwrap()
             .is_none()
     );
@@ -267,9 +267,95 @@ fn pinned_python_worker_checks_the_source_module_named_by_its_entrypoint() {
 
     trust.policy.artifact_sha256 = None;
     assert!(matches!(
-        trust.artifact_for_load(manifest_ref, &mut skipped).unwrap(),
+        trust
+            .artifact_for_load(manifest_ref, None, &mut skipped)
+            .unwrap(),
         Some((_, None))
     ));
+}
+
+#[test]
+fn signed_python_worker_retains_and_rechecks_only_the_verified_copy() {
+    use crate::managed_environment as managed;
+    use ring::hmac;
+    use std::fs;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let bytes = b"def main(): pass";
+    let source = digest(bytes);
+    let signer = signing_key();
+    let base64 = base64::engine::general_purpose::STANDARD;
+    fs::write(root.join("worker.py"), bytes).unwrap();
+    fs::write(root.join("worker.sig"), base64.encode(signer.sign(bytes))).unwrap();
+    let mut manifest = manifest(Some("worker.py"), Some(&source), Some("worker.sig"));
+    manifest.source.as_mut().unwrap().manifest_root = Some(".".into());
+    let DynamicPluginManifestLoad::Worker(load) = &mut manifest.load else {
+        unreachable!()
+    };
+    load.runtime = Some(WorkerRuntime::Python);
+    load.entrypoint = Some("worker:main".into());
+    let environment = root
+        .join(managed::MANAGED_ENVIRONMENTS_DIR)
+        .join(managed::managed_environment_name(&manifest.plugin.id));
+    let python = managed::environment_python_path(&environment);
+    fs::create_dir_all(python.parent().unwrap()).unwrap();
+    fs::write(python, b"interpreter").unwrap();
+    fs::write(environment.join("worker.py"), bytes).unwrap();
+    let key = [42; 32];
+    fs::write(environment.join(".nemo-relay-environment.key"), key).unwrap();
+    let installed = managed::digest(&environment).unwrap();
+    let tag = hmac::sign(
+        &hmac::Key::new(hmac::HMAC_SHA256, &key),
+        &managed::python_environment_attestation_message(&source, &installed),
+    );
+    let tag: String = tag
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let marker = managed::EnvironmentAttestation {
+        version: 1,
+        source_artifact_sha256: source,
+        environment_sha256: installed,
+        authentication: format!("hmac-sha256:{tag}"),
+    };
+    fs::write(
+        environment.join(managed::ENVIRONMENT_ATTESTATION_FILE),
+        serde_json::to_vec(&marker).unwrap(),
+    )
+    .unwrap();
+    let trust = DynamicPluginLoadTrust {
+        manifest,
+        policy: policy(
+            true,
+            DynamicPluginAttestationMode::SignatureRequired,
+            vec![format!("ed25519:{}", base64.encode(signer.public_key()))],
+        ),
+    };
+    let manifest_ref = root.join("relay-plugin.toml");
+    let Some((_, Some(ApprovedArtifact::Python(snapshot)))) = trust
+        .artifact_for_load(
+            manifest_ref.to_str().unwrap(),
+            environment.to_str(),
+            &mut Vec::new(),
+        )
+        .unwrap()
+    else {
+        panic!("expected a verified Python snapshot")
+    };
+    fs::remove_dir_all(&environment).unwrap();
+    assert_eq!(
+        fs::read(snapshot.environment.join("worker.py")).unwrap(),
+        bytes
+    );
+    snapshot.verify_current().unwrap();
+    let path = snapshot.manifest_path();
+    managed::snapshot::make_snapshot_removable(&snapshot.environment);
+    fs::remove_file(snapshot.environment.join("worker.py")).unwrap();
+    assert!(snapshot.verify_current().is_err());
+    drop(snapshot);
+    assert!(!path.exists());
 }
 
 #[test]

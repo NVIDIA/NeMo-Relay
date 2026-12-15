@@ -45,6 +45,23 @@ pub struct DynamicPluginValidationReport {
     pub selected: bool,
 }
 
+impl DynamicPluginValidationReport {
+    pub(super) fn fail_environment(
+        &mut self,
+        phase: super::DynamicPluginFailurePhase,
+        message: String,
+    ) {
+        self.selected = false;
+        self.status.environment = DynamicPluginCheckState::Invalid;
+        self.status.message = Some("Python environment verification failed".into());
+        self.failure = Some(DynamicPluginFailure {
+            phase,
+            code: "environment_failed".into(),
+            message,
+        });
+    }
+}
+
 /// Combined static and dynamic host report.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct PluginHostReport {
@@ -436,7 +453,7 @@ impl PreparedPluginHostConfig {
                 .as_ref()
                 .map_or(!declared.managed, |state| state.selected);
             let evaluated_policy = evaluate_dynamic_plugin_host_policy(&policy, &manifest);
-            let (report, artifact_bytes) = validate_declaration_with_artifact(
+            let (mut report, artifact_bytes) = validate_declaration_with_artifact(
                 &manifest,
                 manifest_ref.clone(),
                 selected,
@@ -444,6 +461,38 @@ impl PreparedPluginHostConfig {
                 &evaluated_policy,
                 diagnostic_context,
             );
+            let approved = evaluated_policy.artifact_sha256.is_some()
+                || report.status.authenticity == DynamicPluginCheckState::Valid;
+            let mut environment_ref = state.and_then(|state| state.environment_ref);
+            if report.selected
+                && matches!(&manifest.load, super::DynamicPluginManifestLoad::Worker(load)
+                if load.runtime == Some(super::WorkerRuntime::Python))
+                && approved
+            {
+                // Only the CLI environment beside this declaration's lifecycle state
+                // can satisfy its approval. A different profile may use the same ID.
+                environment_ref = environment_ref.filter(|path| {
+                    crate::managed_environment::matches_registry(
+                        &source,
+                        &plugin_id,
+                        Path::new(path),
+                    )
+                });
+                // Activation authenticates the installation during capture, immediately
+                // before copying. Standalone validation never creates a snapshot.
+                if !reject_required_failures {
+                    match crate::managed_environment::verified_python_environment(
+                        &manifest,
+                        environment_ref.as_deref(),
+                    ) {
+                        Ok(_) => report.status.environment = DynamicPluginCheckState::Valid,
+                        Err(message) => report.fail_environment(
+                            super::DynamicPluginFailurePhase::Validation,
+                            message,
+                        ),
+                    }
+                }
+            }
             let valid = report.failure.is_none();
             let effective_selected = report.selected;
             let failure = report.failure.clone();
@@ -483,7 +532,7 @@ impl PreparedPluginHostConfig {
                     plugin_id,
                     kind: manifest.plugin.kind,
                     manifest_ref,
-                    environment_ref: state.and_then(|state| state.environment_ref),
+                    environment_ref,
                     config: declared.config,
                 });
             }

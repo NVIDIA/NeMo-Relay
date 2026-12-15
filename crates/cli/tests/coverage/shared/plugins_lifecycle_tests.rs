@@ -103,6 +103,33 @@ fn activation_snapshots_use_the_configured_parent_directory() {
 
 #[cfg(windows)]
 #[test]
+fn snapshot_blocks_inherited_write_access_from_a_shared_windows_parent() {
+    use crate::test_support::{set_windows_dacl, windows_sddl};
+    let temp = tempfile::tempdir().unwrap();
+    let parent = temp.path().join("shared");
+    std::fs::create_dir(&parent).unwrap();
+    set_windows_dacl(&parent, "D:P(A;OICI;FA;;;WD)");
+    let _env = EnvScope::set(&[(ACTIVATION_SNAPSHOT_DIR_ENV, Some(parent.as_os_str()))]);
+    let snapshot = create_snapshot_root().unwrap();
+    let root = snapshot.path().to_owned();
+    let runtime = root.join("runtime");
+    std::fs::create_dir(&runtime).unwrap();
+    let file = runtime.join("worker.py");
+    std::fs::write(&file, "pass").unwrap();
+    assert!(windows_sddl(&parent).contains(";;;WD)"));
+    assert!(windows_sddl(&root).starts_with("D:P"));
+    for path in [&root, &runtime, &file] {
+        let acl = windows_sddl(path);
+        assert_eq!(acl.matches("(A;").count(), 1, "{acl}");
+        assert!(!acl.contains(";;;WD)"), "{acl}");
+    }
+    assert!(std::fs::rename(&root, parent.join("replacement")).is_err());
+    drop(snapshot);
+    assert!(!root.exists());
+}
+
+#[cfg(windows)]
+#[test]
 fn python_snapshot_paths_enforce_the_windows_utf16_limit_without_verbatim_prefixes() {
     for (prefix, ordinary_prefix_length) in [
         (r"C:\", 3),
@@ -1545,7 +1572,13 @@ entrypoint = "../worker-runtime/worker.sh"
     )
     .unwrap();
     assert_eq!(
-        std::fs::read(snapshot.root.join("external-entrypoint/resource.txt")).unwrap(),
+        std::fs::read(
+            snapshot
+                .root
+                .path()
+                .join("external-entrypoint/resource.txt")
+        )
+        .unwrap(),
         b"expected\n"
     );
     let (activation_manifest, _) =
@@ -1623,7 +1656,7 @@ fn activation_snapshot_detects_mutation_of_the_runtime_copy() {
         &snapshot_fixture_policy(),
     )
     .unwrap();
-    std::fs::set_permissions(&snapshot.root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(snapshot.root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     std::fs::set_permissions(
         snapshot.activation_manifest.parent().unwrap(),
         std::fs::Permissions::from_mode(0o700),
@@ -1704,6 +1737,7 @@ library = "../native-runtime/libfixture_native.so"
     assert!(
         snapshot
             .root
+            .path()
             .join("external-library/libadjacent_dependency.so")
             .is_file()
     );
@@ -2628,7 +2662,7 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
     #[cfg(windows)]
     assert_eq!(
         copied_environment,
-        snapshot.root.join(SNAPSHOT_ENVIRONMENTS_DIR)
+        snapshot.root.path().join(SNAPSHOT_ENVIRONMENTS_DIR)
     );
     assert_eq!(
         std::fs::read(copied_environment.join(grpc_relative)).unwrap(),
@@ -2665,7 +2699,7 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
         b"safe installed module"
     );
     snapshot.verify_current().unwrap();
-    make_snapshot_removable(&snapshot.root);
+    make_snapshot_removable(snapshot.root.path());
     std::fs::remove_file(copied_environment.join(grpc_relative)).unwrap();
     std::fs::write(copied_environment.join(grpc_relative), b"tampered snapshot").unwrap();
     assert!(snapshot.verify_current().is_err());
@@ -2675,7 +2709,7 @@ fn python_activation_snapshot_is_attested_copied_and_tamper_evident() {
     )
     .unwrap();
     snapshot.verify_current().unwrap();
-    protect_snapshot_tree(&snapshot.root).unwrap();
+    protect_snapshot_tree(snapshot.root.path()).unwrap();
     dynamic_plugin_runtime_closure_digest(
         manifest_path.to_string_lossy().as_ref(),
         Some(environment_path.to_string_lossy().as_ref()),
@@ -3468,6 +3502,41 @@ fn enable_rejects_python_environment_outside_managed_location() {
         record.status.validation.environment,
         DynamicPluginCheckState::Invalid
     );
+}
+
+#[test]
+fn add_refuses_signed_python_module_before_package_setup_under_signature_if_present() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic_unsigned(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let dir = temp.path().join("python");
+    std::fs::create_dir(&dir).unwrap();
+    let manifest = write_python_dynamic_manifest(&dir, "acme.signed-python");
+    let key = write_detached_ed25519_signature(&dir, "plugin.sig");
+    let contents = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        &manifest,
+        contents.replace("[integrity]", "[integrity]\nsignature = \"plugin.sig\""),
+    )
+    .unwrap();
+    std::fs::write(
+        temp.path().join("system/plugins.toml"),
+        format!("[plugins.policy.defaults]\nattestation = \"signature_if_present\"\ntrusted_public_keys = [{key:?}]\n"),
+    ).unwrap();
+    let runner = FakePythonEnvironmentRunner::default();
+    let error = add_with_environment_runner(
+        PluginsAddRequest {
+            scope: ConfigurationScope::User,
+            path: dir,
+        },
+        &GatewayOverrides::default(),
+        &runner,
+    )
+    .expect_err("a signed entry point cannot approve package setup");
+    let (_, _, _, code, message) = error.as_plugin_lifecycle_error_context().unwrap();
+    assert_eq!(code, Some("attestation_failed"));
+    assert!(message.contains("approve a reviewed archive"), "{message}");
+    assert!(runner.calls().is_empty());
 }
 
 #[test]
@@ -6856,7 +6925,10 @@ fn python_snapshot_preflight_matches_activation_at_the_path_limit() {
                 b"fixture"
             );
         } else {
-            for error in [preflight.unwrap_err(), activation.unwrap_err()] {
+            for error in [
+                preflight.unwrap_err(),
+                CliError::from(activation.unwrap_err()),
+            ] {
                 assert!(
                     error.to_string().contains("260 UTF-16 code units"),
                     "{error}"
