@@ -329,7 +329,12 @@ fn gateway_stop_rechecks_both_endpoints_before_signaling() {
         || {
             Ok(HashSet::from([
                 test_listener(default, 30, snapshots.next().unwrap(), Protocol::TCP),
-                test_listener(managed, 31, "nemo-relay-pinned", Protocol::TCP),
+                test_listener(
+                    managed,
+                    std::process::id(),
+                    "nemo-relay-pinned",
+                    Protocol::TCP,
+                ),
             ]))
         },
         |_| Some(crate::gateway::client::ListenerKind::Gateway),
@@ -337,6 +342,34 @@ fn gateway_stop_rechecks_both_endpoints_before_signaling() {
     .unwrap_err();
     assert!(error.to_string().contains("listeners changed"), "{error}");
     assert!(snapshots.next().is_none());
+}
+
+#[test]
+fn gateway_stop_reserves_the_vacant_address_until_dispatch() {
+    let peer = TcpListener::bind("127.0.0.1:0").unwrap();
+    let default = peer.local_addr().unwrap();
+    let managed = "127.0.0.1:47632";
+    let select = || {
+        gateway::automatic_target(
+            [default, managed.parse().unwrap()],
+            || {
+                Ok(HashSet::from([test_listener(
+                    managed,
+                    std::process::id(),
+                    "nemo-relay",
+                    Protocol::TCP,
+                )]))
+            },
+            |_| Some(crate::gateway::client::ListenerKind::Gateway),
+        )
+    };
+    // Simulate a competing bind that the last snapshot missed.
+    assert!(select().unwrap_err().to_string().contains("reserve"));
+    drop(peer);
+    let decision = select().unwrap();
+    assert!(TcpListener::bind(default).is_err());
+    drop(decision);
+    TcpListener::bind(default).unwrap();
 }
 
 #[cfg(unix)]
@@ -354,7 +387,12 @@ fn gateway_force_stop_terminates_descendants() {
     let child_pid = child_pid.trim().parse::<u32>().unwrap();
     let native_child_pid = libc::pid_t::try_from(child_pid).unwrap();
 
-    if let Err(error) = gateway::signal_process(gateway.id(), true) {
+    let identity = crate::bootstrap::state::process_identity(gateway.id()).unwrap();
+    let stale = gateway::signal_process(gateway.id(), true, Some(identity.wrapping_add(1)));
+    assert!(stale.unwrap_err().contains("identity changed"));
+    assert!(gateway.try_wait().unwrap().is_none());
+
+    if let Err(error) = gateway::signal_process(gateway.id(), true, Some(identity)) {
         let _ = gateway.kill();
         // SAFETY: best-effort cleanup for the test child if force-stop fails.
         unsafe { libc::kill(native_child_pid, libc::SIGKILL) };

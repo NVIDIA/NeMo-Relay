@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::error::Error;
 use std::io::Write;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, TcpListener};
 use std::path::Path;
 use std::process::ExitCode;
 use std::thread;
@@ -17,6 +17,7 @@ use sysinfo::Signal;
 #[cfg(any(unix, windows))]
 use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
 
+use crate::bootstrap::state::process_identity;
 use crate::error::CliError;
 use crate::gateway::client::ListenerKind;
 
@@ -75,7 +76,7 @@ pub(super) struct GatewayProcess {
 
 #[derive(Debug)]
 pub(super) enum StopDecision {
-    Signal(GatewayProcess),
+    Signal(GatewayProcess, u64, Option<TcpListener>),
     Report(String),
 }
 
@@ -106,22 +107,16 @@ fn automatic_listeners(
     default: SocketAddr,
     managed: SocketAddr,
     lookup: impl FnOnce() -> LookupResult,
-) -> Result<[Option<GatewayProcess>; 2], CliError> {
+) -> Result<[Option<Process>; 2], CliError> {
     let listeners = lookup().map_err(|error| {
         CliError::Launch(format!(
             "failed to resolve gateway processes at {default} and {managed}: {error}"
         ))
     })?;
-    let candidate = |bind| -> Result<_, CliError> {
-        let owner = listener_owner(bind, &listeners)?;
-        Ok(owner
-            .filter(|process| is_relay_process(process))
-            .map(|process| GatewayProcess {
-                bind,
-                pid: process.pid,
-            }))
-    };
-    Ok([candidate(default)?, candidate(managed)?])
+    Ok([
+        listener_owner(default, &listeners)?.cloned(),
+        listener_owner(managed, &listeners)?.cloned(),
+    ])
 }
 
 pub(super) fn confirm_relay_listener(
@@ -152,10 +147,23 @@ pub(super) fn automatic_target(
     validate_stop_bind(default)?;
     validate_stop_bind(managed)?;
     let snapshot = automatic_listeners(default, managed, &mut lookup)?;
-    let mut target: Option<GatewayProcess> = None;
+    let mut target: Option<(GatewayProcess, u64)> = None;
     let mut daemon = None;
-    for process in snapshot.into_iter().flatten() {
-        let GatewayProcess { bind, pid } = process;
+    let mut vacant = None;
+    for (bind, owner) in [default, managed].into_iter().zip(&snapshot) {
+        let Some(process) = owner else {
+            vacant = Some(bind);
+            continue;
+        };
+        if !is_relay_process(process) {
+            continue;
+        }
+        let pid = process.pid;
+        let identity = process_identity(pid).ok_or_else(|| {
+            CliError::Launch(format!(
+                "Could not verify process identity at {bind} (PID {pid})."
+            ))
+        })?;
         match identify(bind) {
             Some(ListenerKind::Daemon) => daemon = Some(bind),
             Some(ListenerKind::Transparent) => {
@@ -169,7 +177,7 @@ pub(super) fn automatic_target(
                 )));
             }
             Some(ListenerKind::Gateway) => {
-                if let Some(first) = target
+                if let Some((first, _)) = target
                     && first.pid != pid
                 {
                     return Err(CliError::Launch(format!(
@@ -179,11 +187,11 @@ pub(super) fn automatic_target(
                         first.bind, first.pid
                     )));
                 }
-                target = Some(process);
+                target = Some((GatewayProcess { bind, pid }, identity));
             }
         }
     }
-    let Some(target) = target else {
+    let Some((target, identity)) = target else {
         if let Some(bind) = daemon {
             return Err(CliError::Launch(format!(
                 "A Relay daemon is running at {bind}. No process was stopped."
@@ -199,19 +207,31 @@ pub(super) fn automatic_target(
             "Gateway listeners changed before shutdown. No process was stopped.".into(),
         ));
     }
-    Ok(StopDecision::Signal(target))
+    // A different home or an older binary can bypass the lifecycle lock.
+    // If a competing bind wins, refuse shutdown. Otherwise hold the port through dispatch.
+    // A listening socket excludes competing SO_REUSEADDR binds even after a recent stop.
+    let reservation = vacant
+        .map(|address| {
+            TcpListener::bind(address).map_err(|error| {
+                CliError::Launch(format!(
+                    "Could not reserve {address} before shutdown: {error}. No process was stopped."
+                ))
+            })
+        })
+        .transpose()?;
+    Ok(StopDecision::Signal(target, identity, reservation))
 }
 
 fn stop(bind: Option<SocketAddr>, force: bool) -> Result<String, CliError> {
     let lifecycle;
-    let GatewayProcess { bind, pid } = if let Some(bind) = bind {
+    let (target, identity, reservation) = if let Some(bind) = bind {
         lifecycle = None;
         let Some(target) = confirm_relay_listener(bind, listeners::get_all)? else {
             return Ok(format!(
                 "No gateway is listening at {bind}. No process was stopped."
             ));
         };
-        target
+        (target, None, None)
     } else {
         lifecycle =
             Some(crate::bootstrap::state::lock_gateway_lifecycle().map_err(CliError::Launch)?);
@@ -220,15 +240,19 @@ fn stop(bind: Option<SocketAddr>, force: bool) -> Result<String, CliError> {
             listeners::get_all,
             crate::gateway::client::listener_kind,
         )? {
-            StopDecision::Signal(target) => target,
+            StopDecision::Signal(target, identity, reservation) => {
+                (target, Some(identity), reservation)
+            }
             StopDecision::Report(message) => return Ok(message),
         }
     };
-    signal_process(pid, force).map_err(|error| {
+    let GatewayProcess { bind, pid } = target;
+    signal_process(pid, force, identity).map_err(|error| {
         CliError::Launch(format!(
             "failed to stop gateway process {pid} at {bind}: {error}"
         ))
     })?;
+    drop(reservation);
     drop(lifecycle);
     wait_for_listener_exit(bind, pid)?;
     Ok(format!(
@@ -324,14 +348,22 @@ fn wait_for_listener_exit(bind: SocketAddr, pid: u32) -> Result<(), CliError> {
 }
 
 #[cfg(any(unix, windows))]
-pub(super) fn signal_process(pid: u32, force: bool) -> Result<(), String> {
+pub(super) fn signal_process(pid: u32, force: bool, identity: Option<u64>) -> Result<(), String> {
     let system = System::new_with_specifics(
         RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing().without_tasks()),
     );
     let root = Pid::from_u32(pid);
+    let verify = || {
+        if identity.is_some() && process_identity(pid) != identity {
+            return Err(format!("gateway process identity changed for PID {pid}"));
+        }
+        Ok(())
+    };
     if cfg!(windows) || force {
+        verify()?;
         signal_descendants(&system, root)?;
     }
+    verify()?;
     signal_pid(&system, root, force)
 }
 

@@ -496,7 +496,7 @@ fn terminate_owned_gateway_process(pid: u32) -> Result<bool, String> {
 }
 
 #[cfg(target_os = "linux")]
-fn process_identity(pid: u32) -> Option<u64> {
+pub(crate) fn process_identity(pid: u32) -> Option<u64> {
     let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     // `comm` is parenthesized and may contain spaces, so process fields only
     // after the final `)` character.
@@ -511,7 +511,7 @@ fn process_identity(pid: u32) -> Option<u64> {
 }
 
 #[cfg(target_os = "macos")]
-fn process_identity(pid: u32) -> Option<u64> {
+pub(crate) fn process_identity(pid: u32) -> Option<u64> {
     let pid = i32::try_from(pid).ok()?;
     // SAFETY: `info` is initialized and passed with its exact size for the
     // documented PROC_PIDTBSDINFO query.
@@ -535,7 +535,7 @@ fn process_identity(pid: u32) -> Option<u64> {
 }
 
 #[cfg(windows)]
-fn process_identity(pid: u32) -> Option<u64> {
+pub(crate) fn process_identity(pid: u32) -> Option<u64> {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
     use windows_sys::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -559,7 +559,7 @@ fn process_identity(pid: u32) -> Option<u64> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn process_identity(_pid: u32) -> Option<u64> {
+pub(crate) fn process_identity(_pid: u32) -> Option<u64> {
     None
 }
 
