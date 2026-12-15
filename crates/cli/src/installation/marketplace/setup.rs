@@ -49,6 +49,9 @@ pub(super) fn run_plugin_uninstall(
         println!("{}", setup_runner.action_description("restore"));
         return Ok(());
     }
+    if !options.force && setup_runner.setup_backup_absent() {
+        return setup_runner.clear_registration_settings();
+    }
     setup_runner.uninstall(host.install_arg(), DEFAULT_GATEWAY_URL, plugin_root)
 }
 
@@ -100,6 +103,10 @@ pub(super) trait PluginSetupRunner {
 
     fn restore_snapshot(&self, snapshot: &PluginSetupSnapshot) -> Result<(), String> {
         snapshot.restore()
+    }
+
+    fn setup_backup_absent(&self) -> bool {
+        false
     }
 
     fn clear_registration_settings(&self) -> Result<(), String> {
@@ -166,6 +173,10 @@ impl<H: MarketplaceHost> PluginSetupRunner for HostPluginSetupRunner<H> {
 
     fn snapshot(&self, _host_arg: &str) -> Result<Option<PluginSetupSnapshot>, String> {
         self.host.snapshot_setup()
+    }
+
+    fn setup_backup_absent(&self) -> bool {
+        self.host.setup_backup_absent()
     }
 
     fn clear_registration_settings(&self) -> Result<(), String> {

@@ -417,6 +417,16 @@ impl crate::installation::marketplace::MarketplaceHost for CodingAgent {
         }
     }
 
+    fn setup_backup_absent(self) -> bool {
+        self == Self::ClaudeCode
+            && claude::host::claude_settings_path().is_ok_and(|path| {
+                matches!(
+                    crate::filesystem::backup_path(&path).try_exists(),
+                    Ok(false)
+                )
+            })
+    }
+
     fn clear_registration_settings(self) -> Result<(), String> {
         match self {
             Self::ClaudeCode => claude::host::clear_registration_settings(),

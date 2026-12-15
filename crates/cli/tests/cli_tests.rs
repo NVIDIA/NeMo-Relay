@@ -5108,19 +5108,53 @@ fn interrupted_claude_install() -> ClaudePluginHost {
 
 #[cfg(feature = "__test-cli-port-override")]
 #[test]
-fn cli_claude_uninstall_incomplete_setup_attempts_native_removal_with_invalid_settings() {
-    let host = interrupted_claude_install();
+fn cli_claude_uninstall_attempts_native_removal_without_a_provider_restore() {
+    let no_backup = ClaudePluginHost::new();
+    no_backup.install();
+    std::fs::remove_file(
+        no_backup
+            .home
+            .path()
+            .join(".claude/settings.json.nemo-relay.bak"),
+    )
+    .unwrap();
+    for host in [interrupted_claude_install(), no_backup] {
+        let path = host.home.path().join(".claude/settings.json");
+        std::fs::write(&path, "{invalid").unwrap();
+        let result = host.uninstall();
+        assert!(result.status.success(), "{result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stdout).contains("invalid JSON"),
+            "{result:?}"
+        );
+        assert!(host.registrations().is_empty());
+        assert!(!host.install_dir().join("claude-code-marketplace").exists());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_retries_failed_provider_restore_without_prior_state() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let state = host.install_dir().join("claude-code.json");
     let path = host.home.path().join(".claude/settings.json");
-    std::fs::write(&path, "{invalid").unwrap();
-    let result = host.uninstall();
-    assert!(result.status.success(), "{result:?}");
-    assert!(
-        String::from_utf8_lossy(&result.stdout).contains("invalid JSON"),
-        "{result:?}"
-    );
+    let backup = path.with_extension("json.nemo-relay.bak");
+    let original = std::fs::read(&backup).unwrap();
+    std::fs::remove_file(&state).unwrap();
+    std::fs::write(&backup, "{invalid").unwrap();
+
+    let failed = host.relay(&["uninstall", "claude-code", "--force"]);
+    assert!(!failed.status.success(), "{failed:?}");
     assert!(host.registrations().is_empty());
-    assert!(!host.install_dir().join("claude-code-marketplace").exists());
-    assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+    assert!(state.exists());
+    std::fs::write(&backup, original).unwrap();
+    let retry = host.uninstall();
+    assert!(retry.status.success(), "{retry:?}");
+    assert!(!path.exists());
+    assert!(!backup.exists());
+    assert!(!state.exists());
 }
 
 #[cfg(feature = "__test-cli-port-override")]

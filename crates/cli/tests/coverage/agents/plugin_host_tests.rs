@@ -4963,6 +4963,18 @@ fn claude_restore_removes_settings_created_from_an_absent_original() {
     assert!(!settings_path.exists());
 }
 
+#[test]
+fn claude_restore_registration_write_failure_allows_native_removal() {
+    let dir = tempdir().unwrap();
+    let _home = HomeScope::enter(dir.path());
+    let path = claude_settings_path().unwrap();
+    let settings = json!({"enabledPlugins": {"nemo-relay-plugin@nemo-relay-local": true}});
+    write_json(&path, &settings).unwrap();
+    crate::filesystem::fail_next_atomic_write(&path.canonicalize().unwrap());
+    clear_registration_settings().unwrap();
+    assert_eq!(read_json_object(&path).unwrap(), settings);
+}
+
 #[cfg(unix)]
 #[test]
 fn claude_restore_rejects_a_switched_profile_before_writing() {

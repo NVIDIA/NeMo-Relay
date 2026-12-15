@@ -1365,7 +1365,8 @@ fn force_uninstall_host_locked(
     }
     if !host_setup_removed
         && !layout.state_path.exists()
-        && let Err(error) = write_state(&layout, options)
+        // A normal retry must finish the provider restore that just failed.
+        && let Err(error) = mark_plugin_setup_installed(host, &layout, options)
     {
         errors.push(format!(
             "failed to preserve Relay cleanup retry state: {error}"

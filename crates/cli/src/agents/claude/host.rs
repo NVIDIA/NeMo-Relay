@@ -189,7 +189,7 @@ pub(crate) fn clear_registration_settings() -> Result<(), String> {
     let (target, mut settings) = match read_cleanup_settings(&path) {
         Ok(profile) => profile,
         Err(error) => {
-            // Setup never completed. Let Claude attempt its own unregistration.
+            // No provider restore is pending. Claude can still unregister its plugin.
             println!(
                 "warning: skipping Claude settings cleanup before native unregistration: {error}"
             );
@@ -197,7 +197,13 @@ pub(crate) fn clear_registration_settings() -> Result<(), String> {
         }
     };
     if remove_registration_settings(&mut settings) {
-        write_restored_claude_settings(&path, &target, &settings, &Value::Null)?;
+        verify_settings_target(&path, &target)?;
+        if let Err(error) = write_json(&target, &settings) {
+            verify_settings_target(&path, &target)?;
+            println!(
+                "warning: could not clean Claude settings before native unregistration: {error}"
+            );
+        }
     }
     Ok(())
 }
@@ -282,32 +288,62 @@ pub(crate) fn restore_claude_provider(gateway_url: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(in crate::agents) fn write_restored_claude_settings(
-    path: &Path,
-    target: &Path,
-    settings: &Value,
-    backup_settings: &Value,
-) -> Result<(), String> {
+fn verify_settings_target(path: &Path, target: &Path) -> Result<(), String> {
     if !path.canonicalize().is_ok_and(|current| current == target) {
         return Err(format!(
             "Claude settings target changed during cleanup: {}",
             path.display()
         ));
     }
+    Ok(())
+}
+
+pub(in crate::agents) fn write_restored_claude_settings(
+    path: &Path,
+    target: &Path,
+    settings: &Value,
+    backup_settings: &Value,
+) -> Result<(), String> {
+    verify_settings_target(path, target)?;
     if backup_settings.get(ABSENT_SETTINGS_BACKUP_KEY) == Some(&Value::Bool(true))
         && settings.as_object().is_some_and(serde_json::Map::is_empty)
     {
-        let remove = if backup_settings.get(DANGLING_SETTINGS_SYMLINK_BACKUP_KEY)
+        let result = if backup_settings.get(DANGLING_SETTINGS_SYMLINK_BACKUP_KEY)
             == Some(&Value::Bool(true))
         {
-            target
+            fs::remove_file(target)
         } else {
-            path
+            // Pin the directory before checking the entry. A final symlink must
+            // be unlinked itself so we never delete a user-owned target.
+            let parent = path.parent().ok_or("missing Claude settings directory")?;
+            let name = path.file_name().ok_or("missing Claude settings filename")?;
+            let parent = parent
+                .canonicalize()
+                .map_err(|error| format!("failed to resolve {}: {error}", parent.display()))?;
+            #[cfg(unix)]
+            let directory = fs::File::open(&parent)
+                .map_err(|error| format!("failed to open {}: {error}", parent.display()))?;
+            let entry = parent.join(name);
+            verify_settings_target(&entry, target)?;
+            #[cfg(unix)]
+            {
+                use std::os::fd::AsRawFd;
+                let name =
+                    std::ffi::CString::new(name.as_encoded_bytes()).map_err(|e| e.to_string())?;
+                // SAFETY: directory remains open and name is one NUL-terminated component.
+                if unsafe { libc::unlinkat(directory.as_raw_fd(), name.as_ptr(), 0) } == 0 {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::last_os_error())
+                }
+            }
+            #[cfg(not(unix))]
+            fs::remove_file(entry)
         };
-        match fs::remove_file(remove) {
+        match result {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(format!("failed to remove {}: {error}", remove.display())),
+            Err(error) => Err(format!("failed to remove {}: {error}", path.display())),
         }
     } else {
         write_json(target, settings)

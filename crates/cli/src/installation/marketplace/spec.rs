@@ -74,6 +74,7 @@ pub(crate) trait MarketplaceHost: Copy {
     ) -> bool;
     fn setup_action_description(self, action: &str) -> String;
     fn registration_settings_absent(self) -> bool;
+    fn setup_backup_absent(self) -> bool;
     fn clear_registration_settings(self) -> Result<(), String>;
     fn snapshot_setup(self) -> Result<Option<PluginSetupSnapshot>, String>;
     fn setup_plugin(
