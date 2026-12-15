@@ -103,13 +103,13 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::BearerToken,
         name: "bearer_token",
         category: BuiltinDetectorCategory::StructuredSecret,
-        regex_pattern: r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-]{12,}={0,2}\b",
+        regex_pattern: r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-]{12,}={0,2}\b{end-half}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Jwt,
         name: "jwt",
         category: BuiltinDetectorCategory::StructuredSecret,
-        regex_pattern: r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b",
+        regex_pattern: r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b{end-half}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::CreditCard,
@@ -136,7 +136,7 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::GcpApiKey,
         name: "gcp_api_key",
         category: BuiltinDetectorCategory::CloudCredential,
-        regex_pattern: r"\bAIza[0-9A-Za-z\-_]{35}\b",
+        regex_pattern: r"\bAIza[0-9A-Za-z\-_]{35}\b{end-half}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::AzureStorageAccountKey,

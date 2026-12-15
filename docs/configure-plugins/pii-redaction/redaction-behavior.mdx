@@ -276,6 +276,10 @@ Built-in detectors are deterministic regex-backed matchers. Refer to
 [Detector Presets](/configure-plugins/pii-redaction/configuration#detector-presets)
 for the supported detector names.
 
+`gcp_api_key`, `bearer_token`, and `jwt` include trailing characters from
+their supported token alphabets in the match, including `-` and bearer-token
+`=` padding. With `action = "redact"`, the entire match is replaced.
+
 `bearer_token` is heuristic rather than vendor-specific. It can still match
 benign bearer-style values, so prefer a narrower detector when you know the
 credential family.
