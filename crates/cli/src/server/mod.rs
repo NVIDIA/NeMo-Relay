@@ -1352,6 +1352,7 @@ async fn healthz(State(state): State<AppState>, headers: HeaderMap) -> Response 
         response_headers,
         Json(serde_json::json!({
             "status": if compatible { "ok" } else { "incompatible" },
+            "transparent": state.transparent_proxy_credential.is_some(),
             "service": "nemo-relay",
             "version": env!("CARGO_PKG_VERSION"),
             "bootstrap_protocol": crate::bootstrap::BOOTSTRAP_PROTOCOL_VERSION,

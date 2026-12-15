@@ -272,12 +272,14 @@ fn gateway_stop_targets_no_process_when_the_listener_closes_between_lookups() {
     ]
     .into_iter();
 
-    let target = gateway::confirm_relay_listener(gateway::StopEndpoint::Explicit(bind), || {
-        Ok(lookups.next().unwrap())
-    })
+    let target = gateway::confirm_relay_listener(
+        gateway::StopEndpoint::Explicit(bind),
+        || Ok(lookups.next().unwrap()),
+        |_| panic!("explicit stops do not probe gateway health"),
+    )
     .unwrap();
 
-    assert_eq!(target, None);
+    assert!(matches!(target, gateway::StopDecision::NotListening));
     assert!(lookups.next().is_none());
 }
 
@@ -295,9 +297,11 @@ fn gateway_stop_refuses_a_listener_whose_owner_changes_between_lookups() {
         })
         .into_iter();
 
-    let changed = gateway::confirm_relay_listener(gateway::StopEndpoint::Explicit(bind), || {
-        Ok(lookups.next().unwrap())
-    })
+    let changed = gateway::confirm_relay_listener(
+        gateway::StopEndpoint::Explicit(bind),
+        || Ok(lookups.next().unwrap()),
+        |_| panic!("explicit stops do not probe gateway health"),
+    )
     .unwrap_err();
 
     assert!(
@@ -312,9 +316,11 @@ fn gateway_stop_refuses_a_listener_whose_owner_changes_between_lookups() {
 fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
     let bind = "127.0.0.1:4040".parse().unwrap();
 
-    let failed = gateway::confirm_relay_listener(gateway::StopEndpoint::Explicit(bind), || {
-        Err("permission denied".into())
-    })
+    let failed = gateway::confirm_relay_listener(
+        gateway::StopEndpoint::Explicit(bind),
+        || Err("permission denied".into()),
+        |_| panic!("explicit stops do not probe gateway health"),
+    )
     .unwrap_err();
 
     assert!(
@@ -334,14 +340,18 @@ fn gateway_stop_rechecks_both_endpoints_before_signaling() {
         managed: managed.parse().unwrap(),
     };
     let mut snapshots = ["postgres", "nemo-relay"].into_iter();
-    let error = gateway::confirm_relay_listener(endpoint, || {
-        Ok(HashSet::from([
-            test_listener(default, 30, snapshots.next().unwrap(), Protocol::TCP),
-            test_listener(managed, 31, "nemo-relay-pinned", Protocol::TCP),
-        ]))
-    })
+    let error = gateway::confirm_relay_listener(
+        endpoint,
+        || {
+            Ok(HashSet::from([
+                test_listener(default, 30, snapshots.next().unwrap(), Protocol::TCP),
+                test_listener(managed, 31, "nemo-relay-pinned", Protocol::TCP),
+            ]))
+        },
+        |_| Some(crate::gateway::client::ListenerKind::Gateway),
+    )
     .unwrap_err();
-    assert!(error.to_string().contains("Multiple gateways"), "{error}");
+    assert!(error.to_string().contains("listeners changed"), "{error}");
     assert!(snapshots.next().is_none());
 }
 

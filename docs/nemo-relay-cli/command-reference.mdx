@@ -186,18 +186,22 @@ Run this command to stop a gateway.
 nemo-relay gateway stop
 ```
 
-By default, Relay checks both addresses.
+By default, Relay checks both local addresses. It uses `/healthz` to identify
+each Relay process, even when you pass `--force`. Relay excludes daemon
+brokers from the list of gateways.
 
-- If one gateway is running, Relay stops it and prints its process ID and address.
-- If both gateways are running, Relay stops neither. It prints a stop command for each gateway.
-- If neither gateway is running, Relay lists both addresses and exits successfully.
+- If only the standalone or shared gateway is running, Relay stops it and prints its process ID and address.
+- If both are running, Relay stops neither. It prints a stop command for each gateway.
+- If Relay finds a transparent gateway from `nemo-relay run`, it reports the gateway and leaves all processes running.
+- If Relay can't verify the gateway type, it stops nothing. This can happen with older versions of Relay.
+- If neither address has a Relay listener, Relay lists both addresses and exits successfully.
 
 Use `--bind` before `gateway stop` to select a specific address.
 You can also set `NEMO_RELAY_GATEWAY_BIND`. In either case, Relay checks
-only that address. If you started a gateway on a custom port, use the same
-address and port to stop it.
+only that local address. It checks the process name and skips the health
+check. If you started a gateway on a custom port, use the same address and
+port to stop it.
 
-Relay only stops local processes that it verifies as Relay gateways.
 On Unix, add `--force` to stop the process immediately.
 Windows always stops the gateway and its child processes immediately.
 

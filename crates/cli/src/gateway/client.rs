@@ -523,6 +523,43 @@ fn read_inspection_tunnel_headers(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ListenerKind {
+    Gateway,
+    Transparent,
+    Daemon,
+}
+
+/// Identify a stop candidate without loading credentials or starting a gateway.
+pub(crate) fn listener_kind(bind: SocketAddr) -> Option<ListenerKind> {
+    let deadline = Some(Instant::now() + HEALTHZ_TIMEOUT);
+    let mut stream = DeadlineStream {
+        socket: connect_loopback([bind], HEALTHZ_TIMEOUT, deadline).ok()?,
+        deadline,
+    };
+    write!(
+        stream,
+        "GET /healthz HTTP/1.1\r\nHost: {bind}\r\nConnection: close\r\n\r\n"
+    )
+    .ok()?;
+    let (headers, body) = read_http_message(&mut stream, 16 * 1024).ok()?;
+    let body: Value = serde_json::from_slice(&body).ok()?;
+    if http_status(&headers) == Some(200)
+        && body["service"] == "nemo-relay-daemon"
+        && body["status"] == "ok"
+    {
+        return Some(ListenerKind::Daemon);
+    }
+    if classify_health_body(&headers, &body, None).0 != RelayHealth::Compatible {
+        return None;
+    }
+    // Older gateways do not distinguish an agent-owned listener from a standalone one.
+    match body.get("transparent")?.as_bool()? {
+        true => Some(ListenerKind::Transparent),
+        false => Some(ListenerKind::Gateway),
+    }
+}
+
 pub(crate) fn healthz(url: &str) -> bool {
     probe(url, None) == RelayHealth::Compatible
 }
@@ -779,6 +816,14 @@ fn classify_health_response(
     let Ok(body) = serde_json::from_slice::<Value>(body) else {
         return (RelayHealth::Foreign, None);
     };
+    classify_health_body(headers, &body, challenge)
+}
+
+fn classify_health_body(
+    headers: &[u8],
+    body: &Value,
+    challenge: Option<(&str, &str, &BootstrapChallengeKey, SocketAddr)>,
+) -> (RelayHealth, Option<String>) {
     // A complete health response from an older protocol needs an explicit restart.
     if body.get("service").and_then(Value::as_str) == Some("nemo-relay")
         && body.get("status").and_then(Value::as_str) == Some("ok")

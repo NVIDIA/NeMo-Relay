@@ -19,6 +19,7 @@ use sysinfo::Signal;
 use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
 
 use crate::error::CliError;
+use crate::gateway::client::ListenerKind;
 
 use super::serve::ServerArgs;
 
@@ -83,7 +84,15 @@ pub(super) struct GatewayProcess {
 }
 
 #[derive(Debug)]
+pub(super) enum StopDecision {
+    Signal(GatewayProcess),
+    Transparent(GatewayProcess),
+    NotListening,
+}
+
+#[derive(Debug)]
 enum StopOutcome {
+    Transparent(GatewayProcess),
     StoppedListening(GatewayProcess),
     NotListening(StopEndpoint),
 }
@@ -91,6 +100,10 @@ enum StopOutcome {
 impl fmt::Display for StopOutcome {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Transparent(GatewayProcess { bind, pid }) => write!(
+                formatter,
+                "A transparent gateway is running at {bind} (PID {pid}). No process was stopped."
+            ),
             Self::StoppedListening(GatewayProcess { bind, pid }) => {
                 write!(
                     formatter,
@@ -130,76 +143,114 @@ pub(super) fn stop_endpoint(server: &ServerArgs) -> Result<StopEndpoint, CliErro
 
 type LookupResult = Result<HashSet<Listener>, Box<dyn Error>>;
 
-impl StopEndpoint {
-    fn resolve(
-        self,
-        lookup: impl FnOnce() -> LookupResult,
-    ) -> Result<Option<GatewayProcess>, CliError> {
-        match self {
-            Self::Explicit(bind) => {
-                let listeners = lookup().map_err(|error| {
-                    CliError::Launch(format!(
-                        "failed to resolve the gateway process listening at {bind}: {error}"
-                    ))
-                })?;
-                select_relay_listener(bind, &listeners)
-            }
-            Self::Automatic { default, managed } => {
-                // Compare both endpoints in the same snapshot. Custom ports require --bind.
-                let listeners = lookup().map_err(|error| {
-                    CliError::Launch(format!(
-                        "failed to resolve gateway processes at {default} and {managed}: {error}"
-                    ))
-                })?;
-                let candidate = |bind| -> Result<_, CliError> {
-                    let owner = listener_owner(bind, &listeners)?;
-                    Ok(owner
-                        .filter(|process| is_relay_process(process))
-                        .map(|process| GatewayProcess {
-                            bind,
-                            pid: process.pid,
-                        }))
-                };
-                match (candidate(default)?, candidate(managed)?) {
-                    (Some(a), Some(b)) if a.pid != b.pid => Err(CliError::Launch(format!(
-                        "Multiple gateways are listening. No process was stopped.\n\
-                         Run `nemo-relay --bind {default} gateway stop` (PID {}) or \
-                         `nemo-relay --bind {managed} gateway stop` (PID {}).",
-                        a.pid, b.pid
-                    ))),
-                    (first, second) => Ok(first.or(second)),
-                }
-            }
-        }
-    }
+fn explicit_listener(
+    bind: SocketAddr,
+    lookup: impl FnOnce() -> LookupResult,
+) -> Result<Option<GatewayProcess>, CliError> {
+    let listeners = lookup().map_err(|error| {
+        CliError::Launch(format!(
+            "failed to resolve the gateway process listening at {bind}: {error}"
+        ))
+    })?;
+    select_relay_listener(bind, &listeners)
+}
+
+fn automatic_listeners(
+    default: SocketAddr,
+    managed: SocketAddr,
+    lookup: impl FnOnce() -> LookupResult,
+) -> Result<[Option<GatewayProcess>; 2], CliError> {
+    let listeners = lookup().map_err(|error| {
+        CliError::Launch(format!(
+            "failed to resolve gateway processes at {default} and {managed}: {error}"
+        ))
+    })?;
+    let candidate = |bind| -> Result<_, CliError> {
+        let owner = listener_owner(bind, &listeners)?;
+        Ok(owner
+            .filter(|process| is_relay_process(process))
+            .map(|process| GatewayProcess {
+                bind,
+                pid: process.pid,
+            }))
+    };
+    Ok([candidate(default)?, candidate(managed)?])
 }
 
 pub(super) fn confirm_relay_listener(
     endpoint: StopEndpoint,
     mut lookup: impl FnMut() -> LookupResult,
-) -> Result<Option<GatewayProcess>, CliError> {
+    mut identify: impl FnMut(SocketAddr) -> Option<ListenerKind>,
+) -> Result<StopDecision, CliError> {
     match endpoint {
-        StopEndpoint::Explicit(bind) => validate_stop_bind(bind)?,
+        StopEndpoint::Explicit(bind) => {
+            validate_stop_bind(bind)?;
+            let Some(target) = explicit_listener(bind, &mut lookup)? else {
+                return Ok(StopDecision::NotListening);
+            };
+            let Some(current) = explicit_listener(bind, lookup)? else {
+                return Ok(StopDecision::NotListening);
+            };
+            if current != target {
+                return Err(CliError::Launch(format!(
+                    "gateway listener at {bind} changed from PID {} to PID {} before shutdown",
+                    target.pid, current.pid
+                )));
+            }
+            Ok(StopDecision::Signal(target))
+        }
         StopEndpoint::Automatic { default, managed } => {
             validate_stop_bind(default)?;
             validate_stop_bind(managed)?;
+            let snapshot = automatic_listeners(default, managed, &mut lookup)?;
+            let mut target: Option<GatewayProcess> = None;
+            let mut daemon = None;
+            for process in snapshot.into_iter().flatten() {
+                let GatewayProcess { bind, pid } = process;
+                match identify(bind) {
+                    Some(ListenerKind::Daemon) => {
+                        daemon = Some(bind);
+                        continue;
+                    }
+                    Some(ListenerKind::Transparent) => {
+                        return Ok(StopDecision::Transparent(process));
+                    }
+                    None => {
+                        return Err(CliError::Launch(format!(
+                            "Could not verify the gateway type at {bind}. No process was stopped."
+                        )));
+                    }
+                    Some(ListenerKind::Gateway) => {}
+                }
+                if let Some(first) = target
+                    && first.pid != pid
+                {
+                    return Err(CliError::Launch(format!(
+                        "Multiple gateways are listening. No process was stopped.\n\
+                         Run `nemo-relay --bind {} gateway stop` (PID {}) or \
+                         `nemo-relay --bind {bind} gateway stop` (PID {pid}).",
+                        first.bind, first.pid
+                    )));
+                }
+                target = Some(process);
+            }
+            let Some(target) = target else {
+                if let Some(bind) = daemon {
+                    return Err(CliError::Launch(format!(
+                        "A Relay daemon is running at {bind}. No process was stopped."
+                    )));
+                }
+                return Ok(StopDecision::NotListening);
+            };
+            // Health probes can take time. Never switch targets or act on a changed snapshot.
+            if automatic_listeners(default, managed, lookup)? != snapshot {
+                return Err(CliError::Launch(
+                    "Gateway listeners changed before shutdown. No process was stopped.".into(),
+                ));
+            }
+            Ok(StopDecision::Signal(target))
         }
     }
-    let Some(target) = endpoint.resolve(&mut lookup)? else {
-        return Ok(None);
-    };
-
-    // Recheck uniqueness and ownership immediately before signaling. Never switch targets.
-    let Some(current) = endpoint.resolve(&mut lookup)? else {
-        return Ok(None);
-    };
-    if current != target {
-        return Err(CliError::Launch(format!(
-            "gateway listener at {} changed from PID {} to PID {} at {} before shutdown",
-            target.bind, target.pid, current.pid, current.bind
-        )));
-    }
-    Ok(Some(target))
 }
 
 fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
@@ -210,8 +261,14 @@ fn stop(endpoint: StopEndpoint, force: bool) -> Result<StopOutcome, CliError> {
         }
         StopEndpoint::Explicit(_) => None,
     };
-    let Some(target) = confirm_relay_listener(endpoint, listeners::get_all)? else {
-        return Ok(StopOutcome::NotListening(endpoint));
+    let target = match confirm_relay_listener(
+        endpoint,
+        listeners::get_all,
+        crate::gateway::client::listener_kind,
+    )? {
+        StopDecision::Signal(target) => target,
+        StopDecision::Transparent(process) => return Ok(StopOutcome::Transparent(process)),
+        StopDecision::NotListening => return Ok(StopOutcome::NotListening(endpoint)),
     };
 
     signal_process(target.pid, force).map_err(|error| {
@@ -296,7 +353,7 @@ fn is_relay_process_name(path: &Path) -> bool {
 fn wait_for_listener_exit(bind: SocketAddr, pid: u32) -> Result<(), CliError> {
     let deadline = Instant::now() + STOP_TIMEOUT;
     loop {
-        match StopEndpoint::Explicit(bind).resolve(listeners::get_all)? {
+        match explicit_listener(bind, listeners::get_all)? {
             None => return Ok(()),
             Some(process) if process.pid != pid => {
                 return Err(CliError::Launch(format!(

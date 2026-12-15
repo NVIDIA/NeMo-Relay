@@ -294,6 +294,11 @@ fn lock_exclusive_for(path: &Path, timeout: Duration) -> Result<fs::File, String
         match try_lock_exclusive(&lock) {
             Ok(LockAttempt::Acquired) => return Ok(lock),
             Ok(LockAttempt::Contended) if Instant::now() < deadline => {
+                // Let the CLI contention test observe a real wait without guessing startup time.
+                #[cfg(feature = "__test-cli-port-override")]
+                if let Some(marker) = env::var_os("NEMO_RELAY_TEST_GATEWAY_LOCK_WAITING") {
+                    let _ = fs::File::create_new(marker);
+                }
                 thread::sleep(Duration::from_millis(50));
             }
             Ok(LockAttempt::Contended) => {
