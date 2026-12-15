@@ -309,9 +309,10 @@ manifest, trust evidence, and optional static JSON Schema. During gateway
 activation, Relay loads the enabled adapter before it validates the synthesized
 component. A worker runs its `Validate` call after its process starts.
 
-For Python workers, install the archive with the CLI so Relay can set up the
-worker's Python environment. Use a signed release or approve the full archive
-before setup.
+For Python workers, use `plugins install` with a signed release or approve
+the full archive. A signature on the entry point covers only that file.
+It doesn't cover the package setup code. If Relay verifies the entry point
+with a signature or a digest you approved, `plugins add` stops before setup.
 
 ### Run a Python Worker in Your Application
 

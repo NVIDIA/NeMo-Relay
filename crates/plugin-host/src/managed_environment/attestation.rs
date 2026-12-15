@@ -112,8 +112,17 @@ pub fn load_python_environment_hmac_key(path: &Path) -> Result<Option<[u8; 32]>,
 }
 
 fn read_key(path: &Path, legacy: bool) -> Result<Option<[u8; 32]>, String> {
-    if !path.try_exists().map_err(|e| e.to_string())? {
-        return Ok(None);
+    // Only a missing directory entry permits fallback to the legacy key.
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("failed to inspect key {}: {error}", path.display())),
+        Ok(metadata) if !metadata.is_file() => {
+            return Err(format!(
+                "Python environment attestation key {} must be a regular file",
+                path.display()
+            ));
+        }
+        Ok(_) => {}
     }
     let file =
         super::bounded::open_bounded_regular_file(path, "Python environment attestation key")?;

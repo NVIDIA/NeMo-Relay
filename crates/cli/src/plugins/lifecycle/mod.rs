@@ -272,11 +272,12 @@ fn add_with_environment_runner_mode(
             failure.display(&plugin_id).to_string(),
         ));
     }
-    // A managed install authenticates the archive before reaching package setup.
+    // A valid signature covers the entry point, even under signature_if_present.
+    // Only a verified archive can also approve the package setup code.
     if approval.is_none()
         && environment::is_python_worker(&manifest)
         && (policy.artifact_sha256.is_some()
-            || policy.attestation_mode == DynamicPluginAttestationMode::SignatureRequired)
+            || trust.authenticity == DynamicPluginCheckState::Valid)
     {
         return Err(plugin_refused_with_code(
             COMMAND,
@@ -853,7 +854,7 @@ pub(crate) struct ActiveDynamicPluginComponent {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct DynamicPluginActivationSnapshot {
-    root: PathBuf,
+    root: SnapshotRootGuard,
     original_manifest_ref: String,
     identity_manifest: PathBuf,
     activation_manifest: PathBuf,
@@ -903,8 +904,8 @@ impl DynamicPluginActivationSnapshot {
         validate_python_entrypoint_artifact(&manifest, &original_manifest_ref)
             .map_err(CliError::Config)?;
 
-        let mut root_guard = create_snapshot_root()?;
-        let root = root_guard.path().to_owned();
+        let root_guard = create_snapshot_root()?;
+        let root = root_guard.path();
 
         let identity_manifest = root.join("identity-manifest.toml");
         fs::write(&identity_manifest, &manifest_bytes).map_err(|error| {
@@ -967,7 +968,7 @@ impl DynamicPluginActivationSnapshot {
             DynamicPluginManifestLoad::RustDynamic(load) => {
                 if let Some(library) = load.library.as_deref() {
                     let (logical, _, copied) = copy_snapshot_file(
-                        &root,
+                        root,
                         &original_manifest_path,
                         library,
                         "library",
@@ -988,7 +989,7 @@ impl DynamicPluginActivationSnapshot {
             {
                 if let Some(entrypoint) = load.entrypoint.as_deref() {
                     let (logical, canonical, copied) = copy_snapshot_file(
-                        &root,
+                        root,
                         &original_manifest_path,
                         entrypoint,
                         "entrypoint",
@@ -1013,7 +1014,7 @@ impl DynamicPluginActivationSnapshot {
             && let Some(artifact) = source.artifact.as_deref()
         {
             let (logical, _, copied) = copy_snapshot_file(
-                &root,
+                root,
                 &original_manifest_path,
                 artifact,
                 "artifact",
@@ -1031,7 +1032,7 @@ impl DynamicPluginActivationSnapshot {
                     .filter_map(|dependency| dependency.signature.as_mut()),
             ) {
                 let (logical, _, copied) = copy_snapshot_file(
-                    &root,
+                    root,
                     &original_manifest_path,
                     signature,
                     "signature",
@@ -1047,7 +1048,7 @@ impl DynamicPluginActivationSnapshot {
             &manifest,
             environment_ref,
             expected_plugin_id,
-            &root,
+            root,
             &mut copied_files,
             &mut budget,
         )?;
@@ -1095,15 +1096,14 @@ impl DynamicPluginActivationSnapshot {
             .map_err(|error| CliError::Config(error.to_string()))?;
         }
 
-        let closure_digest = snapshot_tree_digest(&root, Some(expected_plugin_id))?;
-        let verification_digest = snapshot_tree_digest(&root, None)?;
+        let closure_digest = snapshot_tree_digest(root, Some(expected_plugin_id))?;
+        let verification_digest = snapshot_tree_digest(root, None)?;
         #[cfg(unix)]
-        protect_snapshot_tree(&root)?;
+        protect_snapshot_tree(root)?;
         #[cfg(windows)]
-        protect_snapshot_tree(&root)?;
-        root_guard.persist();
+        protect_snapshot_tree(root)?;
         Ok(Arc::new(Self {
-            root,
+            root: root_guard,
             original_manifest_ref,
             identity_manifest,
             activation_manifest,
@@ -1127,7 +1127,7 @@ impl DynamicPluginActivationSnapshot {
     }
 
     pub(crate) fn verify_current(&self) -> Result<(), CliError> {
-        verify_snapshot(&self.root, &self.verification_digest).map_err(Into::into)
+        verify_snapshot(self.root.path(), &self.verification_digest).map_err(Into::into)
     }
 
     pub(crate) fn original_manifest_ref(&self) -> &str {
@@ -1175,13 +1175,6 @@ fn snapshot_python_environment(
         budget,
     )?;
     Ok(Some(copied_environment.to_string_lossy().into_owned()))
-}
-
-impl Drop for DynamicPluginActivationSnapshot {
-    fn drop(&mut self) {
-        make_snapshot_removable(&self.root);
-        let _ = fs::remove_dir_all(&self.root);
-    }
 }
 
 /// Assign a distinct external file destination to each canonical source path.

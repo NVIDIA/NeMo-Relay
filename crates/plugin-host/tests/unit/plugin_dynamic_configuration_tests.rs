@@ -1065,6 +1065,36 @@ fn artifact_digest(bytes: &[u8]) -> String {
 }
 
 #[test]
+#[cfg(unix)]
+fn python_registry_rejects_disguised_directory_symlinks() {
+    use crate::managed_environment::{
+        MANAGED_ENVIRONMENTS_DIR, managed_environment_name, matches_registry,
+    };
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let config = root.join("plugins.toml");
+    let id = "fixture.python";
+    let managed = root.join(MANAGED_ENVIRONMENTS_DIR);
+    let environment = managed.join(managed_environment_name(id));
+    fs::create_dir_all(&environment).unwrap();
+    assert!(matches_registry(&config, id, &environment));
+    let target = root.join("elsewhere");
+    fs::rename(&environment, &target).unwrap();
+    symlink(&target, &environment).unwrap();
+    for suffix in ["", "/", "/."] {
+        let path = PathBuf::from(format!("{}{suffix}", environment.display()));
+        assert!(!matches_registry(&config, id, &path), "{}", path.display());
+    }
+    fs::remove_file(&environment).unwrap();
+    fs::rename(&target, &environment).unwrap();
+    fs::rename(&managed, &target).unwrap();
+    symlink(&target, &managed).unwrap();
+    assert!(!matches_registry(&config, id, &environment));
+}
+
+#[test]
 fn approved_python_preflight_rejects_missing_attestation_without_provisioning() {
     use crate::managed_environment::{MANAGED_ENVIRONMENTS_DIR, managed_environment_name};
 

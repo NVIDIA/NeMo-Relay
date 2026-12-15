@@ -3175,6 +3175,22 @@ fn python_environment_attestation_without_environment_key_authenticates_legacy_s
         )
         .unwrap()
     );
+    #[cfg(unix)]
+    {
+        let key = legacy_environment.join(".nemo-relay-environment.key");
+        std::os::unix::fs::symlink("missing", &key).unwrap();
+        assert!(
+            verify_python_environment_attestation_for_environment(
+                &legacy_environment,
+                source_digest,
+                environment_digest,
+                &authentication,
+            )
+            .is_err(),
+            "a broken key link must not allow legacy authentication"
+        );
+        std::fs::remove_file(key).unwrap();
+    }
     for (source, environment, authentication) in [
         (
             "sha256:changed-source",

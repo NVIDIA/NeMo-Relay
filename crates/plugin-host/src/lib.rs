@@ -86,6 +86,9 @@ pub mod managed_environment;
 mod observability_runtime;
 /// Resource collection and supervised-process integration.
 pub mod resource_metrics;
+#[cfg(windows)]
+#[doc(hidden)]
+pub mod windows_security;
 pub use dynamic::*;
 
 type PluginMap = HashMap<String, RegisteredPlugin>;

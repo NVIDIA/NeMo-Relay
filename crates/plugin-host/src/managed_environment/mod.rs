@@ -297,14 +297,17 @@ pub(crate) fn matches_registry(config: &Path, plugin_id: &str, environment: &Pat
     let (Some(profile), Some(registry)) = (managed.parent(), config.parent()) else {
         return false;
     };
-    // Allow aliases for the profile (e.g. /tmp on macOS), never for the managed
-    // directory or the environment itself.
+    // Check the exact directory entries. A trailing slash or dot would make
+    // the OS follow a symlink even when we request symlink metadata.
+    let name = managed_environment_name(plugin_id);
+    let expected_parent = profile.join(MANAGED_ENVIRONMENTS_DIR);
+    let expected = expected_parent.join(name);
     environment.is_absolute()
-        && environment.ends_with(
-            Path::new(MANAGED_ENVIRONMENTS_DIR).join(managed_environment_name(plugin_id)),
-        )
-        && !managed.is_symlink()
-        && !environment.is_symlink()
+        && !environment.components().any(|part| part == std::path::Component::ParentDir)
+        && environment == expected
+        && expected_parent.symlink_metadata().is_ok_and(|meta| meta.is_dir())
+        && expected.symlink_metadata().is_ok_and(|meta| meta.is_dir())
+        // The profile itself can have aliases such as /tmp on macOS.
         && profile.canonicalize().is_ok_and(|path| {
             registry
                 .join(".")

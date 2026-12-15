@@ -742,52 +742,70 @@ pub fn make_snapshot_removable(root: &Path) {
     }
 }
 
-/// Drop this guard to remove the snapshot. Call `persist` to keep it.
+/// Keep the snapshot until the last worker releases it.
 #[derive(Debug)]
-pub struct SnapshotRootGuard(Option<PathBuf>);
+pub struct SnapshotRootGuard {
+    root: PathBuf,
+    #[cfg(windows)]
+    directory: Option<fs::File>,
+}
+
+impl PartialEq for SnapshotRootGuard {
+    fn eq(&self, other: &Self) -> bool {
+        self.root == other.root
+    }
+}
+
+impl Eq for SnapshotRootGuard {}
 
 impl Drop for SnapshotRootGuard {
     fn drop(&mut self) {
-        if let Some(root) = self.0.take() {
-            make_snapshot_removable(&root);
-            let _ = fs::remove_dir_all(root);
-        }
+        make_snapshot_removable(&self.root);
+        #[cfg(windows)]
+        drop(self.directory.take());
+        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
 impl SnapshotRootGuard {
     pub fn path(&self) -> &Path {
-        self.0.as_deref().expect("snapshot still owned")
-    }
-    pub fn persist(&mut self) {
-        self.0 = None;
+        &self.root
     }
 }
 
 pub fn create_snapshot_root() -> Result<SnapshotRootGuard, SnapshotError> {
     let root = activation_snapshot_root()?;
-    fs::create_dir(&root).map_err(|error| {
+    let create_error = |error| {
         SnapshotError(format!(
             "failed to create dynamic plugin activation snapshot {}: {error}",
             root.display()
         ))
-    })?;
-    let root = fs::canonicalize(&root).map_err(|error| {
+    };
+    #[cfg(windows)]
+    let directory =
+        crate::windows_security::create_snapshot_directory(&root).map_err(create_error)?;
+    #[cfg(not(windows))]
+    fs::create_dir(&root).map_err(create_error)?;
+    let mut root_guard = SnapshotRootGuard {
+        root,
+        #[cfg(windows)]
+        directory: Some(directory),
+    };
+    root_guard.root = fs::canonicalize(root_guard.path()).map_err(|error| {
         SnapshotError(format!(
             "failed to normalize dynamic plugin activation snapshot {}: {error}",
-            root.display()
+            root_guard.path().display()
         ))
     })?;
-    let root_guard = SnapshotRootGuard(Some(root.clone()));
     #[cfg(unix)]
-    fs::set_permissions(&root, {
+    fs::set_permissions(root_guard.path(), {
         use std::os::unix::fs::PermissionsExt;
         fs::Permissions::from_mode(0o700)
     })
     .map_err(|error| {
         SnapshotError(format!(
             "failed to protect dynamic plugin activation snapshot {}: {error}",
-            root.display()
+            root_guard.path().display()
         ))
     })?;
 
