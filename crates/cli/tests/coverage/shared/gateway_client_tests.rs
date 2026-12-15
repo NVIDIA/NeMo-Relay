@@ -183,6 +183,24 @@ fn health_probe_classifies_invalid_and_malformed_endpoints_as_unavailable_or_for
 }
 
 #[test]
+fn gateway_stop_does_not_assume_an_older_gateway_is_standalone() {
+    let body = serde_json::json!({
+        "service": "nemo-relay",
+        "status": "ok",
+        "instance_id": "older-gateway",
+        "bootstrap_protocol": BOOTSTRAP_PROTOCOL_VERSION,
+    })
+    .to_string();
+    let response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let (url, _, server) = serve_once(response.as_bytes());
+    assert_eq!(listener_kind(loopback_bind(&url).unwrap()), None);
+    server.join().unwrap();
+}
+
+#[test]
 fn listener_inspection_requires_a_proof_even_for_a_relay_health_response() {
     let temp = tempfile::tempdir().unwrap();
     let _environment = EnvScope::set(&[

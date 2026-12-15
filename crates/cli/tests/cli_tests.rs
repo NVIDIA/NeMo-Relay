@@ -748,97 +748,272 @@ fn cli_gateway_stop_succeeds_when_its_output_streams_are_closed() {
 }
 
 #[cfg(feature = "__test-cli-port-override")]
-#[test]
-fn cli_gateway_stop_reports_the_default_and_persistent_endpoints() {
-    let temp = tempfile::tempdir().unwrap();
-    let (default_address, persistent_address) = {
-        let default = TcpListener::bind("127.0.0.1:0").unwrap();
-        let persistent = TcpListener::bind("127.0.0.1:0").unwrap();
-        (
-            default.local_addr().unwrap(),
-            persistent.local_addr().unwrap(),
-        )
-    };
-    let relay = |arguments: &[&str]| {
+fn gateway_stop_commands(
+    home: &Path,
+) -> (SocketAddr, SocketAddr, impl Fn(&[&str]) -> Command + '_) {
+    let default = TcpListener::bind("127.0.0.1:0").unwrap();
+    let managed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let default = default.local_addr().unwrap();
+    let managed = managed.local_addr().unwrap();
+    let relay = move |arguments: &[&str]| {
         let mut command = Command::new(gateway_bin());
         command
             .args(arguments)
             .env_remove("NEMO_RELAY_GATEWAY_BIND")
             .env(
                 "NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND",
-                default_address.to_string(),
+                default.to_string(),
             )
-            .env(
-                "NEMO_RELAY_TEST_GATEWAY_BIND",
-                persistent_address.to_string(),
-            )
-            .env("HOME", temp.path())
-            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
-            .env("TMPDIR", temp.path())
+            .env("NEMO_RELAY_TEST_GATEWAY_BIND", managed.to_string())
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .env("TMPDIR", home)
             .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
         command
     };
-    let start = |address: SocketAddr| {
-        let gateway = ChildGuard::new(
-            relay(&["--bind", &address.to_string(), "gateway", "start"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .unwrap(),
+    (default, managed, relay)
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+fn start_listener(mut command: Command, bind: SocketAddr) -> ChildGuard {
+    let child = ChildGuard::new(
+        command
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(bind);
+    child
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+fn spawn_until_marker(command: &mut Command, marker: &Path) -> ChildGuard {
+    let mut child = ChildGuard::new(
+        command
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !marker.exists() {
+        assert!(
+            child.child_mut().try_wait().unwrap().is_none(),
+            "{command:?} exited early"
         );
-        wait_for_port_open(address);
-        gateway
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {marker:?}"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(child.child_mut().try_wait().unwrap().is_none());
+    child
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_refuses_a_daemon_at_the_managed_address() {
+    let temp = tempfile::tempdir().unwrap();
+    let (default, managed, relay) = gateway_stop_commands(temp.path());
+    let _daemon = start_listener(
+        relay(&[
+            "daemon",
+            "--port",
+            &managed.port().to_string(),
+            "--pass-through",
+        ]),
+        managed,
+    );
+    assert_eq!(relay_health(managed)["service"], "nemo-relay-daemon");
+
+    let output = relay(&["gateway", "stop", "--force"]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(stderr.contains(&managed.to_string()), "{stderr}");
+    assert!(!stderr.contains("gateway stop"));
+    assert_eq!(relay_health(managed)["service"], "nemo-relay-daemon");
+
+    let gateway = start_listener(
+        relay(&["--bind", &default.to_string(), "gateway", "start"]),
+        default,
+    );
+    let output = relay(&["gateway", "stop"]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains(&default.to_string()));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("gateway stop"));
+    let _ = gateway.wait();
+    assert_eq!(relay_health(managed)["service"], "nemo-relay-daemon");
+}
+
+#[cfg(all(unix, feature = "__test-cli-port-override"))]
+#[test]
+fn cli_gateway_stop_reports_a_transparent_gateway_without_interrupting_the_agent() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let (_, _, relay) = gateway_stop_commands(temp.path());
+    let agent = temp.path().join("claude");
+    let address = temp.path().join("address");
+    std::fs::write(
+        &agent,
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo '2.1.121 (Claude Code)'; exit 0; fi
+echo "$ANTHROPIC_BASE_URL" > "$ADDRESS.tmp"
+mv "$ADDRESS.tmp" "$ADDRESS"
+read -r line
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut wrapper = spawn_until_marker(
+        relay(&["run", "--"])
+            .arg(agent)
+            .env("ADDRESS", &address)
+            .stdin(Stdio::piped()),
+        &address,
+    );
+    let url = std::fs::read_to_string(address).unwrap();
+    let bind = url.trim().strip_prefix("http://").unwrap();
+    // Simulate the OS assigning the managed port to the wrapper's ephemeral listener.
+    let output = relay(&["gateway", "stop", "--force"])
+        .env("NEMO_RELAY_TEST_GATEWAY_BIND", bind)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("transparent gateway") && stdout.contains(bind),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("gateway stop"));
+    assert!(wrapper.child_mut().try_wait().unwrap().is_none());
+    assert_eq!(relay_health(bind.parse().unwrap())["transparent"], true);
+    writeln!(wrapper.child_mut().stdin.take().unwrap(), "finish").unwrap();
+    assert!(wrapper.wait().success());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_and_start_wait_for_the_lifecycle_lock() {
+    let temp = tempfile::tempdir().unwrap();
+    let (default, _, relay) = gateway_stop_commands(temp.path());
+    let locks = temp.path().join(".nemo-relay/locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    let lock = std::fs::File::create(locks.join("gateway-lifecycle.lock")).unwrap();
+
+    // Both commands must wait on the same lock even with different config roots.
+    let wait_for_contention = |args: &[&str], root: &str| {
+        fs2::FileExt::lock_exclusive(&lock).unwrap();
+        let marker = temp.path().join(format!("{root}.waiting"));
+        spawn_until_marker(
+            relay(args)
+                .env("XDG_CONFIG_HOME", temp.path().join(root))
+                .env("NEMO_RELAY_TEST_GATEWAY_LOCK_WAITING", &marker),
+            &marker,
+        )
+    };
+    let mut gateway = wait_for_contention(
+        &["--bind", &default.to_string(), "gateway", "start"],
+        "start",
+    );
+    assert!(TcpStream::connect(default).is_err());
+    fs2::FileExt::unlock(&lock).unwrap();
+    wait_for_port_open(default);
+    assert_eq!(relay_health(default)["service"], "nemo-relay");
+
+    let stop = wait_for_contention(&["gateway", "stop"], "stop");
+    assert!(gateway.child_mut().try_wait().unwrap().is_none());
+    assert_eq!(relay_health(default)["service"], "nemo-relay");
+    fs2::FileExt::unlock(&lock).unwrap();
+    assert!(stop.wait().success());
+    let _ = gateway.wait();
+    assert!(TcpStream::connect(default).is_err());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_selects_only_a_unique_default_or_persistent_gateway() {
+    let temp = tempfile::tempdir().unwrap();
+    let (default_address, persistent_address, relay) = gateway_stop_commands(temp.path());
+    let start = |address: SocketAddr| {
+        start_listener(
+            relay(&["--bind", &address.to_string(), "gateway", "start"]),
+            address,
+        )
     };
     let stop = |arguments: &[&str]| {
         let output = relay(arguments).output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8_lossy(&output.stdout)
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout)
+            .unwrap()
             .trim_end()
             .to_owned()
+    };
+    let assert_stopped = |args: &[&str], mut gateway: ChildGuard, bind: SocketAddr| {
+        let pid = gateway.child_mut().id();
+        assert_eq!(
+            stop(args),
+            format!("Gateway process {pid} stopped listening at {bind}.")
+        );
+        let _ = gateway.wait();
+        assert!(TcpStream::connect(bind).is_err());
     };
 
     assert_eq!(
         stop(&["gateway", "stop"]),
-        format!("No gateway is listening at {default_address}. No process was stopped.")
-    );
-
-    let mut persistent = start(persistent_address);
-    let persistent_pid = persistent.child_mut().id();
-    assert_eq!(
-        stop(&["gateway", "stop"]),
         format!(
-            "No gateway is listening at {default_address}. No process was stopped.\n\
-             Relay process {persistent_pid} is listening at the persistent shared gateway \
-             endpoint {persistent_address}. Run `nemo-relay --bind {persistent_address} gateway \
-             stop` to stop the gateway listening at that endpoint."
+            "No gateway is listening at {default_address} or {persistent_address}. No process was stopped."
         )
     );
-    assert!(TcpStream::connect(persistent_address).is_ok());
 
-    let mut default = start(default_address);
-    let default_pid = default.child_mut().id();
-    assert_eq!(
-        stop(&["gateway", "stop"]),
-        format!("Gateway process {default_pid} stopped listening at {default_address}.")
-    );
-    let _ = default.wait();
-    assert!(TcpStream::connect(default_address).is_err());
-    assert!(TcpStream::connect(persistent_address).is_ok());
+    let persistent = start(persistent_address);
 
+    // Neither a competing start nor an automatic stop can proceed without the same lock.
+    let lock = temp.path().join(".nemo-relay/locks/gateway-lifecycle.lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    let default_bind = default_address.to_string();
+    for args in [
+        &["gateway", "stop"][..],
+        &["--bind", &default_bind, "gateway", "start"],
+    ] {
+        let child = relay(args).stderr(Stdio::piped()).spawn().unwrap();
+        let output = wait_child_with_output_timeout(child, Duration::from_secs(10));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains("gateway-lifecycle.lock"),
+            "{stderr}"
+        );
+    }
     assert_eq!(
         stop(&["--bind", &default_address.to_string(), "gateway", "stop"]),
         format!("No gateway is listening at {default_address}. No process was stopped.")
     );
-    assert_eq!(
-        stop(&["--bind", &persistent_address.to_string(), "gateway", "stop"]),
-        format!("Gateway process {persistent_pid} stopped listening at {persistent_address}.")
+    assert!(TcpStream::connect(persistent_address).is_ok());
+    std::fs::remove_dir(&lock).unwrap();
+    assert_stopped(&["gateway", "stop"], persistent, persistent_address);
+
+    let default = start(default_address);
+    let persistent = start(persistent_address);
+    let ambiguous = relay(&["gateway", "stop", "--force"]).output().unwrap();
+    assert!(!ambiguous.status.success());
+    let stderr = String::from_utf8_lossy(&ambiguous.stderr);
+    for address in [default_address, persistent_address] {
+        assert!(
+            stderr.contains(&format!("nemo-relay --bind {address} gateway stop")),
+            "{stderr}"
+        );
+        assert!(TcpStream::connect(address).is_ok());
+    }
+    assert_stopped(
+        &["--bind", &persistent_address.to_string(), "gateway", "stop"],
+        persistent,
+        persistent_address,
     );
-    let _ = persistent.wait();
-    assert!(TcpStream::connect(persistent_address).is_err());
+    assert_stopped(&["gateway", "stop"], default, default_address);
 }
 
 #[cfg(feature = "__test-cli-port-override")]
@@ -848,16 +1023,11 @@ fn cli_gateway_stop_rejects_an_invalid_default_endpoint_only_without_an_explicit
     let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = foreign.local_addr().unwrap();
 
+    let (_, _, relay) = gateway_stop_commands(temp.path());
     for value in ["invalid", "0.0.0.0:4040", "127.0.0.1:0"] {
         let stop = |arguments: &[&str]| {
-            let output = Command::new(gateway_bin())
-                .args(arguments)
-                .env_remove("NEMO_RELAY_GATEWAY_BIND")
+            let output = relay(arguments)
                 .env("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND", value)
-                .env("HOME", temp.path())
-                .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
-                .env("TMPDIR", temp.path())
-                .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
                 .output()
                 .unwrap();
             assert!(!output.status.success(), "override={value}");
