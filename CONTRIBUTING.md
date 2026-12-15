@@ -80,6 +80,13 @@ cd ../..
 
 Verify everything works by running the test suites (see [Testing Requirements](#testing-requirements) below).
 
+## Target Branches
+
+All bug fixes compatible with the latest release must target its `release/X`
+branch. For example, while `main` is developing the 1.1 release, bug fixes should
+target `release/1.0` whenever possible. Target `main` for fixes that cannot apply
+to that release, new features, and other development changes.
+
 ## Branch Naming Conventions
 
 Use the following prefixes for branch names:
@@ -289,7 +296,8 @@ Complete these checks before opening or updating a pull request.
 4. Run a build-only recipe when packaging, generated artifacts, or a surface
    not built by its tests changed.
 5. Update the relevant documentation entry points and references.
-6. Rebase your branch on the latest `main` to avoid merge conflicts.
+6. Rebase your branch on the latest version of the PR's target branch to avoid
+   merge conflicts.
 
 ### PR Description
 
