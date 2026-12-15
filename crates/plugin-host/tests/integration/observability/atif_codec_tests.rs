@@ -645,6 +645,16 @@ fn atif_codex_keeps_one_execution_for_a_single_shell_wrapper() {
     let literal = "await tools.exec_command({cmd:'cat tools.py'})";
     let multiple =
         "await tools.exec_command({cmd:'cat tools.py'}); await tools.exec_command({cmd:'ls'})";
+    let apostrophe = r"await tools.exec_command({cmd:'echo \'tools.py\''})";
+    let unicode = r#"await tools.exec_command({cmd:"echo \u0027tools.py\u0027"})"#;
+    let escaped_multiple =
+        r"await tools.exec_command({cmd:'echo \'tools.py\''}); await tools.other()";
+    let bracket = "await tools.exec_command({cmd:'pwd'}); await tools['other']()";
+    let spaced = "await tools .other(); await tools.exec_command({cmd:'pwd'})";
+    let path = "await tools.exec_command({cmd:'pwd', workdir:'/tmp/tools.repo'})";
+    let comments = "/* tools.other() */ await tools.exec_command({cmd:'pwd'}); // tools.other()";
+    let after_comment = "await tools.exec_command({cmd:'pwd'}); // done\nawait tools.other()";
+    let quoted_call = r#"text("tools.exec_command({cmd:'pwd'})")"#;
     enum WrapperEnd {
         Missing,
         NoResult,
@@ -653,6 +663,15 @@ fn atif_codex_keeps_one_execution_for_a_single_shell_wrapper() {
     use WrapperEnd::*;
     for (input, agent, command, count, wrapper_end, expected) in [
         (shell, "codex", "pwd", 1, Missing, 1),
+        (bracket, "codex", "pwd", 1, Missing, 2),
+        (spaced, "codex", "pwd", 1, Missing, 2),
+        (path, "codex", "pwd", 1, Missing, 1),
+        (comments, "codex", "pwd", 1, Missing, 1),
+        (after_comment, "codex", "pwd", 1, Missing, 2),
+        (quoted_call, "codex", "pwd", 1, Missing, 2),
+        (apostrophe, "codex", "echo 'tools.py'", 1, Missing, 1),
+        (unicode, "codex", "echo 'tools.py'", 1, Missing, 1),
+        (escaped_multiple, "codex", "echo 'tools.py'", 1, Missing, 2),
         (quoted, "codex", "pwd", 1, NoResult, 1),
         (literal, "codex", "cat tools.py", 1, Missing, 1),
         (multiple, "codex", "cat tools.py", 1, Missing, 2),
@@ -691,9 +710,10 @@ fn atif_codex_keeps_one_execution_for_a_single_shell_wrapper() {
             ids.push(id);
         }
         // An exec end event can contribute timing data even without a result.
+        let wrapper_uuid = Uuid::now_v7();
         let wrapper_result = matches!(wrapper_end, WithResult);
         if !matches!(wrapper_end, Missing) {
-            let mut end = event_builder(Uuid::now_v7(), EventType::End)
+            let mut end = event_builder(wrapper_uuid, EventType::End)
                 .name("exec")
                 .scope_type(ScopeType::Tool);
             end.tool_call_id = Some("wrapper".into());
@@ -708,17 +728,29 @@ fn atif_codex_keeps_one_execution_for_a_single_shell_wrapper() {
         assert_eq!(calls.len(), expected);
         assert_codex_results(step, &ids, command, wrapper_result);
         if expected == 1 {
-            let extra = step.extra.as_ref().unwrap();
-            let ancestry = extra["tool_ancestry"].as_array().unwrap();
-            let invocations = extra["tool_invocations"].as_array().unwrap();
-            assert_eq!(ancestry.len(), 1);
-            assert_eq!(invocations.len(), 1);
-            assert_eq!(ancestry[0]["function_name"], "Bash");
-            assert_eq!(invocations[0]["invocation_id"], ids[0]);
-            let wrapper = &calls[0].extra.as_ref().unwrap()["codex_exec"];
-            assert_eq!(wrapper["tool_call_id"], "wrapper");
-            assert_eq!(wrapper["arguments"]["input"], input);
+            let lineage_id = matches!(wrapper_end, NoResult).then_some(wrapper_uuid);
+            assert_folded_codex_call(step, &ids[0], input, lineage_id);
         }
+    }
+}
+
+fn assert_folded_codex_call(step: &AtifStep, bash_id: &str, input: &str, lineage_id: Option<Uuid>) {
+    let extra = step.extra.as_ref().unwrap();
+    let ancestry = extra["tool_ancestry"].as_array().unwrap();
+    let invocations = extra["tool_invocations"].as_array().unwrap();
+    assert_eq!(ancestry.len(), 1);
+    assert_eq!(invocations.len(), 1);
+    assert_eq!(ancestry[0]["function_name"], "Bash");
+    assert_eq!(invocations[0]["invocation_id"], bash_id);
+    let wrapper = &step.tool_calls.as_ref().unwrap()[0].extra.as_ref().unwrap()["codex_exec"];
+    assert_eq!(wrapper["tool_call_id"], "wrapper");
+    assert_eq!(wrapper["arguments"]["input"], input);
+    if let Some(uuid) = lineage_id {
+        assert_eq!(wrapper["ancestry"]["function_id"], uuid.to_string());
+        assert_eq!(wrapper["invocation"]["invocation_id"], "wrapper");
+    } else {
+        assert!(wrapper.get("ancestry").is_none());
+        assert!(wrapper.get("invocation").is_none());
     }
 }
 

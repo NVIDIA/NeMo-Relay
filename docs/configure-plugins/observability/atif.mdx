@@ -481,7 +481,10 @@ conditions apply.
   in the `Bash` hook.
 
 The `Bash` call keeps its ID, arguments, and result. Relay stores the original
-`exec` call in `extra.codex_exec`. Relay keeps parallel calls separate.
+`exec` call in `extra.codex_exec`. If Relay receives an end event for `exec`,
+it also stores the event ID in `extra.codex_exec.ancestry.function_id` and
+the invocation details in `extra.codex_exec.invocation`. Relay keeps parallel
+calls separate.
 
 When a successful tool result carries an opaque annotation, the corresponding
 ATIF observation result stores it at `extra.tool_result_annotation`. ATIF

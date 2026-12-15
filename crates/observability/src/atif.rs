@@ -3691,8 +3691,9 @@ fn fold_codex_shell_wrapper(step: &mut AtifStep) {
         return;
     }
 
-    // Provider-only wrappers have no metadata. A resultless tool end can
-    // still add a pair, so identify it by invocation ID before removing it.
+    // Move the wrapper's lineage with it. Provider-only wrappers have no
+    // matching invocation, so the Bash metadata stays in place.
+    let mut folded = serde_json::json!(wrapper);
     if let Some(extra) = step.extra.as_mut()
         && let Some(index) = extra["tool_invocations"].as_array().and_then(|entries| {
             entries
@@ -3700,24 +3701,29 @@ fn fold_codex_shell_wrapper(step: &mut AtifStep) {
                 .position(|entry| entry["invocation_id"] == wrapper.tool_call_id)
         })
     {
-        for key in ["tool_ancestry", "tool_invocations"] {
+        for (key, field) in [
+            ("tool_ancestry", "ancestry"),
+            ("tool_invocations", "invocation"),
+        ] {
             if let Some(entries) = extra[key].as_array_mut()
                 && index < entries.len()
             {
-                entries.remove(index);
+                folded[field] = entries.remove(index);
             }
         }
     }
-    let wrapper = calls.remove(0);
-    calls[0].extra.get_or_insert_default()["codex_exec"] = serde_json::json!(wrapper);
+    calls.remove(0);
+    calls[0].extra.get_or_insert_default()["codex_exec"] = folded;
 }
 
 fn matches_codex_shell_command(input: &str, command: &str) -> bool {
     // Only accept a single tools invocation with a literal first cmd field.
-    let Some((prefix, args)) = input.split_once("tools.exec_command(") else {
+    let Some(args) = next_codex_tools_reference(input)
+        .and_then(|reference| reference.strip_prefix("tools.exec_command("))
+    else {
         return false;
     };
-    if command.is_empty() || prefix.contains("tools.") {
+    if command.is_empty() {
         return false;
     }
     let Some((key, value)) = args
@@ -3730,13 +3736,66 @@ fn matches_codex_shell_command(input: &str, command: &str) -> bool {
     if !matches!(key.trim(), "cmd" | "\"cmd\"") {
         return false;
     }
-    let value = value.trim_start();
-    let tail = if value.starts_with('"') {
-        value.strip_prefix(&serde_json::json!(command).to_string())
-    } else {
-        value.strip_prefix(&format!("'{command}'"))
+    let Some((decoded, tail)) = codex_command_literal(value.trim_start()) else {
+        return false;
     };
-    tail.is_some_and(|tail| tail.trim_start().starts_with([',', '}']) && !tail.contains("tools."))
+    decoded == command
+        && tail.trim_start().starts_with([',', '}'])
+        && next_codex_tools_reference(tail) == Some("")
+}
+
+// Stop at the tools identifier, regardless of how its properties are accessed.
+// An empty suffix means no reference remains. Ambiguous syntax prevents folding.
+fn next_codex_tools_reference(mut input: &str) -> Option<&str> {
+    let identifier = |ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '$');
+    while let Some(ch) = input.chars().next() {
+        input = match ch {
+            '\'' | '"' => codex_command_literal(input)?.1,
+            '/' if input.starts_with("//") => input
+                .split_once(['\n', '\r', '\u{2028}', '\u{2029}'])
+                .map_or("", |(_, rest)| rest),
+            '/' if input.starts_with("/*") => input[2..].split_once("*/")?.1,
+            // Avoid interpreting regexes, template expressions or escaped identifiers.
+            '/' | '`' | '\\' => return None,
+            ch if identifier(ch) => {
+                let rest = input.trim_start_matches(identifier);
+                if &input[..input.len() - rest.len()] == "tools" {
+                    return Some(input);
+                }
+                rest
+            }
+            _ => &input[ch.len_utf8()..],
+        };
+    }
+    Some(input)
+}
+
+// Normalize JavaScript quotes and let serde_json decode the shared escapes.
+// Keep the original suffix so only text outside the literal is checked for tools.
+fn codex_command_literal(value: &str) -> Option<(String, &str)> {
+    let mut chars = value.chars();
+    let quote @ ('\'' | '"') = chars.next()? else {
+        return None;
+    };
+    let mut json = String::from("\"");
+    while let Some(ch) = chars.next() {
+        match ch {
+            ch if ch == quote => {
+                json.push('"');
+                return Some((serde_json::from_str(&json).ok()?, chars.as_str()));
+            }
+            '\\' => {
+                let escaped = chars.next()?;
+                if escaped != '\'' {
+                    json.push('\\');
+                }
+                json.push(escaped);
+            }
+            '"' => json.push_str("\\\""),
+            _ => json.push(ch),
+        }
+    }
+    None
 }
 
 pub(crate) fn remove_projected_tool_call_duplicates(steps: &mut Vec<AtifStep>) {
