@@ -51,9 +51,10 @@ Review these changes for the features you use.
 - Native plugins use the checked `v1.0` binary interface. Workers use the
   typed `nvidia.nemo.relay.worker.v1` protocol. Rebuild both with the
   matching SDK.
-- Verified Python workers run in isolated mode. Install their dependencies
-  in the managed environment. Review apps that rely on `PYTHONPATH` or user
-  packages. Refer to
+- Verified Python workers run in isolated mode. Declare their dependencies
+  in the worker package so the CLI installs them. Do not add packages to
+  the verified environment afterward. Review apps that rely on `PYTHONPATH`
+  or user packages. Refer to
   [Prepare Python Worker Environments](/about-nemo-relay/migration-guides#prepare-python-worker-environments).
 - Use [NeMo Switchyard plugin `0.4.1`](/configure-plugins/switchyard/about) with
   Relay `1.0.0`. Plugin `0.3.2` cannot load on this release. Replace the old

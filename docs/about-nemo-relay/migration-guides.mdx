@@ -352,9 +352,12 @@ These workers run Python in isolated mode (`-I`). Python ignores
 directory and user packages out of its initial module search path.
 Workers can still read the environment variables you forward.
 
-**How to migrate.** Install the worker with `nemo-relay plugins install`
-from a signed release or an archive whose digest you approve. Install all
-Python dependencies in the managed environment. Remove any startup
+**How to migrate.** Declare Python dependencies in the worker package.
+Install the worker with `nemo-relay plugins install` from a signed release
+or an archive whose digest you approve. The CLI installs the dependencies
+and records the environment's digest. Do not add packages to the verified
+environment afterward. To change dependencies, install an updated signed
+release or an archive whose digest you approve. Remove any startup
 dependency on `PYTHONPATH`, user packages, or working-directory imports.
 
 Enable the worker with the CLI. Pass the same `plugins.toml` file to your
