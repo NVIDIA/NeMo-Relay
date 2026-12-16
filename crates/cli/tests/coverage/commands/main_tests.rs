@@ -147,9 +147,13 @@ fn command_scope_and_gateway_mode_conversions_cover_every_variant() {
 #[test]
 fn gateway_stop_uses_the_daemon_bind_and_parses_force() {
     let default = Cli::try_parse_from(["nemo-relay", "gateway", "stop"]).unwrap();
+    assert_eq!(default.server.bind, None);
     assert_eq!(
-        gateway::stop_endpoint(&default.server).unwrap(),
-        gateway::StopEndpoint::Default("127.0.0.1:4040".parse().unwrap())
+        crate::server::automatic_gateway_binds().unwrap(),
+        [
+            "127.0.0.1:4040".parse().unwrap(),
+            "127.0.0.1:47632".parse().unwrap()
+        ]
     );
 
     let explicit = Cli::try_parse_from([
@@ -162,8 +166,8 @@ fn gateway_stop_uses_the_daemon_bind_and_parses_force() {
     ])
     .unwrap();
     assert_eq!(
-        gateway::stop_endpoint(&explicit.server).unwrap(),
-        gateway::StopEndpoint::Explicit("127.0.0.1:47632".parse().unwrap())
+        explicit.server.bind,
+        Some("127.0.0.1:47632".parse().unwrap())
     );
 
     let zero = gateway::validate_stop_bind("127.0.0.1:0".parse().unwrap()).unwrap_err();
@@ -198,7 +202,7 @@ fn gateway_stop_selects_only_the_exact_relay_tcp_listener() {
         test_listener("127.0.0.1:4040", 13, "nemo-relay", Protocol::TCP),
     ];
 
-    let process = gateway::select_relay_listener(bind, listeners)
+    let process = gateway::select_relay_listener(bind, &listeners)
         .unwrap()
         .unwrap();
     assert_eq!(process.pid, 13);
@@ -210,7 +214,7 @@ fn gateway_stop_recognizes_the_published_cli_bin_process_name() {
 
     let process = gateway::select_relay_listener(
         bind,
-        [test_listener(
+        &[test_listener(
             "127.0.0.1:4040",
             13,
             "nemo-relay-pinned",
@@ -228,7 +232,7 @@ fn gateway_stop_refuses_foreign_or_ambiguous_listener_owners() {
     let bind = "127.0.0.1:4040".parse().unwrap();
     let foreign = gateway::select_relay_listener(
         bind,
-        [test_listener(
+        &[test_listener(
             "127.0.0.1:4040",
             20,
             "postgres",
@@ -243,7 +247,7 @@ fn gateway_stop_refuses_foreign_or_ambiguous_listener_owners() {
 
     let ambiguous = gateway::select_relay_listener(
         bind,
-        [
+        &[
             test_listener("127.0.0.1:4040", 21, "nemo-relay", Protocol::TCP),
             test_listener("127.0.0.1:4040", 22, "nemo-relay", Protocol::TCP),
         ],
@@ -316,70 +320,89 @@ fn gateway_stop_reports_the_endpoint_when_the_listener_lookup_fails() {
 }
 
 #[test]
-fn gateway_stop_reports_an_empty_default_endpoint_when_the_persistent_lookup_fails() {
-    let bind = "127.0.0.1:4040".parse().unwrap();
-    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+fn gateway_stop_requires_process_identity_only_for_shutdown() {
+    use crate::gateway::client::ListenerKind;
 
-    let outcome = gateway::not_listening(gateway::StopEndpoint::Default(bind), || {
-        Err("permission denied".into())
-    });
-    gateway::report(&outcome, &mut stdout, &mut stderr);
-
-    assert_eq!(
-        String::from_utf8(stdout).unwrap(),
-        "No gateway is listening at 127.0.0.1:4040. No process was stopped.\n"
-    );
-    let warning = String::from_utf8(stderr).unwrap();
-    assert!(
-        warning.starts_with("warning: failed to check the persistent shared gateway endpoint")
-            && warning.contains("permission denied"),
-        "{warning}"
-    );
+    let bind = "127.0.0.1:4040";
+    let select = |kind| {
+        gateway::automatic_target(
+            [bind.parse().unwrap(), "127.0.0.1:47632".parse().unwrap()],
+            || {
+                Ok(HashSet::from([test_listener(
+                    bind,
+                    u32::MAX,
+                    "nemo-relay",
+                    Protocol::TCP,
+                )]))
+            },
+            |_| kind,
+        )
+    };
+    assert!(matches!(
+        select(Some(ListenerKind::Transparent)),
+        Ok(gateway::StopDecision::Report(message)) if message.contains("transparent gateway")
+    ));
+    for (kind, expected) in [
+        (Some(ListenerKind::Daemon), "Relay daemon"),
+        (None, "gateway type"),
+        (Some(ListenerKind::Gateway), "process identity"),
+    ] {
+        let error = select(kind).unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
 }
 
 #[test]
-fn gateway_stop_finds_only_a_relay_process_at_the_persistent_endpoint() {
-    let bind = "127.0.0.1:47632".parse().unwrap();
+fn gateway_stop_rechecks_both_endpoints_before_signaling() {
+    let default = "127.0.0.1:4040";
+    let managed = "127.0.0.1:47632";
+    let mut snapshots = ["postgres", "nemo-relay"].into_iter();
+    let error = gateway::automatic_target(
+        [default.parse().unwrap(), managed.parse().unwrap()],
+        || {
+            Ok(HashSet::from([
+                test_listener(default, 30, snapshots.next().unwrap(), Protocol::TCP),
+                test_listener(
+                    managed,
+                    std::process::id(),
+                    "nemo-relay-pinned",
+                    Protocol::TCP,
+                ),
+            ]))
+        },
+        |_| Some(crate::gateway::client::ListenerKind::Gateway),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("listeners changed"), "{error}");
+    assert!(snapshots.next().is_none());
+}
 
-    let persistent = gateway::select_persistent_gateway(
-        bind,
-        [
-            test_listener("127.0.0.1:4040", 30, "nemo-relay", Protocol::TCP),
-            test_listener("127.0.0.1:47632", 31, "nemo-relay", Protocol::TCP),
-        ],
-    );
-    assert_eq!(persistent, Some(gateway::GatewayProcess { bind, pid: 31 }));
-
-    let foreign = gateway::select_persistent_gateway(
-        bind,
-        [test_listener(
-            "127.0.0.1:47632",
-            32,
-            "postgres",
-            Protocol::TCP,
-        )],
-    );
-    assert_eq!(foreign, None);
-
-    let ambiguous = gateway::select_persistent_gateway(
-        bind,
-        [
-            test_listener("127.0.0.1:47632", 34, "nemo-relay", Protocol::TCP),
-            test_listener("127.0.0.1:47632", 35, "nemo-relay", Protocol::TCP),
-        ],
-    );
-    assert_eq!(ambiguous, None);
-
-    let absent = gateway::select_persistent_gateway(
-        bind,
-        [test_listener(
-            "127.0.0.1:4040",
-            33,
-            "nemo-relay",
-            Protocol::TCP,
-        )],
-    );
-    assert_eq!(absent, None);
+#[test]
+fn gateway_stop_reserves_the_vacant_address_until_dispatch() {
+    let peer = TcpListener::bind("127.0.0.1:0").unwrap();
+    let default = peer.local_addr().unwrap();
+    let managed = "127.0.0.1:47632";
+    let select = || {
+        gateway::automatic_target(
+            [default, managed.parse().unwrap()],
+            || {
+                Ok(HashSet::from([test_listener(
+                    managed,
+                    std::process::id(),
+                    "nemo-relay",
+                    Protocol::TCP,
+                )]))
+            },
+            |_| Some(crate::gateway::client::ListenerKind::Gateway),
+        )
+    };
+    // Simulate a competing bind that the last snapshot missed.
+    assert!(select().unwrap_err().to_string().contains("reserve"));
+    drop(peer);
+    let decision = select().unwrap();
+    assert!(TcpListener::bind(default).is_err());
+    drop(decision);
+    TcpListener::bind(default).unwrap();
 }
 
 #[cfg(unix)]
@@ -397,7 +420,12 @@ fn gateway_force_stop_terminates_descendants() {
     let child_pid = child_pid.trim().parse::<u32>().unwrap();
     let native_child_pid = libc::pid_t::try_from(child_pid).unwrap();
 
-    if let Err(error) = gateway::signal_process(gateway.id(), true) {
+    let identity = crate::bootstrap::state::process_identity(gateway.id()).unwrap();
+    let stale = gateway::signal_process(gateway.id(), true, Some(identity.wrapping_add(1)));
+    assert!(stale.unwrap_err().contains("identity changed"));
+    assert!(gateway.try_wait().unwrap().is_none());
+
+    if let Err(error) = gateway::signal_process(gateway.id(), true, Some(identity)) {
         let _ = gateway.kill();
         // SAFETY: best-effort cleanup for the test child if force-stop fails.
         unsafe { libc::kill(native_child_pid, libc::SIGKILL) };

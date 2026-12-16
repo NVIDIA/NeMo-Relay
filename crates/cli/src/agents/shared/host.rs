@@ -31,7 +31,10 @@ pub(crate) fn ensure_table<'a>(doc: &'a mut DocumentMut, name: &str) -> &'a mut 
 }
 
 pub(crate) fn read_json_object(path: &Path) -> Result<Value, String> {
-    if !path.exists() {
+    if !path
+        .try_exists()
+        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
+    {
         return Ok(json!({}));
     }
     let raw = fs::read_to_string(path)

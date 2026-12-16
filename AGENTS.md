@@ -18,6 +18,9 @@ SPDX-License-Identifier: Apache-2.0
   outputs by hand; use the repository workflow that owns them.
 - Never create, publish, comment on, or respond to a GitHub or GitLab pull
   request, merge request, or issue without explicit user approval.
+- Target the latest `release/X` branch for all bug fixes compatible with that
+  release. For example, while `main` is developing 1.1, target `release/1.0`
+  whenever possible. Target `main` for fixes that cannot apply to that release.
 
 ## Architecture
 

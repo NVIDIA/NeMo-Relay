@@ -479,6 +479,56 @@ fn base64_credential_detectors_redact_keys_with_symbol_edges() {
 }
 
 #[test]
+fn credential_detectors_redact_complete_tokens_with_symbol_suffixes() {
+    for (detector, credentials) in [
+        (
+            "gcp_api_key",
+            ['-', '_', 'A']
+                .map(|suffix| format!("AIza{}{suffix}", "A".repeat(34)))
+                .to_vec(),
+        ),
+        (
+            "bearer_token",
+            ["/", "+", "-", ".", "~", "_", "=", "=="]
+                .map(|suffix| format!("Bearer abcdefghijkl{suffix}"))
+                .into_iter()
+                .chain(["Bearer abcdefghijk/".to_string()])
+                .collect(),
+        ),
+        (
+            "jwt",
+            ['-', '_', 'A']
+                .map(|suffix| format!("eyJhbGciOiJIUzM4NCJ9.eyJzdWIiOiIxIn0.abcdefghijk{suffix}"))
+                .to_vec(),
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "redact".into(),
+                detector: Some(detector.into()),
+                target_paths: vec!["/value".into()],
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap();
+
+        for credential in credentials {
+            for (prefix, suffix) in [("", ""), ("key=", ";"), ("\"", "\""), (" ", " ")] {
+                let result = backend.sanitize_json_preorder_dfs(serde_json::json!({
+                    "value": format!("{prefix}{credential}{suffix}")
+                }));
+                assert_eq!(
+                    result["value"],
+                    format!("{prefix}[REDACTED]{suffix}"),
+                    "detector: {detector}, credential: {credential}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn phone_detector_preserves_timestamps_and_redacts_adjacent_numbers() {
     let backend = CompiledBuiltinBackend::new(
         BuiltinBackendConfig {

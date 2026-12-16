@@ -1204,6 +1204,11 @@ impl FakePythonEnvironmentRunner {
 }
 
 impl PythonEnvironmentCommandRunner for FakePythonEnvironmentRunner {
+    #[cfg(windows)]
+    fn windows_long_paths_enabled(&self) -> bool {
+        false
+    }
+
     fn run(&self, program: &OsStr, args: &[OsString]) -> Result<(), String> {
         self.calls
             .lock()
@@ -1216,8 +1221,13 @@ impl PythonEnvironmentCommandRunner for FakePythonEnvironmentRunner {
             std::fs::write(python, b"fake python").unwrap();
             return Ok(());
         }
-        if self.fail_install && args.get(1).is_some_and(|arg| arg == "pip") {
-            return Err("fixture pip failure".into());
+        if args.get(1).is_some_and(|arg| arg == "pip") {
+            let source = Path::new(args.last().expect("pip source"));
+            assert!(source.join("pyproject.toml").is_file());
+            assert!(source.join("plugin.py").is_file());
+            if self.fail_install {
+                return Err("fixture pip failure".into());
+            }
         }
         Ok(())
     }
@@ -3278,21 +3288,99 @@ fn assert_python_environment_runner_calls(
         PathBuf::from(&calls[1].0),
         environment::environment_python_path(environment_path)
     );
+    assert_eq!(calls[1].1.len(), 4);
+    let source = PathBuf::from(&calls[1].1[3]);
+    assert_eq!(calls[1].1[..3], ["-m", "pip", "install"]);
+    assert_eq!(source, plugin_dir.canonicalize().unwrap());
+}
+
+#[test]
+fn local_add_keeps_python_package_outside_manifest_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let _env = EnvScope::hermetic_unsigned(&temp);
+    let _cwd = CurrentDirGuard::enter(temp.path());
+    let package = temp.path().join("package");
+    let manifests = temp.path().join("manifests");
+    std::fs::create_dir(&package).unwrap();
+    std::fs::create_dir(&manifests).unwrap();
+    let manifest = write_python_dynamic_manifest(&package, "acme.external");
+    let contents = std::fs::read_to_string(&manifest)
+        .unwrap()
+        .replace(r#"manifest_root = ".""#, r#"manifest_root = "../package""#)
+        .replace(
+            r#"artifact = "plugin.py""#,
+            r#"artifact = "../package/plugin.py""#,
+        );
+    std::fs::write(manifests.join("relay-plugin.toml"), contents).unwrap();
+    let runner = FakePythonEnvironmentRunner::default();
+    add_with_environment_runner(
+        PluginsAddRequest {
+            scope: ConfigurationScope::User,
+            path: manifests,
+        },
+        &GatewayOverrides::default(),
+        &runner,
+    )
+    .unwrap();
     assert_eq!(
-        calls[1].1,
-        vec![
-            OsString::from("-m"),
-            OsString::from("pip"),
-            OsString::from("install"),
-            plugin_dir.canonicalize().unwrap().into_os_string(),
-        ]
+        Path::new(&runner.calls()[1].1[3]),
+        package.canonicalize().unwrap()
     );
-    assert!(
-        !calls[1]
-            .1
-            .iter()
-            .any(|arg| arg == "-e" || arg == "--editable")
-    );
+}
+
+#[test]
+fn approved_python_install_stages_pip_source_on_windows_and_rolls_back_on_failure() {
+    for fail_install in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let _env = EnvScope::hermetic_unsigned(&temp);
+        let _cwd = CurrentDirGuard::enter(temp.path());
+        let bundle = temp.path().join("bundle");
+        std::fs::create_dir(&bundle).unwrap();
+        let path = write_python_dynamic_manifest(&bundle, "acme.approved");
+        let (manifest, manifest_ref) = DynamicPluginManifest::load_from_path(path).unwrap();
+        let digest = verify_dynamic_plugin_integrity(&manifest, &manifest_ref).unwrap();
+        let runner = FakePythonEnvironmentRunner {
+            fail_install,
+            ..Default::default()
+        };
+
+        let result = add_with_environment_runner_mode(
+            PluginsAddRequest {
+                scope: ConfigurationScope::User,
+                path: bundle.clone(),
+            },
+            &GatewayOverrides::default(),
+            &runner,
+            Some(InstallApproval::Manual(&digest)),
+        );
+        if fail_install {
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("fixture pip failure")
+            );
+        } else {
+            result.unwrap();
+        }
+
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 2);
+        let environment = Path::new(&calls[0].1[2]);
+        assert_eq!(calls[1].1[..3], ["-m", "pip", "install"]);
+        let source = Path::new(&calls[1].1[3]);
+        let original = bundle.canonicalize().unwrap();
+        if cfg!(windows) {
+            assert_ne!(source, original);
+            let staging = source.parent().unwrap();
+            assert_eq!(staging.parent(), Some(std::env::temp_dir().as_path()));
+            assert!(!staging.exists());
+        } else {
+            assert_eq!(source, original);
+        }
+        assert!(bundle.join("plugin.py").is_file());
+        assert_eq!(environment.exists(), !fail_install);
+    }
 }
 
 #[test]

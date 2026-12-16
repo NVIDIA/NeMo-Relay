@@ -290,6 +290,8 @@ fn add_with_environment_runner_mode(
         &manifest,
         &manifest_ref,
         &scopes[scope_index].state_path,
+        #[cfg(windows)]
+        approval.is_some(),
         environment_runner,
     )
     .map_err(|message| {

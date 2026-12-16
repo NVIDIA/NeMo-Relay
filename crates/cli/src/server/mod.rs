@@ -109,6 +109,14 @@ struct BootstrapServeOptions<'a> {
     transparent_proxy_credential: Option<crate::provider_auth::TransparentProxyCredential>,
 }
 
+pub(crate) fn automatic_gateway_binds() -> Result<[SocketAddr; 2], CliError> {
+    let default = GatewayConfig::default().bind;
+    #[cfg(feature = "__test-cli-port-override")]
+    let default = crate::mcp::test_bind_override("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND")?
+        .unwrap_or(default);
+    Ok([default, crate::mcp::persistent_gateway_bind()?])
+}
+
 /// Binds the configured address and activates enabled dynamic plugins before serving.
 pub(crate) async fn serve_with_dynamic(
     config: GatewayConfig,
@@ -130,7 +138,16 @@ pub(crate) async fn serve_with_dynamic(
         bind = bind.as_str();
         "Gateway server is starting"
     );
-    let listener = bind_listener(config.bind).await?;
+    let listener = if automatic_gateway_binds()?.contains(&config.bind) {
+        let _lifecycle =
+            tokio::task::spawn_blocking(crate::bootstrap::state::lock_gateway_lifecycle)
+                .await
+                .map_err(|error| CliError::Launch(error.to_string()))?
+                .map_err(CliError::Launch)?;
+        bind_listener(config.bind).await?
+    } else {
+        bind_listener(config.bind).await?
+    };
     print_startup_status(listener.local_addr()?, &config);
     let bootstrap_fingerprint = managed_bootstrap
         .as_ref()
@@ -1335,6 +1352,7 @@ async fn healthz(State(state): State<AppState>, headers: HeaderMap) -> Response 
         response_headers,
         Json(serde_json::json!({
             "status": if compatible { "ok" } else { "incompatible" },
+            "transparent": state.transparent_proxy_credential.is_some(),
             "service": "nemo-relay",
             "version": env!("CARGO_PKG_VERSION"),
             "bootstrap_protocol": crate::bootstrap::BOOTSTRAP_PROTOCOL_VERSION,

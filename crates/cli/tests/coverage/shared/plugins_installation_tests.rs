@@ -6,6 +6,155 @@ use std::ffi::OsString;
 use std::sync::MutexGuard;
 
 #[test]
+fn python_build_keeps_setuptools_paths_short_and_preserves_bundle_layout() {
+    let temp = tempfile::tempdir().unwrap();
+    let bundle = temp.path().join("bundle");
+    let package = bundle.join("python");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(bundle.join("README.md"), "sibling").unwrap();
+    fs::write(package.join("pyproject.toml"), "project").unwrap();
+
+    let parent = temp.path().join("staging");
+    fs::create_dir(&parent).unwrap();
+    stage_python_build(
+        &parent,
+        &bundle,
+        &package.canonicalize().unwrap(),
+        |source| {
+            assert_eq!(
+                fs::read_to_string(source.join("pyproject.toml")).unwrap(),
+                "project"
+            );
+            assert_eq!(
+                fs::read_to_string(source.join("../README.md")).unwrap(),
+                "sibling"
+            );
+
+            let profile = Path::new(r"C:\Users\abcdefgh");
+            let installed = profile
+                .join(".config/nemo-relay/installed-plugins")
+                .join(id_key("example"))
+                .join("payload/nemo-relay-python-grpc-worker-example-1.0.0/python");
+            let staged = profile
+                .join("AppData/Local/Temp")
+                .join(source.strip_prefix(&parent).unwrap());
+            let wheel_file = concat!(
+                "build/bdist.win-amd64/wheel/",
+                "nemo_relay_python_grpc_worker_example-1.0.0.dist-info/METADATA"
+            );
+            let length = |root: &Path| {
+                root.join(wheel_file)
+                    .to_string_lossy()
+                    .encode_utf16()
+                    .count()
+            };
+            assert!(length(&installed) >= 260);
+            assert!(length(&staged) < 260);
+
+            #[cfg(windows)]
+            {
+                let root = source.parent().unwrap().parent().unwrap();
+                assert!(fs::rename(root, parent.join("replaced")).is_err());
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 0);
+    assert!(package.join("pyproject.toml").exists());
+}
+
+#[test]
+fn python_build_removes_partial_copy_on_staging_failure() {
+    let temp = tempfile::tempdir().unwrap();
+    let bundle = temp.path().join("bundle");
+    let parent = temp.path().join("staging");
+    fs::create_dir(&bundle).unwrap();
+    fs::create_dir(&parent).unwrap();
+    // Entries are copied in name order. The second file exceeds the size limit.
+    fs::write(bundle.join("first.py"), "original").unwrap();
+    let oversized = crate::filesystem::bounded::MAX_BOUNDED_FILE_BYTES + 1;
+    File::create(bundle.join("last.py"))
+        .unwrap()
+        .set_len(oversized)
+        .unwrap();
+
+    let error = stage_python_build(&parent, &bundle, &bundle.canonicalize().unwrap(), |_| {
+        panic!("pip must not run after an incomplete copy")
+    })
+    .unwrap_err();
+    assert!(error.contains("last.py"), "{error}");
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 0);
+    assert_eq!(
+        fs::read_to_string(bundle.join("first.py")).unwrap(),
+        "original"
+    );
+    assert_eq!(
+        fs::metadata(bundle.join("last.py")).unwrap().len(),
+        oversized
+    );
+}
+
+#[test]
+fn python_build_rejects_external_packages_and_cleans_up_after_pip_failure() {
+    let temp = tempfile::tempdir().unwrap();
+    let bundle = temp.path().join("bundle");
+    let parent = temp.path().join("staging");
+    fs::create_dir(&bundle).unwrap();
+    fs::create_dir(&parent).unwrap();
+    let error = stage_python_build(&parent, &bundle, &parent.canonicalize().unwrap(), |_| {
+        panic!("pip must not run outside the approved bundle")
+    })
+    .unwrap_err();
+    assert!(error.contains("inside the verified bundle"));
+    let error = stage_python_build(
+        &parent,
+        &bundle,
+        &bundle.canonicalize().unwrap(),
+        |source| {
+            fs::write(source.join("build-output"), "partial").unwrap();
+            Err("pip failed".into())
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error, "pip failed");
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn python_build_reports_locked_output_after_successful_install() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let bundle = temp.path().join("bundle");
+    fs::create_dir(&bundle).unwrap();
+    let mut locked = None;
+    let error = stage_python_build(
+        temp.path(),
+        &bundle,
+        &bundle.canonicalize().unwrap(),
+        |source| {
+            locked = Some(
+                File::options()
+                    .create_new(true)
+                    .write(true)
+                    .share_mode(0)
+                    .open(source.join("output"))
+                    .unwrap(),
+            );
+            Ok(())
+        },
+    )
+    .unwrap_err();
+    drop(locked);
+    assert!(
+        error.contains("could not remove Python build directory"),
+        "{error}"
+    );
+}
+
+#[test]
 fn signed_release_needs_valid_config_before_enable() {
     use base64::{Engine, engine::general_purpose::STANDARD};
     use ring::signature::{Ed25519KeyPair, KeyPair};
