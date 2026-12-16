@@ -771,6 +771,28 @@ async fn a_reusing_mcp_replaces_a_crashed_worker_that_recovered_after_a_daemon_r
     reusing_mcp_replaces_a_crashed_worker(true).await;
 }
 
+/// Passthrough would answer too, so only the worker's trace proves that it served the request.
+async fn worker_serves_a_request(daemon: &IdleDaemon) {
+    let marker = format!("after-crash-{}", uuid::Uuid::now_v7());
+    daemon
+        .client
+        .post(format!("{}/v1/chat/completions", daemon.address))
+        .header("x-nemo-relay-client-token", &daemon.token)
+        .json(&json!({"model": "idle-model", "messages": [{"role": "user", "content": marker}]}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let trace = daemon.root.path().join("traces/events.jsonl");
+    wait_until("worker trace of the request", || {
+        std::fs::read_to_string(&trace)
+            .is_ok_and(|events| events.contains(&marker))
+            .then_some(())
+    })
+    .await;
+}
+
 /// With the launching MCP closed, only an MCP that reused the worker can see it crash. Its report
 /// has to arrive within `WAIT`, half of the daemon's 30-second reconnect grace.
 async fn reusing_mcp_replaces_a_crashed_worker(restart_daemon: bool) {
@@ -783,8 +805,8 @@ async fn reusing_mcp_replaces_a_crashed_worker(restart_daemon: bool) {
     daemon.ready().await;
     if restart_daemon {
         daemon.restart().await;
-        daemon.ready().await;
     }
+    let crashed = daemon.ready().await["worker_id"].clone();
     let reuser = daemon.mcp().await;
     launcher.finish().await;
     assert!(worker.kill(), "the worker is killed abruptly");
@@ -793,6 +815,8 @@ async fn reusing_mcp_replaces_a_crashed_worker(restart_daemon: bool) {
     })
     .await;
     daemon.entered_after(Some(plugin.pid)).await;
+    assert_ne!(daemon.ready().await["worker_id"], crashed);
+    worker_serves_a_request(&daemon).await;
     reuser.finish().await;
     daemon.descendants_exited().await;
 }
