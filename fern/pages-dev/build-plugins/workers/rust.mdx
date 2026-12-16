@@ -7,7 +7,7 @@ position: 32
 SPDX-License-Identifier: Apache-2.0 */}
 
 The `examples/rust-grpc-worker-plugin` project is the Rust version of the
-[Python worker](/build-plugins/workers/python). It uses `nemo-relay-worker` 1.0.0
+[Python worker](/build-plugins/workers/python). It uses `nemo-relay-worker` 1.1.0
 and implements `Plugin`. It supports all 17
 [callback types](/build-plugins/workers/middleware-and-continuations). Its
 configuration selects which callbacks to register. The SDK starts the authenticated
@@ -74,6 +74,7 @@ export NEMO_RELAY_PLUGIN_SNAPSHOT_DIR=/var/tmp/nrs
 
 ## Build and Calculate Integrity
 
+Use the Relay 1.1 or later CLI (before 2.0) to activate this worker.
 Building a Rust worker requires `protoc` 31.1 or later and Buf 1.75.0 or later.
 Install both tools on `PATH`, or set `PROTOC` and `BUF` to their executable
 paths. The first build needs access to the Buf Schema Registry to download
@@ -110,7 +111,7 @@ name and digest placeholders:
 
 <Code src="../_code/rust_grpc_worker/relay-plugin.toml" language="toml" title="relay-plugin.toml" lines="4-31" showLineNumbers={false} />
 
-The manifest requires Relay 1.0 and the typed `nvidia.nemo.relay.worker.v1`
+The manifest requires Relay `>=1.1.0,<2.0` and the typed `nvidia.nemo.relay.worker.v1`
 protocol. `ToolNext::call` returns `ToolExecutionResult`. It keeps the application
 payload and optional annotation separate from Relay-owned pending marks. Rebuild
 the worker when adopting this SDK release.
