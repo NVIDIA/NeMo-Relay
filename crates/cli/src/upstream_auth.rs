@@ -17,8 +17,6 @@ use crate::configuration::GatewayConfig;
 use crate::error::CliError;
 
 const MAX_TOKEN_BYTES: u64 = 16 * 1024;
-const CREDENTIAL_HEADERS: [&str; 4] =
-    ["authorization", "x-api-key", "api-key", "anthropic-api-key"];
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -391,9 +389,7 @@ pub(crate) async fn apply(
             return Ok(());
         }
     };
-    for name in CREDENTIAL_HEADERS {
-        headers.remove(name);
-    }
+    crate::provider_auth::remove_provider_credentials(headers);
     value.set_sensitive(true);
     headers.insert(name, value);
     Ok(())

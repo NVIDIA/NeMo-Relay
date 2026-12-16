@@ -840,7 +840,7 @@ async fn run_unmanaged_gateway(
             if let Some(operational) = operational.as_ref() {
                 operational::upstream_failed(operational, "response_read");
             }
-            return Err(CliError::Upstream(error));
+            return Err(CliError::from(error));
         }
     };
     if let Some(operational) = operational.as_ref() {
@@ -1868,6 +1868,7 @@ async fn forward_upstream_request(
             .provider_credential_present(),
         crate::provider_auth::has_provider_credential(headers)
     );
+    reject_gemini_model_edit(forwarding.source_route, effective_request, url)?;
     let effective = effective_dispatch_request(
         body_bytes,
         headers,
@@ -2003,6 +2004,19 @@ fn effective_dispatch_request(
         return source_request(body_bytes, headers, url, route);
     };
     let body_unchanged = source_body.is_some_and(|source| source.matches(&request.content));
+    // The gateway adds Gemini's path model to the content intercepts see; Gemini does not accept it
+    // in the body, so it is removed before the content is re-encoded.
+    let without_model;
+    let request = if route.is_gemini() && request.content.get("model").is_some() {
+        let mut copy = request.clone();
+        if let Some(object) = copy.content.as_object_mut() {
+            object.remove("model");
+        }
+        without_model = copy;
+        &without_model
+    } else {
+        request
+    };
     let Some((body_bytes, body_reencoded)) =
         reencode_request_body(request, body_bytes, body_unchanged)
     else {
@@ -2043,6 +2057,37 @@ fn source_request(
         url: url.to_string(),
         target_route: route,
         credential_policy: TargetCredentialPolicy::SourceOrEnvironment,
+    }
+}
+
+// Gemini selects the model in the URL. A request intercept that changes it cannot be honored by
+// editing the body, so the gateway rejects the edit while the destination is still a Gemini URL.
+fn reject_gemini_model_edit(
+    source_route: ProviderRoute,
+    effective_request: Option<&LlmRequest>,
+    url: &str,
+) -> Result<(), CliError> {
+    if !source_route.is_gemini() {
+        return Ok(());
+    }
+    let Some(requested) = effective_request
+        .and_then(|request| request.content.get("model"))
+        .and_then(Value::as_str)
+    else {
+        return Ok(());
+    };
+    let Some(path_model) = reqwest::Url::parse(url)
+        .ok()
+        .and_then(|url| routes::gemini_generate_content_model(url.path()).map(str::to_owned))
+    else {
+        return Ok(());
+    };
+    if requested == path_model {
+        Ok(())
+    } else {
+        Err(CliError::InvalidPayload(
+            "a request intercept cannot change a Gemini model, which is selected in the URL".into(),
+        ))
     }
 }
 
@@ -2336,7 +2381,7 @@ fn selected_upstream_failure(failure: CapturedUpstreamFailure) -> Result<Respons
             headers,
             bytes,
         } => build_response(status, headers, Body::from(bytes)),
-        CapturedUpstreamFailure::Transport(error) => Err(CliError::Upstream(error)),
+        CapturedUpstreamFailure::Transport(error) => Err(CliError::from(error)),
         CapturedUpstreamFailure::Authentication(error) => Err(error),
         CapturedUpstreamFailure::StreamFailed => Err(CliError::ProviderFailure(UpstreamFailure {
             status: None,
@@ -2519,6 +2564,7 @@ fn is_sensitive_response_header(name: &HeaderName) -> bool {
             | "x-api-key"
             | "api-key"
             | "anthropic-api-key"
+            | "x-goog-api-key"
     )
 }
 

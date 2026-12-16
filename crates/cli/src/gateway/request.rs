@@ -158,17 +158,18 @@ pub(super) async fn prepare_gateway_request(
         && provider.has_replacement(config)
         && crate::upstream_auth::mints_credential(config, provider.is_anthropic())
     {
-        for name in ["authorization", "x-api-key", "api-key", "anthropic-api-key"] {
-            parts.headers.remove(name);
-        }
+        crate::provider_auth::remove_provider_credentials(&mut parts.headers);
     }
     authorization.source_credential = authorization
         .source_credential
         .after_source_normalization(&parts.headers);
-    let streaming = request_json
-        .get("stream")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    // Gemini selects streaming through the URL action (`:streamGenerateContent`), not a body field,
+    // so a `generateContent` request is buffered whatever its body says.
+    let streaming = !provider.is_gemini()
+        && request_json
+            .get("stream")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
     Ok(PreparedGatewayRequest {
         method: parts.method,
         headers: parts.headers,
@@ -334,9 +335,21 @@ pub(super) fn build_llm_gateway_start_from_parts(
         .or_else(|| crate::configuration::header_string(headers, "x-request-id")),
         request: LlmRequest {
             headers: observable_headers(headers),
-            content: request_json,
+            content: with_gemini_path_model(provider, path, request_json),
         },
         streaming,
         metadata: json!({ "gateway_path": path }),
     }
+}
+
+// Gemini names the model in the URL, not the body. The gateway adds it to the content that request
+// intercepts decode, then removes it before dispatch and rejects an intercept that changes it.
+fn with_gemini_path_model(provider: ProviderRoute, path: &str, mut content: Value) -> Value {
+    if provider.is_gemini()
+        && let Some(model) = super::routes::gemini_generate_content_model(path)
+        && let Some(object) = content.as_object_mut()
+    {
+        object.insert("model".into(), Value::String(model.to_owned()));
+    }
+    content
 }

@@ -299,14 +299,19 @@ fn configured_auth_header<'a>(
     }
 }
 
-// Returns the model named by a Gemini `/v1beta/models/{model}:generateContent` path. The model is a
-// single path segment, so any other shape is not a Gemini route.
+// Returns the model named by a Gemini `/v1beta/models/{model}:generateContent` path. The model must
+// be a plain name: ASCII letters, digits, `-`, `.`, or `_`, and not `.` or `..`. This rejects
+// separators, backslashes, percent-encoded characters, and dot segments, which URL normalization
+// or an upstream could otherwise resolve outside the configured path prefix.
 pub(super) fn gemini_generate_content_model(path: &str) -> Option<&str> {
     let path = path.split_once('?').map_or(path, |(path, _)| path);
     let model = path
         .strip_prefix("/v1beta/models/")?
         .strip_suffix(":generateContent")?;
-    (!model.is_empty() && !model.contains('/')).then_some(model)
+    let plain_name = model
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'));
+    (!model.is_empty() && model != "." && model != ".." && plain_name).then_some(model)
 }
 
 pub(super) fn normalize_v1_path_for_base(base: &str, path_and_query: &str) -> String {

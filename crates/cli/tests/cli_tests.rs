@@ -7200,6 +7200,7 @@ mode = "append"
         .env("NEMO_RELAY_GATEWAY_BIND", "127.0.0.1:0")
         .env("NEMO_RELAY_OPENAI_BASE_URL", "https://env-openai")
         .env("NEMO_RELAY_ANTHROPIC_BASE_URL", "https://env-anthropic")
+        .env("NEMO_RELAY_GEMINI_BASE_URL", "https://env-gemini")
         .env("NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES", "444")
         .env("NEMO_RELAY_MAX_PASSTHROUGH_BODY_BYTES", "555")
         .env("NEMO_RELAY_PLUGIN_CONFIG_PATH", &plugin_config)
@@ -7211,6 +7212,7 @@ mode = "append"
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("openai_base_url = https://env-openai"));
     assert!(stdout.contains("anthropic_base_url = https://env-anthropic"));
+    assert!(stdout.contains("gemini_base_url = https://env-gemini"));
     assert!(stdout.contains("max_hook_payload_bytes = 444"));
     assert!(stdout.contains("max_passthrough_body_bytes = 555"));
     assert!(!stdout.contains("atif_dir"));

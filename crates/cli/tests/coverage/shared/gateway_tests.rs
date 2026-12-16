@@ -6004,6 +6004,13 @@ fn gemini_generate_content_route_matches_only_single_segment_models() {
         "/v1beta/models/gemini-2.5-flash:streamGenerateContent",
         "/v1/models/gemini-2.5-flash:generateContent",
         "/v1beta/models/gemini-2.5-flash",
+        "/v1beta/models/..\\..\\outside:generateContent",
+        "/v1beta/models/..%5C..%5Coutside:generateContent",
+        "/v1beta/models/..%2F..%2Foutside:generateContent",
+        "/v1beta/models/..:generateContent",
+        "/v1beta/models/.:generateContent",
+        "/v1beta/models/gemini%2D2.5:generateContent",
+        "/v1beta/models/gemini 2.5:generateContent",
     ] {
         assert_eq!(ProviderRoute::from_path(path), None, "{path}");
     }
@@ -6108,6 +6115,7 @@ fn gemini_generate_content_start_records_the_model_from_the_path() {
 
     assert_eq!(start.provider, "gemini.generate_content");
     assert_eq!(start.model_name.as_deref(), Some("gemini-2.5-flash"));
+    assert_eq!(start.request.content["model"], "gemini-2.5-flash");
     assert_eq!(start.session_id.as_deref(), Some("gemini-session"));
     assert!(!start.streaming);
     assert_eq!(start.metadata["gateway_path"], path);
@@ -6269,4 +6277,154 @@ async fn gemini_query_key_is_removed_when_middleware_changes_only_the_route() {
     .await
     .unwrap();
     assert_eq!(built.url().query(), None);
+}
+
+#[tokio::test]
+async fn relay_credential_replaces_a_gemini_key_on_openai_routes() {
+    let config = GatewayConfig {
+        openai_api_key: Some("relay-static-secret".into()),
+        ..GatewayConfig::default()
+    };
+    let built = inject_provider_auth(
+        test_http_client()
+            .post("https://upstream/v1/chat/completions")
+            .header("x-goog-api-key", "gemini-caller-key"),
+        ProviderRoute::OpenAiChatCompletions,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert!(built.headers().get("x-goog-api-key").is_none());
+    assert!(built.headers().get("authorization").is_some());
+}
+
+#[tokio::test]
+async fn helper_replacement_removes_a_gemini_key_during_preparation() {
+    let config = GatewayConfig {
+        openai_api_key_helper: Some(crate::upstream_auth::ApiKeyHelper {
+            command: "preparation-must-not-run-the-helper".into(),
+            args: Vec::new(),
+            timeout_ms: 1000,
+            cache_ttl_ms: 0,
+            cache: Default::default(),
+            auth_scheme: None,
+        }),
+        ..GatewayConfig::default()
+    };
+    let path = "/v1/chat/completions";
+    let request = Request::post(path)
+        .header("x-goog-api-key", "gemini-caller-key")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"model":"gpt-test","messages":[]}"#))
+        .unwrap();
+    let prepared = prepare_gateway_request(&config, request, environment_authorization(), path)
+        .await
+        .unwrap();
+    assert!(prepared.headers.get("x-goog-api-key").is_none());
+}
+
+#[test]
+fn failure_headers_exclude_an_echoed_gemini_key() {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "x-goog-api-key",
+        HeaderValue::from_static("echoed-gemini-key"),
+    );
+    headers.insert("retry-after", HeaderValue::from_static("7"));
+
+    let captured = failure_headers(&headers);
+
+    assert!(!captured.contains_key("x-goog-api-key"));
+    assert_eq!(captured.get("retry-after").map(String::as_str), Some("7"));
+}
+
+#[tokio::test]
+async fn gemini_generate_content_stays_buffered_when_the_body_asks_to_stream() {
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+    let request = Request::post(path)
+        .header("x-goog-api-key", "caller-key")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"contents":[],"stream":true}"#))
+        .unwrap();
+
+    let prepared = prepare_gateway_request(
+        &GatewayConfig::default(),
+        request,
+        environment_authorization(),
+        path,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(prepared.provider, ProviderRoute::GeminiGenerateContent);
+    assert!(!prepared.streaming);
+}
+
+#[test]
+fn gemini_model_edits_by_request_intercepts_are_rejected() {
+    let url =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    let edited = LlmRequest {
+        headers: Map::new(),
+        content: json!({"model": "gemini-2.5-pro", "contents": []}),
+    };
+    assert!(
+        reject_gemini_model_edit(ProviderRoute::GeminiGenerateContent, Some(&edited), url).is_err()
+    );
+
+    let unchanged = LlmRequest {
+        headers: Map::new(),
+        content: json!({"model": "gemini-2.5-flash", "contents": []}),
+    };
+    assert!(
+        reject_gemini_model_edit(ProviderRoute::GeminiGenerateContent, Some(&unchanged), url)
+            .is_ok()
+    );
+}
+
+#[test]
+fn gemini_dispatch_body_never_carries_the_exposed_model() {
+    let url =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    let original_body = br#"{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}"#;
+    let original_content = json!({
+        "model": "gemini-2.5-flash",
+        "contents": [{"role": "user", "parts": [{"text": "hello"}]}]
+    });
+    let source = SourceRequestBody::default();
+    source.0.set(original_content.clone()).unwrap();
+
+    let unchanged = LlmRequest {
+        headers: Map::new(),
+        content: original_content,
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(original_body),
+        &HeaderMap::new(),
+        Some(&unchanged),
+        url,
+        ProviderRoute::GeminiGenerateContent,
+        Some(&source),
+    );
+    assert_eq!(effective.body_bytes, Bytes::from_static(original_body));
+
+    let edited = LlmRequest {
+        headers: Map::new(),
+        content: json!({
+            "model": "gemini-2.5-flash",
+            "contents": [{"role": "user", "parts": [{"text": "edited"}]}]
+        }),
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(original_body),
+        &HeaderMap::new(),
+        Some(&edited),
+        url,
+        ProviderRoute::GeminiGenerateContent,
+        Some(&source),
+    );
+    let body: Value = serde_json::from_slice(&effective.body_bytes).unwrap();
+    assert!(body.get("model").is_none());
+    assert_eq!(body["contents"][0]["parts"][0]["text"], "edited");
 }

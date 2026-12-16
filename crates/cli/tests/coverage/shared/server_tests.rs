@@ -9327,3 +9327,118 @@ async fn http_model_hosts_router_forwards_content_without_any_credential_headers
     );
     server.abort();
 }
+
+async fn spawn_gemini_capture_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>) {
+    async fn generate(
+        State(captured): State<Arc<Mutex<Vec<Value>>>>,
+        request: Request<Body>,
+    ) -> impl IntoResponse {
+        let path = request.uri().path().to_string();
+        let body = request.into_body().collect().await.unwrap().to_bytes();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        captured
+            .lock()
+            .unwrap()
+            .push(json!({"path": path, "body": payload}));
+        Json(json!({
+            "candidates": [{
+                "content": {"role": "model", "parts": [{"text": "ok"}]},
+                "finishReason": "STOP",
+                "index": 0
+            }],
+            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
+            "modelVersion": "gemini-2.5-flash"
+        }))
+    }
+
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let app = Router::new()
+        .fallback(generate)
+        .with_state(captured.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    (
+        TestServer {
+            url: format!("http://{address}"),
+            handle,
+        },
+        captured,
+    )
+}
+
+#[tokio::test]
+async fn gateway_exposes_the_gemini_path_model_and_rejects_model_edits() {
+    let intercept_name = "server-gateway-gemini-path-model";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let seen = observed.clone();
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(move |_name, request, annotated| {
+            let seen = seen.clone();
+            Box::pin(async move {
+                let Some(mode) = request
+                    .headers
+                    .get("x-gemini-model-test")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                else {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                };
+                let mut annotated = annotated.expect("the Gemini route has a codec");
+                seen.lock().unwrap().push(annotated.model.clone());
+                if mode == "edit-model" {
+                    annotated.model = Some("gemini-2.5-pro".into());
+                }
+                Ok(LlmRequestInterceptOutcome::new(request, Some(annotated)))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let app = router(config);
+    let send = |mode: &'static str| {
+        app.clone().oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("content-type", "application/json")
+                .header("x-goog-api-key", "caller-key")
+                .header("x-gemini-model-test", mode)
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+    };
+
+    let unchanged = send("observe").await.unwrap();
+    assert_eq!(unchanged.status(), StatusCode::OK);
+    let edited = send("edit-model").await.unwrap();
+    assert_eq!(edited.status(), StatusCode::BAD_REQUEST);
+
+    assert_eq!(
+        observed.lock().unwrap().clone(),
+        vec![
+            Some("gemini-2.5-flash".to_string()),
+            Some("gemini-2.5-flash".to_string())
+        ]
+    );
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0]["path"],
+        "/v1beta/models/gemini-2.5-flash:generateContent"
+    );
+    assert!(requests[0]["body"].get("model").is_none());
+}
