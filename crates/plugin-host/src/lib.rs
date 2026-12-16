@@ -1605,19 +1605,21 @@ async fn initialize_plugins_exact_inner(
         diagnostics,
         ..ConfigReport::default()
     };
-    let validation_config = config.clone();
+    let mut validation_config = config.clone();
+    // An invalid pricing config must not block activation. The pricing component checks its
+    // own config when it registers, and reports a warning if it disables model pricing.
+    for component in &mut validation_config.components {
+        if component.kind == nemo_relay_model_pricing::plugin::PRICING_PLUGIN_KIND {
+            component.config.clear();
+        }
+    }
     let validation =
         tokio::task::spawn_blocking(move || validate_static_plugin_config(&validation_config))
             .await
             .map_err(|error| {
                 PluginError::Internal(format!("plugin validation task failed: {error}"))
             })?;
-    report.diagnostics.extend(
-        validation
-            .diagnostics
-            .into_iter()
-            .filter(is_not_pricing_validation_error),
-    );
+    report.diagnostics.extend(validation.diagnostics);
     if report.has_errors() {
         return Err(PluginError::InvalidConfig(join_error_messages(&report)));
     }
@@ -1652,12 +1654,6 @@ async fn initialize_plugins_exact_inner(
             .await
         }
     }
-}
-
-/// Skips validation errors for model pricing. The pricing component loads its sources again
-/// when it registers, then reports whether it disabled pricing.
-fn is_not_pricing_validation_error(diagnostic: &ConfigDiagnostic) -> bool {
-    diagnostic.code != nemo_relay_model_pricing::plugin::INVALID_PRICING_CONFIG_CODE
 }
 
 async fn activate_initial_plugin_configuration(

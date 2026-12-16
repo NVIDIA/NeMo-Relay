@@ -22,9 +22,9 @@ pub const PRICING_PLUGIN_KIND: &str = "pricing";
 
 /// Diagnostic code for a model pricing configuration that cannot be used.
 ///
-/// Validation reports it as an error. Activation reports it as a warning and disables model
-/// pricing, so plugin hosts must not stop on this validation error.
-pub const INVALID_PRICING_CONFIG_CODE: &str = "pricing.invalid_config";
+/// Validation reports it as an error. Registration reports it as a warning and disables model
+/// pricing.
+const INVALID_PRICING_CONFIG_CODE: &str = "pricing.invalid_config";
 
 /// Built-in model pricing component.
 pub struct PricingPlugin;
