@@ -25,7 +25,6 @@ SURFACES = (
     "go/nemo_relay/plugin_activation_test.go",
     "python/plugin/README.md",
     "python/tests/test_dynamic_plugin_host.py",
-    "scripts/native_plugin_benchmark/run.py",
 )
 
 

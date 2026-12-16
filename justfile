@@ -454,13 +454,12 @@ print(match.group(1))
 PY
 }
 
-set_cargo_workspace_version() {
+validate_cargo_version() {
     local version="$1"
     local python_executable=""
     python_executable="$(uv_python_executable)"
 
     "$python_executable" - "$version" <<'PY'
-from pathlib import Path
 import re
 import sys
 
@@ -478,6 +477,21 @@ if not re.fullmatch(
         f"Unsupported Cargo version '{version}'; use 0.1.0, prereleases like "
         "0.1.0-rc.1, or build metadata like 0.1.0+deadbeef"
     )
+PY
+}
+
+set_cargo_workspace_version() {
+    local version="$1"
+    local python_executable=""
+    python_executable="$(uv_python_executable)"
+    validate_cargo_version "$version"
+
+    "$python_executable" - "$version" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+version = sys.argv[1]
 
 path = Path("Cargo.toml")
 text = path.read_text()
@@ -695,13 +709,16 @@ set_project_version() {
     local python_executable=""
     previous_version="$(read_workspace_version)"
     python_executable="$(uv_python_executable)"
+    validate_cargo_version "$version"
+    # Finish compatibility updates before advancing their source version, so a
+    # partial update can retry the same transition using the original version.
+    "$python_executable" scripts/set_relay_compatibility.py "$previous_version" "$version"
     set_cargo_workspace_version "$version"
     set_node_package_versions "$version"
     set_example_package_versions "$version"
     set_python_package_version "$version" false
     set_python_plugin_package_version "$version"
     set_coding_agent_plugin_versions "$version"
-    "$python_executable" scripts/set_relay_compatibility.py "$previous_version" "$version"
     # Resolve only after every workspace manifest has its final version.
     cargo metadata --format-version 1 >/dev/null
     # These independent fixtures consume the live SDK; retain their other pins.

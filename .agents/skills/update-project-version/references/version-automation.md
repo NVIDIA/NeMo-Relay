@@ -36,6 +36,9 @@ drifts.
   authoring documentation, diagnostics, and fixtures. Historical guides,
   published external plugin compatibility claims, and unrelated ranges stay
   unchanged, including Response Cache, Switchyard, and NeMo Guardrails guidance.
+  This runs before the workspace version advances so interrupted compatibility
+  updates can retry the original transition. The native plugin benchmark derives
+  its compatibility range from each source checkout instead of joining this sweep.
   Add new source surfaces to its scoped patterns when needed.
 
 After all manifests are updated, `set_project_version` refreshes the root Cargo

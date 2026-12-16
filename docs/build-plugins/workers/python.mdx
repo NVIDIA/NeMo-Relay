@@ -15,7 +15,7 @@ protobuf bindings, the authenticated server, and task cancellation.
 
 Install the following tools before you start.
 
-- Use the Relay 1.x CLI and CPython 3.11 or later.
+- Use the Relay 1.1 or later CLI (before 2.0) and CPython 3.11 or later.
 - Install [`uv`](https://docs.astral.sh/uv/) to run the commands from the repository.
 - Install [Buf](https://buf.build/docs/installation/) 1.75.0 or later to build the SDK from source.
   Add Buf to `PATH` or set `BUF` to the full path of the executable.
@@ -274,7 +274,7 @@ the installed module. Calculate the `<worker-source-sha256>` placeholder from th
 
 <Code src="../_code/python_grpc_worker/python/relay-plugin.toml" language="toml" title="relay-plugin.toml" lines="4-32" showLineNumbers={false} />
 
-The manifest requires Relay 1.0 and the typed `nvidia.nemo.relay.worker.v1`
+The manifest requires Relay `>=1.1.0,<2.0` and the typed `nvidia.nemo.relay.worker.v1`
 protocol. `ToolNext.call()` returns `ToolExecutionResult`. Its `result` holds the
 application payload. Its optional `annotation` holds metadata that Relay does not
 read. Refer to the
