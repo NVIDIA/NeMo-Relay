@@ -25,7 +25,7 @@ The native contract is independent of the Relay package release:
 | Version | Purpose |
 |---|---|
 | `compat.relay` | Runtime release range asserted by the plugin author. |
-| `compat.native_api = "v1.0"` | Minimum host contract required by the build SDK. |
+| `compat.native_api` | Minimum host contract required by the plugin export. |
 | ABI dependency versions | Checked type-layout compatibility. |
 
 The interface crate follows Relay's package release version. Package versions do not
@@ -35,8 +35,9 @@ Export the plugin with
 `nemo_relay_plugin!(kind = "your.plugin", || YourPlugin)`. The macro sets the
 required native contract from the SDK used to build the plugin.
 
-The current SDK builds native contract v1.0 plugins. The host checks the declared
-contract and complete ABI schema before registration. Rebuild plugins with an
+The default export requires native contract `v1.0`. Plugins that register
+[OpenShell traffic checks](/nemo-relay-cli/openshell-middleware) opt into `v1.1`.
+The host checks the declared contract and complete ABI schema before registration. Rebuild plugins with an
 SDK compatible with the host. Changes that break a published binary contract
 require versioned interfaces or a new native major as appropriate.
 

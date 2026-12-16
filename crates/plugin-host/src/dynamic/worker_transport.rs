@@ -18,6 +18,7 @@ pub(crate) struct PreparedInvocation {
 #[derive(Clone)]
 pub(crate) enum Payload {
     Event(Box<wire::Event>),
+    Traffic(wire::JsonValue),
     Tool(ToolInvocation),
     Llm(Box<LlmInvocation>),
     ConditionalMiddleware(wire::ConditionalMiddlewareInvocation),
@@ -59,6 +60,8 @@ impl PreparedInvocation {
         use wire::invoke_request::Invocation as I;
         let surface = S::try_from(self.surface).map_err(|_| missing("valid surface"))?;
         let invocation = match self.payload.ok_or_else(|| missing("payload"))? {
+            Payload::Traffic(value) if surface == S::TrafficCheck => I::TrafficCheck(value),
+            Payload::Traffic(_) => return Err(missing("matching traffic surface")),
             Payload::Event(v) => match surface {
                 S::Subscriber => I::Subscriber(*v),
                 S::EventMetadataInjector => I::EventMetadataInjector(*v),

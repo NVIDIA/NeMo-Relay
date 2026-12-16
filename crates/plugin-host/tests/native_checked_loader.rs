@@ -99,8 +99,8 @@ fn incompatible_layouts_and_unsupported_versions_fail_before_factory() {
     }
     for (version, diagnostic) in [
         ("1", "rebuild"),
-        ("v1.1", "host supports v1.0"),
-        ("v2.0", "host supports v1.0"),
+        ("v1.2", "host supports v1.1"),
+        ("v2.0", "host supports v1.1"),
     ] {
         let artifact = artifact("baseline", b"api");
         let identity = artifact.identity();

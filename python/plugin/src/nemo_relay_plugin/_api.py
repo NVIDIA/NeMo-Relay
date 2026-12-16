@@ -1448,6 +1448,7 @@ class _Handlers:
     llm_sanitize_requests: dict[str, LlmSanitizeRequestCallback]
     llm_sanitize_responses: dict[str, LlmSanitizeResponseCallback]
     llm_conditionals: dict[str, LlmConditionalCallback]
+    traffic_checks: dict[str, Callable[[dict[str, Json]], dict[str, Json] | Awaitable[dict[str, Json]]]]
     llm_requests: dict[str, LlmRequestCallback]
     llm_executions: dict[str, LlmExecutionCallback]
     llm_stream_executions: dict[str, LlmStreamExecutionCallback]
@@ -1471,6 +1472,7 @@ class _Handlers:
             llm_sanitize_requests={},
             llm_sanitize_responses={},
             llm_conditionals={},
+            traffic_checks={},
             llm_requests={},
             llm_executions={},
             llm_stream_executions={},
@@ -1827,6 +1829,24 @@ class PluginContext:
             name, common_pb.REGISTRATION_SURFACE_LLM_CONDITIONAL_EXECUTION_GUARDRAIL, priority, False
         )
         self._handlers.llm_conditionals[name] = callback
+
+    def register_traffic_check(
+        self,
+        name: str,
+        callback: Callable[[dict[str, Json]], dict[str, Json] | Awaitable[dict[str, Json]]],
+    ) -> None:
+        """Register a named check for an external traffic hook.
+
+        The check receives context, a phase-tagged event, and evaluation-local
+        state. Return a decision and optional state. Use `bytes(event["data"])`
+        to recover the original octets of a body, chunk, or binary message.
+        For a model request, return `inspect_model_request` at preflight and
+        inspect the buffered body's `model` result. Return
+        `replace_decoded_request` with the edited `request` to apply changes.
+        """
+
+        self._push_registration(name, common_pb.REGISTRATION_SURFACE_TRAFFIC_CHECK, 0, False)
+        self._handlers.traffic_checks[name] = callback
 
     def register_llm_request_intercept(
         self,
@@ -3231,6 +3251,15 @@ class _WorkerService(worker_grpc.PluginWorkerServiceServicer):
                 kinds = {_runtime_registration_kind(kind) for kind in payload.kinds}
                 result = await _maybe_await(callback(kinds, payload.registration_name))
                 return worker_pb.InvokeResponse(guardrail=_guardrail(result))
+            if surface == common_pb.REGISTRATION_SURFACE_TRAFFIC_CHECK:
+                value = _decode_json_value(payload, "traffic check input")
+                if not isinstance(value, dict):
+                    raise WorkerSdkError("traffic check input must be an object")
+                callback = self._handler(self._handlers.traffic_checks, request.registration_name)
+                outcome = await _maybe_await(callback(value))
+                if not isinstance(outcome, dict):
+                    raise WorkerSdkError("traffic check outcome must be an object")
+                return worker_pb.InvokeResponse(traffic_outcome=_json_value(outcome))
             if surface in PluginContext._LLM_HANDLER_ATTRIBUTES:
                 return await self._invoke_llm_result(request, surface, payload)
             if surface == common_pb.REGISTRATION_SURFACE_SUBSCRIBER:
@@ -3454,6 +3483,7 @@ def _all_surfaces() -> list[common_pb.RegistrationSurface]:
     return [
         *(_runtime_registration_surface(kind) for kind in RuntimeRegistrationKind),
         common_pb.REGISTRATION_SURFACE_CONDITIONAL_MIDDLEWARE_GUARDRAIL,
+        common_pb.REGISTRATION_SURFACE_TRAFFIC_CHECK,
     ]
 
 

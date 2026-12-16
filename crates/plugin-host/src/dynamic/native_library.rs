@@ -8,8 +8,9 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use nemo_relay_plugin::abi::{
-    NATIVE_API_VERSION, NativeApiVersion, PluginDescriptor, bootstrap,
+    NativeApiVersion, PluginDescriptor, bootstrap,
     v1_0::{self, PluginBox},
+    v1_1::VERSION as NATIVE_API_VERSION,
     validate_descriptor,
 };
 use sha2::{Digest, Sha256};

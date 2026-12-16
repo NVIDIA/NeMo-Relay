@@ -21,6 +21,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 __skip-implicit-config = ["nemo-relay-plugin-host/__skip-implicit-config"]
 
 [dependencies]
+nemo-relay-openshell.workspace = true
 nemo-relay-builtins.workspace = true
 # First-party crates.
 nemo-relay-adaptive = { workspace = true }

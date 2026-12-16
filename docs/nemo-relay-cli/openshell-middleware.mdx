@@ -1,0 +1,430 @@
+---
+title: "Run Relay Checks in OpenShell"
+description: "Run Relay checks on HTTP requests, HTTP responses, and WebSocket sessions from an OpenShell sandbox."
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Use the Relay middleware service to observe or check traffic at the OpenShell
+supervisor. OpenShell selects traffic through sandbox policy, invokes the
+service, and applies the check's decision. The agent can run without
+Relay-managed calls.
+
+## Requirements
+
+- OpenShell with [supervisor middleware hooks](https://docs.nvidia.com/openshell/v0.1.11/extensibility/supervisor-middleware/operations).
+  This setup was verified with stock OpenShell v0.1.11.
+- The Relay CLI for a standalone service, or a Relay SDK for an embedded
+  listener in a trusted application outside the sandbox.
+
+The Relay listener uses plaintext gRPC and accepts only loopback addresses.
+Use this setup where the OpenShell gateway and sandbox supervisors can reach
+the same loopback listener. Relay plugins run as trusted extensions. Follow the
+packaging and trust instructions in [Manage Discoverable Plugins](/configure-plugins/discoverable-plugins).
+
+## Register a Traffic Check
+
+For CLI startup, register checks through a native Rust plugin or a Rust or
+Python [gRPC worker plugin](/build-plugins/workers/about). Applications can
+also register checks through the Rust, Python, TypeScript, and Go/C FFI
+bindings and [start the listener in their own process](#start-the-service-from-an-application).
+
+Register a named callback with `register_traffic_check` (or the equivalent
+method in your binding). Relay calls the same
+callback for preflight, body or message events when selected, and lifecycle
+notifications. Each call receives the hook context, the current event, and state
+from the previous call. State lasts for one HTTP exchange or WebSocket session.
+
+The examples register a request check that redacts a synthetic customer ID in
+the most recent user message for one sandbox, even when tool results follow it.
+Pass the OpenShell sandbox ID to the
+registration function from your plugin configuration. Both examples allow other
+sandboxes at preflight without inspecting their bodies.
+
+<Tabs>
+<Tab title="Native Rust">
+
+Add this function to a [native Rust plugin](/build-plugins/native/about) and
+call it from the plugin's `register` method. Declare `compat.native_api = "v1.1"`
+in the plugin manifest and add `traffic_checks = true` to its
+`nemo_relay_plugin!` export.
+
+```rust
+use nemo_relay_plugin::{
+    PluginContext, Result,
+    traffic::{
+        ContentPart, Message, MessageContent, ModelBody, ModelInspection,
+        TrafficDecision, TrafficEvent, TrafficOutcome,
+    },
+};
+
+fn register_redaction(ctx: &mut PluginContext<'_>, sandbox_id: &str) -> Result<()> {
+    let sandbox_id = sandbox_id.to_owned();
+    ctx.register_traffic_check("redact-customer-id", move |input| {
+        let redact = input.context.sandbox_id == sandbox_id;
+        async move {
+            let decision = match input.event {
+                TrafficEvent::HttpHead {
+                    model_inspection: Some(ModelInspection::Available { .. }),
+                    ..
+                } if redact => TrafficDecision::InspectModelRequest,
+                TrafficEvent::HttpHead { .. } if redact => TrafficDecision::Deny,
+                TrafficEvent::HttpBody {
+                    model: Some(ModelBody::Decoded { mut request, .. }),
+                    ..
+                } => {
+                    let content = request.messages.iter_mut().rev().find_map(|message| match message {
+                        Message::User { content, .. } => Some(content),
+                        _ => None,
+                    });
+                    if let Some(content) = content {
+                        match content {
+                            MessageContent::Text(text) => {
+                                *text = text.replace("CUSTOMER-123", "[REDACTED]");
+                            }
+                            MessageContent::Parts(parts) => {
+                                for part in parts {
+                                    if let ContentPart::Text { text, .. } = part {
+                                        *text = text.replace("CUSTOMER-123", "[REDACTED]");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    TrafficDecision::ReplaceDecodedRequest { request }
+                }
+                TrafficEvent::HttpBody { .. } => TrafficDecision::Deny,
+                _ => TrafficDecision::Allow,
+            };
+            Ok(TrafficOutcome { decision, state: input.state })
+        }
+    })
+}
+```
+
+</Tab>
+<Tab title="Python worker">
+
+Call this registration function from the `register` method of a [Python worker
+plugin](/build-plugins/workers/python). The callback receives a dictionary with
+`context`, `event`, and `state`.
+
+```python
+def register_redaction(ctx, sandbox_id: str) -> None:
+    def check(value):
+        event = value["event"]
+        decision = {"action": "allow"}
+        if event["phase"] == "http_head" and value["context"]["sandbox_id"] == sandbox_id:
+            model = event["model_inspection"]
+            action = "inspect_model_request" if model["status"] == "available" else "deny"
+            decision = {"action": action}
+        elif event["phase"] == "http_body":
+            model = event["model"]
+            if model is None or model["status"] != "decoded":
+                decision = {"action": "deny"}
+            else:
+                request = model["request"]
+                user = next(
+                    (message for message in reversed(request["messages"]) if message["role"] == "user"),
+                    None,
+                )
+                if user is not None:
+                    content = user["content"]
+                    if isinstance(content, str):
+                        user["content"] = content.replace("CUSTOMER-123", "[REDACTED]")
+                    elif isinstance(content, list):
+                        for part in content:
+                            if part["type"] == "text":
+                                part["text"] = part["text"].replace("CUSTOMER-123", "[REDACTED]")
+                decision = {"action": "replace_decoded_request", "request": request}
+        return {"decision": decision, "state": value["state"]}
+
+    ctx.register_traffic_check("redact-customer-id", check)
+```
+
+</Tab>
+</Tabs>
+
+### Choose How to Inspect the Body
+
+At HTTP preflight, return `Allow` to forward without inspecting the body, or
+`Deny` to stop forwarding. When OpenShell offers a buffered body, choose
+`InspectBody` for raw bytes or `InspectModelRequest` for a supported model
+request. For a streaming HTTP response, choose `InspectStream` when the
+callback can handle chunks. For WebSocket, choose `InspectMessages` at
+preflight to inspect outbound text after the upgrade.
+
+After model inspection is selected, the body event carries the original
+bytes in `data` and the decoded request in `model`. In Python, use
+`bytes(event["data"])` to recover the original bytes. Return
+`ReplaceDecodedRequest` to encode edits in the original provider format.
+Relay preserves the original bytes when the check allows or makes no edit.
+
+Preflight reports when the route lacks a codec or OpenShell does not offer a
+usable body. A check can explicitly choose raw inspection when a body is
+available, or deny if it requires a decoded view. If decoding fails after
+the body arrives, the body event carries the original bytes and the failure
+reason. The examples deny in this case. A check that can handle raw bytes
+can explicitly allow, replace, or deny them.
+
+## Start the Relay Service
+
+Choose the CLI to start a standalone service with your configured plugins.
+If your application already owns the Relay runtime, start the listener after
+the application registers its checks.
+
+### Start with the CLI
+
+Add and enable your plugin. Replace the path and plugin ID with your values.
+Keep check-specific settings in [Relay's plugin configuration](/configure-plugins/plugin-configuration-files).
+
+```bash
+nemo-relay plugins add ./traffic-policy/relay-plugin.toml
+nemo-relay plugins enable example.traffic_policy
+```
+
+In Relay's [shared configuration](/nemo-relay-cli/configuration#shared-configuration),
+select the registered check name for each enabled hook. Names must be unique
+among enabled plugins. This example enables HTTP request checks. Add
+`http_response` or `websocket` with their registered names to enable those
+hooks.
+
+```toml
+[openshell_middleware]
+http_request = "redact-customer-id"
+```
+
+Start the service. Relay resolves the named checks before listening on
+`127.0.0.1:50051`.
+
+```bash
+nemo-relay openshell-middleware
+```
+
+### Use an Existing LLM Request Intercept
+
+To reuse a check registered with `register_llm_request_intercept`, set
+`http_request` to a legacy intercept selection. Use `input = "decoded"` for
+a decoded request or `input = "provider_json"` for a provider JSON check.
+
+```toml
+[openshell_middleware]
+http_request = { legacy_intercept = "existing-check", input = "decoded" }
+```
+
+This replaces `--check` and `--raw-json` for existing intercepts. The named
+hook settings replace `--http-request-check`, `--http-response-check`, and
+`--websocket-check`. Existing flags still work when the same hook has no
+selection in the configuration.
+
+### Start the Service from an Application
+
+Register the callback before starting the listener. Pass the bind address and
+the hook map to the startup API. This is the same hook map the CLI reads from
+`[openshell_middleware]`. Use `http_request`, `http_response`, or `websocket`
+to select the callback for each hook the service advertises. Pick unique check
+names across the application and its loaded plugins.
+
+The examples select a pass-through request check. Use the returned address
+when [connecting OpenShell](#connect-openshell). Keep the service handle alive
+while OpenShell uses the endpoint. Close it on application shutdown, then
+deregister callbacks that the application no longer needs. A listener keeps
+the callbacks it selected at startup. Close and start a listener again to
+apply a change to the selected checks.
+
+Shutdown stops accepting new connections and gives active gRPC calls up to
+five seconds to finish. If the deadline expires, Relay closes the remaining
+gRPC connections and reports a shutdown timeout to the caller.
+
+Concurrent calls to `close()` on the same Python or TypeScript service handle
+wait for the same shutdown and receive the same result. In Python, cancelling
+one caller's wait leaves shutdown running for the other callers.
+
+<Tabs>
+<Tab title="Rust">
+
+Enable the `openshell-middleware` feature on the `nemo-relay` crate and run
+the following inside your application's asynchronous Tokio runtime.
+
+```rust
+use std::sync::Arc;
+
+use nemo_relay::{
+    openshell::{self, OpenShellMiddlewareConfig, OpenShellRequestCheck},
+    traffic::{self, TrafficDecision, TrafficOutcome},
+};
+
+let check: traffic::TrafficCheck = Arc::new(|input| {
+    Box::pin(async move {
+        Ok(TrafficOutcome {
+            decision: TrafficDecision::Allow,
+            state: input.state,
+        })
+    })
+});
+traffic::register_traffic_check("allow-api", check)?;
+let service = openshell::start(
+    "127.0.0.1:50051".parse()?,
+    OpenShellMiddlewareConfig {
+        http_request: Some(OpenShellRequestCheck::Traffic("allow-api".into())),
+        ..Default::default()
+    },
+)
+.await?;
+println!("{}", service.address());
+```
+
+At shutdown, call `service.shutdown().await`, then
+`traffic::deregister_traffic_check("allow-api")`.
+
+</Tab>
+<Tab title="Python">
+
+Run this inside your application's active asyncio event loop.
+
+```python
+from nemo_relay import register_traffic_check, start_openshell_middleware
+
+
+async def allow_api(input):
+    return {"decision": {"action": "allow"}, "state": input["state"]}
+
+
+register_traffic_check("allow-api", allow_api)
+service = await start_openshell_middleware(
+    "127.0.0.1:50051", {"http_request": "allow-api"}
+)
+print(service.address)
+```
+
+At shutdown, call `await service.close()`, then
+`deregister_traffic_check("allow-api")` from `nemo_relay`.
+
+</Tab>
+<Tab title="TypeScript">
+
+Use the public `nemo-relay-node` package from your Node.js application.
+
+```typescript
+import { registerTrafficCheck, startOpenShellMiddleware } from 'nemo-relay-node';
+
+registerTrafficCheck('allow-api', () => ({ decision: { action: 'allow' } }));
+const service = await startOpenShellMiddleware('127.0.0.1:50051', {
+  http_request: 'allow-api',
+});
+console.log(service.address);
+```
+
+At shutdown, call `await service.close()`, then
+`deregisterTrafficCheck('allow-api')` from the same package.
+
+</Tab>
+<Tab title="Go">
+
+Pass the hook map as JSON. This snippet uses `encoding/json`, `fmt`, and
+`github.com/NVIDIA/NeMo-Relay/go/nemo_relay` inside a function that returns
+an error.
+
+```go
+err := nemo_relay.RegisterTrafficCheck("allow-api", func(json.RawMessage) (json.RawMessage, error) {
+    return json.RawMessage(`{"decision":{"action":"allow"}}`), nil
+})
+if err != nil {
+    return err
+}
+service, err := nemo_relay.StartOpenShellMiddleware(
+    "127.0.0.1:50051", json.RawMessage(`{"http_request":"allow-api"}`),
+)
+if err != nil {
+    return err
+}
+fmt.Println(service.Address())
+```
+
+At shutdown, call `service.Close()`, then
+`nemo_relay.DeregisterTrafficCheck("allow-api")`.
+
+</Tab>
+</Tabs>
+
+For C callers, use `nemo_relay_register_traffic_check`,
+`nemo_relay_openshell_middleware_start`, and
+`nemo_relay_openshell_middleware_address` from the generated
+`nemo_relay.h` header. Free the address string with
+`nemo_relay_string_free`. Close the handle with
+`nemo_relay_openshell_middleware_close` before deregistering the callback.
+
+## Connect OpenShell
+
+Start Relay before starting or restarting the OpenShell gateway so the gateway
+can discover the service. Register its address in the gateway configuration.
+The payload limit for this service is at most 16 KiB.
+
+```toml
+[[openshell.supervisor.middleware]]
+name = "relay-traffic"
+grpc_endpoint = "http://127.0.0.1:50051"
+allow_insecure_transport = true
+max_payload_bytes = 16384
+```
+
+Attach the service in sandbox policy. Replace the host with a destination
+already allowed by your network policy. Use the gateway's
+`binding_policy` and `bindings` settings if the gateway should select a
+subset of the advertised hooks.
+
+```yaml
+network_middlewares:
+  observe-api:
+    middleware: relay-traffic
+    on_error: fail_closed
+    endpoints:
+      include: [api.example.com]
+```
+
+Apply the policy and send an eligible request. Verify the expected edit or
+unchanged bytes at the destination, and check the OpenShell audit record for
+the middleware decision. See the [OpenShell middleware configuration guide](https://docs.nvidia.com/openshell/v0.1.11/extensibility/supervisor-middleware/configure).
+
+## Traffic Coverage and Failures
+
+| Hook | Data available to a check |
+| --- | --- |
+| HTTP request | Filtered headers, sandbox identity, body availability, and eligible buffered bytes before OpenShell adds provider credentials. The check can select a decoded view for a supported model route. |
+| HTTP response | The response head, filtered request context, and eligible buffered or streaming body bytes. A stream chunk can contain part of a record. |
+| WebSocket session | Upgrade information, the negotiated subprotocol at session start, complete outbound text messages, and a best-effort session-end notification. |
+
+Headers and trailers arrive in order with repeated names preserved. HTTP
+begin reports the effective headers for body inspection. When OpenShell
+sends a session-end event, the check receives the numeric reason, its enum
+name when known, and an optional protocol-error category. An unrecognized
+category is delivered as `unknown`. Stock OpenShell v0.1.11 sends outbound
+WebSocket text to the hook. Binary messages, control frames, and inbound
+messages bypass it.
+
+For the fail-closed attachment shown above, a request denial or check failure
+stops forwarding. A response denial returns `403` before delivery and a check
+failure returns `502`. If streaming delivery has started, OpenShell terminates
+it and the sandbox retains the bytes already delivered. A WebSocket denial or
+failure can reject an upgrade or close an established session.
+
+## Supported Model Request Routes
+
+Relay selects the codec from the route when a check asks for model
+inspection of an eligible, bounded JSON POST with no content coding or with
+`Content-Encoding: identity`. Requiring decoded inspection
+when preflight reports it unavailable results in denial.
+
+| Provider API | Route |
+| --- | --- |
+| OpenAI Chat Completions | `/v1/chat/completions` |
+| OpenAI Responses | `/v1/responses` |
+| Anthropic Messages | `/v1/messages` |
+| Google Gemini | `/v1beta/models/{model}:generateContent` and `/v1beta/models/{model}:streamGenerateContent`. Both also accept the `/v1/models/` prefix. |
+| Oracle OCI Generative AI Chat | `/20231130/actions/chat` |
+
+## Disable the Check
+
+Remove the sandbox policy attachment and apply the updated policy. To retire
+the service, remove its gateway registration and restart the gateway before
+stopping Relay.

@@ -88,6 +88,7 @@ pub struct HostRuntime {
     executor: ComponentExecutor,
     namespace: String,
     plugin_kind: String,
+    traffic_checks: AtomicBool,
     state: Mutex<RuntimeState>,
     diagnostics: super::native::CheckedDiagnostics,
     registration: Mutex<Option<tokio::sync::mpsc::Sender<RegistrationRequest>>>,
@@ -153,6 +154,7 @@ impl HostRuntime {
             diagnostics: super::native::CheckedDiagnostics::new(diagnostics, read, &namespace),
             namespace,
             plugin_kind,
+            traffic_checks: AtomicBool::new(false),
             state: Mutex::new(RuntimeState::default()),
         }))
     }
@@ -1436,6 +1438,40 @@ pub fn apply_registration(
     let callback = owner
         .own_callback(callback)
         .map_err(|e| crate::PluginError::RegistrationFailed(e.to_string()))?;
+    if surface == a::Surface::LlmRequestIntercept
+        && from_abi(options.clone()).map_err(crate::PluginError::RegistrationFailed)?
+            == abi::v1_1::TRAFFIC_CHECK
+    {
+        if !owner.traffic_checks.load(Ordering::Acquire) {
+            return Err(crate::PluginError::RegistrationFailed(
+                "traffic checks require native API v1.1".into(),
+            ));
+        }
+        return ctx.register_traffic_check(
+            name,
+            Arc::new(move |input| {
+                let owner = owner.clone();
+                let callback = callback.clone();
+                Box::pin(async move {
+                    unary(
+                        owner,
+                        callback,
+                        Call {
+                            execution_context: None,
+                            surface,
+                            name: String::new(),
+                            value: encode(input)?,
+                            id: None,
+                            request: None,
+                            response: None,
+                            next: None,
+                        },
+                    )
+                    .await
+                })
+            }),
+        );
+    }
     if surface == a::Surface::ConditionalMiddleware {
         let options = from_abi(options).map_err(crate::PluginError::RegistrationFailed)?;
         let kinds = serde_json::from_value(options["kinds"].clone())
@@ -2038,6 +2074,7 @@ impl Drop for ForeignStream {
 
 /// Checked plugin definition with fresh component state for each registration.
 pub struct CheckedPlugin {
+    traffic_checks: bool,
     kind: String,
     resident_path: std::path::PathBuf,
     plugin: Arc<a::PluginBox>,
@@ -2064,6 +2101,7 @@ impl CheckedPlugin {
         observer: super::diagnostics::PluginDiagnostics,
     ) -> crate::Result<Self> {
         Ok(Self {
+            traffic_checks: library.descriptor().native_api == abi::v1_1::VERSION,
             kind: library.descriptor().plugin_kind.to_string(),
             resident_path: library.resident_path().to_owned(),
             plugin: Arc::new(
@@ -2165,6 +2203,7 @@ impl crate::Plugin for CheckedPlugin {
                 self.read,
                 self.kind.clone(),
             )?;
+            runtime.traffic_checks.store(self.traffic_checks, Ordering::Release);
             *runtime.observer.lock().unwrap_or_else(|e|e.into_inner()) = self.observer.clone();
             let owner = Arc::new(ComponentOwner {
                 component: runtime.component.clone(),

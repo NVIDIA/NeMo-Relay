@@ -158,6 +158,9 @@ navigation:
       - page: "Provider Authentication"
         path: ./nemo-relay-cli/authentication.mdx
         slug: authentication
+      - page: "Run Relay Checks in OpenShell"
+        path: ./nemo-relay-cli/openshell-middleware.mdx
+        slug: openshell-middleware
       - page: "Command Reference"
         path: ./nemo-relay-cli/command-reference.mdx
         slug: command-reference

@@ -71,6 +71,71 @@ use crate::py_types::{
 
 pub(crate) type RustJsonStream = LlmJsonStream;
 
+#[pyfunction]
+fn register_traffic_check(name: &str, callback: Py<PyAny>) -> PyResult<()> {
+    nemo_relay_runtime::api::traffic::register_traffic_check(
+        name,
+        py_callable::wrap_py_traffic_check(callback),
+    )
+    .map_err(flow_error_to_py_err)
+}
+
+#[pyfunction]
+fn deregister_traffic_check(name: &str) -> PyResult<bool> {
+    nemo_relay_runtime::api::traffic::deregister_traffic_check(name).map_err(flow_error_to_py_err)
+}
+
+#[pyclass(name = "OpenShellMiddlewareService", module = "nemo_relay._native")]
+struct PyOpenShellMiddlewareService {
+    address: String,
+    service: Arc<nemo_relay_openshell::SharedServiceClose>,
+}
+
+#[pymethods]
+impl PyOpenShellMiddlewareService {
+    #[getter]
+    fn address(&self) -> &str {
+        &self.address
+    }
+
+    fn close<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let service = self.service.clone();
+        let none = py.None();
+        safe_future_into_py(py, async move {
+            service.close().await.map_err(flow_error_to_py_err)?;
+            Ok(none)
+        })
+    }
+}
+
+#[pyfunction]
+fn start_openshell_middleware<'py>(
+    py: Python<'py>,
+    address: &str,
+    config: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let address = address.parse::<std::net::SocketAddr>().map_err(|error| {
+        invalid_argument_to_py_err(FlowError::InvalidArgument(error.to_string()))
+    })?;
+    let config = serde_json::from_value(py_to_json(config)?).map_err(|error| {
+        invalid_argument_to_py_err(FlowError::InvalidArgument(error.to_string()))
+    })?;
+    safe_future_into_py(py, async move {
+        let service = nemo_relay_openshell::start(address, config)
+            .await
+            .map_err(flow_error_to_py_err)?;
+        attach(|py| {
+            Py::new(
+                py,
+                PyOpenShellMiddlewareService {
+                    address: service.address().to_string(),
+                    service: Arc::new(nemo_relay_openshell::SharedServiceClose::new(service)),
+                },
+            )
+        })
+    })
+}
+
 #[pyfunction(name = "_collect_resource_metrics")]
 fn py_collect_resource_metrics(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     safe_future_into_py(py, async {
@@ -2572,6 +2637,10 @@ fn scope_deregister_subscriber(scope_uuid: &str, name: &str) -> PyResult<bool> {
 
 /// Register all API functions into the given `PyModule`.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyOpenShellMiddlewareService>()?;
+    m.add_function(wrap_pyfunction!(register_traffic_check, m)?)?;
+    m.add_function(wrap_pyfunction!(deregister_traffic_check, m)?)?;
+    m.add_function(wrap_pyfunction!(start_openshell_middleware, m)?)?;
     m.add_function(wrap_pyfunction!(py_shutdown_default_logging, m)?)?;
     m.add_function(wrap_pyfunction!(log, m)?)?;
     m.add_function(wrap_pyfunction!(py_collect_resource_metrics, m)?)?;

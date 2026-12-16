@@ -15,6 +15,7 @@ mod integrations;
 mod logging;
 mod mcp;
 mod model_pricing;
+mod openshell_middleware;
 mod plugins;
 pub(crate) mod root;
 mod run;
@@ -488,6 +489,9 @@ async fn run_command(
         Command::Mcp => mcp::execute(server).await,
         Command::Gateway(command) => {
             gateway::execute(command, server, bootstrap_shutdown_token).await
+        }
+        Command::OpenshellMiddleware(command) => {
+            openshell_middleware::execute(command, server).await
         }
         Command::Config(command) => configure::execute(command, cli).await,
         Command::Plugins(command) => plugins::execute(command, server),

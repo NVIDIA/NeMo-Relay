@@ -18,3 +18,6 @@ pub mod tool;
 
 /// Middleware callback and invocation contracts.
 pub mod runtime;
+
+/// Named traffic-check contracts.
+pub mod traffic;

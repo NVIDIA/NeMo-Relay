@@ -15,6 +15,7 @@ readme = "README.md"
 exclude = ["tests/documentation_examples.rs"]
 
 [features]
+openshell-middleware = ["dep:nemo-relay-openshell"]
 # Test-only isolation; requires NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG=1.
 __skip-implicit-config = ["nemo-relay-plugin-host/__skip-implicit-config"]
 
@@ -35,6 +36,7 @@ nemo-relay-builtins.workspace = true
 nemo-relay-diagnostics.workspace = true
 nemo-relay-logging.workspace = true
 nemo-relay-observability.workspace = true
+nemo-relay-openshell = { workspace = true, optional = true }
 nemo-relay-plugin.workspace = true
 nemo-relay-plugin-host.workspace = true
 nemo-relay-resource-metrics.workspace = true

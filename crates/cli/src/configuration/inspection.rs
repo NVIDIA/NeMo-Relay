@@ -459,6 +459,22 @@ pub(crate) fn inspect(
             report.insert(&key, Value::String("<redacted>".into()));
         }
     }
+    for (key, value) in [
+        (
+            "http_request",
+            serde_json::json!(resolved.openshell_middleware.http_request),
+        ),
+        (
+            "http_response",
+            serde_json::json!(resolved.openshell_middleware.http_response),
+        ),
+        (
+            "websocket",
+            serde_json::json!(resolved.openshell_middleware.websocket),
+        ),
+    ] {
+        report.insert_tree(&format!("openshell_middleware.{key}"), value);
+    }
     report.insert_tree("diagnostics", serde_json::json!({"enabled": resolved.diagnostics.enabled, "http_read": resolved.diagnostics.http_read, "limits": resolved.diagnostics.limits}));
     Ok(report)
 }

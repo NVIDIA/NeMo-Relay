@@ -14,6 +14,7 @@ use super::install::{InstallCommand, UninstallCommand};
 use super::integrations::IntegrationsCommand;
 use super::logging::LoggingArgs;
 use super::model_pricing::PricingCommand;
+use super::openshell_middleware::OpenShellMiddlewareCommand;
 use super::plugins::PluginsCommand;
 use super::run::{EasyPathCommand, RunCommand};
 use super::serve::ServerArgs;
@@ -148,6 +149,8 @@ pub(crate) enum Command {
     Mcp,
     /// Manage the persistent shared Relay gateway.
     Gateway(GatewayCommand),
+    /// Run Relay checks for OpenShell supervisor HTTP and WebSocket traffic.
+    OpenshellMiddleware(OpenShellMiddlewareCommand),
     /// Set up, edit, or inspect CLI configuration.
     Config(ConfigCommand),
     /// Create or edit plugin configuration (writes `plugins.toml`)
@@ -184,6 +187,7 @@ impl Command {
             Self::Pi(_) => "pi",
             Self::Mcp => "mcp",
             Self::Gateway(_) => "gateway",
+            Self::OpenshellMiddleware(_) => "openshell_middleware",
             Self::Config(_) => "config",
             Self::Plugins(_) => "plugins",
             Self::Install(_) => "install",

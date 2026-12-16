@@ -48,9 +48,14 @@ pub fn schema() -> &'static str {
 pub fn schema_for(api: NativeApiVersion) -> Result<&'static str, String> {
     match (api.major, api.minor) {
         (1, 0) => Ok(schema()),
+        (1, 1) => {
+            static SCHEMA: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            Ok(SCHEMA.get_or_init(|| format!("{}\n{}", schema(), crate::v1_1::SCHEMA)))
+        }
+
         _ => Err(format!(
             "plugin requires native API {api}; host supports {}",
-            crate::NATIVE_API_VERSION
+            crate::v1_1::VERSION
         )),
     }
 }
