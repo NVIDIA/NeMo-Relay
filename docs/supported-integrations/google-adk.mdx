@@ -246,8 +246,9 @@ also remove sensitive text before Relay exports an event.
 
 When a guardrail blocks a call, Relay raises
 `nemo_relay.guardrails.GuardrailRejectedError`. It is a `RuntimeError` subclass
-with a message that starts with `guardrail rejected` and a `reason` attribute. ADK can handle the error through its
-model or tool error callbacks. If no callback handles it, the run stops.
+with a message that starts with `guardrail rejected` and a `reason` attribute.
+ADK can handle the error through its model or tool error callbacks. If no
+callback handles it, the run stops.
 
 When you edit a model request, keep the tool names, count, and order unchanged.
 Edits must use values that ADK and the model provider accept. Invalid edits

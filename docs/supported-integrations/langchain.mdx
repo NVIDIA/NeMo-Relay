@@ -223,13 +223,11 @@ rejections separate. A rejected nested LLM call has no tool name, so its
 rejection always raises.
 
 An execution intercept or a conditional-execution guardrail can also raise
-`GuardrailRejectedError` itself. If the exception does not set `tool_name`,
-Relay sets `tool_name` and `tool_call_id` to the wrapped call's values. The
-middleware then treats it as a rejection of that call: in `"tool_message"`
-mode, the model receives it as the call's `ToolMessage`, provided the tool has
-not started running. An exception that sets its own `tool_name` keeps its
-values. Relay records a raised exception as a tool or guardrail error, not as
-a rejection mark.
+`GuardrailRejectedError` itself. Relay passes the exception through unchanged.
+The middleware returns it as the call's `ToolMessage` only when the exception
+sets `tool_name` and `tool_call_id` to the wrapped call's values and the tool
+has not started running. Otherwise it raises. Relay records a raised exception
+as a tool or guardrail error, not as a rejection mark.
 
 `NemoRelayDeepAgentsMiddleware` accepts the same `on_guardrail_rejection`
 option. Refer to

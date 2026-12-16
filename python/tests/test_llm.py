@@ -924,6 +924,33 @@ class TestLLMGuardrailsAsync:
         assert error.value.reason == "LLM blocked"
         assert error.value.tool_name is None
 
+    async def test_conditional_blocks_stream_execution(self) -> None:
+        provider_calls = 0
+
+        def rejected_stream(_request: LLMRequest) -> AsyncIterator[Json]:
+            nonlocal provider_calls
+            provider_calls += 1
+
+            async def gen() -> AsyncIterator[Json]:
+                yield {"should": "not reach"}
+
+            return gen()
+
+        guardrails.register_llm_conditional_execution("py_llm_stream_blocker", 1, lambda request: "stream blocked")
+        try:
+            with pytest.raises(
+                guardrails.GuardrailRejectedError, match="^guardrail rejected: stream blocked$"
+            ) as error:
+                await llm.stream_execute(
+                    "blocked_stream_llm", make_request(), rejected_stream, lambda chunk: None, lambda: {}
+                )
+            assert provider_calls == 0
+        finally:
+            guardrails.deregister_llm_conditional_execution("py_llm_stream_blocker")
+        assert error.value.reason == "stream blocked"
+        assert error.value.tool_name is None
+        assert error.value.tool_call_id is None
+
 
 class TestLLMIntercepts:
     def test_request_intercept(self) -> None:

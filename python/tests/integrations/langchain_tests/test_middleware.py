@@ -2052,11 +2052,20 @@ def test_tool_message_mode_raises_rejections_of_intercept_llm_calls(
     assert error.value.tool_call_id is None
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"tool_name": "other_tool", "tool_call_id": "other-id"},
+        {"tool_call_id": "inner"},
+        {},
+    ],
+    ids=["other-call", "call-id-only", "no-fields"],
+)
 @pytest.mark.parametrize("use_async", [False, True])
-def test_tool_message_mode_keeps_tool_fields_set_by_intercept(
-    use_async: bool, tool_call_request: ToolCallRequest
+def test_tool_message_mode_keeps_fields_of_rejections_raised_by_intercept(
+    use_async: bool, fields: dict[str, str], tool_call_request: ToolCallRequest
 ) -> None:
-    """A rejection raised with its own tool fields keeps them, so it is not this call's rejection."""
+    """A rejection an intercept raises itself passes through unchanged and raises."""
     from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
 
     middleware = NemoRelayMiddleware(on_guardrail_rejection="tool_message")
@@ -2065,10 +2074,8 @@ def test_tool_message_mode_keeps_tool_fields_set_by_intercept(
         _context: nemo_relay.ToolExecutionContext,
         _next_call: Callable[[nemo_relay.Json], Awaitable[nemo_relay.ToolExecutionResult[nemo_relay.Json]]],
     ) -> nemo_relay.ToolExecutionInterceptOutcome:
-        """Raise a rejection that names a different tool call."""
-        raise nemo_relay.guardrails.GuardrailRejectedError(
-            "other blocked", tool_name="other_tool", tool_call_id="other-id"
-        )
+        """Raise a rejection with the parametrized tool fields."""
+        raise nemo_relay.guardrails.GuardrailRejectedError("other blocked", **fields)
 
     def handler(_request: ToolCallRequest) -> ToolMessage:
         raise AssertionError("the wrapped tool must not run")
@@ -2085,8 +2092,8 @@ def test_tool_message_mode_keeps_tool_fields_set_by_intercept(
                 middleware.wrap_tool_call(tool_call_request, handler)
     finally:
         nemo_relay.intercepts.deregister_tool_execution("reject-for-other-tool")
-    assert error.value.tool_name == "other_tool"
-    assert error.value.tool_call_id == "other-id"
+    assert error.value.tool_name == fields.get("tool_name")
+    assert error.value.tool_call_id == fields.get("tool_call_id")
 
 
 @pytest.mark.parametrize("use_async", [False, True])
