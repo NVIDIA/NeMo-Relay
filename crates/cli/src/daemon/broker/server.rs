@@ -64,7 +64,8 @@ use crate::daemon::common::identity::{
 };
 use crate::daemon::common::logging::LogRateLimiter;
 use crate::daemon::common::protocol::{
-    BrokerDirective, Capabilities, ComponentRole, HandshakeProof, SensitiveString, WorkerLaunch,
+    BrokerDirective, Capabilities, ComponentRole, HandshakeProof, ReusedWorker, SensitiveString,
+    WorkerLaunch, WorkerProcess,
 };
 use crate::daemon::common::routes::{ProviderRoute, PublicRoute};
 use crate::daemon::common::socket::GRACE;
@@ -171,6 +172,19 @@ enum WorkerPublication {
         permit: RecoveryPermit,
         launch_activation_id: Option<String>,
     },
+}
+
+impl WorkerPublication {
+    /// Returns the activation that launched the worker, which a restarted daemon may not know.
+    fn launch_activation_id(&self) -> Option<&str> {
+        match self {
+            Self::Activation { activation_id } => Some(activation_id),
+            Self::Recovery {
+                launch_activation_id,
+                ..
+            } => launch_activation_id.as_deref(),
+        }
+    }
 }
 
 mod diagnostic_collection;
@@ -1329,6 +1343,7 @@ fn register_worker_blocking(
         None,
         publication.clone(),
         request.diagnostics,
+        request.process,
         daemon_proof,
     );
     if response.status().is_success()
@@ -1476,6 +1491,7 @@ fn recover_worker_after_validation(
         Some(request.generation_grant),
         publication.clone(),
         request.diagnostics,
+        request.process,
         daemon_proof,
     );
     if !response.status().is_success()
@@ -1568,6 +1584,7 @@ fn stage_worker(
     generation_grant: Option<WorkerGenerationGrant>,
     publication: WorkerPublication,
     diagnostic_offer: Option<diag::DiagnosticOffer>,
+    process: Option<WorkerProcess>,
     daemon_proof: HandshakeProof,
 ) -> Response<Body> {
     if worker_id.is_empty()
@@ -1634,6 +1651,13 @@ fn stage_worker(
         Ok(client) => client,
         Err(error) => return control_error(StatusCode::BAD_REQUEST, error),
     };
+    let watch = publication
+        .launch_activation_id()
+        .zip(process)
+        .map(|(activation_id, process)| ReusedWorker {
+            activation_id: activation_id.to_owned(),
+            process,
+        });
     let target = match WorkerTarget::with_shared_client(
         worker_id.clone(),
         endpoint,
@@ -1643,6 +1667,7 @@ fn stage_worker(
         Ok(target) => Arc::new(
             target
                 .with_binary_version(binary_version)
+                .with_watch(watch)
                 .with_hook_client(hook_client)
                 .with_websocket_client(websocket_client),
         ),

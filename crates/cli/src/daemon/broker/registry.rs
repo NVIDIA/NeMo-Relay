@@ -1449,19 +1449,17 @@ impl RouteEntry {
             RouteState::Ready { target } if !target.control_available() => {
                 BrokerDirective::WaitForWorker { retry_after_ms }
             }
-            RouteState::Ready { target } => BrokerDirective::ReuseWorker {
-                endpoint: target.endpoint().to_owned(),
-            },
+            RouteState::Ready { target } => target.reuse_directive(),
             RouteState::PassThrough { .. } => BrokerDirective::UsePassThrough,
             RouteState::Recovering {
                 target: Some(target),
                 ..
             } => {
-                let endpoint = target.endpoint().to_owned();
+                let directive = target.reuse_directive();
                 self.state = RouteState::Ready {
                     target: Arc::clone(target),
                 };
-                BrokerDirective::ReuseWorker { endpoint }
+                directive
             }
         }
     }
@@ -1487,19 +1485,17 @@ impl RouteEntry {
             RouteState::Ready { target } if !target.control_available() => {
                 BrokerDirective::WaitForWorker { retry_after_ms }
             }
-            RouteState::Ready { target } => BrokerDirective::ReuseWorker {
-                endpoint: target.endpoint().to_owned(),
-            },
+            RouteState::Ready { target } => target.reuse_directive(),
             RouteState::PassThrough { .. } => BrokerDirective::UsePassThrough,
             RouteState::Recovering {
                 target: Some(target),
                 ..
             } => {
-                let endpoint = target.endpoint().to_owned();
+                let directive = target.reuse_directive();
                 self.state = RouteState::Ready {
                     target: Arc::clone(target),
                 };
-                BrokerDirective::ReuseWorker { endpoint }
+                directive
             }
         }
     }
@@ -1528,9 +1524,7 @@ impl RouteEntry {
             RouteState::Ready { target } if !target.control_available() => {
                 BrokerDirective::WaitForWorker { retry_after_ms }
             }
-            RouteState::Ready { target } => BrokerDirective::ReuseWorker {
-                endpoint: target.endpoint().to_owned(),
-            },
+            RouteState::Ready { target } => target.reuse_directive(),
             RouteState::PassThrough { .. } => BrokerDirective::UsePassThrough,
             RouteState::Recovering {
                 target: Some(_), ..

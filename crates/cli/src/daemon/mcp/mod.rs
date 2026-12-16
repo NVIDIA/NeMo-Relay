@@ -21,9 +21,10 @@ use super::common::control::{
     WorkerNetworkHint, WorkerNetworkHintProof,
 };
 use super::common::identity::MachineIdentity;
-use super::common::protocol::{BrokerDirective, ComponentRole, SensitiveString};
+use super::common::protocol::{BrokerDirective, ComponentRole, ReusedWorker, SensitiveString};
 use super::common::state::{ROUTE_TOKEN_ENV, RouteCredential, load_or_create_machine_identity};
 use crate::error::CliError;
+use crate::process::exit_watch::ProcessExitWatch;
 
 // Includes the full two-minute legal drain plus reconciliation margin before a replacement
 // activation is issued.
@@ -54,6 +55,8 @@ struct McpSession {
     worker_exit_report: bool,
     /// The published worker this MCP launched, kept so its exit can be reported at once.
     watched_worker: Option<(String, ActivationChild)>,
+    /// The published worker another MCP launched, watched for the same reason.
+    reused_worker: Option<(String, ProcessExitWatch)>,
 }
 
 struct Registration {
@@ -115,6 +118,7 @@ pub(crate) async fn run(options: Options) -> Result<(), CliError> {
         retained_activation_id: None,
         worker_exit_report: registration.worker_exit_report,
         watched_worker: None,
+        reused_worker: None,
     };
     let initial = registration.directive;
     if !lease.publication_cleanup {
@@ -749,7 +753,7 @@ async fn supervise_route(
                 ));
             }
             match directive {
-                BrokerDirective::ReuseWorker { .. } => {
+                BrokerDirective::ReuseWorker { worker, .. } => {
                     let published = if !lease.publication_cleanup {
                         launched.take().map(|(activation_id, mut child, _)| {
                             child.published = true;
@@ -761,6 +765,7 @@ async fn supervise_route(
                     if published.is_some() && lease.worker_exit_report {
                         lease.watched_worker = published;
                     }
+                    watch_reused_worker(lease, worker);
                     return Ok(());
                 }
                 BrokerDirective::UsePassThrough => return Ok(()),
@@ -777,7 +782,7 @@ async fn supervise_route(
                 BrokerDirective::WaitForWorker { .. } => {}
             }
             if shutdown.as_ref().is_some_and(|stop| *stop.borrow() != Shutdown::Running) { return Ok(()); }
-            // A launched worker that died is reported now, not after the broker's reconnect grace.
+            // A worker that died is reported now, not after the broker's reconnect grace.
             if let Some(activation_id) = take_exited_worker(lease) {
                 report_worker_exited(lease, &activation_id).await;
             }
@@ -1144,7 +1149,7 @@ async fn maintain_session(
             return Ok(());
         }
         directive = loop {
-            let watching = lease.watched_worker.is_some();
+            let watching = lease.watched_worker.is_some() || lease.reused_worker.is_some();
             tokio::select! {
                 _ = shutdown.changed() => return Ok(()),
                 // Only the receive is raced; acknowledging or re-registering must not be cut short.
@@ -1161,12 +1166,41 @@ async fn maintain_session(
 
 const WORKER_EXIT_POLL: Duration = Duration::from_millis(200);
 
-/// Takes the watched worker once its process has exited and returns its activation ID.
+/// Watches a worker another MCP launched, so its exit is still seen after that MCP leaves. Without
+/// the worker's exact process, only the broker's reconnect grace covers it.
+fn watch_reused_worker(lease: &mut McpSession, worker: Option<ReusedWorker>) {
+    let is_on = |activation_id: &str| {
+        worker
+            .as_ref()
+            .is_some_and(|worker| worker.activation_id == activation_id)
+    };
+    // The launcher's child handle already covers its worker and also cleans up after it.
+    let launched_here = matches!(&lease.watched_worker, Some((id, _)) if is_on(id));
+    if !launched_here && matches!(&lease.reused_worker, Some((id, _)) if is_on(id)) {
+        return;
+    }
+    lease.reused_worker = worker
+        .filter(|_| lease.worker_exit_report && !launched_here)
+        .and_then(|worker| {
+            let process = worker.process;
+            ProcessExitWatch::attach(process.pid, process.start_identity)
+                .map(|watch| (worker.activation_id, watch))
+        });
+}
+
+/// Takes a watched worker once its process has exited and returns its activation ID.
 fn take_exited_worker(lease: &mut McpSession) -> Option<String> {
     // A re-registration can land on an older daemon that would drop the connection on the report.
     if !lease.worker_exit_report {
         lease.watched_worker = None;
+        lease.reused_worker = None;
         return None;
+    }
+    if let Some((activation_id, _)) = lease
+        .reused_worker
+        .take_if(|(_, process)| process.has_exited())
+    {
+        return Some(activation_id);
     }
     let (_, child) = lease.watched_worker.as_mut()?;
     match child.child.try_wait() {
@@ -1187,7 +1221,7 @@ fn take_exited_worker(lease: &mut McpSession) -> Option<String> {
 const WORKER_EXIT_REPORT_WINDOW: Duration = Duration::from_secs(1);
 const WORKER_EXIT_REPORT_RETRY: Duration = Duration::from_millis(100);
 
-/// Tells the broker the launched worker exited. The broker accepts it only after the worker's
+/// Tells the broker a watched worker exited. The broker accepts it only after the worker's
 /// control socket closes, which can trail the process exit briefly, so a refusal is retried.
 async fn report_worker_exited(lease: &mut McpSession, activation_id: &str) {
     let deadline = tokio::time::Instant::now() + WORKER_EXIT_REPORT_WINDOW;
@@ -1227,7 +1261,7 @@ async fn report_worker_exited(lease: &mut McpSession, activation_id: &str) {
                     target: "nemo_relay.daemon.mcp",
                     event = "worker_exit_report_failed",
                     error_kind = error.log_kind();
-                    "Could not report the launched worker's exit: {error}"
+                    "Could not report the worker's exit: {error}"
                 );
                 return;
             }
@@ -1263,7 +1297,7 @@ async fn report_worker_exited(lease: &mut McpSession, activation_id: &str) {
                     target: "nemo_relay.daemon.mcp",
                     event = "worker_exit_reported",
                     activation_id = activation_id;
-                    "Reported the launched worker's exit to the broker"
+                    "Reported the worker's exit to the broker"
                 );
                 return;
             }
@@ -1282,7 +1316,7 @@ async fn report_worker_exited(lease: &mut McpSession, activation_id: &str) {
                     target: "nemo_relay.daemon.mcp",
                     event = "worker_exit_report_skipped",
                     activation_id = activation_id;
-                    "The broker no longer tracks the launched worker"
+                    "The broker no longer tracks the exited worker"
                 );
                 return;
             }
@@ -1292,7 +1326,7 @@ async fn report_worker_exited(lease: &mut McpSession, activation_id: &str) {
                     target: "nemo_relay.daemon.mcp",
                     event = "worker_exit_report_failed",
                     error_kind = error.log_kind();
-                    "Could not report the launched worker's exit: {error}"
+                    "Could not report the worker's exit: {error}"
                 );
                 return;
             }
