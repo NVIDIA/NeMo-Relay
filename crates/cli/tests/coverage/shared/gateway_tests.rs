@@ -6428,3 +6428,24 @@ fn gemini_dispatch_body_never_carries_the_exposed_model() {
     assert!(body.get("model").is_none());
     assert_eq!(body["contents"][0]["parts"][0]["text"], "edited");
 }
+
+#[test]
+fn transparent_proxy_accepts_its_token_in_the_gemini_key_header() {
+    let credential =
+        crate::provider_auth::TransparentProxyCredential::from_static("test-proxy-token");
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "x-goog-api-key",
+        HeaderValue::from_static("test-proxy-token"),
+    );
+
+    let disposition = credential.consume(&mut headers).unwrap();
+
+    assert_eq!(
+        disposition,
+        crate::provider_auth::SourceCredentialDisposition::RelayProxyCredential {
+            provider_credential_present: false
+        }
+    );
+    assert!(headers.is_empty());
+}
