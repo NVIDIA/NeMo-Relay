@@ -3533,7 +3533,7 @@ fn toml_string(value: &str) -> String {
 }
 
 fn supported_relay_requirement() -> String {
-    ">=1.0.0,<2.0".into()
+    ">=1.1.0,<2.0".into()
 }
 
 fn assert_error_mentions_manifest_relative_entrypoint(

@@ -193,7 +193,7 @@ manifest_version = 1
 id = "tests.release_config"
 kind = "worker"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 [defaults]
 enabled = false
@@ -983,7 +983,7 @@ manifest_version = 1
 id = "tests.github_install"
 kind = "worker"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 [defaults]
 enabled = false
@@ -1381,7 +1381,7 @@ manifest_version = 1
 id = "tests.signed"
 kind = "worker"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 [defaults]
 enabled = false

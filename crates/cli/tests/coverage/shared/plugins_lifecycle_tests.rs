@@ -723,7 +723,7 @@ id = "acme.external-entrypoint"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -1065,7 +1065,7 @@ id = "{plugin_id}"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -1158,7 +1158,7 @@ id = "{plugin_id}"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -1401,7 +1401,7 @@ id = "{plugin_id}"
 kind = "rust_dynamic"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "v1.0"
 
 [defaults]
@@ -1551,7 +1551,7 @@ id = "acme.snapshot-race"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -1713,7 +1713,7 @@ id = "acme.external-native-closure"
 kind = "rust_dynamic"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "v1.0"
 
 [defaults]
@@ -2894,7 +2894,7 @@ kind = "rust_dynamic"
 [defaults]
 enabled = false
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "v1.0"
 [capabilities]
 items = ["plugin_native"]
@@ -4471,7 +4471,7 @@ fn relay_release_mismatch_is_reported_by_validation_and_inspection() {
         let original = std::fs::read_to_string(&manifest_path).unwrap();
         std::fs::write(
             &manifest_path,
-            original.replace(">=1.0.0,<2.0", ">=0.11.0,<1.0"),
+            original.replace(">=1.1.0,<2.0", ">=0.11.0,<1.0"),
         )
         .unwrap();
         let (manifest, manifest_ref) =

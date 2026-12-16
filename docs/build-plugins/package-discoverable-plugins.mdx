@@ -22,7 +22,7 @@ for the configuration shape.
 | Block | What It Controls |
 |---|---|
 | `[plugin]` | Stable package identity and plugin kind. |
-| `[compat]` | Supported Relay range plus the native manifest API or worker protocol contract. The checked examples target Relay 1.0.0 and declare `>=1.0.0,<2.0`. |
+| `[compat]` | Supported Relay range plus the native manifest API or worker protocol contract. The checked examples target Relay 1.1.0 and declare `>=1.1.0,<2.0`. |
 | `[defaults]` and `[capabilities]` | The required `enabled = false` declaration and the features the package declares, such as `plugin_native`, `plugin_worker`, and `config_schema`. |
 | `[config_schema]` | An optional JSON Schema path resolved relative to the manifest. Packages that use it also declare the `config_schema` capability. |
 | `[source]` | The artifact covered by integrity verification and, for managed Python workers, the package root used to create the environment. |
@@ -71,7 +71,7 @@ directory Relay installs into its managed environment. The digest still covers o
 declared artifact, so regenerate it whenever `worker.py` changes. A compiled worker has
 no managed Python environment and starts the executable named by `load.entrypoint`.
 
-Both worker examples use the Relay 1.0 SDK and declare `compat.relay = ">=1.0.0,<2.0"`.
+Both worker examples use the Relay 1.1.0 SDK and declare `compat.relay = ">=1.1.0,<2.0"`.
 Their protocol is `nvidia.nemo.relay.worker.v1`, contract version `1.0.0`.
 
 ## Package and Register the Artifact
@@ -155,8 +155,8 @@ forward_env = ["EXAMPLE_CONTEXT_ID", "EXAMPLE_CONFIG_*"]
 ```
 
 This option is available starting in Relay 0.11. Set `compat.relay` to the
-range your plugin supports. For a plugin built and tested with the Relay 1.0
-SDK, use `compat.relay = ">=1.0.0,<2.0"`.
+range your plugin supports. For a plugin built and tested with the Relay 1.1.0
+SDK, use `compat.relay = ">=1.1.0,<2.0"`.
 
 Names must start with an ASCII letter or underscore. The rest of the name can
 contain ASCII letters, digits, and underscores. An optional `*` at the end matches

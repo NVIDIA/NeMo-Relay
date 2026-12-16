@@ -21,7 +21,8 @@ drifts.
   pins.
 - Rust examples inherit their package and SDK dependency versions from the
   Cargo workspace, including when `set-cargo-version` runs during packaging.
-- `set_example_package_versions` updates Python example versions and SDK pins.
+- `set_example_package_versions` updates Python example versions and SDK pins,
+  plus the standalone SDK dependencies displayed in plugin authoring guides.
   Before the Node package is published, its checked example links the local
   workspace package so its lockfile remains installable.
 - `set_python_package_version` preserves the root package's dynamic Cargo
@@ -30,9 +31,21 @@ drifts.
 - `set_python_plugin_package_version` updates the Python worker plugin SDK.
 - `set_coding_agent_plugin_versions` updates the Claude Code and Codex plugin
   manifests under `integrations/coding-agents/`.
+- `scripts/set_relay_compatibility.py` moves the previous workspace release's
+  compatibility range to the target release in current first-party examples,
+  authoring documentation, diagnostics, and fixtures. Historical guides,
+  published external plugin compatibility claims, and unrelated ranges stay
+  unchanged, including Response Cache, Switchyard, and NeMo Guardrails guidance.
+  This runs before the workspace version advances so interrupted compatibility
+  updates can retry the original transition. The native plugin benchmark derives
+  its compatibility range from each source checkout instead of joining this sweep.
+  Add new source surfaces to its scoped patterns when needed.
 
 After all manifests are updated, `set_project_version` refreshes the root Cargo
-and uv lockfiles. Python lock resolution retains existing registry dependency
+and uv lockfiles, plus the three independent native ABI fixtures that consume
+the live SDK (`current`, `current-missing`, and `current-dependency`). Frozen
+ABI generations keep their own package versions and lockfiles.
+Python lock resolution retains existing registry dependency
 versions without requesting upgrades, while allowing network access to fetch
 build backends needed for dynamic package metadata on a cold cache.
 

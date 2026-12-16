@@ -98,8 +98,8 @@ Build the `cdylib`, declare `compat.native_api = "v1.0"`, `compat.relay`, and `l
 `relay-plugin.toml` manifest, then register it through the Relay CLI. Refer to the
 complete example for platform-specific artifact and manifest setup.
 
-The checked native plugin example targets the 1.0.0 SDK and declares
-`compat.relay = ">=1.0.0,<2.0"`. The SDK defaults to inline middleware execution and
+The checked native plugin example targets the 1.1.0 SDK and declares
+`compat.relay = ">=1.1.0,<2.0"`. The SDK defaults to inline middleware execution and
 creates no plugin Tokio runtime. Opt into a shared library-local runtime when a
 component needs Tokio timers, networking, or background tasks. Keep inline callbacks
 nonblocking.
