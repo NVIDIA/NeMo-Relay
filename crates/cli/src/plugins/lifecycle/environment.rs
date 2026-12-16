@@ -7,8 +7,13 @@ use std::process::Command;
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use nemo_relay_plugin_host::managed_environment::EnvironmentAttestation;
+#[cfg(unix)]
+use nemo_relay_plugin_host::managed_environment::MAX_ENVIRONMENT_FILES;
+pub(super) use nemo_relay_plugin_host::managed_environment::{
+    ENVIRONMENT_ATTESTATION_FILE, MANAGED_ENVIRONMENTS_DIR, environment_python_path,
+    managed_environment_name, read_environment_attestation,
+};
 use {
     nemo_relay_plugin_host::dynamic::DynamicPluginCheckState,
     nemo_relay_plugin_host::dynamic::DynamicPluginManifest,
@@ -16,22 +21,17 @@ use {
     nemo_relay_plugin_host::dynamic::WorkerRuntime,
 };
 
-pub(super) const MANAGED_ENVIRONMENTS_DIR: &str = ".dynamic-plugin-environments";
-pub(super) const ENVIRONMENT_ATTESTATION_FILE: &str = ".nemo-relay-environment.sha256";
-const MAX_ENVIRONMENT_FILES: usize = 100_000;
-pub(super) const MAX_ENVIRONMENT_DEPTH: usize = 128;
+#[cfg(test)]
+pub(super) use nemo_relay_plugin_host::managed_environment::MAX_ENVIRONMENT_DEPTH;
 #[cfg(test)]
 static ENVIRONMENT_TREE_DIGEST_CALLS: AtomicUsize = AtomicUsize::new(0);
 
-#[derive(Deserialize, Serialize)]
-struct EnvironmentAttestation {
-    version: u8,
-    source_artifact_sha256: String,
-    environment_sha256: String,
-    authentication: String,
-}
-
 pub(super) trait PythonEnvironmentCommandRunner {
+    #[cfg(windows)]
+    fn windows_long_paths_enabled(&self) -> bool {
+        super::windows_long_paths_enabled()
+    }
+
     fn run(&self, program: &OsStr, args: &[OsString]) -> Result<(), String>;
 }
 
@@ -61,110 +61,13 @@ pub(super) fn is_python_worker(manifest: &DynamicPluginManifest) -> bool {
     )
 }
 
-pub(super) fn validate_python_entrypoint_artifact(
-    manifest: &DynamicPluginManifest,
-    manifest_ref: &str,
-) -> Result<(), String> {
-    let DynamicPluginManifestLoad::Worker(load) = &manifest.load else {
-        return Ok(());
-    };
-    if load.runtime != Some(WorkerRuntime::Python) {
-        return Ok(());
-    }
-
-    let source = manifest.source.as_ref().ok_or_else(|| {
-        "Python worker plugins must declare source.manifest_root and source.artifact".to_string()
-    })?;
-    let manifest_root = source
-        .manifest_root
-        .as_deref()
-        .map(str::trim)
-        .filter(|root| !root.is_empty())
-        .ok_or_else(|| {
-            "Python worker plugins added through the CLI must declare source.manifest_root"
-                .to_string()
-        })?;
-    let artifact = source
-        .artifact
-        .as_deref()
-        .map(str::trim)
-        .filter(|artifact| !artifact.is_empty())
-        .ok_or_else(|| "Python worker plugins must declare source.artifact".to_string())?;
-    let entrypoint = load
-        .entrypoint
-        .as_deref()
-        .map(str::trim)
-        .filter(|entrypoint| !entrypoint.is_empty())
-        .ok_or_else(|| "Python worker plugins must declare load.entrypoint".to_string())?;
-    let (module, callable) = entrypoint.split_once(':').ok_or_else(|| {
-        format!(
-            "Python worker load.entrypoint '{entrypoint}' must use the unambiguous module:function form"
-        )
-    })?;
-    if callable.is_empty()
-        || callable.contains(':')
-        || module.is_empty()
-        || module
-            .split('.')
-            .any(|segment| segment.is_empty() || segment.contains(['/', '\\', ':']))
-    {
-        return Err(format!(
-            "Python worker load.entrypoint '{entrypoint}' must use the unambiguous module:function form"
-        ));
-    }
-
-    let manifest_path = Path::new(manifest_ref);
-    let manifest_dir = manifest_path.parent().unwrap_or_else(|| Path::new("."));
-    let unresolved_manifest_root = resolve_relative_path(manifest_dir, manifest_root);
-    let manifest_root = unresolved_manifest_root.canonicalize().map_err(|error| {
-        format!(
-            "could not resolve Python plugin source.manifest_root {}: {error}",
-            unresolved_manifest_root.display()
-        )
-    })?;
-    let artifact = resolve_relative_path(manifest_dir, artifact)
-        .canonicalize()
-        .map_err(|error| format!("could not resolve Python source.artifact: {error}"))?;
-    let module_path = module
-        .split('.')
-        .fold(manifest_root.clone(), |path, segment| path.join(segment));
-    let module_file = module_path.with_extension("py");
-    let package_file = module_path.join("__init__.py");
-    let mut candidates = [module_file, package_file]
-        .into_iter()
-        .filter(|path| path.is_file())
-        .map(|path| {
-            path.canonicalize().map_err(|error| {
-                format!(
-                    "could not resolve Python entrypoint module file {}: {error}",
-                    path.display()
-                )
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    candidates.sort();
-    candidates.dedup();
-    let [entrypoint_artifact] = candidates.as_slice() else {
-        return Err(format!(
-            "Python worker load.entrypoint '{entrypoint}' must resolve to exactly one source module under source.manifest_root; expected {} or {}",
-            module_path.with_extension("py").display(),
-            module_path.join("__init__.py").display()
-        ));
-    };
-    if entrypoint_artifact != &artifact {
-        return Err(format!(
-            "Python worker load.entrypoint '{entrypoint}' resolves to {}, but integrity-checked source.artifact resolves to {}; the executed entrypoint module must be the integrity-checked artifact",
-            entrypoint_artifact.display(),
-            artifact.display()
-        ));
-    }
-    Ok(())
-}
+pub(super) use nemo_relay_plugin_host::dynamic::validate_python_entrypoint_artifact;
 
 pub(super) fn provision_python_environment(
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,
     state_path: &Path,
+    #[cfg(windows)] verified_install: bool,
     runner: &impl PythonEnvironmentCommandRunner,
 ) -> Result<Option<PathBuf>, String> {
     if !is_python_worker(manifest) {
@@ -237,13 +140,30 @@ pub(super) fn provision_python_environment(
         ));
     }
 
-    let install_args = vec![
-        OsString::from("-m"),
-        OsString::from("pip"),
-        OsString::from("install"),
-        manifest_root.as_os_str().to_owned(),
-    ];
-    if let Err(error) = runner.run(environment_python.as_os_str(), &install_args) {
+    let install = |source: &Path| {
+        let args = [
+            OsString::from("-m"),
+            OsString::from("pip"),
+            OsString::from("install"),
+            source.as_os_str().to_owned(),
+        ];
+        runner.run(environment_python.as_os_str(), &args)
+    };
+    // Local adds can reference a package outside the manifest directory.
+    #[cfg(windows)]
+    let result = if verified_install && !runner.windows_long_paths_enabled() {
+        super::installation::stage_python_build(
+            &std::env::temp_dir(),
+            manifest_dir,
+            &manifest_root,
+            install,
+        )
+    } else {
+        install(&manifest_root)
+    };
+    #[cfg(not(windows))]
+    let result = install(&manifest_root);
+    if let Err(error) = result {
         let _ = remove_directory_if_present(&environment, "clean up");
         return Err(format!(
             "failed to install Python plugin from {} into {}: {error}",
@@ -338,61 +258,16 @@ pub(super) fn make_global_environment_readable(_environment: &Path) -> Result<()
     Ok(())
 }
 
-pub(super) fn read_environment_attestation(
-    environment: &Path,
-    expected_source_artifact_sha256: &str,
-) -> Result<String, String> {
-    let attestation_path = environment.join(ENVIRONMENT_ATTESTATION_FILE);
-    let raw = std::fs::read_to_string(&attestation_path)
-        .map_err(|error| format!("failed to read {}: {error}", attestation_path.display()))?;
-    let attestation = serde_json::from_str::<EnvironmentAttestation>(&raw).map_err(|error| {
-        format!(
-            "managed Python environment attestation {} is invalid: {error}",
-            attestation_path.display()
-        )
-    })?;
-    if attestation.version != 1
-        || attestation.source_artifact_sha256 != expected_source_artifact_sha256.trim()
-        || attestation.environment_sha256.len() != 64
-        || !attestation
-            .environment_sha256
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit())
-    {
-        return Err(format!(
-            "managed Python environment attestation {} does not match the trusted source artifact",
-            attestation_path.display()
-        ));
-    }
-    if !crate::configuration::verify_python_environment_attestation_for_environment(
-        environment,
-        &attestation.source_artifact_sha256,
-        &attestation.environment_sha256,
-        &attestation.authentication,
-    )
-    .map_err(|error| error.to_string())?
-    {
-        return Err(format!(
-            "managed Python environment attestation {} failed authentication",
-            attestation_path.display()
-        ));
-    }
-    Ok(attestation.environment_sha256)
-}
-
 pub(super) fn verify_environment_attestation(
     environment: &Path,
     expected_source_artifact_sha256: &str,
 ) -> Result<String, String> {
-    let expected = read_environment_attestation(environment, expected_source_artifact_sha256)?;
-    let actual = environment_tree_digest(environment)?;
-    if actual != expected {
-        return Err(format!(
-            "managed Python environment {} changed after provisioning",
-            environment.display()
-        ));
-    }
-    Ok(actual)
+    #[cfg(test)]
+    ENVIRONMENT_TREE_DIGEST_CALLS.fetch_add(1, Ordering::Relaxed);
+    nemo_relay_plugin_host::managed_environment::verify_environment_attestation(
+        environment,
+        expected_source_artifact_sha256,
+    )
 }
 
 pub(super) fn write_environment_attestation(
@@ -424,98 +299,7 @@ pub(super) fn write_environment_attestation(
 pub(super) fn environment_tree_digest(environment: &Path) -> Result<String, String> {
     #[cfg(test)]
     ENVIRONMENT_TREE_DIGEST_CALLS.fetch_add(1, Ordering::Relaxed);
-    environment_tree_digest_with_entry_limit(environment, MAX_ENVIRONMENT_FILES)
-}
-
-fn environment_tree_digest_with_entry_limit(
-    environment: &Path,
-    max_entries: usize,
-) -> Result<String, String> {
-    environment_tree_digest_with_budget(
-        environment,
-        max_entries,
-        crate::filesystem::bounded::MAX_BOUNDED_FILE_BYTES,
-    )
-}
-
-fn environment_tree_digest_with_budget(
-    environment: &Path,
-    max_entries: usize,
-    max_bytes: u64,
-) -> Result<String, String> {
-    let mut digest = EnvironmentDigest::new(max_entries, max_bytes);
-    digest_environment_directory(
-        environment,
-        Path::new(""),
-        &mut Vec::new(),
-        &mut digest,
-        true,
-    )?;
-    Ok(digest.finalize())
-}
-
-struct EnvironmentDigest {
-    hasher: Sha256,
-    total_bytes: u64,
-    entries: usize,
-    max_entries: usize,
-    max_bytes: u64,
-}
-
-impl EnvironmentDigest {
-    fn new(max_entries: usize, max_bytes: u64) -> Self {
-        Self {
-            hasher: Sha256::new(),
-            total_bytes: 0,
-            entries: 0,
-            max_entries,
-            max_bytes,
-        }
-    }
-
-    fn charge_entry(&mut self, directory: &Path) -> Result<(), String> {
-        self.entries = self.entries.saturating_add(1);
-        if self.entries > self.max_entries {
-            return Err(format!(
-                "managed Python environment exceeds the {}-entry attestation budget at {}",
-                self.max_entries,
-                directory.display()
-            ));
-        }
-        Ok(())
-    }
-
-    fn charge_bytes(&mut self, bytes: usize) -> Result<(), String> {
-        self.total_bytes = self.total_bytes.saturating_add(bytes as u64);
-        if self.total_bytes > self.max_bytes {
-            return Err(format!(
-                "managed Python environment exceeds the {}-byte attestation budget",
-                self.max_bytes
-            ));
-        }
-        Ok(())
-    }
-
-    fn update(&mut self, entry_type: u8, path: &Path, payload: &[u8]) {
-        self.begin_entry(entry_type, path, payload.len());
-        self.hasher.update(payload);
-    }
-
-    fn begin_entry(&mut self, entry_type: u8, path: &Path, length: usize) {
-        let path = raw_path_bytes(path);
-        self.hasher.update([entry_type]);
-        self.hasher.update((path.len() as u64).to_le_bytes());
-        self.hasher.update(&path);
-        self.hasher.update((length as u64).to_le_bytes());
-    }
-
-    fn finalize(self) -> String {
-        self.hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
-    }
+    nemo_relay_plugin_host::managed_environment::digest(environment)
 }
 
 #[cfg(test)]
@@ -523,7 +307,11 @@ pub(super) fn test_environment_tree_digest_with_entry_limit(
     environment: &Path,
     max_entries: usize,
 ) -> Result<String, String> {
-    environment_tree_digest_with_entry_limit(environment, max_entries)
+    nemo_relay_plugin_host::managed_environment::environment_tree_digest(
+        environment,
+        max_entries,
+        crate::filesystem::bounded::MAX_BOUNDED_FILE_BYTES,
+    )
 }
 
 #[cfg(all(test, unix))]
@@ -532,7 +320,11 @@ pub(super) fn test_environment_tree_digest_with_budget(
     max_entries: usize,
     max_bytes: u64,
 ) -> Result<String, String> {
-    environment_tree_digest_with_budget(environment, max_entries, max_bytes)
+    nemo_relay_plugin_host::managed_environment::environment_tree_digest(
+        environment,
+        max_entries,
+        max_bytes,
+    )
 }
 
 #[cfg(test)]
@@ -543,139 +335,6 @@ pub(super) fn reset_environment_tree_digest_calls() {
 #[cfg(test)]
 pub(super) fn environment_tree_digest_calls() -> usize {
     ENVIRONMENT_TREE_DIGEST_CALLS.load(Ordering::Relaxed)
-}
-
-fn digest_environment_directory(
-    directory: &Path,
-    relative_directory: &Path,
-    ancestors: &mut Vec<PathBuf>,
-    digest: &mut EnvironmentDigest,
-    charge_bytes: bool,
-) -> Result<(), String> {
-    if ancestors.len() >= MAX_ENVIRONMENT_DEPTH {
-        return Err(format!(
-            "managed Python environment exceeds the {MAX_ENVIRONMENT_DEPTH}-directory traversal depth at {}",
-            directory.display()
-        ));
-    }
-    let canonical_directory = std::fs::canonicalize(directory)
-        .map_err(|error| format!("failed to normalize {}: {error}", directory.display()))?;
-    if ancestors.contains(&canonical_directory) {
-        return Err(format!(
-            "managed Python environment contains a directory symlink cycle at {}",
-            directory.display()
-        ));
-    }
-    ancestors.push(canonical_directory.clone());
-    let mut children = Vec::new();
-    for child in std::fs::read_dir(directory)
-        .map_err(|error| format!("failed to read {}: {error}", directory.display()))?
-    {
-        digest.charge_entry(directory)?;
-        children.push(
-            child.map_err(|error| format!("failed to read {}: {error}", directory.display()))?,
-        );
-    }
-    children.sort_by_key(std::fs::DirEntry::file_name);
-    for child in children {
-        digest_environment_entry(child, relative_directory, ancestors, digest, charge_bytes)?;
-    }
-    ancestors.pop();
-    Ok(())
-}
-
-fn digest_environment_entry(
-    child: std::fs::DirEntry,
-    relative_directory: &Path,
-    ancestors: &mut Vec<PathBuf>,
-    digest: &mut EnvironmentDigest,
-    charge_bytes: bool,
-) -> Result<(), String> {
-    let path = child.path();
-    let relative = relative_directory.join(child.file_name());
-    if environment_entry_is_ignored(&path, &relative) {
-        return Ok(());
-    }
-    let source = resolve_environment_entry(&path)?;
-    let metadata = std::fs::metadata(&source)
-        .map_err(|error| format!("failed to inspect {}: {error}", source.display()))?;
-    if metadata.is_dir() {
-        digest.update(b'd', &relative, &[]);
-        // Linux venvs expose the same installed tree through `lib` and `lib64 -> lib`.
-        // Keep hashing the alias for digest compatibility, but charge its bytes through `lib` only.
-        let charge_bytes = charge_bytes && !is_python_lib64_alias(&path, &relative)?;
-        return digest_environment_directory(&source, &relative, ancestors, digest, charge_bytes);
-    }
-    if !metadata.is_file() {
-        return Err(format!(
-            "managed Python environment entry {} must resolve to a regular file or directory",
-            path.display()
-        ));
-    }
-    let file = crate::filesystem::bounded::open_bounded_regular_file(
-        &source,
-        "managed Python environment file",
-    )?;
-    if charge_bytes {
-        digest.charge_bytes(file.len())?;
-    }
-    digest.begin_entry(b'f', &relative, file.len());
-    file.stream(|chunk| {
-        digest.hasher.update(chunk);
-        Ok(())
-    })?;
-    Ok(())
-}
-
-fn is_python_lib64_alias(path: &Path, relative: &Path) -> Result<bool, String> {
-    if !cfg!(unix)
-        || relative != Path::new("lib64")
-        || path
-            .parent()
-            .is_none_or(|root| !root.join("pyvenv.cfg").is_file())
-    {
-        return Ok(false);
-    }
-    let metadata = std::fs::symlink_metadata(path)
-        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?;
-    if !metadata.file_type().is_symlink() {
-        return Ok(false);
-    }
-    std::fs::read_link(path)
-        .map(|target| target == Path::new("lib"))
-        .map_err(|error| format!("failed to read Python venv lib64 symlink: {error}"))
-}
-
-fn environment_entry_is_ignored(path: &Path, relative: &Path) -> bool {
-    relative == Path::new(ENVIRONMENT_ATTESTATION_FILE)
-        || path.file_name().and_then(|name| name.to_str()) == Some("__pycache__")
-        || path.extension().and_then(|extension| extension.to_str()) == Some("pyc")
-}
-
-fn resolve_environment_entry(path: &Path) -> Result<PathBuf, String> {
-    let metadata = std::fs::symlink_metadata(path)
-        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?;
-    if metadata.file_type().is_symlink() {
-        std::fs::canonicalize(path)
-            .map_err(|error| format!("failed to resolve {}: {error}", path.display()))
-    } else {
-        Ok(path.to_path_buf())
-    }
-}
-
-#[cfg(unix)]
-fn raw_path_bytes(path: &Path) -> Vec<u8> {
-    use std::os::unix::ffi::OsStrExt;
-    path.as_os_str().as_bytes().to_vec()
-}
-
-#[cfg(windows)]
-fn raw_path_bytes(path: &Path) -> Vec<u8> {
-    use std::os::windows::ffi::OsStrExt;
-    path.as_os_str()
-        .encode_wide()
-        .flat_map(u16::to_le_bytes)
-        .collect()
 }
 
 pub(super) fn remove_managed_environment(
@@ -737,14 +396,6 @@ pub(super) fn environment_state(
     DynamicPluginCheckState::Valid
 }
 
-pub(super) fn environment_python_path(environment: &Path) -> PathBuf {
-    if cfg!(windows) {
-        environment.join("Scripts").join("python.exe")
-    } else {
-        environment.join("bin").join("python")
-    }
-}
-
 fn managed_environment_path(state_path: &Path, plugin_id: &str) -> Result<PathBuf, String> {
     let state_path = absolute_path(state_path)?;
     let parent = state_path.parent().ok_or_else(|| {
@@ -753,11 +404,9 @@ fn managed_environment_path(state_path: &Path, plugin_id: &str) -> Result<PathBu
             state_path.display()
         )
     })?;
-    let digest = Sha256::digest(plugin_id.trim().as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
-    Ok(parent.join(MANAGED_ENVIRONMENTS_DIR).join(digest))
+    Ok(parent
+        .join(MANAGED_ENVIRONMENTS_DIR)
+        .join(managed_environment_name(plugin_id)))
 }
 
 fn configured_python_executable() -> OsString {

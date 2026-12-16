@@ -264,6 +264,10 @@ Without registered transforms, the returned tool arguments still contain
 No tool or LLM lifecycle pair is emitted because these helpers do not execute a
 callback.
 
+The examples call request intercepts before conditional execution, so the
+guardrail checks the rewritten request. Managed execution uses the opposite
+order. Refer to [Managed Execution Order](/about-nemo-relay/concepts/middleware#managed-execution-order).
+
 <Tabs>
 <Tab title="Python" language="python">
 <Code src="_code/python/partial_middleware.py" language="python" title="partial_middleware.py" />

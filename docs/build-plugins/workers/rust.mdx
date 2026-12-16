@@ -124,21 +124,23 @@ same plugin identity and `nvidia.nemo.relay.worker.v1` protocol.
 
 Use the following procedure to register the manifest and inspect worker activation:
 
-The local exception below verifies the digest without authenticating the publisher.
+The local example is unsigned. Relay checks it against the digest you save.
 For shared or production packages, follow
 [Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
 and retain the default signature requirement.
 
-1. Create a temporary Relay configuration. The example artifact is unsigned.
-   This override allows only the example plugin and keeps SHA-256 verification active.
+1. From the repository root, create a temporary Relay configuration. Save
+   the digest from your local manifest in `plugins.toml`.
 
    ```bash
    relay_tmp="$(mktemp -d)"
    relay_config="$relay_tmp/config.toml"
    : > "$relay_config"
-   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   pin="$(awk -F '"' '/^sha256 = "sha256:/ {print $2; exit}' examples/rust-grpc-worker-plugin/relay-plugin.local.toml)"
+   cat > "$relay_tmp/plugins.toml" <<TOML
    [plugins.policy.overrides."examples.rust_grpc_worker"]
    attestation = "integrity_only"
+   artifact_sha256 = "$pin"
    TOML
    ```
 
@@ -161,6 +163,33 @@ and retain the default signature requirement.
    ```bash
    nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
    ```
+
+## Check Worker Readiness
+
+In a second terminal, use `/healthz` to check that the gateway is running.
+Use `/readyz` to check that all required plugin workers are ready. Both checks
+return HTTP 200 after startup.
+
+```bash
+curl --fail http://127.0.0.1:4040/healthz
+curl --fail http://127.0.0.1:4040/readyz
+```
+
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:4040/healthz
+Invoke-RestMethod -Uri http://127.0.0.1:4040/readyz
+```
+
+If a worker exits, Relay tries to restart it. Relay waits longer between
+attempts, up to five seconds. The new worker must pass startup checks and
+provide the same registrations before it can handle requests.
+
+While a required worker recovers, `/readyz` returns HTTP 503 with a status
+of `degraded`. The gateway returns HTTP 503 for managed model requests and
+hooks that start work. Authenticated hooks can still close existing tools,
+turns, and sessions. If the gateway is running, `/healthz` returns HTTP 200.
+For gates added at runtime, refer to
+[Middleware and Continuations](/build-plugins/workers/middleware-and-continuations).
 
 ## Build the Worker Implementation
 

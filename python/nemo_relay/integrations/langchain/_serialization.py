@@ -56,6 +56,18 @@ _FINISH_REASON_MAP = {
     "length": "length",
     "content_filter": "content_filter",
     "refusal": "content_filter",
+    # LangChain keeps Gemini's finish reasons in their original upper case.
+    "STOP": "complete",
+    "MAX_TOKENS": "length",
+    "SAFETY": "content_filter",
+    "RECITATION": "content_filter",
+    "BLOCKLIST": "content_filter",
+    "PROHIBITED_CONTENT": "content_filter",
+    "SPII": "content_filter",
+    "LANGUAGE": "content_filter",
+    "IMAGE_SAFETY": "content_filter",
+    "IMAGE_PROHIBITED_CONTENT": "content_filter",
+    "IMAGE_RECITATION": "content_filter",
 }
 
 
@@ -884,6 +896,9 @@ def _message_finish_reason(message: BaseMessage) -> str | dict[str, str] | None:
     for key in ("finish_reason", "stop_reason"):
         value = metadata.get(key)
         if isinstance(value, str) and value:
+            # Gemini also reports STOP when the model ends its turn with tool calls.
+            if value == "STOP" and isinstance(message, AIMessage) and message.tool_calls:
+                return "tool_use"
             return _FINISH_REASON_MAP.get(value, {"unknown": value})
     return None
 

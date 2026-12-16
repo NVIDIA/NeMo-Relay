@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::bootstrap::{
     FOREIGN_LISTENER_REMEDIATION, INCOMPATIBLE_GATEWAY_REMEDIATION, foreign_listener_message,
-    incompatible_relay_message,
+    incompatible_relay_message, startup_failure,
 };
 use crate::doctor::DoctorProbeMode;
 use crate::error::CliError;
@@ -59,8 +59,8 @@ use state::{
 };
 
 pub(super) use crate::bootstrap::DEFAULT_URL as DEFAULT_GATEWAY_URL;
-pub(super) const MARKETPLACE_NAME: &str = "nemo-relay-local";
-pub(super) const PLUGIN_NAME: &str = "nemo-relay-plugin";
+pub(crate) const MARKETPLACE_NAME: &str = "nemo-relay-local";
+pub(crate) const PLUGIN_NAME: &str = "nemo-relay-plugin";
 pub(crate) const RELAY_COMMAND: &str = "nemo-relay";
 
 fn default_operation_lock_dir() -> Result<PathBuf, String> {
@@ -326,7 +326,11 @@ pub(crate) fn collect_marketplace_readiness(
 ) -> HostPluginReadiness {
     let setup_runner = HostPluginSetupRunner::new(host);
     let mut readiness = collect_host_plugin_readiness(host, options, runner, &setup_runner);
-    append_sidecar_health(&mut readiness, probe_mode);
+    append_sidecar_health(
+        &mut readiness,
+        host.gateway_startup_remediation(),
+        probe_mode,
+    );
     readiness
 }
 
@@ -1343,14 +1347,16 @@ fn force_uninstall_host_locked(
                 false
             }
         };
-    if let Err(error) = run_host_plugin_removal(host, options, runner) {
-        errors.push(format!("failed to unregister the host plugin: {error}"));
-    }
-    if let Err(error) = run_host_marketplace_removal(host, options, runner) {
-        errors.push(format!(
-            "failed to unregister the host marketplace: {error}"
-        ));
-    }
+    let plugin_removal_error = run_host_plugin_removal(host, options, runner).err();
+    let marketplace_removal_error = run_host_marketplace_removal(host, options, runner).err();
+    record_unreconciled_host_removal_errors(
+        host,
+        options,
+        runner,
+        plugin_removal_error,
+        marketplace_removal_error,
+        &mut errors,
+    );
     if let Err(error) = remove_path(&layout.marketplace_root, options) {
         errors.push(error);
     }
@@ -1359,7 +1365,8 @@ fn force_uninstall_host_locked(
     }
     if !host_setup_removed
         && !layout.state_path.exists()
-        && let Err(error) = write_state(&layout, options)
+        // A normal retry must finish the provider restore that just failed.
+        && let Err(error) = mark_plugin_setup_installed(host, &layout, options)
     {
         errors.push(format!(
             "failed to preserve Relay cleanup retry state: {error}"
@@ -1442,27 +1449,14 @@ fn force_uninstall_dangling_marketplace_locked(
     } else {
         run_host_marketplace_removal(host, options, runner).err()
     };
-    let (host_plugin_removed, host_marketplace_removed, verification_error) =
-        reconcile_host_removal_results(
-            host,
-            options,
-            runner,
-            plugin_removal_error.as_deref(),
-            marketplace_removal_error.as_deref(),
-        );
-    if let Some(error) = verification_error {
-        errors.push(format!(
-            "could not verify host registration cleanup after removal failed: {error}"
-        ));
-    }
-    if !host_plugin_removed && let Some(error) = plugin_removal_error {
-        errors.push(format!("failed to unregister the host plugin: {error}"));
-    }
-    if !host_marketplace_removed && let Some(error) = marketplace_removal_error {
-        errors.push(format!(
-            "failed to unregister the host marketplace: {error}"
-        ));
-    }
+    let (host_plugin_removed, host_marketplace_removed) = record_unreconciled_host_removal_errors(
+        host,
+        options,
+        runner,
+        plugin_removal_error,
+        marketplace_removal_error,
+        &mut errors,
+    );
     if let Err(error) = remove_path(&layout.marketplace_root, options) {
         errors.push(error);
     }
@@ -1530,6 +1524,38 @@ fn force_uninstall_dangling_marketplace_locked(
             errors.join("; ")
         ))
     }
+}
+
+fn record_unreconciled_host_removal_errors(
+    host: impl MarketplaceHost,
+    options: &PluginInstallOptions,
+    runner: &dyn CommandRunner,
+    plugin_removal_error: Option<String>,
+    marketplace_removal_error: Option<String>,
+    errors: &mut Vec<String>,
+) -> (bool, bool) {
+    let (host_plugin_removed, host_marketplace_removed, verification_error) =
+        reconcile_host_removal_results(
+            host,
+            options,
+            runner,
+            plugin_removal_error.as_deref(),
+            marketplace_removal_error.as_deref(),
+        );
+    if let Some(error) = verification_error {
+        errors.push(format!(
+            "could not verify host registration cleanup after removal failed: {error}"
+        ));
+    }
+    if !host_plugin_removed && let Some(error) = plugin_removal_error {
+        errors.push(format!("failed to unregister the host plugin: {error}"));
+    }
+    if !host_marketplace_removed && let Some(error) = marketplace_removal_error {
+        errors.push(format!(
+            "failed to unregister the host marketplace: {error}"
+        ));
+    }
+    (host_plugin_removed, host_marketplace_removed)
 }
 
 fn reconcile_host_removal_results(
@@ -1955,6 +1981,9 @@ fn uninstall_host_with_setup_override(
         run_plugin_uninstall(host, &state.plugin_root, options, setup_runner)?;
         state.plugin_setup_installed = false;
         write_state_for_host(host, &state, &options.install_dir, options)?;
+    } else if !options.dry_run && (!state.host_plugin_removed || !state.host_marketplace_removed) {
+        // Installation can stop after registration but before provider setup.
+        setup_runner.clear_registration_settings()?;
     }
     run_host_unregistration(host, &mut state, &options.install_dir, options, runner)?;
     remove_path(&state.marketplace_root, options)?;
@@ -2048,6 +2077,28 @@ fn collect_host_plugin_readiness(
         host_marketplace_unloadable: false,
         plugin_setup: None,
     };
+
+    // A missing state file alone can also mean a damaged install. Confirm absence
+    // with the host before skipping checks that require an installed plugin.
+    let registration = (matches!(
+        path_is_absent_no_follow(&state_path, "install state"),
+        Ok(true)
+    ) && matches!(
+        path_is_absent_no_follow(&layout.marketplace_root, "marketplace root"),
+        Ok(true)
+    ) && host.registration_settings_absent())
+    .then(|| host_registration_report(host, options, runner));
+    if let Some(Ok(report)) = &registration
+        && report.host_plugin_registered == Some(false)
+        && !report.host_marketplace_registered
+    {
+        readiness.host_plugin_registered = Some(false);
+        readiness.host_marketplace_registered = Some(false);
+        readiness.remediation.clear();
+        readiness.plugin_setup = Some(json!({"ok": true, "installed": false, "checks": {}}));
+        readiness.push("Install state", Ok("not installed".into()));
+        return readiness;
+    }
 
     readiness.push(
         "Install state",
@@ -2152,7 +2203,7 @@ fn collect_host_plugin_readiness(
             format!("{} version", agent.label()),
             version.map(|_| format!("{} is installed", agent.version_requirement())),
         );
-        match host_registration_report(host, options, runner) {
+        match registration.unwrap_or_else(|| host_registration_report(host, options, runner)) {
             Ok(report) => {
                 readiness.host_plugin_registered = report.host_plugin_registered;
                 readiness.host_marketplace_registered = Some(report.host_marketplace_registered);
@@ -2212,19 +2263,33 @@ fn append_plugin_setup_checks(readiness: &mut HostPluginReadiness, report: &Valu
     }
 }
 
-fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: DoctorProbeMode) {
+fn append_sidecar_health(
+    readiness: &mut HostPluginReadiness,
+    startup_remediation: &'static str,
+    probe_mode: DoctorProbeMode,
+) {
     let Some(bind) = readiness.plugin.as_deref().and_then(installed_mcp_bind) else {
         return; // The generated MCP manifest has its own readiness check.
     };
     let url = format!("http://{bind}");
+    let mut recorded_failure = None;
     let (status, result) = if probe_mode.is_offline() {
         ("not_checked_offline", Ok("skipped in offline mode".into()))
     } else {
         match inspect_listener(&url) {
             RelayHealth::Compatible => ("running", Ok("running".into())),
-            RelayHealth::Unavailable => {
-                ("not_running_mcp_start", Ok("not_running_mcp_start".into()))
-            }
+            RelayHealth::Unavailable => match startup_failure::recorded(bind) {
+                Ok(None) => ("not_running_mcp_start", Ok("not_running_mcp_start".into())),
+                Ok(Some(failure)) => {
+                    let details = format!("gateway startup failed: {failure}");
+                    recorded_failure = Some(failure);
+                    ("startup_failed", Err((details, startup_remediation)))
+                }
+                Err(error) => (
+                    "startup_failure_unreadable",
+                    Err((error, startup_remediation)),
+                ),
+            },
             RelayHealth::Foreign => (
                 "port_conflict",
                 Err((
@@ -2244,6 +2309,9 @@ fn append_sidecar_health(readiness: &mut HostPluginReadiness, probe_mode: Doctor
     if let Some(setup) = &mut readiness.plugin_setup {
         setup["sidecar_health"] = json!(status);
         setup["checks"]["sidecar_running"] = json!(status == "running");
+        if let Some(failure) = recorded_failure {
+            setup["sidecar_startup_failure"] = json!(failure);
+        }
         if result.is_err() {
             setup["ok"] = json!(false);
         }
@@ -3520,17 +3588,41 @@ fn run_host_unregistration(
 ) -> Result<(), String> {
     if !state.host_plugin_removed {
         require_host_cli(host, options, runner)?;
-        run_host_plugin_removal(host, options, runner)?;
+        if let Err(error) = run_host_plugin_removal(host, options, runner) {
+            let (host_plugin_removed, _, verification_error) =
+                reconcile_host_removal_results(host, options, runner, Some(&error), None);
+            if !host_plugin_removed {
+                return Err(unreconciled_host_removal_error(error, verification_error));
+            }
+        }
         state.host_plugin_removed = true;
         write_state_for_host(host, state, install_dir, options)?;
     }
     if !state.host_marketplace_removed {
         require_host_cli(host, options, runner)?;
-        run_host_marketplace_removal(host, options, runner)?;
+        if let Err(error) = run_host_marketplace_removal(host, options, runner) {
+            let (_, host_marketplace_removed, verification_error) =
+                reconcile_host_removal_results(host, options, runner, None, Some(&error));
+            if !host_marketplace_removed {
+                return Err(unreconciled_host_removal_error(error, verification_error));
+            }
+        }
         state.host_marketplace_removed = true;
         write_state_for_host(host, state, install_dir, options)?;
     }
     Ok(())
+}
+
+fn unreconciled_host_removal_error(
+    removal_error: String,
+    verification_error: Option<String>,
+) -> String {
+    match verification_error {
+        Some(verification_error) => format!(
+            "{removal_error}; additionally could not verify host registration cleanup after removal failed: {verification_error}"
+        ),
+        None => removal_error,
+    }
 }
 
 #[cfg(test)]

@@ -135,3 +135,67 @@ fn agent_inference_accepts_supported_binary_aliases() {
     assert_eq!(CodingAgent::infer("hermes-agent"), None);
     assert_eq!(CodingAgent::infer("unknown"), None);
 }
+
+#[test]
+fn only_claude_code_prompts_routed_to_the_failed_gateway_are_blocked() {
+    let gateway: SocketAddr = "127.0.0.1:47632".parse().unwrap();
+    let block = |agent: CodingAgent, event: Option<&str>, base_url: Option<&str>| {
+        agent.gateway_startup_block(event, gateway, "startup failed", |name| {
+            (name == "ANTHROPIC_BASE_URL")
+                .then_some(base_url)
+                .flatten()
+                .map(str::to_owned)
+        })
+    };
+
+    for base_url in ["http://127.0.0.1:47632", "http://localhost:47632/"] {
+        assert_eq!(
+            block(
+                CodingAgent::ClaudeCode,
+                Some("UserPromptSubmit"),
+                Some(base_url)
+            ),
+            Some(json!({ "decision": "block", "reason": "startup failed" })),
+            "{base_url}"
+        );
+    }
+    for (agent, event, base_url) in [
+        (CodingAgent::ClaudeCode, Some("UserPromptSubmit"), None),
+        (
+            CodingAgent::ClaudeCode,
+            Some("UserPromptSubmit"),
+            Some("http://127.0.0.1:47633"),
+        ),
+        (
+            CodingAgent::ClaudeCode,
+            Some("UserPromptSubmit"),
+            Some("https://api.anthropic.com"),
+        ),
+        (
+            CodingAgent::ClaudeCode,
+            Some("SessionStart"),
+            Some("http://127.0.0.1:47632"),
+        ),
+        (
+            CodingAgent::ClaudeCode,
+            None,
+            Some("http://127.0.0.1:47632"),
+        ),
+        (
+            CodingAgent::Codex,
+            Some("UserPromptSubmit"),
+            Some("http://127.0.0.1:47632"),
+        ),
+        (
+            CodingAgent::Pi,
+            Some("UserPromptSubmit"),
+            Some("http://127.0.0.1:47632"),
+        ),
+    ] {
+        assert_eq!(
+            block(agent, event, base_url),
+            None,
+            "{agent:?} {event:?} {base_url:?}"
+        );
+    }
+}

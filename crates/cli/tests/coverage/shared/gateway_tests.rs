@@ -2746,6 +2746,7 @@ async fn passthrough_rejects_unsupported_provider_path_directly() {
         gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let state = AppState {
+        worker_health: Default::default(),
         diagnostics_http: None,
         config: config.clone(),
         bootstrap_fingerprint: None,
@@ -2806,6 +2807,7 @@ async fn models_rejects_non_get_requests_directly() {
         gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let state = AppState {
+        worker_health: Default::default(),
         diagnostics_http: None,
         config: config.clone(),
         bootstrap_fingerprint: None,
@@ -2984,6 +2986,55 @@ fn captured_upstream_failures_reject_ambiguous_attempts_without_consuming_them()
         assert!(failures.take(&FlowError::Internal(message)).is_none());
     }
     assert!(failures.take(&earlier).is_some());
+    assert!(failures.take(&selected).is_some());
+}
+
+#[test]
+fn captured_upstream_failures_reject_mixed_invalid_references_without_consuming() {
+    for invalid in [
+        String::new(),
+        "invalid".into(),
+        uuid::Uuid::now_v7().to_string(),
+        format!("{}_", uuid::Uuid::now_v7()),
+        format!("{}é", uuid::Uuid::now_v7()),
+    ] {
+        let failures = CapturedUpstreamFailures::default();
+        let selected = failures.capture(CapturedUpstreamFailure::Authentication(
+            CliError::InvalidPayload("selected attempt".into()),
+        ));
+        let invalid = format!("{CAPTURED_UPSTREAM_FAILURE_PREFIX}{invalid}");
+        for message in [
+            format!("selected: {selected}; other: {invalid}"),
+            format!("other: {invalid}; selected: {selected}"),
+        ] {
+            assert!(
+                failures
+                    .take(&FlowError::Internal(message.clone()))
+                    .is_none(),
+                "mixed references must not select a failure: {message}"
+            );
+        }
+        assert!(failures.take(&selected).is_some());
+        assert!(failures.take(&selected).is_none());
+    }
+}
+
+#[test]
+fn captured_upstream_failures_reject_references_to_consumed_attempts() {
+    let failures = CapturedUpstreamFailures::default();
+    let consumed = failures.capture(CapturedUpstreamFailure::Authentication(
+        CliError::InvalidPayload("consumed attempt".into()),
+    ));
+    assert!(failures.take(&consumed).is_some());
+    let selected = failures.capture(CapturedUpstreamFailure::Authentication(
+        CliError::InvalidPayload("selected attempt".into()),
+    ));
+    for message in [
+        format!("selected: {selected}; earlier: {consumed}"),
+        format!("earlier: {consumed}; selected: {selected}"),
+    ] {
+        assert!(failures.take(&FlowError::Internal(message)).is_none());
+    }
     assert!(failures.take(&selected).is_some());
 }
 
@@ -4116,6 +4167,7 @@ async fn models_refuses_an_unusable_named_upstream() {
         gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let state = AppState {
+        worker_health: Default::default(),
         diagnostics_http: None,
         config: config.clone(),
         bootstrap_fingerprint: None,

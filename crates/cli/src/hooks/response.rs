@@ -10,7 +10,7 @@ use nemo_relay_diagnostics::{CliFailureCode, DiagnosticClassifier, SuccessCode};
 use futures_util::StreamExt;
 use serde_json::Value;
 
-use crate::error::CliError;
+use crate::error::{CliError, REQUIRED_WORKER_UNAVAILABLE_TYPE};
 use crate::operational::{self, OperationalContext};
 
 pub(super) const MAX_HOOK_RESPONSE_BYTES: usize = 1024 * 1024;
@@ -127,14 +127,17 @@ pub(super) fn handle_hook_forward_status_with_context(
         }
         let message = serde_json::from_str::<Value>(&body).ok().and_then(|value| {
             let error = value.get("error")?;
-            (error.get("type").and_then(Value::as_str) == Some("nemo_relay_gateway_error"))
-                .then(|| {
-                    error
-                        .get("message")
-                        .and_then(Value::as_str)
-                        .map(ToOwned::to_owned)
-                })
-                .flatten()
+            matches!(
+                error.get("type").and_then(Value::as_str),
+                Some("nemo_relay_gateway_error" | REQUIRED_WORKER_UNAVAILABLE_TYPE)
+            )
+            .then(|| {
+                error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+            })
+            .flatten()
         });
         return handle_hook_failure(
             hook_status_error(

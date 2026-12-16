@@ -1876,6 +1876,9 @@ pub struct EventLookupMaps {
     pub tool_call_ids: std::collections::HashMap<Uuid, String>,
     pub suppressed_llm_events: HashSet<Uuid>,
     pub supplemental_llm_metrics: HashMap<Uuid, AtifMetrics>,
+    /// Bookkeeping-only `llm` and `tool` scopes (Hermes shared-metrics scopes and
+    /// response-less wrapping `llm` containers) skipped uniformly for both start and end.
+    pub bookkeeping_scope_uuids: HashSet<Uuid>,
 }
 
 impl EventLookupMaps {
@@ -1904,6 +1907,7 @@ impl EventLookupMaps {
         llm_dedupe_events: &[&EventView<'_>],
         tool_correlation_events: &[&EventView<'_>],
     ) -> Self {
+        let bookkeeping_scope_uuids = bookkeeping_scope_uuids(events, tool_correlation_events);
         let mut name_map = std::collections::HashMap::new();
         let mut start_ts_map = std::collections::HashMap::new();
         let mut llm_end_uuids = HashSet::new();
@@ -1912,28 +1916,43 @@ impl EventLookupMaps {
             if is_start_event(event) {
                 name_map.insert(event.uuid(), event.name().to_string());
                 start_ts_map.insert(event.uuid(), *event.timestamp());
-                if event.category().map(|category| category.as_str()) == Some("llm")
+                if !bookkeeping_scope_uuids.contains(&event.uuid())
+                    && event.category().map(|category| category.as_str()) == Some("llm")
                     && let Some(model_name) = model_name_for_llm_event(event)
                 {
                     llm_start_model_names.insert(event.uuid(), model_name);
                 }
             }
-            if event.scope_category() == Some(nemo_relay_types::api::event::ScopeCategory::End)
+            if !bookkeeping_scope_uuids.contains(&event.uuid())
+                && event.scope_category() == Some(nemo_relay_types::api::event::ScopeCategory::End)
                 && event.category().map(|category| category.as_str()) == Some("llm")
                 && event.data().is_some()
             {
                 llm_end_uuids.insert(event.uuid());
             }
         }
-        let llm_dedupe = build_llm_dedupe(llm_dedupe_events);
+        let filtered_tool_correlation_events = tool_correlation_events
+            .iter()
+            .copied()
+            .filter(|event| !bookkeeping_scope_uuids.contains(&event.uuid()))
+            .collect::<Vec<_>>();
+        // Classified scopes never reach dedupe, so a bookkeeping wrapper cannot win against
+        // the real span it encloses.
+        let filtered_llm_dedupe_events = llm_dedupe_events
+            .iter()
+            .copied()
+            .filter(|event| !bookkeeping_scope_uuids.contains(&event.uuid()))
+            .collect::<Vec<_>>();
+        let llm_dedupe = build_llm_dedupe(&filtered_llm_dedupe_events);
         Self {
             name_map,
             start_ts_map,
             llm_end_uuids,
             llm_start_model_names,
-            tool_call_ids: build_tool_call_correlations(tool_correlation_events),
+            tool_call_ids: build_tool_call_correlations(&filtered_tool_correlation_events),
             suppressed_llm_events: llm_dedupe.suppressed_events,
             supplemental_llm_metrics: llm_dedupe.supplemental_metrics,
+            bookkeeping_scope_uuids,
         }
     }
 
@@ -1941,6 +1960,219 @@ impl EventLookupMaps {
     pub fn should_suppress_llm_event(&self, event: &EventView<'_>) -> bool {
         event.category().map(|category| category.as_str()) == Some("llm")
             && self.suppressed_llm_events.contains(&event.uuid())
+    }
+
+    #[doc(hidden)]
+    pub fn should_suppress_bookkeeping_event(&self, event: &EventView<'_>) -> bool {
+        self.bookkeeping_scope_uuids.contains(&event.uuid())
+    }
+}
+
+/// Upper bound on the ancestry walk. A producer can report a parent cycle; the exporter
+/// must not hang on it.
+const MAX_SCOPE_ANCESTRY_DEPTH: usize = 256;
+
+const HERMES_METRICS_SCHEMA_VERSION_KEY: &str = "hermes.metrics.schema_version";
+const HERMES_METRICS_LLM_SCOPE: &str = "hermes.model_call";
+const HERMES_METRICS_TOOL_SCOPE: &str = "hermes.tool_call";
+
+/// Whether an event belongs to a Hermes shared-metrics bookkeeping scope.
+///
+/// Hermes opens `hermes.model_call` (`llm`) and `hermes.tool_call` (`tool`) scopes under
+/// the task or session handle alongside the real provider and tool spans, tagged with
+/// `hermes.metrics.schema_version` in metadata.
+pub(crate) fn is_hermes_metrics_bookkeeping_event(event: &EventView<'_>) -> bool {
+    let Some(metadata) = event.metadata().and_then(Json::as_object) else {
+        return false;
+    };
+    let has_schema_version = metadata
+        .get(HERMES_METRICS_SCHEMA_VERSION_KEY)
+        .and_then(Json::as_str)
+        .is_some_and(|version| !version.is_empty());
+    if !has_schema_version {
+        return false;
+    }
+    matches!(
+        (
+            event.category().map(|category| category.as_str()),
+            event.name(),
+        ),
+        (Some("llm"), HERMES_METRICS_LLM_SCOPE) | (Some("tool"), HERMES_METRICS_TOOL_SCOPE)
+    )
+}
+
+#[derive(Default)]
+struct LlmScopeFacts<'a> {
+    uuids: HashSet<Uuid>,
+    starts: Vec<&'a EventView<'a>>,
+    with_real_end: HashSet<Uuid>,
+    with_request: HashSet<Uuid>,
+    owners: HashMap<Uuid, Option<Uuid>>,
+}
+
+/// Collect what each `llm` scope in the projection says about its request and response.
+fn collect_llm_scope_facts<'a>(
+    scoped_events: &[&'a EventView<'a>],
+    bookkeeping: &HashSet<Uuid>,
+    agent_tree: &AgentScopeTree,
+) -> LlmScopeFacts<'a> {
+    let mut facts = LlmScopeFacts::default();
+    for event in scoped_events {
+        if bookkeeping.contains(&event.uuid())
+            || event.category().map(|category| category.as_str()) != Some("llm")
+        {
+            continue;
+        }
+        facts.uuids.insert(event.uuid());
+        let owner = agent_tree.owner_agent(event);
+        facts
+            .owners
+            .entry(event.uuid())
+            .and_modify(|existing| {
+                if existing.is_none() {
+                    *existing = owner;
+                }
+            })
+            .or_insert(owner);
+        match event.scope_category() {
+            Some(nemo_relay_types::api::event::ScopeCategory::Start) => facts.starts.push(event),
+            Some(nemo_relay_types::api::event::ScopeCategory::End)
+                if !llm_end_is_bookkeeping(event) =>
+            {
+                facts.with_real_end.insert(event.uuid());
+            }
+            Some(nemo_relay_types::api::event::ScopeCategory::End) | None => {}
+        }
+    }
+
+    for idx in 0..facts.starts.len() {
+        let start = facts.starts[idx];
+        if llm_request_carries_turn(start) {
+            facts.with_request.insert(start.uuid());
+        }
+    }
+    facts
+}
+
+/// Walk each `llm` scope's ancestors to find the scopes that enclose another `llm` scope
+/// owned by the same agent (or both unowned).
+fn llm_container_scopes(
+    facts: &LlmScopeFacts<'_>,
+    parents: &HashMap<Uuid, Option<Uuid>>,
+) -> HashSet<Uuid> {
+    let mut containers: HashSet<Uuid> = HashSet::new();
+    for uuid in &facts.uuids {
+        let owner = facts.owners.get(uuid).copied().flatten();
+        let mut cursor = parents.get(uuid).copied().flatten();
+        for _ in 0..MAX_SCOPE_ANCESTRY_DEPTH {
+            let Some(parent) = cursor else {
+                break;
+            };
+            if facts.uuids.contains(&parent)
+                && facts.owners.get(&parent).copied().flatten() == owner
+            {
+                containers.insert(parent);
+            }
+            cursor = parents.get(&parent).copied().flatten();
+        }
+    }
+    containers
+}
+
+/// Scope UUIDs of the Hermes shared-metrics bookkeeping scopes in `events`.
+pub(crate) fn hermes_metrics_scope_uuids(events: &[&EventView<'_>]) -> HashSet<Uuid> {
+    events
+        .iter()
+        .filter(|event| is_hermes_metrics_bookkeeping_event(event))
+        .map(|event| event.uuid())
+        .collect()
+}
+
+/// Collect scope UUIDs that are bookkeeping-only and must be skipped for both start and end.
+///
+/// Two kinds of bookkeeping scopes are recognized:
+/// 1. Explicit Hermes shared-metrics scopes (`hermes.model_call` / `hermes.tool_call` carrying
+///    `hermes.metrics.schema_version` metadata), whether nested or sibling to the real spans.
+/// 2. Generic wrapping `llm` container scopes owned by the same agent that enclose another
+///    `llm` scope, have only an empty/absent end payload, and carry no user request of their
+///    own.
+///
+/// Using the same set for both start and end guarantees that a real outer `llm` scope with
+/// its own prompt or response (including raw application-defined JSON) keeps its steps. The
+/// rule never consults the dedupe result, and dedupe runs on the events left after this
+/// classification, so a classified scope can neither lose the only user turn nor suppress a
+/// real span.
+pub(crate) fn bookkeeping_scope_uuids(
+    all_events: &[&EventView<'_>],
+    scoped_events: &[&EventView<'_>],
+) -> HashSet<Uuid> {
+    let mut parents: HashMap<Uuid, Option<Uuid>> = HashMap::new();
+    for event in all_events {
+        parents
+            .entry(event.uuid())
+            .or_insert_with(|| event.parent_uuid());
+    }
+
+    let agent_tree = AgentScopeTree::from_events(all_events);
+    let mut bookkeeping = hermes_metrics_scope_uuids(scoped_events);
+    let facts = collect_llm_scope_facts(scoped_events, &bookkeeping, &agent_tree);
+    for container_uuid in llm_container_scopes(&facts, &parents) {
+        if facts.with_real_end.contains(&container_uuid) {
+            continue;
+        }
+        if !facts.with_request.contains(&container_uuid) {
+            bookkeeping.insert(container_uuid);
+        }
+    }
+
+    bookkeeping
+}
+
+/// Whether an `llm` start carries a non-empty request payload that opens a turn.
+///
+/// Requires start `data` (since `handle_llm_start` skips events with no data). Only absent or
+/// empty payloads (`null`, `""`, `[]`, `{}`) without an annotation can be treated as an empty
+/// wrapper; any other non-empty input is rendered as a user turn by the exporter.
+pub(crate) fn llm_request_carries_turn(event: &EventView<'_>) -> bool {
+    let Some(input) = event.data() else {
+        return false;
+    };
+    if event.annotated_request().is_some() {
+        return true;
+    }
+    match unwrap_llm_request(input) {
+        Json::Null => false,
+        Json::String(text) => !text.is_empty(),
+        Json::Array(items) => !items.is_empty(),
+        Json::Object(map) => !map.is_empty(),
+        Json::Bool(_) | Json::Number(_) => true,
+    }
+}
+
+/// Whether an `llm` end event carries no response payload (absent or empty payload and no
+/// annotated/normalized response or tool calls).
+///
+/// Any non-empty payload — including application-defined JSON objects that the host cannot
+/// normalize — is treated as a real response so untagged wrappers keep the raw response
+/// fallback. Hermes shared-metrics scopes are filtered separately by
+/// [`is_hermes_metrics_bookkeeping_event`], which requires `hermes.metrics.schema_version`
+/// metadata.
+fn llm_end_is_bookkeeping(event: &EventView<'_>) -> bool {
+    if event_tool_calls(event).is_some() {
+        return false;
+    }
+    let Some(output) = event.data() else {
+        return true;
+    };
+    if event.annotated_response().is_some() || event.normalized_llm_response().is_some() {
+        return false;
+    }
+    match output {
+        Json::Null => true,
+        Json::String(text) => text.is_empty(),
+        Json::Object(map) => map.is_empty(),
+        Json::Array(items) => items.is_empty(),
+        Json::Bool(_) | Json::Number(_) => false,
     }
 }
 
@@ -2647,7 +2879,9 @@ pub struct DeferredToolObservation {
 impl StepConversionState {
     #[doc(hidden)]
     pub fn handle_event(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
-        if lookups.should_suppress_llm_event(event) {
+        if lookups.should_suppress_llm_event(event)
+            || lookups.should_suppress_bookkeeping_event(event)
+        {
             return;
         }
         match (
@@ -2919,6 +3153,7 @@ impl StepConversionState {
 
     #[doc(hidden)]
     pub fn handle_llm_start(&mut self, event: &EventView<'_>, lookups: &EventLookupMaps) {
+        self.queue_request_tool_results(event);
         self.flush_observations();
         self.finalize_agent_extra();
         self.tool_scope_call_ids.clear();
@@ -2961,6 +3196,33 @@ impl StepConversionState {
             is_copied_context: None,
             extra: serde_json::to_value(&extra).ok(),
         });
+    }
+
+    fn queue_request_tool_results(&mut self, event: &EventView<'_>) {
+        if !self.current_agent.has_active_step() || self.current_agent.tool_call_order.is_empty() {
+            return;
+        }
+        let Some(request) = event.telemetry_llm_request() else {
+            return;
+        };
+        // Responses requests can echo tool results in the conversation history. Only
+        // recover results for calls on the active step. Hook observations are already
+        // queued and their content takes precedence when the results are merged.
+        for message in &request.messages {
+            if let Message::ToolResultItem {
+                call_id, output, ..
+            } = message
+                && self.current_step_has_tool_call(call_id)
+                && let Some(content) = observation_content_value(output)
+            {
+                self.pending_observations.push(AtifObservationResult {
+                    source_call_id: Some(call_id.clone()),
+                    content: Some(content),
+                    extra: None,
+                    subagent_trajectory_ref: None,
+                });
+            }
+        }
     }
 
     #[doc(hidden)]
@@ -3359,6 +3621,9 @@ impl StepConversionState {
         self.flush_deferred_observations_as_standalone();
         self.finalize_agent_extra();
         remove_projected_tool_call_duplicates(&mut self.steps);
+        for step in &mut self.steps {
+            fold_codex_shell_wrapper(step);
+        }
         renumber_steps(&mut self.steps);
         self.steps
     }
@@ -3388,6 +3653,149 @@ pub(crate) fn effective_model_for_pair(
 
 pub(crate) fn effective_response_model_name(event: &EventView<'_>) -> Option<String> {
     effective_model_for_pair(event, event)
+}
+
+// Codex assigns a fresh exec-<UUID> to each nested tool. Wait until all
+// observations have arrived so a second execution or a separate wrapper
+// result cannot be mistaken for a one-to-one shell call.
+fn fold_codex_shell_wrapper(step: &mut AtifStep) {
+    let (Some(calls), Some(observation)) = (&mut step.tool_calls, &step.observation) else {
+        return;
+    };
+    let ([wrapper, bash], [result]) = (calls.as_slice(), observation.results.as_slice()) else {
+        return;
+    };
+    if wrapper.function_name != "exec"
+        || bash.function_name != "Bash"
+        || result.source_call_id.as_deref() != Some(&bash.tool_call_id)
+        || bash
+            .tool_call_id
+            .strip_prefix("exec-")
+            .is_none_or(|id| Uuid::parse_str(id).is_err())
+        || bash
+            .extra
+            .as_ref()
+            .and_then(|extra| extra.pointer("/metadata/agent_kind"))
+            .and_then(Json::as_str)
+            != Some("codex")
+    {
+        return;
+    }
+    let (Some(input), Some(command)) = (
+        wrapper.arguments["input"].as_str(),
+        bash.arguments["command"].as_str(),
+    ) else {
+        return;
+    };
+    if !matches_codex_shell_command(input, command) {
+        return;
+    }
+
+    // Move the wrapper's lineage with it. Provider-only wrappers have no
+    // matching invocation, so the Bash metadata stays in place.
+    let mut folded = serde_json::json!(wrapper);
+    if let Some(extra) = step.extra.as_mut()
+        && let Some(index) = extra["tool_invocations"].as_array().and_then(|entries| {
+            entries
+                .iter()
+                .position(|entry| entry["invocation_id"] == wrapper.tool_call_id)
+        })
+    {
+        for (key, field) in [
+            ("tool_ancestry", "ancestry"),
+            ("tool_invocations", "invocation"),
+        ] {
+            if let Some(entries) = extra[key].as_array_mut()
+                && index < entries.len()
+            {
+                folded[field] = entries.remove(index);
+            }
+        }
+    }
+    calls.remove(0);
+    calls[0].extra.get_or_insert_default()["codex_exec"] = folded;
+}
+
+fn matches_codex_shell_command(input: &str, command: &str) -> bool {
+    // Only accept a single tools invocation with a literal first cmd field.
+    let Some(args) = next_codex_tools_reference(input)
+        .and_then(|reference| reference.strip_prefix("tools.exec_command("))
+    else {
+        return false;
+    };
+    if command.is_empty() {
+        return false;
+    }
+    let Some((key, value)) = args
+        .trim_start()
+        .strip_prefix('{')
+        .and_then(|args| args.split_once(':'))
+    else {
+        return false;
+    };
+    if !matches!(key.trim(), "cmd" | "\"cmd\"") {
+        return false;
+    }
+    let Some((decoded, tail)) = codex_command_literal(value.trim_start()) else {
+        return false;
+    };
+    decoded == command
+        && tail.trim_start().starts_with([',', '}'])
+        && next_codex_tools_reference(tail) == Some("")
+}
+
+// Stop at the tools identifier, regardless of how its properties are accessed.
+// An empty suffix means no reference remains. Ambiguous syntax prevents folding.
+fn next_codex_tools_reference(mut input: &str) -> Option<&str> {
+    let identifier = |ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '$');
+    while let Some(ch) = input.chars().next() {
+        input = match ch {
+            '\'' | '"' => codex_command_literal(input)?.1,
+            '/' if input.starts_with("//") => input
+                .split_once(['\n', '\r', '\u{2028}', '\u{2029}'])
+                .map_or("", |(_, rest)| rest),
+            '/' if input.starts_with("/*") => input[2..].split_once("*/")?.1,
+            // Avoid interpreting regexes, template expressions or escaped identifiers.
+            '/' | '`' | '\\' => return None,
+            ch if identifier(ch) => {
+                let rest = input.trim_start_matches(identifier);
+                if &input[..input.len() - rest.len()] == "tools" {
+                    return Some(input);
+                }
+                rest
+            }
+            _ => &input[ch.len_utf8()..],
+        };
+    }
+    Some(input)
+}
+
+// Normalize JavaScript quotes and let serde_json decode the shared escapes.
+// Keep the original suffix so only text outside the literal is checked for tools.
+fn codex_command_literal(value: &str) -> Option<(String, &str)> {
+    let mut chars = value.chars();
+    let quote @ ('\'' | '"') = chars.next()? else {
+        return None;
+    };
+    let mut json = String::from("\"");
+    while let Some(ch) = chars.next() {
+        match ch {
+            ch if ch == quote => {
+                json.push('"');
+                return Some((serde_json::from_str(&json).ok()?, chars.as_str()));
+            }
+            '\\' => {
+                let escaped = chars.next()?;
+                if escaped != '\'' {
+                    json.push('\\');
+                }
+                json.push(escaped);
+            }
+            '"' => json.push_str("\\\""),
+            _ => json.push(ch),
+        }
+    }
+    None
 }
 
 pub(crate) fn remove_projected_tool_call_duplicates(steps: &mut Vec<AtifStep>) {
@@ -3863,7 +4271,11 @@ pub(crate) fn nearest_agent_parent(
     agent_uuids: &HashSet<Uuid>,
     excluded_uuid: Option<Uuid>,
 ) -> Option<Uuid> {
+    let mut visited = HashSet::new();
     while let Some(uuid) = current {
+        if !visited.insert(uuid) || visited.len() > MAX_SCOPE_ANCESTRY_DEPTH {
+            return None;
+        }
         if Some(uuid) != excluded_uuid && agent_uuids.contains(&uuid) {
             return Some(uuid);
         }
@@ -3878,7 +4290,11 @@ pub(crate) fn nearest_non_turn_agent_parent(
     agent_scope_roles: &HashMap<Uuid, Option<String>>,
     excluded_uuid: Option<Uuid>,
 ) -> Option<Uuid> {
+    let mut visited = HashSet::new();
     while let Some(uuid) = current {
+        if !visited.insert(uuid) || visited.len() > MAX_SCOPE_ANCESTRY_DEPTH {
+            return None;
+        }
         if Some(uuid) != excluded_uuid
             && let Some(role) = agent_scope_roles.get(&uuid)
             && role.as_deref() != Some("turn")

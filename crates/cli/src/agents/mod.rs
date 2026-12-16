@@ -8,6 +8,8 @@ pub(crate) mod codex;
 pub(crate) mod pi;
 pub(crate) mod shared;
 
+use std::net::SocketAddr;
+
 use semver::Version;
 
 use crate::doctor::DoctorProbeMode;
@@ -35,6 +37,8 @@ pub(super) struct AgentDescriptor {
     /// timeout makes the host clamp it and log a warning.
     capped_hook_events: (&'static [&'static str], u64),
 }
+
+const GATEWAY_STARTUP_REMEDIATION: &str = "fix the reported cause, then restart the coding agent";
 
 /// Why pi has no marketplace-plugin implementation.
 ///
@@ -125,6 +129,26 @@ impl CodingAgent {
             cap
         } else {
             crate::hooks::HOOK_FORWARD_TIMEOUT.as_secs()
+        }
+    }
+
+    pub(crate) const fn gateway_startup_remediation(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => claude::GATEWAY_STARTUP_REMEDIATION,
+            Self::Codex | Self::Pi => GATEWAY_STARTUP_REMEDIATION,
+        }
+    }
+
+    pub(crate) fn gateway_startup_block(
+        self,
+        event: Option<&str>,
+        gateway: SocketAddr,
+        reason: &str,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> Option<Value> {
+        match self {
+            Self::ClaudeCode => claude::prompt_block(event, gateway, reason, env),
+            Self::Codex | Self::Pi => None,
         }
     }
 
@@ -238,6 +262,10 @@ impl crate::installation::marketplace::MarketplaceHost for CodingAgent {
 
     fn version_requirement(self) -> String {
         self.version_requirement()
+    }
+
+    fn gateway_startup_remediation(self) -> &'static str {
+        self.gateway_startup_remediation()
     }
 
     fn marketplace_manifest_relative(self) -> &'static [&'static str] {
@@ -380,6 +408,30 @@ impl crate::installation::marketplace::MarketplaceHost for CodingAgent {
 
     fn setup_action_description(self, action: &str) -> String {
         setup_action_description(self, action)
+    }
+
+    fn registration_settings_absent(self) -> bool {
+        match self {
+            Self::ClaudeCode => claude::host::registration_settings_absent(),
+            Self::Codex | Self::Pi => false,
+        }
+    }
+
+    fn setup_backup_absent(self) -> bool {
+        self == Self::ClaudeCode
+            && claude::host::claude_settings_path().is_ok_and(|path| {
+                matches!(
+                    crate::filesystem::backup_path(&path).try_exists(),
+                    Ok(false)
+                )
+            })
+    }
+
+    fn clear_registration_settings(self) -> Result<(), String> {
+        match self {
+            Self::ClaudeCode => claude::host::clear_registration_settings(),
+            Self::Codex | Self::Pi => Ok(()),
+        }
     }
 
     fn snapshot_setup(

@@ -36,6 +36,10 @@ use crate::{configuration as runtime_configuration, error, server};
 // exit. Errors are printed once here so subcommands can return structured errors without also
 // owning process-level reporting.
 pub(crate) async fn run(cli: Cli, bootstrap_shutdown_token: Option<String>) -> ExitCode {
+    let ready_file = match cli.command {
+        None => cli.server.ready_file.clone(),
+        Some(_) => None,
+    };
     match dispatch(cli, bootstrap_shutdown_token).await {
         Ok(code) => code,
         Err(error) => {
@@ -46,6 +50,13 @@ pub(crate) async fn run(cli: Cli, bootstrap_shutdown_token: Option<String>) -> E
             } else {
                 ExitCode::FAILURE
             };
+            if let Some(ready_file) = ready_file
+                && !server::ready_file_published()
+                && let Err(report_error) =
+                    crate::bootstrap::startup_failure::report(&ready_file, &error)
+            {
+                print_warning(&report_error);
+            }
             eprintln!("{error}");
             exit_code
         }

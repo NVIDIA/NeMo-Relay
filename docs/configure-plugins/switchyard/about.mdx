@@ -34,22 +34,22 @@ Before you install the plugin, prepare the following tools and credentials:
 ## Install the Plugin
 
 1. Install the release bundle for your user account. Keep it disabled while you
-   configure routing and trust:
+   configure routing.
 
    ```bash
    nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
    ```
 
-2. Confirm that Relay lists the installed plugin:
+2. Confirm that Relay lists the installed plugin.
 
    ```bash
    nemo-relay plugins list --user
    ```
 
-Relay selects and verifies the bundle for your operating system and CPU.
-It registers `nvidia.switchyard` and keeps the bundle across runs. Before
-configuration, the plugin stays disabled and can report configuration or
-policy errors.
+Relay selects the bundle for your platform. It checks the signature with its
+[built-in NVIDIA key](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins).
+Relay registers `nvidia.switchyard` and saves the artifact digest in `plugins.toml`.
+The plugin stays disabled until you configure and enable it.
 
 For a system installation, use `--global` with install and list. Run those
 commands with an account that can write to the system directory and sign in
@@ -69,10 +69,10 @@ verification.
    | System on Windows | `%ProgramData%\nemo-relay\plugins.toml` |
 
 2. Keep the installer's plugin entry and its `manifest` path.
-3. Add a Switchyard deployment to that entry and configure the trust policy.
-   Refer to [Configuration](/configure-plugins/switchyard/configuration) for an
-   example route, provider credentials, and trust settings. A valid deployment
-   is required before you can enable the plugin.
+3. Add a Switchyard deployment to that entry. Keep the trust policy from
+   installation. Refer to [Configuration](/configure-plugins/switchyard/configuration)
+   for an example route and provider credentials. Configure the deployment
+   before you enable the plugin.
 
 ## Validate the Plugin
 

@@ -31,9 +31,10 @@ use super::{
     DynamicPluginKind, DynamicPluginTeardownOutcome, NativePluginActivation, NativePluginLoadSpec,
     PluginHostReport, resolve_plugin_host_config,
 };
+use crate::WorkerSnapshotVerifier;
 
 use super::worker::prepare_worker_plugins_with_trust;
-use super::{WorkerPluginActivation, WorkerPluginLoadSpec};
+use super::{RequiredWorkerHealth, WorkerPluginActivation, WorkerPluginLoadSpec};
 
 /// Embedded startup configuration. Service settings are not plugin component
 /// configuration and never enter plugin fingerprints or legacy reports.
@@ -120,15 +121,16 @@ async fn activate_resolved(
         resolved.diagnostics,
         resolved.load_trust,
         resolved.native_artifacts,
+        WorkerSnapshots::default(),
         diagnostic_context.clone(),
     )
     .await?;
-    for skipped in activation.report.dynamic_plugins.drain(..) {
+    for update in activation.report.dynamic_plugins.drain(..) {
         if let Some(report) = dynamic_reports
             .iter_mut()
-            .find(|report| report.plugin_id == skipped.plugin_id)
+            .find(|report| report.plugin_id == update.plugin_id)
         {
-            *report = skipped;
+            *report = update;
         }
     }
     activation.report = PluginHostReport {
@@ -155,6 +157,12 @@ pub struct VerifiedDynamicPluginSpec {
     /// Component-local configuration passed to the dynamically loaded plugin.
     #[serde(default)]
     pub config: Map<String, Json>,
+}
+
+#[derive(Default)]
+struct WorkerSnapshots {
+    verifiers: HashMap<String, WorkerSnapshotVerifier>,
+    allow_verified: bool,
 }
 
 /// Owns one process-wide dynamic plugin configuration and its loaded runtimes.
@@ -186,6 +194,7 @@ impl PluginHostActivation {
             Vec::new(),
             HashMap::new(),
             Vec::new(),
+            WorkerSnapshots::default(),
             Diagnostics::process_default().clone(),
         )
         .await?;
@@ -210,6 +219,18 @@ impl PluginHostActivation {
     where
         I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
     {
+        Self::initialize_with_worker_snapshot_verifiers(config, dynamic_plugins, HashMap::new())
+            .await
+    }
+
+    pub(crate) async fn initialize_with_worker_snapshot_verifiers<I>(
+        config: PluginConfig,
+        dynamic_plugins: I,
+        worker_verifiers: HashMap<String, WorkerSnapshotVerifier>,
+    ) -> Result<(Self, ConfigReport)>
+    where
+        I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
+    {
         let dynamic_plugins = dynamic_plugins.into_iter().collect::<Vec<_>>();
         validate_dynamic_plugin_specs(&dynamic_plugins)?;
         let resolved_config = super::sanitized_plugin_config(&config);
@@ -219,6 +240,10 @@ impl PluginHostActivation {
             Vec::new(),
             HashMap::new(),
             Vec::new(),
+            WorkerSnapshots {
+                verifiers: worker_verifiers,
+                allow_verified: true,
+            },
             Diagnostics::process_default().clone(),
         )
         .await?;
@@ -237,6 +262,7 @@ impl PluginHostActivation {
         diagnostics: Vec<crate::ConfigDiagnostic>,
         load_trust: HashMap<String, DynamicPluginLoadTrust>,
         native_artifacts: Vec<super::native::PreparedNativePlugin>,
+        worker_snapshots: WorkerSnapshots,
         diagnostic_context: Diagnostics,
     ) -> Result<(Self, ConfigReport)> {
         run_owned_plugin_mutation("dynamic plugin activation", move || async move {
@@ -246,6 +272,7 @@ impl PluginHostActivation {
                 diagnostics,
                 load_trust,
                 native_artifacts,
+                worker_snapshots,
                 diagnostic_context,
             )
             .await
@@ -259,6 +286,7 @@ impl PluginHostActivation {
         diagnostics: Vec<crate::ConfigDiagnostic>,
         load_trust: HashMap<String, DynamicPluginLoadTrust>,
         native_artifacts: Vec<super::native::PreparedNativePlugin>,
+        worker_snapshots: WorkerSnapshots,
         diagnostic_context: Diagnostics,
     ) -> Result<(Self, ConfigReport)> {
         let dynamic_plugin_count = dynamic_plugins.len();
@@ -275,7 +303,7 @@ impl PluginHostActivation {
         // cache a failed builtin registration attempt.
         ensure_builtin_plugins_registered()?;
 
-        let mut skipped = Vec::new();
+        let mut load_reports = Vec::new();
         let native_specs = dynamic_plugins
             .iter()
             .filter(|plugin| plugin.kind == DynamicPluginKind::RustDynamic)
@@ -289,7 +317,7 @@ impl PluginHostActivation {
                 load_native_plugins_with_trust(
                     native_specs,
                     &load_trust,
-                    &mut skipped,
+                    &mut load_reports,
                     native_artifacts,
                     &diagnostic_context,
                 )
@@ -315,8 +343,10 @@ impl PluginHostActivation {
                     prepare_worker_plugins_with_trust(
                         worker_specs,
                         &load_trust,
-                        &mut skipped,
+                        &worker_snapshots.verifiers,
+                        &mut load_reports,
                         &diagnostic_context,
+                        worker_snapshots.allow_verified,
                     )
                     .map_err(|error| plugin_error_context("worker plugin load failed", error))
                 })
@@ -327,9 +357,9 @@ impl PluginHostActivation {
             dynamic_plugins
                 .into_iter()
                 .filter(|plugin| {
-                    !skipped
+                    !load_reports
                         .iter()
-                        .any(|report| report.plugin_id == plugin.plugin_id)
+                        .any(|report| !report.selected && report.plugin_id == plugin.plugin_id)
                 })
                 .map(|plugin| PluginComponentSpec {
                     kind: plugin.plugin_id,
@@ -389,7 +419,11 @@ impl PluginHostActivation {
             }
         };
 
-        let activated_plugin_count = dynamic_plugin_count - skipped.len();
+        let activated_plugin_count = dynamic_plugin_count
+            - load_reports
+                .iter()
+                .filter(|report| !report.selected)
+                .count();
         log::info!(
             target: "nemo_relay.plugin",
             event = "dynamic_plugin_activated",
@@ -400,7 +434,7 @@ impl PluginHostActivation {
             Self {
                 active: true,
                 report: PluginHostReport {
-                    dynamic_plugins: skipped,
+                    dynamic_plugins: load_reports,
                     ..PluginHostReport::default()
                 },
                 native,
@@ -416,6 +450,18 @@ impl PluginHostActivation {
     /// Failed teardown leaves the handle active so [`Self::close`] can retry.
     pub fn is_active(&self) -> bool {
         self.active
+    }
+
+    /// Tracks the readiness of worker components selected by plugin ID.
+    pub fn required_worker_health(
+        &self,
+        is_required: impl Fn(&str) -> bool,
+    ) -> RequiredWorkerHealth {
+        self.worker
+            .as_ref()
+            .map_or_else(RequiredWorkerHealth::default, |worker| {
+                worker.required_worker_health(is_required)
+            })
     }
 
     /// Returns the host report, including runtime and teardown diagnostics

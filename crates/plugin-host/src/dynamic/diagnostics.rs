@@ -163,15 +163,18 @@ impl DiagnosticClassifier<super::DynamicPluginTrustFailure> for TrustFailureClas
             match error {
                 E::MissingArtifact
                 | E::MissingIntegrityDigest
+                | E::MissingArtifactApproval
+                | E::PinnedEntrypointMismatch
+                | E::PythonEntrypointMismatch(_)
                 | E::MissingSignature
                 | E::MissingTrustedKeys => FailureClass::InvalidInput,
                 // Safe-file admission also rejects links, kinds, and excessive size.
                 E::ArtifactRead { .. } => FailureClass::Unknown,
                 // SignatureRead combines reading and decoding; do not infer from text.
                 E::SignatureRead { .. } => FailureClass::Unknown,
-                E::IntegrityMismatch { .. } | E::SignatureVerification { .. } => {
-                    FailureClass::Authentication
-                }
+                E::IntegrityMismatch { .. }
+                | E::ArtifactApprovalMismatch { .. }
+                | E::SignatureVerification { .. } => FailureClass::Authentication,
             },
         )
     }

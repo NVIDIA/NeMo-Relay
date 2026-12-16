@@ -28,6 +28,11 @@ use std::time::{Duration, Instant};
 
 use axum::http::{HeaderMap, HeaderValue};
 use nemo_relay_logging::LoggingConfig;
+#[cfg(test)]
+use nemo_relay_plugin_host::managed_environment::verify_python_environment_attestation_for_environment;
+use nemo_relay_plugin_host::managed_environment::{
+    load_python_environment_hmac_key, python_environment_attestation_message,
+};
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::{digest, hmac};
 use serde::Deserialize;
@@ -778,8 +783,6 @@ const BOOTSTRAP_CHALLENGE_DOMAIN: &[u8] = b"nemo-relay/bootstrap-health/v2\0";
 const BOOTSTRAP_CLIENT_TOKEN_DOMAIN: &[u8] = b"nemo-relay/bootstrap-client/v1\0";
 const HOOK_CLIENT_TOKEN_DOMAIN: &[u8] = b"nemo-relay/hook-client/v1\0";
 const TRANSPARENT_GATEWAY_DOMAIN: &[u8] = b"nemo-relay/transparent-gateway/v1\0";
-const PYTHON_ENVIRONMENT_ATTESTATION_DOMAIN: &[u8] =
-    b"nemo-relay/python-environment-attestation/v1\0";
 
 /// Private proof installed into supported coding-agent provider configuration.
 pub(crate) const BOOTSTRAP_CLIENT_TOKEN_HEADER: &str = "x-nemo-relay-client-token";
@@ -993,45 +996,12 @@ pub(crate) fn ensure_python_environment_attestation_key(
     load_or_create_python_environment_hmac_key(environment).map(|_| ())
 }
 
-pub(crate) fn verify_python_environment_attestation_for_environment(
-    environment: &Path,
-    source_artifact_sha256: &str,
-    environment_sha256: &str,
-    authentication: &str,
-) -> Result<bool, CliError> {
-    let Some(encoded) = authentication.strip_prefix("hmac-sha256:") else {
-        return Ok(false);
-    };
-    let Some(tag) = decode_fixed_hex::<32>(encoded) else {
-        return Ok(false);
-    };
-    let path = environment.join(".nemo-relay-environment.key");
-    let key = match load_python_environment_hmac_key(&path)? {
-        Some(key) => key,
-        None => {
-            // Legacy attestations require the installing user's original bootstrap key.
-            // Verification must not create a replacement key or trust an unsigned digest.
-            let Some(key) = load_existing_bootstrap_hmac_key()? else {
-                return Ok(false);
-            };
-            key
-        }
-    };
-    let key = hmac::Key::new(hmac::HMAC_SHA256, &key);
-    Ok(hmac::verify(
-        &key,
-        &python_environment_attestation_message(source_artifact_sha256, environment_sha256),
-        &tag,
-    )
-    .is_ok())
-}
-
 fn load_or_create_python_environment_hmac_key(
     environment: &Path,
 ) -> Result<[u8; BOOTSTRAP_HMAC_KEY_BYTES], CliError> {
     const KEY_FILENAME: &str = ".nemo-relay-environment.key";
     let path = environment.join(KEY_FILENAME);
-    if let Some(key) = load_python_environment_hmac_key(&path)? {
+    if let Some(key) = load_python_environment_hmac_key(&path).map_err(CliError::Config)? {
         return Ok(key);
     }
 
@@ -1056,12 +1026,14 @@ fn load_or_create_python_environment_hmac_key(
     match publish_result {
         Ok(()) => Ok(key),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            load_python_environment_hmac_key(&path)?.ok_or_else(|| {
-                CliError::Config(format!(
-                    "Python environment attestation key {} disappeared",
-                    path.display()
-                ))
-            })
+            load_python_environment_hmac_key(&path)
+                .map_err(CliError::Config)?
+                .ok_or_else(|| {
+                    CliError::Config(format!(
+                        "Python environment attestation key {} disappeared",
+                        path.display()
+                    ))
+                })
         }
         Err(error) => Err(CliError::Config(format!(
             "failed to publish Python environment attestation key {}: {error}",
@@ -1106,54 +1078,6 @@ fn create_python_environment_hmac_key_temp_file(
         "failed to allocate a unique temporary Python environment attestation key in {}",
         environment.display()
     )))
-}
-
-fn load_python_environment_hmac_key(
-    path: &Path,
-) -> Result<Option<[u8; BOOTSTRAP_HMAC_KEY_BYTES]>, CliError> {
-    let mut file = match OpenOptions::new().read(true).open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(CliError::Config(format!(
-                "failed to open Python environment attestation key {}: {error}",
-                path.display()
-            )));
-        }
-    };
-    let mut key = [0_u8; BOOTSTRAP_HMAC_KEY_BYTES];
-    file.read_exact(&mut key).map_err(|error| {
-        CliError::Config(format!(
-            "failed to read Python environment attestation key {}: {error}",
-            path.display()
-        ))
-    })?;
-    if file.metadata().map(|metadata| metadata.len()).unwrap_or(0)
-        != BOOTSTRAP_HMAC_KEY_BYTES as u64
-    {
-        return Err(CliError::Config(format!(
-            "Python environment attestation key {} has invalid length",
-            path.display()
-        )));
-    }
-    Ok(Some(key))
-}
-
-fn python_environment_attestation_message(
-    source_artifact_sha256: &str,
-    environment_sha256: &str,
-) -> Vec<u8> {
-    let mut message = Vec::with_capacity(
-        PYTHON_ENVIRONMENT_ATTESTATION_DOMAIN.len()
-            + source_artifact_sha256.len()
-            + environment_sha256.len()
-            + 1,
-    );
-    message.extend_from_slice(PYTHON_ENVIRONMENT_ATTESTATION_DOMAIN);
-    message.extend_from_slice(source_artifact_sha256.trim().as_bytes());
-    message.push(0);
-    message.extend_from_slice(environment_sha256.as_bytes());
-    message
 }
 
 #[cfg(test)]
@@ -1508,17 +1432,34 @@ pub(crate) fn resolve_plugin_config_from_paths(
 pub(crate) fn resolve_dynamic_plugin_policy_from_paths(
     paths: impl IntoIterator<Item = PathBuf>,
 ) -> Result<DynamicPluginHostPolicy, CliError> {
+    resolve_dynamic_plugin_policy_with_replacement(paths, None)
+}
+
+/// Resolve policy with one proposed document in place of the corresponding file.
+pub(crate) fn resolve_dynamic_plugin_policy_with_replacement(
+    paths: impl IntoIterator<Item = PathBuf>,
+    replacement: Option<(&Path, &toml::Value)>,
+) -> Result<DynamicPluginHostPolicy, CliError> {
     let mut policy = DynamicPluginHostPolicy::default();
     for path in deduplicate_plugin_config_paths(paths) {
-        let Some(raw) = read_config_file(&path, false, "plugin configuration")? else {
-            continue;
+        let parsed = if let Some((replaced_path, value)) = replacement
+            && path == replaced_path
+        {
+            value
+                .as_table()
+                .expect("plugin TOML root is a table")
+                .clone()
+        } else {
+            let Some(raw) = read_config_file(&path, false, "plugin configuration")? else {
+                continue;
+            };
+            raw.parse::<toml::Table>().map_err(|error| {
+                CliError::Config(format!(
+                    "invalid plugin TOML in {}: {error}",
+                    path.display()
+                ))
+            })?
         };
-        let parsed = raw.parse::<toml::Table>().map_err(|error| {
-            CliError::Config(format!(
-                "invalid plugin TOML in {}: {error}",
-                path.display()
-            ))
-        })?;
         let Some(plugins) = parsed.get("plugins") else {
             continue;
         };
@@ -2370,6 +2311,8 @@ struct PluginTomlPluginsSection {
 #[serde(deny_unknown_fields)]
 struct FileDynamicPluginConfig {
     manifest: String,
+    #[serde(default, rename = "managed")]
+    _managed: bool,
     #[serde(default)]
     config: Option<Map<String, Value>>,
 }

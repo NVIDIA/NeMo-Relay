@@ -634,6 +634,254 @@ fn atif_runtime_view_preserves_custom_call_metadata_and_result_correlation() {
     }
 }
 
+#[test]
+fn atif_codex_keeps_one_execution_for_a_single_shell_wrapper() {
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap();
+    let shell = "text(await tools.exec_command({cmd: 'pwd'}))";
+    let quoted =
+        r#"const r = await tools.exec_command({"cmd": "pwd", "workdir": "/tmp"}); text(r.output);"#;
+    let literal = "await tools.exec_command({cmd:'cat tools.py'})";
+    let multiple =
+        "await tools.exec_command({cmd:'cat tools.py'}); await tools.exec_command({cmd:'ls'})";
+    let apostrophe = r"await tools.exec_command({cmd:'echo \'tools.py\''})";
+    let unicode = r#"await tools.exec_command({cmd:"echo \u0027tools.py\u0027"})"#;
+    let escaped_multiple =
+        r"await tools.exec_command({cmd:'echo \'tools.py\''}); await tools.other()";
+    let bracket = "await tools.exec_command({cmd:'pwd'}); await tools['other']()";
+    let spaced = "await tools .other(); await tools.exec_command({cmd:'pwd'})";
+    let path = "await tools.exec_command({cmd:'pwd', workdir:'/tmp/tools.repo'})";
+    let comments = "/* tools.other() */ await tools.exec_command({cmd:'pwd'}); // tools.other()";
+    let after_comment = "await tools.exec_command({cmd:'pwd'}); // done\nawait tools.other()";
+    let quoted_call = r#"text("tools.exec_command({cmd:'pwd'})")"#;
+    enum WrapperEnd {
+        Missing,
+        NoResult,
+        WithResult,
+    }
+    use WrapperEnd::*;
+    for (input, agent, command, count, wrapper_end, expected) in [
+        (shell, "codex", "pwd", 1, Missing, 1),
+        (bracket, "codex", "pwd", 1, Missing, 2),
+        (spaced, "codex", "pwd", 1, Missing, 2),
+        (path, "codex", "pwd", 1, Missing, 1),
+        (comments, "codex", "pwd", 1, Missing, 1),
+        (after_comment, "codex", "pwd", 1, Missing, 2),
+        (quoted_call, "codex", "pwd", 1, Missing, 2),
+        (apostrophe, "codex", "echo 'tools.py'", 1, Missing, 1),
+        (unicode, "codex", "echo 'tools.py'", 1, Missing, 1),
+        (escaped_multiple, "codex", "echo 'tools.py'", 1, Missing, 2),
+        (quoted, "codex", "pwd", 1, NoResult, 1),
+        (literal, "codex", "cat tools.py", 1, Missing, 1),
+        (multiple, "codex", "cat tools.py", 1, Missing, 2),
+        (shell, "codex", "ls", 1, Missing, 2),
+        (shell, "codex", "pwd", 2, Missing, 3),
+        (shell, "other", "pwd", 1, Missing, 2),
+        (shell, "codex", "pwd", 1, WithResult, 2),
+        (shell, "codex", "pwd", 2, WithResult, 3),
+    ] {
+        let exporter = crate::exporter::atif("session-1".into(), make_agent_info());
+        let subscriber = exporter.subscriber();
+        subscriber(&event_builder(Uuid::now_v7(), EventType::End)
+            .name("openai.responses")
+            .scope_type(ScopeType::Llm)
+            .output(json!({"status": "completed", "output": [
+                {"type": "custom_tool_call", "call_id": "wrapper", "name": "exec", "input": input}
+            ]}))
+            .build());
+        let mut ids = Vec::new();
+        for i in 0..count {
+            let uuid = Uuid::now_v7();
+            let id = format!("exec-{uuid}");
+            let mut start = event_builder(uuid, EventType::Start)
+                .name("Bash")
+                .scope_type(ScopeType::Tool)
+                .input(json!({"command": command}));
+            start.metadata = Some(json!({"agent_kind": agent}));
+            start.tool_call_id = Some(id.clone());
+            subscriber(&start.build());
+            let mut end = event_builder(uuid, EventType::End)
+                .name("Bash")
+                .scope_type(ScopeType::Tool)
+                .output(json!(format!("result-{i}")));
+            end.tool_call_id = Some(id.clone());
+            subscriber(&end.build());
+            ids.push(id);
+        }
+        // An exec end event can contribute timing data even without a result.
+        let wrapper_uuid = Uuid::now_v7();
+        let wrapper_result = matches!(wrapper_end, WithResult);
+        if !matches!(wrapper_end, Missing) {
+            let mut end = event_builder(wrapper_uuid, EventType::End)
+                .name("exec")
+                .scope_type(ScopeType::Tool);
+            end.tool_call_id = Some("wrapper".into());
+            if wrapper_result {
+                end = end.output(json!("wrapper result"));
+            }
+            subscriber(&end.build());
+        }
+        let trajectory = exporter.export().unwrap();
+        let step = &trajectory.steps[0];
+        let calls = step.tool_calls.as_ref().unwrap();
+        assert_eq!(calls.len(), expected);
+        assert_codex_results(step, &ids, command, wrapper_result);
+        if expected == 1 {
+            let lineage_id = matches!(wrapper_end, NoResult).then_some(wrapper_uuid);
+            assert_folded_codex_call(step, &ids[0], input, lineage_id);
+        }
+    }
+}
+
+fn assert_folded_codex_call(step: &AtifStep, bash_id: &str, input: &str, lineage_id: Option<Uuid>) {
+    let extra = step.extra.as_ref().unwrap();
+    let ancestry = extra["tool_ancestry"].as_array().unwrap();
+    let invocations = extra["tool_invocations"].as_array().unwrap();
+    assert_eq!(ancestry.len(), 1);
+    assert_eq!(invocations.len(), 1);
+    assert_eq!(ancestry[0]["function_name"], "Bash");
+    assert_eq!(invocations[0]["invocation_id"], bash_id);
+    let wrapper = &step.tool_calls.as_ref().unwrap()[0].extra.as_ref().unwrap()["codex_exec"];
+    assert_eq!(wrapper["tool_call_id"], "wrapper");
+    assert_eq!(wrapper["arguments"]["input"], input);
+    if let Some(uuid) = lineage_id {
+        assert_eq!(wrapper["ancestry"]["function_id"], uuid.to_string());
+        assert_eq!(wrapper["invocation"]["invocation_id"], "wrapper");
+    } else {
+        assert!(wrapper.get("ancestry").is_none());
+        assert!(wrapper.get("invocation").is_none());
+    }
+}
+
+fn assert_codex_results(step: &AtifStep, ids: &[String], command: &str, wrapper_result: bool) {
+    let calls = step.tool_calls.as_ref().unwrap();
+    let results = &step.observation.as_ref().unwrap().results;
+    assert_eq!(results.len(), ids.len() + usize::from(wrapper_result));
+    if wrapper_result {
+        assert_eq!(calls[0].tool_call_id, "wrapper");
+        assert!(results.iter().any(|result| {
+            result.source_call_id.as_deref() == Some("wrapper")
+                && result.content == Some(json!("wrapper result"))
+        }));
+    }
+    for (i, id) in ids.iter().enumerate() {
+        let call = calls.iter().find(|call| &call.tool_call_id == id).unwrap();
+        assert_eq!(call.arguments["command"], command);
+        let result = results
+            .iter()
+            .find(|result| result.source_call_id.as_ref() == Some(id))
+            .unwrap();
+        assert_eq!(result.content, Some(json!(format!("result-{i}"))));
+    }
+}
+
+#[test]
+fn atif_recovers_custom_call_output_from_responses_continuation() {
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap();
+    let request = LlmRequest {
+        headers: Default::default(),
+        content: json!({"input": [
+            {"type": "custom_tool_call_output", "call_id": "old-call", "output": "replayed"},
+            {"type": "custom_tool_call_output", "call_id": "direct-call", "output": "provider copy"},
+            {"type": "custom_tool_call_output", "call_id": "wrapper-call", "output": "wrapper result"}
+        ]}),
+    };
+
+    for annotated in [false, true] {
+        let exporter = crate::exporter::atif("session-1".into(), make_agent_info());
+        let subscriber = exporter.subscriber();
+        subscriber(
+            &event_builder(Uuid::now_v7(), EventType::End)
+                .name("openai.responses")
+                .scope_type(ScopeType::Llm)
+                .output(json!({"status": "completed", "output": [
+                    {"type": "custom_tool_call", "call_id": "old-call", "name": "exec", "input": "text(1)"}
+                ]}))
+                .build(),
+        );
+        subscriber(
+            &event_builder(Uuid::now_v7(), EventType::End)
+                .name("openai.responses")
+                .scope_type(ScopeType::Llm)
+                .output(json!({"status": "completed", "output": [
+                    {"type": "custom_tool_call", "call_id": "wrapper-call", "name": "exec", "input": "text(await tools.exec_command({cmd: 'pwd'}))"},
+                    {"type": "custom_tool_call", "call_id": "direct-call", "name": "exec", "input": "text(42)"}
+                ]}))
+                .build(),
+        );
+
+        let bash_uuid = Uuid::now_v7();
+        let mut bash_start = event_builder(bash_uuid, EventType::Start)
+            .name("Bash")
+            .scope_type(ScopeType::Tool)
+            .input(json!({"command": "pwd"}));
+        bash_start.tool_call_id = Some("bash-call".into());
+        subscriber(&bash_start.build());
+        for (uuid, name, call_id, output) in [
+            (bash_uuid, "Bash", "bash-call", "/workspace"),
+            (Uuid::now_v7(), "exec", "direct-call", "hook result"),
+        ] {
+            let mut end = event_builder(uuid, EventType::End)
+                .name(name)
+                .scope_type(ScopeType::Tool)
+                .output(json!(output));
+            end.tool_call_id = Some(call_id.into());
+            subscriber(&end.build());
+        }
+
+        let continuation_uuid = Uuid::now_v7();
+        let mut start = event_builder(continuation_uuid, EventType::Start)
+            .name("openai.responses")
+            .scope_type(ScopeType::Llm)
+            .input(serde_json::to_value(&request).unwrap());
+        if annotated {
+            start = start.annotated_request(OpenAIResponsesCodec.decode(&request).unwrap());
+        }
+        subscriber(&start.build());
+        subscriber(
+            &event_builder(continuation_uuid, EventType::End)
+                .name("openai.responses")
+                .scope_type(ScopeType::Llm)
+                .output(json!({"status": "completed", "output_text": "Done"}))
+                .build(),
+        );
+
+        let trajectory = exporter.export().unwrap();
+        assert_eq!(trajectory.steps.len(), 3);
+        let previous = &trajectory.steps[0];
+        let previous_calls = previous.tool_calls.as_ref().unwrap();
+        assert_eq!(previous_calls.len(), 1);
+        assert_eq!(previous_calls[0].tool_call_id, "old-call");
+        assert!(previous.observation.is_none());
+
+        let execution = &trajectory.steps[1];
+        let calls = execution.tool_calls.as_ref().unwrap();
+        assert_eq!(
+            calls
+                .iter()
+                .map(|call| call.tool_call_id.as_str())
+                .collect::<Vec<_>>(),
+            ["wrapper-call", "direct-call", "bash-call"]
+        );
+        let results = &execution.observation.as_ref().unwrap().results;
+        assert_eq!(results.len(), 3);
+        for (call_id, expected) in [
+            ("wrapper-call", "wrapper result"),
+            ("direct-call", "hook result"),
+            ("bash-call", "/workspace"),
+        ] {
+            let result = results
+                .iter()
+                .find(|result| result.source_call_id.as_deref() == Some(call_id))
+                .unwrap();
+            assert_eq!(result.content, Some(json!(expected)));
+        }
+    }
+}
+
 /// A supplied empty invocation list overrides conflicting raw fallback evidence.
 #[test]
 fn atif_runtime_view_keeps_an_explicitly_empty_call_list_empty() {

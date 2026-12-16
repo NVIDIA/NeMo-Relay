@@ -142,7 +142,16 @@ fn schema_loader_rejects_invalid_documents_and_unsupported_dialects() {
             br#"{"$schema":"https://example.com/schema","type":"object"}"#,
             "unsupported $schema",
         ),
+        (
+            br#"{"$schema":42,"type":"object"}"#,
+            "requires $schema to be a string",
+        ),
         (br#"{"type":"string"}"#, "must have object root type"),
+        (
+            br##"{"$ref":"#/$defs/settings","$defs":{"settings":{"type":"string"}}}"##,
+            "must have object root type",
+        ),
+        (br##"{"$ref":"#"}"##, "must have object root type"),
         (
             br#"{"type":"object","properties":{"value":{"type":"not-a-type"}}}"#,
             "cannot be compiled",
@@ -167,15 +176,21 @@ fn schema_loader_rejects_invalid_documents_and_unsupported_dialects() {
 fn schema_loader_rejects_nonlocal_references_and_oversized_documents() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("schema.json");
-    fs::write(
-        &path,
-        br#"{"type":"object","allOf":[{"$ref":"https://example.com/remote.json"}]}"#,
-    )
-    .unwrap();
-    let error = load_schema("fixture.schema", &path)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("forbidden non-local $ref"), "{error}");
+    for (keyword, expected) in [
+        ("$ref", "forbidden non-local $ref"),
+        ("$dynamicRef", "cannot be compiled"),
+    ] {
+        fs::write(
+            &path,
+            json!({"type": "object", "allOf": [{(keyword): "https://example.invalid/schema"}]})
+                .to_string(),
+        )
+        .unwrap();
+        let error = load_schema("fixture.schema", &path)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(expected), "{error}");
+    }
 
     let oversized = temp.path().join("oversized.schema.json");
     let file = fs::File::create(&oversized).unwrap();

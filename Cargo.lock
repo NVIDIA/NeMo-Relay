@@ -2325,6 +2325,7 @@ dependencies = [
 name = "nemo-relay-pii-redaction"
 version = "1.0.0"
 dependencies = [
+ "chrono",
  "futures",
  "log",
  "nemo-relay-codecs",

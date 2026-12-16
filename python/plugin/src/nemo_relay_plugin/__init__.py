@@ -72,6 +72,7 @@ Public data types:
     RuntimeRegistrationOwner: Structured identity of a registration owner.
     RuntimeRegistrationIdentity: Structured identity of a runtime registration.
     ConditionalMiddlewareGuardrailHandle: Opaque handle for a registered guardrail.
+    RestoredMiddlewareGate: Callback gate inherited during worker recovery.
     ScopeType: Semantic category for a Relay execution scope.
     ScopeStackEntry: Scope UUID and semantic category in a detached snapshot.
     ScopeStackSnapshot: Immutable root-to-top scope entries for an active binding.
@@ -154,6 +155,7 @@ from ._api import (
     PendingMarkSpec,
     PluginContext,
     PluginRuntime,
+    RestoredMiddlewareGate,
     RuntimeDiagnostic,
     RuntimeDiagnostics,
     RuntimeRegistrationIdentity,
@@ -206,6 +208,7 @@ __all__ = [
     "AnnotatedLlmRequest",
     "ConditionalMiddlewareCallback",
     "ConditionalMiddlewareGuardrailHandle",
+    "RestoredMiddlewareGate",
     "ConfigDiagnostic",
     "DataSchema",
     "DiagnosticLevel",

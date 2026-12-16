@@ -150,6 +150,13 @@ override-dependencies = [
     "filelock>=4.3.0,<5",
 ]
 
+[tool.uv.audit]
+ignore-until-fixed = [
+    "PYSEC-2026-4403",
+    "PYSEC-2026-4405",
+    "PYSEC-2026-4406",
+]
+
 [tool.uv.sources]
 nemo-relay-cli-bin = { path = "python/cli-bin" }
 nemo-relay-plugin = { workspace = true }

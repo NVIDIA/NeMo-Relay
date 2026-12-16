@@ -21,10 +21,13 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System}
 // processes must start and disconnect while plugin registration stays blocked.
 // Initialization, process exit, stdout EOF, and disconnect checks each get WAIT,
 // and two MCP sessions run before release_gate. The fixture's 300-second bound
-// outlasts those sequential checks; each failed observation still fails at WAIT.
+// outlasts those sequential checks.
 // IdleDaemon::drop releases the gate and reaps owned processes on test failure,
 // so test teardown does not wait for the fixture's last-resort deadline.
 const WAIT: Duration = Duration::from_secs(15);
+// Under coverage, worker startup can take most of WAIT before the plugin
+// process starts. Allow time for both startup and registration.
+const REGISTRATION_WAIT: Duration = Duration::from_secs(30);
 // Allow the existing request-drain interval plus test observation slack.
 const EXIT_WAIT: Duration = Duration::from_secs(150);
 
@@ -248,6 +251,7 @@ impl IdleDaemon {
             .join(fixture.file_name().unwrap());
         std::fs::copy(&fixture, &packaged_fixture).unwrap();
         let fixture = packaged_fixture;
+        let digest = fixture_digest(&fixture);
         let manifest = root.path().join("plugin/relay-plugin.toml");
         write_toml(
             &manifest,
@@ -258,7 +262,7 @@ impl IdleDaemon {
                 "defaults": {"enabled": false},
                 "capabilities": {"items": ["plugin_worker"]},
                 "source": {"artifact": fixture},
-                "integrity": {"sha256": fixture_digest(&fixture)},
+                "integrity": {"sha256": digest},
                 "load": {"runtime": "rust", "entrypoint": fixture}
             }),
         );
@@ -272,7 +276,10 @@ impl IdleDaemon {
             "spawn_child": spawn_plugin_child,
             "register_gate_directory": root.path().join("gate")
         }})];
-        let policies = json!({"fixture_worker": {"attestation": "integrity_only"}});
+        let policies = json!({"fixture_worker": {
+            "attestation": "integrity_only",
+            "artifact_sha256": digest,
+        }});
         std::fs::write(
             root.path()
                 .join("user/.config/nemo-relay/.dynamic-plugins.json"),
@@ -423,7 +430,8 @@ impl IdleDaemon {
 
     async fn entered_after(&mut self, previous_plugin: Option<Pid>) {
         let path = self.root.path().join("gate/entered.json");
-        let marker = wait_until("plugin registration gate", || {
+        let deadline = Instant::now() + REGISTRATION_WAIT;
+        let marker = wait_until_deadline("plugin registration gate", deadline, || {
             std::fs::read(&path)
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
