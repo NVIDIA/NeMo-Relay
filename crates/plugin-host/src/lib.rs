@@ -1612,7 +1612,12 @@ async fn initialize_plugins_exact_inner(
             .map_err(|error| {
                 PluginError::Internal(format!("plugin validation task failed: {error}"))
             })?;
-    report.diagnostics.extend(validation.diagnostics);
+    report.diagnostics.extend(
+        validation
+            .diagnostics
+            .into_iter()
+            .map(allow_startup_without_pricing),
+    );
     if report.has_errors() {
         return Err(PluginError::InvalidConfig(join_error_messages(&report)));
     }
@@ -1647,6 +1652,16 @@ async fn initialize_plugins_exact_inner(
             .await
         }
     }
+}
+
+/// Makes an invalid model pricing config non-fatal, because the pricing component
+/// activates with model pricing disabled.
+fn allow_startup_without_pricing(mut diagnostic: ConfigDiagnostic) -> ConfigDiagnostic {
+    if diagnostic.code == nemo_relay_model_pricing::plugin::INVALID_PRICING_CONFIG_CODE {
+        diagnostic.level = DiagnosticLevel::Warning;
+        diagnostic.message.push_str("; model pricing is disabled");
+    }
+    diagnostic
 }
 
 async fn activate_initial_plugin_configuration(

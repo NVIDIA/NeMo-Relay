@@ -43,7 +43,9 @@ Relay validates catalogs at startup and rejects duplicate canonical IDs or
 aliases within the same normalized provider/model key. The same model ID can
 appear under distinct providers, such as `openai/gpt-4o-mini` and
 `azure/openai/gpt-4o-mini`. Adding a model should be a catalog/source update
-plus tests. It should not require adding another Rust `match` arm.
+plus tests. It should not require adding another Rust `match` arm. When a
+configured catalog is invalid, Relay starts with
+[model pricing disabled](/configure-plugins/model-pricing#invalid-pricing-configuration).
 
 Model lookup is provider-aware and route-aware. Relay uses the managed LLM call
 name as the provider/route and first tries provider-scoped keys for the full

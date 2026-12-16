@@ -20,6 +20,11 @@ use nemo_relay_plugin::component::{
 /// Plugin kind used by the model pricing component.
 pub const PRICING_PLUGIN_KIND: &str = "pricing";
 
+/// Diagnostic code for a model pricing configuration that cannot be used.
+///
+/// Validation reports it as an error. Plugin hosts start anyway with model pricing disabled.
+pub const INVALID_PRICING_CONFIG_CODE: &str = "pricing.invalid_config";
+
 /// Built-in model pricing component.
 pub struct PricingPlugin;
 
@@ -43,18 +48,30 @@ impl Plugin for PricingPlugin {
     ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>> {
         let plugin_config = plugin_config.clone();
         Box::pin(async move {
-            let config: PricingConfig = serde_json::from_value(Json::Object(plugin_config))?;
-            let resolver = PricingResolver::from_config(&config)
-                .map_err(|error| PluginError::InvalidConfig(error.to_string()))?;
+            // Pricing only adds cost estimates, so a bad config must not stop the runtime.
+            let resolver = match resolver_from_plugin_config(plugin_config) {
+                Ok(resolver) => {
+                    log::info!(
+                        target: "nemo_relay.plugin",
+                        event = "plugin_resource_validation_completed",
+                        plugin_kind = PRICING_PLUGIN_KIND,
+                        resource_count = 0;
+                        "Plugin resource validation completed"
+                    );
+                    resolver
+                }
+                Err(message) => {
+                    log::error!(
+                        target: "nemo_relay.plugin",
+                        event = "model_pricing_disabled",
+                        plugin_kind = PRICING_PLUGIN_KIND;
+                        "Model pricing is disabled: {message}"
+                    );
+                    PricingResolver::default()
+                }
+            };
             set_active_pricing_resolver(resolver)
                 .map_err(|error| PluginError::RegistrationFailed(error.to_string()))?;
-            log::info!(
-                target: "nemo_relay.plugin",
-                event = "plugin_resource_validation_completed",
-                plugin_kind = PRICING_PLUGIN_KIND,
-                resource_count = 0;
-                "Plugin resource validation completed"
-            );
             ctx.add_registration(PluginRegistration::new(
                 "plugin",
                 ctx.qualify_name("pricing"),
@@ -79,30 +96,26 @@ impl PricingPlugin {
     }
     /// Component behavior independent of a concrete runtime host.
     pub fn validate(&self, plugin_config: &Map<String, Json>) -> Vec<ConfigDiagnostic> {
-        let config =
-            match serde_json::from_value::<PricingConfig>(Json::Object(plugin_config.clone())) {
-                Ok(config) => config,
-                Err(error) => {
-                    return vec![ConfigDiagnostic {
-                        level: DiagnosticLevel::Error,
-                        code: "pricing.invalid_config".into(),
-                        component: Some(PRICING_PLUGIN_KIND.into()),
-                        field: None,
-                        message: format!("invalid model pricing config: {error}"),
-                    }];
-                }
-            };
-        match PricingResolver::from_config(&config) {
+        match resolver_from_plugin_config(plugin_config.clone()) {
             Ok(_) => vec![],
-            Err(error) => vec![ConfigDiagnostic {
+            Err(message) => vec![ConfigDiagnostic {
                 level: DiagnosticLevel::Error,
-                code: "pricing.invalid_config".into(),
+                code: INVALID_PRICING_CONFIG_CODE.into(),
                 component: Some(PRICING_PLUGIN_KIND.into()),
                 field: None,
-                message: format!("invalid model pricing config: {error}"),
+                message,
             }],
         }
     }
+}
+
+fn resolver_from_plugin_config(
+    plugin_config: Map<String, Json>,
+) -> std::result::Result<PricingResolver, String> {
+    serde_json::from_value::<PricingConfig>(Json::Object(plugin_config))
+        .map_err(|error| error.to_string())
+        .and_then(|config| PricingResolver::from_config(&config).map_err(|error| error.to_string()))
+        .map_err(|error| format!("invalid model pricing config: {error}"))
 }
 
 /// Ensure a pricing component exists in the configured component list.
